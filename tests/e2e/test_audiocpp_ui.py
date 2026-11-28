@@ -40,6 +40,7 @@ ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", _example.get("ADMIN_PAS
 SHOTS = os.environ.get("SPEAKR_E2E_SHOTS")
 MODAL = "[data-asr-modal]"
 LABEL = "Review audio.cpp VibeVoice"
+API_KEY = "e2e-audiocpp-proxy-key"
 
 
 def tone_wav(seconds=6, rate=44100):
@@ -109,8 +110,9 @@ def test_an_audiocpp_model_transcribes_with_speakers(admin):
         page.locator(MODAL).wait_for(state="visible", timeout=10000)
         page.locator("[data-asr-connector]").select_option("audiocpp")
         page.wait_for_timeout(300)
-        assert page.locator("#asr-field-api_key").count() == 0
         page.locator("#asr-field-base_url").fill(fake.url)
+        # The optional key of a proxy in front of the server (LocalAI, llama-swap).
+        page.locator("#asr-field-api_key").fill(API_KEY)
         page.locator("[data-asr-discover]").click()
         discovered = page.locator("[data-asr-discovered]")
         discovered.wait_for(state="visible", timeout=15000)
@@ -137,10 +139,16 @@ def test_an_audiocpp_model_transcribes_with_speakers(admin):
         assert profile["config"]["model"] == "vibevoice-asr"
         assert profile["config"]["model_diarizes"] is True
         assert profile["capabilities"]["diarization"] is True
-        page.locator("[data-asr-row]", has_text=LABEL).first.locator("[data-asr-default]").check()
-        page.wait_for_function(
-            "() => [...document.querySelectorAll('[data-asr-status]')].some((el) => el.innerText.trim())",
-            timeout=30000)
+        assert profile["config"]["api_key"] == "***"
+        # The status line still shows the message of the save, so the test
+        # waits for the default request itself (#719). The method and the path
+        # are both pinned: the GET of /admin/asr-config that follows a save
+        # can answer before the default is stored.
+        with page.expect_response(
+                lambda r: r.request.method == "POST" and r.url.endswith("/admin/asr-config/default"),
+                timeout=30000) as default_saved:
+            page.locator("[data-asr-row]", has_text=LABEL).first.locator("[data-asr-default]").check()
+        assert default_saved.value.ok, default_saved.value.status
         assert admin.api("GET", "/admin/asr-config").json()["default"] == profile["id"]
         admin.shot("02-section", page.locator("#asr-models"))
 
@@ -168,6 +176,11 @@ def test_an_audiocpp_model_transcribes_with_speakers(admin):
             # What the server received: the model and a mono 16 kHz WAV.
             sent = fake.requests[-1]
             assert sent["model"] == b"vibevoice-asr"
+            # The key went with discovery and with the transcription request.
+            bearer = f"Bearer {API_KEY}"
+            assert ("GET", "/v1/models", bearer) in fake.authorizations, fake.authorizations
+            posts = [value for method, _, value in fake.authorizations if method == "POST"]
+            assert posts and all(value == bearer for value in posts), fake.authorizations
             with wave.open(io.BytesIO(sent["file"]), "rb") as wav:
                 assert (wav.getnchannels(), wav.getframerate(), wav.getsampwidth()) == (1, 16000, 2)
 

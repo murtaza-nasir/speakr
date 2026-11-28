@@ -8,6 +8,9 @@ reference (app/server/api.md, v0.9.6):
   keeps the ``model``, ``language`` and ``file`` fields in ``requests``, and
   answers with two speaker turns in sample offsets and their ``sample_rate``.
 
+Every request's ``Authorization`` header is kept in ``authorizations`` as
+``(method, path, value)``, so a test can check that a configured key is sent.
+
     with FakeAudioCppServer() as fake:
         page.fill('#asr-field-base_url', fake.url)
 """
@@ -41,6 +44,7 @@ class FakeAudioCppServer:
     def __init__(self, models=("vibevoice-asr", "parakeet-tdt")):
         self.models = list(models)
         self.requests = []
+        self.authorizations = []
         self._server = None
         self._thread = None
 
@@ -64,7 +68,12 @@ class FakeAudioCppServer:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _note_authorization(self):
+                outer.authorizations.append(
+                    (self.command, self.path.split("?")[0], self.headers.get("Authorization")))
+
             def do_GET(self):
+                self._note_authorization()
                 if self.path == "/health":
                     return self._json(200, {"status": "ok", "backend": "cpu", "models": len(outer.models)})
                 if self.path.startswith("/v1/models"):
@@ -73,6 +82,7 @@ class FakeAudioCppServer:
                 return self._json(404, {"error": "not found"})
 
             def do_POST(self):
+                self._note_authorization()
                 if self.path != "/v1/audio/transcriptions/details":
                     return self._json(404, {"error": "not found"})
                 length = int(self.headers.get("Content-Length") or 0)
