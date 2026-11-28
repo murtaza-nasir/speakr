@@ -437,6 +437,9 @@ class ConnectorRegistry:
                 max_duration = 0
             return {
                 'base_url': base_url,
+                # Optional: audio.cpp itself checks no key, a proxy in front
+                # of it (LocalAI, llama-swap) may.
+                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
                 # The id of a model in the audiocpp_server config.
                 'model': os.environ.get('TRANSCRIPTION_MODEL', ''),
                 # On when the model assigns speaker labels (VibeVoice ASR, Nemotron 3

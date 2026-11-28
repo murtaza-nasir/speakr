@@ -78,9 +78,10 @@ def test_base_url_is_required_and_the_model_when_a_recording_is_sent():
         without_model.transcribe(request_for(wav_bytes()))
 
 
-def test_no_key_field_and_a_trailing_v1_is_dropped():
-    props = AudioCppTranscriptionConnector.get_config_schema()["properties"]
-    assert "api_key" not in props
+def test_an_optional_write_only_key_field_and_a_trailing_v1_is_dropped():
+    schema = AudioCppTranscriptionConnector.get_config_schema()
+    assert schema["properties"]["api_key"]["writeOnly"] is True
+    assert "api_key" not in schema["required"]
     assert connector(base_url="http://audiocpp.test:8080/v1/").base_url == "http://audiocpp.test:8080"
 
 
@@ -103,7 +104,7 @@ def test_whole_recordings_unless_a_duration_limit_is_set():
 
 def test_environment_config(monkeypatch):
     for name in ("TRANSCRIPTION_BASE_URL", "TRANSCRIPTION_MODEL", "ASR_DIARIZE",
-                 "ASR_TIMEOUT", "AUDIOCPP_MAX_DURATION_SECONDS"):
+                 "ASR_TIMEOUT", "AUDIOCPP_MAX_DURATION_SECONDS", "TRANSCRIPTION_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("TRANSCRIPTION_CONNECTOR", "audiocpp")
     monkeypatch.setenv("TRANSCRIPTION_BASE_URL", "http://audiocpp:8080  # comment")
@@ -112,12 +113,22 @@ def test_environment_config(monkeypatch):
     monkeypatch.setenv("AUDIOCPP_MAX_DURATION_SECONDS", "3300")
     registry = ConnectorRegistry()
     assert registry._build_config_from_env("audiocpp") == {
-        "base_url": "http://audiocpp:8080", "model": "vibevoice-asr",
+        "base_url": "http://audiocpp:8080", "api_key": "", "model": "vibevoice-asr",
         "model_diarizes": True, "timeout": 1800, "max_duration_seconds": 3300,
     }
     active = registry.initialize_from_env()
     assert isinstance(active, AudioCppTranscriptionConnector)
     assert active.supports_diarization
+    assert active.api_key == ""
+
+
+def test_environment_key(monkeypatch):
+    monkeypatch.setenv("TRANSCRIPTION_CONNECTOR", "audiocpp")
+    monkeypatch.setenv("TRANSCRIPTION_BASE_URL", "http://audiocpp:8080")
+    monkeypatch.setenv("TRANSCRIPTION_API_KEY", "proxy-key")
+    registry = ConnectorRegistry()
+    assert registry._build_config_from_env("audiocpp")["api_key"] == "proxy-key"
+    assert registry.initialize_from_env().api_key == "proxy-key"
 
 
 # ---------------------------------------------------------------- response
@@ -257,8 +268,14 @@ def test_transcribe_posts_wav_model_and_language_to_the_details_route(fake_clien
     name, body, mime = call["files"]["file"]
     assert (name, mime) == ("meeting.wav", "audio/wav")
     assert body == audio
-    assert "Authorization" not in str(call["kwargs"])
+    assert not call["kwargs"].get("headers")
     assert response.has_diarization()
+
+
+def test_a_configured_key_is_sent_as_a_bearer_token(fake_client):
+    fake_client.answer = json_answer(200, {"text": "ok", "timing": {}})
+    connector(api_key="  proxy-key ").transcribe(request_for(wav_bytes()))
+    assert fake_client.calls[0]["kwargs"]["headers"] == {"Authorization": "Bearer proxy-key"}
 
 
 def test_a_profile_model_overrides_the_configured_one(fake_client):
@@ -303,16 +320,18 @@ def test_a_timeout_is_a_transcription_error(fake_client):
 # -------------------------------------------------------------------- probe
 
 
-def probe_with(monkeypatch, routes):
+def probe_with(monkeypatch, routes, headers=None, **config):
     seen = []
 
     def fake_get(url, **kwargs):
         seen.append((url, kwargs.get("timeout")))
+        if headers is not None:
+            headers.append(kwargs.get("headers") or {})
         status, payload = routes.get(url, (404, {"error": "not found"}))
         return httpx.Response(status, json=payload, request=httpx.Request("GET", url))
 
     monkeypatch.setattr(httpx, "get", fake_get)
-    return connector().probe(), seen
+    return connector(**config).probe(), seen
 
 
 def test_probe_lists_the_server_models(monkeypatch):
@@ -339,3 +358,22 @@ def test_probe_reports_a_failed_server(monkeypatch):
         "http://audiocpp.test:8080/health": (503, {"status": "loading"}),
     })
     assert not result.ok and result.status == 503
+
+
+def test_probe_sends_the_key_to_model_discovery_and_health(monkeypatch):
+    headers = []
+    result, seen = probe_with(monkeypatch, {
+        "http://audiocpp.test:8080/health": (200, {"status": "ok"}),
+    }, headers=headers, api_key="proxy-key")
+    assert result.ok
+    assert [url for url, _ in seen] == ["http://audiocpp.test:8080/v1/models",
+                                        "http://audiocpp.test:8080/health"]
+    assert headers == [{"Authorization": "Bearer proxy-key"}] * 2
+
+
+def test_probe_without_a_key_sends_no_authorization(monkeypatch):
+    headers = []
+    probe_with(monkeypatch, {
+        "http://audiocpp.test:8080/v1/models": (200, {"object": "list", "data": []}),
+    }, headers=headers)
+    assert headers == [{}]

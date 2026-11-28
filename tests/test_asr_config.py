@@ -711,3 +711,41 @@ def test_environment_label_without_a_model_is_the_connector(clean_env):
     profile = ac.environment_profile()
     assert profile["label"] == "whisper-asr"
     assert profile["id"] == "env:whisper-asr:"
+
+
+# ------------------------------------------------------------- audio.cpp key
+
+
+def _audiocpp_profile(**overrides):
+    profile = {
+        "label": "audio.cpp A",
+        "connector": "audiocpp",
+        "config": {"base_url": "http://audiocpp.lan:8080", "model": "vibevoice-asr",
+                   "api_key": "proxy-key"},
+        "visible": True,
+    }
+    profile.update(overrides)
+    return profile
+
+
+def test_audiocpp_key_is_a_masked_secret(ctx, clean_env):
+    assert ac.secret_fields("audiocpp") == {"api_key"}
+    created = ac.create_profile(_audiocpp_profile())
+    assert _stored(created.profile["id"])["config"]["api_key"] == "proxy-key"
+    assert ac.get_model(created.profile["id"])["config"]["api_key"] == ac.MASKED_API_KEY
+
+
+def test_audiocpp_key_is_kept_on_an_edit_and_dropped_on_a_url_change(ctx, clean_env):
+    created = ac.create_profile(_audiocpp_profile())
+    profile_id = created.profile["id"]
+    ac.update_profile(profile_id, {"config": {"api_key": ac.MASKED_API_KEY, "model": "parakeet-tdt"}})
+    assert _stored(profile_id)["config"]["api_key"] == "proxy-key"
+    ac.update_profile(profile_id, {"config": {"base_url": "http://other.lan:8080"}})
+    assert _stored(profile_id)["config"]["api_key"] == ""
+
+
+def test_audiocpp_profile_without_a_key_is_accepted(ctx, clean_env):
+    profile = _audiocpp_profile()
+    profile["config"].pop("api_key")
+    created = ac.create_profile(profile)
+    assert not _stored(created.profile["id"])["config"].get("api_key")
