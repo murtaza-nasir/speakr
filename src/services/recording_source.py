@@ -24,6 +24,11 @@ import os
 import shutil
 from typing import Protocol
 
+# Werkzeug copies an upload in 16 KiB pieces by default. 1 MiB pieces (#711)
+# stage a large upload several times faster on Docker Desktop bind mounts and
+# SMB/NFS shares, where each write crosses the virtualisation or network layer.
+UPLOAD_BUFFER_BYTES = 1024 * 1024
+
 
 class RecordingSource(Protocol):
     """The minimal read/copy contract the ingestion pipeline relies on."""
@@ -59,7 +64,7 @@ class FileStorageSource:
         return self._file.tell()
 
     def save(self, destination):
-        self._file.save(destination)
+        self._file.save(destination, buffer_size=UPLOAD_BUFFER_BYTES)
 
 
 class PathSource:

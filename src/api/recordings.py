@@ -2506,7 +2506,8 @@ def _upload_incognito_request():
         request_dir = incognito_temp.new_request_dir()
         with tempfile.NamedTemporaryFile(delete=False, suffix=_ext, dir=request_dir) as tmp:
             temp_filepath = tmp.name
-            file.save(temp_filepath)
+            from src.services.recording_source import UPLOAD_BUFFER_BYTES
+            file.save(temp_filepath, buffer_size=UPLOAD_BUFFER_BYTES)
             incognito_log.info(f"[Incognito] Temp file saved: {temp_filepath}")
 
         # Cut before transcription. A bad range is the same 400 a normal
