@@ -272,23 +272,31 @@ class TestSendFileConditional(unittest.TestCase):
         with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
             return f.read()
 
-    def test_recordings_streaming_has_conditional(self):
-        """Streaming send_file in recordings.py has conditional=True."""
-        content = self._read_file('src/api/recordings.py')
-        self.assertIn('send_file(delivery.local_path, mimetype=serve_mime, conditional=True)', content)
+    # The audio routes serve a local file through recording_media_response
+    # (src/utils/mime.py), shared by the web, public share and API v1 routes
+    # since #720.
 
-    def test_recordings_download_has_conditional(self):
-        """Download send_file in recordings.py has conditional=True."""
-        content = self._read_file('src/api/recordings.py')
-        self.assertIn('as_attachment=True,', content)
-        self.assertIn('download_name=download_name,', content)
-        self.assertIn('mimetype=serve_mime,', content)
-        self.assertIn('conditional=True,', content)
+    def test_media_helper_has_conditional(self):
+        """The shared send_file call has conditional=True for streaming and downloads."""
+        content = self._read_file('src/utils/mime.py')
+        self.assertIn('response = send_file(path, mimetype=mimetype, as_attachment=download,', content)
+        self.assertIn('download_name=download_name, conditional=True)', content)
 
-    def test_shares_has_conditional(self):
-        """send_file in shares.py has conditional=True."""
+    def test_recordings_streaming_and_download_use_the_helper(self):
+        """recordings.py serves streaming and downloads through the shared helper."""
+        content = self._read_file('src/api/recordings.py')
+        self.assertIn('return recording_media_response(recording, delivery.local_path, serve_mime,', content)
+        self.assertIn('download=download, download_name=download_name)', content)
+
+    def test_shares_uses_the_helper(self):
+        """shares.py serves through the shared helper."""
         content = self._read_file('src/api/shares.py')
-        self.assertIn('send_file(delivery.local_path, mimetype=serve_mime, conditional=True)', content)
+        self.assertIn('return recording_media_response(recording, delivery.local_path, serve_mime)', content)
+
+    def test_api_v1_uses_the_helper(self):
+        """api_v1.py serves through the shared helper."""
+        content = self._read_file('src/api/api_v1.py')
+        self.assertIn('return recording_media_response(recording, delivery.local_path, serve_mime,', content)
 
 
 class TestFrontendTemplates(unittest.TestCase):

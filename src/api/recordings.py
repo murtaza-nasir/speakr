@@ -53,8 +53,8 @@ from src.services.document import (
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
 from src.services.embeddings import process_recording_chunks
 from src.file_exporter import export_recording
-from src.utils.mime import (served_media_mime, sandbox_media_response, stale_media_request,
-                            stale_media_response, versioned_media_response)
+from src.utils.mime import (served_media_mime, recording_media_response,
+                            stale_media_redirect_response)
 from src.utils.search import LIKE_ESCAPE, contains_pattern, text_contains, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import ingest
@@ -3490,27 +3490,18 @@ def get_audio(recording_id):
         )
 
         if delivery.mode == 'redirect_url':
-            # The object store compares If-Range with its own ETag: a range
-            # under an earlier revision is refused here (#707)
-            if not download and stale_media_request(recording):
-                return stale_media_response(recording)
+            # A range under an earlier revision is refused here (#707)
+            rejection = stale_media_redirect_response(recording, download=download)
+            if rejection is not None:
+                return rejection
             return redirect(delivery.url, code=302)
 
         if not delivery.local_path or not os.path.exists(delivery.local_path):
             current_app.logger.error(f"Audio file of recording {recording.id} missing from server: {loggable_locator(recording.audio_path)}")
             return jsonify(api_error('audio_file_missing')), 404
 
-        if download:
-            return sandbox_media_response(send_file(
-                delivery.local_path,
-                as_attachment=True,
-                download_name=download_name,
-                mimetype=serve_mime,
-                conditional=True,
-            ))
-
-        return versioned_media_response(send_file(delivery.local_path, mimetype=serve_mime, conditional=True),
-                                        recording)
+        return recording_media_response(recording, delivery.local_path, serve_mime,
+                                        download=download, download_name=download_name)
     except HTTPException:
         # A range past the end stays a 416 with its Content-Range (#703)
         raise

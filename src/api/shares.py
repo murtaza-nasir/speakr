@@ -9,7 +9,7 @@ This blueprint handles:
 
 import os
 import json
-from flask import Blueprint, render_template, request, redirect, jsonify, send_file, current_app
+from flask import Blueprint, render_template, request, redirect, jsonify, current_app
 from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
@@ -22,8 +22,8 @@ from src.utils.route_errors import internal_error
 from src.services.storage import get_storage_service
 from src.services.public_shares import (active_share_or_404, link_is_https, public_sharing_enabled, public_url,
                                         user_can_share_publicly)
-from src.utils.mime import (served_media_mime, stale_media_request,
-                            stale_media_response, versioned_media_response)
+from src.utils.mime import (served_media_mime, recording_media_response,
+                            stale_media_redirect_response)
 from src.utils.log_filters import loggable_error, loggable_locator
 from src.utils.localization import api_error, translate, request_language
 from src.utils.request_body import flag_fields, json_body, json_object_body
@@ -187,17 +187,17 @@ def get_shared_audio(public_id):
             is_public=True,
         )
         if delivery.mode == 'redirect_url':
-            # The object store compares If-Range with its own ETag (#707)
-            if stale_media_request(recording):
-                return stale_media_response(recording)
+            # A range under an earlier revision is refused here (#707)
+            rejection = stale_media_redirect_response(recording)
+            if rejection is not None:
+                return rejection
             _audit_public_link('share.public.media.played', share)
             return redirect(delivery.url, code=302)
         if not delivery.local_path or not os.path.exists(delivery.local_path):
             current_app.logger.error(f"Audio file of recording {recording.id} missing from server: {loggable_locator(recording.audio_path)}")
             return jsonify(api_error('audio_file_missing')), 404
         _audit_public_link('share.public.media.played', share)
-        return versioned_media_response(send_file(delivery.local_path, mimetype=serve_mime, conditional=True),
-                                        recording)
+        return recording_media_response(recording, delivery.local_path, serve_mime)
     except HTTPException:
         # Let first_or_404() (and any other HTTP error) keep its real status —
         # an unknown public_id must stay a 404, not be masked as a 500.

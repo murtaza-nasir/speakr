@@ -1,4 +1,4 @@
-"""Byte ranges and versions of the media routes (#703, #707).
+"""Byte ranges and versions of the media routes (#703, #707, #720).
 
 A range past the end of a file is a 416 with `Content-Range: bytes */<length>`
 on every route that serves a recording's audio, never a 500. A range inside
@@ -7,7 +7,8 @@ the file stays a 206.
 The players address the audio as <route>?v=<audio_revision>. A range request
 under an earlier revision whose If-Range names an earlier file is a 410, so
 that no player receives a 200 of the whole new file in answer to a range of
-the old one. Any other request is served the current file.
+the old one. Any other request is served the current file. API v1 follows
+the same rule as the web route and the public link (#720).
 """
 
 import shutil
@@ -270,3 +271,75 @@ def test_a_stale_version_on_a_public_link_is_a_410(created, tmp_path):
     # The page gives its player the current version
     page = anonymous_client().get(f'/share/{public_id}').get_data(as_text=True)
     assert f'"audio_revision": "{recording.audio_revision}"' in page
+
+
+# --- #720: API v1 follows the same revision rule --------------------------------
+
+def _api(owner):
+    plain, _ = api_token(owner, scopes='["read"]')
+    return anonymous_client(), bearer(plain)
+
+
+def test_a_stale_version_is_a_410_on_api_v1(created, tmp_path):
+    owner, recording, size = _recording(created, tmp_path)
+    client, auth = _api(owner)
+    resp = client.get(f'/api/v1/recordings/{recording.id}/audio?v=stale-review-revision',
+                      headers={**auth, 'Range': f'bytes=0-{size - 1}', 'If-Range': '"stale-review-revision"'})
+    assert (resp.status_code, resp.headers.get('X-Audio-Revision')) == (410, recording.audio_revision)
+    assert resp.get_json() == {'audio_revision': recording.audio_revision}
+    assert resp.headers['Cache-Control'] == 'no-store'
+    assert 'Content-Range' not in resp.headers
+
+
+def test_a_current_version_on_api_v1_is_served_with_its_revision(created, tmp_path):
+    owner, recording, size = _recording(created, tmp_path)
+    client, auth = _api(owner)
+    url = f'/api/v1/recordings/{recording.id}/audio?v={recording.audio_revision}'
+    resp = client.get(url, headers={**auth, 'Range': 'bytes=0-99'})
+    assert resp.status_code == 206
+    assert resp.headers['Content-Range'] == f'bytes 0-99/{size}'
+    assert resp.headers.get('X-Audio-Revision') == recording.audio_revision
+    assert resp.headers['Content-Security-Policy'] == 'sandbox'
+    etag = resp.headers['ETag']
+    resp.close()
+    resp = client.get(url, headers={**auth, 'Range': 'bytes=100-199', 'If-Range': etag})
+    assert resp.status_code == 206 and resp.headers['Content-Range'] == f'bytes 100-199/{size}'
+    assert resp.headers.get('X-Audio-Revision') == recording.audio_revision
+    resp.close()
+    # Without If-Range, a stale version is still served the current file
+    resp = client.get(f'/api/v1/recordings/{recording.id}/audio?v=old', headers={**auth, 'Range': 'bytes=0-9'})
+    assert resp.status_code == 206 and resp.headers.get('X-Audio-Revision') == recording.audio_revision
+    resp.close()
+    # A request without a range is the whole file, with its revision
+    resp = client.get(f'/api/v1/recordings/{recording.id}/audio', headers=auth)
+    assert resp.status_code == 200 and resp.headers.get('X-Audio-Revision') == recording.audio_revision
+    resp.close()
+
+
+def test_a_download_on_api_v1_is_never_refused_for_a_version(created, tmp_path):
+    owner, recording, size = _recording(created, tmp_path)
+    client, auth = _api(owner)
+    resp = client.get(f'/api/v1/recordings/{recording.id}/audio?download=true&v=old',
+                      headers={**auth, 'Range': 'bytes=100-199', 'If-Range': '"stale"'})
+    assert resp.status_code == 200
+    assert resp.headers['Content-Disposition'].startswith('attachment')
+    assert resp.headers['Content-Security-Policy'] == 'sandbox'
+    resp.close()
+
+
+def test_a_stale_version_is_a_410_before_the_redirect_on_api_v1(created):
+    owner = make_user(created)
+    recording = make_recording(owner, audio_path='s3://bucket/a.mp3', mime_type='audio/mpeg', file_size=1000)
+    client, auth = _api(owner)
+    url = f'/api/v1/recordings/{recording.id}/audio'
+    with mock.patch('src.api.api_v1.get_storage_service', return_value=_S3()):
+        resp = client.get(f'{url}?v=stale-review-revision',
+                          headers={**auth, 'Range': 'bytes=500-', 'If-Range': '"stale-review-revision"'})
+        assert resp.status_code == 410
+        assert resp.headers['X-Audio-Revision'] == recording.audio_revision
+        current = client.get(f'{url}?v={recording.audio_revision}',
+                             headers={**auth, 'Range': 'bytes=500-', 'If-Range': '"x"'})
+        assert current.status_code == 302
+        download = client.get(f'{url}?download=true&v=old',
+                              headers={**auth, 'Range': 'bytes=500-', 'If-Range': '"x"'})
+        assert download.status_code == 302

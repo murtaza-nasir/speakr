@@ -25,7 +25,7 @@ from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, to_utc_naive
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
                                     parse_flag, str_field)
 
-from flask import Blueprint, jsonify, request, current_app, send_file, redirect
+from flask import Blueprint, jsonify, request, current_app, redirect
 from flask_login import login_required, current_user
 from src.utils.token_auth import public_route, require_scope, token_rate_key
 from src.services import audit
@@ -49,7 +49,8 @@ from src.api.recordings import (
     ingest_uploaded_recording,
 )
 from src.services.storage import get_storage_service
-from src.utils.mime import served_media_mime, sandbox_media_response
+from src.utils.mime import (served_media_mime, recording_media_response,
+                            stale_media_redirect_response)
 from src.utils.token_auth import load_user_from_token_value
 from src.utils.localization import api_error, translate
 from src.utils.error_text import log_failure
@@ -4333,27 +4334,29 @@ def download_audio(recording_id):
     raw_name = recording.original_filename or f'recording-{recording_id}.mp3'
     safe_download_name = secure_filename(raw_name) or f'recording-{recording_id}'
 
+    serve_mime = served_media_mime(recording.mime_type or 'audio/mpeg')
     storage = get_storage_service()
     delivery = storage.get_audio_delivery(
         recording.audio_path,
         download=download,
-        mime_type=served_media_mime(recording.mime_type or 'audio/mpeg'),
+        mime_type=serve_mime,
         download_name=safe_download_name,
         is_public=False,
     )
 
     if delivery.mode == 'redirect_url':
+        # The same revision rule as the web route (#720): a range under an
+        # earlier revision is refused before the redirect.
+        rejection = stale_media_redirect_response(recording, download=download)
+        if rejection is not None:
+            return rejection
         return redirect(delivery.url, code=302)
 
     if not delivery.local_path or not os.path.exists(delivery.local_path):
         return jsonify(api_error('audio_file_not_found')), 404
 
-    return sandbox_media_response(send_file(
-        delivery.local_path,
-        mimetype=served_media_mime(recording.mime_type or 'audio/mpeg'),
-        as_attachment=download,
-        download_name=safe_download_name,
-    ))
+    return recording_media_response(recording, delivery.local_path, serve_mime,
+                                    download=download, download_name=safe_download_name)
 
 
 # =============================================================================
