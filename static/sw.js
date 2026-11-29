@@ -8,7 +8,14 @@
 //   - Files under /static/ are kept in Cache Storage. A request with this
 //     release's ?v= is answered from the cache first; any other static
 //     request goes to the network and the cached copy is used only when
-//     the network fails.
+//     the network fails. A transient error status (408, 429, 500, 502,
+//     503, 504) for such a file is answered with the cached copy only when
+//     both the copy and the page are of this worker's release (#712): the
+//     server names the release of each static file in X-Speakr-Version,
+//     and the worker remembers the release of each page from the ?v= of
+//     its versioned files. Otherwise the request is tried again a few
+//     times and the last error is passed on, for the page's startup
+//     supervisor (includes/loading_overlay.html) to reload the page.
 //   - A navigation (a page) always goes to the network. When the network
 //     fails, or a reverse proxy answers 502 or 504 because Speakr behind it
 //     is down, the offline recorder is answered (static/offline-recorder.html,
@@ -123,7 +130,8 @@ const isPrivatePath = (path) => !path.startsWith('/static/') && startsWithAny(pa
  *   bypass: not handled, the browser does what it does without a worker;
  *   navigate: network only, the offline page when the network fails;
  *   static-cache-first: this release's file, from the cache when it is there;
- *   static-network-first: a static file without ?v=, cached copy only offline;
+ *   static-network-first: a static file without ?v=, cached copy offline, or
+ *     for a transient error when copy and page are of this release;
  *   static-network-only: a static file of another release, never stored.
  */
 function routeRequest(request, origin, version) {
@@ -283,17 +291,111 @@ const cacheFirst = async (event, route) => {
   return response;
 };
 
-const networkFirst = async (event, route) => {
+// #712: statuses of a server or proxy that is briefly away or overloaded.
+// A 401, 403 or 404 is final and is passed through as it is.
+const TRANSIENT_STATUSES = [408, 429, 500, 502, 503, 504];
+// The header in which the server names the release of a static file.
+const BUILD_HEADER = 'X-Speakr-Version';
+// Waits before the second and the third try of a transient error, and the
+// longest Retry-After the worker waits for; a longer one is not waited for.
+const RETRY_DELAYS_MS = [500, 1500];
+const MAX_RETRY_AFTER_MS = 3000;
+
+// The release of each page (client) that this worker has seen, from the ?v=
+// of the versioned static files the page asked for. A page asks for its
+// stylesheets, loading.js and app.modular.js with ?v= before the modules
+// they import. Held in memory only: a worker that was stopped and started
+// again knows no page, and then serves no cached copy for an error status.
+const clientReleases = new Map();
+const MAX_CLIENTS = 100;
+
+const noteClientRelease = (clientId, url) => {
+  if (!clientId) return;
+  let v;
   try {
-    const response = await fetch(event.request);
-    event.waitUntil(store(route, event.request, response.clone()));
-    return response;
+    const parsed = new URL(url);
+    if (parsed.origin !== self.location.origin || !parsed.pathname.startsWith('/static/')) return;
+    v = parsed.searchParams.get('v');
+  } catch (e) {
+    return;
+  }
+  if (v === null) return;
+  clientReleases.delete(clientId);
+  clientReleases.set(clientId, v);
+  if (clientReleases.size > MAX_CLIENTS) clientReleases.delete(clientReleases.keys().next().value);
+};
+
+/**
+ * The cached copy of a file for a transient error status: only an HTTP 200
+ * copy that the server marked as this worker's release, for a page of the
+ * same release. A copy of another release, or for a page of another
+ * release, would mix files of two builds in one page.
+ */
+const sameReleaseCopy = async (event) => {
+  if (!VERSION || clientReleases.get(event.clientId) !== VERSION) return null;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(event.request, MATCH);
+    if (!cached || cached.status !== 200) return null;
+    if (cached.headers.get(BUILD_HEADER) !== VERSION) return null;
+    return cached;
+  } catch (e) {
+    return null;
+  }
+};
+
+/** How long to wait before the next try, in ms; null when the response asks for a longer wait. */
+const retryDelay = (response, attempt) => {
+  const header = (response.headers.get('Retry-After') || '').trim();
+  if (header) {
+    let ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+    if (Number.isFinite(ms)) {
+      ms = Math.max(0, ms);
+      return ms <= MAX_RETRY_AFTER_MS ? ms : null;
+    }
+  }
+  return RETRY_DELAYS_MS[attempt];
+};
+
+const sleep = (ms) => new Promise((resolve) => {
+  if (typeof setTimeout === 'function') setTimeout(resolve, ms);
+  else resolve();
+});
+
+const networkFirst = async (event, route) => {
+  let response;
+  try {
+    response = await fetch(event.request);
   } catch (error) {
+    // No network: the cached copy, as without the server.
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(event.request, MATCH);
     if (cached) return cached;
     throw error;
   }
+  if (!TRANSIENT_STATUSES.includes(response.status)) {
+    event.waitUntil(store(route, event.request, response.clone()));
+    return response;
+  }
+  const copy = await sameReleaseCopy(event);
+  if (copy) return copy;
+  for (let attempt = 0; attempt < RETRY_DELAYS_MS.length; attempt += 1) {
+    const delay = retryDelay(response, attempt);
+    if (delay === null) break;
+    await sleep(delay);
+    let next;
+    try {
+      next = await fetch(event.request);
+    } catch (e) {
+      break;
+    }
+    response = next;
+    if (!TRANSIENT_STATUSES.includes(response.status)) {
+      event.waitUntil(store(route, event.request, response.clone()));
+      return response;
+    }
+  }
+  return response;
 };
 
 /**
@@ -405,6 +507,8 @@ self.addEventListener('fetch', (event) => {
   // A request the browser may answer from its own cache only (developer
   // tools) cannot be fetched by a worker.
   if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
+
+  noteClientRelease(event.clientId, request.url);
 
   const route = routeRequest({
     method: request.method,

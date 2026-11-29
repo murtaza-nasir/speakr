@@ -239,23 +239,56 @@ def test_a_page_that_never_hides_the_overlay_is_shown_after_8_seconds(browser, a
         context.close()
 
 
+APP_SCRIPT = re.compile(r"/static/js/app\.modular\.js")
+RELOAD_COUNT = "() => Object.entries(sessionStorage).filter(([k]) => k.startsWith('speakr-startup-reloads:')).map(([, v]) => v)"
+
+
 def test_an_app_that_does_not_start_offers_a_reload(browser, account):
     context, page, problems = session(browser, account)
+    hits = []
     try:
-        page.route(re.compile(r"/static/js/app\.modular\.js"), lambda route: route.abort())
+        context.route(APP_SCRIPT, lambda route: (hits.append(route.request.url), route.abort()))
         page.goto(f"{BASE}/")
         stalled = page.locator(".app-loading-overlay.app-loading-stalled")
-        stalled.wait_for(state="visible", timeout=FALLBACK_WITHIN)
+        # The page loads again on its own twice (#712) before it offers the button.
+        stalled.wait_for(state="visible", timeout=FALLBACK_WITHIN + 10000)
         assert en("server.loadingOverlay.stalled") in stalled.inner_text()
         # The template of the app stays hidden behind the overlay
         state = page.evaluate("""() => ({loading: document.documentElement.classList.contains('app-loading'),
             cloak: document.querySelector('#app').hasAttribute('v-cloak'),
             opacity: getComputedStyle(document.querySelector('#app')).opacity})""")
         assert state == {"loading": True, "cloak": True, "opacity": "0"}, state
-        page.unroute(re.compile(r"/static/js/app\.modular\.js"))
+        assert page.evaluate(RELOAD_COUNT) == ["2"]
+        assert len(hits) == 3, hits
+        # No further reload: the count stays.
+        page.wait_for_timeout(4000)
+        assert len(hits) == 3, hits
+        context.unroute(APP_SCRIPT)
         stalled.get_by_role("button", name=en("server.loadingOverlay.reload")).click()
         page.wait_for_function(SHOWN, timeout=30000)
         assert page.locator(".app-loading-stalled").count() == 0
+        assert page.evaluate(RELOAD_COUNT) == []
+    finally:
+        context.close()
+
+
+def test_an_app_whose_script_failed_once_starts_without_a_click(browser, account):
+    context, page, problems = session(browser, account)
+    hits = []
+
+    def fail_once(route):
+        hits.append(route.request.url)
+        if len(hits) == 1:
+            route.abort()
+        else:
+            route.continue_()
+    try:
+        context.route(APP_SCRIPT, fail_once)
+        page.goto(f"{BASE}/")
+        page.wait_for_function(SHOWN, timeout=30000)
+        assert len(hits) >= 1
+        assert page.locator(".app-loading-stalled").count() == 0
+        assert page.evaluate(RELOAD_COUNT) == []
     finally:
         context.close()
 

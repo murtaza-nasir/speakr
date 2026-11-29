@@ -57,14 +57,17 @@ function loadWorker({ version = '1.2.3', scope = `${ORIGIN}/`, network = () => f
         skipWaiting: vi.fn(),
         addEventListener: (type, handler) => { listeners[type] = handler; },
     };
-    const context = vm.createContext({ self, caches, fetch, URL, URLSearchParams, Response, Promise, console });
+    // The waits of the worker are recorded and do not take time.
+    const delays = [];
+    const setTimeout = (fn, ms) => { delays.push(ms); fn(); };
+    const context = vm.createContext({ self, caches, fetch, URL, URLSearchParams, Response, Promise, console, setTimeout });
     vm.runInContext(`${SOURCE}\n;self.__api = { routeRequest, mayStore, isPrivatePath, CACHE_NAME, OFFLINE_HTML, PRIVATE_PREFIXES, RECORDER_FILES, RECORDER_CSP, recorderFiles };`, context);
 
     /** Dispatch a fetch event; resolves with what the worker answered, or undefined when it did not. */
-    const dispatchFetch = async (request) => {
+    const dispatchFetch = async (request, { clientId = '' } = {}) => {
         let answer;
         const waits = [];
-        listeners.fetch({ request, respondWith: (p) => { answer = Promise.resolve(p); }, waitUntil: (p) => waits.push(p) });
+        listeners.fetch({ request, clientId, respondWith: (p) => { answer = Promise.resolve(p); }, waitUntil: (p) => waits.push(p) });
         const handled = answer !== undefined;
         let response;
         let error;
@@ -80,7 +83,7 @@ function loadWorker({ version = '1.2.3', scope = `${ORIGIN}/`, network = () => f
         await Promise.all(waits);
     };
     const cached = () => Object.fromEntries([...stores.entries()].map(([name, entries]) => [name, [...entries.keys()]]));
-    return { api: self.__api, self, listeners, caches, fetch, online, dispatchFetch, dispatch, cached, stores };
+    return { api: self.__api, self, listeners, caches, fetch, online, dispatchFetch, dispatch, cached, stores, delays };
 }
 
 const { api } = loadWorker();
@@ -271,6 +274,120 @@ describe('the fetch handler', () => {
         const missing = await worker.dispatchFetch(fakeRequest('/static/img/other.png', { destination: 'image' }));
         expect(missing.handled).toBe(true);
         expect(missing.error).toBeInstanceOf(TypeError); // a network error, as without a worker
+    });
+
+    describe('a transient error status for an unversioned file (#712)', () => {
+        const MODULE = `${ORIGIN}/static/js/modules/composables/recordings.js`;
+        const PAGE = 'page-1';
+        const moduleRequest = () => fakeRequest(MODULE, { destination: 'script', mode: 'same-origin' });
+        // A page of release 1.2.3 that has asked for its entry point, and a
+        // cached copy of the module that the server marked with a release.
+        const setup = async ({ network, copyRelease = '1.2.3', pageRelease = '1.2.3' }) => {
+            const worker = loadWorker({ network });
+            const copy = fakeResponse({ body: 'cached-js', headers: copyRelease === null ? {} : { 'X-Speakr-Version': copyRelease } });
+            // The entry point is cached too, so that asking for it reaches no network.
+            worker.stores.set('speakr-static-1.2.3', new Map([[MODULE, copy], [`${ORIGIN}/static/js/app.modular.js?v=1.2.3`, fakeResponse()]]));
+            if (pageRelease !== null) {
+                await worker.dispatchFetch(fakeRequest(`/static/js/app.modular.js?v=${pageRelease}`, { destination: 'script' }), { clientId: PAGE });
+            }
+            worker.fetch.mockClear();
+            return worker;
+        };
+
+        it('answers the copy of its release to a page of its release, for every transient status', async () => {
+            for (const status of [408, 429, 500, 502, 503, 504]) {
+                const worker = await setup({ network: () => fakeResponse({ status, body: 'error' }) });
+                const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+                expect(response.status, String(status)).toBe(200);
+                expect(response.body, String(status)).toBe('cached-js');
+                expect(worker.fetch, String(status)).toHaveBeenCalledTimes(1);
+                expect(worker.delays).toEqual([]);
+            }
+        });
+
+        it('serves no copy that the server did not mark with its release, and tries again', async () => {
+            for (const copyRelease of [null, '1.2.2', '']) {
+                const worker = await setup({ copyRelease, network: () => fakeResponse({ status: 503, body: 'unavailable' }) });
+                const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+                expect(response.status, String(copyRelease)).toBe(503);
+                expect(response.body).toBe('unavailable');
+                expect(worker.fetch).toHaveBeenCalledTimes(3);
+                expect(worker.delays).toEqual([500, 1500]);
+                // The copy is kept for the offline case.
+                expect(worker.stores.get('speakr-static-1.2.3').get(MODULE).body).toBe('cached-js');
+            }
+        });
+
+        it('serves no copy to a page of another release, or to a page it does not know', async () => {
+            for (const pageRelease of ['1.2.4', null]) {
+                const worker = await setup({ pageRelease, network: () => fakeResponse({ status: 503, body: 'unavailable' }) });
+                const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+                expect(response.status, String(pageRelease)).toBe(503);
+                expect(worker.fetch).toHaveBeenCalledTimes(3);
+            }
+            // The release noted for one page is not lent to another.
+            const worker = await setup({ network: () => fakeResponse({ status: 503 }) });
+            const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: 'page-2' });
+            expect(response.status).toBe(503);
+        });
+
+        it('notes the release of a page from its own origin only', async () => {
+            const worker = await setup({ pageRelease: null, network: () => fakeResponse({ status: 503 }) });
+            await worker.dispatchFetch(fakeRequest('https://cdn.example/static/js/x.js?v=1.2.3'), { clientId: PAGE });
+            await worker.dispatchFetch(fakeRequest('/api/recordings?v=1.2.3', { mode: 'cors' }), { clientId: PAGE });
+            worker.fetch.mockClear();
+            const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(response.status).toBe(503);
+        });
+
+        it('answers a later fresh response and stores it', async () => {
+            const answers = [fakeResponse({ status: 429 }), fakeResponse({ status: 502 }), fakeResponse({ body: 'fresh-js', headers: { 'X-Speakr-Version': '1.2.3' } })];
+            const worker = await setup({ copyRelease: null, network: () => answers.shift() });
+            const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(response.body).toBe('fresh-js');
+            expect(worker.stores.get('speakr-static-1.2.3').get(MODULE).body).toBe('fresh-js');
+        });
+
+        it('waits as long as Retry-After asks, up to three seconds, and not for a longer wait', async () => {
+            const short = await setup({ copyRelease: null, network: () => fakeResponse({ status: 429, headers: { 'Retry-After': '2' } }) });
+            await short.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(short.delays).toEqual([2000, 2000]);
+            expect(short.fetch).toHaveBeenCalledTimes(3);
+            const long = await setup({ copyRelease: null, network: () => fakeResponse({ status: 503, headers: { 'Retry-After': '120' } }) });
+            const { response } = await long.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(response.status).toBe(503);
+            expect(long.delays).toEqual([]);
+            expect(long.fetch).toHaveBeenCalledTimes(1);
+            const unreadable = await setup({ copyRelease: null, network: () => fakeResponse({ status: 503, headers: { 'Retry-After': 'soon' } }) });
+            await unreadable.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(unreadable.delays).toEqual([500, 1500]);
+        });
+
+        it('passes a final error through at once and keeps the copy', async () => {
+            for (const status of [401, 403, 404]) {
+                const worker = await setup({ network: () => fakeResponse({ status, body: 'final' }) });
+                const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+                expect(response.status, String(status)).toBe(status);
+                expect(worker.fetch).toHaveBeenCalledTimes(1);
+                expect(worker.stores.get('speakr-static-1.2.3').get(MODULE).body).toBe('cached-js');
+            }
+        });
+
+        it('prefers a fresh response to the copy and replaces the copy', async () => {
+            const worker = await setup({ network: () => fakeResponse({ body: '/* fresh-build-marker */', headers: { 'X-Speakr-Version': '1.2.3' } }) });
+            const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(response.body).toBe('/* fresh-build-marker */');
+            expect(worker.stores.get('speakr-static-1.2.3').get(MODULE).body).toBe('/* fresh-build-marker */');
+        });
+
+        it('stops trying when the network goes away and passes the last error on', async () => {
+            const online = { value: null };
+            const worker = await setup({ copyRelease: null, network: () => { online.value.value = false; return fakeResponse({ status: 503 }); } });
+            online.value = worker.online;
+            const { response } = await worker.dispatchFetch(moduleRequest(), { clientId: PAGE });
+            expect(response.status).toBe(503);
+            expect(worker.fetch).toHaveBeenCalledTimes(2);
+        });
     });
 
     it('leaves a static file of another release to the browser', async () => {

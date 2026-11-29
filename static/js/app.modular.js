@@ -4504,6 +4504,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         // loading.js did not load: the overlay of
                         // includes/loading_overlay.html is removed here.
                         window.__appLoaderHidden = true;
+                        if (typeof window.__speakrStartupDone === 'function') window.__speakrStartupDone();
                         document.documentElement.classList.remove('app-loading');
                         document.body.classList.remove('app-loading');
                         document.querySelectorAll('.app-loading-overlay').forEach((el) => el.remove());

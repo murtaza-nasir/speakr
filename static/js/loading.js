@@ -107,6 +107,9 @@ window.AppLoader = {
         // Remembered so a late init (either overlay script) cannot bring the
         // overlay back after the page has shown itself.
         window.__appLoaderHidden = true;
+        // The page has shown itself: the startup supervisor of
+        // includes/loading_overlay.html starts counting from zero again.
+        if (typeof window.__speakrStartupDone === 'function') window.__speakrStartupDone();
         try {
             // Remove app-loading class immediately to show content
             document.documentElement.classList.remove('app-loading');

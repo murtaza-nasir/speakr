@@ -1386,6 +1386,17 @@ def add_no_crawl_headers(response):
 
 
 @app.after_request
+def add_static_release_header(response):
+    """Name the release of each static file (#712). The service worker
+    answers a transient error for an unversioned module with its cached copy
+    only when that copy carries the release of the worker and of the page,
+    so a page never runs files of two releases."""
+    if request.endpoint == 'static':
+        response.headers['X-Speakr-Version'] = _app_version
+    return response
+
+
+@app.after_request
 def add_query_token_deprecation_header(response):
     """Mark responses to requests that sent an API token as ?token= (#500)."""
     from src.utils.token_auth import query_token_used

@@ -97,29 +97,78 @@
         }
         initLoadingOverlay();
 
+        // The overlay says that the page is slow and offers a reload.
+        function showStalled() {
+            var overlay = document.querySelector('.app-loading-overlay');
+            if (!overlay || overlay.classList.contains('app-loading-stalled')) return;
+            overlay.classList.add('app-loading-stalled');
+            overlay.setAttribute('role', 'alert');
+            overlay.querySelector('.app-loading-text').textContent = TEXT.stalled;
+            var reload = document.createElement('button');
+            reload.type = 'button';
+            reload.className = 'app-loading-reload';
+            reload.textContent = TEXT.reload;
+            reload.addEventListener('click', function () { window.location.reload(); });
+            overlay.querySelector('.app-loading-content').appendChild(reload);
+        }
+
+        // Startup supervisor (#712). A module script of the page that could
+        // not be fetched (an error status or no answer from the server)
+        // fires "error" on its script element. The page is then loaded
+        // again on its own, after 1 s and after 2 s, at most MAX_RELOADS
+        // times per release and tab; then, or without a network, the
+        // overlay offers the reload button. The count is kept in
+        // sessionStorage and removed once the page has shown itself
+        // (window.__speakrStartupDone, called by loading.js and the app).
+        var RELOAD_KEY = 'speakr-startup-reloads:' + {{ (app_version or '')|tojson }};
+        var MAX_RELOADS = 2;
+        var reloading = false;
+        function reloadsDone() {
+            try {
+                return parseInt(window.sessionStorage.getItem(RELOAD_KEY) || '0', 10) || 0;
+            } catch (e) {
+                return MAX_RELOADS; // no storage: no count, so no automatic reload
+            }
+        }
+        window.__speakrStartupDone = function () {
+            try { window.sessionStorage.removeItem(RELOAD_KEY); } catch (e) { /* no storage */ }
+        };
+        function startupFailed() {
+            if (window.__appLoaderHidden || reloading) return;
+            var done = reloadsDone();
+            if (done < MAX_RELOADS && navigator.onLine !== false) {
+                try {
+                    window.sessionStorage.setItem(RELOAD_KEY, String(done + 1));
+                } catch (e) {
+                    showStalled();
+                    return;
+                }
+                reloading = true;
+                setTimeout(function () { window.location.reload(); }, 1000 * Math.pow(2, done));
+                return;
+            }
+            showStalled();
+        }
+        document.addEventListener('error', function (event) {
+            var target = event.target;
+            if (target && target.tagName === 'SCRIPT' && target.type === 'module') startupFailed();
+        }, true);
+
         // loading.js and the page's own script hide this overlay. When
         // neither has done so after 8 seconds (a script did not load or
         // stopped with an error), the page is shown if its Vue app has
         // mounted. An app that has not mounted still has v-cloak on its
         // root, and showing it would put raw template text on screen; the
-        // overlay then says that the page is slow and offers a reload. A
-        // late mount still hides the overlay as usual.
+        // overlay then says that the page is slow and offers a reload,
+        // unless the supervisor above is about to reload the page. A late
+        // mount still hides the overlay as usual.
         setTimeout(function () {
             if (window.__appLoaderHidden) return;
             if (document.querySelector('[v-cloak]')) {
-                var overlay = document.querySelector('.app-loading-overlay');
-                if (!overlay || overlay.classList.contains('app-loading-stalled')) return;
-                overlay.classList.add('app-loading-stalled');
-                overlay.setAttribute('role', 'alert');
-                overlay.querySelector('.app-loading-text').textContent = TEXT.stalled;
-                var reload = document.createElement('button');
-                reload.type = 'button';
-                reload.className = 'app-loading-reload';
-                reload.textContent = TEXT.reload;
-                reload.addEventListener('click', function () { window.location.reload(); });
-                overlay.querySelector('.app-loading-content').appendChild(reload);
+                if (!reloading) showStalled();
                 return;
             }
+            window.__speakrStartupDone();
             window.__appLoaderHidden = true;
             document.documentElement.classList.remove('app-loading');
             if (document.body) document.body.classList.remove('app-loading');

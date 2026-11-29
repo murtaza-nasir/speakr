@@ -21,7 +21,11 @@ what that changes for a person, in headless Chromium:
 - a browser that still has the registration of an earlier release at
   /static/, and its cache with a page and an API response in it, ends with
   one worker at scope / and without that cache;
-- no notification permission is asked for and no push subscription is made.
+- no notification permission is asked for and no push subscription is made;
+- a transient error status for an unversioned module (#712) is answered
+  with the cached copy of the same release, or the page loads again on its
+  own, a bounded number of times; a permanent error ends with the reload
+  button and no loop, and a fresh answer replaces the cached copy.
 
 A service worker needs a secure context; http://127.0.0.1 and
 http://localhost count as one, which is what SPEAKR_BASE_URL is here and in
@@ -33,6 +37,7 @@ SPEAKR_BASE_URL, the instance of the browser smoke test.
 """
 
 import os
+import re
 import sys
 
 import pytest
@@ -609,3 +614,120 @@ def test_no_notification_permission_is_asked_and_no_push_subscription_is_made(co
         };
     }""")
     assert state == {"asked": [], "subscription": None, "notifications": 0}, state
+
+
+# --------------------------------------------------------------------------
+# A transient error for an unversioned module (#712)
+# --------------------------------------------------------------------------
+
+MODULE = "/static/js/modules/composables/recordings.js"
+MODULE_ROUTE = re.compile(re.escape(MODULE) + r"$")
+# The cached copy of a path: status, the release the server named and the start of the body
+CACHED_COPY = """async (path) => {
+    for (const name of await caches.keys()) {
+        const r = await (await caches.open(name)).match(path, { ignoreVary: true });
+        if (r) return { status: r.status, release: r.headers.get('X-Speakr-Version'), body: (await r.text()).slice(0, 200) };
+    }
+    return null;
+}"""
+MOUNTED = "() => !!document.querySelector('#app[data-v-app]')"
+STALLED = ".app-loading-overlay.app-loading-stalled"
+
+
+def warm_module(page):
+    """The page under the worker, loaded once more so that the module is in Cache Storage."""
+    controlled(page)
+    page.reload()
+    page.wait_for_load_state("load")
+    page.wait_for_function(f"async () => !!(await ({CACHED_COPY})({MODULE!r}))", timeout=15000)
+    copy = page.evaluate(CACHED_COPY, MODULE)
+    assert copy["status"] == 200 and copy["release"] == app_version(page), copy
+
+
+def count_loads(page):
+    """The number of main-frame navigations from now on."""
+    loads = {"n": 0}
+    page.on("framenavigated", lambda frame: loads.__setitem__("n", loads["n"] + 1) if frame == page.main_frame else None)
+    return loads
+
+
+def failing_first(status, times):
+    """A route handler: the first `times` requests get `status`, later ones reach the server."""
+    seen = {"failed": 0}
+
+    def handle(route):
+        if seen["failed"] < times:
+            seen["failed"] += 1
+            route.fulfill(status=status, body="unavailable", headers={"Content-Type": "text/plain"})
+        else:
+            route.continue_()
+    return handle, seen
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_transient_static_error_recovers_without_a_click(context, signed_in, status):
+    page = signed_in
+    warm_module(page)
+    handle, seen = failing_first(status, 1)
+    context.route(MODULE_ROUTE, handle)
+    loads = count_loads(page)
+    page.reload()
+    page.wait_for_function(MOUNTED, timeout=60000)
+    page.wait_for_timeout(1000)
+    assert seen["failed"] == 1, "the error was not injected"
+    assert page.locator(STALLED).count() == 0
+    # The cached copy of the same release answered: no reload was needed.
+    assert loads["n"] == 1, loads
+
+
+def test_transient_error_without_a_usable_copy_reloads_on_its_own(context, signed_in):
+    page = signed_in
+    warm_module(page)
+    # The copy is gone: the worker tries three times, passes the error on,
+    # and the page loads again by itself.
+    page.evaluate("""async (path) => { for (const name of await caches.keys()) await (await caches.open(name)).delete(path, { ignoreVary: true }); }""", MODULE)
+    handle, seen = failing_first(503, 3)
+    context.route(MODULE_ROUTE, handle)
+    loads = count_loads(page)
+    page.reload()
+    page.wait_for_function(MOUNTED, timeout=60000)
+    page.wait_for_timeout(1000)
+    assert seen["failed"] == 3
+    assert page.locator(STALLED).count() == 0
+    assert 2 <= loads["n"] <= 3, loads
+    # The count of automatic reloads starts from zero again after the page has shown itself.
+    assert page.evaluate("() => Object.keys(sessionStorage).filter((k) => k.startsWith('speakr-startup-reloads:'))") == []
+
+
+def test_permanent_static_failure_does_not_reload_forever(context, signed_in):
+    page = signed_in
+    warm_module(page)
+    context.route(MODULE_ROUTE, lambda route: route.fulfill(status=404, body="missing", headers={"Content-Type": "text/plain"}))
+    loads = count_loads(page)
+    page.reload()
+    page.locator(STALLED).wait_for(state="visible", timeout=60000)
+    settled = loads["n"]
+    page.wait_for_timeout(5000)
+    assert loads["n"] == settled, loads
+    assert settled <= 3, loads
+    assert page.locator(f"{STALLED} .app-loading-reload").count() == 1
+    assert not page.evaluate(MOUNTED)
+    # The 404 did not replace the copy.
+    copy = page.evaluate(CACHED_COPY, MODULE)
+    assert copy["status"] == 200, copy
+
+
+def test_fresh_static_response_wins_and_updates_cache(context, signed_in):
+    page = signed_in
+    warm_module(page)
+    marker = "/* fresh-build-marker */"
+    context.route(MODULE_ROUTE, lambda route: route.fulfill(status=200, body=marker,
+                                                            headers={"Content-Type": "text/javascript"}))
+    assert marker in page.evaluate("async (path) => (await fetch(path)).text()", MODULE)
+    context.unroute(MODULE_ROUTE)
+    context.set_offline(True)
+    try:
+        offline = page.evaluate("async (path) => (await fetch(path)).text()", MODULE)
+    finally:
+        context.set_offline(False)
+    assert marker in offline
