@@ -27,6 +27,10 @@ The connector can be specified or inferred based on your configuration. For text
 
 For a production deployment, ensure your system meets these requirements. You'll need Docker Engine version 20.10 or later and Docker Compose version 2.0 or later. The system should have at least 4GB of RAM, with 8GB recommended for optimal performance, especially if you're processing longer recordings. Plan for at least 20GB of free disk space to accommodate recordings and transcriptions, though actual requirements will depend on your usage patterns. The server should have a stable internet connection for API calls to transcription and AI services, unless you're running everything locally.
 
+### Supported browsers
+
+Speakr is supported on Chrome and Edge 111 or later, Firefox 121 or later, and Safari 16.2 or later, on desktop and on phones. The segment editor requires Firefox 125 or Safari 17 or later, because the popover attribute is used for its panels. Some features are available only in browsers that provide them, such as keeping the screen awake during a recording, the system share sheet and the highlighting of search matches in a transcript. In older browsers, parts of the layout and some colors are not displayed correctly.
+
 ## Choosing Your Deployment Method
 
 You have two main options for deploying Speakr. The first and recommended approach is using the pre-built Docker image from Docker Hub, which requires no source code and gets you running quickly. The second option is building from source, which is useful if you need to modify the code or prefer to build your own images. Both methods use Docker Compose for orchestration and management.
