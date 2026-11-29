@@ -540,6 +540,8 @@ class FairJobQueue:
                     return
                 job.status = 'completed'
                 job.completed_at = datetime.utcnow()
+                # The error of an earlier attempt is not this job's outcome.
+                job.error_message = None
                 # A cancel that arrived after the last safe point came too
                 # late: the job is complete. The state kept for a cancel is
                 # a copy of the old transcript and is not kept any longer.
@@ -888,9 +890,19 @@ class FairJobQueue:
         Returns the error message of a failure without retry (an empty
         transcript, an exhausted transcription budget), else None.
         """
-        from src.tasks.processing import transcribe_audio_task
+        from src.tasks.processing import transcribe_audio_task, transcript_is_stored, finish_stored_transcript
         from flask import current_app
         from src.services.storage import get_storage_service
+
+        # An earlier attempt of this upload's transcription stored the
+        # transcript, and a later step of the queue failed (the completion
+        # commit, #721). The transcript is kept: no second ASR run, and the
+        # audio is not fetched again. A reprocess is another job type and
+        # always runs ASR.
+        if job_type == 'transcribe' and job.is_new_upload and transcript_is_stored(recording):
+            logger.info(f"Job {job.id}: recording {recording.id} has its transcript already; "
+                        f"finishing without a second transcription")
+            return finish_stored_transcript(recording.id)
 
         storage = get_storage_service()
         audio_path = (recording.audio_path or '').strip()

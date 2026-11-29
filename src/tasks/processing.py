@@ -458,6 +458,33 @@ def _finish_after_post_transcript_failure(recording_id, will_auto_summarize, sum
     return None
 
 
+def transcript_is_stored(recording):
+    """True when the recording holds a transcript with text that is not an error message (#721)."""
+    from src.utils.error_formatting import is_transcription_error
+    transcription = recording.transcription if recording is not None else None
+    if not _has_transcript_content(transcription):
+        return False
+    return not (isinstance(transcription, str) and is_transcription_error(transcription))
+
+
+def finish_stored_transcript(recording_id):
+    """Finish a new upload whose transcript an earlier attempt stored (#721).
+
+    The earlier attempt ended after the transcript was committed, for
+    example when the queue could not commit the job as completed. The
+    recording is finished from the stored transcript without ASR: a
+    recording handed to its summary job (SUMMARIZING) returns SUMMARY_QUEUED
+    as the first attempt did, a COMPLETED one is left as it is, and any
+    other is finished by _finish_after_post_transcript_failure, which queues
+    the summary when one should follow.
+    """
+    from src.services.job_queue import SUMMARY_QUEUED
+    recording = db.session.get(Recording, recording_id)
+    if recording is not None and recording.status == 'SUMMARIZING':
+        return SUMMARY_QUEUED
+    return _finish_after_post_transcript_failure(recording_id, None, None)
+
+
 def generate_title_task(app_context, recording_id, will_auto_summarize=False):
     """Generates only a title for a recording based on transcription.
 
