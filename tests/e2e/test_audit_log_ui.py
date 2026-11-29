@@ -105,11 +105,20 @@ class Admin:
             })""", ROWS)
 
     def filter(self, name, value):
+        """Set a filter and wait for the answer of the server.
+
+        The page reads the filters 300 ms after the last change, so the
+        spinner is not on the page yet when the control changes: waiting for
+        the response is what tells the answer apart from the rows before it.
+        """
         control = self.page.locator(f'{TAB} [data-audit-filter="{name}"]')
-        if control.evaluate("el => el.tagName") == "SELECT":
-            control.select_option(value)
-        else:
-            control.fill(value)
+        with self.page.expect_response(lambda r: PAGE_REQUEST.search(r.url)) as answered:
+            if control.evaluate("el => el.tagName") == "SELECT":
+                control.select_option(value)
+            else:
+                control.fill(value)
+        response = answered.value
+        assert response.ok, f"HTTP {response.status} for {response.url}"
         self.loaded()
 
     def check(self, step, utilities=True):
@@ -263,8 +272,7 @@ def test_filters_are_applied_on_the_server(admin):
 
     clear = page.locator(f"{TAB} [data-audit-clear]")
     assert clear.is_visible()
-    clear.click()
-    admin.loaded()
+    admin.turn(clear)
     assert len(admin.rows()) == 50 and clear.count() == 0
     # A day in the future has no events; today has.
     admin.filter("from", "2099-01-01")
@@ -273,8 +281,7 @@ def test_filters_are_applied_on_the_server(admin):
     admin.filter("actor_kind", "anonymous")
     rows = admin.rows()
     assert rows and all(row["user"] == en("auditLog.actors.anonymous") for row in rows)
-    page.locator(f"{TAB} [data-audit-clear]").click()
-    admin.loaded()
+    admin.turn(page.locator(f"{TAB} [data-audit-clear]"))
     admin.check("filters")
 
 
@@ -294,8 +301,7 @@ def test_older_and_newer_page_through_the_log(admin):
     newer.click()
     admin.loaded()
     assert admin.rows() == first and newer.is_disabled()
-    page.locator(f"{TAB} [data-audit-clear]").click()
-    admin.loaded()
+    admin.turn(page.locator(f"{TAB} [data-audit-clear]"))
     admin.check("paging")
 
 
@@ -348,8 +354,7 @@ def test_refresh_reads_the_page_on_screen_again(admin):
     assert state() == before
 
     admin.turn(newer)
-    page.locator(f"{TAB} [data-audit-clear]").click()
-    admin.loaded()
+    admin.turn(page.locator(f"{TAB} [data-audit-clear]"))
     admin.check("refresh")
 
 
@@ -376,8 +381,7 @@ def test_export_links_carry_the_filters(admin):
             rows = [json.loads(line) for line in lines]
             assert len(rows) >= CHANGES and all(row["event_group"] == "admin" for row in rows)
             assert all(row["outcome"] == "success" for row in rows)
-    page.locator(f"{TAB} [data-audit-clear]").click()
-    admin.loaded()
+    admin.turn(page.locator(f"{TAB} [data-audit-clear]"))
     admin.check("export")
 
 
@@ -402,8 +406,7 @@ def test_view_activity_opens_the_tab_for_one_user(admin):
     admin.filter("outcome", "failed")
     assert {row["event"] for row in admin.rows()} == {"auth.login.failed"}
     admin.shot("audit-log-04-user-activity")
-    page.locator(f"{TAB} [data-audit-clear]").click()
-    admin.loaded()
+    admin.turn(page.locator(f"{TAB} [data-audit-clear]"))
     admin.check("view activity")
 
 

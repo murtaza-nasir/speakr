@@ -281,7 +281,7 @@ If WhisperX only shows "UNKNOWN_SPEAKER" instead of numbered speakers (SPEAKER_0
 
 2. **Missing or invalid HF_TOKEN**: The ASR container needs a valid HuggingFace token to download the diarization models. Ensure your `HF_TOKEN` environment variable is set in the ASR container configuration.
 
-3. **ASR_DIARIZE not enabled**: While this should be automatic when `USE_ASR_ENDPOINT=true`, explicitly set `ASR_DIARIZE=true` in your Speakr .env file if speakers aren't being detected.
+3. **ASR_DIARIZE not enabled**: `ASR_BASE_URL` enables ASR mode automatically, and diarization is on by default for ASR endpoints, but you can set `ASR_DIARIZE=true` explicitly in your Speakr .env file if speakers aren't being detected.
 
 4. **Docker networking issues**: If using the Speakr and ASR webservice containers in the same docker-compose, containers must communicate via service names (e.g., `http://whisper-asr:9000`), not localhost or external IPs.
 
@@ -303,13 +303,13 @@ Creating a [share link](user-guide/sharing.md) needs three things: public sharin
 
 Speakr does not check that the instance is reachable from the internet. A link that is created successfully still only opens for a recipient whose browser can reach the address in it, so a link from a LAN-only instance works on that network and nowhere else. If creation succeeds but recipients cannot open the link, check that the configured URL in `APP_BASE_URL` matches the address people actually use, including the scheme, and that the deployment itself is reachable from where they are. An expired link, and a link whose owner lost the permission to share publicly or whose instance has public sharing turned off, answers "not found" by design.
 
-### Inquire Mode Returns No Results
+### Ask Ambrose Returns No Results
 
 [Semantic search](user-guide/inquire-mode.md) requires the embedding model to be properly installed and initialized. Check the [Vector Store tab](admin-guide/vector-store.md) in admin settings and review [vector store troubleshooting](admin-guide/vector-store.md#troubleshooting-common-issues) - it should show "Available" status. If not, the sentence-transformers library might be missing or failed to load.
 
 All recordings need processing before they're searchable. The Vector Store tab shows how many recordings are processed versus pending. Use the process button to manually trigger embedding generation if automatic processing has stalled.
 
-Query formulation matters enormously. [Inquire Mode](user-guide/inquire-mode.md) understands context and meaning, not just keywords. Learn [effective search strategies](user-guide/inquire-mode.md#asking-effective-questions) in the user guide. Ask complete questions rather than typing isolated words. "What did we decide about the budget?" works better than just "budget decision".
+Query formulation matters enormously. [Ask Ambrose](user-guide/inquire-mode.md) understands context and meaning, not just keywords. Learn [effective search strategies](user-guide/inquire-mode.md#asking-effective-questions) in the user guide. Ask complete questions rather than typing isolated words. "What did we decide about the budget?" works better than just "budget decision".
 
 ## Additional Considerations
 
@@ -323,7 +323,7 @@ A separate [upload disclaimer](admin-guide/system-settings.md#upload-disclaimer)
 
 Speakr can run completely offline as all dependencies are built into the Docker image. For offline deployments, use local models via Ollama for [text generation](features.md#automatic-summarization) and ensure your ASR endpoint is hosted locally. The system will work without internet access once properly configured.
 
-**Inquire Mode (Semantic Search)**: If you use Inquire Mode with the default local embedding model (all-MiniLM-L6-v2, or any value configured via `EMBEDDING_MODEL`), the model is automatically cached in the persistent `instance/huggingface/` directory on first use. Run Speakr once with internet access to download the model, then it will load from cache on subsequent restarts and no further network access is required. Configurations that use `EMBEDDING_BASE_URL` to offload embeddings to an API provider naturally require network access to that provider on every request.
+**Ask Ambrose (Semantic Search)**: If you use Ask Ambrose with the default local embedding model (all-MiniLM-L6-v2, or any value configured via `EMBEDDING_MODEL`), the model is automatically cached in the persistent `instance/huggingface/` directory on first use. Run Speakr once with internet access to download the model, then it will load from cache on subsequent restarts and no further network access is required. Configurations that use `EMBEDDING_BASE_URL` to offload embeddings to an API provider naturally require network access to that provider on every request.
 
 ### Non-Docker Installation
 

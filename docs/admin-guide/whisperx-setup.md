@@ -151,10 +151,7 @@ If WhisperX is running on the same machine as Speakr:
 Update Speakr's `.env` file:
 
 ```bash
-# Enable ASR endpoint
-USE_ASR_ENDPOINT=true
-
-# Point to WhisperX service
+# Point to WhisperX service; ASR mode is enabled automatically
 ASR_BASE_URL=http://whisperx-asr-api:9000
 
 # Enable voice profile features (speaker embeddings)
@@ -191,7 +188,7 @@ If WhisperX is on a dedicated GPU server:
 Update Speakr's `.env`:
 
 ```bash
-USE_ASR_ENDPOINT=true
+# Point to the GPU machine; ASR mode is enabled automatically
 ASR_BASE_URL=http://GPU_MACHINE_IP:9000
 ASR_RETURN_SPEAKER_EMBEDDINGS=true
 ```
