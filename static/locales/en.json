@@ -1330,6 +1330,7 @@
     "noMessagesToDownload": "No chat messages to download.",
     "placeholder": "Ask {{name}}",
     "responseTruncated": "The reply stopped at the output token limit. Ask for the rest, or raise CHAT_MAX_TOKENS.",
+    "keywordSearchNotice": "Semantic search is unavailable at the moment. The results are from a keyword search.",
     "send": "Send",
     "suggestedQuestions": "Suggested questions",
     "thinking": "Thinking…",

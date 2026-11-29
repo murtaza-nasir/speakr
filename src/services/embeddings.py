@@ -126,7 +126,9 @@ def get_embedding_api_client():
 _API_EMBED_MAX_ATTEMPTS = int(os.environ.get('EMBEDDING_API_MAX_RETRIES', '3'))
 # After a full retry cycle fails, skip the embedding API for this long so
 # every search doesn't pay the retry latency while the provider is down.
-_API_EMBED_COOLDOWN_SECONDS = int(os.environ.get('EMBEDDING_API_COOLDOWN_SECONDS', '120'))
+# Searches use keyword matching in the meantime and say so (#723), so the
+# window is short: a provider that is back is used again after 30 s.
+_API_EMBED_COOLDOWN_SECONDS = int(os.environ.get('EMBEDDING_API_COOLDOWN_SECONDS', '30'))
 _api_embed_down_until = 0.0
 _API_EMBED_BASE_BACKOFF_SECONDS = float(os.environ.get('EMBEDDING_API_BACKOFF_SECONDS', '1.5'))
 
@@ -202,8 +204,9 @@ def _api_embed(texts, user_id=None, input_type="document"):
     # (searches fall back to keyword matching immediately; indexing fails
     # fast with the usual empty-list sentinel and is retried later).
     if time.time() < _api_embed_down_until:
-        current_app.logger.debug(
-            "Embedding API in failure cooldown; skipping call and using fallback")
+        current_app.logger.warning(
+            f"Embedding API in failure cooldown for {_api_embed_down_until - time.time():.0f} s more; "
+            "skipping the call, searches use keyword matching")
         return []
 
     if _USE_VOYAGE_API:
@@ -584,6 +587,30 @@ def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
 
 
 
+# The search modes of semantic_search_chunks() (#723).
+SEARCH_MODE_SEMANTIC = 'semantic'
+SEARCH_MODE_KEYWORD = 'keyword'
+
+
+class SearchResults(list):
+    """The (chunk, score) pairs of a search, with the mode that produced them (#723).
+
+    search_mode is 'keyword' when semantic_search_chunks() fell back to
+    keyword matching; the scores are then keyword match ratios, not cosine
+    similarities, and reason says why.
+    """
+
+    def __init__(self, pairs=(), search_mode=SEARCH_MODE_SEMANTIC, reason=None):
+        super().__init__(pairs)
+        self.search_mode = search_mode
+        self.reason = reason
+
+
+def search_mode_of(results):
+    """(search_mode, reason) of a result of semantic_search_chunks(); a plain list counts as semantic."""
+    return getattr(results, 'search_mode', SEARCH_MODE_SEMANTIC), getattr(results, 'reason', None)
+
+
 def semantic_search_chunks(user_id, query, filters=None, top_k=5):
     """
     Perform semantic search on transcript chunks with filtering.
@@ -596,20 +623,26 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
         top_k (int): Number of top chunks to return
 
     Returns:
-        list: List of relevant chunks with similarity scores
+        SearchResults: (chunk, score) pairs. The scores are cosine
+        similarities, or keyword match ratios when search_mode is 'keyword'
+        (the embeddings are unavailable; see search_mode_of()).
     """
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         # A negative index would widen the result to the whole library (#628)
         raise ValueError("top_k must be a positive integer")
+
+    def keyword_fallback(reason):
+        current_app.logger.warning(f"Semantic search degraded to keyword search: {reason}")
+        return SearchResults(basic_text_search_chunks(user_id, query, filters, top_k),
+                             SEARCH_MODE_KEYWORD, reason)
+
     try:
         # If embeddings are not available, fall back to basic text search
         if not EMBEDDINGS_AVAILABLE:
-            current_app.logger.info("Embeddings not available - using basic text search as fallback")
-            return basic_text_search_chunks(user_id, query, filters, top_k)
+            return keyword_fallback('embeddings_unavailable')
 
         if cosine_similarity is None:
-            current_app.logger.info("scikit-learn not installed - using basic text search as fallback")
-            return basic_text_search_chunks(user_id, query, filters, top_k)
+            return keyword_fallback('cosine_similarity_unavailable')
 
         # Generate embedding for the query (via API or local model). Attribute
         # the API call to the searching user so embedding cost tracking shows
@@ -617,12 +650,12 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
         if USE_API_EMBEDDINGS:
             api_vectors = _api_embed([query], user_id=user_id, input_type="query")
             if not api_vectors:
-                return basic_text_search_chunks(user_id, query, filters, top_k)
+                return keyword_fallback('embedding_api_unavailable')
             query_embedding = api_vectors[0]
         else:
             model = get_embedding_model()
             if not model:
-                return basic_text_search_chunks(user_id, query, filters, top_k)
+                return keyword_fallback('local_model_unavailable')
             query_embedding = model.encode([query])[0]
 
         # Get all accessible recording IDs (own + shared)
@@ -739,7 +772,7 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
             top_idx = np.argpartition(-similarities, top_k)[:top_k]
             order = top_idx[np.argsort(-similarities[top_idx])]
 
-        return [(kept_chunks[i], float(similarities[i])) for i in order]
+        return SearchResults([(kept_chunks[i], float(similarities[i])) for i in order])
         
     except Exception as e:
         current_app.logger.error(f"Error in semantic search: {e}")

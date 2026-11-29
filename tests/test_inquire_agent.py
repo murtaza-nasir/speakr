@@ -314,6 +314,45 @@ def test_search_tool_modes_and_keyword_fallback(data, monkeypatch):
         assert sem_calls and not kw_calls
 
 
+def test_search_tool_marks_a_keyword_fallback(data, monkeypatch):
+    """#723: a semantic search that fell back to keywords is reported, and its scores are not similarities."""
+    from src.services.embeddings import SearchResults
+    with app.app_context():
+        r1 = db.session.get(Recording, data['r1'])
+        chunk = NS(id=990002, recording_id=r1.id, recording=r1, speaker_name='Bob',
+                   start_time=10.0, chunk_index=1, content='the MR rate improved')
+        kw_calls = []
+        monkeypatch.setattr('src.services.inquire_tools.semantic_search_chunks',
+                            lambda uid, q, f, k: SearchResults([(chunk, 1.0)], 'keyword', 'embedding_api_unavailable'))
+        monkeypatch.setattr('src.services.inquire_tools.basic_text_search_chunks',
+                            lambda uid, q, f, k: kw_calls.append(q) or [])
+        ctx = ia.ToolContext(data['owner'], {}, {data['r1']}, {'summaries': True, 'notes': False})
+        assert ctx.keyword_fallback_reason is None
+        res = ia.tool_search_transcripts(ctx, {'query': 'MR rate'})
+        assert res['search_type'] == 'keyword'
+        assert res['results'][0]['keyword_score'] == 1.0
+        assert 'similarity' not in res['results'][0]
+        assert ctx.keyword_fallback_reason == 'embedding_api_unavailable'
+        assert not kw_calls  # the same keyword search is not run twice
+
+
+def test_search_tool_names_the_scores_of_an_added_keyword_pass(data, monkeypatch):
+    with app.app_context():
+        r1 = db.session.get(Recording, data['r1'])
+        sem = NS(id=990003, recording_id=r1.id, recording=r1, speaker_name=None,
+                 start_time=1.0, chunk_index=0, content='budget talk')
+        kw = NS(id=990004, recording_id=r1.id, recording=r1, speaker_name=None,
+                start_time=2.0, chunk_index=1, content='MR rate')
+        monkeypatch.setattr('src.services.inquire_tools.semantic_search_chunks', lambda uid, q, f, k: [(sem, 0.91)])
+        monkeypatch.setattr('src.services.inquire_tools.basic_text_search_chunks', lambda uid, q, f, k: [(kw, 1.0)])
+        ctx = ia.ToolContext(data['owner'], {}, {data['r1']}, {'summaries': True, 'notes': False})
+        res = ia.tool_search_transcripts(ctx, {'query': 'MR rate'})
+        assert res['search_type'] == 'semantic+keyword'
+        assert res['results'][0]['similarity'] == 0.91 and 'keyword_score' not in res['results'][0]
+        assert res['results'][1]['keyword_score'] == 1.0 and 'similarity' not in res['results'][1]
+        assert ctx.keyword_fallback_reason is None
+
+
 def test_basic_text_search_ranks_before_limiting(data):
     """The pre-fix code applied LIMIT before ranking, so a rare phrase in a
     high-id chunk lost to arbitrary low-id chunks matching one common word."""

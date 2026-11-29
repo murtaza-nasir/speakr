@@ -1330,6 +1330,7 @@
     "noMessagesToDownload": "Keine Chat-Nachrichten zum Herunterladen.",
     "placeholder": "{{name}} fragen",
     "responseTruncated": "Die Antwort endete am Ausgabe-Token-Limit. Bitten Sie um den Rest oder erhöhen Sie CHAT_MAX_TOKENS.",
+    "keywordSearchNotice": "Die semantische Suche ist derzeit nicht verfügbar. Die Ergebnisse stammen aus einer Stichwortsuche.",
     "send": "Senden",
     "suggestedQuestions": "Vorgeschlagene Fragen",
     "thinking": "Denke nach…",

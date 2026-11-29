@@ -1330,6 +1330,7 @@
     "noMessagesToDownload": "没有可下载的聊天消息。",
     "placeholder": "询问 {{name}}",
     "responseTruncated": "回复已达到输出 token 上限而中止。可以让模型继续回答，或增大 CHAT_MAX_TOKENS。",
+    "keywordSearchNotice": "语义搜索暂时不可用。以下结果来自关键词搜索。",
     "send": "发送",
     "suggestedQuestions": "建议问题",
     "thinking": "思考中…",

@@ -943,6 +943,23 @@ and search queries are sent to Voyage for embedding. If Voyage refuses the
 configured dimension, indexing fails and searches use text search until the
 setting is corrected.
 
+When the embeddings endpoint fails after its retries, Speakr skips it for a
+cooldown and searches use keyword matching in the meantime. The answer in
+Inquire and Ask Ambrose then shows a short notice, and `POST
+/api/inquire/search` returns `"search_mode": "keyword"` with keyword scores in
+`keyword_score` in place of `similarity`. The log has a warning for each skipped
+call. The settings:
+
+```bash
+EMBEDDING_API_MAX_RETRIES=3          # attempts per embeddings request
+EMBEDDING_API_BACKOFF_SECONDS=1.5    # base delay between attempts
+EMBEDDING_API_COOLDOWN_SECONDS=30    # seconds without calls after the last attempt fails
+EMBEDDING_API_BATCH_SIZE=96          # inputs per request
+```
+
+The cooldown applies to each worker process on its own. A provider that is back
+is used again when the cooldown of that process has ended.
+
 After changing embedding providers, models, or dimensions, use **Admin →
 Vector Store → Re-embed all recordings** to rebuild existing vectors. Audio does
 not need to be transcribed again.

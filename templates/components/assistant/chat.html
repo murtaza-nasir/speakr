@@ -70,6 +70,13 @@
                     </div>
                 </div>
             </div>
+            <!-- The library search ran as a keyword search (#723) -->
+            <p v-if="message.role === 'assistant' && message.keywordSearch"
+               class="assistant-keyword-notice text-xs flex items-center gap-1.5 mb-2" role="note"
+               style="color: var(--text-muted);">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <span v-text="t('chat.keywordSearchNotice')"></span>
+            </p>
             <!-- Model reasoning, never part of the answer -->
             <div v-if="message.thinking && message.role === 'assistant'" class="mb-2">
                 <button type="button" @click="message.thinkingExpanded = !message.thinkingExpanded"

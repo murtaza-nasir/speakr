@@ -1330,6 +1330,7 @@
     "noMessagesToDownload": "Nenhuma mensagem de chat para baixar.",
     "placeholder": "Perguntar a {{name}}",
     "responseTruncated": "A resposta parou no limite de tokens de saída. Peça o restante ou aumente CHAT_MAX_TOKENS.",
+    "keywordSearchNotice": "A busca semântica está indisponível no momento. Os resultados são de uma busca por palavras-chave.",
     "send": "Enviar",
     "suggestedQuestions": "Perguntas sugeridas",
     "thinking": "Pensando…",

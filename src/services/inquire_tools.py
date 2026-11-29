@@ -13,7 +13,8 @@ from datetime import datetime
 
 from src.database import db
 from src.models import Recording
-from src.services.embeddings import basic_text_search_chunks, semantic_search_chunks
+from src.services.embeddings import (basic_text_search_chunks, semantic_search_chunks, search_mode_of,
+                                     SEARCH_MODE_KEYWORD)
 from src.utils.search import LIKE_ESCAPE, contains_pattern, transcript_contains
 
 
@@ -90,6 +91,9 @@ class ToolContext:
         # prompt's length limit can be cited like the prompt's own lines.
         self.marked_ids = set(marked_ids or ())
         self._labels = None
+        # Why a semantic search of this request ran as a keyword search
+        # (the embeddings are unavailable, #723); None while none did.
+        self.keyword_fallback_reason = None
 
     @property
     def labels(self):
@@ -150,21 +154,34 @@ def tool_search_transcripts(ctx, args):
 
     from src.utils.timezones import to_local, user_timezone_by_id
     _zone = user_timezone_by_id(ctx.user_id)
+    # Chunk ids whose score is a keyword match ratio, not a similarity (#723).
+    keyword_ids = set()
     if mode == 'keyword':
         results = basic_text_search_chunks(ctx.user_id, query, filters, top_k)
         search_type = 'keyword'
+        keyword_ids = {c.id for c, _s in results if c}
     else:
         results = semantic_search_chunks(ctx.user_id, query, filters, top_k)
         search_type = 'semantic'
+        search_mode, reason = search_mode_of(results)
+        if search_mode == SEARCH_MODE_KEYWORD:
+            # The embeddings are unavailable: the search ran as a keyword
+            # search, and the person is told so (inquire_agent.py).
+            search_type = 'keyword'
+            keyword_ids = {c.id for c, _s in results if c}
+            if ctx.keyword_fallback_reason is None:
+                ctx.keyword_fallback_reason = reason or 'embeddings_unavailable'
         # Semantic misses are not proof of absence: exact terms, acronyms and
-        # rare tokens ("MR rate") can rank poorly in embedding space (and the
-        # embedding API may be degraded). In auto mode, back an empty or thin
-        # semantic result with a literal keyword pass over the same scope.
-        if mode == 'auto' and len(results) < 2:
+        # rare tokens ("MR rate") can rank poorly in embedding space. In auto
+        # mode, back an empty or thin semantic result with a literal keyword
+        # pass over the same scope.
+        elif mode == 'auto' and len(results) < 2:
             keyword_results = basic_text_search_chunks(ctx.user_id, query, filters, top_k)
             if keyword_results:
                 seen = {c.id for c, _s in results if c}
-                results = list(results) + [(c, s) for c, s in keyword_results if c and c.id not in seen]
+                added = [(c, s) for c, s in keyword_results if c and c.id not in seen]
+                keyword_ids = {c.id for c, _s in added}
+                results = list(results) + added
                 search_type = 'semantic+keyword'
 
     hits = []
@@ -180,7 +197,7 @@ def tool_search_transcripts(ctx, args):
             'seek_seconds': int(chunk.start_time) if chunk.start_time is not None else None,
             'chunk_index': chunk.chunk_index,
             'snippet': chunk.content,
-            'similarity': round(float(similarity), 3),
+            ('keyword_score' if keyword_ids and chunk.id in keyword_ids else 'similarity'): round(float(similarity), 3),
             **_label_fields(ctx, chunk.recording_id),
         })
     out = {'query': query, 'search_type': search_type, 'result_count': len(hits), 'results': hits}

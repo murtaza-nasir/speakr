@@ -1751,7 +1751,7 @@ Answers a question from the recordings you can read, with the search behind Ask 
 - `history`: the earlier messages of the conversation, in the form and with the limits of `conversation_history` in [Chat with Recording](#chat-with-recording).
 - `mode`: `rag`, `agent` (`403 feature_disabled` when the agent is off) or `auto` (the agent when it is on).
 - `scope`: `own`, `shared` or `all`, as on [List Recordings](#list-recordings).
-- `stream: true` returns the server-sent events of the web app's Inquire (`delta`, `status`, `agent_step`, `agent_summary`, `error`).
+- `stream: true` returns the server-sent events of the web app's Inquire (`delta`, `status`, `agent_step`, `agent_summary`, `error`, and `search_mode` when the search ran as a keyword search).
 
 **Response** (`stream: false`):
 
@@ -1771,6 +1771,8 @@ Answers a question from the recordings you can read, with the search behind Ask 
 ```
 
 Every citation names a recording you can read. The question and the matching transcript passages go to the instance's chat model.
+
+When the embedding provider is unavailable, the search is a keyword search. The response then has `"search_mode": "keyword"` and a `degraded_reason`, such as `embedding_api_unavailable`; with `stream: true`, one event carries the same two fields. Both fields are absent after a semantic search.
 
 **Rendering the answer.** `answer`, and the `delta` events of `stream: true`, are the model's text as it wrote it: Markdown, which may contain raw HTML. The HTML can come from the question, from a transcript or from the model itself, for example `<img src=x onerror=...>`. Speakr does not escape or sanitize this text, because escaping would break the Markdown and the examples in code blocks. Treat it as untrusted input:
 

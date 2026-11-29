@@ -321,6 +321,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         tool_counts = {}
         call_cache = {}
         consecutive_empty_searches = 0
+        keyword_notice_sent = False
         answer_filter = _ThinkingFilter()
 
         language = user_ctx.get('language')
@@ -353,7 +354,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             return events
 
         def execute_tool(name, raw_args):
-            nonlocal step_id, consecutive_empty_searches
+            nonlocal step_id, consecutive_empty_searches, keyword_notice_sent
             step_id += 1
             this_step = step_id
             try:
@@ -384,6 +385,12 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                         result = {'error': f"tool failed: {e}"}
                     call_cache[cache_key] = result
                     tool_counts[name] = tool_counts.get(name, 0) + 1
+            if tool_ctx.keyword_fallback_reason and not keyword_notice_sent:
+                # A search ran as a keyword search: the browser says so
+                # under the answer (#723), once per answer.
+                keyword_notice_sent = True
+                events.append(_sse({'search_mode': 'keyword',
+                                    'degraded_reason': tool_ctx.keyword_fallback_reason}))
             status, detail = step_result(name, result, language)
             if name in ('search_transcripts', 'search_text'):
                 consecutive_empty_searches = consecutive_empty_searches + 1 if status == 'empty' else 0

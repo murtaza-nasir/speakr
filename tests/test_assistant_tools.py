@@ -295,6 +295,29 @@ def test_any_agent_failure_before_an_answer_falls_back_once(world, agent_on):
     assert _answer(events) == 'Transcript-only answer.'
 
 
+def test_a_keyword_search_during_an_embedding_outage_is_announced_once(world, agent_on):
+    """#723: the browser is told that the library search ran as a keyword search."""
+    from src.services.embeddings import SearchResults
+    fake = FakeLLM(_call('search_transcripts', {'query': 'freeze'}),
+                   _call('search_transcripts', {'query': 'budget freeze'}, call_id='c2'),
+                   _text('From the transcript.'))
+    outage = lambda *a, **k: SearchResults([], 'keyword', 'embedding_api_unavailable')  # noqa: E731
+    with patch('src.services.inquire_tools.semantic_search_chunks', side_effect=outage), \
+            patch('src.services.inquire_tools.basic_text_search_chunks', return_value=[]):
+        _, events = _panel(world, fake)
+    notices = [e for e in events if isinstance(e, dict) and 'search_mode' in e]
+    assert notices == [{'search_mode': 'keyword', 'degraded_reason': 'embedding_api_unavailable'}]
+    assert _answer(events) == 'From the transcript.'
+
+
+def test_a_semantic_search_sends_no_keyword_notice(world, agent_on):
+    fake = FakeLLM(_call('search_transcripts', {'query': 'freeze'}), _text('From the transcript.'))
+    with patch('src.services.inquire_tools.semantic_search_chunks', return_value=[]), \
+            patch('src.services.inquire_tools.basic_text_search_chunks', return_value=[]):
+        _, events = _panel(world, fake)
+    assert not [e for e in events if isinstance(e, dict) and 'search_mode' in e]
+
+
 # ---------------------------------------------------------------------------
 # Long recordings: page the rest with get_transcript
 # ---------------------------------------------------------------------------

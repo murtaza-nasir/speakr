@@ -20,7 +20,8 @@ from src.utils.assistant_limits import checked_history, checked_question, histor
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
 from src.services.assistant_events import FilterError, checked_filters, filters_from_request
-from src.services.embeddings import get_accessible_recording_ids, semantic_search_chunks, EMBEDDINGS_AVAILABLE
+from src.services.embeddings import (get_accessible_recording_ids, semantic_search_chunks, EMBEDDINGS_AVAILABLE,
+                                     SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
 from src.services.thinking_filter import ThinkingFilter
@@ -188,17 +189,24 @@ def inquire_search():
         if not 1 <= top_k <= INQUIRE_SEARCH_MAX_TOP_K:
             return jsonify(api_error('invalid_top_k', max=INQUIRE_SEARCH_MAX_TOP_K)), 400
         chunk_results = semantic_search_chunks(current_user.id, query, filters, top_k)
-        
-        # Format results
+        search_mode, degraded_reason = search_mode_of(chunk_results)
+        keyword = search_mode == SEARCH_MODE_KEYWORD
+
+        # Format results. A keyword search (the embeddings are unavailable)
+        # scores by matched query words: that ratio is keyword_score, never
+        # similarity (#723).
         results = []
-        for chunk, similarity in chunk_results:
+        for chunk, score in chunk_results:
             result = chunk.to_dict()
-            result['similarity'] = similarity
+            result['keyword_score' if keyword else 'similarity'] = score
             result['recording_title'] = chunk.recording.title
             result['recording_meeting_date'] = chunk.recording.meeting_date.isoformat() if chunk.recording.meeting_date else None
             results.append(result)
-        
-        return jsonify({'results': results})
+
+        body = {'results': results, 'search_mode': search_mode}
+        if keyword:
+            body['degraded_reason'] = degraded_reason
+        return jsonify(body)
 
     except Exception as e:
         log_failure(current_app.logger, 'error', "Error in inquire search", e)
@@ -427,10 +435,21 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
             
             all_chunks = []
             seen_chunk_ids = set()
-            
+            # Set when any search of this answer fell back to keyword
+            # matching (#723): the browser shows a notice, and the scores
+            # in the context are named keyword matches.
+            keyword_reasons = []
+
+            def search(query, search_filters, top_k):
+                found = semantic_search_chunks(user_id, query, search_filters, top_k)
+                mode, reason = search_mode_of(found)
+                if mode == SEARCH_MODE_KEYWORD:
+                    keyword_reasons.append(reason)
+                return found
+
             for query in search_queries:
                 with app.app_context():
-                    chunk_results = semantic_search_chunks(user_id, query, filters, 8)
+                    chunk_results = search(query, filters, 8)
                     app.logger.info(f"Search query ({len(query)} characters) returned {len(chunk_results)} chunks")
                     app.logger.debug(f"Search query '{query}' returned {len(chunk_results)} chunks")
                 
@@ -493,7 +512,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     
                     for query in search_queries:
                         with app.app_context():
-                            auto_filtered_results = semantic_search_chunks(user_id, query, auto_filters, data.get('context_chunks', 8))
+                            auto_filtered_results = search(query, auto_filters, data.get('context_chunks', 8))
                             app.logger.info(f"Auto-filtered search ({len(query)} characters) with {len(mentioned_speakers)} speakers returned {len(auto_filtered_results)} chunks")
                             app.logger.debug(f"Auto-filtered search speakers: {mentioned_speakers}")
                             app.logger.debug(f"Auto-filtered search for '{query}' returned {len(auto_filtered_results)} chunks")
@@ -522,7 +541,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     
                     for query in search_queries:
                         with app.app_context():
-                            chunk_results_broader = semantic_search_chunks(user_id, query, broader_filters, 6)
+                            chunk_results_broader = search(query, broader_filters, 6)
                         for chunk, similarity in chunk_results_broader:
                             if chunk and chunk.id not in seen_chunk_ids:
                                 all_chunks.append((chunk, similarity))
@@ -533,6 +552,10 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     chunk_results = all_chunks[:data.get('context_chunks', 8)]
                     app.logger.info(f"Broader search returned {len(chunk_results)} total chunks")
             
+            if keyword_reasons:
+                yield f"data: {json.dumps({'search_mode': SEARCH_MODE_KEYWORD, 'degraded_reason': keyword_reasons[0]})}\n\n"
+            score_label = 'keyword match' if keyword_reasons else 'similarity'
+
             # Build context from retrieved chunks
             yield create_status_response('contextualizing', 'Building context...')
             
@@ -601,7 +624,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     if chunk.start_time is not None and chunk.end_time is not None:
                         timing_info = f" [{chunk.start_time:.1f}s-{chunk.end_time:.1f}s]"
                     
-                    context_piece += f"{speaker_info}{chunk.content}{timing_info} (similarity: {similarity:.3f})\\n\\n"
+                    context_piece += f"{speaker_info}{chunk.content}{timing_info} ({score_label}: {similarity:.3f})\\n\\n"
                     prev_chunk_index = chunk.chunk_index
                 
                 context_pieces.append(context_piece)
@@ -657,7 +680,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
             
             system_prompt = f"""{assistant_identity(assistant_name, user_name, user_title, user_company)} {language_instruction}
 
-You are analyzing transcriptions from multiple recordings{filter_text}. The following context has been retrieved based on semantic similarity to the user's question:
+You are analyzing transcriptions from multiple recordings{filter_text}. The following context has been retrieved {'by a keyword search (semantic search is unavailable) for' if keyword_reasons else 'based on semantic similarity to'} the user's question:
 
 <<start context>>
 {context_text}

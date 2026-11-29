@@ -2,7 +2,7 @@
  * The shared Ambrose chat's stream and history helpers (phase 2b).
  */
 import { describe, expect, it } from 'vitest';
-import { historyOf, readEvents, upsertSegmentSource, upsertStep } from './chat.js';
+import { historyOf, readEvents, upsertSegmentSource, upsertStep, useAssistantChat } from './chat.js';
 import { filterFields, filterSummary } from './search-in.js';
 
 const streamOf = (...parts) => ({
@@ -76,5 +76,38 @@ describe('Ask page filters', () => {
             filter_tags: [1, 2], filter_folders: [], filter_speakers: [], filter_recording_ids: [],
             filter_date_from: '2026-01-01', filter_date_to: null,
         });
+    });
+});
+
+describe('a keyword search during an embedding outage (#723)', () => {
+    // A minimal stand-in for the Vue functions the chat uses; no answer text
+    // arrives, so nothing is rendered into the DOM.
+    const vue = {
+        ref: (value) => ({ value }),
+        reactive: (o) => o,
+        computed: (getter) => ({ get value() { return typeof getter === 'function' ? getter() : getter.get(); } }),
+        nextTick: (fn) => Promise.resolve().then(fn),
+    };
+    const ask = async (...events) => {
+        globalThis.window = { Vue: vue };
+        const messages = vue.ref([]);
+        const chat = useAssistantChat({
+            messages, input: vue.ref('What was decided?'), loading: vue.ref(false), t: (key) => key,
+            request: async () => ({ ok: true, ...streamOf(...events.map((e) => `data: ${JSON.stringify(e)}\n\n`)) }),
+        });
+        await chat.send();
+        return messages.value;
+    };
+
+    it('marks the answer when the server reports a keyword search', async () => {
+        const list = await ask({ search_mode: 'keyword', degraded_reason: 'embedding_api_unavailable' }, { end_of_stream: true });
+        expect(list.map((m) => m.role)).toEqual(['user', 'assistant']);
+        expect(list[1].keywordSearch).toBe(true);
+    });
+
+    it('leaves an answer of a semantic search unmarked', async () => {
+        const list = await ask({ status: 'searching', message: 'Searching' }, { agent_step: { id: 1, label: 'Search', status: 'done' } },
+            { end_of_stream: true });
+        expect(list[1].keywordSearch).toBe(false);
     });
 });

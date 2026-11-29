@@ -176,7 +176,7 @@ export function useAssistantChat(opts) {
     const newTurn = () => reactive({
         role: 'assistant', content: '', html: '', thinking: '', thinkingExpanded: false,
         steps: [], stepsLabel: '', activitySummary: '', agentStepCount: 0, showSteps: false,
-        segmentSources: [], sources: [], streaming: true, failed: false,
+        segmentSources: [], sources: [], streaming: true, failed: false, keywordSearch: false,
     });
 
     const send = async () => {
@@ -225,6 +225,9 @@ export function useAssistantChat(opts) {
                 tr.agentStepCount = s.steps || 0;
             }
             if (data.status && data.message) thread.status = data.message;
+            // The embeddings were unavailable: the library search ran as a
+            // keyword search, and the answer says so (#723).
+            if (data.search_mode === 'keyword') ensureTurn().keywordSearch = true;
             if (data.thinking) {
                 const tr = ensureTurn();
                 tr.thinking = tr.thinking ? tr.thinking + '\n\n' + data.thinking : data.thinking;

@@ -1162,3 +1162,77 @@ def test_basic_combined_filters_no_duplicate_join(api_emb):
             top_k=5)
         assert isinstance(results, list)
         assert len(results) >= 1
+
+
+# ---------------------------------------------------------------------------
+# Keyword fallback is reported (#723)
+# ---------------------------------------------------------------------------
+
+def test_fallback_reports_keyword_mode(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["the quick brown fox jumps", "quick and nothing else",
+                                          "only the word fox appears"])
+        with patch.object(api_emb, "_api_embed", return_value=[]):
+            results = api_emb.semantic_search_chunks(user.id, "quick fox", top_k=5)
+        assert sorted(score for _, score in results) == [0.5, 0.5, 1.0]
+        assert api_emb.search_mode_of(results) == ("keyword", "embedding_api_unavailable")
+
+
+def test_fallback_without_embeddings_reports_its_reason(local_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        db.session.add(TranscriptChunk(recording_id=rec.id, user_id=user.id, chunk_index=0,
+                                       content="searchable keyword content"))
+        db.session.commit()
+        results = local_emb.semantic_search_chunks(user.id, "keyword", top_k=5)
+        assert results
+        assert local_emb.search_mode_of(results) == ("keyword", "embeddings_unavailable")
+
+
+def test_semantic_search_with_embeddings_reports_semantic_mode(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        for i, v in enumerate([np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+                               np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)]):
+            db.session.add(TranscriptChunk(recording_id=rec.id, user_id=user.id, chunk_index=i,
+                                           content=f"chunk {i}", embedding=api_emb.serialize_embedding(v)))
+        db.session.commit()
+        with patch.object(api_emb, "_api_embed", return_value=[np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)]):
+            results = api_emb.semantic_search_chunks(user.id, "find me", top_k=5)
+        assert len(results) == 2
+        assert results[0][1] > results[1][1]
+        assert api_emb.search_mode_of(results) == ("semantic", None)
+        # A plain list (an older caller's stub) counts as semantic.
+        assert api_emb.search_mode_of([]) == ("semantic", None)
+
+
+def test_cooldown_skips_healthy_provider_until_expiry_and_says_so(api_emb, caplog):
+    import logging
+    import time
+    failing = MagicMock()
+    failing.embeddings.create.side_effect = Exception("connection timeout")
+    healthy = MagicMock()
+    healthy.embeddings.create.return_value = MagicMock(data=[MagicMock(embedding=[0.1, 0.2, 0.3, 0.4])], usage=None)
+    with app.app_context(), patch.object(api_emb, "_API_EMBED_COOLDOWN_SECONDS", 60), \
+            patch.object(api_emb, "_api_embed_down_until", 0.0):
+        with patch.object(api_emb, "get_embedding_api_client", return_value=failing):
+            assert api_emb._api_embed(["query"]) == []
+        assert api_emb._api_embed_down_until > time.time()
+        caplog.set_level(logging.WARNING)
+        with patch.object(api_emb, "get_embedding_api_client", return_value=healthy):
+            assert api_emb._api_embed(["query"]) == []
+            assert healthy.embeddings.create.called is False
+            assert "Embedding API in failure cooldown" in caplog.text
+            api_emb._api_embed_down_until = time.time() - 1
+            vectors = api_emb._api_embed(["query"])
+        assert len(vectors) == 1
+        assert healthy.embeddings.create.called
+
+
+def test_cooldown_default_is_thirty_seconds(api_emb):
+    assert "EMBEDDING_API_COOLDOWN_SECONDS" not in os.environ
+    assert api_emb._API_EMBED_COOLDOWN_SECONDS == 30

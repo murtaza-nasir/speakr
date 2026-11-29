@@ -1349,3 +1349,86 @@ def test_chat_thinking_tags_split_across_chunks(client):
         deltas = "".join(e['delta'] for e in events if 'delta' in e)
         assert thinking == ['secret reasoning']
         assert deltas == 'Before After'
+
+
+# ---------------------------------------------------------------------------
+# A keyword search during an embedding outage is reported (#723)
+# ---------------------------------------------------------------------------
+
+def _keyword_results(chunk_id, score=0.5):
+    from src.services.embeddings import SearchResults
+    return SearchResults([_get_chunk_pair(chunk_id, score)], 'keyword', 'embedding_api_unavailable')
+
+
+def test_search_reports_a_keyword_search_and_names_its_scores(client):
+    user_id = _make_user()
+    rec_id = _make_recording(user_id, title="Budget Meeting")
+    chunk_id = _make_chunk(user_id, rec_id, content="We discussed the budget.")
+
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.api.inquire.semantic_search_chunks', side_effect=lambda *a, **k: _keyword_results(chunk_id)):
+        body = client.post('/api/inquire/search', json={'query': 'budget'}).get_json()
+    assert body['search_mode'] == 'keyword'
+    assert body['degraded_reason'] == 'embedding_api_unavailable'
+    assert body['results'][0]['keyword_score'] == 0.5
+    assert 'similarity' not in body['results'][0]
+
+
+def test_search_reports_a_semantic_search(client):
+    user_id = _make_user()
+    rec_id = _make_recording(user_id, title="Budget Meeting")
+    chunk_id = _make_chunk(user_id, rec_id, content="We discussed the budget.")
+
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.api.inquire.semantic_search_chunks', side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.87)]):
+        body = client.post('/api/inquire/search', json={'query': 'budget'}).get_json()
+    assert body['search_mode'] == 'semantic'
+    assert 'degraded_reason' not in body
+    assert body['results'][0]['similarity'] == 0.87
+    assert 'keyword_score' not in body['results'][0]
+
+
+def _rag_chat(client, user_id, search, prompts):
+    def llm_side_effect(messages, **kwargs):
+        if kwargs.get('operation_type') == 'query_routing':
+            return _llm_msg("RAG")
+        return _llm_msg('["timeline"]')
+
+    def answer(messages, **kwargs):
+        prompts.append(messages[0]['content'])
+        return _stream_chunks(["An answer."])
+
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.api.inquire.semantic_search_chunks', side_effect=search), \
+         patch('src.api.inquire.call_chat_completion',
+               side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=answer))):
+        resp = client.post('/api/inquire/chat', json={'message': 'what was planned?'})
+        assert resp.status_code == 200
+        return _sse_events(resp)
+
+
+def test_chat_says_when_the_context_came_from_a_keyword_search(client):
+    user_id = _make_user()
+    rec_id = _make_recording(user_id, title="Planning Call")
+    chunk_id = _make_chunk(user_id, rec_id, content="The timeline moves to May.")
+    prompts = []
+    events = _rag_chat(client, user_id, lambda *a, **k: _keyword_results(chunk_id), prompts)
+    notices = [e for e in events if e.get('search_mode')]
+    assert notices == [{'search_mode': 'keyword', 'degraded_reason': 'embedding_api_unavailable'}]
+    assert prompts and '(keyword match: 0.500)' in prompts[0]
+    assert '(similarity:' not in prompts[0]
+
+
+def test_chat_with_a_semantic_search_sends_no_keyword_notice(client):
+    user_id = _make_user()
+    rec_id = _make_recording(user_id, title="Planning Call")
+    chunk_id = _make_chunk(user_id, rec_id, content="The timeline moves to May.")
+    prompts = []
+    events = _rag_chat(client, user_id, lambda *a, **k: [_get_chunk_pair(chunk_id, 0.8)], prompts)
+    assert not [e for e in events if 'search_mode' in e]
+    assert prompts and '(similarity: 0.800)' in prompts[0]

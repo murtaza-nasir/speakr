@@ -1330,6 +1330,7 @@
     "noMessagesToDownload": "Aucun message à télécharger.",
     "placeholder": "Demander à {{name}}",
     "responseTruncated": "La réponse s'est arrêtée à la limite de jetons de sortie. Demandez la suite, ou augmentez CHAT_MAX_TOKENS.",
+    "keywordSearchNotice": "La recherche sémantique est indisponible pour le moment. Les résultats proviennent d'une recherche par mots-clés.",
     "send": "Envoyer",
     "suggestedQuestions": "Questions suggérées",
     "thinking": "Réflexion…",

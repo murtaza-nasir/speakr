@@ -4214,7 +4214,7 @@ def inquire_v1():
     if body.get('stream'):
         return Response(stream_with_context(stream), mimetype='text/event-stream')
 
-    answer, steps, error = [], 0, None
+    answer, steps, error, keyword_search = [], 0, None, None
     for chunk in stream:
         for line in str(chunk).splitlines():
             if not line.startswith('data: '):
@@ -4230,6 +4230,8 @@ def inquire_v1():
             summary = event.get('agent_summary')
             if isinstance(summary, dict) and isinstance(summary.get('steps'), int):
                 steps = summary['steps']
+            if event.get('search_mode') == 'keyword':
+                keyword_search = event.get('degraded_reason')
     text = ''.join(answer)
     if error and not text:
         return jsonify({'error': error, 'code': 'inquire_failed'}), 502
@@ -4254,7 +4256,12 @@ def inquire_v1():
         return f'[{numbers[key]}]'
 
     text = link.sub(_cite, text)
-    return jsonify({'answer': text, 'citations': citations, 'mode_used': mode_used, 'steps': steps, 'usage': None})
+    result = {'answer': text, 'citations': citations, 'mode_used': mode_used, 'steps': steps, 'usage': None}
+    if keyword_search is not None:
+        # The embeddings were unavailable and the search ran as a keyword search (#723).
+        result['search_mode'] = 'keyword'
+        result['degraded_reason'] = keyword_search
+    return jsonify(result)
 
 
 # =============================================================================
