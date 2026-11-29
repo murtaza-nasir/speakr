@@ -9,6 +9,7 @@ from typing import Tuple, Optional, Dict, List
 from sqlalchemy import func, extract
 
 from src.database import db
+from src.services.usage_aggregate import add_daily_usage
 from src.models.token_usage import TokenUsage
 from src.models.user import User
 from src.utils.localization import format_percent, translate
@@ -66,53 +67,26 @@ class TokenTracker:
             cached_tokens: Prompt tokens served from a prefix cache (cache reads)
             cache_write_tokens: Prompt tokens written into the cache on this call
         """
-        try:
-            today = date.today()
-
-            # Find or create today's record for this user/operation
-            usage = TokenUsage.query.filter_by(
-                user_id=user_id,
-                date=today,
-                operation_type=operation_type
-            ).first()
-
-            if usage:
-                # Update existing record
-                usage.prompt_tokens += prompt_tokens
-                usage.completion_tokens += completion_tokens
-                usage.total_tokens += total_tokens
-                usage.cached_tokens = (usage.cached_tokens or 0) + (cached_tokens or 0)
-                usage.cache_write_tokens = (usage.cache_write_tokens or 0) + (cache_write_tokens or 0)
-                usage.request_count += 1
-                if cost:
-                    usage.cost += cost
-                if model_name:
-                    usage.model_name = model_name  # Update to latest model used
-            else:
-                # Create new record
-                usage = TokenUsage(
-                    user_id=user_id,
-                    date=today,
-                    operation_type=operation_type,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    total_tokens=total_tokens,
-                    cached_tokens=cached_tokens or 0,
-                    cache_write_tokens=cache_write_tokens or 0,
-                    request_count=1,
-                    model_name=model_name,
-                    cost=cost or 0.0
-                )
-                db.session.add(usage)
-
-            db.session.commit()
+        # A concurrent first write of the day is added to the row the
+        # other writer stored (#722); see src/services/usage_aggregate.py.
+        result = add_daily_usage(
+            TokenUsage,
+            key={'user_id': user_id, 'date': date.today(), 'operation_type': operation_type},
+            amounts={
+                'prompt_tokens': prompt_tokens or 0,
+                'completion_tokens': completion_tokens or 0,
+                'total_tokens': total_tokens or 0,
+                'cached_tokens': cached_tokens or 0,
+                'cache_write_tokens': cache_write_tokens or 0,
+                'cost': cost or 0.0,
+                'request_count': 1,
+            },
+            latest={'model_name': model_name or None},
+            label='token usage',
+        )
+        if result is not None:
             logger.debug(f"Recorded {total_tokens} tokens for user {user_id}, operation {operation_type}")
-            return usage
-
-        except Exception as e:
-            logger.error(f"Failed to record token usage: {e}")
-            db.session.rollback()
-            return None
+        return result
 
     def get_monthly_usage(self, user_id: int, year: int = None, month: int = None) -> int:
         """Get total tokens used by a user in a given month."""

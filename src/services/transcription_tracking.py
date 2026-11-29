@@ -10,6 +10,7 @@ from sqlalchemy import func, extract
 
 from src.database import db
 from src.models.transcription_usage import TranscriptionUsage
+from src.services.usage_aggregate import add_daily_usage
 from src.models.user import User
 from src.utils.localization import format_number, format_percent, translate
 
@@ -84,48 +85,28 @@ class TranscriptionTracker:
             estimated_cost: Pre-calculated cost (if None, calculated from pricing config)
         """
         try:
-            today = date.today()
-
-            # Calculate cost if not provided
+            # Calculated before the write, so the amounts are the same when
+            # they are added to the row of a concurrent writer (#722).
             if estimated_cost is None:
                 cost_per_minute = get_transcription_cost_per_minute(connector_type, model_name)
                 estimated_cost = (audio_duration_seconds / 60.0) * cost_per_minute
-
-            # Find or create today's record for this user/connector
-            usage = TranscriptionUsage.query.filter_by(
-                user_id=user_id,
-                date=today,
-                connector_type=connector_type
-            ).first()
-
-            if usage:
-                # Update existing record
-                usage.audio_duration_seconds += audio_duration_seconds
-                usage.estimated_cost += estimated_cost
-                usage.request_count += 1
-                if model_name:
-                    usage.model_name = model_name  # Update to latest model used
-            else:
-                # Create new record
-                usage = TranscriptionUsage(
-                    user_id=user_id,
-                    date=today,
-                    connector_type=connector_type,
-                    audio_duration_seconds=audio_duration_seconds,
-                    request_count=1,
-                    model_name=model_name,
-                    estimated_cost=estimated_cost or 0.0
-                )
-                db.session.add(usage)
-
-            db.session.commit()
-            logger.debug(f"Recorded {audio_duration_seconds}s transcription for user {user_id}, connector {connector_type}")
-            return usage
-
         except Exception as e:
             logger.error(f"Failed to record transcription usage: {e}")
-            db.session.rollback()
             return None
+        result = add_daily_usage(
+            TranscriptionUsage,
+            key={'user_id': user_id, 'date': date.today(), 'connector_type': connector_type},
+            amounts={
+                'audio_duration_seconds': audio_duration_seconds or 0,
+                'estimated_cost': estimated_cost or 0.0,
+                'request_count': 1,
+            },
+            latest={'model_name': model_name or None},
+            label='transcription usage',
+        )
+        if result is not None:
+            logger.debug(f"Recorded {audio_duration_seconds}s transcription for user {user_id}, connector {connector_type}")
+        return result
 
     def get_monthly_usage(self, user_id: int, year: int = None, month: int = None) -> int:
         """Get total seconds transcribed by a user in a given month."""
