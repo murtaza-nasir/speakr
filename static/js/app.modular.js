@@ -17,8 +17,6 @@ import { useReprocess } from './modules/composables/reprocess.js';
 import { useTranscription } from './modules/composables/transcription.js';
 import { useFindReplace } from './modules/composables/find-replace.js';
 import { useAsrEditor } from './modules/composables/asr-editor.js';
-import { createAsrEditorPane } from './modules/asr-editor/pane.js';
-import { createAsrEditorTimeline } from './modules/asr-editor/timeline.js';
 import { useSpeakers } from './modules/composables/speakers.js';
 import { useSpeakerModal } from './modules/composables/speaker-modal.js';
 import { useChat } from './modules/composables/chat.js';
@@ -5365,10 +5363,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         return window.i18n.tc(key, count, params);
     });
 
-    // The transcript pane of the segment editor (templates/components/asr-editor-pane.html).
-    app.component('asr-editor-pane', createAsrEditorPane());
-    // Its timeline (templates/components/asr-editor-timeline.html).
-    app.component('asr-editor-timeline', createAsrEditorTimeline());
+    // The transcript pane of the segment editor (templates/components/asr-editor-pane.html)
+    // and its timeline (templates/components/asr-editor-timeline.html). Their
+    // modules load when the editor first opens, as a chunk of their own in
+    // the bundle (#725, #727). A failed load is tried once more.
+    const onFirstUse = (loader) => Vue.defineAsyncComponent({
+        loader,
+        onError: (error, retry, fail, attempts) => (attempts <= 1 ? retry() : fail()),
+    });
+    app.component('asr-editor-pane', onFirstUse(
+        () => import('./modules/asr-editor/pane.js').then((m) => m.createAsrEditorPane())));
+    app.component('asr-editor-timeline', onFirstUse(
+        () => import('./modules/asr-editor/timeline.js').then((m) => m.createAsrEditorTimeline())));
 
     app.mount('#app');
 });

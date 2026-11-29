@@ -148,6 +148,24 @@ describe('routeRequest', () => {
         expect(route('/static/locales/en.json?v=1.2.3', { mode: 'cors' })).toBe('static-cache-first');
     });
 
+    it('answers a content-hashed file of the bundle from the cache first, whatever the release (#725)', () => {
+        for (const path of ['/static/dist/app.modular-MIMOCQOL.js', '/static/dist/chunks/chunk-3UEYNGJ5.js',
+            '/static/dist/chunks/pane-MJK7KMQR.js', '/static/dist/chunks/server-recording-sessions-2JWFOZLZ.js',
+            '/static/dist/modules/admin/asr-models-AB12CD34.js']) {
+            expect(route(path, { destination: 'script' }), path).toBe('static-cache-first');
+            expect(route(path, { destination: 'script' }, ''), path).toBe('static-cache-first');
+            expect(api.mayStore('static-cache-first', `${ORIGIN}${path}`, { status: 200, type: 'basic' }), path).toBe(true);
+        }
+        // Not a hashed name, or a query the build never writes: the usual rules.
+        expect(route('/static/dist/manifest.json')).toBe('static-network-first');
+        expect(route('/static/dist/app.modular-MIMOCQOL.js.map')).toBe('static-network-first');
+        expect(route('/static/dist/app.modular-mimocqol.js')).toBe('static-network-first');
+        expect(route('/static/dist/app.modular-MIMOCQOL.js?v=1.2.4')).toBe('static-network-only');
+        expect(route('/static/js/app.modular-MIMOCQOL.js')).toBe('static-network-first');
+        // A failed answer (a chunk of a build the server no longer has) is not stored.
+        expect(api.mayStore('static-cache-first', `${ORIGIN}/static/dist/chunks/chunk-3UEYNGJ5.js`, { status: 404, type: 'basic' })).toBe(false);
+    });
+
     it('asks the network first for a static file without a version', () => {
         expect(route('/static/img/icon-64.png', { destination: 'image' })).toBe('static-network-first');
         expect(route('/static/locales/de.json', { mode: 'cors' })).toBe('static-network-first');

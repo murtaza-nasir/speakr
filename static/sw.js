@@ -16,6 +16,12 @@
 //     its versioned files. Otherwise the request is tried again a few
 //     times and the last error is passed on, for the page's startup
 //     supervisor (includes/loading_overlay.html) to reload the page.
+//     The files of the JavaScript bundle (/static/dist/,
+//     scripts/build_js.sh, #725) have their content hash in the name and no
+//     ?v=; they are answered from the cache first as well, since a name never
+//     stands for other content. Only that release's entry file is named in
+//     the page of a release, and its chunks are imported by their hashed
+//     names, so no page loads files of two builds.
 //   - A navigation (a page) always goes to the network. When the network
 //     fails, or a reverse proxy answers 502 or 504 because Speakr behind it
 //     is down, the offline recorder is answered (static/offline-recorder.html,
@@ -105,6 +111,10 @@ const RECORDER_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; i
   + "font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; "
   + "base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
+// A file of the JavaScript bundle: static/dist/<name>-<hash>.js, the hash
+// of esbuild's [hash] (8 characters, A-Z and 0-9), without a query.
+const HASHED_BUNDLE_FILE = /^\/static\/dist\/(?:[\w.-]+\/)*[\w.-]+-[A-Z0-9]{8}\.js$/;
+
 const versioned = (path) => `${path}?v=${encodeURIComponent(VERSION)}`;
 
 /** The files the recorder needs for a language: its own, and the locale files of that language and English. */
@@ -129,7 +139,8 @@ const isPrivatePath = (path) => !path.startsWith('/static/') && startsWithAny(pa
  * @returns {'bypass'|'navigate'|'static-cache-first'|'static-network-first'|'static-network-only'}
  *   bypass: not handled, the browser does what it does without a worker;
  *   navigate: network only, the offline page when the network fails;
- *   static-cache-first: this release's file, from the cache when it is there;
+ *   static-cache-first: this release's file, or a content-hashed file of the
+ *     bundle, from the cache when it is there;
  *   static-network-first: a static file without ?v=, cached copy offline, or
  *     for a transient error when copy and page are of this release;
  *   static-network-only: a static file of another release, never stored.
@@ -150,6 +161,7 @@ function routeRequest(request, origin, version) {
   const path = url.pathname;
   if (path.startsWith('/static/')) {
     if (STATIC_NETWORK_ONLY.includes(path)) return 'bypass';
+    if (!url.search && HASHED_BUNDLE_FILE.test(path)) return 'static-cache-first';
     const v = url.searchParams.get('v');
     if (v === null) return 'static-network-first';
     return version && v === version ? 'static-cache-first' : 'static-network-only';

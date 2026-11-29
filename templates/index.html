@@ -250,7 +250,9 @@
     <!-- Shared tag/folder modal driver (standalone creation mode) -->
     <script src="{{ url_for('static', filename='js/organizer-modals.js', v=app_version) }}"></script>
 
-    <!-- Vue.js Application Script -->
-    <script type="module" src="{{ url_for('static', filename='js/app.modular.js', v=app_version) }}"></script>
+    <!-- Vue.js Application Script: the bundle of static/dist when it is built,
+         else the source module (src/utils/js_bundle.py) -->
+    {{ js_module_preload('app.modular.js') }}
+    <script type="module" src="{{ js_module_url('app.modular.js') }}"></script>
 </body>
 </html>

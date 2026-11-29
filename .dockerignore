@@ -1,5 +1,8 @@
 # Git
 .git
+
+# A local build of the JavaScript bundle; the image builds its own (js-stage)
+static/dist/
 .gitignore
 
 # Docker

@@ -102,7 +102,42 @@ COPY src src
 RUN tailwindcss -c tailwind.config.js -i static/css/tailwind.input.css -o static/css/tailwind.css --minify
 
 ###############################################################################
-# Stage 4: Runtime — lean final image with only what's needed
+# Stage 4: JS - bundle the module entries of the pages into static/dist with
+# the standalone esbuild binary (no Node.js): ES modules with code splitting,
+# content-hashed names, source maps and the manifest the templates read
+# (src/utils/js_bundle.py). The binary comes from the npm registry package
+# @esbuild/linux-<arch>; the release is pinned and each arch package's
+# SHA-256 is verified. scripts/build_js.sh holds the same pin for local
+# builds, and both are updated together. The build itself is the one of
+# scripts/build_js.sh, so the entries and options are kept in one place.
+###############################################################################
+FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS js-stage
+
+ARG ESBUILD_VERSION=0.28.2
+ARG ESBUILD_SHA256_amd64=9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6
+ARG ESBUILD_SHA256_arm64=a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec931596
+
+RUN apt-get update && apt-get install -y --no-install-recommends wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && case "$(dpkg --print-architecture)" in \
+         amd64) PKG=linux-x64;   SHA256="${ESBUILD_SHA256_amd64}" ;; \
+         arm64) PKG=linux-arm64; SHA256="${ESBUILD_SHA256_arm64}" ;; \
+         *) echo "Unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
+       esac \
+    && wget -q "https://registry.npmjs.org/@esbuild/${PKG}/-/${PKG}-${ESBUILD_VERSION}.tgz" -O /tmp/esbuild.tgz \
+    && echo "${SHA256}  /tmp/esbuild.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/esbuild.tgz -C /tmp package/bin/esbuild \
+    && mv /tmp/package/bin/esbuild /usr/local/bin/esbuild \
+    && chmod +x /usr/local/bin/esbuild \
+    && rm -rf /tmp/esbuild.tgz /tmp/package
+
+WORKDIR /build
+COPY scripts/build_js.sh scripts/
+COPY static/js static/js
+RUN ESBUILD_BIN=/usr/local/bin/esbuild scripts/build_js.sh
+
+###############################################################################
+# Stage 5: Runtime — lean final image with only what's needed
 ###############################################################################
 FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce
 
@@ -130,6 +165,9 @@ COPY . .
 
 # Compiled Tailwind stylesheet (not in git; see the css-stage above)
 COPY --from=css-stage /build/static/css/tailwind.css /app/static/css/tailwind.css
+
+# JavaScript bundle (not in git; see the js-stage above)
+COPY --from=js-stage /build/static/dist /app/static/dist
 
 # Create necessary directories
 RUN mkdir -p /data/uploads /data/instance && chmod 755 /data/uploads /data/instance

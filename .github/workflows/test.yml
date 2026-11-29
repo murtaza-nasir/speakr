@@ -231,7 +231,8 @@ jobs:
     # does not open (tests/e2e/test_browser_smoke.py). Vendor files are
     # downloaded exactly as the Dockerfile does it, in production mode, so a
     # reference to a file the image lacks fails here. The Tailwind stylesheet
-    # is compiled with the same pinned CLI as the Dockerfile css-stage.
+    # is compiled with the same pinned CLI as the Dockerfile css-stage, and
+    # the JavaScript bundle with the same esbuild as the js-stage.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -268,6 +269,18 @@ jobs:
 
       - name: Build the Tailwind stylesheet as the image build does
         run: scripts/build_css.sh
+
+      # The pages load the JavaScript bundle (static/dist) when it is built,
+      # as in the image, so the browser tests run against it. The pinned
+      # esbuild binary is kept like the Tailwind CLI.
+      - name: Cache the esbuild binary
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        with:
+          path: .cache/esbuild
+          key: esbuild-${{ runner.os }}-${{ hashFiles('scripts/build_js.sh') }}
+
+      - name: Build the JavaScript bundle as the image build does
+        run: scripts/build_js.sh
 
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium

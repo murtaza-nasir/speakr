@@ -270,10 +270,21 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock   # the app and the test tools
 python scripts/download_offline_deps.py   # vendor JavaScript, CSS and fonts
 scripts/build_css.sh                      # static/css/tailwind.css (Linux x64/arm64)
-python src/app.py --debug
+python src/app.py --debug                 # the pages load the source modules of static/js
 ```
 
 The Tailwind stylesheet is compiled from the templates and scripts. After a change to the Tailwind classes in a template or script, run `scripts/build_css.sh` again, or keep `scripts/build_css.sh --watch` running. Only complete class names written out in the source are compiled; a class name assembled from parts at runtime (for example `bg-${color}-500`) is missing from the stylesheet.
+
+### JavaScript bundle
+
+The Docker image ships the page scripts as a bundle: `scripts/build_js.sh` runs a pinned esbuild binary (no Node.js) over the module entries of the pages and writes `static/dist/` (gitignored). The output has ES modules with code splitting, content-hashed file names, source maps, and esbuild's metafile as `static/dist/manifest.json`. The templates name an entry by its path under `static/js` with `js_module_url('app.modular.js')` and `js_module_preload('app.modular.js')` (`src/utils/js_bundle.py`).
+
+- Without `static/dist/manifest.json`, the pages load the source modules under `static/js` as `<name>?v=<version>`. A checkout without a build, and a dev container that mounts the tree, therefore need no build step: an edit to a module shows after a reload.
+- With a build in the tree, the pages load the bundle, and an edit shows only after `scripts/build_js.sh` runs again. Keep `scripts/build_js.sh --watch` running, delete `static/dist/`, or set `SPEAKR_JS_BUNDLE=false` to load the source modules.
+- A new page entry goes into the `ENTRIES` list of `scripts/build_js.sh` and is named in its template with `js_module_url()`. `tests/test_js_bundle.py` checks that both lists match.
+- A feature that is used only after a click (the segment editor) is imported with `import()`, so the bundle keeps it in a chunk of its own that loads on first use.
+- The hashed files are served with `Cache-Control: public, max-age=31536000, immutable`, and the service worker answers them from its cache first.
+- The esbuild version and the SHA-256 of each arch package are pinned in `scripts/build_js.sh` and in the js-stage of the `Dockerfile`; a change of the pin updates both places.
 
 ### Dependencies
 

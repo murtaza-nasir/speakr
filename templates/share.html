@@ -313,6 +313,7 @@
     </noscript>
     {% endif %}
 
-    <script type="module" src="{{ url_for('static', filename='js/share-page.js', v=app_version) }}"></script>
+    {{ js_module_preload('share-page.js') }}
+    <script type="module" src="{{ js_module_url('share-page.js') }}"></script>
 </body>
 </html>

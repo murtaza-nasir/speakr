@@ -13,8 +13,9 @@ underneath. This test checks:
 - without loading.js the app removes the overlay itself;
 - a page whose script never hides the overlay (/account without
   loading.js) is shown by the 8 second fallback;
-- when app.modular.js does not load, the app's template stays hidden and
-  the overlay says so and offers a reload, which loads the app;
+- when app.modular.js (or its bundle) does not load, the app's template
+  stays hidden and the overlay says so and offers a reload, which loads
+  the app;
 - a link to a recording opens that recording and not, first, the one that
   was open last.
 
@@ -53,6 +54,8 @@ PHONE = {"width": 390, "height": 844}
 SHOWN_WITHIN = 6000
 FALLBACK_WITHIN = 14000
 LIST = re.compile(r"/api/recordings(\?.*)?$")
+# The main app's script: the source module, or the entry of the bundle (#725)
+APP_SCRIPT = re.compile(r"/static/(js/app\.modular\.js|dist/app\.modular-[A-Z0-9]{8}\.js)")
 
 # What the page looks like at the moment the overlay goes: recorded by an
 # observer on <html> that is installed before any script of the page runs.
@@ -239,7 +242,6 @@ def test_a_page_that_never_hides_the_overlay_is_shown_after_8_seconds(browser, a
         context.close()
 
 
-APP_SCRIPT = re.compile(r"/static/js/app\.modular\.js")
 RELOAD_COUNT = "() => Object.entries(sessionStorage).filter(([k]) => k.startsWith('speakr-startup-reloads:')).map(([, v]) => v)"
 
 

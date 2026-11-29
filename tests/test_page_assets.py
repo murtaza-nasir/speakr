@@ -318,7 +318,9 @@ def _version_query():
     return "?v=" + quote(_app_version, safe="")
 
 
-def test_rendered_index_has_versioned_entry_asset_urls(german_client):
+def test_rendered_index_has_versioned_entry_asset_urls(german_client, monkeypatch):
+    # The source modules; the bundle of static/dist is tested in test_js_bundle.py.
+    monkeypatch.setenv("SPEAKR_JS_BUNDLE", "false")
     html = german_client.get("/").get_data(as_text=True)
     query = _version_query()
     for asset in ("js/app.modular.js", "css/styles.css", "css/tailwind.css", "js/i18n.js", "js/csrf-refresh.js",

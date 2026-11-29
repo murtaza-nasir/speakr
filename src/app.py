@@ -1018,6 +1018,12 @@ _app_version = get_version()
 def inject_app_version():
     return {'app_version': _app_version}
 
+# js_module_url() and js_module_preload() for the templates: the entry files
+# of the JavaScript bundle (static/dist, scripts/build_js.sh) when it is
+# built, else the source modules under static/js (#725).
+from src.utils import js_bundle as _js_bundle
+_js_bundle.init_app(app, _app_version)
+
 from src.utils.assistant_limits import MAX_QUESTION_CHARS as _max_question_chars
 
 @app.context_processor

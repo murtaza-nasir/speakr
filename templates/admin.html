@@ -2779,7 +2779,7 @@ Summarization Instructions:
     <script type="module">
         // Pure schema, label and payload helpers for the Transcription models
         // panel. Loaded as a module so static/js tests can import the same file.
-        import * as AsrModels from "{{ url_for('static', filename='js/modules/admin/asr-models.js', v=app_version) }}";
+        import * as AsrModels from "{{ js_module_url('modules/admin/asr-models.js') }}";
         window.AsrModels = AsrModels;
     </script>
     <script>

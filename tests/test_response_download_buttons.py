@@ -82,7 +82,9 @@ def test_inquire_response_download_sends_scope_response():
     post = page[page.index('const postInquireDownload = '):]
     assert "JSON.stringify({ messages, filters: inquireDownloadFilters(), scope })" in post
     assert "scope === 'response' ? 'inquire-response.docx' : 'inquire.docx'" in post
-    assert "await import('/static/js/modules/utils/chat-turn.js')" in page
+    # The page's modules come through static/js/inquire-modules.js (#725).
+    assert "export { responseWithQuestion } from './modules/utils/chat-turn.js';" in _read('static', 'js', 'inquire-modules.js')
+    assert "await import(\"{{ js_module_url('inquire-modules.js') }}\")" in page and 'responseWithQuestion,' in page
 
 
 def test_copy_gives_the_chat_copy_feedback():
@@ -93,7 +95,8 @@ def test_copy_gives_the_chat_copy_feedback():
     assert "opts.toast(t('messages.copiedSuccessfully'))" in body
     assert 'flash()' in body and 'fallback' in body
     page = _read('templates', 'inquire.html')
-    assert "await import('/static/js/modules/utils/toast.js')" in page
+    assert "export { showToast } from './modules/utils/toast.js';" in _read('static', 'js', 'inquire-modules.js')
+    assert 'showToast,' in page
     assert 'toast: showToast' in page
 
 
