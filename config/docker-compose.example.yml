@@ -16,17 +16,15 @@ services:
     #    cp config/docker-compose.example.yml docker-compose.yml
     #
     # 2. Copy the unified transcription config (RECOMMENDED):
-    #    cp config/env.transcription.example .env
+    #    cp config/env.example .env
     #
     #    This supports all providers with auto-detection:
     #    - OpenAI GPT-4o with diarization (set TRANSCRIPTION_MODEL=gpt-4o-transcribe-diarize)
     #    - Self-hosted ASR/WhisperX (set ASR_BASE_URL=http://your-asr:9000)
     #    - Legacy Whisper (set TRANSCRIPTION_MODEL=whisper-1)
     #
-    #    Legacy config files (still supported):
-    #    - config/env.whisper.example    - Standard Whisper API
-    #    - config/env.whisperx.example   - WhisperX with voice profiles
-    #    - config/env.asr.example        - Basic ASR with diarization
+    #    Retired provider-specific templates now contain deprecation notices only.
+    #    Use config/env.example for all providers.
     #
     # 3. Edit the .env file to add your API keys:
     #    - TRANSCRIPTION_API_KEY (for OpenAI) or ASR_BASE_URL (for self-hosted)

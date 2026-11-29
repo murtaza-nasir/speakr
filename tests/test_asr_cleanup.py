@@ -159,7 +159,7 @@ def test_no_document_offers_the_env_model_list_as_the_way_to_add_models():
         assert 'Transcription models' in text, name
     recording = (ROOT / 'docs' / 'user-guide' / 'recording.md').read_text(encoding='utf-8')
     assert 'hidden if only one option' not in recording
-    for name in ('env.asr.example', 'env.transcription.example', 'env.whisper.example'):
+    for name in ('env.example',):
         text = (ROOT / 'config' / name).read_text(encoding='utf-8')
         assert '# TRANSCRIPTION_MODELS_AVAILABLE=' not in text, name
         assert '# TRANSCRIPTION_MODEL_LABELS=' not in text, name

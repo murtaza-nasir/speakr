@@ -141,7 +141,7 @@ mkdir speakr && cd speakr
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker-compose.example.yml -O docker-compose.yml
 
 # Download the environment template:
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.transcription.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 
 # Configure your API keys and launch
 nano .env

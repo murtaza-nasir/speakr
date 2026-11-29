@@ -136,7 +136,7 @@ jobs:
         run: pytest tests/ -q -p no:cacheprovider --timeout=120 -n 4 --dist loadfile --durations=15
 
   # Speakr and whisperx-asr-service set up exactly as their docs describe
-  # (config/env.whisperx.example; the service's docker-compose.yml plus its
+  # (tests/fixtures/env.whisperx.example; the service's docker-compose.yml plus its
   # SETUP_GUIDE .env block), talking over HTTP. The service runs its real code
   # on stand-in ML packages, so this needs no GPU, secrets or model downloads.
   # It would have caught #409. Also checks that the model rules vendored in
@@ -274,7 +274,7 @@ jobs:
 
       # --control-port: test_offline_recorder_ui.py stops and starts the
       # server on 8898, as a server that is down looks to the browser.
-      - name: Start Speakr (config/env.whisperx.example)
+      - name: Start Speakr (tests/fixtures/env.whisperx.example)
         run: |
           python tests/e2e/run_speakr.py --port 8899 --control-port 8898 --workdir /tmp/speakr-smoke > /tmp/speakr.log 2>&1 &
           for i in $(seq 1 90); do if curl -fs -o /dev/null http://127.0.0.1:8899/login; then break; fi; sleep 2; done

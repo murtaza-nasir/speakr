@@ -2,7 +2,7 @@
 
 Issue #409 reached users because every test ran with a fully configured
 environment. These tests start from what the docs tell a new user to do:
-Speakr configured only from config/env.whisperx.example, with no admin
+Speakr configured only from tests/fixtures/env.whisperx.example, with no admin
 settings (no default transcription model, no model list), talking over HTTP
 to a stand-in for whisperx-asr-service that answers with the service's own
 model rules (tests/contract/whisperx_model_rules.py, kept in step with the
@@ -61,7 +61,7 @@ pytestmark = pytest.mark.slow
 
 app.config["WTF_CSRF_ENABLED"] = False
 
-EXAMPLE = os.path.join(ROOT, "config", "env.whisperx.example")
+EXAMPLE = os.path.join(ROOT, "tests", "fixtures", "env.whisperx.example")
 MODEL_SETTINGS = ("transcription_default_model", "transcription_models_visible_json",
                   "asr_config_json")
 

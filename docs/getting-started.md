@@ -26,7 +26,7 @@ Download the Docker Compose configuration and the unified environment template:
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker-compose.example.yml -O docker-compose.yml
 
 # Download the unified configuration template (supports all providers)
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.transcription.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 The unified configuration auto-detects your transcription provider based on your settings:

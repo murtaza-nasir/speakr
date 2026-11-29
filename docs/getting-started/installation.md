@@ -84,7 +84,7 @@ If you don't want to self-host a transcription service, the easiest way to get s
 Download the unified transcription configuration template:
 
 ```bash
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.transcription.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 Configure your transcription service with two key settings:
@@ -124,7 +124,7 @@ Many current models reason before they answer, which makes summaries and titles 
 The legacy Whisper API (without diarization) uses the configuration below. OpenAI shuts down `whisper-1` on 26 February 2027, so change `TRANSCRIPTION_MODEL` to `gpt-transcribe` before then.
 
 ```bash
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.whisper.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 Configure the transcription service:
@@ -150,7 +150,7 @@ For the best transcription and diarization quality, self-hosting an ASR service 
     - Returns speaker embeddings for voice profile identification
     - Better timestamp alignment between speakers and words
     - **Required for:** Voice profiles, automatic speaker recognition, speaker embeddings
-    - **Environment file:** `config/env.whisperx.example`
+    - **Environment file:** `config/env.example` (ASR endpoint recipe)
     - **Required setting:** `ASR_RETURN_SPEAKER_EMBEDDINGS=true` to enable voice profile features
 
 2. **OpenAI Whisper ASR Webservice** - For basic speaker diarization without voice profiles
@@ -159,20 +159,20 @@ For the best transcription and diarization quality, self-hosting an ASR service 
     - Simpler setup, less resource intensive
     - **Supports:** Basic speaker identification (Speaker 1, Speaker 2, etc.)
     - **Does not support:** Voice profiles, speaker embeddings, automatic speaker recognition
-    - **Environment file:** `config/env.asr.example`
+    - **Environment file:** `config/env.example` (ASR endpoint recipe)
     - **Note:** Do not set `ASR_RETURN_SPEAKER_EMBEDDINGS=true` with this service as it will cause errors
 
 3. **OpenASR** - Local server with diarization and, from openasr#379 onward, speaker embeddings
     - Website: [openasr.org](https://openasr.org)
     - **Supports:** Speaker diarization with an exact speaker count, voice profiles when embeddings are enabled
-    - **Environment file:** `config/env.transcription.example` (OpenASR section)
+    - **Environment file:** `config/env.example` (OpenASR section)
     - **Setting:** `ASR_RETURN_SPEAKER_EMBEDDINGS=true` to enable voice profile features on a server that supports it
 
 4. **audio.cpp** - Local server (`audiocpp_server`) for VibeVoice ASR, Parakeet, Nemotron and Qwen3-ASR models
     - Repository: [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)
     - **Supports:** Timestamps, and speaker labels when the model assigns them (VibeVoice ASR, Nemotron 3 Diarization)
     - **Does not support:** Speaker count hints, voice profiles, speaker embeddings
-    - **Environment file:** `config/env.transcription.example` (audio.cpp section)
+    - **Environment file:** `config/env.example` (audio.cpp section)
 
 > **Important:** Before proceeding with this configuration, you'll need to set up one of the ASR service containers. See [Running ASR Service for Speaker Diarization](#running-asr-service-for-speaker-diarization) for complete instructions on deploying both containers together or separately.
 
@@ -180,10 +180,7 @@ Download the appropriate ASR configuration template:
 
 ```bash
 # For WhisperX ASR Service (with voice profiles):
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.whisperx.example -O .env
-
-# OR for basic ASR (without voice profiles):
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.asr.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 The ASR configuration tells Speakr where to find your ASR service. Simply set the base URL and Speakr will automatically detect ASR mode:

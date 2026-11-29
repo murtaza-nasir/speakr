@@ -31,7 +31,7 @@ RECORDINGS = read_file('src/api/recordings.py')
 INGESTION = RECORDINGS + read_file('src/services/recording_ingestion.py')
 FILE_MONITOR = read_file('src/file_monitor.py')
 APP_CONFIG = read_file('src/config/app_config.py')
-ENV_EXAMPLE = read_file('config/env.transcription.example')
+ENV_EXAMPLE = read_file('config/env.example')
 
 
 # ---------------------------------------------------------------------------
@@ -391,7 +391,7 @@ class TestDocumentation(unittest.TestCase):
     """VIDEO_PASSTHROUGH_ASR is documented in all relevant places."""
 
     DOC_FILES = [
-        'config/env.transcription.example',
+        'config/env.example',
         'docs/admin-guide/system-settings.md',
         'docs/features.md',
         'docs/getting-started/installation.md',

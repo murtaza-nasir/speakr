@@ -1,4 +1,4 @@
-"""Settings for the browser smoke test: config/env.whisperx.example plus the
+"""Settings for the browser smoke test: the WhisperX test fixture plus the
 few changes a page-load test needs.
 
 Used two ways:
@@ -18,7 +18,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-EXAMPLE = os.path.join(ROOT, "config", "env.whisperx.example")
+EXAMPLE = os.path.join(ROOT, "tests", "fixtures", "env.whisperx.example")
 
 OVERRIDES = {
     "DISABLE_VOICE_EMBEDDING_CHECK": "true",

@@ -50,7 +50,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_E2E") != "1",
 
 WHISPERX_URL = os.environ.get("WHISPERX_URL", "http://127.0.0.1:9000").rstrip("/")
 WHISPERX_LOG = os.environ.get("WHISPERX_LOG", "")
-EXAMPLE = os.path.join(ROOT, "config", "env.whisperx.example")
+EXAMPLE = os.path.join(ROOT, "tests", "fixtures", "env.whisperx.example")
 ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL)\b|Traceback \(most recent call last\)")
 
 
