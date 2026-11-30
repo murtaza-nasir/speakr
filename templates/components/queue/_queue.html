@@ -57,6 +57,7 @@
                 <div v-if="group.name === 'failed'" class="queue-row__line queue-row__line--failed">
                     <span class="queue-row__error" data-queue-error v-text="item.view.error.title"></span>
                     <span v-if="item.view.error.text" class="queue-row__reason" dir="auto" data-queue-reason
+                          :class="{ 'is-full': item.view.quotaBlocked }"
                           :title="item.view.error.text" v-text="item.view.error.text"></span>
                 </div>
                 <!-- Finished -->
@@ -85,6 +86,10 @@
             <div class="queue-row__actions">
                 <button v-if="item.view.canRetry" type="button" class="queue-tbtn" data-queue-retry
                         @click.stop="retryProgressItem(item)" v-text="t('progressQueue.retry')"></button>
+                <button v-if="item.view.quotaBlocked" type="button" class="queue-tbtn" data-queue-upload-again
+                        @click.stop="uploadQuotaBlockedAgain(item.clientId)" v-text="t('progressQueue.uploadAgain')"></button>
+                <button v-if="item.view.quotaBlocked" type="button" class="queue-tbtn" data-queue-save-downloads
+                        @click.stop="saveQuotaBlockedToDownloads(item.clientId)" v-text="t('progressQueue.saveToDownloads')"></button>
                 <button v-if="item.view.canOpen" type="button" class="queue-ibtn" data-queue-open
                         @click.stop="openQueueRecording(item)"
                         :title="t('progressQueue.open')" :aria-label="t('progressQueue.open') + ': ' + item.title">

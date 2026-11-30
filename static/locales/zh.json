@@ -2655,6 +2655,8 @@
     "empty": "队列为空",
     "duplicateWarning": "检测到重复文件",
     "retry": "重试",
+    "uploadAgain": "重新上传",
+    "saveToDownloads": "保存到下载文件夹",
     "delete": "删除",
     "joining": "合并中",
     "joiningMessage": "正在合并音频文件…",
@@ -3506,6 +3508,7 @@
     "title": "存储已满",
     "guidance": "请删除录音或其音频，或向管理员申请更多空间。",
     "uploadRefused": "空间不足：已用 {{used}}，共 {{quota}}，文件大小为 {{file}}。",
+    "recordingUploadBlocked": "您的存储空间已满（已用 {{used}}，共 {{quota}}）。此录音需要 {{file}}。请删除录音以释放至少 {{needed}}，然后重新上传。",
     "recordingBlocked": "存储已满（已用 {{used}}，共 {{quota}}）。请删除录音或其音频后再录音。"
   },
   "usageMeters": {

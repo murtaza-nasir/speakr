@@ -2738,6 +2738,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             const uploadComposable = useUpload(state, utils);
+            // Deleting recordings frees storage: the recordings refused for a
+            // full storage are sent again (#744).
+            utils.onRecordingsDeleted = (ids) => {
+                chatThreads.drop(ids);
+                uploadComposable.retryQuotaBlockedUploads();
+            };
 
             // --- Inline tag/folder creation from the upload dialog ---
             // Opens the shared organizer modals (organizer-modals.js standalone
@@ -2999,7 +3005,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 t,
                 finalizeRecordingMerge: audioComposable.finalizeRecordingMerge,
                 fetchRecordingsPage: recordingsComposable.fetchRecordingsPage,
-                onRecordingsDeleted: (ids) => chatThreads.drop(ids),
+                onRecordingsDeleted: (ids) => utils.onRecordingsDeleted(ids),
                 searchQuery,
                 showArchivedRecordings
             });
@@ -3866,6 +3872,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         canCancelUpload: canCancelUpload(upload),
                         queuePosition: null,
                         errorMessage: upload.status === 'failed' ? upload.error : null,
+                        // A recording refused for a full storage (#744)
+                        quotaBlocked: upload.status === 'failed' ? (upload.quotaBlocked || null) : null,
                         duplicateWarning: upload.duplicateWarning || null,
                         file: upload.file,
                         source: 'upload'
@@ -3913,7 +3921,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let detail = label.detailKey ? t(label.detailKey) : '';
                 if (group === 'waiting' && fromUpload) stage = item.progressMessage || stage;
                 if (item.status === 'uploading' && item.serverProcessing) detail = t('progressQueue.detail.onServer');
-                const error = group !== 'failed' ? null : item.friendlyError
+                const quotaBlocked = group === 'failed' && !item.jobId && !!item.quotaBlocked;
+                const error = group !== 'failed' ? null : quotaBlocked
+                    ? { title: t('storageQuota.title'), text: item.errorMessage || '' }
+                    : item.friendlyError
                     // A cause that is not recognized is shown in the words of the server (a used-up
                     // budget, for example); the advice to reprocess says nothing about it
                     ? { title: item.friendlyError.title,
@@ -3936,6 +3947,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     canCancel: fromUpload ? !!item.canCancelUpload : !!item.canCancel,
                     canRetry: group === 'failed' && !!item.jobId,
                     canRemove: group === 'failed' || group === 'done',
+                    // Upload again and Save to Downloads (#744)
+                    quotaBlocked,
                 };
             };
 

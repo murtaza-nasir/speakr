@@ -2655,6 +2655,8 @@
     "empty": "The queue is empty",
     "duplicateWarning": "Duplicate file detected",
     "retry": "Retry",
+    "uploadAgain": "Upload again",
+    "saveToDownloads": "Save to Downloads",
     "delete": "Delete",
     "joining": "Joining",
     "joiningMessage": "Joining audio files…",
@@ -3506,6 +3508,7 @@
     "title": "Storage full",
     "guidance": "Delete recordings or their audio, or ask an administrator for more space.",
     "uploadRefused": "Not enough space: {{used}} of {{quota}} used, and the file is {{file}}.",
+    "recordingUploadBlocked": "Your storage is full ({{used}} of {{quota}} used). This recording needs {{file}}. Delete recordings to free at least {{needed}}, then upload it again.",
     "recordingBlocked": "Storage is full ({{used}} of {{quota}}). Delete recordings or their audio to record again."
   },
   "usageMeters": {

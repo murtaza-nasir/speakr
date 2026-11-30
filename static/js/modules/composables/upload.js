@@ -11,7 +11,7 @@ import { shouldSliceUpload, uploadFileInSlices } from '../db/sliced-file-upload.
 import { computeUploadTimeout } from '../utils/upload-timeout.js';
 import { recorderInUse } from '../utils/recorder-state.js';
 import { confirmDialog } from '../utils/dialogs.js';
-import { getFriendlyError } from '../utils/upload-errors.js';
+import { getFriendlyError, quotaRefusal } from '../utils/upload-errors.js';
 import { uploadCancelPlan } from '../utils/upload-cancel.js';
 import {
     sortQueuedForJoin, moveQueuedItem, placeQueuedItem, totalJoinDuration,
@@ -608,6 +608,7 @@ export function useUpload(state, utils) {
 
         fileItem.status = 'uploading';
         fileItem.progress = 5;
+        fileItem.quotaBlocked = null;
         const sliced = shouldSliceUpload(fileItem.file);
 
         try {
@@ -803,6 +804,7 @@ export function useUpload(state, utils) {
                         if (parsed.code === 'empty_file' && t) errorMsg = t('errors.emptyFileGuidance');
                         const err = uploadError(errorMsg, matchText);
                         err.code = parsed.code;
+                        err.quota = quotaRefusal(parsed);
                         if (isCsrfRejection(xhr.status, parsed.error || '')) {
                             err.isCsrfRejection = true;
                         }
@@ -1028,9 +1030,19 @@ export function useUpload(state, utils) {
                 return;
             }
 
-            // Show friendly error message
-            const friendlyErr = getFriendlyError(error.matchText || error.message, t, error.code);
-            setGlobalError(`${friendlyErr.title}: ${friendlyErr.guidance}`);
+            // A recording made here that does not fit the storage quota
+            // (#744): not a failure to retry on reconnect. It waits until
+            // there is room, with the numbers in its row of the queue.
+            const quotaBlocked = !!error.quota && !!(fileItem._failedUploadId || fileItem.fromInProgressRecording);
+            fileItem.quotaBlocked = quotaBlocked ? error.quota : null;
+            if (quotaBlocked) {
+                fileItem.error = quotaBlockedMessage(error.quota);
+                setGlobalError(fileItem.error);
+            } else {
+                // Show friendly error message
+                const friendlyErr = getFriendlyError(error.matchText || error.message, t, error.code);
+                setGlobalError(`${friendlyErr.title}: ${friendlyErr.guidance}`);
+            }
 
             // If this failure is itself a resurfaced retry, just bump the retry
             // count on the EXISTING IndexedDB record — don't store a duplicate or
@@ -1038,7 +1050,14 @@ export function useUpload(state, utils) {
             // next online/load. Once the retry cap is reached, hand the audio
             // back as a browser download instead of leaving the record trapped
             // in IndexedDB (capped records are never resurfaced again).
-            if (fileItem._failedUploadId) {
+            if (fileItem._failedUploadId && quotaBlocked) {
+                // Not counted as a retry, and never handed off to Downloads
+                try {
+                    await FailedUploads.markQuotaBlocked(fileItem._failedUploadId, error.quota, error.message);
+                } catch (e) {
+                    console.warn('[Upload] Could not mark the upload as refused for storage:', e);
+                }
+            } else if (fileItem._failedUploadId) {
                 const newRetryCount = (fileItem._retryCount || 0) + 1;
                 try {
                     await FailedUploads.updateRetryCount(
@@ -1065,8 +1084,10 @@ export function useUpload(state, utils) {
                 // this item updates that record and no second one is written.
                 let persistedToIndexedDB = false;
                 try {
-                    const failedUploadId = await FailedUploads.storeFailedUpload(
-                        failedUploadRecord(fileItem, error, currentUserId()));
+                    const failedUploadId = await FailedUploads.storeFailedUpload({
+                        ...failedUploadRecord(fileItem, error, currentUserId()),
+                        ...(quotaBlocked ? { reason: 'storage_quota', quota: error.quota } : {}),
+                    });
                     persistedToIndexedDB = true;
                     fileItem._failedUploadId = failedUploadId;
                     fileItem._retryCount = 0;
@@ -1086,7 +1107,10 @@ export function useUpload(state, utils) {
                     }
                 }
 
-                if (persistedToIndexedDB) {
+                if (persistedToIndexedDB && quotaBlocked) {
+                    // Saved until there is room: the message is in the queue
+                    // row, with Upload again and Save to Downloads.
+                } else if (persistedToIndexedDB) {
                     // Saved for retry. We deliberately do NOT retry right here
                     // (a server-side failure while still "online" would just storm
                     // the endpoint); resurfaceFailedUploads() resubmits it through
@@ -1549,7 +1573,7 @@ export function useUpload(state, utils) {
             let queued = 0;
             for (const rec of split.mine) {
                 if (!rec || !rec.fileData) continue;
-                if ((rec.retryCount || 0) >= MAX_AUTO_RETRIES) {
+                if (rec.reason !== 'storage_quota' && (rec.retryCount || 0) >= MAX_AUTO_RETRIES) {
                     // Records that hit the cap before this hand-off existed (or
                     // whose earlier hand-off download failed): give the audio
                     // back now instead of skipping it forever.
@@ -1588,6 +1612,85 @@ export function useUpload(state, utils) {
         } finally {
             _isResurfacing = false;
         }
+    };
+
+    // ---- recordings refused for a full storage (#744) ----------------------
+
+    // "Your storage is full (…). This recording needs …. Delete recordings to
+    // free at least …, then upload it again." The space to free is what goes
+    // over the quota, and at least the file when the quota is smaller.
+    const quotaBlockedMessage = ({ used = 0, quota = 0, file = 0 } = {}) => {
+        let needed = Math.max(used + file - quota, 0);
+        if (quota < file) needed = Math.max(needed, file);
+        return t('storageQuota.recordingUploadBlocked', {
+            used: formatFileSize(used), quota: formatFileSize(quota),
+            file: formatFileSize(file), needed: formatFileSize(needed),
+        });
+    };
+
+    const quotaBlockedItem = (clientId) => uploadQueue.value.find((item) =>
+        item.clientId === clientId && item.quotaBlocked && item.status === 'failed');
+
+    const sendAgain = (item) => {
+        item.status = 'ready';
+        item.error = null;
+        item.progress = 0;
+    };
+
+    // "Upload again" in the queue row: send it now.
+    const uploadQuotaBlockedAgain = (clientId) => {
+        const item = quotaBlockedItem(clientId);
+        if (!item) return false;
+        sendAgain(item);
+        startProcessingQueue();
+        return true;
+    };
+
+    // "Save to Downloads" in the queue row: the record goes only when the
+    // download was triggered.
+    const saveQuotaBlockedToDownloads = async (clientId) => {
+        const item = quotaBlockedItem(clientId);
+        if (!item) return false;
+        const downloaded = FailedUploads.triggerLocalDownload(
+            item.file, item.file?.name || `speakr-recording-${Date.now()}.webm`);
+        if (!downloaded) return false;
+        if (item._failedUploadId) {
+            try {
+                await FailedUploads.deleteFailedUpload(item._failedUploadId);
+            } catch (e) {
+                console.warn('[Upload] Could not delete the saved upload record:', e);
+            }
+        }
+        uploadQueue.value = uploadQueue.value.filter((i) => i !== item);
+        return true;
+    };
+
+    // After recordings were deleted: every recording refused for storage is
+    // sent again, the ones in the queue and the records saved in this
+    // browser that are not (a page loaded before the delete).
+    const retryQuotaBlockedUploads = async () => {
+        let queued = 0;
+        for (const item of uploadQueue.value) {
+            if (item.quotaBlocked && item.status === 'failed') {
+                sendAgain(item);
+                queued++;
+            }
+        }
+        try {
+            const failed = await FailedUploads.getFailedUploads();
+            for (const rec of partitionByOwner(failed, currentUserId()).mine) {
+                if (!rec || rec.reason !== 'storage_quota' || !rec.fileData) continue;
+                if (resurfaceAction(rec, uploadQueue.value) !== 'add') continue;
+                const file = new File([rec.fileData], rec.fileName || `speakr-recording-${Date.now()}.webm`,
+                    { type: rec.mimeType || 'audio/webm' });
+                uploadQueue.value.push(queueItemFromRecord(rec, markRaw ? markRaw(file) : file));
+                queued++;
+            }
+        } catch (e) {
+            console.warn('[Upload] Could not read the uploads refused for storage:', e);
+        }
+        if (queued > 0) startProcessingQueue();
+        return queued;
     };
 
     /**
@@ -1697,6 +1800,9 @@ export function useUpload(state, utils) {
         handleJoinDrop,
         handleJoinDragEnd,
         resurfaceFailedUploads,
+        uploadQuotaBlockedAgain,
+        saveQuotaBlockedToDownloads,
+        retryQuotaBlockedUploads,
         pendingUploadCovers,
         removeOtherAccountsCopies,
         handleDragOver,

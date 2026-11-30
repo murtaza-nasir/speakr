@@ -2655,6 +2655,8 @@
     "empty": "La file d'attente est vide",
     "duplicateWarning": "Fichier en double détecté",
     "retry": "Réessayer",
+    "uploadAgain": "Envoyer à nouveau",
+    "saveToDownloads": "Enregistrer dans Téléchargements",
     "delete": "Supprimer",
     "joining": "Assemblage",
     "joiningMessage": "Assemblage des fichiers audio…",
@@ -3506,6 +3508,7 @@
     "title": "Stockage plein",
     "guidance": "Supprimez des enregistrements ou leur audio, ou demandez plus d'espace à un administrateur.",
     "uploadRefused": "Espace insuffisant : {{used}} sur {{quota}} utilisés, et le fichier fait {{file}}.",
+    "recordingUploadBlocked": "Votre espace de stockage est plein ({{used}} utilisés sur {{quota}}). Cet enregistrement nécessite {{file}}. Supprimez des enregistrements pour libérer au moins {{needed}}, puis envoyez-le à nouveau.",
     "recordingBlocked": "Le stockage est plein ({{used}} sur {{quota}}). Supprimez des enregistrements ou leur audio pour enregistrer à nouveau."
   },
   "usageMeters": {

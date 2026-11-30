@@ -102,7 +102,12 @@ export const storeFailedUpload = async (uploadData) => {
             // account is not uploaded to the one signed in (utils/pending-uploads.js).
             ownerId: uploadData.ownerId ? String(uploadData.ownerId) : null,
             // 'offline': made on the offline recorder page (offline-recorder.html).
-            source: uploadData.source || null
+            source: uploadData.source || null,
+            // 'storage_quota': refused because the storage is full (#744).
+            // Such a record is not retry-counted and never handed off to
+            // Downloads on its own; quota holds { used, quota, file } in bytes.
+            reason: uploadData.reason || null,
+            quota: toCloneable(uploadData.quota || null, null)
         };
 
         // Convert File to ArrayBuffer if needed. This MUST complete before the
@@ -220,6 +225,9 @@ export const updateRetryCount = async (id, retryCount, error = null) => {
                 if (error) {
                     upload.lastError = error;
                 }
+                // A failure of another kind: the record counts retries again
+                upload.reason = null;
+                upload.quota = null;
 
                 const putRequest = objectStore.put(upload);
 
@@ -241,6 +249,40 @@ export const updateRetryCount = async (id, retryCount, error = null) => {
         });
     } catch (error) {
         console.error('[FailedUploadsDB] Error updating retry count:', error);
+    }
+};
+
+/**
+ * Mark a failed upload as refused for a full storage (#744). The retry count
+ * is left as it is: such a refusal is not a failed attempt, and the record
+ * waits until there is room. Same single-transaction read-modify-write as
+ * updateRetryCount.
+ */
+export const markQuotaBlocked = async (id, quota, error = null) => {
+    try {
+        const db = await initDB();
+        const transaction = db.transaction([STORE_NAME], 'readwrite');
+        const objectStore = transaction.objectStore(STORE_NAME);
+        return new Promise((resolve, reject) => {
+            const getRequest = objectStore.get(id);
+            getRequest.onsuccess = () => {
+                const upload = getRequest.result;
+                if (!upload) {
+                    resolve();
+                    return;
+                }
+                upload.reason = 'storage_quota';
+                upload.quota = toCloneable(quota || null, null);
+                upload.lastRetry = Date.now();
+                if (error) upload.lastError = error;
+                const putRequest = objectStore.put(upload);
+                putRequest.onsuccess = () => resolve();
+                putRequest.onerror = () => reject(putRequest.error);
+            };
+            getRequest.onerror = () => reject(getRequest.error);
+        });
+    } catch (error) {
+        console.error('[FailedUploadsDB] Error marking an upload as refused for storage:', error);
     }
 };
 

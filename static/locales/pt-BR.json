@@ -2655,6 +2655,8 @@
     "empty": "A fila está vazia",
     "duplicateWarning": "Arquivo duplicado detectado",
     "retry": "Tentar novamente",
+    "uploadAgain": "Enviar novamente",
+    "saveToDownloads": "Salvar em Downloads",
     "delete": "Excluir",
     "joining": "Unindo",
     "joiningMessage": "Unindo os arquivos de áudio…",
@@ -3506,6 +3508,7 @@
     "title": "Armazenamento cheio",
     "guidance": "Exclua gravações ou o áudio delas, ou peça mais espaço a um administrador.",
     "uploadRefused": "Espaço insuficiente: {{used}} de {{quota}} usados, e o arquivo tem {{file}}.",
+    "recordingUploadBlocked": "Seu armazenamento está cheio ({{used}} de {{quota}} em uso). Esta gravação precisa de {{file}}. Exclua gravações para liberar pelo menos {{needed}} e envie-a novamente.",
     "recordingBlocked": "O armazenamento está cheio ({{used}} de {{quota}}). Exclua gravações ou o áudio delas para gravar novamente."
   },
   "usageMeters": {

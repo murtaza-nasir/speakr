@@ -101,6 +101,7 @@ describe('IndexedDB transaction lifetime', () => {
     let store;
     let storeFailedUpload;
     let updateRetryCount;
+    let markQuotaBlocked;
 
     const inactiveError = (op) => new DOMException(
         `Failed to execute '${op}' on 'IDBObjectStore': The transaction has finished.`,
@@ -178,7 +179,7 @@ describe('IndexedDB transaction lifetime', () => {
                 return request;
             }),
         };
-        ({ storeFailedUpload, updateRetryCount } = await import('./failed-uploads.js'));
+        ({ storeFailedUpload, updateRetryCount, markQuotaBlocked } = await import('./failed-uploads.js'));
     });
 
     afterEach(() => {
@@ -266,6 +267,22 @@ describe('IndexedDB transaction lifetime', () => {
             fromRecorder: false, recordingSessionStartTime: null, serverSessionId: null, recordingMode: null,
             folderId: null, duration: null, ownerId: null, source: null,
         });
+    });
+
+    it('markQuotaBlocked keeps the retry count, and a later retry count clears the mark (#744)', async () => {
+        const file = { name: 'r.webm', size: 10, type: 'audio/webm', arrayBuffer: async () => new ArrayBuffer(4) };
+        const id = await storeFailedUpload({ file, clientId: 'q', retryCount: 1 });
+        await markQuotaBlocked(id, { used: 9, quota: 10, file: 3 }, 'full');
+        expect(store.get(id)).toMatchObject({
+            retryCount: 1, reason: 'storage_quota', quota: { used: 9, quota: 10, file: 3 }, lastError: 'full' });
+        await updateRetryCount(id, 2, 'offline');
+        expect(store.get(id)).toMatchObject({ retryCount: 2, reason: null, quota: null });
+    });
+
+    it('storeFailedUpload keeps the storage refusal of a recording (#744)', async () => {
+        const file = { name: 'r.webm', size: 10, type: 'audio/webm', arrayBuffer: async () => new ArrayBuffer(4) };
+        const id = await storeFailedUpload({ file, clientId: 'q2', reason: 'storage_quota', quota: { used: 1, quota: 2, file: 3 } });
+        expect(store.get(id)).toMatchObject({ reason: 'storage_quota', quota: { used: 1, quota: 2, file: 3 }, retryCount: 0 });
     });
 
     it('updateRetryCount resolves without writing when the id is absent', async () => {

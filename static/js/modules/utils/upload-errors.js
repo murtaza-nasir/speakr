@@ -12,6 +12,13 @@
 
 import { errorTextMatches } from './error-patterns.js';
 
+// The numbers of a storage quota refusal (#744), for the message of a
+// recording that does not fit: { used, quota, file } in bytes, else null.
+export function quotaRefusal(body) {
+    if (!body || body.code !== 'storage_quota_exceeded') return null;
+    return { used: Number(body.used_bytes) || 0, quota: Number(body.quota_bytes) || 0, file: Number(body.file_bytes) || 0 };
+}
+
 const CODE_KEYS = {
     audio_decode_failed: ['errors.invalidAudioFormat', 'errors.audioDecodeFailedGuidance'],
     empty_file: ['errors.invalidAudioFormat', 'errors.emptyFileGuidance'],

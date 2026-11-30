@@ -200,6 +200,18 @@ describe('uploadFileInSlices', () => {
         expect(body.recording_session_id).toBe('rec-sess-1');
     });
 
+    it('keeps the code and the numbers of a storage refusal (#744)', async () => {
+        global.fetch = vi.fn(async () => ({
+            status: 507,
+            text: async () => JSON.stringify({ error: 'full', code: 'storage_quota_exceeded',
+                used_bytes: 900, quota_bytes: 1000, file_bytes: 300 }),
+        }));
+        const error = await uploadFileInSlices(fakeFile(40 * MB), new Map([['from_recorder', 'true']]), {})
+            .catch((e) => e);
+        expect(error.code).toBe('storage_quota_exceeded');
+        expect(error.quota).toEqual({ used: 900, quota: 1000, file: 300 });
+    });
+
     it('sends no session for a file that is not a recording made here', async () => {
         await uploadFileInSlices(fakeFile(40 * MB), new Map([['recording_session_id', 'rec-sess-1']]), {});
         expect(JSON.parse(fetchCalls[0].options.body)).not.toHaveProperty('recording_session_id');

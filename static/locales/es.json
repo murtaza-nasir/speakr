@@ -2655,6 +2655,8 @@
     "empty": "La cola está vacía",
     "duplicateWarning": "Archivo duplicado detectado",
     "retry": "Reintentar",
+    "uploadAgain": "Volver a subir",
+    "saveToDownloads": "Guardar en Descargas",
     "delete": "Eliminar",
     "joining": "Uniendo",
     "joiningMessage": "Uniendo los archivos de audio…",
@@ -3506,6 +3508,7 @@
     "title": "Almacenamiento lleno",
     "guidance": "Elimine grabaciones o su audio, o pida más espacio a un administrador.",
     "uploadRefused": "No hay espacio suficiente: {{used}} de {{quota}} usados, y el archivo ocupa {{file}}.",
+    "recordingUploadBlocked": "Su almacenamiento está lleno ({{used}} de {{quota}} en uso). Esta grabación necesita {{file}}. Elimine grabaciones para liberar al menos {{needed}} y vuelva a subirla.",
     "recordingBlocked": "El almacenamiento está lleno ({{used}} de {{quota}}). Elimine grabaciones o su audio para volver a grabar."
   },
   "usageMeters": {

@@ -23,12 +23,18 @@ vi.mock('../db/failed-uploads.js', () => ({
             fromRecorder: !!data.fromRecorder, recordingSessionStartTime: data.recordingSessionStartTime || null,
             serverSessionId: data.serverSessionId || null, ownerId: data.ownerId ? String(data.ownerId) : null,
             folderId: data.folderId || null, duration: data.duration ?? null,
+            reason: data.reason || null, quota: data.quota || null,
         });
         return id;
     }),
     getFailedUploads: vi.fn(async () => [...store.values()].map((r) => ({ ...r }))),
     deleteFailedUpload: vi.fn(async (id) => { store.delete(id); }),
-    updateRetryCount: vi.fn(async (id, retryCount) => { if (store.has(id)) store.get(id).retryCount = retryCount; }),
+    updateRetryCount: vi.fn(async (id, retryCount) => {
+        if (store.has(id)) Object.assign(store.get(id), { retryCount, reason: null, quota: null });
+    }),
+    markQuotaBlocked: vi.fn(async (id, quota) => {
+        if (store.has(id)) Object.assign(store.get(id), { reason: 'storage_quota', quota });
+    }),
     triggerLocalDownload: vi.fn(() => true),
 }));
 // The crash-recovery copy and the remembered server session, as the tests set them.
@@ -66,7 +72,8 @@ const ServerSessions = await import('../db/server-recording-sessions.js');
 // ---- a server behind a fake XMLHttpRequest ------------------------------
 
 const server = {
-    mode: 'ok',          // 'ok' | 'network' | 'timeout' | 'hang'
+    mode: 'ok',          // 'ok' | 'network' | 'timeout' | 'hang' | 'quota'
+    quota: { used: 900, quota: 1000, file: 300 },   // the numbers of a 'quota' refusal
     stored: [],          // client_upload_id of each recording the server keeps
     sends: [],           // every request: { clientId, fromRecorder, recordingSessionId }
     nextRecordingId: 100,
@@ -85,6 +92,17 @@ class FakeXHR {
         queueMicrotask(() => {
             if (mode === 'hang') return;
             if (mode === 'network') { this.onerror?.(); return; }
+            if (mode === 'quota') {
+                // The storage is full (#744): refused, nothing stored
+                this.upload.onload?.();
+                this.status = 507;
+                this.responseText = JSON.stringify({
+                    error: 'This upload would exceed your storage quota.', code: 'storage_quota_exceeded',
+                    used_bytes: server.quota.used, quota_bytes: server.quota.quota, file_bytes: server.quota.file,
+                });
+                this.onload?.();
+                return;
+            }
             // The request reached the server: it keeps the recording once per
             // client_upload_id and answers a repeat with the same one (#626).
             let recording = server.stored.find((r) => r.clientId === clientId);
@@ -118,7 +136,7 @@ const flush = async () => {
     for (let i = 0; i < 30; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-function makeComposable({ userId = '1' } = {}) {
+function makeComposable({ userId = '1', t = (key) => key } = {}) {
     const state = {
         uploadQueue: ref([]), currentlyProcessingFile: ref(null), processingProgress: ref(0), processingMessage: ref(''),
         isProcessingActive: ref(false), pollInterval: ref(null), progressPopupMinimized: ref(false),
@@ -136,7 +154,7 @@ function makeComposable({ userId = '1' } = {}) {
     };
     const utils = {
         setGlobalError: vi.fn(), showToast: vi.fn(), formatFileSize: (n) => `${n} B`, onChatComplete: vi.fn(),
-        t: (key) => key, currentUserId: () => userId,
+        t, currentUserId: () => userId,
     };
     return { state, utils, upload: useUpload(state, utils) };
 }
@@ -152,7 +170,8 @@ const recordingItem = (overrides = {}) => ({
 beforeEach(() => {
     store.clear();
     nextId = 1;
-    Object.assign(server, { mode: 'ok', stored: [], sends: [], nextRecordingId: 100 });
+    Object.assign(server, { mode: 'ok', stored: [], sends: [], nextRecordingId: 100,
+        quota: { used: 900, quota: 1000, file: 300 } });
     globalThis.XMLHttpRequest = FakeXHR;
     Object.defineProperty(globalThis, 'navigator', {
         value: { onLine: true },
@@ -455,5 +474,167 @@ describe('copies of another account (#650)', () => {
         await FailedUploads.storeFailedUpload({ file: new File([1], 'a.webm'), clientId: 'client-a-1234567', recordingSessionStartTime: 'T', ownerId: '1' });
         expect(await makeComposable({ userId: '1' }).upload.pendingUploadCovers({ startTime: 'T' })).toBe(true);
         expect(await makeComposable({ userId: '2' }).upload.pendingUploadCovers({ startTime: 'T' })).toBe(false);
+    });
+});
+
+
+describe('a recording refused because the storage is full (#744)', () => {
+    const seedRecord = (overrides = {}) => FailedUploads.storeFailedUpload({
+        file: new File([new Uint8Array(16)], 'recording-b.webm', { type: 'audio/webm' }),
+        clientId: 'client-quota-1', fromRecorder: true, ownerId: '1', ...overrides,
+    }).then((id) => { Object.assign(store.get(id), overrides); return id; });
+
+    it('is saved until there is room: not a retry, no hand-off, no reconnect toast', async () => {
+        const said = [];
+        const { state, utils, upload } = makeComposable({
+            t: (key, params) => { said.push({ key, params }); return key; },
+        });
+        server.mode = 'quota';
+        const item = recordingItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+
+        expect(item.status).toBe('failed');
+        expect(item.quotaBlocked).toEqual({ used: 900, quota: 1000, file: 300 });
+        expect(item.error).toBe('storageQuota.recordingUploadBlocked');
+        // 900 + 300 - 1000: 200 to free
+        expect(said.find((s) => s.key === 'storageQuota.recordingUploadBlocked').params)
+            .toEqual({ used: '900 B', quota: '1000 B', file: '300 B', needed: '200 B' });
+        const [record] = store.values();
+        expect(record).toMatchObject({ reason: 'storage_quota', quota: { used: 900, quota: 1000, file: 300 }, retryCount: 0 });
+        expect(FailedUploads.updateRetryCount).not.toHaveBeenCalled();
+        expect(FailedUploads.triggerLocalDownload).not.toHaveBeenCalled();
+        expect(utils.showToast).not.toHaveBeenCalledWith('toasts.uploadFailedWillRetry', expect.anything());
+        expect(utils.setGlobalError).toHaveBeenCalledWith('storageQuota.recordingUploadBlocked');
+    });
+
+    it('asks to free at least the file when the quota is smaller than the file', async () => {
+        const said = [];
+        const { state, upload } = makeComposable({
+            t: (key, params) => { said.push({ key, params }); return key; },
+        });
+        server.mode = 'quota';
+        server.quota = { used: 0, quota: 100, file: 300 };
+        state.uploadQueue.value.push(recordingItem());
+        upload.startProcessingQueue();
+        await flush();
+        expect(said.find((s) => s.key === 'storageQuota.recordingUploadBlocked').params.needed).toBe('300 B');
+    });
+
+    it('stays saved when it is refused again after a reload, whatever its retry count', async () => {
+        const id = await seedRecord({ reason: 'storage_quota', quota: { used: 1, quota: 1, file: 1 }, retryCount: 3 });
+        const { state, upload } = makeComposable();
+        server.mode = 'quota';
+        await upload.resurfaceFailedUploads();
+        await flush();
+
+        expect(server.sends).toHaveLength(1);
+        expect(FailedUploads.markQuotaBlocked).toHaveBeenCalledWith(id, { used: 900, quota: 1000, file: 300 }, expect.any(String));
+        expect(FailedUploads.updateRetryCount).not.toHaveBeenCalled();
+        expect(FailedUploads.triggerLocalDownload).not.toHaveBeenCalled();
+        expect(store.get(id)).toMatchObject({ retryCount: 3, reason: 'storage_quota', quota: { used: 900, quota: 1000, file: 300 } });
+        expect(state.uploadQueue.value[0].quotaBlocked).toEqual({ used: 900, quota: 1000, file: 300 });
+    });
+
+    it('is sent again after recordings were deleted, and goes once it is uploaded', async () => {
+        const { state, upload } = makeComposable();
+        server.mode = 'quota';
+        const item = recordingItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        // Saved by an earlier page and not in this queue
+        const other = await seedRecord({ clientId: 'client-quota-2', reason: 'storage_quota', quota: { used: 1, quota: 1, file: 1 } });
+        // A record that failed for the network is not sent by a delete
+        await seedRecord({ clientId: 'client-net-1', retryCount: 1 });
+
+        server.mode = 'ok';
+        expect(await upload.retryQuotaBlockedUploads()).toBe(2);
+        await flush();
+
+        expect(server.stored.map((r) => r.clientId).sort()).toEqual([item.clientId, 'client-quota-2'].sort());
+        expect(item.status).toBe('pending');
+        expect(item.quotaBlocked).toBeNull();
+        expect(store.has(item._failedUploadId)).toBe(false);
+        expect(store.has(other)).toBe(false);
+        expect([...store.values()].map((r) => r.clientId)).toEqual(['client-net-1']);
+    });
+
+    it('shows the new numbers when it still does not fit after a delete', async () => {
+        const said = [];
+        const { state, upload } = makeComposable({
+            t: (key, params) => { said.push({ key, params }); return key; },
+        });
+        server.mode = 'quota';
+        const item = recordingItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        server.quota = { used: 800, quota: 1000, file: 300 };
+        await upload.retryQuotaBlockedUploads();
+        await flush();
+        expect(item.status).toBe('failed');
+        expect(item.quotaBlocked).toEqual({ used: 800, quota: 1000, file: 300 });
+        const last = said.filter((s) => s.key === 'storageQuota.recordingUploadBlocked').pop();
+        expect(last.params.needed).toBe('100 B');
+        expect(store.get(item._failedUploadId).quota).toEqual({ used: 800, quota: 1000, file: 300 });
+    });
+
+    it('Upload again sends it now', async () => {
+        const { state, upload } = makeComposable();
+        server.mode = 'quota';
+        const item = recordingItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        server.mode = 'ok';
+        expect(upload.uploadQuotaBlockedAgain(item.clientId)).toBe(true);
+        await flush();
+        expect(server.stored).toHaveLength(1);
+        expect(store.size).toBe(0);
+    });
+
+    it('Save to Downloads removes the record once the download was triggered', async () => {
+        const { state, upload } = makeComposable();
+        server.mode = 'quota';
+        const item = recordingItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        const recordId = item._failedUploadId;
+
+        FailedUploads.triggerLocalDownload.mockReturnValueOnce(false);
+        expect(await upload.saveQuotaBlockedToDownloads(item.clientId)).toBe(false);
+        expect(store.has(recordId)).toBe(true);
+        expect(state.uploadQueue.value).toContain(item);
+
+        expect(await upload.saveQuotaBlockedToDownloads(item.clientId)).toBe(true);
+        expect(FailedUploads.triggerLocalDownload).toHaveBeenLastCalledWith(item.file, item.file.name);
+        expect(store.has(recordId)).toBe(false);
+        expect(state.uploadQueue.value).not.toContain(item);
+    });
+
+    it('a network failure still counts retries and goes to Downloads at the cap', async () => {
+        const id = await seedRecord({ clientId: 'client-net-2', retryCount: 2 });
+        const { upload, utils } = makeComposable();
+        server.mode = 'network';
+        await upload.resurfaceFailedUploads();
+        await flush();
+        expect(FailedUploads.updateRetryCount).toHaveBeenCalledWith(id, 3, expect.any(String));
+        expect(FailedUploads.markQuotaBlocked).not.toHaveBeenCalled();
+        expect(FailedUploads.triggerLocalDownload).toHaveBeenCalledTimes(1);
+        expect(store.has(id)).toBe(false);
+        expect(utils.showToast).toHaveBeenCalledWith('toasts.uploadRetriesExhaustedDownloaded', 'fa-file-download');
+    });
+
+    it('a recording refused for storage that then fails for the network counts retries again', async () => {
+        const id = await seedRecord({ clientId: 'client-q-net', reason: 'storage_quota', quota: { used: 1, quota: 1, file: 1 } });
+        const { upload } = makeComposable();
+        server.mode = 'network';
+        await upload.resurfaceFailedUploads();
+        await flush();
+        expect(FailedUploads.updateRetryCount).toHaveBeenCalledWith(id, 1, expect.any(String));
+        expect(store.get(id)).toMatchObject({ retryCount: 1, reason: null });
     });
 });

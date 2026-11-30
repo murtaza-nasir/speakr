@@ -33,6 +33,7 @@
 
 import { getUploadCsrfToken, isCsrfRejection } from '../csrf.js';
 import { computeUploadTimeout } from '../utils/upload-timeout.js';
+import { quotaRefusal } from '../utils/upload-errors.js';
 
 const SESSION_BASE = '/upload/session';
 
@@ -240,7 +241,11 @@ async function createFileSession(file, token, fromRecorder = false, trim = {}, r
     });
     const body = parseJson(await response.text());
     if (response.status !== 201 || !body?.session_id) {
-        throw new Error(body?.error || `Could not open upload session (HTTP ${response.status})`);
+        const error = new Error(body?.error || `Could not open upload session (HTTP ${response.status})`);
+        error.status = response.status;
+        error.code = body?.code;
+        error.quota = quotaRefusal(body);
+        throw error;
     }
     if (!body.upload_filename) {
         throw new Error('Server does not support sliced uploads');
@@ -408,6 +413,7 @@ async function finalize(sessionId, formData, tokenRef, options) {
             || `Upload could not be finalized (HTTP ${result.status})`);
         error.status = result.status;
         error.code = body?.code;
+        error.quota = quotaRefusal(body);
         error.resumable = finalizeCouldStillLand(result.status);
         throw error;
     }

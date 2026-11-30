@@ -55,7 +55,7 @@ The actions of a row depend on its group:
 | Group | Actions |
 |---|---|
 | Active, Waiting | Open the recording. Cancel. |
-| Failed | **Retry**. Open the recording. **Delete**: the row is removed; for a failed new upload, the recording and its audio are deleted with it. |
+| Failed | **Retry**. Open the recording. **Delete**: the row is removed; for a failed new upload, the recording and its audio are deleted with it. A recording refused because the storage is full has **Upload again** and **Save to Downloads** (see [Uploads When the Storage Is Full](#uploads-when-the-storage-is-full)). |
 | Recently finished | Open the recording, also with a click on the row. Remove the row from the list. |
 
 With **Clear finished** and **Clear failed**, all rows of the group are removed in one step. Cleared failed rows are removed from the list only; the recordings stay in the library, where each can be reprocessed or deleted.
@@ -380,6 +380,16 @@ This feature provides peace of mind for long recordings - you can now record mul
 When the connection or the server is down at the moment a recording is uploaded, the recording is kept in the browser and uploaded once the connection is back: when the browser reports a connection, and at the next start of Speakr. It is uploaded once. The copy kept for crash recovery is removed when the recording is saved for its upload, so no recovery is offered for it at the next start.
 
 When the upload's first request reached the server but its answer was lost, the next attempt is answered with the recording the server already stored, within 24 hours.
+
+### Uploads When the Storage Is Full
+
+When your account has a storage quota, a recording made in the app can be refused at the end because it does not fit. This happens when the recording was not streamed to the server while it was made, and for recordings made on the offline recorder page. The recording is kept in the browser until there is room. Its row in the processing queue stays under **Failed** with the message "Storage full" and the numbers: the space used, the quota, the size of the recording, and how much to free.
+
+- Delete recordings to make room. After a deletion, of one recording or several, the recording is uploaded again. If it still does not fit, the message shows the new numbers.
+- **Upload again** sends it at once.
+- **Save to Downloads** saves the audio file to the Downloads folder and removes the copy kept in the browser.
+
+The recording is also uploaded again at the next start of Speakr. A refusal for storage is not counted as a failed attempt, and the recording is never moved to the Downloads folder without your choice.
 
 With no connection when Speakr is opened, the offline recorder is shown: a page with a **Record** button. Its recordings are uploaded in the same way. See [Without a Connection](pwa.md#without-a-connection).
 

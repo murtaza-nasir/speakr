@@ -2655,6 +2655,8 @@
     "empty": "Die Warteschlange ist leer",
     "duplicateWarning": "Doppelte Datei erkannt",
     "retry": "Wiederholen",
+    "uploadAgain": "Erneut hochladen",
+    "saveToDownloads": "In Downloads speichern",
     "delete": "Löschen",
     "joining": "Zusammenfügen",
     "joiningMessage": "Audiodateien werden zusammengefügt…",
@@ -3506,6 +3508,7 @@
     "title": "Speicher voll",
     "guidance": "Löschen Sie Aufnahmen oder deren Audio, oder bitten Sie einen Administrator um mehr Speicher.",
     "uploadRefused": "Nicht genug Speicher: {{used}} von {{quota}} belegt, und die Datei hat {{file}}.",
+    "recordingUploadBlocked": "Ihr Speicher ist voll ({{used}} von {{quota}} belegt). Diese Aufnahme benötigt {{file}}. Löschen Sie Aufnahmen, um mindestens {{needed}} freizugeben, und laden Sie sie dann erneut hoch.",
     "recordingBlocked": "Der Speicher ist voll ({{used}} von {{quota}}). Löschen Sie Aufnahmen oder deren Audio, um wieder aufzunehmen."
   },
   "usageMeters": {
