@@ -225,7 +225,9 @@ export function useRecordings(state, utils, reprocessComposable) {
     };
 
     let selectionCount = 0;
-    const selectRecording = async (recording) => {
+    // `hydrated`: the caller has just fetched the full record from
+    // /api/recordings/<id>, so it is used as is and not fetched again (#724).
+    const selectRecording = async (recording, { hydrated = false } = {}) => {
         if (hasUnsavedRecording()) {
             if (!(await confirmDialog({ message: t('confirms.discardUnsavedRecording'), confirmLabel: t('common.discard'), danger: true }))) {
                 return;
@@ -276,9 +278,14 @@ export function useRecordings(state, utils, reprocessComposable) {
             localStorage.setItem('lastSelectedRecordingId', recording.id);
 
             try {
-                const response = await fetch(`/api/recordings/${recording.id}`);
-                if (response.ok) {
-                    const fullRecording = await response.json();
+                let fullRecording = null;
+                if (hydrated) {
+                    fullRecording = recording;
+                } else {
+                    const response = await fetch(`/api/recordings/${recording.id}`);
+                    if (response.ok) fullRecording = await response.json();
+                }
+                if (fullRecording) {
                     if (selection !== selectionCount) return;
                     selectedRecording.value = fullRecording;
 
@@ -345,7 +352,7 @@ export function useRecordings(state, utils, reprocessComposable) {
         try {
             const resp = await fetch(`/api/recordings/${id}`);
             if (resp.ok) {
-                await selectRecording(await resp.json());
+                await selectRecording(await resp.json(), { hydrated: true });
                 return true;
             }
         } catch (_) { /* unknown / inaccessible id — stay on the list */ }
