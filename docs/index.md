@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.11.7: SSO account linking fix, player reload after conversion, faster startup"
-    Pending SSO account links are completed only for the user who requested the link. The players are reloaded with the new file after a conversion or trim. The Loading overlay is removed before the startup requests are completed.
+!!! success "Latest Release: v0.11.8: Faster page loads, video seeking, audio.cpp API key"
+    The page scripts are combined into fewer files, so pages load faster. Long videos from OBS and phones start and seek without delay, and an API key can be set for the audio.cpp connector.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.7) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.8) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.11.8 - Faster page loads, video seeking, audio.cpp API key"
+    - Pages load faster, and long videos from OBS and phones start and seek without delay.
+    - An optional API key can be set for the audio.cpp connector.
+    - A temporary server error during startup no longer leaves the app on Loading.
+
 !!! info "Version 0.11.7 - SSO account linking fix, player reload after conversion, faster startup"
     - A security fix for SSO account linking on shared browsers (GHSA-w7wf-8p3w-rmj7).
     - The players are loaded with the new file when an open recording is converted, trimmed or reprocessed.
@@ -137,11 +142,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Transcription models are managed in one section of System settings, where each model has its own connector, address and key, and can be tested before it is offered to users.
     - A span of each uploaded file can be kept before it is transcribed.
     - audio.cpp servers are supported as a transcription connector, with speaker labels when the model assigns them.
-
-!!! info "Version 0.11.5 - Query tokens refused, single-use links, hardened delivery"
-    - API tokens in the `?token=` query parameter are refused by default. `API_QUERY_TOKENS_ENABLED=true` accepts them again.
-    - Password reset and verification links are stored as hashes and can be used once, and CSRF checks, markup escaping and webhook delivery are hardened.
-    - Push notifications can be enabled again, and their keys are kept across updates.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
