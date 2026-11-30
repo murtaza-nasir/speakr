@@ -35,6 +35,8 @@ Variables can be modified using filters by adding a pipe (|) symbol:
 
 The `|srt` filter drops the digits after the millisecond. The `|vtt` filter rounds to the nearest millisecond, so 59.9996 seconds becomes `01:00.000`. A segment without a time shows `00:00:00,000` with `|srt` and `00:00.000` with `|vtt`.
 
+In a subtitle template (one with a `|srt` or `|vtt` time, a `-->` line, or a `WEBVTT` header), each segment stays one cue: blank lines in its text and speaker are left out, and a `-->` in them is written as `->` (SRT) or `--&gt;` (WebVTT).
+
 ### Header
 
 The optional **Header** field holds text that is written once at the top of the formatted transcript, followed by a blank line. The template itself is still applied to every segment. Placeholders in the header are not replaced, and trailing line breaks in it are ignored. With an empty header the output has no extra lines.

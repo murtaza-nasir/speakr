@@ -2535,6 +2535,7 @@ def get_transcript(recording_id):
         })
 
     elif format_type in ['srt', 'vtt']:
+        from src.utils.transcript_render import subtitle_cue_text, subtitle_voice
         try:
             segments = json.loads(source)
             lines = []
@@ -2564,8 +2565,10 @@ def get_transcript(recording_id):
                 else:
                     lines.append(f"{fmt_time(start)} --> {fmt_time(end)}")
 
+                # One cue per segment, whatever the text holds (#750)
+                text = subtitle_cue_text(text, format_type)
                 if speaker:
-                    lines.append(f"<v {speaker}>{text}")
+                    lines.append(f"<v {subtitle_voice(speaker, format_type)}>{text}")
                 else:
                     lines.append(text)
                 lines.append('')

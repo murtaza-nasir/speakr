@@ -923,6 +923,8 @@ A `template_id` that is not one of your templates returns `404` with the code `t
     }
     ```
 
+Each segment is one cue in `srt` and `vtt`: blank lines in its text are left out, and a `-->` in the text is written as `->` in SRT and `--&gt;` in WebVTT.
+
 ### Get Summary
 
 ```http

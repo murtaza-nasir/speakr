@@ -68,18 +68,57 @@ def parse_segments(transcription_text):
     return data if isinstance(data, list) else None
 
 
+def subtitle_cue_text(text, kind):
+    """Transcript text as the text of one SRT (`kind` 'srt') or WebVTT
+    ('vtt') cue (#750).
+
+    Its line breaks are kept, but blank lines, which end a cue, are dropped,
+    and a timing arrow is written so that no reader takes the line for the
+    timing line of a new cue: "->" in SRT, which has no escapes, and the
+    character reference "--&gt;" in WebVTT. Without a blank line before them,
+    lines such as "2", "WEBVTT" or "NOTE" are text of the cue.
+    """
+    text = str(text or '').replace('\r\n', '\n').replace('\r', '\n')
+    arrow = '--&gt;' if kind == 'vtt' else '->'
+    return '\n'.join(line.replace('-->', arrow) for line in text.split('\n') if line.strip())
+
+
+def subtitle_voice(speaker, kind):
+    """A speaker name on one line of a cue; in WebVTT also inside <v ...>."""
+    name = ' '.join(subtitle_cue_text(speaker, kind).split())
+    return name.replace('>', '&gt;') if kind == 'vtt' else name
+
+
+def _subtitle_kind(template_format, header):
+    """'vtt' or 'srt' for a template that writes subtitles, else None."""
+    template_format = template_format or ''
+    if '|vtt}}' in template_format or (header or '').lstrip().upper().startswith('WEBVTT'):
+        return 'vtt'
+    if '|srt}}' in template_format or '-->' in template_format:
+        return 'srt'
+    return None
+
+
 def render_segments(segments, template_format, header=None):
     """Render each segment with `template_format`, one rendering per segment,
     joined by newlines. A non-empty `header` comes first, followed by a blank
-    line; trailing line breaks in it are ignored."""
+    line; trailing line breaks in it are ignored.
+
+    In a template that writes subtitles (a |srt or |vtt time, a "-->" timing
+    line or a WEBVTT header) the text and the speaker of a segment stay inside
+    its cue (subtitle_cue_text)."""
+    kind = _subtitle_kind(template_format, header)
     lines = []
     for index, segment in enumerate(segments, 1):
         start, end = segment.get('start_time'), segment.get('end_time')
+        speaker, text = segment.get('speaker', 'Unknown'), segment.get('sentence', '')
+        if kind:
+            speaker, text = subtitle_voice(speaker, kind), subtitle_cue_text(text, kind)
         line = template_format
         replacements = {
             '{{index}}': str(index),
-            '{{speaker}}': segment.get('speaker', 'Unknown'),
-            '{{text}}': segment.get('sentence', ''),
+            '{{speaker}}': speaker,
+            '{{text}}': text,
             '{{start_time}}': _fmt_time(start),
             '{{end_time}}': _fmt_time(end),
         }
