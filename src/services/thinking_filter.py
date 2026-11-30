@@ -10,15 +10,26 @@ import re
 
 
 class ThinkingFilter:
-    """Splits streamed content into visible/thinking parts (<think> tags)."""
+    """Splits streamed content into visible/thinking parts (<think> tags).
 
-    _OPEN = re.compile(r'<think(?:ing)?>', re.IGNORECASE)
-    _CLOSE = re.compile(r'</think(?:ing)?>', re.IGNORECASE)
+    Tags nest: an opening tag inside a thinking block opens another level, and
+    the block ends only at the closing tag of the outer one, so the text after
+    an inner closing tag stays hidden (#749). A closing tag outside any block
+    is dropped. A block that never closes is reasoning to the end: flush
+    returns it as thinking, never as visible text.
+    """
+
+    _TAG = re.compile(r'<(/?)think(?:ing)?>', re.IGNORECASE)
+    _TAGS = ('<think>', '<thinking>', '</think>', '</thinking>')
 
     def __init__(self):
         self.buffer = ''
-        self.in_thinking = False
+        self.depth = 0
         self.thinking = ''
+
+    @property
+    def in_thinking(self):
+        return self.depth > 0
 
     def feed(self, fragment):
         """Returns (visible_text, thinking_completed_or_None)."""
@@ -30,6 +41,14 @@ class ThinkingFilter:
                 thinking = text
         return visible, thinking
 
+    def _partial_tag(self):
+        """Length of a tag begun at the end of the buffer ("<th", "</think")."""
+        lt = self.buffer.rfind('<', max(0, len(self.buffer) - max(map(len, self._TAGS))))
+        if lt == -1:
+            return 0
+        tail = self.buffer[lt:].lower()
+        return len(tail) if any(tag.startswith(tail) for tag in self._TAGS) else 0
+
     def feed_events(self, fragment):
         """Returns ordered ``(kind, text)`` pairs for one fragment.
 
@@ -40,40 +59,32 @@ class ThinkingFilter:
         self.buffer += fragment
         events = []
         while True:
-            if not self.in_thinking:
-                m = self._OPEN.search(self.buffer)
-                if m:
-                    if m.start():
-                        events.append(('delta', self.buffer[:m.start()]))
-                    self.buffer = self.buffer[m.end():]
-                    self.in_thinking = True
+            m = self._TAG.search(self.buffer)
+            if m is None:
+                break
+            before, closing = self.buffer[:m.start()], bool(m.group(1))
+            self.buffer = self.buffer[m.end():]
+            if self.depth == 0:
+                if before:
+                    events.append(('delta', before))
+                if not closing:
+                    self.depth = 1
                     self.thinking = ''
-                else:
-                    # Hold back a partial "<think" prefix at the tail.
-                    safe_len = len(self.buffer)
-                    tail = self.buffer[-9:]
-                    lt = tail.rfind('<')
-                    if lt != -1 and self._OPEN.match(tail[lt:]) is None and '<think'.startswith(tail[lt:lt + 6].lower()):
-                        safe_len = len(self.buffer) - (len(tail) - lt)
-                    if safe_len:
-                        events.append(('delta', self.buffer[:safe_len]))
-                    self.buffer = self.buffer[safe_len:]
-                    break
             else:
-                m = self._CLOSE.search(self.buffer)
-                if m:
-                    self.thinking += self.buffer[:m.start()]
-                    self.buffer = self.buffer[m.end():]
-                    self.in_thinking = False
+                self.thinking += before
+                self.depth += -1 if closing else 1
+                if self.depth == 0:
                     if self.thinking.strip():
                         events.append(('thinking', self.thinking.strip()))
                     self.thinking = ''
-                else:
-                    hold = 10
-                    if len(self.buffer) > hold:
-                        self.thinking += self.buffer[:-hold]
-                        self.buffer = self.buffer[-hold:]
-                    break
+        # No whole tag is left; hold back one that is still arriving.
+        safe_len = len(self.buffer) - self._partial_tag()
+        if safe_len:
+            if self.depth == 0:
+                events.append(('delta', self.buffer[:safe_len]))
+            else:
+                self.thinking += self.buffer[:safe_len]
+            self.buffer = self.buffer[safe_len:]
         return events
 
     def flush(self):
@@ -89,17 +100,27 @@ class ThinkingFilter:
     def flush_events(self):
         """Returns ordered ``(kind, text)`` pairs for whatever remains."""
         events = []
-        if self.in_thinking:
+        if self.depth:
+            # A block that never closed: reasoning, not answer (#749)
             leftover = (self.thinking + self.buffer).strip()
             self.buffer = ''
             self.thinking = ''
+            self.depth = 0
             if leftover:
                 events.append(('thinking', leftover))
         else:
+            # A tag that began at the very end and never finished is text.
             if self.buffer:
                 events.append(('delta', self.buffer))
             self.buffer = ''
         return events
+
+
+def split_thinking(text):
+    """A whole (not streamed) model reply as ordered ``(kind, text)`` pairs,
+    by the same rules as the streams."""
+    f = ThinkingFilter()
+    return f.feed_events(text or '') + f.flush_events()
 
 
 # Back-compat alias for callers that refer to the filter by its original name.

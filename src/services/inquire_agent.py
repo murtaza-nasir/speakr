@@ -39,7 +39,7 @@ from src.services.llm import call_chat_completion, TokenBudgetExceeded, get_chat
 # The filter lives in a small neutral module so the LLM service and the Inquire
 # route can share it without a circular import. The private alias keeps the
 # name tests and callers already use.
-from src.services.thinking_filter import ThinkingFilter as _ThinkingFilter
+from src.services.thinking_filter import ThinkingFilter as _ThinkingFilter, split_thinking as _split_thinking
 from src.utils.localization import translate
 from src.utils.error_text import log_failure, user_error_text
 from src.services.assistant_present import (step_label, step_result, summary_label, summary_line,
@@ -570,11 +570,16 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                                      'content': f"TOOL RESULT:\n{result_text}"})
                     continue
 
-                # Final answer (single delta in prompt mode).
-                cleaned = re.sub(r'<think(?:ing)?>.*?</think(?:ing)?>', '', raw,
-                                 flags=re.IGNORECASE | re.DOTALL).strip()
+                # Final answer (single delta in prompt mode), split by the
+                # filter of the streams: reasoning and its tags never become
+                # the answer, and a reply of reasoning alone is no answer (#749).
+                parts = _split_thinking(raw)
+                for kind, text in parts:
+                    if kind == 'thinking':
+                        yield _sse({'thinking': text})
+                cleaned = ''.join(text for kind, text in parts if kind == 'delta').strip()
                 produced_answer = True
-                yield _sse({'delta': cleaned or raw})
+                yield _sse({'delta': cleaned or "I could not produce an answer. Please try rephrasing your question."})
                 for ev in finish():
                     yield ev
                 return
