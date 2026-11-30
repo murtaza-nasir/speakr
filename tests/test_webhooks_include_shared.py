@@ -122,3 +122,33 @@ def test_a_recipients_reference_tells_the_owner_nothing(world):
         db.session.commit()
     assert [p["data"]["fields_changed"] for p in _payloads(world, "owner")] == [["external_refs"]]
 
+
+
+@pytest.mark.parametrize("owner_hook", [False, True])
+def test_title_omission_reaches_recipient_webhooks(world, owner_hook):
+    """webhook_omit_titles leaves the title out of every delivery of the
+    event, also when only a recipient webhook receives it (#745)."""
+    with app.app_context():
+        db.session.get(Webhook, world["hooks"]["owner"]).enabled = owner_hook
+        db.session.commit()
+        data = {"recording_id": world["rec"], "title": "Sync", "original_filename": "s.wav"}
+        with patch("src.services.webhook_dispatch.omit_titles", return_value=True):
+            wd.enqueue_event(db.session, world["owner"], "recording.summary.completed", data)
+    assert data == {"recording_id": world["rec"], "title": "Sync", "original_filename": "s.wav"}
+    (guest,) = _payloads(world, "guest_in")
+    payloads = [guest] + _payloads(world, "owner")
+    assert len(payloads) == (2 if owner_hook else 1)
+    for payload in payloads:
+        assert "title" not in payload["data"] and "original_filename" not in payload["data"]
+        assert payload["data"]["recording_id"] == world["rec"]
+
+
+def test_recipient_webhooks_keep_the_title_without_omission(world):
+    with app.app_context():
+        db.session.get(Webhook, world["hooks"]["owner"]).enabled = False
+        db.session.commit()
+        with patch("src.services.webhook_dispatch.omit_titles", return_value=False):
+            wd.enqueue_event(db.session, world["owner"], "recording.summary.completed",
+                             {"recording_id": world["rec"], "title": "Sync", "original_filename": "s.wav"})
+    (guest,) = _payloads(world, "guest_in")
+    assert (guest["data"]["title"], guest["data"]["original_filename"]) == ("Sync", "s.wav")

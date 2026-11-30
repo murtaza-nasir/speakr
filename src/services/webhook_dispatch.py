@@ -764,12 +764,13 @@ def enqueue_event(session, user_id, event_type, data):
     shared recordings. Returns the number of deliveries written or merged."""
     subscriptions = session.query(Webhook).filter_by(user_id=user_id, enabled=True).all()
     targets = [(w, user_id) for w in subscriptions if event_type in w.event_list]
-    if targets and isinstance(data, dict) and any(field in data for field in TITLE_FIELDS) and omit_titles():
-        # The receiver identifies the recording by recording_id.
-        data = {key: value for key, value in data.items() if key not in TITLE_FIELDS}
     targets += _shared_targets(session, event_type, data)
     if not targets:
         return 0
+    # Applies to every delivery of the event, the recipients' webhooks
+    # included (#745). The receiver identifies the recording by recording_id.
+    if isinstance(data, dict) and any(field in data for field in TITLE_FIELDS) and omit_titles():
+        data = {key: value for key, value in data.items() if key not in TITLE_FIELDS}
     event_id = str(uuid.uuid4())
     first_attempt_at = datetime.utcnow()
     created = 0
