@@ -40,8 +40,13 @@ def test_the_workflow_runs_every_shard_of_the_same_count():
     assert f"python tests/e2e/shards.py ${{{{ matrix.shard }}}} {count}" in WORKFLOW
     # The aggregate keeps the required check name and fails unless every shard passed
     aggregate = WORKFLOW[WORKFLOW.index("  browser-smoke:\n"):]
-    assert "needs: browser-smoke-shards" in aggregate and "if: always()" in aggregate
+    assert "needs: [browser-smoke-shards, browser-no-bundle]" in aggregate and "if: always()" in aggregate
     assert 'test "$SHARD_RESULT" = "success"' in aggregate
+    # The service worker tests of unversioned modules run without the bundle (#712, #725)
+    assert 'test "$NO_BUNDLE_RESULT" = "success"' in aggregate
+    no_bundle = WORKFLOW[WORKFLOW.index("  browser-no-bundle:\n"):WORKFLOW.index("  browser-smoke:\n")]
+    assert "build_js.sh" not in no_bundle and "test_service_worker_ui.py" in no_bundle
+    assert '! grep -q "SKIPPED"' in no_bundle
 
 
 def test_every_measured_file_exists():
