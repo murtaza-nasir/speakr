@@ -916,7 +916,9 @@ def test_status_only_not_found(owner):
     assert resp.status_code == 404
 
 
-def test_full_status_owner(owner):
+def test_old_status_address_returns_the_small_status(owner):
+    # /status/<id> answers like /recording/<id>/status, not with the whole
+    # recording (#728).
     with _db():
         u = db.session.get(User, owner)
         rid = make_recording(u, title="full-status").id
@@ -924,7 +926,21 @@ def test_full_status_owner(owner):
     login(c, owner)
     resp = c.get(f"/status/{rid}")
     assert resp.status_code == 200
-    assert resp.get_json()["id"] == rid
+    body = resp.get_json()
+    assert set(body) == {"status", "audio_ready", "audio_revision"}
+    assert body == c.get(f"/recording/{rid}/status").get_json()
+
+
+def test_old_status_address_does_not_refresh_the_recording(owner, monkeypatch):
+    with _db():
+        u = db.session.get(User, owner)
+        rid = make_recording(u).id
+    c = new_client()
+    login(c, owner)
+    refreshed = []
+    monkeypatch.setattr(db.session, "refresh", lambda *a, **k: refreshed.append(a))
+    assert c.get(f"/status/{rid}").status_code == 200
+    assert refreshed == []
 
 
 def test_full_status_non_owner_denied(owner, other):

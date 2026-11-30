@@ -445,8 +445,14 @@ export function useReprocess(state, utils) {
         // Stop existing poll if any
         stopReprocessingPoll(recordingId);
 
-        // Track if we've already fetched full data for SUMMARIZING status
-        let hasFetchedForSummarizing = false;
+        // The full recording is fetched when processing ends (COMPLETED or
+        // FAILED), and once at SUMMARIZING when this run made a new transcript:
+        // the transcript panel then shows it while the summary is written. A
+        // run that only writes the summary starts at SUMMARIZING with the
+        // transcript already loaded, so it fetches nothing until the end (#728).
+        const known = recordings.value.find(r => r.id === recordingId)
+            || (selectedRecording.value?.id === recordingId ? selectedRecording.value : null);
+        let transcriptPending = known?.status !== 'SUMMARIZING';
         // Fire options.onAudioReady exactly once, when the recording's audio
         // first becomes playable (used by merge to remove deleted originals and
         // enable the play button — see bulk-operations.js).
@@ -496,16 +502,19 @@ export function useReprocess(state, utils) {
                     }
                 }
 
+                if (['PENDING', 'QUEUED', 'PROCESSING'].includes(statusData.status)) {
+                    transcriptPending = true;
+                }
+
                 // Check if summarization has started (fetch transcript) or processing is complete
                 if (statusData.status === 'SUMMARIZING' || statusData.status === 'COMPLETED') {
-                    // Only fetch once when status first becomes SUMMARIZING
-                    const shouldFetch = (statusData.status === 'SUMMARIZING' && !hasFetchedForSummarizing) ||
+                    // At SUMMARIZING, fetch only the new transcript of this run, once
+                    const shouldFetch = (statusData.status === 'SUMMARIZING' && transcriptPending) ||
                                       statusData.status === 'COMPLETED';
 
                     if (shouldFetch) {
-                        // Mark that we've fetched for SUMMARIZING
                         if (statusData.status === 'SUMMARIZING') {
-                            hasFetchedForSummarizing = true;
+                            transcriptPending = false;
                         }
 
                         // Only stop polling if COMPLETED, keep polling during SUMMARIZING

@@ -131,3 +131,87 @@ def test_a_recording_without_a_job_and_a_translation_beside_it(world):
         assert body[key] is None, key
     assert body['cancel_requested'] is False
     assert set(body) >= {'id', 'status', 'queue_position', 'stage', 'error_message', 'completed_at'}
+
+
+def _old_route_values(rid):
+    """The fields that depend on the job, computed the way the route did
+    before #728: three separate lookups."""
+    from src.services.job_queue import job_queue
+    from src.utils.dates import utc_iso
+    with app.app_context():
+        job = job_queue.get_active_job(rid)
+        return {
+            'queue_position': job_queue.get_position_in_queue(rid),
+            'stage': job_queue.get_stage(rid),
+            'processing_stage': job.job_stage() if job else None,
+            'stage_detail': job.stage_detail if job and job.status == 'processing' else None,
+            'progress': job.progress() if job else None,
+            'progress_kind': job.progress_kind_or_default() if job else None,
+            'job_started_at': utc_iso(job.started_at) if job else None,
+            'cancel_requested': bool(job and job.cancel_requested_at is not None),
+        }
+
+
+def test_one_job_read_gives_the_same_fields_as_the_three_lookups(world, monkeypatch):
+    """The route reads the active jobs in one query and derives the rest (#728);
+    every field keeps the value the three separate lookups gave."""
+    from src.services.job_queue import job_queue
+    uid, plain = world
+    with app.app_context():
+        name = f"v1o_{secrets.token_hex(4)}"
+        other = User(username=name, email=f"{name}@local.test", password='x')
+        db.session.add(other)
+        db.session.commit()
+        other_id = other.id
+    try:
+        with app.app_context():
+            # Another user's job waits ahead, so a position of 2 is visible.
+            ahead = _recording(other_id, 'QUEUED')
+            _job(other_id, ahead, 'queued')
+            cases = {}
+            cases['waiting'] = _recording(uid, 'QUEUED')
+            _job(uid, cases['waiting'], 'queued')
+            cases['waiting_summary'] = _recording(uid, 'COMPLETED')
+            _job(uid, cases['waiting_summary'], 'queued', job_type='summarize')
+            cases['running'] = _recording(uid, 'PROCESSING')
+            _job(uid, cases['running'], 'processing', started_at=datetime(2026, 11, 15, 9, 30, 5),
+                 progress_done=2, progress_total=5, progress_kind='chunks', stage_detail='aligning',
+                 cancel_requested_at=datetime(2026, 11, 15, 9, 31))
+            # A transcription queues its summary while it still runs.
+            cases['summary_behind_transcription'] = _recording(uid, 'PROCESSING')
+            _job(uid, cases['summary_behind_transcription'], 'processing', started_at=datetime.utcnow())
+            _job(uid, cases['summary_behind_transcription'], 'queued', job_type='summarize')
+            # An older job still waits while a newer one of another type runs.
+            cases['waiting_behind_a_newer_job'] = _recording(uid, 'PROCESSING')
+            _job(uid, cases['waiting_behind_a_newer_job'], 'queued', job_type='summarize')
+            _job(uid, cases['waiting_behind_a_newer_job'], 'processing', started_at=datetime.utcnow())
+            cases['translation_only'] = _recording(uid, 'COMPLETED')
+            _job(uid, cases['translation_only'], 'processing', job_type='translate_transcription',
+                 started_at=datetime.utcnow())
+            cases['no_job'] = _recording(uid, 'FAILED')
+
+        expected = {name: _old_route_values(rid) for name, rid in cases.items()}
+        assert expected['waiting']['queue_position'] == 2
+        assert expected['running']['progress'] == {'done': 2, 'total': 5}
+        assert expected['summary_behind_transcription']['stage'] == 'summary'
+
+        assert expected['waiting_behind_a_newer_job']['queue_position'] is not None
+        assert expected['waiting_behind_a_newer_job']['stage'] == 'transcription'
+
+        reads = []
+        real_active = job_queue.get_active_jobs
+        monkeypatch.setattr(job_queue, 'get_active_jobs', lambda rid: reads.append(rid) or real_active(rid))
+        for helper in ('get_stage', 'get_position_in_queue', 'get_active_job'):
+            monkeypatch.setattr(job_queue, helper, lambda *a, _h=helper: pytest.fail(f'{_h} called'))
+
+        for name, rid in cases.items():
+            reads.clear()
+            body = _status(plain, rid)
+            assert {key: body[key] for key in expected[name]} == expected[name], name
+            assert reads == [rid], name
+    finally:
+        with app.app_context():
+            ProcessingJob.query.filter_by(user_id=other_id).delete(synchronize_session=False)
+            Recording.query.filter_by(user_id=other_id).delete(synchronize_session=False)
+            db.session.delete(db.session.get(User, other_id))
+            db.session.commit()

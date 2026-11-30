@@ -3016,6 +3016,9 @@ def get_recording_detail(recording_id):
 
 
 @recordings_bp.route('/recording/<int:recording_id>/status', methods=['GET'])
+# The older address answers with the same small object; it once returned the
+# whole recording on every poll (#728).
+@recordings_bp.route('/status/<int:recording_id>', methods=['GET'])
 @login_required
 def get_recording_status_only(recording_id):
     """
@@ -3364,28 +3367,6 @@ def clear_failed_jobs():
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Error clearing failed jobs: {e}", exc_info=True)
-        return jsonify(api_error('unexpected_error')), 500
-
-
-@recordings_bp.route('/status/<int:recording_id>', methods=['GET'])
-@login_required
-def get_status(recording_id):
-    """Endpoint to check the transcription/summarization status (full recording data)."""
-    try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        # Ensure events are loaded (refresh the recording to get latest relationships)
-        db.session.refresh(recording)
-
-        # Get recording dict and enrich with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
-
-        return jsonify(recording_dict)
-    except Exception as e:
-        current_app.logger.error(f"Error fetching status for recording {recording_id}: {e}", exc_info=True)
         return jsonify(api_error('unexpected_error')), 500
 
 

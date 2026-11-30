@@ -2902,14 +2902,16 @@ def get_recording_status(recording_id):
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
 
-    # Place in its queue while the recording's job waits (1 = next), and
-    # which step that job is
+    # The recording's waiting and running jobs, read in one query (#728):
+    # its place in the queue while it waits (1 = next), which step it is, a
+    # finer stage code, and a real progress number where one exists (chunks
+    # finished of a total, or a measured fraction).
     from src.services.job_queue import job_queue
-    queue_position = job_queue.get_position_in_queue(recording_id)
-    stage = job_queue.get_stage(recording_id)
-    # The job itself: a finer stage code, and a real progress number where
-    # one exists (chunks finished of a total, or a measured fraction).
-    job = job_queue.get_active_job(recording_id)
+    jobs = job_queue.get_active_jobs(recording_id)
+    job = jobs[0] if jobs else None
+    waiting = next((j for j in reversed(jobs) if j.status == 'queued'), None)
+    queue_position = job_queue.position_of_job(waiting)
+    stage = job_queue.stage_of_job(job)
     from src.utils.dates import utc_iso
 
     return jsonify({

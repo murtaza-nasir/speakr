@@ -1346,11 +1346,20 @@ class FairJobQueue:
                 ProcessingJob.job_type.notin_(BACKGROUND_JOBS)
             ).first()
 
-            if not job:
-                return None
+            return self.position_of_job(job)
 
+    def position_of_job(self, job) -> Optional[int]:
+        """Place of an already loaded job among the queued jobs of its queue
+        (1 = next); None when the job is missing or not queued."""
+        if job is None or job.status != 'queued':
+            return None
+        with self._app_context(reuse=True):
             order = self.turn_order(jobs_for_queue(queue_name_for(job.job_type)))
-            return next(i for i, queued in enumerate(order, 1) if queued.id == job.id)
+            return next((i for i, queued in enumerate(order, 1) if queued.id == job.id), None)
+
+    def stage_of_job(self, job) -> Optional[str]:
+        """The stage name of an already loaded job (see get_stage)."""
+        return self.STAGES.get(queue_name_for(job.job_type)) if job else None
 
     # Names of the queues as the API reports a recording's stage.
     STAGES = {'convert': 'conversion', 'transcription': 'transcription', 'summary': 'summary'}
@@ -1362,8 +1371,7 @@ class FairJobQueue:
         Background jobs (translation, Inquire chunks) are not the recording's
         stage.
         """
-        job = self.get_active_job(recording_id)
-        return self.STAGES.get(queue_name_for(job.job_type)) if job else None
+        return self.stage_of_job(self.get_active_job(recording_id))
 
     def get_active_job(self, recording_id: int):
         """The recording's waiting or running job, the newest when it has
@@ -1377,6 +1385,19 @@ class FairJobQueue:
                 ProcessingJob.status.in_(['queued', 'processing']),
                 ProcessingJob.job_type.notin_(BACKGROUND_JOBS)
             ).order_by(ProcessingJob.id.desc()).first()
+
+    def get_active_jobs(self, recording_id: int) -> list:
+        """All of the recording's waiting or running jobs, newest first, in
+        one query. The first is get_active_job; the last waiting one is the
+        job get_position_in_queue places. Background jobs are not counted."""
+        with self._app_context(reuse=True):
+            from src.models import ProcessingJob
+
+            return ProcessingJob.query.filter(
+                ProcessingJob.recording_id == recording_id,
+                ProcessingJob.status.in_(['queued', 'processing']),
+                ProcessingJob.job_type.notin_(BACKGROUND_JOBS)
+            ).order_by(ProcessingJob.id.desc()).all()
 
     def get_job_for_recording(self, recording_id: int):
         """Get the active job for a recording."""

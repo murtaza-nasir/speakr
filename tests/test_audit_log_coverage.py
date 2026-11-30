@@ -90,7 +90,6 @@ AUDITED = {
 NOT_AUDITED = {
     # Requested on a timer or with every view of a recording; the view itself is recorded
     'recordings.get_recording_status_only': 'status poll (BACKGROUND_ENDPOINTS)',
-    'recordings.get_status': 'status poll (BACKGROUND_ENDPOINTS)',
     'api_v1.get_recording_status': 'status of processing, no content',
     'recordings.get_audio_peaks': 'waveform data, requested with every view',
     'events.get_recording_events': 'requested with every view in the web interface (recording.viewed)',

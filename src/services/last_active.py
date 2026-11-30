@@ -66,7 +66,6 @@ BACKGROUND_ENDPOINTS = frozenset({
     # Status of one recording or of several, every few seconds while it is
     # processing (reprocess.js, summary-follow-up.js).
     'recordings.get_recording_status_only',
-    'recordings.get_status',
     'recordings.get_batch_recording_status',
     # CSRF token, every 45 minutes and after a rejected token
     # (static/js/csrf-refresh.js).
