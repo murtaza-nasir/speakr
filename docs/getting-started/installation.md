@@ -609,9 +609,9 @@ whose `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` and
 of proxies in front of Speakr.
 
 When Speakr is reachable directly, without a proxy, set `TRUSTED_PROXY_HOPS=0`
-so that these headers cannot be forged, and set `APP_BASE_URL` so that the links
-in password-reset and verification emails and public share links always use your
-address.
+so that these headers cannot be forged, and set `APP_BASE_URL` so that public
+share links always use your address. Password-reset and verification emails are
+sent only when `APP_BASE_URL` is set.
 
 `TRUSTED_PROXIES` names the proxies themselves: a comma-separated list of
 addresses or CIDR ranges, such as `172.16.0.0/12` for the default Docker

@@ -62,8 +62,107 @@ def test_links_use_app_base_url_not_request_host(user, sender):
         assert 'attacker.example' not in body
 
 
-def test_without_app_base_url_a_warning_is_logged(user, caplog):
-    email_service._warned_host_links = False
-    sent = _send(email_service.send_password_reset_email, user, None)
-    assert '/reset-password/' in sent['text']
+@pytest.mark.parametrize('sender, column', [
+    (email_service.send_password_reset_email, 'password_reset_token'),
+    (email_service.send_verification_email, 'email_verification_token'),
+])
+def test_without_app_base_url_no_mail_is_sent(user, sender, column, caplog):
+    """No link is ever built from the request's host (#743): without
+    APP_BASE_URL the mail is not sent and no token is stored."""
+    env = {k: v for k, v in os.environ.items() if k != 'APP_BASE_URL'}
+    with patch.dict(os.environ, env, clear=True), \
+            patch.object(email_service, 'is_smtp_configured', return_value=True), \
+            patch.object(email_service, 'is_email_verification_enabled', return_value=True), \
+            patch.object(email_service, '_send_email') as send, \
+            app.test_request_context('/forgot-password', headers=FORGED):
+        assert sender(db.session.get(User, user)) is False
+        db.session.commit()
+        assert getattr(db.session.get(User, user), column) is None
+    assert not send.called
     assert 'APP_BASE_URL is not set' in caplog.text
+
+
+def test_forgot_password_answers_the_same_without_app_base_url(user):
+    """The page says the same whether or not the address has an account."""
+    app.config['WTF_CSRF_ENABLED'] = False
+    env = {k: v for k, v in os.environ.items() if k != 'APP_BASE_URL'}
+    with app.app_context():
+        address = db.session.get(User, user).email
+    pages = []
+    with patch.dict(os.environ, env, clear=True), \
+            patch('src.api.auth.is_smtp_configured', return_value=True), \
+            patch.object(email_service, 'is_smtp_configured', return_value=True), \
+            patch.object(email_service, '_send_email') as send:
+        for email in (address, 'nobody-743@example.com'):
+            r = app.test_client().post('/forgot-password', data={'email': email}, headers=FORGED)
+            assert r.status_code == 200
+            pages.append(r.get_data(as_text=True).replace(email, 'EMAIL'))
+    assert not send.called
+    assert pages[0] == pages[1]
+
+
+def _notices():
+    from src.models import Notification
+    return [(n.message_key, n.level) for n in Notification.query.filter_by(
+        kind=email_service.KIND_APP_BASE_URL_MISSING, resolved_at=None, user_id=_admin_id())]
+
+
+def _admin_id():
+    return User.query.filter_by(username=f'linkhost_admin_{os.getpid()}').one().id
+
+
+@pytest.fixture
+def admin():
+    with app.app_context():
+        u = User(username=f'linkhost_admin_{os.getpid()}', email=f'linkhost_admin_{os.getpid()}@example.com',
+                 password='x', is_admin=True)
+        db.session.add(u)
+        db.session.commit()
+        uid = u.id
+    yield uid
+    with app.app_context():
+        from src.models import Notification
+        Notification.query.filter_by(user_id=uid).delete()
+        db.session.delete(db.session.get(User, uid))
+        db.session.commit()
+
+
+@pytest.mark.parametrize('required, key', [
+    (False, 'notifications.appBaseUrlMissing'),
+    (True, 'notifications.appBaseUrlMissingVerificationRequired'),
+])
+def test_startup_check_tells_the_admins(admin, caplog, required, key):
+    env = {k: v for k, v in os.environ.items() if k != 'APP_BASE_URL'}
+    with app.app_context(), patch.dict(os.environ, env, clear=True), \
+            patch.object(email_service, 'is_smtp_configured', return_value=True), \
+            patch.object(email_service, 'is_email_verification_required', return_value=required):
+        assert email_service.check_account_mail_base_url() is True
+        assert _notices() == [(key, 'error')]
+    assert 'APP_BASE_URL is not set' in caplog.text
+    assert ('new accounts cannot be verified' in caplog.text) is required
+
+    # The next start with APP_BASE_URL set resolves the notice
+    with app.app_context(), patch.dict(os.environ, {'APP_BASE_URL': 'https://speakr.example.com'}), \
+            patch.object(email_service, 'is_smtp_configured', return_value=True):
+        assert email_service.check_account_mail_base_url() is False
+        assert _notices() == []
+
+
+def test_startup_check_is_quiet_without_smtp(admin, caplog):
+    env = {k: v for k, v in os.environ.items() if k != 'APP_BASE_URL'}
+    with app.app_context(), patch.dict(os.environ, env, clear=True), \
+            patch.object(email_service, 'is_smtp_configured', return_value=False):
+        assert email_service.check_account_mail_base_url() is False
+        assert _notices() == []
+    assert 'APP_BASE_URL is not set' not in caplog.text
+
+
+def test_the_notices_are_in_every_language():
+    import json
+    import glob
+    for path in glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                       'static', 'locales', '*.json')):
+        with open(path, encoding='utf-8') as f:
+            notifications = json.load(f)['notifications']
+        for key in ('appBaseUrlMissing', 'appBaseUrlMissingVerificationRequired'):
+            assert notifications.get(key), (path, key)

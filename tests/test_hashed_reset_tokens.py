@@ -30,6 +30,12 @@ LINK = {email_service.send_password_reset_email: '/reset-password/',
 SENDERS = list(COLUMN)
 
 
+@pytest.fixture(autouse=True)
+def app_base_url(monkeypatch):
+    """Account mail is sent only with APP_BASE_URL set (#743)."""
+    monkeypatch.setenv('APP_BASE_URL', 'http://localhost')
+
+
 @pytest.fixture
 def csrf_off():
     saved = app.config.get('WTF_CSRF_ENABLED', True)

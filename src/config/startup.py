@@ -485,6 +485,14 @@ def run_startup_tasks(app):
         # needs to move up into the block above.
         initialize_file_exporter(app)
 
+        # Not elected either: one log line and a notice that is deduplicated
+        # (#743). Password-reset and verification mail needs APP_BASE_URL.
+        try:
+            from src.services.email import check_account_mail_base_url
+            check_account_mail_base_url()
+        except Exception as e:
+            app.logger.warning(f"Could not check APP_BASE_URL for account mail: {e}")
+
 
 # Hot-applied System Settings (high priority) with environment fallback.
 from src.utils.system_settings import apply_hot_settings

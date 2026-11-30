@@ -2606,7 +2606,9 @@
     "voiceEmbeddingChanged": "Im Transkriptionsdienst ist jetzt ein anderes Stimmmodell im Einsatz. Stimmprofile des alten Modells passen nicht zu neuen Aufnahmen und kehren zurück, wenn Sie das alte Backend wiederherstellen. Benennen Sie Sprecher, um Profile für das neue Modell aufzubauen.",
     "storageQuotaReached": "{{filename}} wurde im überwachten Ordner belassen, weil Ihr Speicher voll ist ({{used_mb}} MB von {{quota_mb}} MB). Die Datei wird hinzugefügt, sobald Platz ist.",
     "autoProcessRefused": "{{filename}} wurde im überwachten Ordner in {{failed_name}} umbenannt, weil die Datei nicht verarbeitet werden konnte. {{reason}} Benennen Sie die Datei zurück, um es erneut zu versuchen.",
-    "autoProcessFailed": "{{filename}} konnte nach mehreren Versuchen nicht verarbeitet werden und wurde im überwachten Ordner in {{failed_name}} umbenannt. Benennen Sie die Datei zurück, um es erneut zu versuchen."
+    "autoProcessFailed": "{{filename}} konnte nach mehreren Versuchen nicht verarbeitet werden und wurde im überwachten Ordner in {{failed_name}} umbenannt. Benennen Sie die Datei zurück, um es erneut zu versuchen.",
+    "appBaseUrlMissing": "E-Mails zum Zurücksetzen des Passworts und zur Bestätigung werden nicht gesendet, weil APP_BASE_URL nicht gesetzt ist. Setzen Sie die Adresse, unter der Speakr erreichbar ist, zum Beispiel https://speakr.example.com, und starten Sie Speakr neu.",
+    "appBaseUrlMissingVerificationRequired": "E-Mails zum Zurücksetzen des Passworts und zur Bestätigung werden nicht gesendet, weil APP_BASE_URL nicht gesetzt ist. Die E-Mail-Bestätigung ist Pflicht, daher können neue Konten nicht bestätigt werden und sich nicht anmelden. Setzen Sie APP_BASE_URL auf die Adresse, unter der Speakr erreichbar ist, zum Beispiel https://speakr.example.com, und starten Sie Speakr neu."
   },
   "preferences": {
     "keyboard": "Tastatur",

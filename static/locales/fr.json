@@ -2606,7 +2606,9 @@
     "voiceEmbeddingChanged": "Un autre modèle vocal est désormais utilisé sur le service de transcription. Les profils vocaux de l’ancien modèle ne correspondent pas aux nouveaux enregistrements et reviennent si vous rétablissez l’ancien backend. Nommez les intervenants pour créer des profils pour le nouveau modèle.",
     "storageQuotaReached": "{{filename}} a été laissé dans le dossier surveillé, car votre stockage est plein ({{used_mb}} Mo sur {{quota_mb}} Mo). Il sera ajouté dès qu'il y aura de la place.",
     "autoProcessRefused": "{{filename}} a été renommé en {{failed_name}} dans le dossier surveillé, car il n'a pas pu être traité. {{reason}} Redonnez-lui son nom d'origine pour réessayer.",
-    "autoProcessFailed": "{{filename}} n'a pas pu être traité après plusieurs tentatives et a été renommé en {{failed_name}} dans le dossier surveillé. Redonnez-lui son nom d'origine pour réessayer."
+    "autoProcessFailed": "{{filename}} n'a pas pu être traité après plusieurs tentatives et a été renommé en {{failed_name}} dans le dossier surveillé. Redonnez-lui son nom d'origine pour réessayer.",
+    "appBaseUrlMissing": "Les e-mails de réinitialisation du mot de passe et de vérification ne sont pas envoyés, car APP_BASE_URL n'est pas définie. Définissez-la sur l'adresse à laquelle les utilisateurs accèdent à Speakr, par exemple https://speakr.example.com, puis redémarrez Speakr.",
+    "appBaseUrlMissingVerificationRequired": "Les e-mails de réinitialisation du mot de passe et de vérification ne sont pas envoyés, car APP_BASE_URL n'est pas définie. La vérification de l'e-mail est obligatoire : les nouveaux comptes ne peuvent donc ni être vérifiés ni se connecter. Définissez APP_BASE_URL sur l'adresse à laquelle les utilisateurs accèdent à Speakr, par exemple https://speakr.example.com, puis redémarrez Speakr."
   },
   "preferences": {
     "keyboard": "Clavier",

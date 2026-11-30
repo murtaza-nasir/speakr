@@ -2606,7 +2606,9 @@
     "voiceEmbeddingChanged": "Outro modelo de voz está em uso agora no serviço de transcrição. Os perfis de voz do modelo antigo não correspondem às novas gravações e voltam se você restaurar o backend antigo. Nomeie os oradores para criar perfis para o novo modelo.",
     "storageQuotaReached": "{{filename}} ficou na pasta monitorada porque seu armazenamento está cheio ({{used_mb}} MB de {{quota_mb}} MB). Ele será adicionado quando houver espaço.",
     "autoProcessRefused": "{{filename}} foi renomeado para {{failed_name}} na pasta monitorada porque não pôde ser processado. {{reason}} Renomeie-o de volta para tentar novamente.",
-    "autoProcessFailed": "{{filename}} não pôde ser processado após várias tentativas e foi renomeado para {{failed_name}} na pasta monitorada. Renomeie-o de volta para tentar novamente."
+    "autoProcessFailed": "{{filename}} não pôde ser processado após várias tentativas e foi renomeado para {{failed_name}} na pasta monitorada. Renomeie-o de volta para tentar novamente.",
+    "appBaseUrlMissing": "E-mails de redefinição de senha e de verificação não são enviados porque APP_BASE_URL não está definida. Defina-a com o endereço em que os usuários acessam o Speakr, por exemplo https://speakr.example.com, e reinicie o Speakr.",
+    "appBaseUrlMissingVerificationRequired": "E-mails de redefinição de senha e de verificação não são enviados porque APP_BASE_URL não está definida. A verificação de e-mail é obrigatória, então novas contas não podem ser verificadas nem entrar. Defina APP_BASE_URL com o endereço em que os usuários acessam o Speakr, por exemplo https://speakr.example.com, e reinicie o Speakr."
   },
   "preferences": {
     "keyboard": "Teclado",

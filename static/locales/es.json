@@ -2606,7 +2606,9 @@
     "voiceEmbeddingChanged": "En el servicio de transcripción se usa ahora otro modelo de voz. Los perfiles de voz del modelo anterior no coinciden con las grabaciones nuevas y vuelven si restaura el backend anterior. Nombre a los hablantes para crear perfiles para el nuevo modelo.",
     "storageQuotaReached": "{{filename}} se dejó en la carpeta vigilada porque su almacenamiento está lleno ({{used_mb}} MB de {{quota_mb}} MB). Se añadirá cuando haya espacio.",
     "autoProcessRefused": "{{filename}} se renombró a {{failed_name}} en la carpeta vigilada porque no se pudo procesar. {{reason}} Vuelva a ponerle su nombre original para intentarlo de nuevo.",
-    "autoProcessFailed": "{{filename}} no se pudo procesar después de varios intentos y se renombró a {{failed_name}} en la carpeta vigilada. Vuelva a ponerle su nombre original para intentarlo de nuevo."
+    "autoProcessFailed": "{{filename}} no se pudo procesar después de varios intentos y se renombró a {{failed_name}} en la carpeta vigilada. Vuelva a ponerle su nombre original para intentarlo de nuevo.",
+    "appBaseUrlMissing": "No se envían correos de restablecimiento de contraseña ni de verificación porque APP_BASE_URL no está configurada. Configúrela con la dirección en la que los usuarios acceden a Speakr, por ejemplo https://speakr.example.com, y reinicie Speakr.",
+    "appBaseUrlMissingVerificationRequired": "No se envían correos de restablecimiento de contraseña ni de verificación porque APP_BASE_URL no está configurada. La verificación del correo es obligatoria, así que las cuentas nuevas no se pueden verificar ni iniciar sesión. Configure APP_BASE_URL con la dirección en la que los usuarios acceden a Speakr, por ejemplo https://speakr.example.com, y reinicie Speakr."
   },
   "preferences": {
     "keyboard": "Teclado",

@@ -282,9 +282,9 @@ def test_the_shared_verification_template_also_escapes_the_username(user_factory
     would be worth the most.
     """
     user = user_factory(username='<b>bold</b>')
-    # This sender builds an _external URL, which needs a request to resolve
-    # against; it is only ever called from one in production.
+    # Verification mail is sent only with APP_BASE_URL set (#743).
     with app.test_request_context('/'), \
+            patch.dict(os.environ, {'APP_BASE_URL': 'https://speakr.example.com'}), \
             patch.object(email_service, 'is_email_verification_enabled', return_value=True), \
             patch.object(email_service, '_send_email', return_value=True) as send:
         email_service.send_verification_email(user)
