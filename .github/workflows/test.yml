@@ -315,20 +315,84 @@ jobs:
         if: always()
         run: tail -n 200 /tmp/speakr.log || true
 
+  browser-no-bundle:
+    # The service worker and startup tests of unversioned modules (#712) need
+    # the source modules, which load when no bundle is built (as on a
+    # development checkout). With the bundle these tests skip themselves, so
+    # they run here without it, and a skipped test fails the job (#725).
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
+
+      - name: Download vendor files as the image build does
+        run: PRODUCTION=1 python scripts/download_offline_deps.py
+
+      - name: Cache the Tailwind CLI
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        with:
+          path: .cache/tailwindcss
+          key: tailwindcss-${{ runner.os }}-${{ hashFiles('scripts/build_css.sh') }}
+
+      - name: Build the Tailwind stylesheet as the image build does
+        run: scripts/build_css.sh
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Start Speakr (config/env.whisperx.example)
+        run: |
+          python tests/e2e/run_speakr.py --port 8899 --control-port 8898 --workdir /tmp/speakr-smoke > /tmp/speakr.log 2>&1 &
+          for i in $(seq 1 90); do if curl -fs -o /dev/null http://127.0.0.1:8899/login; then break; fi; sleep 2; done
+          curl -fs -o /dev/null http://127.0.0.1:8899/login
+          for i in $(seq 1 90); do if curl -fs -o /dev/null http://127.0.0.1:8898/state; then break; fi; sleep 1; done
+          curl -fs -o /dev/null http://127.0.0.1:8898/state
+
+      - name: Service worker and startup tests without the bundle
+        env:
+          SPEAKR_BROWSER_SMOKE: '1'
+          SPEAKR_E2E_STRICT: '1'
+          SPEAKR_BASE_URL: http://127.0.0.1:8899
+          SPEAKR_CONTROL_URL: http://127.0.0.1:8898
+        run: |
+          test ! -e static/dist/manifest.json
+          pytest tests/e2e/test_service_worker_ui.py tests/e2e/test_startup_ui.py -q -p no:cacheprovider --noconftest -rs | tee /tmp/no-bundle.log
+          test "${PIPESTATUS[0]}" = "0"
+          ! grep -q "SKIPPED" /tmp/no-bundle.log
+
+      - name: Speakr log
+        if: always()
+        run: tail -n 200 /tmp/speakr.log || true
+
   browser-smoke:
     # The check name the release flow and branch protection know. It only
     # aggregates the shards, so the matrix can gain or lose a shard without
     # renaming the required check.
-    needs: browser-smoke-shards
+    needs: [browser-smoke-shards, browser-no-bundle]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Every shard passed
+      - name: Every shard and the run without the bundle passed
         env:
           SHARD_RESULT: ${{ needs.browser-smoke-shards.result }}
+          NO_BUNDLE_RESULT: ${{ needs.browser-no-bundle.result }}
         run: |
           echo "browser-smoke-shards: $SHARD_RESULT"
+          echo "browser-no-bundle: $NO_BUNDLE_RESULT"
           test "$SHARD_RESULT" = "success"
+          test "$NO_BUNDLE_RESULT" = "success"
 
   image-smoke:
     # Builds the lite image for amd64 and opens its pages in a browser
