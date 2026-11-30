@@ -256,6 +256,10 @@ def inquire_stream(user, data, mode='auto', tool_names=None):
         """Helper to create SSE status updates"""
         return f"data: {json.dumps({'status': status, 'message': message})}\n\n"
     
+    # The filters of the request: speaker names found in the question narrow
+    # the search below, not the recordings a direct read may reach.
+    scope_filters = filters
+
     def generate_enhanced_chat():
         # Explicitly reference outer scope variables
         nonlocal user_id, user_name, user_title, user_company, user_output_language, data, filters
@@ -770,7 +774,10 @@ Order your response with notes from the most recent meetings first. Always use p
                                 yield create_status_response('fetching', f'Retrieving full transcript for recording {recording_id}...')
                                 
                                 with app.app_context():
-                                    recording = db.session.get(Recording, recording_id)
+                                    # Only a recording of the filtered scope, as in search (#742)
+                                    from src.services.inquire_agent import resolve_allowed_recording_ids
+                                    in_scope = recording_id in resolve_allowed_recording_ids(user_id, scope_filters)
+                                    recording = db.session.get(Recording, recording_id) if in_scope else None
                                     if recording and recording.user_id == user_id and recording.transcription:
                                         # Apply transcript length limit
                                         if transcript_limit == -1:
