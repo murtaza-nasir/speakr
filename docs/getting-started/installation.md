@@ -1143,12 +1143,28 @@ ufw allow from 192.168.1.0/24 to any port 8899
 ufw deny 8899
 ```
 
-Implement rate limiting at the reverse proxy level to prevent abuse and API exhaustion. In nginx, you can add:
+Implement rate limiting at the reverse proxy level to prevent abuse and API exhaustion. In nginx, define the zone in the `http` block and set `limit_req` only in the `location` blocks of the application, not at the `http` or `server` level. The static files under `/static` are loaded with every page and are kept out of the limit:
 
 ```nginx
+# http block
 limit_req_zone $binary_remote_addr zone=speakr:10m rate=10r/s;
-limit_req zone=speakr burst=20;
+
+# server block
+location / {
+    limit_req zone=speakr burst=20;
+    # The proxy settings of the example above
+}
+
+location = /static {
+    # The proxy settings of the example above, without limit_req
+}
+
+location ^~ /static/ {
+    # The proxy settings of the example above, without limit_req
+}
 ```
+
+The two `/static` blocks cover `/static` and every path under it. A `limit_req` at the `server` or `http` level also applies to these blocks, so it is not set there.
 
 Keep the Docker image updated with the latest security patches. Check for updates regularly and plan maintenance windows for updates. Always backup before updating, and test updates in a staging environment first if possible.
 
