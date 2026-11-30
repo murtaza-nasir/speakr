@@ -1357,3 +1357,75 @@ def test_share_internal_single_user_id_unchanged():
         assert set(_rows(rec)) == {other}
     finally:
         _cleanup_ids([owner, other], [rec])
+
+
+# =============================================================================
+# Revoking a share removes the whole reshare chain below it (#740)
+# =============================================================================
+
+def _remaining_pairs(rec):
+    with _db():
+        return sorted((s.owner_id, s.shared_with_user_id)
+                      for s in InternalShare.query.filter_by(recording_id=rec).all())
+
+
+def _can_open(rec, user_id):
+    with _db(), _internal_enabled():
+        return app_module.has_recording_access(db.session.get(Recording, rec),
+                                               db.session.get(User, user_id))
+
+
+def test_revoking_root_revokes_transitive_reshare_chain():
+    with _db():
+        owner = _setup_user("revc_owner")
+        a, b, c = (_setup_user(f"revc_{n}") for n in "abc")
+        rec = _make_recording(owner)
+        root = _make_internal_share(rec, owner, a, can_edit=True, can_reshare=True)
+        _make_internal_share(rec, a, b, can_edit=True, can_reshare=True)
+        _make_internal_share(rec, b, c, can_edit=True, can_reshare=True)
+
+    with _internal_enabled():
+        resp = _client_for(owner).delete(f"/api/internal-shares/{root}")
+    assert resp.status_code == 200, resp.data
+    body = resp.get_json()
+    assert (body["revoked_count"], body["cascaded"]) == (3, 2)
+    assert _remaining_pairs(rec) == []
+    assert _can_open(rec, owner)
+    assert not any(_can_open(rec, u) for u in (a, b, c))
+    _cleanup_ids([owner, a, b, c], [rec])
+
+
+def test_revoking_root_keeps_sibling_reshare_branch():
+    with _db():
+        owner = _setup_user("revs_owner")
+        a, b, c, d = (_setup_user(f"revs_{n}") for n in "abcd")
+        rec = _make_recording(owner)
+        root = _make_internal_share(rec, owner, a, can_reshare=True)
+        _make_internal_share(rec, owner, b, can_reshare=True)
+        _make_internal_share(rec, a, c, can_reshare=True)
+        _make_internal_share(rec, b, d, can_reshare=True)
+
+    with _internal_enabled():
+        resp = _client_for(owner).delete(f"/api/internal-shares/{root}")
+    body = resp.get_json()
+    assert (body["revoked_count"], body["cascaded"]) == (2, 1)
+    assert _remaining_pairs(rec) == sorted([(owner, b), (b, d)])
+    _cleanup_ids([owner, a, b, c, d], [rec])
+
+
+def test_revoking_middle_share_revokes_only_the_chain_below_it():
+    with _db():
+        owner = _setup_user("revm_owner")
+        a, b, c, d = (_setup_user(f"revm_{n}") for n in "abcd")
+        rec = _make_recording(owner)
+        _make_internal_share(rec, owner, a, can_reshare=True)
+        middle = _make_internal_share(rec, a, b, can_reshare=True)
+        _make_internal_share(rec, b, c, can_reshare=True)
+        _make_internal_share(rec, c, d, can_reshare=True)
+
+    with _internal_enabled():
+        resp = _client_for(a).delete(f"/api/internal-shares/{middle}")
+    body = resp.get_json()
+    assert (body["revoked_count"], body["cascaded"]) == (3, 2)
+    assert _remaining_pairs(rec) == [(owner, a)]
+    _cleanup_ids([owner, a, b, c, d], [rec])

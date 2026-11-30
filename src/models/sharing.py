@@ -183,44 +183,40 @@ class InternalShare(db.Model):
     @staticmethod
     def find_downstream_shares(recording_id, user_id):
         """
-        Find all shares created by a specific user for a recording.
-        Used for cascade revocation.
+        Find every share of a recording that reaches people through a user:
+        the shares the user created, the shares their recipients created, and
+        so on down the whole reshare chain (#740). Used for cascade revocation.
+
+        A user receives a recording through at most one share (the unique
+        constraint above), so once that share is revoked nobody further down
+        the chain keeps another path to the recording. The recording owner is
+        never followed: the owner keeps access without a share.
 
         Args:
             recording_id: ID of the recording
-            user_id: ID of the user whose downstream shares to find
+            user_id: ID of the user losing access
 
         Returns:
-            List of InternalShare objects
+            List of InternalShare objects, nearest first
         """
-        return InternalShare.query.filter_by(
-            recording_id=recording_id,
-            owner_id=user_id
-        ).all()
-
-    @staticmethod
-    def has_alternate_access_path(recording_id, user_id, excluding_grantor_id=None):
-        """
-        Check if a user has alternate access to a recording through other shares.
-        Used to prevent cascade revocation when user has multiple access paths (diamond pattern).
-
-        Args:
-            recording_id: ID of the recording
-            user_id: ID of the user to check
-            excluding_grantor_id: Exclude shares from this grantor (the one being revoked)
-
-        Returns:
-            Boolean - True if user has alternate access path
-        """
-        query = InternalShare.query.filter(
-            InternalShare.recording_id == recording_id,
-            InternalShare.shared_with_user_id == user_id
-        )
-
-        if excluding_grantor_id is not None:
-            query = query.filter(InternalShare.owner_id != excluding_grantor_id)
-
-        return query.count() > 0
+        from src.models.recording import Recording
+        recording_owner_id = db.session.query(Recording.user_id).filter(
+            Recording.id == recording_id).scalar()
+        found = []
+        seen_users = {user_id, recording_owner_id}
+        frontier = [user_id]
+        while frontier:
+            level = InternalShare.query.filter(
+                InternalShare.recording_id == recording_id,
+                InternalShare.owner_id.in_(frontier),
+            ).order_by(InternalShare.id).all()
+            frontier = []
+            for share in level:
+                found.append(share)
+                if share.shared_with_user_id not in seen_users:
+                    seen_users.add(share.shared_with_user_id)
+                    frontier.append(share.shared_with_user_id)
+        return found
 
 
 class SharedRecordingState(db.Model):

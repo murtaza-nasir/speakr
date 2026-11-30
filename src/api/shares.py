@@ -874,24 +874,13 @@ def revoke_internal_share(share_id):
     revoked_count = 0
 
     try:
-        # CASCADE REVOCATION: Find downstream shares created by the user losing access
-        downstream_shares = InternalShare.find_downstream_shares(recording_id, revoked_user_id)
-
-        # Recursively revoke downstream shares that don't have alternate paths
-        for downstream in downstream_shares:
-            # Check for alternate access paths (diamond pattern protection)
-            has_alternate = InternalShare.has_alternate_access_path(
-                recording_id,
-                downstream.shared_with_user_id,
-                excluding_grantor_id=revoked_user_id
-            )
-
-            if not has_alternate:
-                # No alternate path - cascade revoke
-                _audit_internal_share('revoked', downstream, cascade=True)
-
-                db.session.delete(downstream)
-                revoked_count += 1
+        # CASCADE REVOCATION: every share below the user losing access, at
+        # any depth (#740). Each of those recipients reached the recording
+        # only through this chain, so none of them keeps access.
+        for downstream in InternalShare.find_downstream_shares(recording_id, revoked_user_id):
+            _audit_internal_share('revoked', downstream, cascade=True)
+            db.session.delete(downstream)
+            revoked_count += 1
 
         _audit_internal_share('revoked', share)
 
