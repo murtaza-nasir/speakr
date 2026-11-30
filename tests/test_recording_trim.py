@@ -446,3 +446,80 @@ def test_an_end_a_little_past_the_stored_length_is_the_end_of_the_audio(world):
         assert resp.status_code == 202, resp.get_json()
         assert _post(client_for(world['owner']), rec.id, {'start': 2, 'end': SECONDS + 1.5}).status_code == 400
     assert queued[0]['params']['end'] == SECONDS
+
+
+# ---- the permission of the user who asked (#751) -------------------------------------
+
+def _queue_as_editor(world, rec, **body):
+    share = InternalShare(recording_id=rec.id, owner_id=world['owner'].id,
+                          shared_with_user_id=world['editor'].id, can_edit=True)
+    db.session.add(share)
+    db.session.commit()
+    queued = []
+    with _internal_sharing(), patch.object(job_queue, 'enqueue', side_effect=lambda **kw: queued.append(kw) or 9):
+        resp = _post(client_for(world['editor']), rec.id, {'start': START, 'end': END, **body})
+    assert resp.status_code == 202, resp.get_json()
+    [job] = queued
+    assert job['params']['user_id'] == world['editor'].id
+    return share, job['params']
+
+
+def _state(rec):
+    db.session.refresh(rec)
+    return (rec.audio_path, rec.transcription, rec.audio_duration_seconds, rec.file_size, rec.summary)
+
+
+@needs_ffmpeg
+def test_a_queued_trim_does_nothing_once_the_edit_share_is_revoked(world):
+    rec = world['recording']('wav')
+    share, params = _queue_as_editor(world, rec, regenerate_summary=True)
+    db.session.delete(share)
+    db.session.commit()
+    before = _state(rec)
+    with _internal_sharing(), \
+            patch.object(job_queue, 'enqueue') as enqueue, \
+            patch('src.api.recordings.reindex_recording_chunks_async') as reindex, \
+            patch('src.file_exporter.export_recording') as export:
+        assert trim.run_trim_job(rec, params) == {'skipped': True}
+    assert _state(rec) == before
+    assert get_storage_service().exists(rec.audio_path)
+    assert not enqueue.called and not reindex.called and not export.called
+
+
+@needs_ffmpeg
+def test_a_trim_whose_edit_permission_ends_during_the_cut_changes_nothing(world):
+    rec = world['recording']('wav')
+    share, params = _queue_as_editor(world, rec)
+    before = _state(rec)
+    storage = get_storage_service()
+    original_upload = type(storage).upload_local_file
+    uploaded = []
+
+    def upload_then_revoke(self, *args, **kwargs):
+        stored = original_upload(self, *args, **kwargs)
+        uploaded.append(stored.locator)
+        db.session.get(InternalShare, share.id).can_edit = False
+        db.session.commit()
+        return stored
+
+    with _internal_sharing(), \
+            patch.object(type(storage), 'upload_local_file', upload_then_revoke), \
+            patch('src.api.recordings.reindex_recording_chunks_async') as reindex, \
+            patch('src.file_exporter.export_recording') as export:
+        assert trim.run_trim_job(rec, params) == {'skipped': True}
+    assert _state(rec) == before
+    [locator] = uploaded
+    world['stored'].append(locator)
+    assert not storage.exists(locator), 'the cut file is removed again'
+    assert storage.exists(rec.audio_path)
+    assert not reindex.called and not export.called
+
+
+@needs_ffmpeg
+def test_a_queued_trim_of_a_current_editor_is_done(world):
+    rec = world['recording']('wav')
+    _, params = _queue_as_editor(world, rec)
+    with _internal_sharing():
+        assert trim.run_trim_job(rec, params) == {'summary_queued': False}
+    db.session.refresh(rec)
+    assert rec.audio_duration_seconds == pytest.approx(END - START, abs=0.1)
