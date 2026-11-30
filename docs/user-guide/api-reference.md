@@ -1262,6 +1262,7 @@ Finds words in the titles, participants, notes, summaries and transcripts of you
 - Keyword mode reads at most the 200 newest matching recordings per request.
 - Semantic hits come from the Inquire index: `field` is `transcript`, `segment_index` is `null`, `score` is the similarity. The query text is sent to the embedding model of the instance; `GET /api/v1/capabilities` reports `features.search.semantic` and `models_local`.
 - `mode=semantic` on an instance without Ask Ambrose (`ENABLE_INQUIRE_MODE` off): `409` with `"code": "semantic_unavailable"`.
+- When the embedding provider is unavailable during a semantic search, a keyword search is run instead. The response then has `"mode_used": "keyword"` and a `degraded_reason`, such as `embedding_api_unavailable`, and `score` is the share of the query words in the hit.
 - Limit: 30 requests per minute per token (`API_SEARCH_RATE_LIMIT`).
 
 ## Tags

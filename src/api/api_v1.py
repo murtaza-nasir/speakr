@@ -2158,8 +2158,16 @@ def search_recordings_v1():
                                                          limit=limit, page=page, **filters)
     except search_v1.SearchError as e:
         return jsonify({'error': str(e), 'code': e.code}), e.status
-    return jsonify({'query': q, 'mode_used': 'semantic' if use_semantic else 'keyword',
-                    'results': results, 'page': page if not use_semantic else 1, 'has_more': has_more})
+    body = {'query': q, 'mode_used': 'semantic' if use_semantic else 'keyword',
+            'results': results, 'page': page if not use_semantic else 1, 'has_more': has_more}
+    if use_semantic:
+        # The embeddings were unavailable and a keyword search was run instead (#723).
+        from src.services.embeddings import SEARCH_MODE_KEYWORD, search_mode_of
+        search_mode, reason = search_mode_of(results)
+        if search_mode == SEARCH_MODE_KEYWORD:
+            body['mode_used'] = 'keyword'
+            body['degraded_reason'] = reason
+    return jsonify(body)
 
 
 def _ref_recording(recording_id, require_edit):

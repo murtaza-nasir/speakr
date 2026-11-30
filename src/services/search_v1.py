@@ -201,13 +201,13 @@ def semantic_available():
 def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None, date_from=None,
                     date_to=None, speaker=None, scope='own', **_ignored):
     from src.models import Recording
-    from src.services.embeddings import semantic_search_chunks
+    from src.services.embeddings import SearchResults, search_mode_of, semantic_search_chunks
     from src.services.recording_scope import scope_condition
     own = [rid for (rid,) in db.session.query(Recording.id).filter(scope_condition(user.id, scope))]
     if recording_ids:
         own = [rid for rid in own if rid in set(recording_ids)]
     if not own:
-        return []
+        return SearchResults()
     chunk_filters = {'recording_ids': own}
     if tag_id:
         chunk_filters['tag_ids'] = [tag_id]
@@ -236,4 +236,6 @@ def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None,
         })
         if len(hits) >= limit:
             break
-    return hits
+    # A keyword fallback of semantic_search_chunks() is reported as such (#723).
+    search_mode, reason = search_mode_of(results)
+    return SearchResults(hits, search_mode=search_mode, reason=reason)

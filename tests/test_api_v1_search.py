@@ -205,3 +205,26 @@ def test_semantic_mode(world):
     assert body["mode_used"] == "semantic"
     assert body["results"][0]["score"] == 0.82 and body["results"][0]["speaker"] == "Dana"
     assert sem.call_args.args[2]["recording_ids"] and world["theirs"] not in sem.call_args.args[2]["recording_ids"]
+
+
+def test_semantic_mode_reports_a_keyword_fallback(world):
+    """When the embeddings fail, the keyword fallback is reported as keyword (#723)."""
+    from src.services import search_v1
+    from src.services.embeddings import SearchResults
+
+    class Chunk:
+        recording_id = world["sync"]
+        start_time, end_time, speaker_name = 754.2, 761.0, "Dana"
+        content = "So the budget freeze applies to travel only."
+
+        @property
+        def recording(self):
+            return db.session.get(Recording, world["sync"])
+
+    fallback = SearchResults([(Chunk(), 1.0)], search_mode="keyword", reason="embedding_api_unavailable")
+    with patch.object(search_v1, "semantic_available", return_value=True), \
+            patch("src.services.embeddings.semantic_search_chunks", return_value=fallback):
+        body = _ok(world, q="budget freeze", mode="semantic")
+    assert body["mode_used"] == "keyword"
+    assert body["degraded_reason"] == "embedding_api_unavailable"
+    assert body["results"][0]["speaker"] == "Dana"
