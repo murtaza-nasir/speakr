@@ -248,6 +248,10 @@ RELOAD_COUNT = "() => Object.entries(sessionStorage).filter(([k]) => k.startsWit
 def test_an_app_that_does_not_start_offers_a_reload(browser, account):
     context, page, problems = session(browser, account)
     hits = []
+    # Page loads are counted, not requests: with the bundle (#725) one load can
+    # request the entry twice, by its modulepreload link and by its script tag.
+    loads = {"n": 0}
+    page.on("framenavigated", lambda frame: loads.__setitem__("n", loads["n"] + 1) if frame == page.main_frame else None)
     try:
         context.route(APP_SCRIPT, lambda route: (hits.append(route.request.url), route.abort()))
         page.goto(f"{BASE}/")
@@ -261,10 +265,13 @@ def test_an_app_that_does_not_start_offers_a_reload(browser, account):
             opacity: getComputedStyle(document.querySelector('#app')).opacity})""")
         assert state == {"loading": True, "cloak": True, "opacity": "0"}, state
         assert page.evaluate(RELOAD_COUNT) == ["2"]
-        assert len(hits) == 3, hits
+        assert hits, "the app script was not requested"
+        assert loads["n"] == 3, loads
         # No further reload: the count stays.
+        settled = len(hits)
         page.wait_for_timeout(4000)
-        assert len(hits) == 3, hits
+        assert loads["n"] == 3, loads
+        assert len(hits) == settled, hits
         context.unroute(APP_SCRIPT)
         stalled.get_by_role("button", name=en("server.loadingOverlay.reload")).click()
         page.wait_for_function(SHOWN, timeout=30000)

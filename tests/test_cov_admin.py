@@ -713,10 +713,14 @@ def test_list_users_storage_used_excludes_deleted_audio_and_none_is_zero(admin_c
     empty = _mk_user(is_admin=False)  # no recordings at all
     sid = with_storage.id
     eid = empty.id
+    names = (with_storage.username, empty.username)
     try:
-        resp = admin_client.get('/admin/users?per_page=100')
-        assert resp.status_code == 200
-        rows = {u['id']: u for u in resp.get_json()['users']}
+        # Each user by name: the database may hold more users than one page.
+        rows = {}
+        for name in names:
+            resp = admin_client.get(f'/admin/users?per_page=100&search={name}')
+            assert resp.status_code == 200
+            rows.update({u['id']: u for u in resp.get_json()['users']})
         # Only the live recording's bytes count.
         assert rows[sid]['storage_used'] == 1234
         # No recordings -> 0, not null (the `or 0` fallback).
