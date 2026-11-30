@@ -25,7 +25,13 @@ token itself.
   or ``azp``, and a token carrying ``nonce`` or ``at_hash`` is refused as an
   ID token.
 - ``sub`` belongs to an existing, active user linked by SSO (``sso_subject``).
-  Nobody is registered here, and email is never used to match.
+  With SSO_API_SUBJECT_CLAIM=oid, a token whose ``sub`` matches nobody is
+  matched by its ``tid`` and ``oid`` claims (Microsoft Entra ID) against the
+  ``sso_object_id`` stored at the user's SSO sign-in. Entra makes ``sub``
+  pairwise per application, so an access token for an API can carry another
+  ``sub`` than the ID token of Speakr's sign-in; ``oid`` is the same for every
+  application in a tenant. Nobody is registered here, and email is never used
+  to match.
 
 A valid token whose ``sub`` matches no user is refused with a code on the
 exchange route (see refusal_response); every other route gives the usual
@@ -51,6 +57,7 @@ _SYSTEM_SETTING_MAP = {
     "SSO_API_EXCHANGE_CLIENTS": ("sso_api_exchange_clients", "SSO_API_EXCHANGE_CLIENTS", ""),
     "SSO_API_CLIENT_NAMES": ("sso_api_client_names", "SSO_API_CLIENT_NAMES", ""),
     "SSO_API_CLIENT_SCOPES": ("sso_api_client_scopes", "SSO_API_CLIENT_SCOPES", ""),
+    "SSO_API_SUBJECT_CLAIM": ("sso_api_subject_claim", "SSO_API_SUBJECT_CLAIM", "sub"),
 }
 _self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
 
@@ -218,6 +225,34 @@ def client_scopes():
     return result
 
 
+SUBJECT_CLAIMS = ("sub", "oid")
+
+
+def subject_claim():
+    """SSO_API_SUBJECT_CLAIM: 'sub' (the default) or 'oid'. Any other value
+    is read as 'sub'."""
+    value = str(_self.SSO_API_SUBJECT_CLAIM or "").strip().lower()
+    if value and value not in SUBJECT_CLAIMS:
+        logger.warning("SSO_API_SUBJECT_CLAIM %r is not sub or oid; sub is used", value)
+    return value if value in SUBJECT_CLAIMS else "sub"
+
+
+def object_key(claims):
+    """The ``<tid>:<oid>`` key of a claim set, or None without both claims.
+
+    Microsoft Entra ID names a user by ``oid`` within the tenant ``tid``; the
+    pair is the same in the tokens of every application in that tenant."""
+    if not isinstance(claims, dict):
+        return None
+    oid, tid = claims.get("oid"), claims.get("tid")
+    if not (isinstance(oid, str) and isinstance(tid, str)):
+        return None
+    oid, tid = oid.strip(), tid.strip()
+    if not oid or not tid or len(oid) > 100 or len(tid) > 100 or ":" in tid:
+        return None
+    return f"{tid}:{oid}"
+
+
 def is_enabled():
     """True when SSO tokens may be checked at all."""
     from src.auth.sso import get_sso_config
@@ -365,11 +400,21 @@ def _verify(value):
     try:
         token = jwt.decode(value, key, algorithms=[alg])
     except JoseError as exc:
+        if "nonce" in header:
+            # Microsoft Graph access tokens have a nonce in the header and
+            # cannot be verified outside Graph. Entra issues one when the app
+            # requests no scope of another API.
+            raise SSOTokenError(f"signature check failed: {exc.error} (nonce in the header, as in "
+                                "a Microsoft Graph access token; the app must request a scope "
+                                "of an API exposed for Speakr)")
         raise SSOTokenError(f"signature check failed: {exc.error}")
     except Exception as exc:
         raise SSOTokenError(f"token could not be decoded: {type(exc).__name__}")
 
     claims = token.claims
+    if claims.get("iss") != doc["issuer"] and claims.get("ver") == "1.0":
+        raise SSOTokenError(f"v1.0 access token (iss={claims.get('iss')!r}); set "
+                            "requestedAccessTokenVersion to 2 in the manifest of the API")
     registry = jwt.JWTClaimsRegistry(
         leeway=CLOCK_LEEWAY,
         iss={"essential": True, "value": doc["issuer"]},
@@ -480,6 +525,10 @@ def validate(value):
         if not isinstance(subject, str) or not subject:
             raise SSOTokenError("sub is missing")
         user = User.query.filter_by(sso_subject=subject).first()
+        if user is None and subject_claim() == "oid":
+            key = object_key(claims)
+            if key is not None:
+                user = User.query.filter_by(sso_object_id=key).first()
         if user is None:
             raise _no_account_refusal(claims, client_id, matched_clients)
         if not getattr(user, "is_active", True):

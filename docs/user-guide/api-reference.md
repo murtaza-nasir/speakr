@@ -246,6 +246,8 @@ When Open WebUI and Speakr sign users in through the same OIDC provider, each Op
 
 The provider must issue JWT access tokens; opaque access tokens are not supported. Each user must have signed in to Speakr with SSO at least once, so that the Speakr account is linked to the SSO identity. The specification is fetched without a user token, so the tool list contains every operation, and a call to an operation outside `sso_api_scopes` gets `403` with `"code": "insufficient_scope"`.
 
+With Microsoft Entra ID, more steps are needed in Entra, in Open WebUI and in Speakr. See [Entra ID with Open WebUI](../admin-guide/sso-setup.md#entra-id-with-open-webui).
+
 ---
 
 ## Stats

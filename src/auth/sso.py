@@ -174,6 +174,26 @@ def generate_unique_username(preferred: Optional[str]) -> str:
     return candidate
 
 
+def record_object_id(user: User, claims: Dict) -> None:
+    """Store the ``<tid>:<oid>`` key of an SSO sign-in on the user.
+
+    Only Microsoft Entra ID sends both claims; for other providers nothing is
+    stored. The key is used only to match SSO access tokens when
+    SSO_API_SUBJECT_CLAIM is oid. The caller has verified the sign-in, so a
+    key held by another account is moved to this one.
+    """
+    from src.auth.sso_access_tokens import object_key
+    key = object_key(claims)
+    if key is None or user.sso_object_id == key:
+        return
+    other = User.query.filter(User.sso_object_id == key, User.id != user.id).first()
+    if other is not None:
+        current_app.logger.info("SSO object ID moved from user %s to user %s", other.id, user.id)
+        other.sso_object_id = None
+        db.session.flush()
+    user.sso_object_id = key
+
+
 def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     """Create or update a user from SSO (OIDC) claims."""
     cfg = get_sso_config()
@@ -197,6 +217,7 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     user = User.query.filter_by(sso_subject=subject).first()
     if user:
         _update_profile_fields(user, userinfo, name_claim)
+        record_object_id(user, userinfo)
         db.session.commit()
         return user
 
@@ -214,6 +235,7 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
             existing_email_user.sso_provider = cfg["provider_name"]
             existing_email_user.sso_subject = subject
             _update_profile_fields(existing_email_user, userinfo, name_claim)
+            record_object_id(existing_email_user, userinfo)
             db.session.commit()
             return existing_email_user
 
@@ -235,6 +257,7 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     from src.services.user_defaults import apply_new_user_defaults
     apply_new_user_defaults(user)
     db.session.add(user)
+    record_object_id(user, userinfo)
     db.session.commit()
     return user
 

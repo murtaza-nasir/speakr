@@ -26,6 +26,10 @@ class User(db.Model, UserMixin):
     password = db.Column(db.String(60), nullable=True)
     sso_provider = db.Column(db.String(100), nullable=True)
     sso_subject = db.Column(db.String(255), unique=True, nullable=True)
+    # "<tid>:<oid>" from the ID token of the SSO sign-in, when the provider
+    # sends both claims (Microsoft Entra ID). Matched for SSO access tokens
+    # with SSO_API_SUBJECT_CLAIM=oid (src/auth/sso_access_tokens.py).
+    sso_object_id = db.Column(db.String(255), unique=True, nullable=True)
     is_admin = db.Column(db.Boolean, default=False)
     can_share_publicly = db.Column(db.Boolean, default=True)  # Permission to create public share links
     recordings = db.relationship('Recording', backref='owner', lazy=True)

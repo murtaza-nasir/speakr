@@ -27,6 +27,7 @@ from src.auth.sso import (
     get_sso_config,
     get_sso_client,
     create_or_update_sso_user,
+    record_object_id,
     resolve_userinfo,
     update_user_profile_from_claims,
 )
@@ -537,6 +538,7 @@ def sso_callback():
         update_user_profile_from_claims(target_user, userinfo)
         target_user.sso_provider = cfg.get('provider_name', 'SSO')
         target_user.sso_subject = subject
+        record_object_id(target_user, userinfo)
         audit.record_in_tx('auth.sso.linked', target_user_id=target_user.id)
         db.session.commit()
         flash(translate('server.flash.ssoLinked'), 'success')
@@ -593,6 +595,7 @@ def sso_unlink():
 
     current_user.sso_provider = None
     current_user.sso_subject = None
+    current_user.sso_object_id = None
     audit.record_in_tx('auth.sso.unlinked')
     db.session.commit()
     flash(translate('server.flash.ssoUnlinked'), 'success')

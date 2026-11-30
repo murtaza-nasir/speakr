@@ -134,7 +134,7 @@ Apps that sign users in through the same OIDC provider as Speakr can call the Sp
 - A tool server connection that sends each user's own access token on every call, such as Open WebUI with the **System OAuth** connection type.
 - An app that works in the background, such as a mail client that syncs on a schedule. A short-lived access token is not enough there, so the app exchanges the access token once for a normal Speakr API token at `POST /api/v1/tokens/exchange` and stores that token.
 
-The feature is off by default. Six settings control it. Each can be set in **System Settings** or in `.env` (see [Settings That Fall Back to .env](system-settings.md#settings-that-fall-back-to-env)), and a value saved in System Settings takes effect without a restart.
+The feature is off by default. Seven settings control it. Each can be set in **System Settings** or in `.env` (see [Settings That Fall Back to .env](system-settings.md#settings-that-fall-back-to-env)), and a value saved in System Settings takes effect without a restart.
 
 | Setting | Variable in `.env` | Default | Meaning |
 |---|---|---|---|
@@ -144,6 +144,7 @@ The feature is off by default. Six settings control it. Each can be set in **Sys
 | `sso_api_scopes` | `SSO_API_SCOPES` | `read` | Comma-separated [scopes](../user-guide/api-tokens.md#scopes) that a request with an SSO access token has. A token created through the exchange may have these scopes and no others. `full` is not accepted here, and unknown names are ignored. |
 | `sso_api_client_names` | `SSO_API_CLIENT_NAMES` | empty | Display names for client IDs, as `client_id=Name` pairs separated by commas or new lines, for example `abc123=Open WebUI`. The name is shown in **Account settings > API tokens** for a token created through the exchange. Malformed pairs are ignored, and a name is cut to 60 characters. |
 | `sso_api_client_scopes` | `SSO_API_CLIENT_SCOPES` | empty | Scope limits per client ID, as `client_id=scope1 scope2` pairs separated by commas or new lines. The scopes of a pair are separated by spaces, `+` or `\|`. See [Scopes per app](#scopes-per-app). |
+| `sso_api_subject_claim` | `SSO_API_SUBJECT_CLAIM` | `sub` | The claim of an access token by which the user is found: `sub` or `oid`. With `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Set `oid` for Microsoft Entra ID, as described in [Entra ID with Open WebUI](#entra-id-with-open-webui). Any other value is read as `sub`. |
 
 `sso_api_scopes` applies to every allowed client that `sso_api_client_scopes` does not list. Give it the largest set that any of those apps needs.
 
@@ -185,6 +186,8 @@ Every check must pass:
 4. The client of the token is in `sso_api_allowed_clients`. For a token whose header has `typ` set to `at+jwt` or `application/at+jwt` (RFC 9068), the client is the `client_id` claim, which is then required; `aud` and `azp` are not used. For any other JWT, the client is named by `aud` (a string or a list) or `azp`, and a token that carries `nonce` or `at_hash` is refused, because those claims mark an ID token.
 5. `sub` equals the SSO subject of an existing, active Speakr account. The subject is stored when the user first signs in to Speakr with SSO or links SSO under **Account > Single Sign-On**. The email address is never used to find an account. When no account has that subject, the token is refused, as described in [Accounts that do not exist yet](#accounts-that-do-not-exist-yet).
 
+    With `sso_api_subject_claim` set to `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Both claims must equal the tenant ID and object ID that were stored at the last SSO sign-in to Speakr. They are stored only when the ID token of the sign-in has both claims, as with Microsoft Entra ID.
+
 A token that fails any check gets the same `401` answer as an invalid API token. The reason is written to the Speakr log at INFO level, without the token.
 
 A request with an SSO access token is treated like a request with an API token that has the scopes in `sso_api_scopes`. The same scope checks and rate limits apply. The rate limits count per user, and the account budget is shared with the user's API tokens. Such a request does not count as a browser sign-in. The token is accepted only in the `Authorization: Bearer` header, never in `?token=`.
@@ -211,6 +214,39 @@ An app with no token yet reads at `GET /api/v1/sso/status`, which needs no authe
 4. In Open WebUI, add Speakr as a tool server with the **System OAuth** connection type, as described in [Open WebUI with SSO](../user-guide/api-reference.md#open-webui-with-sso).
 5. Each user signs in to Speakr with SSO once, so that the account is created or linked.
 
+### Entra ID with Open WebUI
+
+With the default scopes `openid email profile`, the access token of Open WebUI is issued for Microsoft Graph. A Graph token cannot be verified outside Graph, so it is refused with `401`, and `nonce in the header, as in a Microsoft Graph access token` is written to the Speakr log. For a token that can be accepted, you expose an API on the app registration of Speakr and add its scope to the sign-in scopes of Open WebUI.
+
+The steps assume that Speakr and Open WebUI have their own app registrations in the same tenant. If both use one app registration, follow the same steps with that registration.
+
+1. In Speakr, use the v2.0 discovery URL of your tenant: `SSO_DISCOVERY_URL=https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration`. The `common` and `organizations` URLs do not work, because their issuer has a `{tenantid}` placeholder.
+2. In the Microsoft Entra admin center, open **App registrations**, then the registration of Speakr, then **Expose an API**.
+    - Next to **Application ID URI**, select **Add** and keep the suggested `api://<speakr-client-id>`.
+    - Select **Add a scope**. Enter `access_as_user` as the name, select **Admins and users**, fill in the display names and descriptions, and save.
+    - Under **Authorized client applications**, add the client ID of Open WebUI and select the `access_as_user` scope. Users then see no consent prompt for it.
+3. In the same registration, open **Manifest** and set `requestedAccessTokenVersion` under `api` to `2`. In the older Azure AD Graph format of the manifest, the property is `accessTokenAcceptedVersion` at the top level. Save the manifest. With `null` or `1`, v1.0 tokens are issued. Their issuer is `https://sts.windows.net/<tenant-id>/`, which does not match the v2.0 discovery document, and `v1.0 access token` is written to the Speakr log.
+4. In the app registration of Open WebUI, open **API permissions**, select **Add a permission**, then **My APIs**, the Speakr registration, **Delegated permissions** and `access_as_user`. Grant admin consent for the tenant if your tenant requires it.
+5. In the environment of Open WebUI, add the scope of the Speakr API and `offline_access` to the scopes of the sign-in:
+
+    ```
+    MICROSOFT_OAUTH_SCOPE=openid email profile offline_access api://<speakr-client-id>/access_as_user
+    OAUTH_REFRESH_TOKEN_INCLUDE_SCOPE=true
+    ```
+
+    For a sign-in through the generic OIDC settings (`OPENID_PROVIDER_URL`), set `OAUTH_SCOPES` to the same value. Each access token is issued for one API only, so the list may hold the scopes of one API, besides `openid`, `email`, `profile` and `offline_access`. With `offline_access`, a refresh token is issued, and the access token is renewed after about an hour without a new sign-in. With `OAUTH_REFRESH_TOKEN_INCLUDE_SCOPE=true`, the same scopes are requested at each renewal. Restart Open WebUI. Each user then signs out of Open WebUI and signs in again.
+6. In Speakr, open **System Settings** and set these values:
+    - `sso_api_allowed_clients`: the client ID of Open WebUI, which is the `azp` claim of the token. Do not add the client ID of Speakr. It is the `aud` claim of every token for the Speakr API, for any app.
+    - `sso_api_subject_claim`: `oid`.
+    - `sso_api_scopes`: `read`, or `read,process`.
+    - `sso_api_tokens_enabled`: true.
+7. Each user signs in to Speakr with Microsoft once after the upgrade to this version, so that the tenant ID and object ID are stored.
+8. In Open WebUI, add Speakr as a tool server with the **System OAuth** connection type, as described in [Open WebUI with SSO](../user-guide/api-reference.md#open-webui-with-sso).
+
+`sso_api_subject_claim` must be `oid` because of pairwise subjects. In Entra, each application is given its own `sub` for the same user, so the `sub` of an access token for the Speakr API can differ from the `sub` that was stored at the Speakr sign-in. The `oid` claim is the same for every application in a tenant, and `tid` is the tenant ID. The email address is still never used to find an account.
+
+The access token of Open WebUI is now issued for the Speakr API, so it cannot be used for Microsoft Graph. The default profile picture is then shown in Open WebUI, because the picture is loaded from Graph. When the ID token of a user has no `email` claim, the Graph UserInfo endpoint is called with this token, and the sign-in to Open WebUI fails. You can add `email` as an optional claim of the ID token under **Token configuration** in the registration of Open WebUI.
+
 ### Enabling it for an app that syncs in the background
 
 1. In the provider, look up the client ID of the app.
@@ -226,5 +262,5 @@ A token created this way appears in the user's **Account settings > API tokens**
 - **User created without email**: some IdPs do not return `email`; user is created with a placeholder email based on `sub`.
 - **Domain rejected**: confirm `SSO_ALLOWED_DOMAINS` and that the IdP returns an `email` claim.
 - **Already linked**: ensure each SSO subject is unique; users can unlink from Account settings to re-link to a different account.
-- **An app gets 401 with an SSO access token**: the Speakr log names the failed check at INFO level (`SSO access token refused: ...`). The usual causes are a client ID missing from `sso_api_allowed_clients`, an opaque access token, a user who has never signed in to Speakr with SSO, or a different issuer for the app and for Speakr.
+- **An app gets 401 with an SSO access token**: the Speakr log names the failed check at INFO level (`SSO access token refused: ...`). The usual causes are a client ID missing from `sso_api_allowed_clients`, an opaque access token, a user who has never signed in to Speakr with SSO, or a different issuer for the app and for Speakr. With Microsoft Entra ID, see [Entra ID with Open WebUI](#entra-id-with-open-webui) for a Graph token (`nonce in the header`), a v1.0 token (`v1.0 access token`), and a pairwise `sub` (`no user is linked to this subject`).
 
