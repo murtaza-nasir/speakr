@@ -31,12 +31,12 @@ playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("S
 
 from browser_checks import PageProblems, check_common, en, login, open_page  # noqa: E402
 from fake_audiocpp_server import FakeAudioCppServer  # noqa: E402
-from smoke_env import read_example  # noqa: E402
+from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
 BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
 _example = read_example()
 ADMIN_EMAIL = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
-ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", _example.get("ADMIN_PASSWORD", "changeme"))
+ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 SHOTS = os.environ.get("SPEAKR_E2E_SHOTS")
 MODAL = "[data-asr-modal]"
 LABEL = "Review audio.cpp VibeVoice"

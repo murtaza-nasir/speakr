@@ -43,12 +43,12 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
 from browser_checks import PageProblems, check_common, login, open_page, precondition_unmet  # noqa: E402
-from smoke_env import read_example  # noqa: E402
+from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
 BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
 _example = read_example()
 USER = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
-PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", _example.get("ADMIN_PASSWORD", "changeme"))
+PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 
 MENU_ENTRIES = ("Notifications", "Settings", "Shared recordings", "Sign out")
 # A translation key: two or more dot-separated identifiers, the first one

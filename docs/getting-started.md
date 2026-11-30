@@ -26,7 +26,7 @@ Download the Docker Compose configuration and the unified environment template:
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker-compose.example.yml -O docker-compose.yml
 
 # Download the unified configuration template (supports all providers)
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.transcription.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 The unified configuration auto-detects your transcription provider based on your settings:
@@ -100,10 +100,10 @@ Speakr automatically creates an admin user on first startup. Configure these cre
 ```bash
 ADMIN_USERNAME=admin
 ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=changeme
+ADMIN_PASSWORD=your-own-password
 ```
 
-Make sure to change these values to something secure, especially the password. This admin account will be created automatically when you first start Speakr, and you'll use these credentials to sign in. The first user created through this method becomes the system administrator with full access to all features including user management and system settings.
+The example file leaves `ADMIN_PASSWORD` empty: set a password of your own, 8 characters or more. No admin account is created while it is empty, and with registration closed nobody can sign in. This admin account will be created automatically when you first start Speakr, and you'll use these credentials to sign in. The first user created through this method becomes the system administrator with full access to all features including user management and system settings.
 
 ## Step 5: Launch Speakr
 

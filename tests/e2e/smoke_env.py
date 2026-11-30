@@ -12,6 +12,8 @@ Changes to the example, and why:
   the check would only log a warning about it.
 - ENABLE_INQUIRE_MODE=true: so the Inquire page is loaded as well.
 - SECRET_KEY: a fixed test value.
+- ADMIN_PASSWORD: the example leaves it empty, so that no install gets a
+  shared password; the test sets one of its own.
 """
 
 import os
@@ -24,7 +26,9 @@ OVERRIDES = {
     "DISABLE_VOICE_EMBEDDING_CHECK": "true",
     "ENABLE_INQUIRE_MODE": "true",
     "SECRET_KEY": "browser-smoke-test",
+    "ADMIN_PASSWORD": "browser-smoke-test",
 }
+SMOKE_ADMIN_PASSWORD = OVERRIDES["ADMIN_PASSWORD"]
 
 
 def read_example(path=EXAMPLE):

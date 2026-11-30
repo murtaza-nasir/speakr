@@ -95,7 +95,7 @@ If you don't want to self-host a transcription service, the easiest way to get s
 Download the unified transcription configuration template:
 
 ```bash
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.transcription.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 Configure your transcription service with two key settings:
@@ -176,14 +176,14 @@ For the best transcription and diarization quality, self-hosting an ASR service 
 3. **OpenASR** - Local server with diarization and, from openasr#379 onward, speaker embeddings
     - Website: [openasr.org](https://openasr.org)
     - **Supports:** Speaker diarization with an exact speaker count, voice profiles when embeddings are enabled
-    - **Environment file:** `config/env.transcription.example` (OpenASR section)
+    - **Environment file:** `config/env.example` (openasr recipe)
     - **Setting:** `ASR_RETURN_SPEAKER_EMBEDDINGS=true` to enable voice profile features on a server that supports it
 
 4. **audio.cpp** - Local server (`audiocpp_server`) for VibeVoice ASR, Parakeet, Nemotron and Qwen3-ASR models
     - Repository: [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)
     - **Supports:** Timestamps, and speaker labels when the model assigns them (VibeVoice ASR, Nemotron 3 Diarization)
     - **Does not support:** Speaker count hints, voice profiles, speaker embeddings
-    - **Environment file:** `config/env.transcription.example` (audio.cpp section)
+    - **Environment file:** `config/env.example` (audiocpp recipe)
 
 > **Important:** Before proceeding with this configuration, you'll need to set up one of the ASR service containers. See [Running ASR Service for Speaker Diarization](#running-asr-service-for-speaker-diarization) for complete instructions on deploying both containers together or separately.
 
@@ -282,6 +282,8 @@ ADMIN_USERNAME=admin
 ADMIN_EMAIL=admin@your-domain.com
 ADMIN_PASSWORD=your-secure-password-here
 ```
+
+The example files leave `ADMIN_PASSWORD` empty, so no admin account is created until you set a password of your own (8 characters or more). With `ALLOW_REGISTRATION=false` and no admin account, nobody can sign in.
 
 Choose a strong password for this account as it has full administrative access, including the ability to manage users, change system settings and delete recordings of other users through the API v1 batch endpoint. The admin account is special and cannot be created through the regular registration process, only through these environment variables. Administrative rights in the application do not include reading the recordings of other users; see [Access control](../admin-guide/privacy.md#access-control) for what an administrator can and cannot reach. Anyone with access to the host, the Docker daemon, the database or its backups can read everything, so protect those separately.
 

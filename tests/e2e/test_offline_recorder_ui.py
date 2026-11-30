@@ -73,14 +73,14 @@ playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("S
 
 from browser_checks import ROOT, clear_finished_jobs, en, login  # noqa: E402
 from seed_recordings import TITLES  # noqa: E402
-from smoke_env import read_example  # noqa: E402
+from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
 BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
 CONTROL = os.environ.get("SPEAKR_CONTROL_URL", "").rstrip("/")
 SHOTS = os.environ.get("SPEAKR_E2E_SHOTS", "")
 _example = read_example()
 ADMIN_EMAIL = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
-ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", _example.get("ADMIN_PASSWORD", "changeme"))
+ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 RUN = str(int(time.time()))[-6:]
 
 needs_control = pytest.mark.skipif(not CONTROL, reason="needs run_speakr.py --control-port (SPEAKR_CONTROL_URL)")

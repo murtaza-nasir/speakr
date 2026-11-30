@@ -104,6 +104,8 @@ def speakr():
             "AUTO_EXPORT_DIR": f"{work}/exports",
             "AUTO_PROCESS_WATCH_DIR": f"{work}/auto-process",
             "SECRET_KEY": "e2e-" + uuid.uuid4().hex,
+            # The example leaves the admin password empty for the user to set.
+            "ADMIN_PASSWORD": "e2e-" + uuid.uuid4().hex,
             # The example's language model, replaced (see the module docstring).
             "TEXT_MODEL_BASE_URL": llm.url,
             "TEXT_MODEL_API_KEY": "e2e",
@@ -243,7 +245,7 @@ def test_neither_service_logged_an_error(speakr, admin):
 
 
 def test_the_example_admin_account_is_created():
-    """The example's admin settings, exactly as a user copies them."""
+    """The example's admin settings, with the password the user is told to set."""
     work = tempfile.mkdtemp(prefix="speakr-e2e-admin-")
     try:
         env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
@@ -251,7 +253,7 @@ def test_the_example_admin_account_is_created():
         env.update({"SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db", "UPLOAD_FOLDER": f"{work}/uploads",
                     "AUTO_EXPORT_DIR": f"{work}/exports", "AUTO_PROCESS_WATCH_DIR": f"{work}/auto",
                     "SECRET_KEY": "e2e", "DISABLE_VOICE_EMBEDDING_CHECK": "true",
-                    "ASR_BASE_URL": WHISPERX_URL})
+                    "ASR_BASE_URL": WHISPERX_URL, "ADMIN_PASSWORD": "a-password-of-their-own"})
         subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
                        cwd=ROOT, env=env, check=True, capture_output=True, timeout=300)
         done = subprocess.run([sys.executable, "scripts/docker_create_admin.py"], cwd=ROOT, env=env,
