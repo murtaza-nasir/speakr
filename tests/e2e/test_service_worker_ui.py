@@ -634,9 +634,19 @@ MOUNTED = "() => !!document.querySelector('#app[data-v-app]')"
 STALLED = ".app-loading-overlay.app-loading-stalled"
 
 
+BUNDLED = "() => !!document.querySelector('script[src*=\"/static/dist/\"], link[href*=\"/static/dist/\"]')"
+
+
 def warm_module(page):
-    """The page under the worker, loaded once more so that the module is in Cache Storage."""
+    """The page under the worker, loaded once more so that the module is in Cache Storage.
+
+    With the JavaScript bundle (#725) the page loads no unversioned module: its files
+    have a content hash in the name and are answered from the cache first. These tests
+    then run with SPEAKR_JS_BUNDLE=false.
+    """
     controlled(page)
+    if page.evaluate(BUNDLED):
+        pytest.skip("bundled build: no unversioned modules; run with SPEAKR_JS_BUNDLE=false")
     page.reload()
     page.wait_for_load_state("load")
     page.wait_for_function(f"async () => !!(await ({CACHED_COPY})({MODULE!r}))", timeout=15000)

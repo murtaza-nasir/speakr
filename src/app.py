@@ -499,10 +499,9 @@ elif _secret_key_action == 'ephemeral':
 # TRUSTED_PROXY_HOPS is the hop count; TRUSTED_PROXIES, when set, limits the
 # forwarded headers to requests from those peers (#498, #501).
 from src.utils.proxy import TrustedProxyMiddleware, log_proxy_trust
-app.wsgi_app = TrustedProxyMiddleware(app.wsgi_app)
 # Byte ranges seek to their start instead of reading the file up to it (#710).
 from src.utils.file_wrapper import SeekableFileWrapperMiddleware
-app.wsgi_app = SeekableFileWrapperMiddleware(app.wsgi_app)
+app.wsgi_app = TrustedProxyMiddleware(SeekableFileWrapperMiddleware(app.wsgi_app))
 log_proxy_trust()
 
 # --- Secure Session Cookie Configuration ---
