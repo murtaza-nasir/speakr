@@ -32,7 +32,7 @@ import re
 import time as time_mod
 
 from src.database import db
-from src.models import Folder, Recording, RecordingTag, Tag, User
+from src.models import Recording, RecordingTag, User
 from src.utils.search import LIKE_ESCAPE, contains_pattern
 from src.services.embeddings import get_accessible_recording_ids
 from src.services.llm import call_chat_completion, TokenBudgetExceeded, get_chat_config
@@ -226,12 +226,13 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         # Filter description for the prompt
         filter_bits = []
         f = filters or {}
+        # Only names of tags and folders on recordings in scope (#741)
+        from src.services.library_labels import filter_label_names
+        tag_names, folder_names = filter_label_names(user_id, allowed_ids, f.get('tag_ids'), f.get('folder_ids'))
         if f.get('tag_ids'):
-            names = [t.name for t in Tag.query.filter(Tag.id.in_(f['tag_ids'])).all()]
-            filter_bits.append(f"tags: {', '.join(names)}")
+            filter_bits.append(f"tags: {', '.join(tag_names)}")
         if f.get('folder_ids'):
-            names = [x.name for x in Folder.query.filter(Folder.id.in_(f['folder_ids'])).all()]
-            filter_bits.append(f"folders: {', '.join(names)}")
+            filter_bits.append(f"folders: {', '.join(folder_names)}")
         if f.get('speaker_names'):
             filter_bits.append(f"speakers: {', '.join(f['speaker_names'])}")
         if f.get('date_from') or f.get('date_to'):

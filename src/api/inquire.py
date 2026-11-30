@@ -640,12 +640,17 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
             # Build filter description for context
             filter_description = []
             with app.app_context():
-                if data.get('filter_tags'):
-                    tag_names = [tag.name for tag in Tag.query.filter(Tag.id.in_(data['filter_tags'])).all()]
-                    filter_description.append(f"tags: {', '.join(tag_names)}")
-                if data.get('filter_folders'):
-                    folder_names = [f.name for f in Folder.query.filter(Folder.id.in_(data['filter_folders'])).all()]
-                    filter_description.append(f"folders: {', '.join(folder_names)}")
+                # Only names of tags and folders on recordings in scope (#741)
+                if filters.get('tag_ids') or filters.get('folder_ids'):
+                    from src.services.inquire_agent import resolve_allowed_recording_ids
+                    from src.services.library_labels import filter_label_names
+                    tag_names, folder_names = filter_label_names(
+                        user_id, resolve_allowed_recording_ids(user_id, filters),
+                        filters.get('tag_ids'), filters.get('folder_ids'))
+                    if filters.get('tag_ids'):
+                        filter_description.append(f"tags: {', '.join(tag_names)}")
+                    if filters.get('folder_ids'):
+                        filter_description.append(f"folders: {', '.join(folder_names)}")
             if data.get('filter_speakers'):
                 filter_description.append(f"speakers: {', '.join(data['filter_speakers'])}")
             if data.get('filter_date_from') or data.get('filter_date_to'):

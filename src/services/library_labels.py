@@ -179,6 +179,46 @@ class LibraryLabels:
         return out
 
 
+def filter_label_names(user_id, recording_ids, tag_ids, folder_ids):
+    """(tag names, folder names) of the requested filter ids that describe
+    recordings in scope, for the prompt's filter description (#741).
+
+    A tag counts only while the user sees it on one of `recording_ids`, a
+    folder only while it is the visible folder of one of them (the rules at
+    the top of this module). Ids of another user, or ids whose recordings the
+    other filters left out, give no name, and no error tells them apart.
+    """
+    ids = {int(i) for i in recording_ids or ()}
+    if not ids:
+        return [], []
+    tag_names = []
+    if tag_ids:
+        member_groups = {gid for (gid,) in db.session.query(GroupMembership.group_id)
+                         .filter(GroupMembership.user_id == user_id)}
+        rows = db.session.query(Tag.id, Tag.name, Tag.user_id, Tag.group_id) \
+            .join(RecordingTag, RecordingTag.tag_id == Tag.id) \
+            .filter(Tag.id.in_(list(tag_ids)), RecordingTag.recording_id.in_(sorted(ids))) \
+            .distinct().order_by(Tag.id).all()
+        tag_names = [name for _id, name, tag_user, tag_group in rows
+                     if ((tag_group in member_groups) if tag_group is not None else (tag_user == user_id))]
+    folder_names = []
+    if folder_ids:
+        rows = db.session.query(Recording.id, Recording.user_id, Recording.folder_id) \
+            .filter(Recording.id.in_(sorted(ids)), Recording.folder_id.in_(list(folder_ids))).all()
+        foreign = [rid for rid, owner, _f in rows if owner != user_id]
+        share_folder = {}
+        if foreign:
+            share_folder = dict(db.session.query(InternalShare.recording_id, InternalShare.source_folder_id)
+                                .filter(InternalShare.shared_with_user_id == user_id,
+                                        InternalShare.recording_id.in_(foreign)))
+        visible = {folder for rid, owner, folder in rows
+                   if owner == user_id or share_folder.get(rid) == folder}
+        if visible:
+            folder_names = [f.name for f in Folder.query.filter(Folder.id.in_(sorted(visible)))
+                            .order_by(Folder.id).all()]
+    return tag_names, folder_names
+
+
 def capped(names, cap):
     """'a, b, c and 12 more' for at most `cap` names."""
     names = list(names)
