@@ -293,6 +293,7 @@ payloads.
 | `WEBHOOK_GLOBAL_ENABLED` | `true` | Admin kill switch. Set to `false` to disable all dispatch system-wide. |
 | `WEBHOOK_MAX_PER_USER` | `10` | Hard cap on webhooks per user. |
 | `WEBHOOK_DELIVERY_TIMEOUT_SECONDS` | `10` | Per-attempt HTTP timeout. |
+| `WEBHOOK_DELIVERY_DEADLINE_SECONDS` | `30` | Total time for one attempt, from connecting to reading the response. The first 8 KB of the response are read; 2,000 characters of them are stored. |
 | `WEBHOOK_MAX_ATTEMPTS` | `5` | Retry cap before `permanent_failure`. |
 | `WEBHOOK_AUTOPAUSE_FAILURES` | `10` | Consecutive failures before auto-pause. |
 | `WEBHOOK_DISPATCHER_INTERVAL_SECONDS` | `5` | How often the dispatcher polls for due deliveries. |

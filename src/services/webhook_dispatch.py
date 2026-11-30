@@ -67,6 +67,22 @@ def _delivery_timeout() -> float:
         return 10.0
 
 
+def _delivery_deadline() -> float:
+    """Total seconds for one delivery attempt: connecting, sending and
+    reading the response (#752). The timeout above bounds each socket
+    operation only, so a receiver that sends a byte now and then could
+    otherwise hold the dispatcher for as long as it likes."""
+    try:
+        return float(os.environ.get('WEBHOOK_DELIVERY_DEADLINE_SECONDS', '30'))
+    except (TypeError, ValueError):
+        return 30.0
+
+
+# Bytes of the response body that are read: enough for the stored preview of
+# 2,000 characters in any UTF-8 text. The rest is never read (#752).
+_RESPONSE_READ_LIMIT = 8192
+
+
 def _max_attempts() -> int:
     try:
         return max(1, int(os.environ.get('WEBHOOK_MAX_ATTEMPTS', '5')))
@@ -268,6 +284,63 @@ def _open_pinned_socket(ip, port, timeout, source_address=None, socket_options=N
         raise
 
 
+class _WebhookDeadlineError(requests.ConnectionError):
+    """The delivery attempt ran past its total deadline: a network error,
+    retried like one."""
+
+
+# The deadline of the delivery running on this thread (see _Deadline).
+_active_deadline = threading.local()
+
+
+class _Deadline:
+    """Shuts down the sockets of one delivery attempt when its total time is
+    up, so a read that is blocked or keeps receiving a byte at a time ends
+    (#752). Connections register their sockets as they open them."""
+
+    def __init__(self, seconds):
+        self.expired = False
+        self._socks = []
+        self._lock = threading.Lock()
+        self._timer = threading.Timer(max(seconds, 0), self._expire)
+        self._timer.daemon = True
+
+    def __enter__(self):
+        _active_deadline.current = self
+        self._timer.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._timer.cancel()
+        _active_deadline.current = None
+        return False
+
+    @staticmethod
+    def _shut(sock):
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def add(self, sock):
+        with self._lock:
+            self._socks.append(sock)
+            if self.expired:
+                self._shut(sock)
+
+    def _expire(self):
+        with self._lock:
+            self.expired = True
+            for sock in self._socks:
+                self._shut(sock)
+
+
+def _track_socket(sock):
+    deadline = getattr(_active_deadline, 'current', None)
+    if deadline is not None and sock is not None:
+        deadline.add(sock)
+
+
 class _PinnedConnectionMixin:
     """Connect to the validated addresses of the host instead of resolving it
     again. The URL host stays the HTTP Host header, the TLS SNI name and the
@@ -281,6 +354,11 @@ class _PinnedConnectionMixin:
     _ssrf_allow_private = False
 
     def _new_conn(self):
+        sock = self._open_conn()
+        _track_socket(sock)
+        return sock
+
+    def _open_conn(self):
         if self._ssrf_pins is None:
             return super()._new_conn()
         host = _normalize_host(self.host)
@@ -314,12 +392,14 @@ class _PinnedConnectionMixin:
 class _GuardedHTTPConnection(_PinnedConnectionMixin, HTTPConnection):
     def connect(self):
         super().connect()
+        _track_socket(self.sock)
         _guard_peer(self)
 
 
 class _GuardedHTTPSConnection(_PinnedConnectionMixin, HTTPSConnection):
     def connect(self):
         super().connect()
+        _track_socket(self.sock)
         _guard_peer(self)
 
 
@@ -403,7 +483,10 @@ def _http_post(url, pinned_ips=None, **kwargs):
     Redirects are never followed. Tests patch this function.
 
     Every call is bounded: a caller that passes no timeout (or None) gets the
-    delivery timeout, so a slow destination cannot hold a worker (#568).
+    delivery timeout, so a slow destination cannot hold a worker (#568). The
+    whole attempt also has a total deadline, and only the first
+    _RESPONSE_READ_LIMIT bytes of the response are read; ``resp.text`` holds
+    that part (#752).
     """
     timeout = kwargs.pop('timeout', None)
     if timeout is None:
@@ -418,7 +501,39 @@ def _http_post(url, pinned_ips=None, **kwargs):
         pins={host: list(pinned_ips)},
         allow_private=_host_is_allowlisted(url),
     )
-    return session.post(url, timeout=timeout, **kwargs)
+    with _Deadline(_delivery_deadline()) as deadline:
+        late = f'no response within the delivery deadline of {_delivery_deadline():g} seconds'
+        try:
+            resp = session.post(url, timeout=timeout, stream=True, **kwargs)
+        except requests.RequestException as e:
+            if deadline.expired:
+                raise _WebhookDeadlineError(late) from e
+            raise
+        if deadline.expired:
+            # Headers cut off by the deadline read as complete ones
+            resp.close()
+            raise _WebhookDeadlineError(late)
+        try:
+            resp._content = _read_limited(resp, deadline)
+        finally:
+            resp.close()
+    return resp
+
+
+def _read_limited(resp, deadline):
+    """The first _RESPONSE_READ_LIMIT bytes of the body, or what arrived of
+    them before the deadline. The status is known by then, so a body cut short
+    leaves the attempt as it is."""
+    body = bytearray()
+    try:
+        for chunk in resp.iter_content(chunk_size=1024):
+            body += chunk
+            if len(body) >= _RESPONSE_READ_LIMIT or deadline.expired:
+                break
+    except requests.RequestException:
+        if not deadline.expired:
+            raise
+    return bytes(body[:_RESPONSE_READ_LIMIT])
 
 
 def is_url_safe_for_webhook(url: str, allow_http: bool = False, language=None) -> tuple:
