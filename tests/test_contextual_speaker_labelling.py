@@ -186,7 +186,9 @@ def test_apply_applies_only_saved_matches_and_creates_snippets():
         return_value=True,
     ) as apply_names, patch(
         "src.services.speaker_snippets.create_speaker_snippets"
-    ) as snippets:
+    ) as snippets, patch(
+        "src.tasks.processing._recording_deleted", return_value=False
+    ):
         result = apply_contextual_auto_labels(recording, user)
     assert result == {"S01": "Maha"}
     assert ident.call_args.kwargs["candidate_names"] == ["Jael", "Maha", "Siva"]

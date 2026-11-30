@@ -253,6 +253,78 @@ def test_a_recording_deleted_during_its_conversion_leaves_no_file(user, tmp_path
         os.remove(original_path)
 
 
+
+def test_a_conversion_for_a_reused_id_leaves_the_new_upload_alone(user, tmp_path):
+    """The id of a deleted recording went to another user's upload while the
+    file was converted (#747): the new upload keeps its file and gets no job."""
+    from datetime import datetime, timedelta
+    from src.services.upload_conversion import convert_uploaded_recording
+    from src.utils import audio_conversion
+    real_convert = audio_conversion.convert_if_needed
+    storage = get_storage_service()
+    produced = []
+
+    with app.app_context():
+        s = uuid.uuid4().hex[:8]
+        other = User(username=f"conv_new_{s}", email=f"conv_new_{s}@local.test", password="x")
+        db.session.add(other)
+        db.session.commit()
+        other_id = other.id
+        replacement_file = tmp_path / "replacement.wav"
+        replacement_file.write_bytes(b"REPLACEMENT_OWNER_ORIGINAL")
+        replacement_locator = storage.upload_local_file(
+            str(replacement_file), storage.build_recording_key("replacement.wav", 0, now=datetime.utcnow()),
+            content_type="audio/wav").locator
+
+        rid = _upload(user, _webm(tmp_path), "meeting.webm").get_json()["id"]
+        old_locator = db.session.get(Recording, rid).audio_path
+        old_path = _local_path(old_locator)
+
+        def convert_then_reuse(*args, **kwargs):
+            result = real_convert(*args, **kwargs)
+            with db.engine.begin() as conn:
+                conn.execute(ProcessingJob.__table__.delete().where(ProcessingJob.__table__.c.recording_id == rid))
+                conn.execute(Recording.__table__.delete().where(Recording.__table__.c.id == rid))
+                conn.execute(Recording.__table__.insert().values(
+                    id=rid, user_id=other_id, title="New owner recording", status="QUEUED",
+                    original_filename="replacement.wav", audio_path=replacement_locator,
+                    mime_type="audio/wav", file_size=26,
+                    created_at=datetime.utcnow() + timedelta(seconds=5)))
+            return result
+
+        real_upload = storage.upload_local_file
+
+        def upload_and_capture(*args, **kwargs):
+            stored = real_upload(*args, **kwargs)
+            produced.append(stored.locator)
+            return stored
+
+        try:
+            with patch("src.utils.audio_conversion.convert_if_needed", side_effect=convert_then_reuse), \
+                 patch.object(storage, "upload_local_file", side_effect=upload_and_capture), \
+                 patch.object(job_queue, "enqueue") as enqueue:
+                convert_uploaded_recording(rid, {"transcribe": {"language": "en"}})
+
+            enqueue.assert_not_called()
+            db.session.expire_all()
+            rec = db.session.get(Recording, rid)
+            assert (rec.user_id, rec.audio_path, rec.mime_type, rec.file_size, rec.audio_duration_seconds) == (
+                other_id, replacement_locator, "audio/wav", 26, None)
+            assert open(_local_path(replacement_locator), "rb").read() == b"REPLACEMENT_OWNER_ORIGINAL"
+            # The converted copy went; the stale upload's own original is the
+            # caller's to remove with its row.
+            assert len(produced) == 1
+            assert not os.path.exists(_local_path(produced[0]))
+            assert os.path.exists(old_path)
+        finally:
+            Recording.query.filter_by(user_id=other_id).delete(synchronize_session=False)
+            db.session.delete(db.session.get(User, other_id))
+            db.session.commit()
+            storage.delete(replacement_locator)
+            if os.path.exists(old_path):
+                os.remove(old_path)
+
+
 def test_the_job_list_shows_the_conversion_in_its_own_queue(user, tmp_path):
     with app.app_context():
         rid = _upload(user, _webm(tmp_path), "meeting.webm").get_json()["id"]

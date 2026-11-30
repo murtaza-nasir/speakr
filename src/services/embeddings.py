@@ -368,6 +368,8 @@ def process_recording_chunks(recording_id):
         recording = db.session.get(Recording, recording_id)
         if not recording or not recording.transcription:
             return False
+        # Tells this recording from a later upload that received its id.
+        loaded_created_at = recording.created_at
         if recording.user_id is None:
             # A recording whose owner was removed: transcript_chunk.user_id
             # is required, so its chunks cannot be stored (#683). Nothing
@@ -427,6 +429,13 @@ def process_recording_chunks(recording_id):
             )
             db.session.add(chunk)
 
+        from src.tasks.processing import RecordingDeletedDuringJob, _check_recording_before_commit
+        try:
+            _check_recording_before_commit(recording_id, loaded_created_at)
+        except RecordingDeletedDuringJob:
+            current_app.logger.info(
+                f"Recording {recording_id} was deleted while its chunks were built; they are dropped")
+            return False
         db.session.commit()
         if EMBEDDINGS_AVAILABLE:
             current_app.logger.info(f"Created {len(chunks)} chunks for recording {recording_id}")

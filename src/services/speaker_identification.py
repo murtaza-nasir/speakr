@@ -364,6 +364,8 @@ def apply_contextual_auto_labels(recording, user):
     if not isinstance(transcription_data, list):
         return {}
 
+    # Tells this recording from a later upload that received its id.
+    loaded_created_at = getattr(recording, "created_at", None)
     try:
         speaker_map = identify_speakers_from_transcript(
             transcription_data, user.id, candidate_names=candidates
@@ -372,6 +374,14 @@ def apply_contextual_auto_labels(recording, user):
         from src.utils.error_text import log_failure
         log_failure(current_app.logger, 'warning',
                     f"[Auto-Identify] Contextual identification failed for recording {recording.id}", error)
+        return {}
+
+    from src.tasks.processing import _recording_deleted
+    if _recording_deleted(recording.id, loaded_created_at):
+        # Deleted, or its id given to a new upload, during the LLM call.
+        current_app.logger.info(
+            "[Auto-Identify] Recording %s was deleted during speaker identification", recording.id
+        )
         return {}
 
     speaker_map = {label: name for label, name in speaker_map.items() if name}

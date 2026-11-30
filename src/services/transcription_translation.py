@@ -418,6 +418,8 @@ def translate_transcription(*args, **kwargs):
         if not text:
             raise ValueError('No transcription to translate')
 
+        # Tells this recording from a later upload that received its id.
+        loaded_created_at = recording.created_at
         translation_start_time = time.time()
         copied_verbatim = _same_language(source_language, target_language or 'English')
         translated = translate_transcription_text(
@@ -434,7 +436,9 @@ def translate_transcription(*args, **kwargs):
             recording.translation_duration_seconds = max(
                 0, int(round(time.time() - translation_start_time)))
         from src.database import db
+        from src.tasks.processing import _check_recording_before_commit
 
+        _check_recording_before_commit(recording.id, loaded_created_at)
         db.session.commit()
         return translated
 

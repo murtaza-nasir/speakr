@@ -286,6 +286,29 @@ def _stop_if_recording_replaced(recording_id, created_at):
         raise RecordingDeletedDuringJob(recording_id)
 
 
+def _check_recording_before_commit(recording_id, created_at):
+    """Flush a job's pending writes, then confirm that its row is still its own.
+
+    The check runs in the transaction that commits the writes, after the
+    flush: the flush holds SQLite's write lock, and on PostgreSQL the lock on
+    the recording row (an UPDATE) or on its key (an INSERT that refers to
+    it). The row can then not be deleted, nor its id given to a new upload,
+    before the commit (#746, #747, #748). A check before the flush leaves
+    that gap open. When the row is gone or reused, the writes are rolled back
+    and RecordingDeletedDuringJob is raised.
+    """
+    from sqlalchemy.orm.exc import StaleDataError
+    try:
+        db.session.flush()
+    except StaleDataError:
+        # The UPDATE matched no row: the recording was deleted.
+        db.session.rollback()
+        raise RecordingDeletedDuringJob(recording_id) from None
+    if _recording_deleted(recording_id, created_at):
+        db.session.rollback()
+        raise RecordingDeletedDuringJob(recording_id)
+
+
 def _end_transaction_before_external_call(*instances):
     """End the open database transaction before a long outside call (#405).
 
@@ -531,6 +554,7 @@ def generate_title_task(app_context, recording_id, will_auto_summarize=False):
         else:
             current_app.logger.warning(f"Could not generate title for recording {recording_id}")
 
+        _check_recording_before_commit(recording_id, loaded_created_at)
         db.session.commit()
         # Without a summary to follow, the title is the last step: finish here.
         # Otherwise the summary task finishes the recording.
@@ -981,6 +1005,7 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
 
             recording.summary = summary
             recording.set_summary_prompt_used(*used_prompt, used_prompt_user_id)
+            _check_recording_before_commit(recording_id, loaded_created_at)
             db.session.commit()
             current_app.logger.info(f"Summary generated successfully for recording {recording_id}")
 
@@ -1019,6 +1044,9 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             if not after_transcription:
                 recording.status = 'FAILED'
             recording.error_message = sanitize_error_message(error_msg)
+            # The error of a failed call is not stored on a new upload that
+            # received this id meanwhile.
+            _check_recording_before_commit(recording_id, loaded_created_at)
             db.session.commit()
             # The caller owns the outcome (#583). The job queue marks the job
             # failed (or re-queues a transient error) and sends
@@ -1041,6 +1069,8 @@ def extract_events_from_transcript(recording_id, transcript_text, summary_text):
         recording = db.session.get(Recording, recording_id)
         if not recording or not recording.owner or not recording.owner.extract_events:
             return  # Event extraction not enabled for this user
+        # Tells this recording from a later upload that received its id (#748).
+        loaded_created_at = recording.created_at
 
         current_app.logger.info(f"Extracting events for recording {recording_id}")
 
@@ -1322,12 +1352,22 @@ You must respond with valid JSON format only."""
                 current_app.logger.error(f"Error saving event for recording {recording_id}: {str(e)}")
                 continue
 
+        # The recording may be gone, or its id given to a new upload, by the
+        # time the LLM answers (#748): its events and webhook are dropped.
+        try:
+            _check_recording_before_commit(recording_id, loaded_created_at)
+        except RecordingDeletedDuringJob:
+            current_app.logger.info(
+                f"Recording {recording_id} was deleted during event extraction; its events are dropped")
+            return
         db.session.commit()
 
         # Refresh the recording to ensure events relationship is loaded
         recording = db.session.get(Recording, recording_id)
         if recording:
             db.session.refresh(recording)
+            if recording.created_at != loaded_created_at:
+                recording = None
 
         # Webhook fan-out (#275). Fires only if at least one event was
         # successfully written; receivers care about "there are events
@@ -2548,6 +2588,12 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         current_app.logger.info(f"Cleaned up temp audio extracted from video: {loggable_path(audio_filepath)}")
                 except OSError:
                     pass  # Best effort cleanup
+
+            # The recording may be gone, or its id given to a new upload, by
+            # the time the ASR service answers. Checked here for the single
+            # and the chunked call, before anything of the result, a failure
+            # for an empty one or the usage is stored (#746).
+            _check_recording_before_commit(recording_id, loaded_created_at)
 
             # A transcription that came back empty is a failure, not a finished
             # recording (#406): marked COMPLETED it would pass unnoticed in a
