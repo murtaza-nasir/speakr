@@ -101,3 +101,60 @@ def test_token_with_no_stored_counterpart_is_rejected():
 
         db.session.delete(user)
         db.session.commit()
+
+
+def test_concurrent_submissions_consume_the_token_once():
+    """Two submissions of one link that both pass the token check before
+    either commits: exactly one resets the password (#739)."""
+    import threading
+    from unittest.mock import patch
+    import src.api.auth as auth_module
+
+    with app.app_context():
+        user = _make_user()
+        user_id = user.id
+        token = _issue_token(user)
+
+    original = auth_module.stored_token_matches
+    barrier = threading.Barrier(2, timeout=5)
+
+    def synchronized(stored, presented):
+        result = original(stored, presented)
+        try:
+            barrier.wait()
+        except threading.BrokenBarrierError:
+            pass
+        return result
+
+    responses = {}
+
+    def submit(name, password):
+        client = app.test_client()
+        responses[name] = client.post(
+            f"/reset-password/{token}",
+            data={"password": password, "confirm_password": password},
+            follow_redirects=False)
+
+    with patch.object(auth_module, "stored_token_matches", synchronized):
+        threads = [threading.Thread(target=submit, args=("a", "ConcurrentA1!")),
+                   threading.Thread(target=submit, args=("b", "ConcurrentB2!"))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+
+    locations = sorted(r.headers.get("Location", "") for r in responses.values())
+    assert all(r.status_code == 302 for r in responses.values())
+    assert locations == ["/forgot-password", "/login"]
+    winner = next(name for name, r in responses.items() if r.headers["Location"] == "/login")
+    winning_password = {"a": "ConcurrentA1!", "b": "ConcurrentB2!"}[winner]
+    losing_password = {"a": "ConcurrentB2!", "b": "ConcurrentA1!"}[winner]
+
+    with app.app_context():
+        user = db.session.get(User, user_id)
+        assert user.password_reset_token is None
+        assert bcrypt.check_password_hash(user.password, winning_password)
+        assert not bcrypt.check_password_hash(user.password, losing_password)
+        assert user.session_version == 1
+        db.session.delete(user)
+        db.session.commit()
