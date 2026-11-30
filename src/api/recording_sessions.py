@@ -423,12 +423,15 @@ def create_session():
     # Storage quota (#413). A sliced upload must fit. A recording can start
     # only below the quota, and is then accepted whatever its length; a
     # recording made in this browser and sent as a file (an upload retried
-    # after a failure, or one made offline) says so with from_recorder, as
-    # on POST /upload. Only a signed-in browser can say so, never an API token.
-    from src.services.storage_quota import check_room, StorageQuotaExceeded
+    # after a failure) says so with from_recorder and the recorder session
+    # opened when it started (#744), as on POST /upload. Only a signed-in
+    # browser can say so, never an API token. The session is used up by the
+    # ingestion at finalize-upload, which checks it again.
+    from src.services.storage_quota import check_room, recorder_session_reserves, StorageQuotaExceeded
     from src.utils.token_auth import current_api_token
     recorded_in_app = (upload_filename and data.get('from_recorder') is True
-                       and current_api_token() is None)
+                       and current_api_token() is None
+                       and recorder_session_reserves(current_user, data.get('recording_session_id')))
     if not recorded_in_app:
         try:
             check_room(current_user, total_bytes or 0)

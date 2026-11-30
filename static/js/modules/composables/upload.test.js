@@ -68,7 +68,7 @@ const ServerSessions = await import('../db/server-recording-sessions.js');
 const server = {
     mode: 'ok',          // 'ok' | 'network' | 'timeout' | 'hang'
     stored: [],          // client_upload_id of each recording the server keeps
-    sends: [],           // every request: { clientId, fromRecorder }
+    sends: [],           // every request: { clientId, fromRecorder, recordingSessionId }
     nextRecordingId: 100,
 };
 
@@ -79,7 +79,8 @@ class FakeXHR {
     getResponseHeader(name) { return name.toLowerCase() === 'content-type' ? 'application/json' : null; }
     send(form) {
         const clientId = form.get('client_upload_id');
-        server.sends.push({ clientId, fromRecorder: form.get('from_recorder') });
+        server.sends.push({ clientId, fromRecorder: form.get('from_recorder'),
+            recordingSessionId: form.get('recording_session_id') });
         const mode = server.mode;
         queueMicrotask(() => {
             if (mode === 'hang') return;
@@ -306,6 +307,8 @@ describe('a recording whose upload failed (#650)', () => {
         await flush();
         expect(server.stored).toHaveLength(1);
         expect(server.sends.map((s) => s.fromRecorder)).toEqual(['true', 'true']);
+        // The session opened when the recording started goes with it (#744)
+        expect(server.sends.map((s) => s.recordingSessionId)).toEqual(['sess-1', 'sess-1']);
         expect(store.size).toBe(0);
         expect(RecordingDB.clearRecordingSessionIfStartedAt).toHaveBeenLastCalledWith('2026-11-20T10:00:00.000Z');
         expect(ServerSessions.discardSession).toHaveBeenCalledWith('sess-1');
@@ -368,6 +371,7 @@ describe('a recording whose upload failed (#650)', () => {
         await flush();
         expect(FailedUploads.storeFailedUpload).not.toHaveBeenCalled();
         expect(server.sends[0].fromRecorder).toBeNull();
+        expect(server.sends[0].recordingSessionId).toBeNull();
     });
 });
 
@@ -385,6 +389,9 @@ describe('copies of another account (#650)', () => {
         await upload.resurfaceFailedUploads();
         await flush();
         expect(server.sends.map((s) => s.clientId)).toEqual(['client-1-1234567']);
+        // Made offline: no server session to send (#744)
+        expect(server.sends[0].fromRecorder).toBe('true');
+        expect(server.sends[0].recordingSessionId).toBeNull();
         expect(confirmDialog).not.toHaveBeenCalled();
         await flush();
         expect(utils.showToast).toHaveBeenCalledWith('upload.otherAccountCopiesDeleted', 'fa-trash', 8000);

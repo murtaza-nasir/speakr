@@ -167,9 +167,18 @@ def test_upload_duplicate(world, media, mode):
 def test_upload_storage_quota(world, media, limit):
     world.user.storage_quota_mb = 1
     db.session.commit()
-    form = {"from_recorder": "true"} if limit == "recorder-exempt" else {}
+    form = {}
+    if limit == "recorder-exempt":
+        # Exempt with the session the recorder opened at the start (#744)
+        opened = world.client.post("/upload/session", json={"mime_type": "audio/webm"})
+        assert opened.status_code == 201, opened.get_json()
+        form = {"from_recorder": "true", "recording_session_id": opened.get_json()["session_id"]}
     with knobs():
         resp = world.post_upload(media["big_wav"], "big.wav", form)
+    if limit == "recorder-exempt":
+        from src.models import RecordingSession
+        RecordingSession.query.filter_by(user_id=world.uid).delete()
+        db.session.commit()
     check(f"quota/{limit}", world.observe(resp))
 
 

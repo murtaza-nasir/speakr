@@ -8,7 +8,9 @@ limit in megabytes (MiB); NULL means no limit.
 
 Uploads are refused when they would go over the limit. A recording made in
 the app is checked when it starts, never when it ends, so a recording in
-progress is never lost to the quota. Code that stores counted bytes calls
+progress is never lost to the quota. Its upload proves the check with the
+recorder session opened at the start, which the upload uses up (#744); an
+upload without one gets the normal check. Code that stores counted bytes calls
 reserve_room in the transaction that inserts them, so two overlapping
 uploads cannot both fit into the same free space (#509).
 """
@@ -74,6 +76,44 @@ def usage(user):
         'available_bytes': max(quota - used, 0) if quota else None,
         'percentage': round(used / quota * 100, 1) if quota else None,
     }
+
+
+def recorder_session_reserves(user, session_id, use=False):
+    """Whether `session_id` names a recorder session of `user` still open for
+    chunks (#744). It was opened only below the quota (POST /upload/session),
+    so the recording it belongs to is accepted whatever its size, once.
+
+    With use=True the session is used up in the same step, by a conditional
+    UPDATE: of two uploads naming one session only one is exempt. A used
+    session is ended like an aborted one: its chunks are removed, since the
+    recording reaches the server as one file. Commits.
+    """
+    if not isinstance(session_id, str) or not session_id or len(session_id) > 36:
+        return False
+    from datetime import datetime
+    from src.models import RecordingSession
+    query = RecordingSession.query.filter(
+        RecordingSession.id == session_id,
+        RecordingSession.user_id == user.id,
+        RecordingSession.kind == 'recorder',
+        RecordingSession.status == 'recording',
+    )
+    if not use:
+        return db.session.query(query.exists()).scalar()
+    used = query.update({
+        RecordingSession.status: 'aborted',
+        RecordingSession.last_seen_at: datetime.utcnow(),
+        RecordingSession.finalize_metadata: None,
+    }, synchronize_session=False)
+    db.session.commit()
+    if used != 1:
+        return False
+    try:
+        from src.api.recording_sessions import _remove_session_dir
+        _remove_session_dir(session_id)
+    except Exception as e:
+        logger.warning(f"Could not remove the chunks of used recorder session {session_id}: {e}")
+    return True
 
 
 def check_room(user, file_bytes=0):

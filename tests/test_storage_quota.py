@@ -6,7 +6,8 @@ recording made in the app is checked when it starts and kept at the end; the
 watch folder leaves a file that does not fit where it is and tells the user
 once. Admins set the quota, with a default for new accounts.
 
-SHARED-DB: users, tokens, recordings and notifications are removed afterwards.
+SHARED-DB: users, tokens, recordings, recording sessions and notifications are
+removed afterwards.
 """
 
 import io
@@ -24,7 +25,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import APIToken, Notification, Recording, SystemSetting, User
+from src.models import APIToken, Notification, Recording, RecordingSession, SystemSetting, User
 from src.services import storage_quota as sq
 from src.utils.token_auth import hash_token
 from tests.test_cov_recordings_write import _do_upload, _upload_mocks
@@ -61,6 +62,7 @@ def world():
         for uid in made["users"]:
             Notification.query.filter_by(user_id=uid).delete()
             APIToken.query.filter_by(user_id=uid).delete()
+            RecordingSession.query.filter_by(user_id=uid).delete()
             Recording.query.filter_by(user_id=uid).delete()
             User.query.filter_by(id=uid).delete()
         db.session.commit()
@@ -195,13 +197,88 @@ def test_reserve_room_leaves_the_user_unchanged(world):
     sq.reserve_room(world["user"](), 10 * MB)      # no quota: nothing to hold
     db.session.rollback()
 
+def _recorder_session(client):
+    """The session the recorder opens when a recording starts below the quota."""
+    resp = client.post("/upload/session", json={"mime_type": "audio/webm"})
+    assert resp.status_code == 201, resp.get_json()
+    return resp.get_json()["session_id"]
+
+
+def _status(session_id):
+    db.session.expire_all()
+    return db.session.get(RecordingSession, session_id).status
+
+
 def test_a_recording_made_in_the_app_is_kept_at_the_end(world):
     u = world["user"](quota_mb=1)
-    world["rec"](u, MB)                                  # already full
+    client = app.test_client()
+    _login(client, u)
+    session_id = _recorder_session(client)              # started below the quota
+    world["rec"](u, MB)                                  # full by the end
+    with _upload_mocks(_staging()):
+        resp = _do_upload(client, payload=b"\x00" * 4096, from_recorder="true",
+                          recording_session_id=session_id)
+    assert resp.status_code == 202
+    assert _status(session_id) == "aborted", "the upload used the session up"
+
+
+def test_a_recording_claim_without_its_session_gets_the_quota_check(world):
+    """from_recorder alone exempts nothing (#744): a recording made offline,
+    or a client that only says so, gets the normal check."""
+    u = world["user"](quota_mb=1)
+    world["rec"](u, MB)
     client = app.test_client()
     _login(client, u)
     with _upload_mocks(_staging()):
-        assert _do_upload(client, payload=b"\x00" * 4096, from_recorder="true").status_code == 202
+        for extra in ({}, {"recording_session_id": "not-a-session"}):
+            resp = _do_upload(client, payload=b"\x00" * 4096, from_recorder="true", **extra)
+            assert resp.status_code == 507 and resp.get_json()["code"] == "storage_quota_exceeded"
+    assert Recording.query.filter_by(user_id=u.id).count() == 1
+
+
+def test_a_session_of_another_user_exempts_nothing(world):
+    other = world["user"]()
+    other_client = app.test_client()
+    _login(other_client, other)
+    session_id = _recorder_session(other_client)
+    u = world["user"](quota_mb=1)
+    world["rec"](u, MB)
+    client = app.test_client()
+    _login(client, u)
+    with _upload_mocks(_staging()):
+        resp = _do_upload(client, payload=b"\x00" * 4096, from_recorder="true",
+                          recording_session_id=session_id)
+    assert resp.status_code == 507
+    assert _status(session_id) == "recording", "the other user's recording goes on"
+
+
+def test_a_session_exempts_one_upload_only(world):
+    u = world["user"](quota_mb=1)
+    client = app.test_client()
+    _login(client, u)
+    session_id = _recorder_session(client)
+    world["rec"](u, MB)
+    with _upload_mocks(_staging()):
+        first = _do_upload(client, payload=b"\x00" * 4096, from_recorder="true",
+                           recording_session_id=session_id)
+        again = _do_upload(client, payload=b"\x00" * 4096, from_recorder="true",
+                           recording_session_id=session_id)
+    assert first.status_code == 202
+    assert again.status_code == 507
+
+
+def test_an_ended_or_sliced_session_exempts_nothing(world):
+    u = world["user"](quota_mb=1)
+    client = app.test_client()
+    _login(client, u)
+    finished = _recorder_session(client)
+    sliced = client.post("/upload/session", json={"filename": "a.webm", "total_bytes": 100}).get_json()["session_id"]
+    db.session.get(RecordingSession, finished).status = "finalizing"
+    db.session.commit()
+    world["rec"](u, MB)
+    for session_id in (finished, sliced):
+        assert not sq.recorder_session_reserves(u, session_id)
+        assert not sq.recorder_session_reserves(u, session_id, use=True)
 
 
 def test_an_api_token_cannot_claim_a_recording_was_made_in_the_app(world):
@@ -346,16 +423,27 @@ def test_storage_figures_follow_the_interface_language(world):
 
 
 def test_a_sliced_upload_of_a_recording_made_in_the_app_opens_over_the_quota(world):
-    """A recording retried after a failure, or made offline, goes up as a
-    sliced file past 16 MB; like POST /upload it is accepted over the quota (#650)."""
+    """A recording retried after a failure goes up as a sliced file past
+    16 MB; like POST /upload it is accepted over the quota (#650) with the
+    recorder session opened when it started (#744). The session is used up
+    only by the ingestion at finalize-upload."""
     u = world["user"](quota_mb=1)
-    world["rec"](u, MB)                                  # already full
     client = app.test_client()
     _login(client, u)
-    ok = client.post("/upload/session", json={"filename": "a.webm", "total_bytes": 4 * MB,
-                                              "from_recorder": True})
+    session_id = _recorder_session(client)
+    world["rec"](u, MB)                                  # full by the end
+    body = {"filename": "a.webm", "total_bytes": 4 * MB, "from_recorder": True}
+    assert client.post("/upload/session", json=body).status_code == 507
+    other = world["user"]()
+    other_client = app.test_client()
+    _login(other_client, other)
+    other_session = _recorder_session(other_client)
+    _login(client, u)
+    assert client.post("/upload/session", json={**body, "recording_session_id": other_session}).status_code == 507
+    ok = client.post("/upload/session", json={**body, "recording_session_id": session_id})
     assert ok.status_code == 201
-    client.post(f"/upload/session/{ok.get_json()['session_id']}/abort")
+    assert _status(session_id) == "recording"
+    client.delete(f"/upload/session/{ok.get_json()['session_id']}")
 
 
 @pytest.mark.parametrize("claim", ["true", 1, None])

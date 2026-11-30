@@ -615,7 +615,12 @@ export function useUpload(state, utils) {
             if (!sliced) formData.append('file', fileItem.file);
             // A recording made here was checked against the storage quota
             // when it started, so the server keeps it whatever its size (#413).
-            if (fileItem.fromInProgressRecording) formData.append('from_recorder', 'true');
+            // The server session opened at the start is the proof (#744);
+            // without one (a recording made offline) the quota is checked.
+            if (fileItem.fromInProgressRecording) {
+                formData.append('from_recorder', 'true');
+                if (fileItem.serverSessionId) formData.append('recording_session_id', fileItem.serverSessionId);
+            }
 
             // Send file's lastModified timestamp for meeting_date
             if (fileItem.file.lastModified) {

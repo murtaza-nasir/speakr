@@ -189,6 +189,20 @@ describe('uploadFileInSlices', () => {
     it('says when the file is a recording made in this browser (#650)', async () => {
         await uploadFileInSlices(fakeFile(40 * MB), new Map([['from_recorder', 'true']]), {});
         expect(JSON.parse(fetchCalls[0].options.body).from_recorder).toBe(true);
+        expect(JSON.parse(fetchCalls[0].options.body)).not.toHaveProperty('recording_session_id');
+    });
+
+    it('sends the session opened when the recording started (#744)', async () => {
+        await uploadFileInSlices(fakeFile(40 * MB),
+            new Map([['from_recorder', 'true'], ['recording_session_id', 'rec-sess-1']]), {});
+        const body = JSON.parse(fetchCalls[0].options.body);
+        expect(body.from_recorder).toBe(true);
+        expect(body.recording_session_id).toBe('rec-sess-1');
+    });
+
+    it('sends no session for a file that is not a recording made here', async () => {
+        await uploadFileInSlices(fakeFile(40 * MB), new Map([['recording_session_id', 'rec-sess-1']]), {});
+        expect(JSON.parse(fetchCalls[0].options.body)).not.toHaveProperty('recording_session_id');
     });
 
     it('honours a lower max_chunk_bytes from the server', async () => {

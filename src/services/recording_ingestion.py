@@ -1196,12 +1196,15 @@ def ingest(
         enforce_size_policy(size_policy, enforce_upload_limits=enforce_upload_limits)
 
         # Storage quota (#413). A recording made in this browser was checked
-        # when it started and is not refused at the end, so it is never lost;
-        # only a signed-in browser can say so, never an API token.
-        from src.services.storage_quota import check_room, StorageQuotaExceeded
+        # when it started and is not refused at the end, so it is never lost.
+        # Only a signed-in browser can say so, never an API token, and only
+        # with the recorder session opened at the start, which this upload
+        # uses up (#744). Without one the upload gets the normal check.
+        from src.services.storage_quota import check_room, recorder_session_reserves, StorageQuotaExceeded
         from src.utils.token_auth import current_api_token
         recorded_in_app = (str(form.get('from_recorder', '')).lower() == 'true'
-                           and current_api_token() is None)
+                           and current_api_token() is None
+                           and recorder_session_reserves(owner, form.get('recording_session_id'), use=True))
         if not recorded_in_app:
             try:
                 check_room(owner, original_file_size)

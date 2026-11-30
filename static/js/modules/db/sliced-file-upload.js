@@ -219,7 +219,7 @@ function xhrPost(url, body, { token, timeoutMs, onProgress, contentType, onXhr }
     });
 }
 
-async function createFileSession(file, token, fromRecorder = false, trim = {}) {
+async function createFileSession(file, token, fromRecorder = false, trim = {}, recordingSessionId = null) {
     const response = await fetch(SESSION_BASE, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
@@ -229,8 +229,10 @@ async function createFileSession(file, token, fromRecorder = false, trim = {}) {
             mime_type: file.type || '',
             total_bytes: file.size,
             // A recording made in this browser is accepted over the storage
-            // quota, as on POST /upload, so it is never lost (#413, #650)
+            // quota, as on POST /upload, so it is never lost (#413, #650),
+            // with the server session opened when it started (#744)
             ...(fromRecorder ? { from_recorder: true } : {}),
+            ...(fromRecorder && recordingSessionId ? { recording_session_id: recordingSessionId } : {}),
             // The range the finalize sends, so the server can refuse a range
             // no file accepts before any slice is sent (#699)
             ...trim,
@@ -495,7 +497,8 @@ export async function uploadFileInSlices(file, formData, options = {}) {
         for (const name of ['trim_start', 'trim_end']) {
             if (field(name) != null) trim[name] = field(name);
         }
-        const created = await createFileSession(file, tokenRef.token, field('from_recorder') === 'true', trim);
+        const created = await createFileSession(file, tokenRef.token, field('from_recorder') === 'true', trim,
+            field('recording_session_id'));
         sessionId = created.session_id;
         sliceBytes = Math.min(SLICE_BYTES, created.max_chunk_bytes || SLICE_BYTES);
         rememberSession(file, sessionId, sliceBytes);
