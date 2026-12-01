@@ -87,7 +87,7 @@ from src.utils.ffprobe import (
 )
 from src.utils.filenames import shorten_filename
 from src.utils.localization import api_error, format_number, translate
-from src.utils.mime import guess_media_type, served_media_mime
+from src.utils.mime import stored_media_mime
 from src.utils.titles import resolve_upload_title, upload_title_source
 
 
@@ -1248,6 +1248,7 @@ def ingest(
 
         upload_probe = probe_upload(filepath=filepath, original_filename=original_filename)
         codec_info = upload_probe.codec_info
+        probed_filepath = filepath
         probe_error = upload_probe.probe_error
         has_video = upload_probe.has_video
 
@@ -1394,28 +1395,16 @@ def ingest(
 
         # (file_hash and duplicate_warning already computed above, before conversion)
 
-        # Determine MIME type of the final file
-        mime_type = guess_media_type(filepath)
-
-        # For a retained-video file, derive the MIME from the file's ACTUAL
-        # container via the shared probe-driven resolver (the same one the
-        # processing task uses) rather than the extension guess, which
-        # mislabels ambiguous containers — notably '.webm', registered as
-        # audio/webm in app.py — and would hide the video player in the UI.
-        # We already have codec_info from the probe above, so no second probe.
-        if keep_video_for_this_upload:
-            from src.utils.mime import resolve_media_mime
-            corrected = resolve_media_mime(filepath, codec_info=codec_info, has_video=True)
-            if corrected != mime_type:
-                current_app.logger.info(f"Resolved video mime {mime_type!r} -> {corrected!r} from container for {loggable_path(filepath)}")
-            mime_type = corrected
-
-        # The extension is the uploader's choice: an audio file named .html
-        # was stored as text/html (#438). A guess that is not audio or video
-        # is replaced by the type of the contents.
-        if not (mime_type or '').startswith(('audio/', 'video/')):
-            from src.utils.mime import resolve_media_mime
-            mime_type = served_media_mime(resolve_media_mime(filepath, codec_info=codec_info))
+        # The MIME type of the final file comes from its contents, through
+        # the probe-driven resolver the processing task and the stitch use
+        # (#759). The extension is the uploader's choice: an MP3 named .flac
+        # is audio/mpeg, an audio-only MP4 audio/mp4, and an audio file named
+        # .html is not text/html (#438). The extension counts only when the
+        # probe fails. A retained video stays a video. The upload probe
+        # describes the file only while no cut or conversion replaced it.
+        mime_probe = codec_info if filepath == probed_filepath else None
+        mime_type = stored_media_mime(filepath, codec_info=mime_probe,
+                                      has_video=True if keep_video_for_this_upload else None)
 
         current_app.logger.info(f"Final MIME type: {mime_type} for file {loggable_path(filepath)}")
 
