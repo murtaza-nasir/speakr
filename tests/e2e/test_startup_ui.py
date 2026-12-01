@@ -302,6 +302,35 @@ def test_an_app_whose_script_failed_once_starts_without_a_click(browser, account
         context.close()
 
 
+def test_a_blocked_module_script_from_another_site_does_not_reload_the_page(browser, account):
+    # A proxy such as Cloudflare can add its own module script to each page
+    # (#763). The content security policy blocks that script, so its element
+    # fires "error". Only the scripts of Speakr itself count as a failed start.
+    context, page, problems = session(browser, account)
+    loads = {"n": 0}
+    page.on("framenavigated", lambda frame: loads.__setitem__("n", loads["n"] + 1) if frame == page.main_frame else None)
+
+    def add_beacon(route):
+        if route.request.resource_type != "document":
+            route.continue_()
+            return
+        response = route.fetch()
+        body = response.text().replace(
+            "</head>",
+            '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v1"></script></head>', 1)
+        route.fulfill(response=response, body=body)
+    try:
+        context.route(f"{BASE}/", add_beacon)
+        page.goto(f"{BASE}/")
+        page.wait_for_function(SHOWN, timeout=30000)
+        page.wait_for_timeout(5000)
+        assert loads["n"] == 1, loads
+        assert page.locator(".app-loading-stalled").count() == 0
+        assert page.evaluate(RELOAD_COUNT) == []
+    finally:
+        context.close()
+
+
 def test_a_link_to_a_recording_does_not_open_the_last_one_first(browser, account):
     last, linked = account["ids"][TITLES[0]], account["ids"][TITLES[1]]
     context, page, problems = session(browser, account)

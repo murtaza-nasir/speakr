@@ -130,7 +130,10 @@
                 return MAX_RELOADS; // no storage: no count, so no automatic reload
             }
         }
+        // While a reload is scheduled, the count is kept, so that the limit
+        // still holds when the page shows itself before the reload (#763).
         window.__speakrStartupDone = function () {
+            if (reloading) return;
             try { window.sessionStorage.removeItem(RELOAD_KEY); } catch (e) { /* no storage */ }
         };
         function startupFailed() {
@@ -151,7 +154,13 @@
         }
         document.addEventListener('error', function (event) {
             var target = event.target;
-            if (target && target.tagName === 'SCRIPT' && target.type === 'module') startupFailed();
+            if (!target || target.tagName !== 'SCRIPT' || target.type !== 'module') return;
+            // Only the scripts of Speakr itself count. A proxy can add a
+            // module script from another site (#763), which the content
+            // security policy blocks.
+            var origin;
+            try { origin = new URL(target.src, window.location.href).origin; } catch (e) { return; }
+            if (origin === window.location.origin) startupFailed();
         }, true);
 
         // loading.js and the page's own script hide this overlay. When
