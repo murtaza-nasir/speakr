@@ -66,21 +66,30 @@ export function trimFields(start, end, durationSeconds) {
 }
 
 /**
- * How many seconds the named range keeps, for the line under the file.
- * An end past the file, or a start before it, stops at the file itself.
+ * The start and end the range names, as trimProblem() reads them: a blank
+ * start is the beginning of the file and a blank end is its end. An end past
+ * the file, or a start before it, stops at the file itself. Null when a time
+ * is not a whole second, or when a side is blank and the duration is unknown.
  */
-export function keptSeconds(start, end, durationSeconds) {
-    const startSeconds = wholeSeconds(start);
-    const endSeconds = wholeSeconds(end);
-    if (startSeconds === null || endSeconds === null) return null;
-    let from = startSeconds;
-    let to = endSeconds;
+function keptBounds(start, end, durationSeconds) {
     const duration = Number(durationSeconds);
-    if (Number.isFinite(duration) && duration > 0) {
+    const known = Number.isFinite(duration) && duration > 0;
+    if (!known && (absent(start) || absent(end))) return null;
+    let from = absent(start) ? 0 : wholeSeconds(start);
+    let to = absent(end) ? duration : wholeSeconds(end);
+    if (from === null || to === null) return null;
+    if (known) {
         from = Math.min(Math.max(0, from), duration);
         to = Math.min(Math.max(0, to), duration);
     }
-    return Math.max(0, to - from);
+    return { from, to };
+}
+
+/** How many seconds the named range keeps, for the line under the file. */
+export function keptSeconds(start, end, durationSeconds) {
+    const bounds = keptBounds(start, end, durationSeconds);
+    if (!bounds) return null;
+    return Math.max(0, bounds.to - bounds.from);
 }
 
 /**
@@ -89,14 +98,9 @@ export function keptSeconds(start, end, durationSeconds) {
  * that span is six seconds or shorter.
  */
 export function previewSpans(start, end, durationSeconds) {
-    let startSeconds = wholeSeconds(start);
-    let endSeconds = wholeSeconds(end);
-    if (startSeconds === null || endSeconds === null) return [];
-    const duration = Number(durationSeconds);
-    if (Number.isFinite(duration) && duration > 0) {
-        startSeconds = Math.min(Math.max(0, startSeconds), duration);
-        endSeconds = Math.min(Math.max(0, endSeconds), duration);
-    }
+    const bounds = keptBounds(start, end, durationSeconds);
+    if (!bounds) return [];
+    const { from: startSeconds, to: endSeconds } = bounds;
     if (endSeconds <= startSeconds) return [];
     if (endSeconds - startSeconds <= 6) return [{ start: startSeconds, end: endSeconds }];
     return [

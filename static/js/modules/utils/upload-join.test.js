@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     compareForJoin, sortQueuedForJoin, moveQueuedItem, placeQueuedItem,
-    totalJoinDuration, newJoinGroupId, isVideoFileName,
+    partDuration, totalJoinDuration, newJoinGroupId, isVideoFileName,
 } from './upload-join.js';
 
 const item = (clientId, name, lastModified, status = 'queued', duration = null) =>
@@ -71,6 +71,22 @@ describe('totalJoinDuration', () => {
         cut.trimStart = 60;
         cut.trimEnd = 301220;
         expect(totalJoinDuration([cut])).toBe(240);
+    });
+    it('adds a one-sided part as its kept span', () => {
+        const part = { ...item('a', 'a', 1, 'queued', 30), trimOn: true, trimStart: 5, trimEnd: null };
+        const whole = item('b', 'b', 2, 'queued', 30);
+        expect(totalJoinDuration([part, whole])).toBe(55);
+    });
+});
+
+describe('partDuration', () => {
+    it('uses the kept span when one bound is blank', () => {
+        expect(partDuration({ duration: 30, trimOn: true, trimStart: 5, trimEnd: null })).toBe(25);
+        expect(partDuration({ duration: 30, trimOn: true, trimStart: null, trimEnd: 12 })).toBe(12);
+    });
+    it('keeps the full duration when the trim is off or the duration is unknown', () => {
+        expect(partDuration({ duration: 30, trimOn: false })).toBe(30);
+        expect(partDuration({ duration: null, trimOn: true, trimStart: 5, trimEnd: null })).toBeNull();
     });
 });
 
