@@ -4346,13 +4346,15 @@ def download_audio(recording_id):
 
     download = request.args.get('download', 'false').lower() == 'true'
 
-    # original_filename is user-controlled at upload time. Sanitize it
-    # via secure_filename before using it as a download name so null bytes or
-    # path-traversal segments can't reach a confused download dialog (this also
-    # feeds the S3 presigned Content-Disposition below).
-    from werkzeug.utils import secure_filename
-    raw_name = recording.original_filename or f'recording-{recording_id}.mp3'
-    safe_download_name = secure_filename(raw_name) or f'recording-{recording_id}'
+    # original_filename is user-controlled at upload time. Path segments,
+    # quotes and control characters are removed so they can't reach a confused
+    # download dialog or the header; non-ASCII letters are kept and sent as
+    # RFC 5987 filename* with an ASCII fallback (#755). This also feeds the S3
+    # presigned Content-Disposition below.
+    from src.utils.filenames import clean_download_name, download_fallback_name
+    safe_download_name = (clean_download_name(recording.original_filename)
+                          or f'recording-{recording_id}.mp3')
+    fallback_name = download_fallback_name(f'recording-{recording_id}', safe_download_name)
 
     serve_mime = served_media_mime(recording.mime_type or 'audio/mpeg')
     storage = get_storage_service()
@@ -4361,6 +4363,7 @@ def download_audio(recording_id):
         download=download,
         mime_type=serve_mime,
         download_name=safe_download_name,
+        fallback_name=fallback_name,
         is_public=False,
     )
 

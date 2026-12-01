@@ -17,9 +17,9 @@ from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from urllib.parse import quote
 
 from src.database import db
+from src.utils.filenames import content_disposition, download_fallback_name
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
 from src.models import *
 from src.utils import *
@@ -206,18 +206,8 @@ def download_transcript_with_template(recording_id):
         # Strip only what is illegal in a filename; keep non-ASCII titles intact
         # and advertise them through RFC 5987 filename* (same approach as the
         # summary/chat/notes downloads below).
-        filename = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', filename)
-        filename = re.sub(r'\s+', ' ', filename).strip() or f'transcript-{recording_id}.{ext}'
         response.headers['Content-Type'] = content_type
-        try:
-            filename.encode('ascii')
-            response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
-        except UnicodeEncodeError:
-            ascii_fallback = f'transcript-{recording_id}.{ext}'
-            response.headers['Content-Disposition'] = (
-                f'attachment; filename="{ascii_fallback}"; '
-                + "filename*=UTF-8''" + quote(filename, safe='')
-            )
+        response.headers['Content-Disposition'] = content_disposition(filename, f'transcript-{recording_id}.{ext}')
 
         return response
 
@@ -3467,6 +3457,7 @@ def get_audio(recording_id):
             download=download,
             mime_type=serve_mime,
             download_name=download_name,
+            fallback_name=download_fallback_name(f'recording-{recording_id}', download_name),
             is_public=False,
         )
 

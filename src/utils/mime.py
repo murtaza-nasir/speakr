@@ -243,6 +243,12 @@ def recording_media_response(recording, path, mimetype, download=False, download
     response = send_file(path, mimetype=mimetype, as_attachment=download,
                          download_name=download_name, conditional=True)
     if download:
+        if download_name:
+            # The header the object-storage redirect sends too: a non-ASCII
+            # name as RFC 5987 filename* beside recording-<id><ext> (#755).
+            from src.utils.filenames import content_disposition, download_fallback_name
+            response.headers['Content-Disposition'] = content_disposition(
+                download_name, download_fallback_name(f'recording-{recording.id}', download_name))
         return sandbox_media_response(response)
     return versioned_media_response(response, recording)
 
