@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.11.8: Faster page loads, video seeking, audio.cpp API key"
-    The page scripts are combined into fewer files, so pages load faster. Long videos from OBS and phones start and seek without delay, and an API key can be set for the audio.cpp connector.
+!!! success "Latest Release: v0.11.9: Entra ID for Open WebUI, uploads over the storage quota, security fixes"
+    Microsoft Entra ID can be used for the System OAuth connection from Open WebUI. A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted. `APP_BASE_URL` is required for password-reset and verification emails.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.8) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.9) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.11.9 - Entra ID for Open WebUI, uploads over the storage quota, security fixes"
+    - Microsoft Entra ID can be used for the System OAuth connection from Open WebUI to Speakr.
+    - A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted.
+    - `APP_BASE_URL` is required for password-reset and verification emails, and several security and reliability issues were fixed.
+
 !!! info "Version 0.11.8 - Faster page loads, video seeking, audio.cpp API key"
     - Pages load faster, and long videos from OBS and phones start and seek without delay.
     - An optional API key can be set for the audio.cpp connector.
@@ -137,11 +142,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - A security fix for SSO account linking on shared browsers (GHSA-w7wf-8p3w-rmj7).
     - The players are loaded with the new file when an open recording is converted, trimmed or reprocessed.
     - The Loading overlay is removed before the startup requests are completed.
-
-!!! info "Version 0.11.6 - One Transcription models section, audio.cpp, kept upload span"
-    - Transcription models are managed in one section of System settings, where each model has its own connector, address and key, and can be tested before it is offered to users.
-    - A span of each uploaded file can be kept before it is transcribed.
-    - audio.cpp servers are supported as a transcription connector, with speaker labels when the model assigns them.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

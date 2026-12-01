@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.8-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.9-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,13 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.11.8)
+## Latest Release (v0.11.9)
+
+- Microsoft Entra ID can be used for the System OAuth connection from Open WebUI to Speakr.
+- A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted.
+- `APP_BASE_URL` is required for password-reset and verification emails, and several security and reliability issues were fixed.
+
+### v0.11.8
 
 - Pages load faster, and long videos from OBS and phones start and seek without delay.
 - An optional API key can be set for the audio.cpp connector.
@@ -250,14 +256,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - The players are loaded with the new file when an open recording is converted, trimmed or reprocessed.
 - The Loading overlay is removed before the startup requests are completed.
 
-### v0.11.6
 
-- Transcription models are managed in one section of System settings, where each model has its own connector, address and key, and can be tested before it is offered to users.
-- A span of each uploaded file can be kept before it is transcribed.
-- audio.cpp servers are supported as a transcription connector, with speaker labels when the model assigns them.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.8) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.9) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
