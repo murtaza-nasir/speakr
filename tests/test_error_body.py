@@ -26,6 +26,12 @@ from src.utils.error_formatting import format_error_for_storage, format_error_fo
 
 GATEWAY_PAGE = ('<html><head><title>504 Gateway Time-out</title></head>'
                 '<body>token=EXAMPLE /opt/example/app.conf</body></html>')
+NGINX_504 = ('<html><head><title>504 Gateway Time-out</title></head><body><center><h1>504 Gateway Time-out</h1>'
+             '</center><hr><center>nginx/1.30.8</center></body></html>')
+APACHE_502 = ('<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1>'
+              '<hr><address>Apache/2.4.62 (Debian) Server at upstream Port 80</address></body></html>')
+REAL_MESSAGE_PAGE = ('<html><body><p>RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB</p>'
+                     '<hr><center>nginx/1.30.8</center></body></html>')
 LEAKS = ('token=EXAMPLE', 'EXAMPLE', '/opt/example', '<html', '<body')
 
 
@@ -173,3 +179,23 @@ def test_funasr_html_error_omits_the_page(caplog):
             connector.transcribe(request)
     _assert_clean(str(exc.value))
     _assert_clean(caplog.text)
+
+
+# --- gateway pages (#757) ----------------------------------------------------
+
+def test_gateway_pages_drop_the_server_signature_and_the_repeated_status():
+    assert summarize_error_body(NGINX_504) == 'HTML error page: 504 Gateway Time-out'
+    assert summarize_error_body(APACHE_502) == 'HTML error page: 502 Bad Gateway'
+    assert summarize_error_body('<html><body><center>nginx/1.30.8</center></body></html>') == 'HTML error page'
+
+
+def test_asr_nginx_error_keeps_the_status_once_and_drops_the_signature(caplog):
+    message = _asr_error(504, NGINX_504, caplog)
+    assert message == 'ASR request failed with status 504: HTML error page: 504 Gateway Time-out'
+    _assert_clean(message)
+    _assert_clean(caplog.text)
+
+
+def test_a_real_message_in_an_html_page_survives():
+    assert summarize_error_body(REAL_MESSAGE_PAGE) == \
+        'HTML error page: RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB'
