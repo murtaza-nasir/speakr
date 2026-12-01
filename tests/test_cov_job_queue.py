@@ -544,6 +544,70 @@ def test_transient_failure_requeues_for_retry(track):
     assert "temporary network blip" in refreshed.error_message
 
 
+def _fail_summary(track, error, retry_count=0):
+    """Claim a new summary job, set its retry_count, and fail it with error."""
+    uid = _make_user(); track.user_ids.append(uid)
+    rid = _make_recording(uid); track.recording_ids.append(rid)
+    jid = job_queue.enqueue(uid, rid, "summarize"); track.job_ids.append(jid)
+    job = _claim(rid, SUMMARY_JOBS, "summary")
+    assert job is not None and job.id == jid
+    db.session.get(ProcessingJob, jid).retry_count = retry_count
+    db.session.commit()
+    job = db.session.get(ProcessingJob, jid)
+    with patch("src.tasks.processing.generate_summary_only_task", MagicMock(side_effect=error)), \
+         patch.object(job_queue, "_emit_failure_webhook"):
+        job_queue._process_job(job)
+    db.session.expire_all()
+    return jid, rid
+
+
+def test_transient_failure_sets_a_retry_delay(track):
+    """A retry waited for nothing: a worker claimed it again within a second (#756)."""
+    jid, _ = _fail_summary(track, RuntimeError("temporary network blip"))
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "queued" and refreshed.retry_count == 1
+    assert refreshed.retry_after_at is not None and refreshed.retry_after_at > datetime.utcnow()
+
+    # No worker claims it before its time.
+    claimed = job_queue._claim_next_job(SUMMARY_JOBS, "summary")
+    assert claimed is None or claimed.id != jid
+    if claimed is not None:
+        track.job_ids.append(claimed.id)
+
+    # Once the time has passed it is claimed, and the delay is cleared.
+    refreshed = db.session.get(ProcessingJob, jid)
+    refreshed.retry_after_at = datetime.utcnow() - timedelta(seconds=1)
+    db.session.commit()
+    claimed = job_queue._claim_next_job(SUMMARY_JOBS, "summary")
+    while claimed is not None and claimed.id != jid:
+        claimed = job_queue._claim_next_job(SUMMARY_JOBS, "summary")
+    assert claimed is not None and claimed.id == jid
+    db.session.expire_all()
+    assert db.session.get(ProcessingJob, jid).retry_after_at is None
+
+
+@pytest.mark.parametrize("attempts, expected", [(1, 5), (2, 10), (3, 20)])
+def test_retry_delay_grows_with_each_attempt(track, monkeypatch, attempts, expected):
+    monkeypatch.setattr("src.services.job_queue.MAX_RETRIES", 10)
+    jid, _ = _fail_summary(track, RuntimeError("temporary network blip"), retry_count=attempts - 1)
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "queued"
+    assert (refreshed.retry_after_at - datetime.utcnow()).total_seconds() == pytest.approx(expected, abs=1)
+
+
+def test_retry_delay_is_capped():
+    from src.services import job_queue as jq
+    assert jq.retry_delay_seconds(20) == jq.RETRY_MAX_DELAY_SECONDS
+
+
+def test_permanent_error_is_not_delayed_or_retried(track):
+    jid, rid = _fail_summary(track, RuntimeError("Error code: 413 - file too large"))
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "failed" and refreshed.retry_count == 1
+    assert refreshed.retry_after_at is None
+    assert db.session.get(Recording, rid).status == "FAILED"
+
+
 def test_permanent_error_fails_without_retry(track):
     uid = _make_user(); track.user_ids.append(uid)
     rid = _make_recording(uid); track.recording_ids.append(rid)
@@ -1491,6 +1555,12 @@ def _audio_job_patches(fake_task):
         yield emit, ready_mail
 
 
+def _retry_delay_passed(jid):
+    """Move a re-queued job's retry time to now, as if its delay had passed (#756)."""
+    db.session.get(ProcessingJob, jid).retry_after_at = datetime.utcnow()
+    db.session.commit()
+
+
 def _new_upload_job(track):
     uid = _make_user(); track.user_ids.append(uid)
     rid = _make_recording(uid, status="QUEUED"); track.recording_ids.append(rid)
@@ -1523,6 +1593,7 @@ def test_completion_commit_failure_does_not_rerun_asr(track):
         assert len(calls) == 1
         ready_mail.assert_not_called()
 
+        _retry_delay_passed(jid)
         job = _claim(rid, TRANSCRIPTION_JOBS, "transcription")
         assert job.id == jid
         job_queue._process_job(job)
@@ -1558,6 +1629,7 @@ def test_completion_commit_failure_keeps_the_summary_handoff(track):
         assert state["failed"]
         db.session.expire_all()
         assert db.session.get(ProcessingJob, jid).status == "queued"
+        _retry_delay_passed(jid)
         job_queue._process_job(_claim(rid, TRANSCRIPTION_JOBS, "transcription"))
 
     db.session.expire_all()

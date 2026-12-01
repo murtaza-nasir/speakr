@@ -14,7 +14,7 @@ import json
 import threading
 import time
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
 
@@ -29,6 +29,19 @@ SUMMARY_WORKERS = int(os.environ.get('SUMMARY_QUEUE_WORKERS', '2'))
 INDEX_WORKERS = int(os.environ.get('INDEX_QUEUE_WORKERS', '1'))
 CONVERT_WORKERS = int(os.environ.get('CONVERT_QUEUE_WORKERS', '2'))
 MAX_RETRIES = int(os.environ.get('JOB_MAX_RETRIES', '3'))
+# The delay before a retry after a transient failure: 5 s after the first
+# failed attempt, then twice as long after each further one, at most 5 min
+# (#756).
+RETRY_BASE_DELAY_SECONDS = 5
+RETRY_MAX_DELAY_SECONDS = 300
+
+
+def retry_delay_seconds(retry_count):
+    """Seconds to wait before the next attempt, after retry_count failed attempts."""
+    exponent = max(retry_count - 1, 0)
+    if exponent >= 16:
+        return RETRY_MAX_DELAY_SECONDS
+    return min(RETRY_BASE_DELAY_SECONDS * 2 ** exponent, RETRY_MAX_DELAY_SECONDS)
 POLL_INTERVAL = 1.0  # seconds between checking for new jobs
 
 # Job type categories.
@@ -349,8 +362,12 @@ class FairJobQueue:
                 from src.models import ProcessingJob
 
                 try:
-                    order = self.turn_order(job_types)
-                    candidate_job = order[0] if order else None
+                    # A job waiting out its retry delay keeps its place in
+                    # line, but the next one is claimed meanwhile (#756).
+                    now = datetime.utcnow()
+                    candidate_job = next(
+                        (job for job in self.turn_order(job_types)
+                         if job.retry_after_at is None or job.retry_after_at <= now), None)
 
                     if candidate_job:
                         # Atomically claim the job - only succeeds if status is still 'queued'
@@ -364,7 +381,7 @@ class FairJobQueue:
                                 ProcessingJob.status == 'queued'  # Critical: only claim if still queued
                             )
                             # A retried job reports its progress from 0 again.
-                            .values(status='processing', started_at=claim_time,
+                            .values(status='processing', started_at=claim_time, retry_after_at=None,
                                     progress_done=None, progress_total=None,
                                     progress_kind=None, stage=None, stage_detail=None)
                         )
@@ -683,7 +700,9 @@ class FairJobQueue:
                             # Re-queue for retry
                             job.status = 'queued'
                             job.started_at = None
-                            logger.info(f"Job {job_id} re-queued for retry ({job.retry_count}/{MAX_RETRIES})")
+                            delay = retry_delay_seconds(job.retry_count)
+                            job.retry_after_at = datetime.utcnow() + timedelta(seconds=delay)
+                            logger.info(f"Job {job_id} re-queued for retry ({job.retry_count}/{MAX_RETRIES}) in {delay}s")
                             if isinstance(e, SummaryStepFailed):
                                 # The summary step set FAILED before the queue
                                 # decided to retry; the summary is still pending.

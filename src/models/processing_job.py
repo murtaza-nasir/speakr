@@ -30,6 +30,10 @@ class ProcessingJob(db.Model):
     # Error tracking
     error_message = db.Column(db.Text, nullable=True)
     retry_count = db.Column(db.Integer, default=0, nullable=False)
+    # A job re-queued after a transient failure is not claimed before this
+    # time (UTC), so the next attempt waits a delay that grows with each
+    # attempt (#756). Cleared when a worker claims the job.
+    retry_after_at = db.Column(db.DateTime, nullable=True)
 
     # Track if this is a new upload (vs reprocessing) - for cleanup on failure
     is_new_upload = db.Column(db.Boolean, default=False, nullable=False)

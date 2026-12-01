@@ -210,6 +210,9 @@ def test_retry_starts_progress_again(ctx, monkeypatch):
     assert (job.progress_done, job.progress_total) == (1, 3)
 
     # The claim clears the old count, so the retry does not start at 1 of 3.
+    # The retry is claimed once its delay has passed (#756).
+    job.retry_after_at = None
+    db.session.commit()
     claimed = None
     for _ in range(20):
         claimed = job_queue._claim_next_job(['translate_transcription'], 'summary')
