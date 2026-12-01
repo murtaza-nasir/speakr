@@ -62,7 +62,7 @@ jobs:
       # The pinned Tailwind CLI is downloaded once per version and kept, so a
       # failing GitHub release download does not fail the tests.
       - name: Cache the Tailwind CLI
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tailwindcss
           key: tailwindcss-${{ runner.os }}-${{ hashFiles('scripts/build_css.sh') }}
@@ -117,7 +117,7 @@ jobs:
       # The pinned Tailwind CLI is downloaded once per version and kept, so a
       # failing GitHub release download does not fail the tests.
       - name: Cache the Tailwind CLI
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tailwindcss
           key: tailwindcss-${{ runner.os }}-${{ hashFiles('scripts/build_css.sh') }}
@@ -262,7 +262,7 @@ jobs:
       # The pinned Tailwind CLI is downloaded once per version and kept, so a
       # failing GitHub release download does not fail the tests.
       - name: Cache the Tailwind CLI
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tailwindcss
           key: tailwindcss-${{ runner.os }}-${{ hashFiles('scripts/build_css.sh') }}
@@ -274,7 +274,7 @@ jobs:
       # as in the image, so the browser tests run against it. The pinned
       # esbuild binary is kept like the Tailwind CLI.
       - name: Cache the esbuild binary
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/esbuild
           key: esbuild-${{ runner.os }}-${{ hashFiles('scripts/build_js.sh') }}
@@ -341,7 +341,7 @@ jobs:
         run: PRODUCTION=1 python scripts/download_offline_deps.py
 
       - name: Cache the Tailwind CLI
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tailwindcss
           key: tailwindcss-${{ runner.os }}-${{ hashFiles('scripts/build_css.sh') }}
