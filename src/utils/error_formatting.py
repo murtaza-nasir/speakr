@@ -82,12 +82,14 @@ ERROR_PATTERNS = [
         'patterns': [
             r'maximum content size limit.*exceeded',
             r'file.*too large',
-            _code(413) + r'.*exceeded',
+            # A bare 413 too: the ASR connector stores "status 413" alone
+            # when the response body is empty (#753).
+            _code(413),
             r'payload too large',
         ],
         'title': 'File Too Large',
-        'message': 'The audio file exceeds the maximum size allowed by the transcription service.',
-        'guidance': 'Try enabling audio chunking in your settings, or compress the audio file before uploading.',
+        'message': "The audio file is larger than the transcription service's size limit.",
+        'guidance': "An administrator can raise the service's size limit, or set ASR_ENABLE_CHUNKING=true with ASR_MAX_DURATION_SECONDS so long recordings are sent in parts.",
         'icon': 'fa-file-audio',
         'type': 'size_limit'
     },
