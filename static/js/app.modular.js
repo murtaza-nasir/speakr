@@ -144,7 +144,7 @@ const parseUnformattedError = (text) => {
             patterns: ['maximum content size limit', 'file too large', '413', 'payload too large', 'exceeded'],
             title: _t('errors.fileTooLargeTitle', 'File too large'),
             message: _t('errors.fileTooLargeMessage', 'The file is over the transcription service\'s size limit.'),
-            guidance: _t('errors.fileTooLargeGuidance', 'Enable audio chunking in your admin settings, or compress the audio file before uploading. If chunking is already enabled the file may still exceed the per-chunk limit.'),
+            guidance: _t('errors.fileTooLargeGuidance', "An administrator can raise the service's size limit, or set ASR_ENABLE_CHUNKING=true with ASR_MAX_DURATION_SECONDS so long recordings are sent in parts."),
             icon: 'fa-file-audio',
             type: 'size_limit'
         },

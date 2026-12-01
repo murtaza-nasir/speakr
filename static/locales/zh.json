@@ -1656,7 +1656,7 @@
     "fallbackMessage": "出现问题。",
     "fallbackTitle": "错误",
     "fileTooLarge": "文件太大",
-    "fileTooLargeGuidance": "在管理员设置中启用音频分块,或在上传前压缩音频文件。如已启用分块,文件可能仍超过单块限制。",
+    "fileTooLargeGuidance": "管理员可以提高该服务的大小限制,或设置 ASR_ENABLE_CHUNKING=true 并配合 ASR_MAX_DURATION_SECONDS,使长录音分段发送。",
     "fileTooLargeMaxSize": "文件过大。上限：{{size}} MB。",
     "fileTooLargeMessage": "文件超过了转录服务的大小上限。",
     "fileTooLargeTitle": "文件过大",

@@ -1656,7 +1656,7 @@
     "fallbackMessage": "Etwas ist schiefgelaufen.",
     "fallbackTitle": "Fehler",
     "fileTooLarge": "Datei zu groß",
-    "fileTooLargeGuidance": "Aktivieren Sie Audio-Chunking in den Admin-Einstellungen oder komprimieren Sie die Audiodatei vor dem Hochladen. Wenn Chunking bereits aktiviert ist, überschreitet die Datei möglicherweise das Limit pro Chunk.",
+    "fileTooLargeGuidance": "Ein Administrator kann das Größenlimit des Dienstes erhöhen oder ASR_ENABLE_CHUNKING=true mit ASR_MAX_DURATION_SECONDS setzen, damit lange Aufnahmen in Teilen gesendet werden.",
     "fileTooLargeMaxSize": "Datei zu groß. Max: {{size}} MB.",
     "fileTooLargeMessage": "Die Datei überschreitet die Größenbeschränkung des Transkriptionsdienstes.",
     "fileTooLargeTitle": "Datei zu groß",

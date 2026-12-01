@@ -1656,7 +1656,7 @@
     "fallbackMessage": "Une erreur est survenue.",
     "fallbackTitle": "Erreur",
     "fileTooLarge": "文件太大",
-    "fileTooLargeGuidance": "Activez le découpage audio dans vos paramètres d'administration ou compressez le fichier audio avant l'envoi. Si le découpage est déjà activé, le fichier peut encore dépasser la limite par chunk.",
+    "fileTooLargeGuidance": "Un administrateur peut augmenter la taille maximale acceptée par le service, ou définir ASR_ENABLE_CHUNKING=true avec ASR_MAX_DURATION_SECONDS pour que les longs enregistrements soient envoyés en plusieurs parties.",
     "fileTooLargeMaxSize": "Fichier trop volumineux. Max : {{size}} Mo.",
     "fileTooLargeMessage": "Le fichier dépasse la taille maximale du service de transcription.",
     "fileTooLargeTitle": "Fichier trop volumineux",

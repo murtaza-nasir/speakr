@@ -1656,7 +1656,7 @@
     "fallbackMessage": "Something went wrong.",
     "fallbackTitle": "Error",
     "fileTooLarge": "File too large",
-    "fileTooLargeGuidance": "Enable audio chunking in your admin settings, or compress the audio file before uploading. If chunking is already enabled the file may still exceed the per-chunk limit.",
+    "fileTooLargeGuidance": "An administrator can raise the service's size limit, or set ASR_ENABLE_CHUNKING=true with ASR_MAX_DURATION_SECONDS so long recordings are sent in parts.",
     "fileTooLargeMaxSize": "File too large. Max: {{size}} MB.",
     "fileTooLargeMessage": "The file is over the transcription service's size limit.",
     "fileTooLargeTitle": "File too large",

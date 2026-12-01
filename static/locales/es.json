@@ -1656,7 +1656,7 @@
     "fallbackMessage": "Algo salió mal.",
     "fallbackTitle": "Error",
     "fileTooLarge": "Archivo demasiado grande",
-    "fileTooLargeGuidance": "Active la fragmentación de audio en la configuración de administrador o comprima el archivo de audio antes de subirlo. Si la fragmentación ya está activada, el archivo puede seguir excediendo el límite por fragmento.",
+    "fileTooLargeGuidance": "Un administrador puede aumentar el límite de tamaño del servicio o establecer ASR_ENABLE_CHUNKING=true con ASR_MAX_DURATION_SECONDS para que las grabaciones largas se envíen por partes.",
     "fileTooLargeMaxSize": "Archivo demasiado grande. Máx: {{size}} MB.",
     "fileTooLargeMessage": "El archivo supera el límite de tamaño del servicio de transcripción.",
     "fileTooLargeTitle": "Archivo demasiado grande",
