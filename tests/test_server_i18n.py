@@ -386,3 +386,40 @@ def test_lazy_translation_resolves_when_used():
         assert text % {'min': 2, 'max': 20, 'length': 1} == str(text)
     with app.test_request_context('/'):
         assert str(text) == 'Username must be between 2 and 20 characters long.'
+
+
+# ---------------------------------------------------------------------------
+# The trim block on New recording is translated in every catalog (#760).
+# ---------------------------------------------------------------------------
+
+TRIM_KEYS = ['trimToggle', 'trimStart', 'trimEnd', 'trimKept', 'trimPreview', 'trimPreviewFailed']
+NON_ENGLISH = ['de', 'es', 'fr', 'ru', 'zh', 'pt-BR']
+
+
+def _upload_catalog(lang):
+    import json
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'static', 'locales', f'{lang}.json'), encoding='utf-8') as f:
+        return json.load(f)['upload']
+
+
+@pytest.mark.parametrize('lang', NON_ENGLISH)
+def test_upload_trim_labels_are_not_english(lang):
+    catalog, en = _upload_catalog(lang), _upload_catalog('en')
+    for key in ('trimToggle', 'trimKept', 'trimPreviewFailed'):
+        assert catalog[key] != en[key], f'{lang} upload.{key} is English'
+
+
+@pytest.mark.parametrize('lang', NON_ENGLISH)
+def test_upload_trim_labels_match_english_only_for_german_start(lang):
+    catalog, en = _upload_catalog(lang), _upload_catalog('en')
+    same = {key for key in ('trimStart', 'trimEnd', 'trimPreview') if catalog[key] == en[key]}
+    assert same <= ({'trimStart'} if lang == 'de' else set()), f'{lang}: {same}'
+    assert catalog['trimKept'].count('{{kept}}') == 1
+    assert catalog['trimKept'].count('{{total}}') == 1
+    assert all(isinstance(catalog[key], str) and catalog[key].strip() for key in TRIM_KEYS)
+
+
+@pytest.mark.parametrize('lang', NON_ENGLISH)
+def test_upload_invalid_file_type_differs_from_english(lang):
+    assert _upload_catalog(lang)['invalidFileType'] != _upload_catalog('en')['invalidFileType']
