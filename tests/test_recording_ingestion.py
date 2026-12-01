@@ -621,7 +621,7 @@ def _convert(staged, outcome, keep_start=None, keep_end=None):
     convert = MagicMock(side_effect=outcome) if isinstance(outcome, Exception) else MagicMock(return_value=outcome)
     specs = object()
     with patch("src.services.recording_ingestion.convert_if_needed", convert), \
-            patch("src.api.recordings.USE_ASR_ENDPOINT", True):
+            patch("src.services.transcription.registry.asr_endpoint_in_use", return_value=True):
         converted = convert_upload_in_request(
             staged, original_filename="talk.m4a", codec_info=AUDIO,
             needs_chunking_for_processing=False, connector_specs=specs,

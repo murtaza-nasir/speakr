@@ -509,6 +509,23 @@ def get_registry() -> ConnectorRegistry:
     return _registry
 
 
+def asr_endpoint_in_use() -> bool:
+    """Whether uploads go to an ASR endpoint (whisper-asr-webservice, WhisperX).
+
+    The active connector decides, so an instance configured with ASR_BASE_URL
+    or TRANSCRIPTION_CONNECTOR=asr_endpoint counts. The deprecated
+    USE_ASR_ENDPOINT flag still counts on its own (#754).
+    """
+    if os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true':
+        return True
+    try:
+        from .connectors.asr_endpoint import ASREndpointConnector
+        return isinstance(get_registry().get_active_connector(), ASREndpointConnector)
+    except Exception as e:
+        logger.warning(f"Could not determine the active transcription connector: {e}")
+        return False
+
+
 # Convenience aliases
 connector_registry = get_registry()
 

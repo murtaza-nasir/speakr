@@ -716,8 +716,8 @@ def convert_upload_in_request(filepath, *, original_filename, codec_info,
     cannot decode the file, the staging copy is removed and error_response
     holds the answer (500, 500 or 400) for the caller to return.
     """
-    # Read from src.api.recordings at call time: its routes use it too.
-    from src.api.recordings import USE_ASR_ENDPOINT
+    # The active connector decides, not the deprecated USE_ASR_ENDPOINT flag (#754).
+    from src.services.transcription.registry import asr_endpoint_in_use
 
     # Use shared conversion utility - handles ALL conversion needs (codec conversion + compression)
     try:
@@ -726,7 +726,7 @@ def convert_upload_in_request(filepath, *, original_filename, codec_info,
             original_filename=original_filename,
             codec_info=codec_info,
             needs_chunking=needs_chunking_for_processing,
-            is_asr_endpoint=USE_ASR_ENDPOINT,
+            is_asr_endpoint=asr_endpoint_in_use(),
             delete_original=True,
             connector_specs=connector_specs,  # Pass connector specs for codec restrictions
             keep_start=keep_start,

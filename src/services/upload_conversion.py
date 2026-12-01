@@ -109,6 +109,9 @@ def convert_uploaded_recording(recording_id, params):
         local_path = materialized.local_path
         before = os.stat(local_path)
         use_asr_endpoint = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
+        # AAC is converted for an ASR endpoint chosen by the active connector,
+        # not only by the deprecated USE_ASR_ENDPOINT flag (#754).
+        from src.services.transcription.registry import asr_endpoint_in_use
         connector_specs = None
         if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
             try:
@@ -134,7 +137,7 @@ def convert_uploaded_recording(recording_id, params):
                     local_path,
                     original_filename=original_filename,
                     needs_chunking=needs_chunking,
-                    is_asr_endpoint=use_asr_endpoint,
+                    is_asr_endpoint=asr_endpoint_in_use(),
                     delete_original=False,
                     connector_specs=connector_specs,
                     keep_start=trim_start,
