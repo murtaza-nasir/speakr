@@ -8,8 +8,8 @@ from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import (Group, GroupMembership, InternalShare, Recording,
+                        RecordingTag, Tag, User)
 from src.utils.localization import api_error, translate
 from src.utils.request_body import flag_fields, is_db_id, json_object_body
 
