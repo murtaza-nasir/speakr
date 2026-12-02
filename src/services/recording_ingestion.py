@@ -87,7 +87,7 @@ from src.utils.ffprobe import (
 )
 from src.utils.filenames import shorten_filename
 from src.utils.localization import api_error, format_number, translate
-from src.utils.mime import guess_media_type, served_media_mime
+from src.utils.mime import guess_media_type, stored_media_mime
 from src.utils.titles import resolve_upload_title, upload_title_source
 
 
@@ -1394,28 +1394,22 @@ def ingest(
 
         # (file_hash and duplicate_warning already computed above, before conversion)
 
-        # Determine MIME type of the final file
-        mime_type = guess_media_type(filepath)
-
-        # For a retained-video file, derive the MIME from the file's ACTUAL
-        # container via the shared probe-driven resolver (the same one the
-        # processing task uses) rather than the extension guess, which
-        # mislabels ambiguous containers — notably '.webm', registered as
-        # audio/webm in app.py — and would hide the video player in the UI.
-        # We already have codec_info from the probe above, so no second probe.
-        if keep_video_for_this_upload:
-            from src.utils.mime import resolve_media_mime
-            corrected = resolve_media_mime(filepath, codec_info=codec_info, has_video=True)
-            if corrected != mime_type:
-                current_app.logger.info(f"Resolved video mime {mime_type!r} -> {corrected!r} from container for {loggable_path(filepath)}")
-            mime_type = corrected
-
-        # The extension is the uploader's choice: an audio file named .html
-        # was stored as text/html (#438). A guess that is not audio or video
-        # is replaced by the type of the contents.
-        if not (mime_type or '').startswith(('audio/', 'video/')):
-            from src.utils.mime import resolve_media_mime
-            mime_type = served_media_mime(resolve_media_mime(filepath, codec_info=codec_info))
+        # Determine MIME type of the final file from its ACTUAL container via
+        # the shared probe-driven resolver (the same one the processing task
+        # uses) rather than the extension guess: the extension is the
+        # uploader's choice (#759), so an MP3 named .flac was stored as
+        # audio/flac, an AAC-only MP4 as video/mp4, and an audio file named
+        # .html (#438) was opened as a page. Ambiguous containers — notably
+        # '.webm', registered as audio/webm in app.py — also need the probe to
+        # tell video from audio. A retained-video upload is video by
+        # retention, whatever the probe reports. We already have codec_info
+        # from the probe above, so no second probe.
+        guessed = guess_media_type(filepath)
+        mime_type = stored_media_mime(
+            filepath, codec_info=codec_info,
+            has_video=True if keep_video_for_this_upload else None)
+        if mime_type != guessed:
+            current_app.logger.info(f"Resolved mime {guessed!r} -> {mime_type!r} from container for {loggable_path(filepath)}")
 
         current_app.logger.info(f"Final MIME type: {mime_type} for file {loggable_path(filepath)}")
 

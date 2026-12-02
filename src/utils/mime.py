@@ -174,11 +174,9 @@ def resolve_media_mime(path, codec_info=None, has_video=None, timeout=10):
 def served_media_mime(mime, path=None):
     """Content type for serving a stored recording (#438).
 
-    The stored type came from the uploaded file's extension, so an audio file
-    named ``.html`` was stored as ``text/html`` and opened as a page on the
-    app's own origin. Anything other than ``audio/*`` or ``video/*`` is served
-    as ``application/octet-stream``; media elements still play it, and a
-    browser never renders it as a document. Without a stored type, the type is
+    A stored type that is neither ``audio/*`` nor ``video/*`` is served as
+    ``application/octet-stream``; media elements still play it, and a browser
+    never renders it as a document. Without a stored type, the type is
     guessed from ``path`` under the same rule.
     """
     if not mime and path:
@@ -187,6 +185,21 @@ def served_media_mime(mime, path=None):
     if base.startswith(('audio/', 'video/')):
         return mime
     return 'application/octet-stream'
+
+
+def stored_media_mime(path, codec_info=None, has_video=None, timeout=10):
+    """The MIME type to store for a media file, from its bytes (#759).
+
+    The uploader picks the file name, not the type: an MP3 named ``.flac`` was
+    stored as ``audio/flac``, and an AAC-only MP4 as ``video/mp4``. The type
+    comes from the probe (``resolve_media_mime``), so the stored row and the
+    ``Content-Type`` served from it agree with the file. The extension is the
+    fallback only when the probe has nothing usable. ``served_media_mime``
+    keeps a file the probe cannot identify as media out of ``audio/*`` and
+    ``video/*``.
+    """
+    return served_media_mime(resolve_media_mime(
+        path, codec_info=codec_info, has_video=has_video, timeout=timeout))
 
 
 def stale_media_request(recording):

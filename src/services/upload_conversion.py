@@ -28,11 +28,11 @@ class ConversionFailed(Exception):
 
 
 def _stored_mime(path, codec_info=None):
-    from src.utils.mime import guess_media_type, resolve_media_mime, served_media_mime
-    mime_type = guess_media_type(path)
-    if not (mime_type or '').startswith(('audio/', 'video/')):
-        mime_type = served_media_mime(resolve_media_mime(path, codec_info=codec_info))
-    return mime_type
+    # The type of the converted file's bytes, the same rule as the upload
+    # (#759). The conversion has probed its output to see whether a remux
+    # changed it; a result without the probe pays one ffprobe.
+    from src.utils.mime import stored_media_mime
+    return stored_media_mime(path, codec_info=codec_info)
 
 
 def _mark_cut_applied():
