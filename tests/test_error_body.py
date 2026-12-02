@@ -26,6 +26,15 @@ from src.utils.error_formatting import format_error_for_storage, format_error_fo
 
 GATEWAY_PAGE = ('<html><head><title>504 Gateway Time-out</title></head>'
                 '<body>token=EXAMPLE /opt/example/app.conf</body></html>')
+NGINX_504 = ('<html>\r\n<head><title>504 Gateway Time-out</title></head>\r\n<body>\r\n'
+             '<center><h1>504 Gateway Time-out</h1></center>\r\n<hr><center>nginx/1.30.8</center>\r\n'
+             '</body>\r\n</html>\r\n')
+APACHE_502 = ('<html><head><title>502 Bad Gateway</title></head><body>'
+              '<h1>Bad Gateway</h1>'
+              '<address>Apache/2.4.62 (Debian) Server at upstream Port 80</address>'
+              '</body></html>')
+REAL_MESSAGE_PAGE = ('<html><body><p>RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB</p>'
+                     '<hr><center>nginx/1.30.8</center></body></html>')
 LEAKS = ('token=EXAMPLE', 'EXAMPLE', '/opt/example', '<html', '<body')
 
 
@@ -93,6 +102,28 @@ def test_empty_bodies():
     assert summarize_error_body('<html></html>') == 'HTML error page'
 
 
+# --- a gateway's own page (#757) ---------------------------------------------
+
+def test_nginx_gateway_page_drops_the_server_signature():
+    # The page says the status phrase in <title> and <h1> and signs itself off
+    # in a footer; neither the repeat nor the proxy name reaches the user.
+    assert summarize_error_body(NGINX_504) == 'HTML error page: 504 Gateway Time-out'
+
+
+def test_apache_gateway_page_drops_its_footer():
+    assert summarize_error_body(APACHE_502) == 'HTML error page: 502 Bad Gateway'
+
+
+def test_a_page_of_nothing_but_a_server_signature_becomes_the_marker():
+    assert summarize_error_body('<html><body><center>nginx/1.30.8</center></body></html>') \
+        == 'HTML error page'
+
+
+def test_a_real_message_in_an_html_page_survives():
+    assert summarize_error_body(REAL_MESSAGE_PAGE) == (
+        'HTML error page: RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB')
+
+
 # --- the connectors ----------------------------------------------------------
 
 class _Client:
@@ -141,6 +172,15 @@ def test_asr_json_error_status_keeps_the_model_message(caplog):
     message = _asr_error(400, '{"detail":"Invalid model size \'whisper-tiny\'"}', caplog)
     assert 'status 400' in message
     assert "Invalid model size 'whisper-tiny'" in message
+
+
+def test_asr_nginx_error_keeps_status_and_drops_the_page(caplog):
+    message = _asr_error(504, NGINX_504, caplog)
+    assert message == 'ASR request failed with status 504: HTML error page: 504 Gateway Time-out'
+    assert 'nginx/' not in message
+    assert '504 Gateway Time-out 504' not in message
+    _assert_clean(message)
+    _assert_clean(caplog.text)
 
 
 def test_asr_ok_html_body_stays_a_status_only_error(caplog):

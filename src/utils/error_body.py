@@ -8,9 +8,10 @@ the service may answer with an HTML page instead, and such pages can carry
 tokens, configuration paths and other deployment details.
 
 summarize_error_body() is what a connector puts in its exception and log
-in place of the raw body: HTML is reduced to its text, anything that looks
-like a credential is replaced with <redacted>, directories in absolute
-paths are replaced with <path>, and the result is bounded in length.
+in place of the raw body: HTML is reduced to its text (a repeated line and
+a gateway's own signature dropped), anything that looks like a credential
+is replaced with <redacted>, directories in absolute paths are replaced
+with <path>, and the result is bounded in length.
 """
 
 import html
@@ -23,6 +24,17 @@ REDACTED = '<redacted>'
 _HTML_MARK = re.compile(r'<\s*(?:!doctype|html|head|body|title|meta|div|p|h[1-6]|center|pre|br)\b', re.I)
 _HTML_DROP = re.compile(r'<\s*(script|style)\b.*?<\s*/\s*\1\s*>|<!--.*?-->', re.I | re.S)
 _HTML_TAG = re.compile(r'<[^>]*>')
+# Elements that start a new line of visible text, so their text is kept apart
+_HTML_BLOCK = re.compile(r'<\s*/?\s*(?:title|h[1-6]|p|div|center|td|th|li|dt|dd|pre|br|hr|address)\b[^>]*>', re.I)
+# A gateway names itself and its version in a footer; that is not the service's message
+_SERVER_SIGNATURE = re.compile(
+    r'(?i)\s*\b(?:nginx|openresty|apache|caddy|microsoft-iis|envoy|liteSpeed)'
+    r'(?:/[\w.\-]+)?(?:\s*\([^)]*\))?(?:\s+server at\b.*)?$'
+)
+# "502 Bad Gateway" twice says no more than "502"; a sentence in a heading is kept
+_STATUS_WORD = re.compile(r'(?:\d{3} )?(?:Bad Gateway|Gateway Time-?out|Service Unavailable|'
+                          r'Not Found|Forbidden|Internal Server Error|Request Timeout|'
+                          r'Unauthorized|Too Many Requests)', re.I)
 
 # name=value, name: value and "name": "value" where the name says it holds a credential
 _SECRET_NAME = (r'[\w-]*(?:token(?![s\w])|secret|passw(?:or)?d|pwd|api[_-]?key|apikey|access[_-]?key|'
@@ -48,11 +60,30 @@ def looks_like_html(text):
 
 
 def html_to_text(text):
-    """The visible text of an HTML page, on one line."""
+    """The visible text of an HTML page, on one line.
+
+    Block elements keep their text apart, so a standard gateway page loses
+    the signature in its footer (nginx/1.30.8), which named the proxy and
+    its version to the end user (#757). A phrase the page repeats as its
+    title and its heading is kept once, unless it is only a status name,
+    where the status code on the same line already says it. A message the
+    page carries is kept.
+    """
     text = _HTML_DROP.sub(' ', text)
-    text = _HTML_TAG.sub(' ', text)
-    text = html.unescape(text)
-    return re.sub(r'\s+', ' ', text).strip()
+    kept = []
+    for fragment in _HTML_BLOCK.split(text):
+        fragment = _HTML_TAG.sub(' ', fragment)
+        fragment = re.sub(r'\s+', ' ', html.unescape(fragment)).strip()
+        fragment = _SERVER_SIGNATURE.sub('', fragment).strip()
+        if not fragment:
+            continue
+        if kept and fragment.casefold() == kept[-1].casefold():
+            continue
+        if kept and _STATUS_WORD.fullmatch(fragment) and any(
+                _STATUS_WORD.fullmatch(previous) for previous in kept):
+            continue
+        kept.append(fragment)
+    return ' '.join(kept)
 
 
 def _opaque(match):
