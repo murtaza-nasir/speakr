@@ -4,8 +4,16 @@ Custom exceptions for transcription services.
 
 
 class TranscriptionError(Exception):
-    """Base exception for transcription errors."""
-    pass
+    """Base exception for transcription errors.
+
+    ``permanent`` tells the job queue whether a retry can help. Errors that
+    leave the outcome unknown (a timeout after the request was sent) set it,
+    so the whole recording is not uploaded again.
+    """
+
+    def __init__(self, message: str = '', permanent: bool = False):
+        super().__init__(message)
+        self.permanent = permanent
 
 
 class ConfigurationError(TranscriptionError):

@@ -14,7 +14,7 @@ import json
 import threading
 import time
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
 
@@ -29,7 +29,17 @@ SUMMARY_WORKERS = int(os.environ.get('SUMMARY_QUEUE_WORKERS', '2'))
 INDEX_WORKERS = int(os.environ.get('INDEX_QUEUE_WORKERS', '1'))
 CONVERT_WORKERS = int(os.environ.get('CONVERT_QUEUE_WORKERS', '2'))
 MAX_RETRIES = int(os.environ.get('JOB_MAX_RETRIES', '3'))
+# A retried job waits before its next attempt: 5 s, 10 s, 20 s, ... up to the
+# cap. Without the wait a transient failure retried at once, while the service
+# that failed was still busy with the abandoned request.
+RETRY_BASE_DELAY_SECONDS = int(os.environ.get('JOB_RETRY_BASE_DELAY', '5'))
+RETRY_MAX_DELAY_SECONDS = int(os.environ.get('JOB_RETRY_MAX_DELAY', '300'))
 POLL_INTERVAL = 1.0  # seconds between checking for new jobs
+
+
+def retry_delay_seconds(retry_count: int) -> int:
+    """Delay before the attempt that follows ``retry_count`` failures."""
+    return min(RETRY_BASE_DELAY_SECONDS * 2 ** (max(retry_count, 1) - 1), RETRY_MAX_DELAY_SECONDS)
 
 # Job type categories.
 #
@@ -365,6 +375,7 @@ class FairJobQueue:
                             )
                             # A retried job reports its progress from 0 again.
                             .values(status='processing', started_at=claim_time,
+                                    retry_after_at=None,
                                     progress_done=None, progress_total=None,
                                     progress_kind=None, stage=None, stage_detail=None)
                         )
@@ -413,9 +424,12 @@ class FairJobQueue:
         from src.database import db
         from src.models import ProcessingJob
 
+        # A job waiting out its retry delay is not handed out yet.
         queued = ProcessingJob.query.filter(
             ProcessingJob.status == 'queued',
-            ProcessingJob.job_type.in_(job_types)
+            ProcessingJob.job_type.in_(job_types),
+            db.or_(ProcessingJob.retry_after_at.is_(None),
+                   ProcessingJob.retry_after_at <= datetime.utcnow())
         ).order_by(ProcessingJob.created_at, ProcessingJob.id).all()
         if not queued:
             return []
@@ -680,10 +694,14 @@ class FairJobQueue:
 
                         # Only retry if: not a permanent error AND under retry limit
                         if not is_permanent_error and job.retry_count < MAX_RETRIES:
-                            # Re-queue for retry
+                            # Re-queue for retry after a growing delay, so a
+                            # busy service is not hit again at once.
+                            delay = retry_delay_seconds(job.retry_count)
                             job.status = 'queued'
                             job.started_at = None
-                            logger.info(f"Job {job_id} re-queued for retry ({job.retry_count}/{MAX_RETRIES})")
+                            job.retry_after_at = datetime.utcnow() + timedelta(seconds=delay)
+                            logger.info(f"Job {job_id} re-queued for retry "
+                                        f"({job.retry_count}/{MAX_RETRIES}) in {delay}s")
                             if isinstance(e, SummaryStepFailed):
                                 # The summary step set FAILED before the queue
                                 # decided to retry; the summary is still pending.

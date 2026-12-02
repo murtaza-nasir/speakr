@@ -28,6 +28,8 @@ from src.services.job_queue import (
     TRANSCRIPTION_JOBS,
     SUMMARY_JOBS,
     MAX_RETRIES,
+    RETRY_MAX_DELAY_SECONDS,
+    retry_delay_seconds,
     jobs_for_queue,
     JOB_RUNNERS,
     QUEUES,
@@ -346,6 +348,14 @@ def _claim(rid, job_types, queue_name):
     return job_queue._claim_next_job(job_types, queue_name)
 
 
+def _let_retry_run(jid):
+    """End the retry delay of a re-queued job, which waits in real time."""
+    db.session.expire_all()
+    job = db.session.get(ProcessingJob, jid)
+    job.retry_after_at = datetime.utcnow() - timedelta(seconds=1)
+    db.session.commit()
+
+
 def test_process_job_transcribe_dispatches_task_and_completes(track):
     uid = _make_user(); track.user_ids.append(uid)
     rid = _make_recording(uid, status="QUEUED"); track.recording_ids.append(rid)
@@ -542,6 +552,69 @@ def test_transient_failure_requeues_for_retry(track):
     assert refreshed.retry_count == 1
     assert refreshed.started_at is None
     assert "temporary network blip" in refreshed.error_message
+
+
+def test_transient_failure_sets_a_retry_delay(track):
+    """A re-queued job waits before it is handed out again (#756)."""
+    uid = _make_user(); track.user_ids.append(uid)
+    rid = _make_recording(uid); track.recording_ids.append(rid)
+    jid = job_queue.enqueue(uid, rid, "summarize"); track.job_ids.append(jid)
+    job = _claim(rid, SUMMARY_JOBS, "summary")
+
+    boom = MagicMock(side_effect=RuntimeError("temporary network blip"))
+    with patch("src.tasks.processing.generate_summary_only_task", boom):
+        job_queue._process_job(job)
+
+    db.session.expire_all()
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "queued"
+    assert refreshed.retry_count == 1
+    assert refreshed.retry_after_at is not None
+    assert refreshed.retry_after_at > datetime.utcnow()
+    assert jid not in [queued.id for queued in job_queue.turn_order(SUMMARY_JOBS)]
+    assert job_queue.get_position_in_queue(rid) is None
+
+
+@pytest.mark.parametrize("attempts,expected", [(1, 5), (2, 10), (3, 20)])
+def test_retry_delay_grows_with_each_attempt(track, monkeypatch, attempts, expected):
+    uid = _make_user(); track.user_ids.append(uid)
+    rid = _make_recording(uid); track.recording_ids.append(rid)
+    jid = job_queue.enqueue(uid, rid, "summarize"); track.job_ids.append(jid)
+    job = _claim(rid, SUMMARY_JOBS, "summary")
+    db.session.expire_all()
+    db.session.get(ProcessingJob, jid).retry_count = attempts - 1
+    db.session.commit()
+
+    # Every attempt is retried, so the delay of the last one is observable.
+    monkeypatch.setattr("src.services.job_queue.MAX_RETRIES", 10)
+    boom = MagicMock(side_effect=RuntimeError("temporary network blip"))
+    with patch("src.tasks.processing.generate_summary_only_task", boom):
+        job_queue._process_job(job)
+
+    db.session.expire_all()
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "queued"
+    assert (refreshed.retry_after_at - datetime.utcnow()).total_seconds() == pytest.approx(expected, abs=1)
+    assert retry_delay_seconds(20) == RETRY_MAX_DELAY_SECONDS
+
+
+def test_permanent_error_is_not_delayed_or_retried(track):
+    uid = _make_user(); track.user_ids.append(uid)
+    rid = _make_recording(uid); track.recording_ids.append(rid)
+    jid = job_queue.enqueue(uid, rid, "summarize"); track.job_ids.append(jid)
+    job = _claim(rid, SUMMARY_JOBS, "summary")
+
+    boom = MagicMock(side_effect=RuntimeError("Error code: 413 - file too large"))
+    with patch("src.tasks.processing.generate_summary_only_task", boom), \
+         patch.object(job_queue, "_emit_failure_webhook"):
+        job_queue._process_job(job)
+
+    db.session.expire_all()
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "failed"
+    assert refreshed.retry_count == 1
+    assert refreshed.retry_after_at is None
+    assert db.session.get(Recording, rid).status == "FAILED"
 
 
 def test_permanent_error_fails_without_retry(track):
@@ -1523,6 +1596,7 @@ def test_completion_commit_failure_does_not_rerun_asr(track):
         assert len(calls) == 1
         ready_mail.assert_not_called()
 
+        _let_retry_run(jid)
         job = _claim(rid, TRANSCRIPTION_JOBS, "transcription")
         assert job.id == jid
         job_queue._process_job(job)
@@ -1558,6 +1632,7 @@ def test_completion_commit_failure_keeps_the_summary_handoff(track):
         assert state["failed"]
         db.session.expire_all()
         assert db.session.get(ProcessingJob, jid).status == "queued"
+        _let_retry_run(jid)
         job_queue._process_job(_claim(rid, TRANSCRIPTION_JOBS, "transcription"))
 
     db.session.expire_all()

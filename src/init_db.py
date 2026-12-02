@@ -506,6 +506,7 @@ def _run_migrations(app, engine):
         # Add is_new_upload column to processing_job table for tracking upload vs reprocessing jobs
         add_column('processing_job', 'is_new_upload', 'BOOLEAN DEFAULT 0')
         add_column('processing_job', 'provider_task', 'TEXT')
+        add_column('processing_job', 'retry_after_at', 'DATETIME')
         add_column('processing_job', 'progress_done', 'INTEGER')
         add_column('processing_job', 'progress_total', 'INTEGER')
         # Progress unit, pipeline step, cancel mark and the state a cancel

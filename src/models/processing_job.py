@@ -30,6 +30,8 @@ class ProcessingJob(db.Model):
     # Error tracking
     error_message = db.Column(db.Text, nullable=True)
     retry_count = db.Column(db.Integer, default=0, nullable=False)
+    # A retried job is not handed out before this time (see job_queue).
+    retry_after_at = db.Column(db.DateTime, nullable=True)
 
     # Track if this is a new upload (vs reprocessing) - for cleanup on failure
     is_new_upload = db.Column(db.Boolean, default=False, nullable=False)

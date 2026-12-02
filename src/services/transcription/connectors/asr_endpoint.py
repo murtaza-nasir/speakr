@@ -303,6 +303,21 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 status_code=e.response.status_code
             ) from e
 
+        except (httpx.ReadTimeout, httpx.WriteTimeout) as e:
+            # The request was sent but the answer was not received: the
+            # service may still be working on the audio. Sending the whole
+            # file again would duplicate that work, so this is not retried.
+            logger.error(f"ASR request timed out after the upload ({self.timeout}s)")
+            raise TranscriptionError(
+                f"ASR request timed out after {self.timeout}s; the service may still be processing the audio",
+                permanent=True,
+            ) from e
+
+        except (httpx.ConnectTimeout, httpx.ConnectError) as e:
+            # The service never received the request, so a retry costs nothing.
+            logger.error(f"ASR service could not be reached: {type(e).__name__}: {e}")
+            raise TranscriptionError(f"ASR service could not be reached: {type(e).__name__}: {e}") from e
+
         except httpx.TimeoutException as e:
             logger.error(f"ASR request timed out after {self.timeout}s")
             raise TranscriptionError(f"ASR request timed out after {self.timeout}s") from e
