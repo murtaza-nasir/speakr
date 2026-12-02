@@ -608,14 +608,18 @@ def test_v1_and_shared_with_me_statements_do_not_grow_with_rows(kind):
 # --------------------------------------------------------------------------- #
 
 def _legacy_get_recordings(viewer_id):
-    """GET /recordings before the batching, verbatim."""
+    """GET /recordings before the batching, verbatim.
+
+    The simple list now answers without rendered Markdown, so the reference
+    rows use the same contract: the HTML keys stay present but empty.
+    """
     with app.app_context():
         current_user = db.session.get(User, viewer_id)
         stmt = select(Recording).where(Recording.user_id == current_user.id).order_by(Recording.created_at.desc())
         recordings = db.session.execute(stmt).scalars().all()
         dup_map = Recording.get_duplicate_info_map(current_user.id)
         return json.loads(json.dumps([
-            recording.to_dict(viewer_user=current_user, duplicate_info_map=dup_map)
+            recording.to_dict(include_html=False, viewer_user=current_user, duplicate_info_map=dup_map)
             for recording in recordings
         ]))
 
