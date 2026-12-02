@@ -52,6 +52,7 @@ import { canCancelUpload } from './modules/utils/upload-cancel.js';
 import { installCloseOutside } from './modules/utils/close-outside.js';
 import { installTabsBarFit } from './modules/utils/tabs-bar-fit.js';
 import { installMetaRowFit, hiddenMetaFacts, FIT_EVENT as META_ROW_FIT_EVENT } from './modules/utils/meta-row-fit.js';
+import { createPopoverDismissal } from './modules/utils/popover-dismiss.js';
 import {
     detectPlatform,
     getAudioCapabilities,
@@ -724,20 +725,29 @@ document.addEventListener('DOMContentLoaded', async () => {
             // when there is clearly more room there, and cap height with
             // internal scrolling otherwise.
             const hintsPopoverStyle = ref({});
-            const toggleHintsPopover = (event) => {
-                if (showHintsPopover.value) {
-                    showHintsPopover.value = false;
+            // The popovers that open from a chip of the metadata row (the
+            // hints and the "More" list): one toggle, one placement and one
+            // way to close them (popover-dismiss.js).
+            const chipPopovers = createPopoverDismissal(document);
+            const toggleChipPopover = (event, open, style, popoverSelector) => {
+                if (open.value) {
+                    open.value = false;
+                    chipPopovers.release(open);
                     return;
                 }
                 const btn = event.currentTarget;
-                hintsPopoverStyle.value = {};
-                showHintsPopover.value = true;
+                // The chip and its popover share this wrapper
+                const root = btn.parentElement;
+                style.value = {};
+                open.value = true;
+                chipPopovers.track(open, root, () => { open.value = false; });
                 nextTick(() => {
-                    const pop = btn.closest('.relative')?.querySelector('.hints-popover');
-                    if (!pop) return;
-                    hintsPopoverStyle.value = placeChipPopover(btn, pop);
+                    const pop = root.querySelector(popoverSelector);
+                    if (pop) style.value = placeChipPopover(btn, pop);
                 });
             };
+            const toggleHintsPopover = (event) =>
+                toggleChipPopover(event, showHintsPopover, hintsPopoverStyle, '.hints-popover');
             const placeChipPopover = (btn, pop) => {
                 const margin = 8;
                 const rect = pop.getBoundingClientRect();
@@ -791,19 +801,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const metaMorePopoverStyle = ref({});
             const metaMoreItems = ref([]);
             const toggleMetaMorePopover = (event) => {
-                if (showMetaMorePopover.value) {
-                    showMetaMorePopover.value = false;
-                    return;
+                if (!showMetaMorePopover.value) {
+                    metaMoreRow = event.currentTarget.closest('[data-meta-row]');
+                    metaMoreItems.value = hiddenMetaFacts(metaMoreRow);
                 }
-                const btn = event.currentTarget;
-                metaMoreRow = btn.closest('[data-meta-row]');
-                metaMoreItems.value = hiddenMetaFacts(metaMoreRow);
-                metaMorePopoverStyle.value = {};
-                showMetaMorePopover.value = true;
-                nextTick(() => {
-                    const pop = btn.closest('.relative')?.querySelector('.meta-more-popover');
-                    if (pop) metaMorePopoverStyle.value = placeChipPopover(btn, pop);
-                });
+                toggleChipPopover(event, showMetaMorePopover, metaMorePopoverStyle, '.meta-more-popover');
             };
             // When the row is fitted again while the list is open (a resize,
             // another recording), the list shows the facts hidden now.
@@ -1054,6 +1056,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     || '';
                 showTranslationModal.value = true;
             };
+            // Another recording: the chip popovers of the last one close
+            watch(() => selectedRecording.value?.id, () => chipPopovers.closeAll());
             watch(() => selectedRecording.value?.id, () => {
                 viewingTranslation.value = false;
                 showTranslationModal.value = false;

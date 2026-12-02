@@ -947,11 +947,9 @@ html[data-ui-theme="workspace"] button.ws-glyph:hover { color: var(--text-primar
 /* A folder shared by someone else: its folder icon, then a small share mark */
 html[data-ui-theme="workspace"] .ws-glyph--shared { gap: 3px; }
 html[data-ui-theme="workspace"] .ws-glyph--shared > .fa-share-nodes { font-size: 8px; }
-/* The folder glyph overlaps the row's right padding instead of taking meta width, so titles keep their full width. */
-html[data-ui-theme="workspace"] .ws-glyph--folder {
-    position: absolute; top: 0; bottom: 0; right: -4px; width: 10px;
-    justify-content: center; padding: 0; border: 0; background: transparent;
-}
+/* The folder glyph is the first item of the row's meta, inside the row and
+   its selection, like the glyph of a shared folder. */
+html[data-ui-theme="workspace"] .ws-glyph--folder { padding: 0; border: 0; background: transparent; }
 html[data-ui-theme="workspace"] .ws-glyph--star { color: var(--ws-star); }
 html[data-ui-theme="workspace"] .ws-glyph--inbox { color: var(--bg-button); }
 html[data-ui-theme="workspace"] .ws-glyph--inbox i { font-size: 7px; }
