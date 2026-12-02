@@ -1,6 +1,6 @@
-"""The notices about a user's own recordings, budgets and shares
+"""The notices about a user's budgets and shares
 (src/services/notice_conditions.py): one producer and one place that ends
-each kind."""
+each kind, and the job queue's single failure fan-out."""
 
 import os
 
@@ -84,83 +84,24 @@ def test_a_dismissed_notice_comes_back_when_there_is_news(people, how):
 
 # --- failures -------------------------------------------------------------
 
-def test_a_failed_transcription_ends_when_the_recording_is_processed_again(people):
-    rid = people['recordings'][0]
-    with app.app_context():
-        rec = db.session.get(Recording, rid)
-        rec.status = 'FAILED'
-        db.session.commit()
-        nc.note_recording_failed(rec, 'transcribe')
-        [notice] = _active(people['owner'], nc.KIND_RECORDING_FAILED)
-        assert notice.message_key == 'notifications.transcriptionFailed'
-        assert notice.link == f'/recordings/{rid}'
-        assert notice.params['title'] == 'Meeting 0'
-
-        nc.refresh_for(_user(people['owner']))
-        assert _active(people['owner'], nc.KIND_RECORDING_FAILED), 'still FAILED, so still shown'
-
-        rec.status = 'PROCESSING'
-        db.session.commit()
-        nc.refresh_for(_user(people['owner']))
-        assert _active(people['owner'], nc.KIND_RECORDING_FAILED) == []
-
-
-def test_a_failed_summary_ends_with_the_next_job_that_succeeds(people):
-    """A failed summary leaves the recording COMPLETED, so its status cannot
-    end the notice."""
-    rid = people['recordings'][0]
-    with app.app_context():
-        nc.note_recording_failed(db.session.get(Recording, rid), 'summarize')
-        nc.refresh_for(_user(people['owner']))
-        [notice] = _active(people['owner'], nc.KIND_RECORDING_FAILED)
-        assert notice.message_key == 'notifications.summaryFailed'
-        nc.note_recording_succeeded(rid)
-        assert _active(people['owner'], nc.KIND_RECORDING_FAILED) == []
-
-
-def test_each_failure_is_news_after_a_dismissal(people):
-    rid = people['recordings'][0]
-    with app.app_context():
-        rec = db.session.get(Recording, rid)
-        nc.note_recording_failed(rec, 'summarize')
-        [notice] = _active(people['owner'], nc.KIND_RECORDING_FAILED)
-        ns.dismiss(_user(people['owner']), notice.id)
-        nc.note_recording_failed(rec, 'summarize')
-        assert len(_active(people['owner'], nc.KIND_RECORDING_FAILED)) == 1
-
-
-def test_the_failure_notice_of_a_deleted_recording_ends(people):
-    rid = people['recordings'][2]
-    with app.app_context():
-        rec = db.session.get(Recording, rid)
-        rec.status = 'FAILED'
-        db.session.commit()
-        nc.note_recording_failed(rec, 'transcribe')
-        db.session.delete(rec)
-        db.session.commit()
-        nc.refresh_for(_user(people['owner']))
-        assert _active(people['owner'], nc.KIND_RECORDING_FAILED) == []
-
-
 def test_both_failure_paths_of_the_job_queue_send_every_notice():
-    """The webhook, email and in-app notice go out from one fan-out."""
+    """The webhook and email go out from one fan-out, and a failed job raises
+    no in-app notice: the processing queue shows it."""
     from src.services.job_queue import FairJobQueue as JobQueue
     sent = []
     queue = JobQueue.__new__(JobQueue)
-    queue._emit_failure_webhook = lambda *a: sent.append('webhook')
-    queue._emit_failure_email = lambda *a: sent.append('email')
 
     def broken(*a):
-        raise RuntimeError('notice store down')
-    queue._emit_failure_notice = broken
+        raise RuntimeError('webhook store down')
+    queue._emit_failure_webhook = broken
+    queue._emit_failure_email = lambda *a: sent.append('email')
     queue._emit_failure_notices('transcribe', 1, 'boom', 'job-1')
-    assert sent == ['webhook', 'email'], 'one failing channel stopped the others'
+    assert sent == ['email'], 'one failing channel stopped the others'
 
     import inspect
     source = inspect.getsource(JobQueue)
     assert source.count('self._emit_failure_notices(') == 2
-    assert 'self._emit_failure_email(job_type' not in source.replace(
-        "('Email', self._emit_failure_email)", '')
+    assert 'notice_conditions' not in source
 
 
 # --- shares ---------------------------------------------------------------

@@ -16,8 +16,8 @@ from test_keyboard_shortcuts_ui import App, playwright_api  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not os.environ.get("SPEAKR_BROWSER_SMOKE"), reason="browser smoke tests are opt-in")
 
-NOTICE = {"id": 9001, "kind": "recording.failed", "level": "error",
-          "message_key": "notifications.transcriptionFailed", "params": {"title": "Board call"},
+NOTICE = {"id": 9001, "kind": "share.received", "level": "info",
+          "message_key": "notifications.recordingShared", "params": {"name": "Ada", "title": "Board call"},
           "link": "/recordings/1", "created_at": "2026-12-02T10:00:00", "read": False, "resolved": False}
 
 
@@ -79,9 +79,9 @@ def test_the_section_is_shown_only_while_there_are_notices(browser, has_notice):
     toggle.click()
     panel = app.page.locator("[data-user-menu-dropdown] [data-notifications-panel]")
     panel.wait_for(state="visible", timeout=10000)
-    assert 'The transcription of "Board call" failed.' in panel.inner_text()
+    assert 'Ada shared "Board call" with you.' in panel.inner_text()
     assert panel.locator("a[href='/recordings/1']").count() == 1
-    assert panel.locator("i.fa-circle-exclamation").count() == 1
+    assert panel.locator("i.fa-circle-info").count() == 1
 
     # Dismissing the last notice closes the list and hides the section.
     panel.locator("button[title]").first.click()

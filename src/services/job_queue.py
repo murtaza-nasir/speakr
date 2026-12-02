@@ -582,14 +582,6 @@ class FairJobQueue:
                     except Exception as e:
                         logger.warning(f"Outcome check on job {job_id} failed: {e}")
 
-                if not terminal_error and job_type in self._FAILURE_EVENT_MAP:
-                    # A job on the recording succeeded: the failure notice of
-                    # an earlier attempt no longer applies.
-                    try:
-                        self._end_failure_notice(recording_id)
-                    except Exception as e:
-                        logger.warning(f"Ending the failure notice after job {job_id} failed: {e}")
-
                 if terminal_error:
                     # The transcription ended FAILED without raising: it
                     # returned no text (#406) or the transcription budget
@@ -783,30 +775,16 @@ class FairJobQueue:
 
 
     def _emit_failure_notices(self, job_type, recording_id, error, job_id):
-        """Everything that tells about a failed job: the webhook, the email
-        and the in-app notice. Best-effort; the one place both failure paths
-        (raised and terminal) send them."""
+        """Everything that tells about a failed job: the webhook and the
+        email. Best-effort; the one place both failure paths (raised and
+        terminal) send them. The processing queue shows the failure in the
+        app, so it has no in-app notice."""
         for name, emit in (('Webhook', self._emit_failure_webhook),
-                           ('Email', self._emit_failure_email),
-                           ('In-app notice', self._emit_failure_notice)):
+                           ('Email', self._emit_failure_email)):
             try:
                 emit(job_type, recording_id, error)
             except Exception as e:
                 logger.warning(f"{name} for the failure of job {job_id} failed: {e}")
-
-    def _emit_failure_notice(self, job_type: str, recording_id: int, error: str = None):
-        if job_type not in self._FAILURE_EVENT_MAP:
-            return
-        with self._app_context():
-            from src.services.notice_conditions import note_recording_failed
-            recording, _owner = self._load_recording_and_owner(recording_id)
-            if recording is not None:
-                note_recording_failed(recording, job_type)
-
-    def _end_failure_notice(self, recording_id: int):
-        with self._app_context():
-            from src.services.notice_conditions import note_recording_succeeded
-            note_recording_succeeded(recording_id)
 
     def _emit_completion_notices(self, job_type, recording_id, job_id):
         """The completion webhook and email of a job; best-effort."""

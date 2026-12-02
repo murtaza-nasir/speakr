@@ -2609,8 +2609,6 @@
     "autoProcessFailed": "{{filename}} não pôde ser processado após várias tentativas e foi renomeado para {{failed_name}} na pasta monitorada. Renomeie-o de volta para tentar novamente.",
     "appBaseUrlMissing": "E-mails de redefinição de senha e de verificação não são enviados porque APP_BASE_URL não está definida. Defina-a com o endereço em que os usuários acessam o Speakr, por exemplo https://speakr.example.com, e reinicie o Speakr.",
     "appBaseUrlMissingVerificationRequired": "E-mails de redefinição de senha e de verificação não são enviados porque APP_BASE_URL não está definida. A verificação de e-mail é obrigatória, então novas contas não podem ser verificadas nem entrar. Defina APP_BASE_URL com o endereço em que os usuários acessam o Speakr, por exemplo https://speakr.example.com, e reinicie o Speakr.",
-    "transcriptionFailed": "A transcrição de \"{{title}}\" falhou. Abra a gravação para ver o erro e processá-la novamente.",
-    "summaryFailed": "Não foi possível gerar o resumo de \"{{title}}\". Abra a gravação para ver o erro e gerar o resumo novamente.",
     "tokenBudgetWarning": "Mais de 80% do seu orçamento mensal de tokens foi usado. Quando ele se esgotar, resumos, chat e os demais recursos de IA ficam indisponíveis até o início do mês seguinte.",
     "tokenBudgetReached": "Seu orçamento mensal de tokens se esgotou. Resumos, chat e os demais recursos de IA ficam indisponíveis até o início do mês seguinte. Peça mais ao administrador.",
     "transcriptionBudgetWarning": "Mais de 80% do seu orçamento mensal de transcrição foi usado. Quando ele se esgotar, novas gravações não são transcritas até o início do mês seguinte.",

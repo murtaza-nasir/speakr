@@ -1,23 +1,22 @@
 """The notices about a user's own recordings, budgets and shares.
 
-Three kinds are raised here, next to the instance notices of the admins:
+Two kinds are raised here, next to the instance notices of the admins:
 
-- a recording whose transcription or summary failed (recording.failed);
 - a monthly token or transcription budget over 80% or used up (budget.*);
 - recordings another user shared with you, one notice per person
   (share.received).
 
+A failed transcription or summary has no notice: the processing queue
+shows it.
+
 Each kind has one producer and one place that ends it:
 
-- A failure is raised by the job queue's failure fan-out, beside its webhook
-  and email, and ended by the next job of the recording that succeeds.
 - A share is raised by a session hook on every InternalShare written, in the
   transaction of the share, whichever code path adds it.
 - refresh_for(), called by the notification endpoints before they answer,
   raises and ends the budget notices (usage is recorded in many places) and
-  ends the notices whose recording was deleted, processed again or
-  unshared. No code path that deletes, reprocesses or unshares has to know
-  about notices.
+  ends the share notices whose recordings were unshared. No code path that
+  deletes or unshares has to know about notices.
 
 All rows are written through notifications.upsert().
 """
@@ -33,14 +32,12 @@ from src.services import notifications as notification_service
 
 logger = logging.getLogger(__name__)
 
-KIND_RECORDING_FAILED = 'recording.failed'
 KIND_SHARE_RECEIVED = 'share.received'
 KIND_TOKEN_BUDGET = 'budget.token'
 KIND_TRANSCRIPTION_BUDGET = 'budget.transcription'
 BUDGET_KINDS = (KIND_TOKEN_BUDGET, KIND_TRANSCRIPTION_BUDGET)
-CHECKED_KINDS = (KIND_RECORDING_FAILED, KIND_SHARE_RECEIVED) + BUDGET_KINDS
+CHECKED_KINDS = (KIND_SHARE_RECEIVED,) + BUDGET_KINDS
 
-SUMMARY_JOB_TYPES = ('summarize', 'reprocess_summary')
 # The recordings one share notice keeps, to count and check them
 MAX_SHARE_IDS = 200
 BUDGET_WARNING_PERCENT = 80
@@ -53,30 +50,6 @@ def _title(recording):
 
 def _person(user):
     return (getattr(user, 'name', None) or '').strip() or user.username
-
-
-# --- failures ------------------------------------------------------------
-
-def failure_key(recording_id):
-    return f'{KIND_RECORDING_FAILED}:{recording_id}'
-
-
-def note_recording_failed(recording, job_type):
-    """Tell the owner that processing of a recording failed. Commits."""
-    stage = 'summary' if job_type in SUMMARY_JOB_TYPES else 'transcription'
-    notification_service.notify(
-        KIND_RECORDING_FAILED,
-        'notifications.summaryFailed' if stage == 'summary' else 'notifications.transcriptionFailed',
-        user_ids=[recording.user_id], level='error',
-        params={'title': _title(recording), 'recording_id': recording.id, 'stage': stage},
-        link=f'/recordings/{recording.id}', dedupe_key=failure_key(recording.id),
-        # Each failure is news, also after the last one was dismissed
-        reopen=True)
-
-
-def note_recording_succeeded(recording_id):
-    """A later job on the recording succeeded: its failure notice ends. Commits."""
-    notification_service.resolve(failure_key(recording_id))
 
 
 # --- shares --------------------------------------------------------------
@@ -170,17 +143,6 @@ def _budget_message(user, kind):
     return None
 
 
-def _failure_ended(notice):
-    params = notice.params or {}
-    recording = db.session.get(Recording, params.get('recording_id'))
-    if recording is None or recording.user_id != notice.user_id:
-        return True
-    # A transcription failure ends when the recording is processed again. A
-    # summary failure leaves the recording COMPLETED and ends with the next
-    # job that succeeds (note_recording_succeeded).
-    return params.get('stage') != 'summary' and recording.status != 'FAILED'
-
-
 def _share_ended(notice):
     """Drop the recordings no longer shared; True when none is left."""
     params = dict(notice.params or {})
@@ -221,9 +183,7 @@ def refresh_for(user):
         for notice in rows:
             if notice.dismissed_at is not None or notice.kind in BUDGET_KINDS:
                 continue
-            if notice.kind == KIND_RECORDING_FAILED and _failure_ended(notice):
-                ended.append(notice)
-            elif notice.kind == KIND_SHARE_RECEIVED and _share_ended(notice):
+            if notice.kind == KIND_SHARE_RECEIVED and _share_ended(notice):
                 ended.append(notice)
         budgets = {n.kind: n for n in rows if n.kind in BUDGET_KINDS}
         for kind in BUDGET_KINDS:

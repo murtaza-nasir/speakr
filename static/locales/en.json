@@ -2609,8 +2609,6 @@
     "autoProcessFailed": "{{filename}} couldn't be processed after several attempts and was renamed to {{failed_name}} in the watch folder. Rename it back to try again.",
     "appBaseUrlMissing": "Password-reset and verification emails are not sent because APP_BASE_URL is not set. Set it to the address users reach Speakr on, such as https://speakr.example.com, and restart Speakr.",
     "appBaseUrlMissingVerificationRequired": "Password-reset and verification emails are not sent because APP_BASE_URL is not set. Email verification is required, so new accounts cannot be verified and cannot sign in. Set APP_BASE_URL to the address users reach Speakr on, such as https://speakr.example.com, and restart Speakr.",
-    "transcriptionFailed": "The transcription of \"{{title}}\" failed. Open the recording to see the error and reprocess it.",
-    "summaryFailed": "The summary of \"{{title}}\" could not be generated. Open the recording to see the error and generate the summary again.",
     "tokenBudgetWarning": "More than 80% of your monthly token budget is used. Once it is used up, summaries, chat and the other AI features are unavailable until the start of next month.",
     "tokenBudgetReached": "Your monthly token budget is used up. Summaries, chat and the other AI features are unavailable until the start of next month. Ask your administrator for more.",
     "transcriptionBudgetWarning": "More than 80% of your monthly transcription budget is used. Once it is used up, new recordings are not transcribed until the start of next month.",

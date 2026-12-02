@@ -2609,8 +2609,6 @@
     "autoProcessFailed": "Failu {{filename}} neizdevās apstrādāt pēc vairākiem mēģinājumiem, un uzraudzītajā mapē tas tika pārdēvēts par {{failed_name}}. Pārdēvējiet to atpakaļ, lai mēģinātu vēlreiz.",
     "appBaseUrlMissing": "Paroles atiestatīšanas un apstiprinājuma e-pasti netiek sūtīti, jo nav iestatīts APP_BASE_URL. Iestatiet to uz adresi, kurā lietotāji atver Speakr, piemēram, https://speakr.example.com, un restartējiet Speakr.",
     "appBaseUrlMissingVerificationRequired": "Paroles atiestatīšanas un apstiprinājuma e-pasti netiek sūtīti, jo nav iestatīts APP_BASE_URL. E-pasta apstiprināšana ir obligāta, tāpēc jaunos kontus nevar apstiprināt un tajos nevar pierakstīties. Iestatiet APP_BASE_URL uz adresi, kurā lietotāji atver Speakr, piemēram, https://speakr.example.com, un restartējiet Speakr.",
-    "transcriptionFailed": "Ieraksta „{{title}}” transkripcija neizdevās. Atveriet ierakstu, lai redzētu kļūdu un apstrādātu to vēlreiz.",
-    "summaryFailed": "Ierakstam „{{title}}” neizdevās izveidot kopsavilkumu. Atveriet ierakstu, lai redzētu kļūdu un izveidotu kopsavilkumu vēlreiz.",
     "tokenBudgetWarning": "Izlietoti vairāk nekā 80 % no jūsu mēneša tekstvienību budžeta. Kad tas būs izlietots, kopsavilkumi, tērzēšana un citas MI funkcijas līdz nākamā mēneša sākumam nebūs pieejamas.",
     "tokenBudgetReached": "Jūsu mēneša tekstvienību budžets ir izlietots. Kopsavilkumi, tērzēšana un citas MI funkcijas līdz nākamā mēneša sākumam nav pieejamas. Lai saņemtu vairāk, sazinieties ar administratoru.",
     "transcriptionBudgetWarning": "Izlietoti vairāk nekā 80 % no jūsu mēneša transkripcijas budžeta. Kad tas būs izlietots, jaunie ieraksti līdz nākamā mēneša sākumam netiks transkribēti.",
