@@ -61,10 +61,14 @@ class ASREndpointConnector(BaseTranscriptionConnector):
 
     # SPECIFICATIONS is set dynamically in __init__ based on ASR_ENABLE_CHUNKING config
     # Default values here for class-level reference (overridden per-instance)
+    # AAC is normalized to AUDIO_CODEC before upload: the audio is re-encoded
+    # rather than stream-copied, which keeps the size the service receives
+    # independent of the input's container (#754).
     SPECIFICATIONS = ConnectorSpecifications(
         max_file_size_bytes=None,
         max_duration_seconds=None,
         handles_chunking_internally=True,
+        unsupported_codecs=frozenset({'aac'}),
     )
 
     def __init__(self, config: Dict[str, Any]):
@@ -96,6 +100,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_duration_seconds=ASR_MAX_DURATION_SECONDS,
                 handles_chunking_internally=False,  # App handles chunking
                 recommended_chunk_seconds=recommended_chunk,
+                unsupported_codecs=frozenset({'aac'}),
             )
             logger.info(
                 f"ASR chunking enabled: max_duration={ASR_MAX_DURATION_SECONDS}s, "
@@ -107,6 +112,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_file_size_bytes=None,
                 max_duration_seconds=None,
                 handles_chunking_internally=True,
+                unsupported_codecs=frozenset({'aac'}),
             )
 
         # Add speaker embeddings capability if enabled
