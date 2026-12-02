@@ -123,6 +123,7 @@ def format_date_localized(dt: datetime, language: str) -> str:
         'es': '%d de %B de %Y',       # 15 de enero de 2026
         'zh': '%Y年%m月%d日',          # 2026年01月15日
         'ru': '%d %B %Y г.',          # 15 января 2026 г.
+        'lv': '%Y. gada %-d. %B',     # 2026. gada 5. janvāris
     }
 
     # Month names for different languages
@@ -150,11 +151,19 @@ def format_date_localized(dt: datetime, language: str) -> str:
             'April': 'апреля', 'May': 'мая', 'June': 'июня',
             'July': 'июля', 'August': 'августа', 'September': 'сентября',
             'October': 'октября', 'November': 'ноября', 'December': 'декабря'
+        },
+        'lv': {
+            'January': 'janvāris', 'February': 'februāris', 'March': 'marts',
+            'April': 'aprīlis', 'May': 'maijs', 'June': 'jūnijs',
+            'July': 'jūlijs', 'August': 'augusts', 'September': 'septembris',
+            'October': 'oktobris', 'November': 'novembris', 'December': 'decembris'
         }
     }
 
     # Get format for language, default to English
     date_format = date_formats.get(language, date_formats['en'])
+    # Day without a leading zero; strftime's %-d does not work on Windows.
+    date_format = date_format.replace('%-d', str(dt.day))
 
     # Format the date
     formatted = dt.strftime(date_format)
@@ -191,6 +200,7 @@ def format_datetime_localized(dt: datetime, language: str) -> str:
         'es': '%H:%M',          # 14:30
         'zh': '%H:%M',          # 14:30
         'ru': '%H:%M',          # 14:30
+        'lv': '%H:%M',          # 14:30
     }
 
     time_format = time_formats.get(language, time_formats['en'])
@@ -204,6 +214,7 @@ def format_datetime_localized(dt: datetime, language: str) -> str:
         'es': ' a las ',
         'zh': ' ',
         'ru': ' в ',
+        'lv': ' plkst. ',
     }
 
     connector = connectors.get(language, ' at ')
@@ -226,6 +237,7 @@ UI_LANGUAGES = (
     ('fr', 'Français (French)'),
     ('ru', 'Русский (Russian)'),
     ('pt-BR', 'Português (Brasil)'),
+    ('lv', 'Latviešu (Latvian)'),
 )
 
 

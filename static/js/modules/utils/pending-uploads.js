@@ -23,7 +23,7 @@
 export const OFFLINE_CONTEXT_KEY = 'speakr.offlineRecorder';
 
 /** The languages the offline recorder can show (the files in static/locales/). */
-export const OFFLINE_LOCALES = ['en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh'];
+export const OFFLINE_LOCALES = ['en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh'];
 
 const asId = (value) => (value === null || value === undefined || value === '' ? '' : String(value));
 

@@ -295,7 +295,7 @@ describe('interface locale for dates and numbers (#480)', () => {
     const at = new Date(Date.UTC(2026, 9, 17, 14, 30));
 
     it('returns the selected language as an Intl tag', () => {
-        for (const code of ['en', 'de', 'es', 'fr', 'ru', 'zh', 'pt-BR']) {
+        for (const code of ['en', 'de', 'es', 'fr', 'ru', 'zh', 'pt-BR', 'lv']) {
             const { i18n } = load({ bootstrap: { locale: code, translations: { [code]: {}, en: EN } } });
             expect(i18n.getIntlLocale()).toBe(code);
             expect(() => new Intl.DateTimeFormat(i18n.getIntlLocale())).not.toThrow();

@@ -333,7 +333,7 @@ def test_the_share_window_has_a_message_for_the_search_limit():
     script = open(os.path.join(root, 'static', 'js', 'modules', 'composables', 'sharing.js'), encoding='utf-8').read()
     assert script.count("t('sharing.searchRateLimited')") == 2      # the search and Share by name
     assert script.count('status === 429') == 2
-    for lang in ('en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh'):
+    for lang in ('en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh'):
         data = json.load(open(os.path.join(root, 'static', 'locales', f'{lang}.json'), encoding='utf-8'))
         assert data['sharing']['searchRateLimited'].strip(), lang
 

@@ -27,7 +27,7 @@ from src.utils.assistant_name import (
 app.config["WTF_CSRF_ENABLED"] = False
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOCALES = ('en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh')
+LOCALES = ('en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh')
 TEMPLATES = os.path.join(ROOT, 'templates')
 
 

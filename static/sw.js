@@ -104,7 +104,7 @@ const RECORDER_FILES = [
   '/static/css/themes/cards.css',
   '/static/img/favicon.ico',
 ];
-const RECORDER_LOCALES = ['en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh'];
+const RECORDER_LOCALES = ['en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh'];
 const VERSION_MARK = '__SPEAKR_VERSION__';
 // The recorder runs only its own files: no inline script, no other origin.
 const RECORDER_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "

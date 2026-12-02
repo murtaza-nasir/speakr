@@ -41,7 +41,7 @@ describe('isGenericSpeakerLabel', () => {
     });
 
     it('covers the default speaker name of every language', () => {
-        for (const code of ['en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh']) {
+        for (const code of ['en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh']) {
             const template = locale(code).transcription.speaker;
             const word = template.replace('{{number}}', '').trim().toLowerCase();
             expect(SPEAKER_WORDS).toContain(word);
