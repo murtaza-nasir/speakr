@@ -24,11 +24,13 @@ Run (pytest only — these rely on conftest.py's isolated DB):
 import importlib
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+from sqlalchemy import event
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -1208,6 +1210,92 @@ def test_semantic_search_with_embeddings_reports_semantic_mode(api_emb):
         assert api_emb.search_mode_of(results) == ("semantic", None)
         # A plain list (an older caller's stub) counts as semantic.
         assert api_emb.search_mode_of([]) == ("semantic", None)
+
+
+# ---------------------------------------------------------------------------
+# Chunk hydration: the parent recording is attached after ranking
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def _captured_statements():
+    """Collect the SQL statements this thread sends to the database."""
+    statements = []
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", _before)
+    try:
+        yield statements
+    finally:
+        event.remove(db.engine, "before_cursor_execute", _before)
+
+
+def test_semantic_search_does_not_select_parent_transcript(api_emb):
+    """The chunk query fetches only chunk columns, never the recording row."""
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["first chunk", "second chunk"])
+        user_id, rec_id = user.id, rec.id
+        db.session.expunge_all()
+        query_vec = np.ones(4, dtype=np.float32)
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]):
+            with _captured_statements() as statements:
+                results = api_emb.semantic_search_chunks(user_id, "anything", top_k=5)
+        assert len(results) == 2
+
+    chunk_statements = [s for s in statements if "transcript_chunk" in s.lower()]
+    assert chunk_statements, statements
+    for statement in chunk_statements:
+        lowered = statement.lower()
+        # A join to recording would bring the full transcript back, once per
+        # chunk, before ranking has even picked the winners.
+        assert "recording.transcription" not in lowered
+        assert "join recording" not in lowered
+
+
+def test_semantic_search_attaches_recording_without_lazy_load(api_emb):
+    """Every result chunk carries its recording, readable with no SQL."""
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["first chunk", "second chunk"])
+        user_id, rec_id = user.id, rec.id
+        db.session.expunge_all()
+        query_vec = np.ones(4, dtype=np.float32)
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]):
+            results = api_emb.semantic_search_chunks(user_id, "anything", top_k=5)
+        assert results
+        # Detach everything: only values already committed on the instances
+        # stay readable, so a lazily loaded relationship would now fail or
+        # emit SQL instead of silently resolving from the identity map.
+        db.session.expunge_all()
+        with _captured_statements() as statements:
+            attached = [chunk.recording for chunk, _score in results]
+        assert statements == []
+        assert all(recording is not None for recording in attached)
+        assert [recording.id for recording in attached] == [rec_id for _ in results]
+
+
+def test_keyword_fallback_results_are_hydrated_without_extra_sql(api_emb):
+    """The keyword fallback also returns chunks with their recording attached."""
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["the quick brown fox jumps"])
+        user_id, rec_id = user.id, rec.id
+        db.session.expunge_all()
+        with patch.object(api_emb, "_api_embed", return_value=[]):
+            results = api_emb.semantic_search_chunks(user_id, "quick fox", top_k=5)
+        assert results
+        assert api_emb.search_mode_of(results) == ("keyword", "embedding_api_unavailable")
+        db.session.expunge_all()
+        with _captured_statements() as statements:
+            attached = [chunk.recording for chunk, _score in results]
+        assert statements == []
+        assert all(recording is not None for recording in attached)
+        assert [recording.id for recording in attached] == [rec_id for _ in results]
 
 
 def test_cooldown_skips_healthy_provider_until_expiry_and_says_so(api_emb, caplog):
