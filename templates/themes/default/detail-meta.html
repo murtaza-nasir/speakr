@@ -6,20 +6,17 @@
              in their own tight-gap container so adjacent tags sit close
              together exactly like the sidebar (gap-1 = 4px), and the
              text metadata (participants / date / file info) lives in a
-             second container. When the row wraps, each group stays
-             coherent — tablets together, "other stuff" together —
-             instead of tags being flung apart by the wide inter-item
-             gap the text group needs. -->
+             second container. -->
         <!-- Coloured chips (folder + tags) sit in a tight group like the
              sidebar; metadata facts are neutral .chip-meta tablets like
              the mobile expanded panel. The colour difference separates
-             the two groups so no divider is needed even when they wrap
-             onto separate lines. gap-y-2 gives a little vertical air
-             between wrapped rows. -->
-        <div class="bg-[var(--bg-secondary)] border-b border-[var(--border-primary)] px-5 py-2.5 flex-shrink-0 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs text-[var(--text-muted)]">
+             the two groups so no divider is needed. The row stays on one
+             line: meta-row-fit.js hides the file facts that do not fit
+             and lists them under the "More" chip. -->
+        <div data-meta-row class="bg-[var(--bg-secondary)] border-b border-[var(--border-primary)] px-5 py-2.5 flex-shrink-0 flex flex-nowrap items-center gap-x-2.5 text-xs text-[var(--text-muted)]">
             <!-- Chip group (folder + tags), tight 4px gap like the sidebar -->
             <div v-if="(foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito) || (selectedRecording.tags && selectedRecording.tags.length > 0)"
-                 class="flex flex-wrap items-center gap-1">
+                 data-meta-shrink class="meta-chips flex flex-nowrap items-center gap-1">
                 <span v-if="foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito"
                       class="chip"
                       :style="{ backgroundColor: getFolderColor(selectedRecording.folder_id), color: getContrastTextColor(getFolderColor(selectedRecording.folder_id)), '--chip-mark': folderMarkColor(getFolderColor(selectedRecording.folder_id)) }"
@@ -39,7 +36,7 @@
             </div>
 
             <!-- Participants -->
-            <span class="chip-meta chip-meta--clickable" @click="openParticipantsModal"
+            <span data-meta-shrink class="chip-meta chip-meta--clickable" @click="openParticipantsModal"
                   :title="selectedRecording.participants || t('help.noParticipants')">
                 <i class="fas fa-users"></i>
                 <span class="chip-meta__label">${selectedRecording.participants || t('help.noParticipants')}</span>
@@ -53,10 +50,28 @@
 
             <!-- File metadata facts -->
             <span v-for="(item, index) in (activeRecordingMetadata || [])" :key="`meta-${index}`"
-                  class="chip-meta" :title="item.fullText || item.text">
+                  data-meta-fact class="chip-meta" :title="item.fullText || item.text">
                 <i :class="item.icon"></i>
                 <span class="chip-meta__label">${item.text}</span>
             </span>
+
+            <!-- Facts that do not fit on the line (meta-row-fit.js) -->
+            <div class="relative meta-fact--hidden" data-meta-more>
+                <button type="button" @click="toggleMetaMorePopover($event)"
+                        class="chip-meta chip-meta--clickable"
+                        :title="t('detail.more')" :aria-label="t('detail.more')"
+                        :aria-expanded="showMetaMorePopover ? 'true' : 'false'">
+                    <i class="fas fa-ellipsis-h"></i>
+                </button>
+                <div v-if="showMetaMorePopover" @click="showMetaMorePopover = false" class="fixed inset-0 z-40"></div>
+                <div v-if="showMetaMorePopover" :style="metaMorePopoverStyle"
+                     class="meta-more-popover absolute left-0 top-full mt-1 z-50 min-w-[12rem] max-w-[80vw] p-3 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-md shadow-lg text-left space-y-2">
+                    <div v-for="(item, index) in metaMoreItems" :key="`more-${index}`" class="flex items-start gap-2 text-xs text-[var(--text-primary)]">
+                        <i :class="item.icon" class="w-3.5 mt-0.5 text-center text-[var(--text-accent)]"></i>
+                        <span class="whitespace-pre-wrap break-words" v-text="item.text"></span>
+                    </div>
+                </div>
+            </div>
 
             <!-- Duplicate indicator -->
             <button v-if="selectedRecording.duplicate_info"

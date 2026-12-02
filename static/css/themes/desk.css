@@ -494,7 +494,7 @@ html[data-ui-theme="desk"] .recording-group > .desk-row:nth-child(even) { backgr
 html[data-ui-theme="desk"] .desk-row:hover,
 html[data-ui-theme="desk"] .recording-group > .desk-row:nth-child(even):hover { background: var(--row-hover); }
 html[data-ui-theme="desk"] .desk-row.is-active,
-html[data-ui-theme="desk"] .recording-group > .desk-row.is-active:nth-child(even) { background: var(--row-selected); border-inline-start-color: var(--primary); }
+html[data-ui-theme="desk"] .recording-group > .desk-row.is-active:nth-child(even) { background: var(--row-selected); }
 html[data-ui-theme="desk"] .desk-row .col-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 html[data-ui-theme="desk"] .desk-row__title {
     margin: 0;

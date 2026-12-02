@@ -441,7 +441,6 @@ html[data-ui-theme="classic"] .recording-row:hover { background: var(--hover) !i
 html[data-ui-theme="classic"] .recording-row.is-active,
 html[data-ui-theme="classic"] .recording-row.is-active:hover {
     background: var(--row-selected) !important;
-    border-inline-start-color: var(--accent);
 }
 html[data-ui-theme="classic"] .recording-row > .absolute { top: 8px; }
 
