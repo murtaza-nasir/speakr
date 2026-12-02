@@ -1217,7 +1217,9 @@ def index(recording_id=None, label_name=None):
 
     # The "Audio removed" filter matters when retention removes audio; users
     # who can delete recordings can also remove audio by hand.
-    enable_audio_removed_filter = (_self.ENABLE_AUTO_DELETION and _self.DELETION_MODE == 'audio_only') or _self.USERS_CAN_DELETE or current_user.is_admin
+    from src.services.recording_deletion import may_delete_recordings
+    enable_audio_removed_filter = ((_self.ENABLE_AUTO_DELETION and _self.DELETION_MODE == 'audio_only')
+                                   or may_delete_recordings(current_user))
 
     # Get connector capabilities (new architecture)
     # Defaults to USE_ASR_ENDPOINT for backwards compatibility
@@ -1674,6 +1676,8 @@ def get_recordings_paginated():
         # rather than per row (D#483)
         batch = RecordingListBatch(recordings, current_user, share_map)
         editable_ids = editable_recording_ids(recordings, current_user, share_map)
+        from src.services.recording_deletion import delete_refusal, may_delete_recordings
+        may_delete = may_delete_recordings(current_user)  # read once for the list
 
         # Enrich recordings with sharing metadata
         enriched_recordings = []
@@ -1693,8 +1697,9 @@ def get_recordings_paginated():
             # Add edit permission info (has_recording_access rules, group admins included)
             rec_dict['can_edit'] = recording.id in editable_ids
 
-            # Add delete permission info (only owner can delete)
-            rec_dict['can_delete'] = is_owner and (_self.USERS_CAN_DELETE or current_user.is_admin)
+            # Whether the delete route would accept it (recording_deletion)
+            rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False,
+                                                    allowed=may_delete) is None
 
             if not is_owner:
                 # This is a shared recording - get owner info and share permissions
@@ -2111,12 +2116,14 @@ def delete_recording_audio(recording_id):
     "Audio removed", exactly like audio-only retention leaves it.
     """
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
+        from src.services.recording_deletion import NOT_OWNER, deletable_recording, delete_refusal
+        recording = deletable_recording(recording_id, current_user, via_api=False)
+        if recording is None:
             return jsonify(api_error('recording_not_found')), 404
-        if recording.user_id != current_user.id:  # a recording without an owner is nobody's (#581)
+        refusal = delete_refusal(current_user, recording, via_api=False)
+        if refusal == NOT_OWNER:
             return jsonify(api_error('recording_delete_denied')), 403
-        if not _self.USERS_CAN_DELETE and not current_user.is_admin:
+        if refusal:
             return jsonify(api_error('recording_delete_admin_only')), 403
         if recording.audio_deleted_at:
             return jsonify(api_error('audio_already_removed')), 409
@@ -2826,16 +2833,14 @@ def generate_incognito_summary_endpoint():
 @audit.emits('recording.deleted')
 def delete_recording(recording_id):
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
+        from src.services.recording_deletion import NOT_OWNER, deletable_recording, delete_refusal
+        recording = deletable_recording(recording_id, current_user, via_api=False)
+        if recording is None:
             return jsonify(api_error('recording_not_found')), 404
-
-        # Check if the recording belongs to the current user
-        if recording.user_id != current_user.id:  # a recording without an owner is nobody's (#581)
+        refusal = delete_refusal(current_user, recording, via_api=False)
+        if refusal == NOT_OWNER:
             return jsonify(api_error('recording_delete_denied')), 403
-
-        # Check deletion permissions (admin-only if USERS_CAN_DELETE is false)
-        if not _self.USERS_CAN_DELETE and not current_user.is_admin:
+        if refusal:
             return jsonify(api_error('recording_delete_admin_only')), 403
 
         # Log embeddings cleanup for Inquire Mode if enabled
@@ -2955,8 +2960,9 @@ def get_recording_detail(recording_id):
         # Add edit permission info (uses has_recording_access which checks group admin status)
         rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)
 
-        # Add delete permission info (only owner can delete)
-        rec_dict['can_delete'] = is_owner and (_self.USERS_CAN_DELETE or current_user.is_admin)
+        # Whether the delete route would accept it (recording_deletion)
+        from src.services.recording_deletion import delete_refusal
+        rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False) is None
 
         # Add sharing-related fields
         if not is_owner:
@@ -3880,12 +3886,14 @@ def bulk_delete_recordings():
         if len(recording_ids) == 0:
             return jsonify(api_error('recording_ids_empty')), 400
 
+        from src.services.recording_deletion import (
+            MAX_BATCH_DELETE, deletable_recording, delete_refusal, may_delete_recordings)
         # Limit bulk operations to prevent abuse
-        if len(recording_ids) > 100:
+        if len(recording_ids) > MAX_BATCH_DELETE:
             return jsonify(api_error('bulk_delete_limit')), 400
 
-        # Check deletion permissions
-        if not _self.USERS_CAN_DELETE and not current_user.is_admin:
+        allowed = may_delete_recordings(current_user)
+        if not allowed:
             return jsonify(api_error('recording_delete_admin_only')), 403
 
         deleted_ids = []
@@ -3893,13 +3901,12 @@ def bulk_delete_recordings():
 
         for recording_id in recording_ids:
             try:
-                recording = db.session.get(Recording, recording_id)
-                if not recording or not has_recording_access(recording, current_user):
+                recording = deletable_recording(recording_id, current_user, via_api=False)
+                if recording is None:
                     errors.append(f"Recording {recording_id} not found")
                     continue
 
-                # Check ownership
-                if recording.user_id != current_user.id:  # a recording without an owner is nobody's (#581)
+                if delete_refusal(current_user, recording, via_api=False, allowed=allowed):
                     errors.append(f"No permission for recording {recording_id}")
                     continue
 
@@ -4257,7 +4264,6 @@ from src.utils.system_settings import apply_hot_settings
 _SYSTEM_SETTING_MAP = {
     "ENABLE_AUTO_DELETION": ("enable_auto_deletion", "ENABLE_AUTO_DELETION", False),
     "DELETION_MODE": ("deletion_mode", "DELETION_MODE", "full_recording"),
-    "USERS_CAN_DELETE": ("users_can_delete", "USERS_CAN_DELETE", True),
     "ENABLE_INTERNAL_SHARING": ("enable_internal_sharing", "ENABLE_INTERNAL_SHARING", False),
     "ENABLE_INCOGNITO_MODE": ("enable_incognito_mode", "ENABLE_INCOGNITO_MODE", False),
     "SHOW_USERNAMES_IN_UI": ("show_usernames_in_ui", "SHOW_USERNAMES_IN_UI", False),

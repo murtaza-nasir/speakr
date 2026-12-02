@@ -201,12 +201,15 @@ ADMIN_NOT_AUDITED = {
     'admin.get_auto_deletion_stats': 'counts of the retention rules, no id or title',
     'admin.admin_inquire_status': 'counts of the search index, no id or title',
     'api_v1.get_stats': 'counts; with scope=all the totals of the instance, no id or title',
-    'recordings.get_recordings_paginated': 'the own list; is_admin only sets can_delete on own recordings',
+    'recordings.get_recordings_paginated': 'the own list; the admin right only sets can_delete on own recordings',
 }
 
 _RECORDING_DATA = re.compile(r'\bRecording\b|TranscriptChunk|ProcessingJob|\.recordings\b|process_recording_chunks|'
                              r'process_auto_deletion|delete_recording_completely|build_overview')
-_ADMIN_GATE = re.compile(r'is_admin|admin_required')
+# is_admin in the view, or a helper that gives administrators more rights:
+# the delete rule of recording_deletion (an admin deletes any recording
+# through API v1, and is not bound by users_can_delete).
+_ADMIN_GATE = re.compile(r'is_admin|admin_required|delete_refusal|deletable_recording|may_delete_recordings')
 # A title, a file name or text of a recording, read from a row.
 _RECORDING_CONTENT = re.compile(
     r'\b(recording|rec|r)\.(title|original_filename|transcription|summary|notes|participants|audio_path)\b')

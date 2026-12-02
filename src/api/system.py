@@ -8,6 +8,7 @@ import os
 from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
+from src.services.recording_deletion import users_can_delete
 from src.database import db
 from src.models import *
 from src.utils import *
@@ -337,7 +338,8 @@ def get_config():
         try:
             from flask_login import current_user
             if current_user and current_user.is_authenticated:
-                can_delete = _self.USERS_CAN_DELETE or current_user.is_admin
+                from src.services.recording_deletion import may_delete_recordings
+                can_delete = may_delete_recordings(current_user)
         except:
             pass  # If not authenticated, use default
 
@@ -405,7 +407,7 @@ def get_config():
             'show_usernames_in_ui': _self.SHOW_USERNAMES_IN_UI,
             'user_search_scope': _user_search_scope(),
             'can_delete_recordings': can_delete,
-            'users_can_delete_enabled': _self.USERS_CAN_DELETE,
+            'users_can_delete_enabled': users_can_delete(),
             'enable_incognito_mode': _self.ENABLE_INCOGNITO_MODE,
             'incognito_mode_default': _self.INCOGNITO_MODE_DEFAULT,
             'enable_folders': SystemSetting.get_setting('enable_folders', False) == True,
@@ -461,11 +463,11 @@ def get_csrf_token():
 def check_deletion_permission():
     """Check if the current user can delete recordings."""
     try:
-        can_delete = _self.USERS_CAN_DELETE or current_user.is_admin
+        from src.services.recording_deletion import may_delete_recordings
         return jsonify({
-            'can_delete': can_delete,
+            'can_delete': may_delete_recordings(current_user),
             'is_admin': current_user.is_admin,
-            'users_can_delete_enabled': _self.USERS_CAN_DELETE
+            'users_can_delete_enabled': users_can_delete()
         })
     except Exception as e:
         current_app.logger.error(f"Error checking deletion permissions: {e}")
@@ -475,7 +477,6 @@ def check_deletion_permission():
 # Hot-applied System Settings (high priority) with environment fallback.
 from src.utils.system_settings import apply_hot_settings
 _SYSTEM_SETTING_MAP = {
-    "USERS_CAN_DELETE": ('users_can_delete', 'USERS_CAN_DELETE', True),
     "ENABLE_INTERNAL_SHARING": ('enable_internal_sharing', 'ENABLE_INTERNAL_SHARING', False),
     "SHOW_USERNAMES_IN_UI": ('show_usernames_in_ui', 'SHOW_USERNAMES_IN_UI', False),
     "ENABLE_INCOGNITO_MODE": ('enable_incognito_mode', 'ENABLE_INCOGNITO_MODE', False),

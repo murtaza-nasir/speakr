@@ -69,7 +69,6 @@ _SYSTEM_SETTING_MAP = {
     "ENABLE_AUTO_DELETION": ("enable_auto_deletion", "ENABLE_AUTO_DELETION", False),
     "GLOBAL_RETENTION_DAYS": ("global_retention_days", "GLOBAL_RETENTION_DAYS", 0),
     "DELETION_MODE": ("deletion_mode", "DELETION_MODE", "full_recording"),
-    "USERS_CAN_DELETE": ("users_can_delete", "USERS_CAN_DELETE", True),
     "ENABLE_INTERNAL_SHARING": ("enable_internal_sharing", "ENABLE_INTERNAL_SHARING", False),
     "SHOW_USERNAMES_IN_UI": ("show_usernames_in_ui", "SHOW_USERNAMES_IN_UI", False),
     "ENABLE_PUBLIC_SHARING": ("enable_public_sharing", "ENABLE_PUBLIC_SHARING", True),
@@ -123,7 +122,8 @@ else:
     print("ℹ️  Auto-deletion: Disabled (set ENABLE_AUTO_DELETION=true to enable)")
 
 # Log deletion permissions
-if _self.USERS_CAN_DELETE:
+from src.services.recording_deletion import users_can_delete as _users_can_delete  # noqa: E402
+if _users_can_delete():
     print("ℹ️  User deletion: Enabled (all users can delete their recordings)")
 else:
     print("🔒 User deletion: Restricted (only admins can delete recordings)")
