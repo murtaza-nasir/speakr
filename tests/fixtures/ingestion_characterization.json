@@ -410,14 +410,22 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - a.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - a.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - a.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - a.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 2
@@ -1224,14 +1232,22 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - Voice_001.mp3"
+        "kept_seconds": 2.0,
+        "title": "Recording - Voice_001.mp3",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - Voice_001.mp3"
+        "kept_seconds": 2.0,
+        "title": "Recording - Voice_001.mp3",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 2
@@ -1645,14 +1661,22 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - Voice_001.mp3"
+        "kept_seconds": 2.0,
+        "title": "Recording - Voice_001.mp3",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - Voice_001.mp3"
+        "kept_seconds": 2.0,
+        "title": "Recording - Voice_001.mp3",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 2
@@ -2715,14 +2739,22 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - a.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - a.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - a.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - a.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 2
@@ -2781,20 +2813,32 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - a.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - a.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - a.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - a.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R3",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - b.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - b.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 3
@@ -3253,14 +3297,22 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - memo.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - memo.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - memo-again.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - memo-again.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 2
@@ -3479,14 +3531,22 @@
        {
         "created_at": "<now>",
         "id": "R1",
+        "is_same_span": true,
         "is_self": false,
-        "title": "Recording - memo.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - memo.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        },
        {
         "created_at": "<now>",
         "id": "R2",
+        "is_same_span": true,
         "is_self": true,
-        "title": "Recording - memo-again.wav"
+        "kept_seconds": 2.0,
+        "title": "Recording - memo-again.wav",
+        "upload_trim_end": null,
+        "upload_trim_start": null
        }
       ],
       "total_copies": 2
