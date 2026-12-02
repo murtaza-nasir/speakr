@@ -29,6 +29,10 @@ def users():
         db.session.commit()
         ids = {'admin1': made[0].id, 'admin2': made[1].id, 'plain': made[2].id,
                'all': [u.id for u in made]}
+        # SQLite reuses the ids of deleted users: clear notices another test
+        # left for a deleted user with one of these ids.
+        Notification.query.filter(Notification.user_id.in_(ids['all'])).delete(synchronize_session=False)
+        db.session.commit()
     yield ids
     with app.app_context():
         Notification.query.filter(Notification.user_id.in_(ids['all'])).delete(

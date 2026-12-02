@@ -32,6 +32,11 @@ def people():
         db.session.commit()
         ids = {k: u.id for k, u in made.items()}
         ids['recordings'] = [r.id for r in recs]
+        # SQLite reuses the ids of deleted users: notices another test left
+        # for a deleted user would belong to these new ones.
+        Notification.query.filter(Notification.user_id.in_([u.id for u in made.values()])).delete(
+            synchronize_session=False)
+        db.session.commit()
     yield ids
     with app.app_context():
         users = [ids['owner'], ids['peer'], ids['other']]
@@ -84,22 +89,22 @@ def test_a_dismissed_notice_comes_back_when_there_is_news(people, how):
 
 # --- failures -------------------------------------------------------------
 
-def test_both_failure_paths_of_the_job_queue_send_every_notice():
+def test_both_failure_paths_of_the_job_queue_send_every_notice(monkeypatch):
     """The webhook and email go out from one fan-out, and a failed job raises
-    no in-app notice: the processing queue shows it."""
-    from src.services.job_queue import FairJobQueue as JobQueue
+    no in-app notice: the processing queue shows it. monkeypatch restores the
+    queue's methods: the queue is a singleton the other tests use."""
+    from src.services.job_queue import FairJobQueue, job_queue
     sent = []
-    queue = JobQueue.__new__(JobQueue)
 
     def broken(*a):
         raise RuntimeError('webhook store down')
-    queue._emit_failure_webhook = broken
-    queue._emit_failure_email = lambda *a: sent.append('email')
-    queue._emit_failure_notices('transcribe', 1, 'boom', 'job-1')
+    monkeypatch.setattr(job_queue, '_emit_failure_webhook', broken)
+    monkeypatch.setattr(job_queue, '_emit_failure_email', lambda *a: sent.append('email'))
+    job_queue._emit_failure_notices('transcribe', 1, 'boom', 'job-1')
     assert sent == ['email'], 'one failing channel stopped the others'
 
     import inspect
-    source = inspect.getsource(JobQueue)
+    source = inspect.getsource(FairJobQueue)
     assert source.count('self._emit_failure_notices(') == 2
     assert 'notice_conditions' not in source
 
