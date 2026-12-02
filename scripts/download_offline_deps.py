@@ -49,10 +49,6 @@ DEPENDENCIES = {
             "https://cdn.jsdelivr.net/npm/easymde@2.21.0/dist/easymde.min.js",
             "2c06bddfd0c89176db08ccf9d42e2beaa9b4f1a4ff8fb2ec0bf1bed25ce08e05",
         ),
-        "axios.min.js": (
-            "https://cdn.jsdelivr.net/npm/axios@1.20.0/dist/axios.min.js",
-            "7c433c881c3b0903317193a0dd5af714ce0f65cf77d5c7f067f18b96f0e8e2c7",
-        ),
         "chart.umd.min.js": (
             "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js",
             "d2af8974e95271638772e9e9524db5b9a6f58d6ec2d5d781400447b4a31c681e",
