@@ -191,7 +191,10 @@ def test_one_job_read_gives_the_same_fields_as_the_three_lookups(world, monkeypa
             cases['no_job'] = _recording(uid, 'FAILED')
 
         expected = {name: _old_route_values(rid) for name, rid in cases.items()}
-        assert expected['waiting']['queue_position'] == 2
+        # At least the other user's job waits ahead. Jobs that other tests
+        # left queued in the shared database (a retry waits out its delay,
+        # #756) can wait ahead as well, so only a position above 1 is required.
+        assert expected['waiting']['queue_position'] >= 2
         assert expected['running']['progress'] == {'done': 2, 'total': 5}
         assert expected['summary_behind_transcription']['stage'] == 'summary'
 
