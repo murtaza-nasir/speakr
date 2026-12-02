@@ -54,6 +54,8 @@ def _client(user):
 @pytest.fixture
 def team(monkeypatch, tmp_path):
     monkeypatch.setattr(folders_module, "ENABLE_INTERNAL_SHARING", True)
+    # Every move reads src.app's setting (src/services/folder_assign.py)
+    monkeypatch.setattr(sys.modules["src.app"], "ENABLE_INTERNAL_SHARING", True)
     with app.app_context():
         SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         made = {"users": []}

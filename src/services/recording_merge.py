@@ -240,6 +240,13 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # conversation began.
     meeting_dates = [r.meeting_date for r in recordings if r.meeting_date]
     merged_meeting_date = min(meeting_dates) if meeting_dates else now
+    # The first source's folder is kept while the owner may still put a
+    # recording there (a group folder of a group they left is not). Read
+    # before the new row is added, so no query flushes it without its folder.
+    from src.services.folder_assign import assign_folder, folder_assign_error
+    first_folder = first.folder
+    if first_folder is not None and folder_assign_error(first, first_folder, user, 'folder_access_denied'):
+        first_folder = None
 
     recording = Recording(
         audio_path=None,
@@ -255,10 +262,12 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
         notes=merged_notes,
         participants=merged_participants,
         prompt_variables=merged_prompt_variables,
-        folder_id=first.folder_id,
         processing_source='merge',
     )
     db.session.add(recording)
+    if first_folder is not None:
+        # The folder and its shares (#515)
+        assign_folder(recording, first_folder)
     db.session.flush()  # assign recording.id
 
     # Tags are additive too: union across all sources so none are lost. The first

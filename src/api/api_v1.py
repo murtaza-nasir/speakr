@@ -2722,24 +2722,23 @@ def update_recording(recording_id):
         # themselves only (#394).
         set_user_archived(recording, current_user, flags['is_archived'], commit=False)
     if 'folder_id' in data:
+        from src.services.folder_assign import assign_folder, folder_assign_error, share_refusal
         new_folder_id = data['folder_id']
-        if new_folder_id is None:
-            recording.folder_id = None
-            from src.services.auto_shares import drop_stale_auto_shares
-            drop_stale_auto_shares(recording_ids=[recording.id])
-        else:
+        target = None
+        if new_folder_id is not None:
             from src.models.organization import Folder
             target = db.session.get(Folder, new_folder_id)
             if not target:
                 return jsonify(api_error('folder_id_not_found', folderId=new_folder_id)), 404
-            from src.api.folders import apply_group_folder_shares, folder_assign_error
             error_key = folder_assign_error(recording, target, current_user, 'target_folder_access_denied')
             if error_key:
                 return jsonify(api_error(error_key)), 403
-            recording.folder_id = new_folder_id
-            apply_group_folder_shares(recording, target)
-            from src.services.auto_shares import drop_stale_auto_shares
-            drop_stale_auto_shares(recording_ids=[recording.id])
+        # A move that shares the recording needs the share scope on a scoped
+        # token, as tagging does; a refusal leaves every field as it was.
+        refusal = share_refusal(assign_folder(recording, target))
+        if refusal is not None:
+            db.session.rollback()
+            return refusal
 
     # The notes of a recipient are personal notes, not an edit of the recording.
     audit.edited(recording, [f for f in ('title', 'participants', 'summary', 'meeting_date') if f in data]
@@ -4417,27 +4416,21 @@ def batch_update_recordings():
     # If folder_id is being set on the batch, validate target folder access
     # once up front. The same destination folder applies to every recording
     # in the batch, so the permission check is identical for all of them.
-    target_folder_id = None
     target = None
+    folder_shares_created = 0
     if 'folder_id' in updates:
         new_folder_id = updates['folder_id']
         if new_folder_id is not None and not is_db_id(new_folder_id):
             return jsonify(api_error('invalid_folder_id')), 400
         if new_folder_id is not None:
-            from src.models.organization import Folder, GroupMembership
+            from src.models.organization import Folder
+            from src.services.folder_assign import folder_use_error
             target = db.session.get(Folder, new_folder_id)
             if not target:
                 return jsonify(api_error('folder_id_not_found', folderId=new_folder_id)), 404
-            if target.group_id is None:
-                if target.user_id != current_user.id:
-                    return jsonify(api_error('target_folder_access_denied')), 403
-            else:
-                membership = GroupMembership.query.filter_by(
-                    user_id=current_user.id, group_id=target.group_id
-                ).first()
-                if not membership:
-                    return jsonify(api_error('target_folder_access_denied')), 403
-            target_folder_id = new_folder_id
+            error_key = folder_use_error(target, current_user, 'target_folder_access_denied')
+            if error_key:
+                return jsonify(api_error(error_key)), 403
 
     results = []
     for recording_id in recording_ids:
@@ -4451,7 +4444,7 @@ def batch_update_recordings():
             continue
 
         if target is not None:
-            from src.api.folders import folder_assign_error
+            from src.services.folder_assign import folder_assign_error
             error_key = folder_assign_error(recording, target, current_user, 'target_folder_access_denied')
             if error_key:
                 results.append({'id': recording_id, 'success': False, **api_error(error_key)})
@@ -4468,12 +4461,11 @@ def batch_update_recordings():
             if 'is_archived' in flags:
                 set_user_archived(recording, current_user, flags['is_archived'], commit=False)
             if 'folder_id' in updates:
-                # `target_folder_id` already validated above (None to remove,
-                # or a valid folder id the caller has access to).
-                recording.folder_id = target_folder_id
-                if target is not None:
-                    from src.api.folders import apply_group_folder_shares
-                    apply_group_folder_shares(recording, target)
+                # `target` already validated above (None to remove, or a
+                # folder the caller may put this recording in). The folder's
+                # shares, and the end of the previous folder's (#515, #582).
+                from src.services.folder_assign import assign_folder
+                folder_shares_created += assign_folder(recording, target)
 
             # Handle tag additions.
             # Authorize each tag_id: personal tags must be owned, group
@@ -4548,6 +4540,13 @@ def batch_update_recordings():
             results.append({'id': recording_id, 'success': False,
                             'error': unexpected_error_body(e)['error']})
 
+    # A move that shares a recording needs the share scope on a scoped
+    # token; a refusal changes none of the recordings.
+    from src.services.folder_assign import share_refusal
+    refusal = share_refusal(folder_shares_created)
+    if refusal is not None:
+        db.session.rollback()
+        return refusal
     db.session.commit()
 
     success_count = sum(1 for r in results if r['success'])
@@ -4899,15 +4898,25 @@ def upload_recording():
         if not _usable(tag):
             ignored_tags.append(int(raw) if str(raw).isdigit() else raw)
     ignored_folder = None
+    upload_folder = None
     if form.get('folder_id'):
+        from src.services.folder_assign import folder_share_refusal, placement_error
         raw = form.get('folder_id')
         folder = db.session.get(Folder, int(raw)) if str(raw).isdigit() else None
-        if not _usable(folder):
+        if folder is None or placement_error(current_user.id, folder, current_user, 'ignored'):
             ignored_folder = int(raw) if str(raw).isdigit() else raw
+        else:
+            upload_folder = folder
     if (form.get('strict') or '').lower() == 'true' and (ignored_tags or ignored_folder is not None):
         return jsonify({'error': translate('server.apiError.upload_tag_or_folder_forbidden'),
                         'code': 'invalid_parameter',
                         'ignored': {'tag_ids': ignored_tags, 'folder_id': ignored_folder}}), 400
+    if upload_folder is not None:
+        # Uploading into a group folder shares the recording: a scoped token
+        # needs the share scope, as a move into the folder does.
+        refusal = folder_share_refusal(upload_folder, current_user.id)
+        if refusal is not None:
+            return refusal
 
     def _prepare(recording):
         if participants is not None:
