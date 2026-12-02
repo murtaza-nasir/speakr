@@ -60,7 +60,7 @@
                 <button type="button" @click="toggleMetaMorePopover($event)"
                         class="chip-meta chip-meta--clickable"
                         :title="t('detail.more')" :aria-label="t('detail.more')"
-                        :aria-expanded="showMetaMorePopover ? 'true' : 'false'">
+                        aria-haspopup="true" :aria-expanded="showMetaMorePopover ? 'true' : 'false'">
                     <i class="fas fa-ellipsis-h"></i>
                 </button>
                 <div v-if="showMetaMorePopover" @click="showMetaMorePopover = false" class="fixed inset-0 z-40"></div>

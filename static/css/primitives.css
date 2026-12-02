@@ -904,6 +904,9 @@ html.dark select.field {
    tag chips shortened. */
 [data-meta-row] > * { flex-shrink: 0; }
 [data-meta-row] .meta-fact--hidden { display: none !important; }
+/* The "More" chip has an icon and no text: the icon takes the line height of
+   a label so the chip is as tall as its neighbours. */
+[data-meta-more] > .chip-meta > i { line-height: inherit; }
 [data-meta-row].meta-row--tight > [data-meta-shrink] { flex-shrink: 1; min-width: 3rem; }
 [data-meta-row].meta-row--tight > .meta-chips { overflow: hidden; }
 
