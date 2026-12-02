@@ -6,6 +6,7 @@ import { isValidDateInput } from './modules/utils/date-filter.js';
 import { resolveInitialSort } from './modules/utils/sort-preference.js';
 import { keepSelectionAfterReconcile } from './modules/utils/reconcile-selection.js';
 import { releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
+import { copySpanLabel } from './modules/utils/copy-span.js';
 import { useUpload } from './modules/composables/upload.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
@@ -4221,6 +4222,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 showDuplicatesModal.value = true;
             };
 
+            // The kept span and length of one entry of the copies dialog (#761)
+            const duplicateSpanLabel = (copy) => copySpanLabel(copy, { t: safeT, formatTime, formatDuration });
+
             const navigateToDuplicate = (id) => {
                 showDuplicatesModal.value = false;
                 const rec = recordings.value.find(r => r.id === id);
@@ -5245,6 +5249,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 duplicatesModalData,
                 openDuplicatesModal,
                 navigateToDuplicate,
+                duplicateSpanLabel,
                 regenEdited, regenSourceLabel, regenSaveLabel, regenStartFromGroups, regenOptionLabel,
                 regenVariablesSetCount, regenCanRun, REGEN_MAX_PROMPT_LENGTH,
                 recordingDisclaimerHtml,

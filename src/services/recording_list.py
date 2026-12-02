@@ -17,6 +17,7 @@ from src.database import db
 from src.models import (
     Folder, GroupMembership, InternalShare, Recording, RecordingTag, Share, SharedRecordingState, Tag, User,
 )
+from src.models.recording import copy_span_fields, resolved_span
 
 # Long columns the list payload never reads. Nothing on the list path may
 # touch them: a deferred column read later costs one query per row.
@@ -162,14 +163,15 @@ class RecordingListBatch:
         if not pairs:
             return {}
         rows = db.session.query(Recording.id, Recording.title, Recording.created_at, Recording.user_id,
-                                Recording.file_hash).filter(
+                                Recording.file_hash, Recording.upload_trim_start, Recording.upload_trim_end,
+                                Recording.audio_duration_seconds).filter(
             Recording.user_id.in_(sorted({u for u, _ in pairs})),
             Recording.file_hash.in_(sorted({h for _, h in pairs})),
         ).order_by(Recording.created_at, Recording.id)
         copies = {}
-        for rid, title, created_at, user_id, file_hash in rows:
+        for rid, title, created_at, user_id, file_hash, start, end, duration in rows:
             if (user_id, file_hash) in pairs:
-                copies.setdefault((user_id, file_hash), []).append((rid, title, created_at))
+                copies.setdefault((user_id, file_hash), []).append((rid, title, created_at, start, end, duration))
         return copies
 
     def duplicate_info(self, recording):
@@ -179,6 +181,7 @@ class RecordingListBatch:
         dupes = self._duplicates.get((recording.user_id, recording.file_hash), [])
         if len(dupes) <= 1:
             return None
+        own_span = resolved_span(recording.upload_trim_start, recording.upload_trim_end)
         return {
             'total_copies': len(dupes),
             'copies': [
@@ -187,8 +190,10 @@ class RecordingListBatch:
                     'title': title or f'#{rid}',
                     'created_at': created_at.isoformat() if created_at else None,
                     'is_self': rid == recording.id,
+                    **copy_span_fields(start, end, duration),
+                    'is_same_span': rid == recording.id or resolved_span(start, end) == own_span,
                 }
-                for rid, title, created_at in dupes
+                for rid, title, created_at, start, end, duration in dupes
             ],
         }
 

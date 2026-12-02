@@ -21,6 +21,12 @@
                             <span v-if="copy.is_self" class="t-meta ml-1" v-text="t('upload.currentCopy')"></span>
                         </div>
                         <div class="t-meta">${ formatDisplayDate(copy.created_at) }</div>
+                        <!-- The kept span and length, and a marker on each copy that keeps the same audio (#761) -->
+                        <div class="t-meta flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span data-copy-span v-text="duplicateSpanLabel(copy)"></span>
+                            <span v-if="copy.is_same_span" data-copy-same-span class="pill-status pill-status--info"
+                                  v-text="t('upload.copyIdenticalAudio')"></span>
+                        </div>
                     </div>
                     <i v-if="!copy.is_self" class="fas fa-chevron-right text-xs text-[var(--text-muted)]"></i>
                 </button>

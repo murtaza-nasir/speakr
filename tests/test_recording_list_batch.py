@@ -839,3 +839,74 @@ def test_full_list_tag_folder_and_overview_statements_do_not_grow_with_rows(kind
             assert count <= STATEMENT_BOUND
     finally:
         _cleanup(small_users + large_users, small_groups + large_groups)
+
+
+# --------------------------------------------------------------------------- #
+# Kept span of each copy (#761)
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def span_copies():
+    """Recordings of one owner and one file hash, one per (start, end, duration)."""
+    owners = []
+
+    def make(*spans):
+        with app.app_context():
+            owner = _user("span")
+            owners.append(owner.id)
+            file_hash = uuid.uuid4().hex
+            base = datetime(2026, 1, 1, 9, 0)
+            ids = []
+            for i, (start, end, duration) in enumerate(spans):
+                rec = _rec(owner, f"Copy {i}", "spans", file_hash=file_hash, upload_trim_start=start,
+                           upload_trim_end=end, audio_duration_seconds=duration,
+                           created_at=base + timedelta(minutes=i))
+                ids.append(rec.id)
+            db.session.commit()
+            return owner.id, ids
+
+    yield make
+    _cleanup(owners, [])
+
+
+def _copies_by_path(owner_id, row_id):
+    """duplicate_info of one row from the page (batch), GET /recordings (map) and the per-row path."""
+    page = next(r for r in _page(owner_id)["recordings"] if r["id"] == row_id)
+    full = next(r for r in _get(owner_id, "/recordings") if r["id"] == row_id)
+    per_row = _legacy_plain_rows(owner_id, [row_id])[0]
+    return {"page": page["duplicate_info"], "map": full["duplicate_info"], "per_row": per_row["duplicate_info"]}
+
+
+def test_duplicate_entries_carry_the_kept_span_and_length(span_copies):
+    owner, (a, b, c) = span_copies((1, 4, 3.0), (1, 4, 3.0), (3, 5, 2.0))
+    for path, info in _copies_by_path(owner, a).items():
+        assert info["total_copies"] == 3, path
+        assert [e["id"] for e in info["copies"]] == [a, b, c], path
+        spans = {e["id"]: (e["upload_trim_start"], e["upload_trim_end"], e["kept_seconds"]) for e in info["copies"]}
+        assert spans == {a: (1, 4, 3), b: (1, 4, 3), c: (3, 5, 2)}, path
+
+
+def test_duplicate_entries_mark_only_the_same_span(span_copies):
+    owner, (a, b, c) = span_copies((1, 4, 3.0), (1, 4, 3.0), (3, 5, 2.0))
+    for path, info in _copies_by_path(owner, a).items():
+        assert {e["id"]: e["is_same_span"] for e in info["copies"]} == {a: True, b: True, c: False}, path
+        assert {e["id"]: e["is_self"] for e in info["copies"]} == {a: True, b: False, c: False}, path
+    for path, info in _copies_by_path(owner, c).items():
+        assert {e["id"]: e["is_same_span"] for e in info["copies"]} == {a: False, b: False, c: True}, path
+
+
+def test_untrimmed_copies_mark_each_other(span_copies):
+    # The stored duration is the kept audio: an upload of a 60 s file that
+    # keeps from 0:05 stores 55 s.
+    owner, (a, b, c) = span_copies((None, None, 60.0), (None, None, 60.0), (5, None, 55.0))
+    for path, info in _copies_by_path(owner, a).items():
+        assert {e["id"]: e["is_same_span"] for e in info["copies"]} == {a: True, b: True, c: False}, path
+        assert {e["id"]: e["kept_seconds"] for e in info["copies"]} == {a: 60, b: 60, c: 55}, path
+    for path, info in _copies_by_path(owner, c).items():
+        assert {e["id"]: e["is_same_span"] for e in info["copies"]} == {a: False, b: False, c: True}, path
+
+
+def test_a_blank_start_is_the_start_of_the_file(span_copies):
+    owner, (a, b) = span_copies((None, 4, 4.0), (0, 4, 4.0))
+    for path, info in _copies_by_path(owner, a).items():
+        assert all(e["is_same_span"] for e in info["copies"]), path

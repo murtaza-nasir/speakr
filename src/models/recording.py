@@ -14,6 +14,28 @@ from src.utils import md_to_html
 logger = logging.getLogger(__name__)
 
 
+def copy_span_fields(start, end, duration):
+    """The kept span of one copy in duplicate_info (#761).
+
+    ``upload_trim_start`` and ``upload_trim_end`` are the stored bounds; NULL
+    keeps the start or the real end of the file. ``kept_seconds`` is the end
+    minus the start when the end is stored. With no stored end it is the
+    stored duration, which is already the length of the kept audio, or None
+    when no duration is stored.
+    """
+    if end is not None:
+        kept = end - (start or 0)
+    else:
+        kept = duration
+    return {'upload_trim_start': start, 'upload_trim_end': end, 'kept_seconds': kept}
+
+
+def resolved_span(start, end):
+    """A kept span with a blank start read as 0. A blank end stays None: the
+    end of the file, which is the same for every copy of one file."""
+    return (start or 0, end)
+
+
 class Recording(db.Model):
     """Main recording model storing audio files and their metadata."""
 
@@ -296,17 +318,20 @@ class Recording(db.Model):
         rows = (
             cls.query
             .filter(cls.user_id == user_id, cls.file_hash != None)  # noqa: E711
-            .with_entities(cls.id, cls.title, cls.created_at, cls.file_hash)
+            .with_entities(cls.id, cls.title, cls.created_at, cls.file_hash,
+                           cls.upload_trim_start, cls.upload_trim_end, cls.audio_duration_seconds)
             .order_by(cls.created_at)
             .all()
         )
         grouped = {}
-        for rid, title, created, fh in rows:
-            grouped.setdefault(fh, []).append((rid, title, created))
+        for rid, title, created, fh, start, end, duration in rows:
+            grouped.setdefault(fh, []).append((rid, title, created, start, end, duration))
         out = {}
         for fh, items in grouped.items():
             if len(items) <= 1:
                 continue
+            # is_same_span depends on the row being serialized, so
+            # _dup_from_map_or_query adds it; the map is shared by the page.
             out[fh] = {
                 'total_copies': len(items),
                 'copies': [
@@ -314,8 +339,9 @@ class Recording(db.Model):
                         'id': rid,
                         'title': title,
                         'created_at': created.isoformat() if created else None,
+                        **copy_span_fields(start, end, duration),
                     }
-                    for (rid, title, created) in items
+                    for (rid, title, created, start, end, duration) in items
                 ],
             }
         return out
@@ -332,9 +358,11 @@ class Recording(db.Model):
             Recording.user_id == self.user_id,
             Recording.file_hash == self.file_hash,
         ).with_entities(
-            Recording.id, Recording.title, Recording.created_at
+            Recording.id, Recording.title, Recording.created_at,
+            Recording.upload_trim_start, Recording.upload_trim_end, Recording.audio_duration_seconds,
         ).order_by(Recording.created_at).all()
         if len(dupes) > 1:
+            own_span = resolved_span(self.upload_trim_start, self.upload_trim_end)
             return {
                 'total_copies': len(dupes),
                 'copies': [
@@ -342,7 +370,10 @@ class Recording(db.Model):
                         'id': d.id,
                         'title': d.title or f'#{d.id}',
                         'created_at': d.created_at.isoformat() if d.created_at else None,
-                        'is_self': d.id == self.id
+                        'is_self': d.id == self.id,
+                        **copy_span_fields(d.upload_trim_start, d.upload_trim_end, d.audio_duration_seconds),
+                        'is_same_span': (d.id == self.id
+                                         or resolved_span(d.upload_trim_start, d.upload_trim_end) == own_span),
                     }
                     for d in dupes
                 ]
@@ -519,11 +550,14 @@ class Recording(db.Model):
             entry = duplicate_info_map.get(self.file_hash)
             if not entry:
                 return None
-            # Annotate is_self for the current row, matching the
-            # legacy per-row payload shape.
+            # Annotate is_self and is_same_span for the current row,
+            # matching the per-row payload shape.
+            own_span = resolved_span(self.upload_trim_start, self.upload_trim_end)
             copies = []
             for c in entry['copies']:
-                copies.append({**c, 'is_self': c['id'] == self.id})
+                is_self = c['id'] == self.id
+                same = is_self or resolved_span(c['upload_trim_start'], c['upload_trim_end']) == own_span
+                copies.append({**c, 'is_self': is_self, 'is_same_span': same})
             return {'total_copies': entry['total_copies'], 'copies': copies}
         return self.get_duplicate_info()
 

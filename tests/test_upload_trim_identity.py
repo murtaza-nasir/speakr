@@ -206,3 +206,25 @@ def test_a_later_trim_does_not_change_the_idempotency_key(user, tmp_path):
         finally:
             APIToken.query.filter_by(user_id=user).delete()
             db.session.commit()
+
+
+def test_the_upload_answer_carries_the_span_of_every_copy(user, tmp_path):
+    payload = _two_tone_mp3(tmp_path / "two.mp3")
+    with app.app_context():
+        first = _post_upload(user, payload, "two.mp3", {"trim_start": "1", "trim_end": "4"})
+        assert first.status_code == 202
+        first_id = first.get_json()["id"]
+
+        second = _post_upload(user, payload, "two.mp3", {"trim_start": "3", "trim_end": "5"})
+        assert second.status_code == 202
+        body = second.get_json()
+        info = body["duplicate_info"]
+        assert info["total_copies"] == 2
+        entries = {e["id"]: e for e in info["copies"]}
+        assert set(entries) == {first_id, body["id"]}
+        assert (entries[first_id]["upload_trim_start"], entries[first_id]["upload_trim_end"],
+                entries[first_id]["kept_seconds"]) == (1, 4, 3)
+        assert (entries[body["id"]]["upload_trim_start"], entries[body["id"]]["upload_trim_end"],
+                entries[body["id"]]["kept_seconds"]) == (3, 5, 2)
+        assert entries[first_id]["is_same_span"] is False
+        assert entries[body["id"]]["is_same_span"] is True
