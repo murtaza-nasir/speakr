@@ -198,6 +198,7 @@ def _legacy_rows(viewer_id, ids):
     """
     from src.app import get_user_recording_status, has_recording_access
     from src.services.recording_state import get_user_archived
+    from src.services.recording_deletion import may_delete_recordings
 
     with app.app_context():
         current_user = db.session.get(User, viewer_id)
@@ -219,7 +220,7 @@ def _legacy_rows(viewer_id, ids):
             rec_dict['is_highlighted'] = user_highlighted
             rec_dict['is_archived'] = get_user_archived(recording, current_user)
             rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)
-            rec_dict['can_delete'] = is_owner and (rec_module.USERS_CAN_DELETE or current_user.is_admin)
+            rec_dict['can_delete'] = is_owner and may_delete_recordings(current_user)
             if not is_owner:
                 owner = db.session.get(User, recording.user_id)
                 rec_dict['owner_username'] = _legacy_owner_username(owner)

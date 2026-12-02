@@ -2838,19 +2838,15 @@ def replace_summary(recording_id):
 @login_required
 @audit.emits('recording.deleted')
 def delete_recording(recording_id):
-    """Delete a recording."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
+    """Delete a recording: the owner's own, or any recording for an admin."""
+    from src.services.recording_deletion import NOT_OWNER, deletable_recording, delete_refusal
+    recording = deletable_recording(recording_id, current_user, via_api=True)
+    if recording is None:
         return jsonify(api_error('recording_not_found')), 404
-
-    # Check ownership (only owner can delete)
-    if recording.user_id != current_user.id:
+    refusal = delete_refusal(current_user, recording, via_api=True)
+    if refusal == NOT_OWNER:
         return jsonify(api_error('delete_owner_only')), 403
-
-    # Check if deletion is allowed
-    from src.models import SystemSetting
-    USERS_CAN_DELETE = bool(SystemSetting.get_setting('users_can_delete', os.environ.get('USERS_CAN_DELETE', 'true').lower() == 'true'))
-    if not USERS_CAN_DELETE and not current_user.is_admin:
+    if refusal:
         return jsonify(api_error('deletion_not_allowed')), 403
 
     # Same deletion as the web app: storage-aware media removal, snippets and
@@ -2878,9 +2874,8 @@ def delete_recording_audio(recording_id):
         return jsonify(api_error('recording_not_found')), 404
     if recording.user_id != current_user.id:
         return jsonify(api_error('delete_owner_only')), 403
-    from src.models import SystemSetting
-    USERS_CAN_DELETE = bool(SystemSetting.get_setting('users_can_delete', os.environ.get('USERS_CAN_DELETE', 'true').lower() == 'true'))
-    if not USERS_CAN_DELETE and not current_user.is_admin:
+    from src.services.recording_deletion import may_delete_recordings
+    if not may_delete_recordings(current_user):
         return jsonify(api_error('deletion_not_allowed')), 403
     if recording.audio_deleted_at:
         return jsonify(api_error('audio_already_removed')), 409
@@ -4583,19 +4578,22 @@ def batch_delete_recordings():
     if not is_int_list(recording_ids):
         return jsonify(api_error('invalid_recording_ids_list')), 400
 
-    from src.models import SystemSetting
-    USERS_CAN_DELETE = bool(SystemSetting.get_setting('users_can_delete', os.environ.get('USERS_CAN_DELETE', 'true').lower() == 'true'))
-    if not USERS_CAN_DELETE and not current_user.is_admin:
+    from src.services.recording_deletion import (
+        MAX_BATCH_DELETE, deletable_recording, delete_refusal, may_delete_recordings)
+    if len(recording_ids) > MAX_BATCH_DELETE:
+        return jsonify(api_error('bulk_delete_limit')), 400
+    allowed = may_delete_recordings(current_user)
+    if not allowed:
         return jsonify(api_error('deletion_not_allowed')), 403
 
     results = []
     for recording_id in recording_ids:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not (current_user.is_admin or has_recording_access(recording, current_user)):
+        recording = deletable_recording(recording_id, current_user, via_api=True)
+        if recording is None:
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
 
-        if recording.user_id != current_user.id and not current_user.is_admin:
+        if delete_refusal(current_user, recording, via_api=True, allowed=allowed):
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 
