@@ -73,8 +73,9 @@ from werkzeug.utils import secure_filename
 
 from src.database import db
 from src.models import (
-    Folder, GroupMembership, ProcessingJob, Recording, RecordingTag, SystemSetting, Tag,
+    Folder, GroupMembership, ProcessingJob, Recording, SystemSetting, Tag,
 )
+from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
 from src.utils.audio_conversion import convert_if_needed
@@ -827,8 +828,9 @@ def select_tags_and_folder(*, form, owner):
         # Check if tag belongs to user OR is a group tag where user is a member
         tag = Tag.query.filter_by(id=tag_id).first()
         if tag and tag.id not in seen_tag_ids:
-            # Allow tag if it's user's own tag OR it's a group tag where user is a member
-            if tag.user_id == owner.id or (tag.group_id and GroupMembership.query.filter_by(group_id=tag.group_id, user_id=owner.id).first()):
+            # The owner's personal tag or a tag of the owner's group
+            # (src/services/tag_apply.py)
+            if not tag_use_error(owner.id, tag):
                 selected_tags.append(tag)
                 seen_tag_ids.add(tag.id)
         tag_index += 1
@@ -839,7 +841,7 @@ def select_tags_and_folder(*, form, owner):
         if single_tag_id:
             # Check if tag belongs to user OR is a group tag where user is a member
             tag = Tag.query.filter_by(id=single_tag_id).first()
-            if tag and (tag.user_id == owner.id or (tag.group_id and GroupMembership.query.filter_by(group_id=tag.group_id, user_id=owner.id).first())):
+            if tag and not tag_use_error(owner.id, tag):
                 selected_tags.append(tag)
 
     # Get folder_id if provided
@@ -957,15 +959,10 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
                             f"as {loggable_locator(stored_object.locator)}")
 
     try:
-        # Add tags to recording if selected (preserve order)
-        for order, tag in enumerate(selected_tags, 1):
-            new_association = RecordingTag(
-                recording_id=recording.id,
-                tag_id=tag.id,
-                order=order,
-                added_at=datetime.utcnow()
-            )
-            db.session.add(new_association)
+        # Add tags to recording if selected (preserve order). The recording
+        # is not completed yet: a group tag shares it when processing
+        # completes (src/tasks/processing.py).
+        attach_tags(recording, selected_tags)
 
         db.session.commit()
     except Exception:

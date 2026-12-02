@@ -240,8 +240,9 @@ def _apply_finalize_metadata(recording, metadata):
     chain as a drag-drop upload. Mutates and returns ``metadata`` so the
     transcribe kickoff sees the resolved options.
     """
-    from src.models import Tag, RecordingTag
-    from src.models.organization import Folder, GroupMembership
+    from src.models import Tag
+    from src.models.organization import Folder
+    from src.services.tag_apply import attach_tags, tag_use_error
     from src.utils.request_body import DB_INT_MAX, DB_INT_MIN
 
     raw_tags = metadata.get('tags') or []
@@ -257,30 +258,19 @@ def _apply_finalize_metadata(recording, metadata):
             tag_ids.append(tid)
 
     selected_tags = []
-    for order, tid in enumerate(tag_ids, 1):
+    for tid in tag_ids:
         tag = db.session.get(Tag, tid)
         if not tag:
             continue
-        allowed = tag.user_id == recording.user_id or (
-            tag.group_id
-            and GroupMembership.query.filter_by(
-                group_id=tag.group_id, user_id=recording.user_id).first()
-        )
-        if not allowed:
+        if tag_use_error(recording.user_id, tag):
             logger.warning(
                 f"Skipping tag {tid} on recording {recording.id}: "
                 f"user {recording.user_id} has no access")
             continue
-        if RecordingTag.query.filter_by(recording_id=recording.id, tag_id=tag.id).first():
-            selected_tags.append(tag)
-            continue
-        db.session.add(RecordingTag(
-            recording_id=recording.id,
-            tag_id=tag.id,
-            order=order,
-            added_at=datetime.utcnow(),
-        ))
         selected_tags.append(tag)
+    # In order after any tag already there; shares come when processing
+    # completes (src/services/tag_apply.py)
+    attach_tags(recording, selected_tags)
 
     first_tag = selected_tags[0] if selected_tags else None
     folder = db.session.get(Folder, recording.folder_id) if recording.folder_id else None

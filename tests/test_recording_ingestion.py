@@ -1261,9 +1261,20 @@ def test_a_failed_commit_removes_the_stored_object(tagworld, staged):
     with app.app_context():
         tag = db.session.get(Tag, w.own_tag)
         storage = _DeletingStorage()
-        with patch("src.services.storage_quota.reserve_room"), pytest.raises(IntegrityError):
-            # store_recording expects distinct tags; a repeat breaks the commit.
-            _store(w.owner, staged, storage, selected_tags=[tag, tag])
+        from src.models import RecordingTag
+        from src.services import tag_apply
+
+        def attach_twice(recording, tags, **kwargs):
+            # attach_tags keeps a repeated tag once; a second row for the
+            # same tag, added behind its back, breaks the commit.
+            added = tag_apply.attach_tags(recording, tags, **kwargs)
+            db.session.add(RecordingTag(recording_id=recording.id, tag_id=tags[0].id, order=99))
+            return added
+
+        with patch("src.services.storage_quota.reserve_room"), \
+                patch("src.services.recording_ingestion.attach_tags", attach_twice), \
+                pytest.raises(IntegrityError):
+            _store(w.owner, staged, storage, selected_tags=[tag])
         db.session.rollback()
         uploaded = [c for c in storage.calls if c[0] == "upload"]
         assert len(uploaded) == 1

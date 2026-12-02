@@ -22,7 +22,7 @@ from flask import current_app
 from sqlalchemy.exc import OperationalError
 
 from src.database import db
-from src.models import Recording, RecordingTag
+from src.models import Recording
 from src.models.upload_join import UploadJoinPart
 from src.utils.log_filters import loggable_error, loggable_locator
 
@@ -185,8 +185,8 @@ def create_joined_recording(owner, parts, *, title=None, notes=None, folder=None
         from src.services.folder_assign import assign_folder
         assign_folder(recording, folder)
     db.session.flush()
-    for order, tag in enumerate(tags, 1):
-        db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now))
+    from src.services.tag_apply import attach_tags
+    attach_tags(recording, list(tags))
     for p in parts:
         p.recording_id = recording.id
     db.session.commit()
