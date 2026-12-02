@@ -50,7 +50,8 @@ _example = read_example()
 USER = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
 PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 
-MENU_ENTRIES = ("Notifications", "Settings", "Shared recordings", "Sign out")
+# Notifications is listed only while there are notices, so it is not here
+MENU_ENTRIES = ("Settings", "Shared recordings", "Sign out")
 # A translation key: two or more dot-separated identifiers, the first one
 # lower case (nav.account, inquire.title, tokenBudget.percentage).
 TRANSLATION_KEY = re.compile(r"\b[a-z][a-zA-Z]*(?:\.[a-zA-Z]+)+\b")
