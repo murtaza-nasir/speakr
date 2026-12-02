@@ -649,7 +649,6 @@ html[data-ui-theme="focus"] body .recording-row::before {
 }
 html[data-ui-theme="focus"] body .recording-row:hover { --row-bg: var(--f-surface-2); }
 html[data-ui-theme="focus"] body .recording-row.is-active { --row-bg: var(--f-surface); box-shadow: var(--f-shadow-1), 0 0 0 1px var(--f-divider); }
-html[data-ui-theme="focus"] body .recording-row.is-active::before { background: var(--f-accent); }
 html[data-ui-theme="focus"] body .recording-row h4 {
     font-size: 14.5px;
     font-weight: 500;

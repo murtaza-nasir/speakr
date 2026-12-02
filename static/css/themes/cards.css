@@ -512,10 +512,6 @@ html[data-ui-theme="cards"] .sidebar .recording-group > .recording-row.card-row.
     border-color: color-mix(in oklab, var(--c-primary) 38%, transparent);
     box-shadow: var(--c-e2);
 }
-html[data-ui-theme="cards"] .sidebar .recording-group > .recording-row.card-row.is-active::before {
-    content: ''; position: absolute; inset-inline-start: 0; top: 14px; bottom: 14px; width: 4px;
-    border-radius: 0 4px 4px 0; background: var(--c-primary);
-}
 html[data-ui-theme="cards"] .rr-title { gap: 8px; }
 /* The badges (inbox, star, shared, audio removed) are taller than the
    title line: they are centered on it without adding to its height, so a

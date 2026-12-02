@@ -890,7 +890,7 @@ html[data-ui-theme="workspace"] .ws-row {
     transition: background var(--t-fast) ease;
 }
 html[data-ui-theme="workspace"] .ws-row:hover { background: var(--ws-hover); }
-html[data-ui-theme="workspace"] .ws-row.is-active { background: var(--ws-selected); box-shadow: inset 2px 0 0 var(--text-accent); border-top-left-radius: 2px; border-bottom-left-radius: 2px; }
+html[data-ui-theme="workspace"] .ws-row.is-active { background: var(--ws-selected); }
 html[data-ui-theme="workspace"] .ws-row__lead { width: 14px; flex: 0 0 14px; display: inline-flex; align-items: center; justify-content: center; }
 html[data-ui-theme="workspace"] .ws-row__lead .selection-checkbox { margin: 0; }
 html[data-ui-theme="workspace"] .ws-status {
