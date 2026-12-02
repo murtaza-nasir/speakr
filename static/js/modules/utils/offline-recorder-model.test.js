@@ -19,7 +19,7 @@ describe('the texts of the offline recorder', () => {
     });
 
     it('are translated in every language, with the same placeholders', () => {
-        for (const code of ['de', 'es', 'fr', 'pt-BR', 'ru', 'zh']) {
+        for (const code of ['de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh']) {
             const table = locale(code).offlineRecorder;
             expect(Object.keys(table).sort(), code).toEqual(Object.keys(DEFAULT_STRINGS).sort());
             for (const [key, text] of Object.entries(DEFAULT_STRINGS)) {
@@ -257,7 +257,7 @@ describe('the source of a recording (#697)', () => {
         expect(text).toBe(EN.offlineRecorder.noAudioTrack);
         expect(EN.errors.noAudioTrackInScreenShare.startsWith(text)).toBe(true);
         expect(text).not.toMatch(/help/i);
-        for (const code of ['de', 'es', 'fr', 'pt-BR', 'ru', 'zh']) {
+        for (const code of ['de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh']) {
             const table = locale(code);
             const own = (s) => s.replace(/[’']/g, "'");
             expect(own(table.errors.noAudioTrackInScreenShare).startsWith(own(table.offlineRecorder.noAudioTrack)), code).toBe(true);

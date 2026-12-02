@@ -273,6 +273,7 @@ class I18n {
             { code: 'zh', name: 'Chinese', nativeName: '中文' },
             { code: 'ru', name: 'Russian', nativeName: 'Русский' },
             { code: 'pt-BR', name: 'Portuguese (Brazil)', nativeName: 'Português (Brasil)' },
+            { code: 'lv', name: 'Latvian', nativeName: 'Latviešu' },
         ];
     }
 

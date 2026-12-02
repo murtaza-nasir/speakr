@@ -33,7 +33,7 @@ from src.config import ui_themes
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 THEMES_DIR = os.path.join(ROOT, 'templates', 'themes')
-LOCALES = ('en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh')
+LOCALES = ('en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh')
 
 # The default header's More menu repeats these actions below 1024px.
 _MORE_MENU_COPIES = {

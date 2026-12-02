@@ -187,7 +187,7 @@ def test_every_message_key_the_backend_raises_exists_in_every_locale():
         keys |= set(re.findall(r"'(notifications\.[A-Za-z0-9_.]+)'", src))
     assert keys, 'no notification keys found to check'
 
-    for lang in ('en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh'):
+    for lang in ('en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh'):
         data = json.load(open(f'static/locales/{lang}.json', encoding='utf-8'))
         for key in keys:
             node = data

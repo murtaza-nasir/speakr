@@ -46,7 +46,7 @@ import unicodedata
 
 # The English diarizer words, then transcription.speaker of every locale
 # (tests/test_generic_speaker_labels.py checks the locale files against this).
-SPEAKER_WORDS = ("speaker", "spk", "spkr", "sprecher", "hablante", "orateur", "orador", "спикер", "发言人")
+SPEAKER_WORDS = ("speaker", "spk", "spkr", "sprecher", "hablante", "orateur", "orador", "runātājs", "спикер", "发言人")
 
 _WORDS = "|".join(SPEAKER_WORDS)
 _NUMBERED = re.compile(rf"^(?:{_WORDS})[ _\-#]*[0-9]{{1,4}}$")

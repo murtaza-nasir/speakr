@@ -12,7 +12,7 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 THEMES = ('cards', 'classic', 'desk', 'focus', 'workspace')
-LOCALES = ('en', 'de', 'es', 'fr', 'pt-BR', 'ru', 'zh')
+LOCALES = ('en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh')
 
 
 def _read(*parts):
