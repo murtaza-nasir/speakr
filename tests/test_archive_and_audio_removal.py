@@ -131,6 +131,16 @@ def test_search_still_finds_archived_recordings(ctx):
     assert rec.id in _ids(c, q=rec.title)
 
 
+def test_search_still_finds_an_archived_recording_shared_with_me(ctx):
+    owner, other = _user(), _user()
+    rec = _rec(owner, title=f"Shared zebra review {uuid.uuid4().hex[:6]}")
+    _share(rec, owner, other)
+    c = _client(other)
+    c.post(f'/recording/{rec.id}/toggle_archive')
+    assert rec.id not in _ids(c)
+    assert rec.id in _ids(c, q=rec.title)
+
+
 def test_rows_with_null_archive_flag_stay_visible(ctx):
     user = _user()
     rec = _rec(user)

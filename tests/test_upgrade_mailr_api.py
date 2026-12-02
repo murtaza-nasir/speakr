@@ -104,7 +104,8 @@ def test_recording_updated_at_and_tombstones(tmp_path, fixture):
     if 8 in rows:
         assert rows[8].startswith("2024-03-02 11:30:00"), "filled from completed_at"
     assert titles[7] == "Old"
-    assert {"ix_recording_updated_at", "ix_recording_user_updated"} <= indexes
+    assert {"ix_recording_updated_at", "ix_recording_user_updated",
+            "ix_recording_user_created"} <= indexes
     assert "recording_tombstone" in tables
     assert ledger == 1 and since and since[0].endswith("Z")
     con = sqlite3.connect(db_path)
