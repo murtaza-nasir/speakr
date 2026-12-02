@@ -1172,12 +1172,13 @@ def test_basic_combined_filters_no_duplicate_join(api_emb):
 
 @contextmanager
 def _count_chunk_selects():
-    """Collect the SELECT statements that read transcript_chunks inside the block."""
+    """Collect the SELECT statements that read the chunk table inside the block."""
     statements = []
 
     def _before(conn, cursor, statement, parameters, context, executemany):
         text = statement.lower()
-        if text.lstrip().startswith("select") and "transcript_chunks" in text:
+        # The table is `transcript_chunk` in both SQLite and PostgreSQL.
+        if text.lstrip().startswith("select") and "transcript_chunk" in text:
             statements.append(statement)
 
     with app.app_context():
