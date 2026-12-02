@@ -426,7 +426,7 @@ def test_a_sliced_upload_of_a_recording_made_in_the_app_opens_over_the_quota(wor
     """A recording retried after a failure goes up as a sliced file past
     16 MB; like POST /upload it is accepted over the quota (#650) with the
     recorder session opened when it started (#744). The session is used up
-    only by the ingestion at finalize-upload."""
+    only by the deferred ingestion the finalize queues."""
     u = world["user"](quota_mb=1)
     client = app.test_client()
     _login(client, u)

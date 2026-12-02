@@ -347,8 +347,8 @@ def test_a_canceled_translation_leaves_the_recording_alone():
     assert (recording.status, recording.transcription, recording.summary) == ('COMPLETED', TRANSCRIPT, SUMMARY)
 
 
-@pytest.mark.parametrize('job_type', ['stitch', 'merge'])
-def test_assembly_jobs_are_not_canceled(job_type):
+@pytest.mark.parametrize('job_type', ['stitch', 'merge', 'ingest_upload'])
+def test_jobs_that_still_have_to_produce_the_audio_are_not_canceled(job_type):
     recording = _recording()
     job = _job(recording, job_type=job_type, status='queued')
     response = _cancel(recording.user_id, job.id)

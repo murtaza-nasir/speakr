@@ -2,20 +2,24 @@
 
 A sliced upload reuses the recording-session endpoints to carry a file in
 fixed-size byte slices past a reverse proxy whose body limit is below the
-file size, then finalizes through /finalize-upload, which byte-joins the
-slices and runs them through the same ingestion pipeline POST /upload
-uses.
+file size, then finalizes through /finalize-upload. That endpoint answers
+with a placeholder recording and enqueues an ingest job, which byte-joins
+the slices and runs them through the same ingestion pipeline POST /upload
+uses. A join part is the exception and still runs in the request, because
+the part that completes the group must return the joined recording id.
 
 The external effects of that pipeline (codec probe, conversion, storage,
-job queue) are mocked with the harness the /upload tests already use, so
-these tests assert the parts that are specific to slicing: the session is
-recognisable as a file upload, the reassembled bytes are the original
-bytes, the recorder's stitch path is kept away from them, and an
+job queue) are mocked with the harness the /upload tests already use, and
+the queued job is run by hand, so these tests assert the parts that are
+specific to slicing: the session is recognisable as a file upload, the
+request answers before hashing or probing, the reassembled bytes are the
+original bytes, the recorder's stitch path is kept away from them, and an
 abandoned one is expired rather than assembled into a truncated
 recording.
 """
 
 import hashlib
+import json
 import os
 import shutil
 import sys
@@ -30,7 +34,10 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import Recording, RecordingSession
+from src.models import ClientUpload, ProcessingJob, Recording, RecordingSession
+from src.models.upload_join import UploadJoinPart
+from src.services.job_queue import job_queue
+from src.services.storage_quota import StorageQuotaExceeded
 from src.api.recording_sessions import (
     _beat_until_stopped,
     _ingest_heartbeat_seconds,
@@ -72,6 +79,37 @@ def _send_slices(client, session_id, payload, slice_bytes=SLICE_BYTES):
             content_type="application/octet-stream",
         )
         assert response.status_code == 204, (index, response.data)
+
+
+def _run_ingest_upload(recording_id, user_id):
+    """Claim and run the deferred ingest, as the queue worker would."""
+    job_queue.init_app(app)
+    job = (ProcessingJob.query
+           .filter_by(recording_id=recording_id, job_type="ingest_upload", user_id=user_id)
+           .order_by(ProcessingJob.id.desc())
+           .first())
+    assert job is not None, "finalize-upload did not enqueue an ingest job"
+    job_id = job.id
+    job.status = "processing"
+    job.started_at = datetime.utcnow()
+    db.session.commit()
+    job_queue._process_job(job)
+    db.session.expire_all()
+    return db.session.get(ProcessingJob, job_id)
+
+
+def _params_of(recording_id, job_type, user_id):
+    job = (ProcessingJob.query
+           .filter_by(recording_id=recording_id, job_type=job_type, user_id=user_id)
+           .order_by(ProcessingJob.id.desc())
+           .first())
+    assert job is not None, f"no {job_type} job for recording {recording_id}"
+    return json.loads(job.params) if job.params else {}
+
+
+def _cleanup_jobs(user):
+    ProcessingJob.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    db.session.commit()
 
 
 def test_create_session_with_filename_marks_it_a_file_upload():
@@ -133,19 +171,23 @@ def test_finalize_upload_ingests_the_reassembled_original_bytes():
         _send_slices(client, session_id, payload)
 
         staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging) as (storage, enqueue):
+        with _upload_mocks(staging, patch_enqueue=False):
             response = client.post(
                 f"/upload/session/{session_id}/finalize-upload",
                 data={"title": "Sliced", "notes": "n"},
                 content_type="multipart/form-data",
             )
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            # The request answered with a placeholder the job fills in.
+            assert db.session.get(Recording, recording_id).status == "STITCHING"
 
-        assert response.status_code == 202, response.data
-        recording = db.session.get(Recording, response.get_json()["id"])
+            _run_ingest_upload(recording_id, user.id)
+
+        recording = db.session.get(Recording, recording_id)
         assert recording.title == "Sliced"
         assert recording.original_filename == "sample.mp3"
         assert recording.file_hash == hashlib.sha256(payload).hexdigest()
-        assert enqueue.called
 
         session = db.session.get(RecordingSession, session_id)
         assert session.status == "finalized"
@@ -154,7 +196,50 @@ def test_finalize_upload_ingests_the_reassembled_original_bytes():
         assert session.upload_filename is None
         assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
 
-        _cleanup(recording, user)
+        _cleanup_jobs(user)
+        _cleanup(recording, session, user)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_finalize_upload_answers_before_hashing_or_probing():
+    """The expensive steps run in the queued job, not while the request waits.
+
+    Hashing, probing and conversion are what took the finalize request long
+    for a large file. The placeholder answer only needs the session's size
+    check and the recording id the client contract expects.
+    """
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_deferred")
+        client = app.test_client()
+        _login(client, user)
+
+        payload = _payload(SLICE_BYTES * 2)
+        session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg",
+                                   total_bytes=len(payload))["session_id"]
+        _send_slices(client, session_id, payload)
+
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        with _upload_mocks(staging, patch_enqueue=False), \
+             patch("src.utils.file_hash.compute_file_sha256") as compute_hash, \
+             patch("src.services.recording_ingestion.probe_upload") as probe:
+            response = client.post(
+                f"/upload/session/{session_id}/finalize-upload",
+                data={}, content_type="multipart/form-data",
+            )
+
+        assert response.status_code == 202, response.data
+        body = response.get_json()
+        assert body["id"]
+        assert body["status"] == "STITCHING"
+        assert not compute_hash.called
+        assert not probe.called
+        assert _params_of(body["id"], "ingest_upload", user.id)["session_id"] == session_id
+
+        _cleanup_jobs(user)
+        _cleanup(db.session.get(Recording, body["id"]),
+                 db.session.get(RecordingSession, session_id), user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
@@ -171,20 +256,23 @@ def test_finalize_upload_carries_the_upload_form_through_ingestion():
         _send_slices(client, session_id, _payload(SLICE_BYTES * 2))
 
         staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging) as (storage, enqueue):
+        with _upload_mocks(staging, patch_enqueue=False):
             response = client.post(
                 f"/upload/session/{session_id}/finalize-upload",
                 data={"language": "fr", "min_speakers": "2", "max_speakers": "4"},
                 content_type="multipart/form-data",
             )
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            _run_ingest_upload(recording_id, user.id)
 
-        assert response.status_code == 202, response.data
-        params = enqueue.call_args.kwargs["params"]
+        params = _params_of(recording_id, "transcribe", user.id)
         assert params["language"] == "fr"
         assert params["min_speakers"] == 2
         assert params["max_speakers"] == 4
 
-        _cleanup(db.session.get(Recording, response.get_json()["id"]), user)
+        _cleanup_jobs(user)
+        _cleanup(db.session.get(Recording, recording_id), user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
@@ -220,10 +308,11 @@ def test_finalize_upload_rejects_slices_that_do_not_weigh_the_declared_size():
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
-def test_a_failed_finalize_upload_reclaims_the_slices_it_cannot_use():
+def test_a_failed_ingest_fails_the_placeholder_and_reclaims_the_slices():
     """Finalize only accepts a session in 'recording' and no sweep collects
     a terminal one, so slices left behind here leak the whole file until an
-    operator notices, the common cause being the disk that just filled."""
+    operator notices, the common cause being the disk that just filled. The
+    placeholder already answered with its id, so it is marked failed too."""
     upload_folder = _tmp_upload_folder()
     with app.app_context():
         app.config["UPLOAD_FOLDER"] = upload_folder
@@ -234,24 +323,138 @@ def test_a_failed_finalize_upload_reclaims_the_slices_it_cannot_use():
         session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg")["session_id"]
         _send_slices(client, session_id, _payload(SLICE_BYTES))
 
-        with patch("src.api.recording_sessions.byte_join",
-                   side_effect=OSError("No space left on device")):
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        with _upload_mocks(staging, patch_enqueue=False):
             response = client.post(
                 f"/upload/session/{session_id}/finalize-upload",
                 data={}, content_type="multipart/form-data")
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            with patch("src.api.recording_sessions.byte_join",
+                       side_effect=OSError("No space left on device")):
+                job = _run_ingest_upload(recording_id, user.id)
 
-        assert response.status_code == 500
-        assert db.session.get(RecordingSession, session_id).status == "failed"
-        assert db.session.get(RecordingSession, session_id).upload_filename is None
+        assert job.status == "failed"
+        session = db.session.get(RecordingSession, session_id)
+        assert session.status == "failed"
+        assert session.upload_filename is None
+        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+        recording = db.session.get(Recording, recording_id)
+        assert recording.status == "FAILED"
+        assert "reassemble" in (recording.error_message or "")
+
+        _cleanup_jobs(user)
+        _cleanup(recording, session, user)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_cancel_before_the_ingest_stores_the_file_leaves_no_placeholder():
+    """The browser aborted while the upload was queued. The placeholder was
+    never announced, so it is discarded instead of shown FAILED, and the
+    slices are reclaimed."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_canceled")
+        client = app.test_client()
+        _login(client, user)
+
+        client_upload_id = uuid.uuid4().hex
+        session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg")["session_id"]
+        _send_slices(client, session_id, _payload(SLICE_BYTES))
+
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        with _upload_mocks(staging, patch_enqueue=False):
+            response = client.post(
+                f"/upload/session/{session_id}/finalize-upload",
+                data={"client_upload_id": client_upload_id},
+                content_type="multipart/form-data")
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            assert db.session.get(Recording, recording_id) is not None
+
+            canceled = client.post("/upload/cancel",
+                                   json={"client_upload_id": client_upload_id})
+            assert canceled.status_code == 200
+
+            job = _run_ingest_upload(recording_id, user.id)
+
+        # The cancel is not a job failure: the placeholder and its jobs are
+        # gone, so nothing is left to retry and no failed outcome is reported.
+        assert job is None
+        assert db.session.get(Recording, recording_id) is None
+        assert ProcessingJob.query.filter_by(
+            recording_id=recording_id, job_type="ingest_upload").first() is None
+        session = db.session.get(RecordingSession, session_id)
+        assert session.status == "failed"
+        assert session.finalized_recording_id is None
         assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
 
-        _cleanup(user)
+        _cleanup_jobs(user)
+        _cleanup(session, user)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_an_upload_claimed_by_a_dead_copy_waits_for_a_later_attempt():
+    """A worker can die between claiming the upload and storing it. The
+    claim outlives it for a while, so a job that meets it must not fail the
+    placeholder: the file is fine, and a later replay or cleanup ingests it
+    once the claim has gone stale."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_claimed")
+        client = app.test_client()
+        _login(client, user)
+
+        from src.services.upload_cancel import claim_upload
+        client_upload_id = uuid.uuid4().hex
+        claim_upload(user.id, client_upload_id)
+
+        payload = _payload(SLICE_BYTES)
+        session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg",
+                                   total_bytes=len(payload))["session_id"]
+        _send_slices(client, session_id, payload)
+
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        with _upload_mocks(staging, patch_enqueue=False), \
+             patch("src.services.upload_cancel.CLAIM_WAIT_SECONDS", 0):
+            response = client.post(
+                f"/upload/session/{session_id}/finalize-upload",
+                data={"client_upload_id": client_upload_id},
+                content_type="multipart/form-data")
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            first = _run_ingest_upload(recording_id, user.id)
+
+            assert first.status == "failed"
+            assert db.session.get(Recording, recording_id).status == "STITCHING"
+            assert db.session.get(RecordingSession, session_id).status == "finalizing"
+
+            # The claim goes stale: the retry's replay enqueues a fresh job.
+            row = ClientUpload.query.filter_by(
+                user_id=user.id, client_upload_id=client_upload_id).one()
+            row.claimed_at = datetime.utcnow() - timedelta(minutes=30)
+            db.session.commit()
+
+            replay = client.post(f"/upload/session/{session_id}/finalize-upload",
+                                 data={}, content_type="multipart/form-data")
+            assert replay.status_code == 202, replay.data
+            second = _run_ingest_upload(recording_id, user.id)
+
+        assert second.status == "completed"
+        recording = db.session.get(Recording, recording_id)
+        assert recording.file_hash == hashlib.sha256(payload).hexdigest()
+        assert db.session.get(RecordingSession, session_id).status == "finalized"
+
+        _cleanup_jobs(user)
+        _cleanup(recording, db.session.get(RecordingSession, session_id), user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
 def test_a_finalize_upload_cannot_be_aborted_while_it_is_ingesting():
-    """The slices are being read in-request, so honouring the abort would
-    delete the ingesting file out from under the request."""
+    """The deferred ingest reads the slices, so honouring the abort would
+    delete the file out from under the job."""
     upload_folder = _tmp_upload_folder()
     with app.app_context():
         app.config["UPLOAD_FOLDER"] = upload_folder
@@ -308,6 +511,60 @@ def test_the_two_finalize_routes_reject_each_others_sessions():
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
+def test_a_join_part_keeps_the_synchronous_path():
+    """The completing part must return the joined recording in its own
+    response, so join parts still ingest in-request and queue no deferred
+    ingest job."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join")
+        client = app.test_client()
+        _login(client, user)
+
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+
+        with _upload_mocks(staging) as (storage, enqueue):
+            first_session = _open_session(client, filename="part1.mp3", mime_type="audio/mpeg",
+                                          total_bytes=len(payload))["session_id"]
+            _send_slices(client, first_session, payload)
+            first = client.post(
+                f"/upload/session/{first_session}/finalize-upload",
+                data={"join_group": group, "join_index": "0", "join_count": "2"},
+                content_type="multipart/form-data",
+            )
+            assert first.status_code == 202, first.data
+            assert first.get_json()["join_pending"] is True
+
+            second_session = _open_session(client, filename="part2.mp3", mime_type="audio/mpeg",
+                                           total_bytes=len(payload))["session_id"]
+            _send_slices(client, second_session, payload)
+            second = client.post(
+                f"/upload/session/{second_session}/finalize-upload",
+                data={"join_group": group, "join_index": "1", "join_count": "2"},
+                content_type="multipart/form-data",
+            )
+
+        assert second.status_code == 202, second.data
+        body = second.get_json()
+        assert body["id"]
+        assert body["joined_parts"] == 2
+        assert [call.kwargs["job_type"] for call in enqueue.call_args_list] == ["merge"]
+        assert ProcessingJob.query.filter_by(
+            user_id=user.id, job_type="ingest_upload").count() == 0
+        assert db.session.get(RecordingSession, first_session).status == "finalized"
+        assert db.session.get(RecordingSession, second_session).status == "finalized"
+        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", first_session))
+        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", second_session))
+
+        UploadJoinPart.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+        db.session.commit()
+        _cleanup(db.session.get(Recording, body["id"]), user)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
 def test_cleanup_expires_an_abandoned_sliced_upload_instead_of_assembling_it():
     """Abandoned recorder sessions are auto-finalized because the browser
     holds the only copy of that audio. A sliced upload's original is still
@@ -339,10 +596,47 @@ def test_cleanup_expires_an_abandoned_sliced_upload_instead_of_assembling_it():
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
+def test_a_quota_refusal_in_the_job_fails_the_placeholder():
+    """The request could not know the quota answer without the size probe, so
+    a refusal arrives after the id has been handed out; the recording says
+    failed instead of staying in STITCHING forever."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_quota")
+        client = app.test_client()
+        _login(client, user)
+
+        session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg")["session_id"]
+        _send_slices(client, session_id, _payload(SLICE_BYTES))
+
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        with _upload_mocks(staging, patch_enqueue=False):
+            response = client.post(
+                f"/upload/session/{session_id}/finalize-upload",
+                data={}, content_type="multipart/form-data")
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            with patch("src.services.storage_quota.check_room",
+                       side_effect=StorageQuotaExceeded(90, 100, 20)):
+                job = _run_ingest_upload(recording_id, user.id)
+
+        assert job.status == "failed"
+        recording = db.session.get(Recording, recording_id)
+        assert recording.status == "FAILED"
+        assert "quota" in (recording.error_message or "").lower()
+        session = db.session.get(RecordingSession, session_id)
+        assert session.status == "failed"
+        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+
+        _cleanup_jobs(user)
+        _cleanup(recording, session, user)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
 def test_a_replayed_finalize_upload_returns_the_first_call_s_recording():
-    """Finalize is synchronous, so a client that retries it after a lost
-    response would otherwise be told 409 and re-upload the whole file it
-    had already delivered."""
+    """A client that retries after a lost response gets the placeholder the
+    first call created, and the retry does not queue a second ingest."""
     upload_folder = _tmp_upload_folder()
     with app.app_context():
         app.config["UPLOAD_FOLDER"] = upload_folder
@@ -354,7 +648,7 @@ def test_a_replayed_finalize_upload_returns_the_first_call_s_recording():
         _send_slices(client, session_id, _payload(SLICE_BYTES))
 
         staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
+        with _upload_mocks(staging, patch_enqueue=False):
             first = client.post(f"/upload/session/{session_id}/finalize-upload",
                                 data={}, content_type="multipart/form-data")
             second = client.post(f"/upload/session/{session_id}/finalize-upload",
@@ -362,11 +656,15 @@ def test_a_replayed_finalize_upload_returns_the_first_call_s_recording():
 
         assert first.status_code == 202, first.data
         assert second.status_code == 202, second.data
-        assert second.get_json()["id"] == first.get_json()["id"]
+        recording_id = first.get_json()["id"]
+        assert second.get_json()["id"] == recording_id
         assert second.get_json()["idempotent_replay"] is True
         assert Recording.query.filter_by(user_id=user.id).count() == 1
+        assert ProcessingJob.query.filter_by(
+            recording_id=recording_id, job_type="ingest_upload").count() == 1
 
-        _cleanup(db.session.get(Recording, first.get_json()["id"]), user)
+        _cleanup_jobs(user)
+        _cleanup(db.session.get(Recording, recording_id), user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
@@ -402,14 +700,17 @@ def test_an_interrupted_sliced_upload_resumes_from_the_slices_already_sent():
             assert resumed.status_code == 204, (index, resumed.data)
 
         staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
+        with _upload_mocks(staging, patch_enqueue=False):
             response = client.post(f"/upload/session/{session_id}/finalize-upload",
                                    data={}, content_type="multipart/form-data")
+            assert response.status_code == 202, response.data
+            recording_id = response.get_json()["id"]
+            _run_ingest_upload(recording_id, user.id)
 
-        assert response.status_code == 202, response.data
-        recording = db.session.get(Recording, response.get_json()["id"])
+        recording = db.session.get(Recording, recording_id)
         assert recording.file_hash == hashlib.sha256(payload).hexdigest()
 
+        _cleanup_jobs(user)
         _cleanup(recording, user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
@@ -504,14 +805,17 @@ def test_a_finalize_abandoned_by_a_dead_worker_can_be_taken_over():
         db.session.commit()
 
         staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
+        with _upload_mocks(staging, patch_enqueue=False):
             taken_over = client.post(f"/upload/session/{session_id}/finalize-upload",
                                      data={}, content_type="multipart/form-data")
+            assert taken_over.status_code == 202, taken_over.data
+            recording_id = taken_over.get_json()["id"]
+            _run_ingest_upload(recording_id, user.id)
 
-        assert taken_over.status_code == 202, taken_over.data
-        recording = db.session.get(Recording, taken_over.get_json()["id"])
+        recording = db.session.get(Recording, recording_id)
         assert recording.file_hash == hashlib.sha256(payload).hexdigest()
 
+        _cleanup_jobs(user)
         _cleanup(recording, user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
@@ -636,6 +940,8 @@ def test_chunk_posts_do_not_carry_the_range_and_finalize_applies_it():
         client = app.test_client()
         _login(client, user)
         payload = _payload(SLICE_BYTES * 2)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+
         session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg",
                                    total_bytes=len(payload))["session_id"]
         # A trim field on a chunk post is not part of that request.
@@ -652,44 +958,64 @@ def test_chunk_posts_do_not_carry_the_range_and_finalize_applies_it():
         )
         assert response.status_code == 204, response.data
 
-        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
+        # The range needs the probed duration, so an impossible one is only
+        # caught by the deferred ingest; the answer already carried the id, so
+        # the recording and session say failed rather than staying pending.
+        with _upload_mocks(staging, patch_enqueue=False):
             refused = client.post(
                 f"/upload/session/{session_id}/finalize-upload",
                 data={"trim_start": "30"},
                 content_type="multipart/form-data",
             )
-        assert refused.status_code == 400, refused.data
-        assert refused.get_json()["code"] == "invalid_trim_range"
-        assert Recording.query.filter_by(user_id=user.id).count() == 0
+            assert refused.status_code == 202, refused.data
+            refused_id = refused.get_json()["id"]
+            job = _run_ingest_upload(refused_id, user.id)
+        assert job.status == "failed"
+        refused_recording = db.session.get(Recording, refused_id)
+        refused_session = db.session.get(RecordingSession, session_id)
+        assert refused_recording.status == "FAILED"
+        assert refused_session.status == "failed"
+        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+        _cleanup_jobs(user)
+        _cleanup(refused_recording, refused_session)
 
-        # The refusal does not consume the slices. A range that fits is applied
-        # only on this finalize.
+        # A range that fits is applied by the job, not by this request.
         session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg",
                                    total_bytes=len(payload))["session_id"]
         _send_slices(client, session_id, payload)
-        with _upload_mocks(staging) as (_, enqueue), \
+        with _upload_mocks(staging, patch_enqueue=False), \
              patch("src.services.recording_ingestion.CONVERT_WORKERS", 1):
             accepted = client.post(
                 f"/upload/session/{session_id}/finalize-upload",
                 data={"trim_start": "3"},
                 content_type="multipart/form-data",
             )
-        assert accepted.status_code == 202, accepted.data
-        assert enqueue.call_args.kwargs["params"]["trim_start"] == 3
-        assert "trim_end" not in enqueue.call_args.kwargs["params"]
+            assert accepted.status_code == 202, accepted.data
+            accepted_id = accepted.get_json()["id"]
+            _run_ingest_upload(accepted_id, user.id)
+        params = _params_of(accepted_id, "convert", user.id)
+        assert params["trim_start"] == 3
+        assert "trim_end" not in params
+        _cleanup_jobs(user)
+        _cleanup(db.session.get(Recording, accepted_id),
+                 db.session.get(RecordingSession, session_id))
 
         session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg",
                                    total_bytes=len(payload))["session_id"]
         _send_slices(client, session_id, payload)
-        with _upload_mocks(staging) as (_, enqueue):
+        with _upload_mocks(staging, patch_enqueue=False), \
+             patch("src.services.recording_ingestion.CONVERT_WORKERS", 1):
             whole = client.post(
                 f"/upload/session/{session_id}/finalize-upload",
                 data={"trim_start": "0", "trim_end": "12"},
                 content_type="multipart/form-data",
             )
-        assert whole.status_code == 202, whole.data
-        params = enqueue.call_args.kwargs["params"]
+            assert whole.status_code == 202, whole.data
+            whole_id = whole.get_json()["id"]
+            _run_ingest_upload(whole_id, user.id)
+        params = _params_of(whole_id, "convert", user.id)
         assert "trim_start" not in params and "trim_end" not in params
-        _cleanup(user)
+        _cleanup_jobs(user)
+        _cleanup(db.session.get(Recording, whole_id),
+                 db.session.get(RecordingSession, session_id), user)
     shutil.rmtree(upload_folder, ignore_errors=True)

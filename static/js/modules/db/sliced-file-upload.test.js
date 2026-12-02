@@ -561,6 +561,29 @@ describe('resuming an interrupted upload', () => {
         expect(finalizePosts()).toHaveLength(2);
     });
 
+    it('retries a finalize that failed after creating the recording', async () => {
+        // The endpoint answers 500 when the ingest job could not be queued,
+        // after the placeholder exists and the session names it. Discarding
+        // the session would leave that placeholder for the cleanup hook, so
+        // the replay is the recovery: it re-enqueues the job.
+        vi.useFakeTimers();
+        const file = fakeFile(40 * MB);
+        finalizeResponse = [
+            { status: 500, text: JSON.stringify({ id: 42, error: 'Could not queue the upload' }) },
+            INGESTED,
+        ];
+        const stale = new Date(Date.now() - 3 * 60 * 1000).toISOString().replace('Z', '');
+        sessionStatus = { kind: 'sliced_upload', status: 'finalizing', chunk_count: 3,
+                          upload_total_bytes: 40 * MB, last_seen_at: stale };
+
+        const upload = uploadFileInSlices(file, new Map(), {});
+        await vi.advanceTimersByTimeAsync(30 * 1000);
+
+        expect(await upload).toMatchObject({ id: 42 });
+        expect(finalizePosts()).toHaveLength(2);
+        expect(deleteCalls()).toHaveLength(0);
+    });
+
     it('keeps waiting while the ingest is still stamping the row', async () => {
         // The converse: a fresh heartbeat means a live ingest, and re-finalizing
         // would get a 409 for nothing. Same shape as the existing timeout test
