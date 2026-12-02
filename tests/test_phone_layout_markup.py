@@ -58,6 +58,7 @@ def _calls(markup):
 # right panel. Left out: what only arranges the desktop page.
 DESKTOP_ONLY = {
     'toggleHintsPopover',        # hints are rows of the Info sheet on a phone
+    'toggleMetaMorePopover',     # the hidden file facts are rows of the Info sheet on a phone
     'downloadWithDefaultTemplate', 'showTemplateSelector',  # the phone asks for the template in downloadTranscript
     'closest', 'removeAttribute',  # DOM calls of the overflow menu
     'toggleEditTitle',           # Rename calls it through phoneRename (checked below)

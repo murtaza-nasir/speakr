@@ -898,6 +898,15 @@ html.dark select.field {
     opacity: 0.8;
 }
 
+/* The metadata row above a recording stays on one line (meta-row-fit.js):
+   facts that do not fit are hidden and listed under the "More" chip. Only
+   when the row is still too long are the participants and the folder and
+   tag chips shortened. */
+[data-meta-row] > * { flex-shrink: 0; }
+[data-meta-row] .meta-fact--hidden { display: none !important; }
+[data-meta-row].meta-row--tight > [data-meta-shrink] { flex-shrink: 1; min-width: 3rem; }
+[data-meta-row].meta-row--tight > .meta-chips { overflow: hidden; }
+
 /* Warning variant for the duplicate-files indicator. */
 .chip-meta--warn {
     background: rgba(217, 119, 6, 0.12);

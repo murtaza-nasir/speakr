@@ -51,6 +51,7 @@ import {
 import { canCancelUpload } from './modules/utils/upload-cancel.js';
 import { installCloseOutside } from './modules/utils/close-outside.js';
 import { installTabsBarFit } from './modules/utils/tabs-bar-fit.js';
+import { installMetaRowFit, hiddenMetaFacts } from './modules/utils/meta-row-fit.js';
 import {
     detectPlatform,
     getAudioCapabilities,
@@ -252,6 +253,7 @@ const parseUnformattedError = (text) => {
 document.addEventListener('DOMContentLoaded', async () => {
     installCloseOutside();
     installTabsBarFit();
+    installMetaRowFit();
     // Initialize i18n before creating Vue app (if not already initialized)
     try {
         if (window.i18n && !window.i18n.currentLocale) {
@@ -733,34 +735,56 @@ document.addEventListener('DOMContentLoaded', async () => {
                 nextTick(() => {
                     const pop = btn.closest('.relative')?.querySelector('.hints-popover');
                     if (!pop) return;
-                    const margin = 8;
-                    const rect = pop.getBoundingClientRect();
-                    const btnRect = btn.getBoundingClientRect();
-                    const style = {};
+                    hintsPopoverStyle.value = placeChipPopover(btn, pop);
+                });
+            };
+            const placeChipPopover = (btn, pop) => {
+                const margin = 8;
+                const rect = pop.getBoundingClientRect();
+                const btnRect = btn.getBoundingClientRect();
+                const style = {};
 
-                    const overflowRight = rect.right - (window.innerWidth - margin);
-                    if (overflowRight > 0) {
-                        // Never shift so far that the left edge leaves the viewport.
-                        const shift = Math.min(overflowRight, Math.max(rect.left - margin, 0));
-                        style.transform = `translateX(-${Math.round(shift)}px)`;
+                const overflowRight = rect.right - (window.innerWidth - margin);
+                if (overflowRight > 0) {
+                    // Never shift so far that the left edge leaves the viewport.
+                    const shift = Math.min(overflowRight, Math.max(rect.left - margin, 0));
+                    style.transform = `translateX(-${Math.round(shift)}px)`;
+                }
+
+                const spaceBelow = window.innerHeight - margin - rect.top;
+                const spaceAbove = btnRect.top - margin;
+                if (rect.height > spaceBelow) {
+                    if (spaceBelow < 120 && spaceAbove > spaceBelow) {
+                        style.top = 'auto';
+                        style.bottom = '100%';
+                        style.marginTop = '0';
+                        style.marginBottom = '0.25rem';
+                        style.maxHeight = `${Math.floor(spaceAbove)}px`;
+                    } else {
+                        style.maxHeight = `${Math.floor(spaceBelow)}px`;
                     }
+                    style.overflowY = 'auto';
+                }
 
-                    const spaceBelow = window.innerHeight - margin - rect.top;
-                    const spaceAbove = btnRect.top - margin;
-                    if (rect.height > spaceBelow) {
-                        if (spaceBelow < 120 && spaceAbove > spaceBelow) {
-                            style.top = 'auto';
-                            style.bottom = '100%';
-                            style.marginTop = '0';
-                            style.marginBottom = '0.25rem';
-                            style.maxHeight = `${Math.floor(spaceAbove)}px`;
-                        } else {
-                            style.maxHeight = `${Math.floor(spaceBelow)}px`;
-                        }
-                        style.overflowY = 'auto';
-                    }
-
-                    hintsPopoverStyle.value = style;
+                return style;
+            };
+            // The "More" chip of the metadata row lists the facts that
+            // meta-row-fit.js hid because they did not fit on the line.
+            const showMetaMorePopover = ref(false);
+            const metaMorePopoverStyle = ref({});
+            const metaMoreItems = ref([]);
+            const toggleMetaMorePopover = (event) => {
+                if (showMetaMorePopover.value) {
+                    showMetaMorePopover.value = false;
+                    return;
+                }
+                const btn = event.currentTarget;
+                metaMoreItems.value = hiddenMetaFacts(btn.closest('[data-meta-row]'));
+                metaMorePopoverStyle.value = {};
+                showMetaMorePopover.value = true;
+                nextTick(() => {
+                    const pop = btn.closest('.relative')?.querySelector('.meta-more-popover');
+                    if (pop) metaMorePopoverStyle.value = placeChipPopover(btn, pop);
                 });
             };
             const uploadTranscriptionModel = ref('');
@@ -1996,7 +2020,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 uploadDisclaimer, showUploadDisclaimerModal,
                 whatsNew, dismissWhatsNew,
                 customBanner, showBanner,
-                showAdvancedOptions, userTranscriptionLanguage, uploadLanguage, uploadMinSpeakers, uploadMaxSpeakers, uploadHotwords, uploadInitialPrompt, initialPromptTemplates, applyInitialPromptTemplate, showHintsPopover, hintsPopoverStyle, toggleHintsPopover, uploadTranscriptionModel, uploadPromptVariables, showPromptVariablesPanel, selectedPromptVariables, reprocessAvailableVariables, transcriptionModelOptions,
+                showAdvancedOptions, userTranscriptionLanguage, uploadLanguage, uploadMinSpeakers, uploadMaxSpeakers, uploadHotwords, uploadInitialPrompt, initialPromptTemplates, applyInitialPromptTemplate, showHintsPopover, hintsPopoverStyle, toggleHintsPopover, showMetaMorePopover, metaMorePopoverStyle, metaMoreItems, toggleMetaMorePopover, uploadTranscriptionModel, uploadPromptVariables, showPromptVariablesPanel, selectedPromptVariables, reprocessAvailableVariables, transcriptionModelOptions,
                 availableTags, selectedTagIds, uploadTagSearchFilter,
                 availableFolders, selectedFolderId, foldersEnabled, filterFolder, includeChildFolders,
 
