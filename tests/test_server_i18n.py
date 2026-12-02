@@ -386,3 +386,56 @@ def test_lazy_translation_resolves_when_used():
         assert text % {'min': 2, 'max': 20, 'length': 1} == str(text)
     with app.test_request_context('/'):
         assert str(text) == 'Username must be between 2 and 20 characters long.'
+
+
+# ---------------------------------------------------------------------------
+# Upload trim block (#760): the keys exist in every catalog, so t() returns the
+# catalog value and never falls back to English. A catalog that carries the
+# English text therefore shows English in that locale.
+# ---------------------------------------------------------------------------
+
+TRIM_LOCALES = ['de', 'es', 'fr', 'ru', 'zh', 'pt-BR']
+TRIM_KEYS = ['trimToggle', 'trimStart', 'trimEnd', 'trimKept', 'trimPreview', 'trimPreviewFailed']
+
+
+def _upload_catalog(lang):
+    import json
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'static', 'locales', f'{lang}.json'), encoding='utf-8') as f:
+        return json.load(f)['upload']
+
+
+@pytest.mark.parametrize('lang', TRIM_LOCALES)
+def test_upload_trim_labels_are_not_english(lang):
+    """The three long trim lines are the ones a user reads at a glance; German
+    may keep "Start", but not these."""
+    english, catalog = _upload_catalog('en'), _upload_catalog(lang)
+    for key in ('trimToggle', 'trimKept', 'trimPreviewFailed'):
+        assert catalog[key] != english[key], f'{lang}.json upload.{key} is still the English text'
+
+
+@pytest.mark.parametrize('lang', TRIM_LOCALES)
+def test_upload_trim_labels_match_english_only_for_german_start(lang):
+    """Boundary check: a partial translation, a dropped placeholder, or an
+    empty value must all fail here."""
+    english, catalog = _upload_catalog('en'), _upload_catalog(lang)
+
+    same = {key for key in ('trimStart', 'trimEnd', 'trimPreview') if catalog[key] == english[key]}
+    if lang == 'de':
+        assert same <= {'trimStart'}, f'de.json keeps these English single words: {sorted(same)}'
+    else:
+        assert not same, f'{lang}.json keeps these English single words: {sorted(same)}'
+
+    kept = catalog['trimKept']
+    assert kept.count('{{kept}}') == 1 and kept.count('{{total}}') == 1, kept
+    for key in TRIM_KEYS:
+        assert isinstance(catalog[key], str) and catalog[key].strip(), f'{lang}.json upload.{key} is empty'
+
+
+@pytest.mark.parametrize('lang', TRIM_LOCALES)
+def test_upload_invalid_file_type_differs_from_english(lang):
+    """Positive control: the loader really reads the catalog, so the trim
+    assertions above cannot pass on an empty mapping."""
+    english, catalog = _upload_catalog('en'), _upload_catalog(lang)
+    assert catalog['invalidFileType'] != english['invalidFileType']
+    assert catalog['filesToUpload'] != english['filesToUpload']
