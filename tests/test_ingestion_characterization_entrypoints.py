@@ -15,6 +15,7 @@ SHARED-DB: every case uses its own owner and removes what it created.
 import io
 import shutil
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,7 +26,8 @@ from werkzeug.datastructures import FileStorage, MultiDict
 from src.api import api_v1
 from src.app import app
 from src.database import db
-from src.models import Notification, Recording, RecordingSession
+from src.models import Notification, ProcessingJob, Recording, RecordingSession
+from src.services.job_queue import job_queue
 from tests.ingestion_char_support import check, knobs, media, needs_ffmpeg, world  # noqa: F401
 
 pytestmark = needs_ffmpeg
@@ -226,6 +228,22 @@ def _session_state(world, sid):
             "slices_dir_exists": os.path.isdir(_session_dir(sid))}
 
 
+def _run_ingest(world, recording_id):
+    """Claim the finalize's queued ingest and run it, as a worker would."""
+    db.session.expire_all()
+    job = (ProcessingJob.query
+           .filter_by(recording_id=recording_id, job_type="ingest_upload", user_id=world.uid)
+           .order_by(ProcessingJob.id.desc())
+           .first())
+    assert job is not None, "finalize-upload did not queue an ingest job"
+    job.status = "processing"
+    job.started_at = datetime.utcnow()
+    db.session.commit()
+    job_queue._process_job(job)
+    db.session.expire_all()
+    return db.session.get(ProcessingJob, job.id)
+
+
 @pytest.mark.parametrize("mode", ["inline", "deferred"])
 def test_sliced_upload(world, media, mode):
     tag = world.tag("sliced")
@@ -234,16 +252,50 @@ def test_sliced_upload(world, media, mode):
                             {"title": "Sliced talk", "tag_ids[0]": str(tag.id)})
         replay = world.client.post(f"/upload/session/{sid}/finalize-upload", data={},
                                    content_type="multipart/form-data")
-    check(f"sliced/{mode}/mp4-with-audio", world.observe(resp, replay, extra={
-        "session": _session_state(world, sid)}))
+        # The request answers with a placeholder; the queued job ingests.
+        body = resp.get_json()
+        assert resp.status_code == 202, resp.get_data(as_text=True)
+        assert body["status"] == "STITCHING"
+        assert replay.status_code == 202
+        assert replay.get_json()["id"] == body["id"]
+        assert replay.get_json()["idempotent_replay"] is True
+        _run_ingest(world, body["id"])
+        # The ingest job's own row is queue plumbing; the pinned observation
+        # describes the recording, the jobs left for the user and the session.
+        ProcessingJob.query.filter_by(
+            recording_id=body["id"], job_type="ingest_upload").delete(synchronize_session=False)
+        db.session.commit()
+        observation = world.observe(extra={"session": _session_state(world, sid)})
+    check(f"sliced/{mode}/mp4-with-audio", observation)
 
 
-@pytest.mark.parametrize("key, filename, mime", [("random", "junk.mp3", "audio/mpeg"),
-                                                 ("big_wav", "big.wav", "audio/wav")])
-def test_sliced_upload_refused(world, media, key, filename, mime):
+@pytest.mark.parametrize("key, filename, mime, error", [
+    ("random", "junk.mp3", "audio/mpeg",
+     "The uploaded file couldn't be read as audio. It may be corrupt or in an unsupported format."),
+    ("big_wav", "big.wav", "audio/wav", "File too large. Maximum size is 1 MB."),
+])
+def test_sliced_upload_refused(world, media, key, filename, mime, error):
+    # A refusal that needs the file now happens in the queued ingest, after
+    # the request has answered with the placeholder's id. Refused after that
+    # point, the recording and the session both say failed with the reason
+    # the ordinary upload would have returned.
     with knobs(**ONE):
         sid, resp = _sliced(world, media[key], filename, mime)
-    check(f"sliced/refused/{key}", world.observe(resp, extra={"session": _session_state(world, sid)}))
+        body = resp.get_json()
+        assert resp.status_code == 202, resp.get_data(as_text=True)
+        job = _run_ingest(world, body["id"])
+        observation = world.observe(extra={"session": _session_state(world, sid)})
+    assert job.status == "failed"
+    recording = db.session.get(Recording, body["id"])
+    assert recording.status == "FAILED"
+    assert error in (recording.error_message or "")
+    session = db.session.get(RecordingSession, sid)
+    assert session.status == "failed"
+    assert session.finalized_recording_id == recording.id
+    assert session.error_message == error
+    assert observation["session"]["slices_dir_exists"] is False
+    assert observation["staging_leftovers"] == 0
+    assert observation["webhooks"] == []
 
 
 # --- file monitor ----------------------------------------------------------------

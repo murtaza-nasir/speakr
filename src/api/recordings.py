@@ -2252,6 +2252,8 @@ def ingest_uploaded_recording(
     on_conflict=None,
     source=None,
     enforce_upload_limits=True,
+    existing_recording=None,
+    recorded_in_app=None,
 ):
     """Run an uploaded file through Speakr's standard ingestion pipeline.
 
@@ -2265,6 +2267,13 @@ def ingest_uploaded_recording(
     on_conflict(), when given, answers an upload whose rows hit a unique
     index (a concurrent retry with the same idempotency key, #476) with a
     response, or None for the usual error.
+
+    existing_recording fills that placeholder row instead of creating a new
+    one: a caller that had to answer with a recording id before the file was
+    ingested (a sliced upload) creates the row first, and this step then
+    writes into it through exactly the same pipeline. recorded_in_app is the
+    storage-quota exemption decided by the request that answered before the
+    ingest, for the same reason.
     """
     return ingest(
         owner=owner,
@@ -2278,6 +2287,8 @@ def ingest_uploaded_recording(
         on_conflict=on_conflict,
         source=source,
         enforce_upload_limits=enforce_upload_limits,
+        existing_recording=existing_recording,
+        recorded_in_app=recorded_in_app,
     )
 
 
