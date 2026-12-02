@@ -16,6 +16,8 @@ Order of preference:
 import mimetypes
 import os
 
+from src.utils.content_disposition import content_disposition
+
 
 # Types Speakr registers on top of Python's built-in table. src/app.py also
 # registers them in the process-wide table, which Flask uses to serve files.
@@ -231,18 +233,27 @@ def stale_media_redirect_response(recording, download=False):
     return None
 
 
-def recording_media_response(recording, path, mimetype, download=False, download_name=None):
+def recording_media_response(recording, path, mimetype, download=False, download_name=None,
+                             fallback_download_name=None):
     """A recording's stored audio file from local storage (#707, #720).
 
     A download is served as an attachment and is never refused for a
     revision. Anything else passes through versioned_media_response: it has
     the X-Audio-Revision header, and a stale_media_request is the 410. A range
     past the end of the file stays the 416 that send_file raises (#703).
+
+    A download's name may hold non-ASCII characters (the API v1 route passes
+    the original filename). Then the Content-Disposition that send_file builds
+    carries the RFC 5987 filename* next to an ASCII-only fallback (#755);
+    fallback_download_name defaults to the name send_file would pick.
     """
     from flask import send_file
     response = send_file(path, mimetype=mimetype, as_attachment=download,
                          download_name=download_name, conditional=True)
     if download:
+        if fallback_download_name and download_name is not None:
+            response.headers['Content-Disposition'] = content_disposition(
+                download_name, fallback_download_name)
         return sandbox_media_response(response)
     return versioned_media_response(response, recording)
 

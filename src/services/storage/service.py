@@ -11,6 +11,7 @@ from typing import Iterator, Optional
 from uuid import uuid4
 import threading
 
+from src.utils.content_disposition import content_disposition
 from src.utils.filenames import shorten_filename
 
 from .factory import StorageSettings, build_local_backend, build_s3_backend, load_storage_settings_from_env
@@ -127,7 +128,8 @@ class StorageService:
                     pass
 
     def get_audio_delivery(self, locator_value: str, *, download: bool = False, mime_type: Optional[str] = None,
-                           download_name: Optional[str] = None, is_public: bool = False) -> AudioDeliveryResult:
+                           download_name: Optional[str] = None, is_public: bool = False,
+                           fallback_download_name: Optional[str] = None) -> AudioDeliveryResult:
         resolved = self._resolve_backend_for_locator(locator_value)
         if resolved.kind == 'local':
             local_path = self.local.resolve_path(resolved.locator)
@@ -136,8 +138,11 @@ class StorageService:
         ttl = self.settings.presign_public_ttl_seconds if is_public else self.settings.presign_ttl_seconds
         disposition = None
         if download:
-            safe_name = (download_name or 'recording').replace('"', '')
-            disposition = f'attachment; filename="{safe_name}"'
+            # A real download name (the API v1 route passes the original
+            # filename) rides in an RFC 5987 filename*; the ASCII form of the
+            # same name is the fallback (#755).
+            name = download_name or 'recording'
+            disposition = content_disposition(name, fallback_download_name or name)
         url = self.s3.presign_get_url(
             resolved.locator,
             expires_seconds=ttl,

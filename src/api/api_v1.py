@@ -51,6 +51,7 @@ from src.api.recordings import (
 from src.services.storage import get_storage_service
 from src.utils.mime import (served_media_mime, recording_media_response,
                             stale_media_redirect_response)
+from src.utils.content_disposition import download_names
 from src.utils.token_auth import load_user_from_token_value
 from src.utils.localization import api_error, translate
 from src.utils.error_text import log_failure
@@ -4346,13 +4347,11 @@ def download_audio(recording_id):
 
     download = request.args.get('download', 'false').lower() == 'true'
 
-    # original_filename is user-controlled at upload time. Sanitize it
-    # via secure_filename before using it as a download name so null bytes or
-    # path-traversal segments can't reach a confused download dialog (this also
-    # feeds the S3 presigned Content-Disposition below).
-    from werkzeug.utils import secure_filename
-    raw_name = recording.original_filename or f'recording-{recording_id}.mp3'
-    safe_download_name = secure_filename(raw_name) or f'recording-{recording_id}'
+    # original_filename is user-controlled at upload time. Strip the characters
+    # that are illegal in a filename, but keep non-ASCII ones: the real name
+    # reaches the response (and the S3 presigned header) and rides in an
+    # RFC 5987 filename* next to the id as an ASCII fallback (#755).
+    download_name, fallback_name = download_names(recording.original_filename, recording_id)
 
     serve_mime = served_media_mime(recording.mime_type or 'audio/mpeg')
     storage = get_storage_service()
@@ -4360,7 +4359,8 @@ def download_audio(recording_id):
         recording.audio_path,
         download=download,
         mime_type=serve_mime,
-        download_name=safe_download_name,
+        download_name=download_name,
+        fallback_download_name=fallback_name,
         is_public=False,
     )
 
@@ -4376,7 +4376,8 @@ def download_audio(recording_id):
         return jsonify(api_error('audio_file_not_found')), 404
 
     return recording_media_response(recording, delivery.local_path, serve_mime,
-                                    download=download, download_name=safe_download_name)
+                                    download=download, download_name=download_name,
+                                    fallback_download_name=fallback_name)
 
 
 # =============================================================================
