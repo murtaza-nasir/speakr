@@ -3,6 +3,7 @@ already-running answer of the translate endpoint."""
 
 import json
 import uuid
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -208,6 +209,10 @@ def test_retry_starts_progress_again(ctx, monkeypatch):
     job = db.session.get(ProcessingJob, job_id)
     assert job.status == 'queued'  # re-queued for retry
     assert (job.progress_done, job.progress_total) == (1, 3)
+
+    # The job waits out its retry delay before it is handed out again.
+    job.retry_after_at = datetime.utcnow() - timedelta(seconds=1)
+    db.session.commit()
 
     # The claim clears the old count, so the retry does not start at 1 of 3.
     claimed = None
