@@ -1509,7 +1509,11 @@ def test_a_real_upload_goes_through_the_queue_of_the_instance(browser, desk):
             session.wait("async (id) => (await fetch(`/api/recordings/${id}`)).status === 404", recording_id)
             uploaded.clear()
         else:
-            assert record.get("error_message") == "Processing was canceled."
+            # The recording API has no error_message; the canceled card is
+            # stored in place of the transcript (src/services/job_cancel.py).
+            transcription = record.get("transcription") or ""
+            assert transcription.startswith("ERROR_JSON:"), transcription[:200]
+            assert json.loads(transcription[len("ERROR_JSON:"):]).get("y") == "canceled", transcription[:200]
             # The stored card of a canceled first transcription, in the recording view
             page.goto(f"{BASE}/recordings/{recording_id}")
             notice = page.locator(".error-display-container .notice").first
