@@ -3677,56 +3677,25 @@ def add_tag_to_recording(recording_id):
         if not tag:
             return jsonify(api_error('tag_not_found')), 404
 
-        # Check if user has access to this tag and permission to apply it
-        if tag.group_id:
-            # Group tag - check membership first
-            membership = GroupMembership.query.filter_by(
-                group_id=tag.group_id,
-                user_id=current_user.id
-            ).first()
-            if not membership:
-                return jsonify(api_error('tag_access_denied')), 403
+        # One rule for every path that puts a tag on a recording
+        # (src/services/tag_apply.py): only the tag's owner uses a personal
+        # tag, with view access; a group tag needs a member who owns the
+        # recording or administers the group, with edit access (#578, #579).
+        from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
+        error_key = tag_apply_error(current_user, recording, tag, has_recording_access)
+        if error_key:
+            return jsonify(api_error(error_key)), 403
 
-            # Only file owner or group admin can apply group tags
-            if recording.user_id != current_user.id and membership.role != 'admin':
-                return jsonify(api_error('group_tag_apply_restricted')), 403
-
-            # Group tags require edit permission
-            if not has_recording_access(recording, current_user, require_edit=True):
-                return jsonify(api_error('group_tag_apply_denied')), 403
-        else:
-            # Personal tag - only the tag owner can use it (view access is sufficient)
-            if tag.user_id != current_user.id:
-                return jsonify(api_error('personal_tag_apply_own_only')), 403
-
-        # Check if tag is already on the recording
-        existing = RecordingTag.query.filter_by(
-            recording_id=recording_id,
-            tag_id=tag_id
-        ).first()
-
-        if existing:
+        if RecordingTag.query.filter_by(recording_id=recording_id, tag_id=tag.id).first():
             return jsonify(api_error('tag_already_on_recording')), 400
 
-        # Get the next order position
-        max_order = db.session.query(db.func.max(RecordingTag.order)).filter_by(
-            recording_id=recording_id
-        ).scalar() or 0
+        refusal = share_scope_refusal([tag], recording=recording, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+        if refusal is not None:
+            return refusal
 
-        # Add the tag
-        recording_tag = RecordingTag(
-            recording_id=recording_id,
-            tag_id=tag_id,
-            order=max_order + 1
-        )
-        db.session.add(recording_tag)
-
-        # A group tag with sharing shares the completed recording (same rule
-        # as API v1 and the end of processing: src/services/tag_sharing.py).
-        from src.services.tag_sharing import apply_tag_shares
-        shares_created = apply_tag_shares(recording, tag, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
-        if shares_created > 0:
-            current_app.logger.info(f"Created {shares_created} auto-shares for recording {recording_id} via group tag {tag.id}")
+        # After the last tag; a group tag with sharing shares the completed
+        # recording (src/services/tag_sharing.py)
+        attach_tags(recording, [tag], sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
 
         db.session.commit()
 
@@ -3968,61 +3937,49 @@ def bulk_update_tags():
         if not tag:
             return jsonify(api_error('tag_not_found')), 404
 
-        # Access check matching the single-tag endpoints: a group tag requires
-        # membership in that group (previously group tags skipped this check
-        # entirely, letting a non-member attach another group's tag); a
-        # personal tag requires ownership.
-        if tag.group_id:
-            membership = GroupMembership.query.filter_by(
-                group_id=tag.group_id, user_id=current_user.id).first()
-            if not membership:
-                return jsonify(api_error('tag_access_denied')), 403
-        elif tag.user_id != current_user.id:
-            return jsonify(api_error('tag_use_denied')), 403
+        # The tag first, then each recording, by the rule of every path that
+        # puts a tag on a recording (src/services/tag_apply.py)
+        from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error, tag_use_error
+        tag_error = tag_use_error(current_user.id, tag)
+        if tag_error:
+            return jsonify(api_error('tag_use_denied' if tag_error == 'personal_tag_apply_own_only'
+                                     else tag_error)), 403
 
         affected_ids = []
 
-        for recording_id in recording_ids:
-            try:
+        if action == 'add':
+            # A personal tag needs view access; a group tag edit access, and
+            # on another user's recording a group admin (#578). Others are
+            # skipped.
+            targets = []
+            for recording_id in recording_ids:
                 recording = db.session.get(Recording, recording_id)
-                if not recording:
-                    continue
+                if recording and not tag_apply_error(current_user, recording, tag, has_recording_access):
+                    targets.append(recording)
+            for recording in targets:
+                refusal = share_scope_refusal([tag], recording=recording,
+                                              sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+                if refusal is not None:
+                    return refusal
+            for recording in targets:
+                try:
+                    # A group tag shares the same way as on the single-tag route (#591)
+                    if attach_tags(recording, [tag], sharing_enabled=_self.ENABLE_INTERNAL_SHARING):
+                        affected_ids.append(recording.id)
+                except Exception as e:
+                    current_app.logger.error(f"Error updating tag for recording {recording.id}: {e}")
 
-                # Check ownership or edit access
-                if not has_recording_access(recording, current_user, require_edit=True):
-                    continue
+        else:
+            for recording_id in recording_ids:
+                try:
+                    recording = db.session.get(Recording, recording_id)
+                    if not recording:
+                        continue
 
-                # A group tag goes on another user's recording only from a
-                # group admin, as on the single-tag route (#578)
-                if action == 'add' and tag.group_id and recording.user_id != current_user.id \
-                        and membership.role != 'admin':
-                    continue
+                    # Check ownership or edit access
+                    if not has_recording_access(recording, current_user, require_edit=True):
+                        continue
 
-                if action == 'add':
-                    # Check if tag already exists
-                    existing = RecordingTag.query.filter_by(
-                        recording_id=recording_id,
-                        tag_id=tag_id
-                    ).first()
-
-                    if not existing:
-                        # Get max order for this recording
-                        max_order = db.session.query(db.func.max(RecordingTag.order)).filter_by(
-                            recording_id=recording_id
-                        ).scalar() or 0
-
-                        new_tag = RecordingTag(
-                            recording_id=recording_id,
-                            tag_id=tag_id,
-                            order=max_order + 1
-                        )
-                        db.session.add(new_tag)
-                        # A group tag shares the same way as on the single-tag route (#591)
-                        from src.services.tag_sharing import apply_tag_shares
-                        apply_tag_shares(recording, tag, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
-                        affected_ids.append(recording_id)
-
-                else:  # remove
                     recording_tag = RecordingTag.query.filter_by(
                         recording_id=recording_id,
                         tag_id=tag_id
@@ -4032,8 +3989,8 @@ def bulk_update_tags():
                         db.session.delete(recording_tag)
                         affected_ids.append(recording_id)
 
-            except Exception as e:
-                current_app.logger.error(f"Error updating tag for recording {recording_id}: {e}")
+                except Exception as e:
+                    current_app.logger.error(f"Error updating tag for recording {recording_id}: {e}")
 
         if action == 'remove' and affected_ids:
             # Shares the tag made end with it (#570, #582)

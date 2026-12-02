@@ -1374,7 +1374,7 @@ POST /api/v1/recordings/{id}/tags
 
 Adds the tags after the ones already on the recording. Needs edit access to the recording. A group tag can be applied by the recording's owner or a group admin.
 
-**Tags that share.** A group tag with *auto-share on apply* (or *share with group lead*) shares a completed recording with the group, as in the web app: admins get edit access, members read access. A scoped token needs the `share` scope for such a tag; without it the request gets `403 insufficient_scope` and nothing changes.
+**Tags that share.** A group tag with *auto-share on apply* (or *share with group lead*) shares a completed recording with the group, as in the web app: admins get edit access, members read access; a recording still processing is shared when processing completes. A scoped token needs the `share` scope for such a tag, on this route, on `PUT`, on the batch update (`add_tag_ids`) and on an upload (`tag_ids`); without it the request gets `403 insufficient_scope` and nothing changes.
 
 ### Set Recording Tags
 
@@ -1886,7 +1886,7 @@ PATCH /api/v1/recordings/batch
 }
 ```
 
-Supported `updates` fields: `is_inbox`, `is_highlighted`, `add_tag_ids`, `remove_tag_ids`, and `folder_id` (move all selected recordings into that folder, or `null` to remove them from their folders; you must have access to the target folder, and folders must be enabled). A `403` is returned if you lack access to the target folder, and `404` if it does not exist. On a recording shared with you, `is_inbox` and `is_highlighted` set your own values, as in the single update.
+Supported `updates` fields: `is_inbox`, `is_highlighted`, `add_tag_ids` (the same rules as adding tags to one recording, including the shares a group tag makes), `remove_tag_ids`, and `folder_id` (move all selected recordings into that folder, or `null` to remove them from their folders; you must have access to the target folder, and folders must be enabled). A `403` is returned if you lack access to the target folder, and `404` if it does not exist. On a recording shared with you, `is_inbox` and `is_highlighted` set your own values, as in the single update.
 
 **Response:**
 

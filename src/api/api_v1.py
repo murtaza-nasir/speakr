@@ -3235,34 +3235,6 @@ def delete_tag(tag_id):
 
 
 
-def _tag_problem(recording, tag):
-    """Why the caller may not apply tag to recording, or None."""
-    from src.models.organization import GroupMembership
-    if tag is None:
-        return 'not found'
-    if tag.group_id:
-        membership = GroupMembership.query.filter_by(group_id=tag.group_id, user_id=current_user.id).first()
-        if not membership:
-            return 'no access'
-        if recording.user_id != current_user.id and membership.role != 'admin':
-            return 'only the recording owner or a group admin can apply group tags'
-        return None
-    return None if tag.user_id == current_user.id else 'no access'
-
-
-def _share_scope_refusal(recording, tags):
-    """403 when applying these tags would share the recording and the token
-    lacks the share scope (mailr spec section 8); nothing has changed yet."""
-    from src.services.tag_sharing import share_targets
-    from src.utils.token_auth import current_api_token, scope_error_response
-    token = current_api_token()
-    if token is None or token.scope_set is None or 'share' in token.scope_set:
-        return None
-    if any(share_targets(recording, tag) for tag in tags):
-        return scope_error_response({'share'}, token)
-    return None
-
-
 @api_v1_bp.route('/recordings/<int:recording_id>/tags', methods=['POST'])
 @require_scope('write')
 @login_required
@@ -3292,30 +3264,28 @@ def add_tags_to_recording(recording_id):
             return jsonify({'error': translate('server.apiError.invalid_integer_value'), 'code': 'invalid_parameter'}), 400
         tag_ids = [tag_id]
 
+    # One rule for every path that puts a tag on a recording
+    # (src/services/tag_apply.py)
+    from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
     errors = []
-    to_add = []
-    present = {rt.tag_id for rt in RecordingTag.query.filter_by(recording_id=recording_id)}
+    wanted = []
     for tag_id in tag_ids:
         tag = db.session.get(Tag, tag_id)
-        problem = _tag_problem(recording, tag)
-        if problem == 'not found':
+        problem = tag_apply_error(current_user, recording, tag, has_recording_access)
+        if problem == 'tag_not_found':
             errors.append(f'Tag {tag_id} not found')
         elif problem:
             errors.append(f'No access to tag {tag_id}')
-        elif tag.id not in present and tag not in to_add:
-            to_add.append(tag)
+        else:
+            wanted.append(tag)
 
-    refusal = _share_scope_refusal(recording, to_add)
+    # A tag that would share the recording, now or when processing
+    # completes, needs the share scope; nothing has changed yet
+    refusal = share_scope_refusal(wanted, recording=recording)
     if refusal is not None:
         return refusal
 
-    from src.services.tag_sharing import apply_tag_shares
-    max_order = db.session.query(func.max(RecordingTag.order)).filter_by(recording_id=recording_id).scalar() or 0
-    added_tags = []
-    for offset, tag in enumerate(to_add, 1):
-        db.session.add(RecordingTag(recording_id=recording_id, tag_id=tag.id, order=max_order + offset))
-        apply_tag_shares(recording, tag)
-        added_tags.append({'id': tag.id, 'name': tag.name})
+    added_tags = [{'id': tag.id, 'name': tag.name} for tag in attach_tags(recording, wanted)]
 
     db.session.commit()
 
@@ -3346,10 +3316,11 @@ def replace_recording_tags(recording_id):
     tag_ids = data.get('tag_ids')
     if not is_int_list(tag_ids):
         return jsonify({'error': translate('server.apiError.invalid_tag_ids_list'), 'code': 'invalid_parameter'}), 400
+    from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
     wanted, bad = [], []
     for tag_id in dict.fromkeys(tag_ids):
         tag = db.session.get(Tag, tag_id)
-        if _tag_problem(recording, tag):
+        if tag_apply_error(current_user, recording, tag, has_recording_access):
             bad.append(tag_id)
         else:
             wanted.append(tag)
@@ -3363,26 +3334,21 @@ def replace_recording_tags(recording_id):
     added = [t for t in wanted if t.id not in current_ids]
     removed = [rt.tag_id for rt in current if rt.tag_id in visible and rt.tag_id not in {t.id for t in wanted}]
 
-    refusal = _share_scope_refusal(recording, added)
+    refusal = share_scope_refusal(added, recording=recording)
     if refusal is not None:
         return refusal
 
-    from src.services.tag_sharing import apply_tag_shares
     for rt in current:
         if rt.tag_id in removed:
             db.session.delete(rt)
     db.session.flush()
     kept_hidden = [rt for rt in current if rt.tag_id not in visible]
-    by_id = {rt.tag_id: rt for rt in current if rt.tag_id not in removed}
+    attach_tags(recording, added)
+    by_id = {rt.tag_id: rt for rt in RecordingTag.query.filter_by(recording_id=recording_id)}
     order = 0
     for tag in wanted:
         order += 1
-        if tag.id in by_id:
-            if by_id[tag.id].order != order:
-                by_id[tag.id].order = order
-        else:
-            db.session.add(RecordingTag(recording_id=recording_id, tag_id=tag.id, order=order))
-            apply_tag_shares(recording, tag)
+        by_id[tag.id].order = order
     for rt in kept_hidden:
         order += 1
         rt.order = order
@@ -4385,6 +4351,23 @@ def download_audio(recording_id):
 # Batch Operations
 # =============================================================================
 
+def _batch_add_tags(recording_ids, tag_ids):
+    """The tags a batch PATCH adds, in order (unknown ids left out), and the
+    share-scope refusal when one of them would share a recording the batch
+    may change, as on the single add (src/services/tag_apply.py)."""
+    from src.services.tag_apply import share_scope_refusal, tag_apply_error
+    tags = [tag for tag in (db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(tag_ids)) if tag is not None]
+    for recording_id in dict.fromkeys(recording_ids):
+        recording = db.session.get(Recording, recording_id)
+        if not recording or not has_recording_access(recording, current_user, require_edit=True):
+            continue
+        allowed = [tag for tag in tags if not tag_apply_error(current_user, recording, tag, has_recording_access)]
+        refusal = share_scope_refusal(allowed, recording=recording)
+        if refusal is not None:
+            return refusal, tags
+    return None, tags
+
+
 @api_v1_bp.route('/recordings/batch', methods=['PATCH'])
 @require_scope('write')
 @login_required
@@ -4413,6 +4396,13 @@ def batch_update_recordings():
     flags, flag_error = flag_fields(updates, ('is_inbox', 'is_highlighted', 'is_archived'))
     if flag_error:
         return flag_error
+    # A tag that would share a recording needs the share scope, checked
+    # before the first change
+    add_tags = []
+    if updates.get('add_tag_ids'):
+        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'])
+        if tag_refusal is not None:
+            return tag_refusal
 
     # If folder_id is being set on the batch, validate target folder access
     # once up front. The same destination folder applies to every recording
@@ -4475,43 +4465,14 @@ def batch_update_recordings():
                     from src.api.folders import apply_group_folder_shares
                     apply_group_folder_shares(recording, target)
 
-            # Handle tag additions.
-            # Authorize each tag_id: personal tags must be owned, group
-            # tags require caller membership in the tag's group. Without
-            # this check, the batch endpoint was an IDOR that let any
-            # user attach arbitrary tag_ids (including admin-curated or
-            # other users' private tags) to their own recordings.
-            if 'add_tag_ids' in updates:
-                from src.models.organization import Tag, GroupMembership
-                for tag_id in updates['add_tag_ids']:
-                    tag = db.session.get(Tag, tag_id)
-                    if tag is None:
-                        continue  # silently skip unknown ids
-                    if tag.group_id is None:
-                        if tag.user_id != current_user.id:
-                            continue  # not yours
-                    else:
-                        membership = GroupMembership.query.filter_by(
-                            user_id=current_user.id, group_id=tag.group_id
-                        ).first()
-                        if membership is None:
-                            continue  # not a member of the tag's group
-                        if recording.user_id != current_user.id and membership.role != 'admin':
-                            continue  # another user's recording: group admins only (#578)
-                    existing = RecordingTag.query.filter_by(
-                        recording_id=recording_id,
-                        tag_id=tag_id
-                    ).first()
-                    if not existing:
-                        max_order = db.session.query(func.max(RecordingTag.order)).filter_by(
-                            recording_id=recording_id
-                        ).scalar() or 0
-                        recording_tag = RecordingTag(
-                            recording_id=recording_id,
-                            tag_id=tag_id,
-                            order=max_order + 1
-                        )
-                        db.session.add(recording_tag)
+            # Tag additions by the rule of every path that puts a tag on a
+            # recording (src/services/tag_apply.py): a tag the caller may not
+            # put on this recording is skipped (#578), and a group tag shares
+            # the recording as on the single add.
+            if add_tags:
+                from src.services.tag_apply import attach_tags, tag_apply_error
+                attach_tags(recording, [tag for tag in add_tags
+                                        if not tag_apply_error(current_user, recording, tag, has_recording_access)])
 
             # Handle tag removals. Removing an unauthorised tag from
             # one's own recording isn't an IDOR per se (you're only
@@ -4893,11 +4854,14 @@ def upload_recording():
                                                               user_id=current_user.id).first()))
     asked_tags = [form.get(f'tag_ids[{i}]') for i in range(100) if form.get(f'tag_ids[{i}]')] \
         or ([form.get('tag_id')] if form.get('tag_id') else [])
-    ignored_tags = []
+    from src.services.tag_apply import share_scope_refusal, tag_use_error
+    ignored_tags, usable_tags = [], []
     for raw in asked_tags:
         tag = db.session.get(Tag, int(raw)) if str(raw).isdigit() else None
-        if not _usable(tag):
+        if tag_use_error(current_user.id, tag):
             ignored_tags.append(int(raw) if str(raw).isdigit() else raw)
+        else:
+            usable_tags.append(tag)
     ignored_folder = None
     if form.get('folder_id'):
         raw = form.get('folder_id')
@@ -4908,6 +4872,11 @@ def upload_recording():
         return jsonify({'error': translate('server.apiError.upload_tag_or_folder_forbidden'),
                         'code': 'invalid_parameter',
                         'ignored': {'tag_ids': ignored_tags, 'folder_id': ignored_folder}}), 400
+    # A tag that would share the recording when processing completes needs
+    # the share scope, as on POST /recordings/{id}/tags; nothing is stored
+    tag_refusal = share_scope_refusal(usable_tags, owner_id=current_user.id)
+    if tag_refusal is not None:
+        return tag_refusal
 
     def _prepare(recording):
         if participants is not None:

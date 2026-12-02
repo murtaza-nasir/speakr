@@ -39,7 +39,8 @@ from flask import current_app
 
 from src.database import db
 from src.services.recording_deletion import delete_recording_completely
-from src.models import Recording, RecordingTag
+from src.models import Recording
+from src.services.tag_apply import attach_tags
 from src.services.job_queue import job_queue
 from src.services.storage.service import get_storage_service
 from src.utils.ffmpeg_utils import _run_ffmpeg_command, FFmpegError
@@ -264,20 +265,9 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # Tags are additive too: union across all sources so none are lost. The first
     # source's tags come first (in order) so the transcription-param resolver
     # still keys off the first source's primary tag; other sources' tags follow.
-    order = 1
-    seen_tag_ids = set()
-    for rec in recordings:
-        for tag in rec.tags:
-            if tag.id in seen_tag_ids:
-                continue
-            seen_tag_ids.add(tag.id)
-            db.session.add(RecordingTag(
-                recording_id=recording.id,
-                tag_id=tag.id,
-                order=order,
-                added_at=datetime.utcnow(),
-            ))
-            order += 1
+    # The tags are on the sources already, so they are copied without a
+    # permission check; attach_tags keeps each once, in this order.
+    attach_tags(recording, [tag for rec in recordings for tag in rec.tags])
 
     db.session.commit()
     from src.services.webhook_dispatch import emit_recording_created
