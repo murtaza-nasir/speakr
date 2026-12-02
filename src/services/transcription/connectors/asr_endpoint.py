@@ -303,6 +303,18 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 status_code=e.response.status_code
             ) from e
 
+        except httpx.ReadTimeout as e:
+            # The whole file was sent and the answer timed out. The service
+            # may still be working on the audio, so the job is not retried
+            # with a second upload of the file (#756, #771). A connect or
+            # write timeout below is retried: the file did not fully arrive.
+            logger.error(f"ASR request timed out after {self.timeout}s waiting for the answer")
+            error = TranscriptionError(
+                f"ASR request timed out after {self.timeout}s waiting for the answer; "
+                f"the service may still be processing the audio")
+            error.permanent = True
+            raise error from e
+
         except httpx.TimeoutException as e:
             logger.error(f"ASR request timed out after {self.timeout}s")
             raise TranscriptionError(f"ASR request timed out after {self.timeout}s") from e
