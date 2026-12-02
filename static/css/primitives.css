@@ -907,6 +907,10 @@ html.dark select.field {
 /* The "More" chip has an icon and no text: the icon takes the line height of
    a label so the chip is as tall as its neighbours. */
 [data-meta-more] > .chip-meta > i { line-height: inherit; }
+/* The list of hidden facts is as wide as its longest fact, up to 24rem, so a
+   file name wraps only when it has to (app.modular.js narrows it further to
+   the row). */
+[data-meta-more] > .meta-more-popover { width: max-content; max-width: min(24rem, 80vw); }
 [data-meta-row].meta-row--tight > [data-meta-shrink] { flex-shrink: 1; min-width: 3rem; }
 [data-meta-row].meta-row--tight > .meta-chips { overflow: hidden; }
 

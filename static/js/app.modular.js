@@ -744,10 +744,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const btnRect = btn.getBoundingClientRect();
                 const style = {};
 
-                const overflowRight = rect.right - (window.innerWidth - margin);
-                if (overflowRight > 0) {
-                    // Never shift so far that the left edge leaves the viewport.
-                    const shift = Math.min(overflowRight, Math.max(rect.left - margin, 0));
+                // The popover stays inside the metadata row (its padding
+                // included), not only inside the window, so it never lies
+                // against the edge of the card around the row.
+                let limitLeft = margin;
+                let limitRight = window.innerWidth - margin;
+                const row = btn.closest('[data-meta-row]');
+                if (row) {
+                    const rowRect = row.getBoundingClientRect();
+                    const rowStyle = getComputedStyle(row);
+                    limitLeft = Math.max(limitLeft, rowRect.left + (parseFloat(rowStyle.paddingLeft) || 0));
+                    limitRight = Math.min(limitRight, rowRect.right - (parseFloat(rowStyle.paddingRight) || 0));
+                }
+                // Narrowed to the row; a smaller limit of the popover's own stays.
+                const ownMax = parseFloat(getComputedStyle(pop).maxWidth) || Infinity;
+                style.maxWidth = `${Math.floor(Math.min(ownMax, limitRight - limitLeft))}px`;
+                if (rect.right > limitRight) {
+                    // Opened from the end of the row, it aligns with the end
+                    // of its chip, as a menu does; it never shifts so far that
+                    // its left edge leaves the row.
+                    const wanted = Math.max(rect.right - btnRect.right, rect.right - limitRight);
+                    const shift = Math.min(wanted, Math.max(rect.left - limitLeft, 0));
                     style.transform = `translateX(-${Math.round(shift)}px)`;
                 }
 
