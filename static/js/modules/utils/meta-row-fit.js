@@ -12,17 +12,47 @@
  *
  * The row is measured instead of switched at fixed widths because the room
  * the chips need depends on the recording, the language and the theme.
+ *
+ * Only the row's chips are measured: the popovers of the "More" and "Hints"
+ * chips sit inside the row, and an open popover must not count as width.
+ * After each fit the row sends a meta-row-fit event, so an open "More" list
+ * shows the facts that are hidden now.
  */
-import { overflows } from './tabs-bar-fit.js';
 
 export const HIDDEN_CLASS = 'meta-fact--hidden';
 export const TIGHT_CLASS = 'meta-row--tight';
+export const FIT_EVENT = 'meta-row-fit';
+
+const px = (value) => parseFloat(value) || 0;
+
+/**
+ * True when the row's chips need more room than the row has. Each chip
+ * counts at its border-box width. An absolutely positioned popover inside a
+ * chip leaves that width unchanged, while it does add to scrollWidth.
+ */
+export function rowOverflows(row) {
+    const view = row.ownerDocument.defaultView;
+    const style = view.getComputedStyle(row);
+    const room = row.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
+    let need = 0;
+    let items = 0;
+    for (const child of row.children) {
+        const childStyle = view.getComputedStyle(child);
+        if (childStyle.display === 'none' || childStyle.position === 'absolute'
+            || childStyle.position === 'fixed') continue;
+        need += child.getBoundingClientRect().width + px(childStyle.marginLeft) + px(childStyle.marginRight);
+        items += 1;
+    }
+    if (items > 1) need += px(style.columnGap) * (items - 1);
+    // Half a pixel for rounding: the widths are fractional, clientWidth is not.
+    return need > room + 0.5;
+}
 
 /**
  * Hide as few facts as the row needs, from the end. Returns the number of
  * hidden facts, or -1 when the row has no width (not shown).
  */
-export function fitMetaRow(row, measure = overflows) {
+export function fitMetaRow(row, measure = rowOverflows) {
     if (!row.clientWidth) return -1;
     const facts = [...row.querySelectorAll('[data-meta-fact]')];
     const more = row.querySelector('[data-meta-more]');
@@ -39,6 +69,10 @@ export function fitMetaRow(row, measure = overflows) {
         }
     }
     if (measure(row)) row.classList.add(TIGHT_CLASS);
+    const CustomEventCtor = row.ownerDocument?.defaultView?.CustomEvent;
+    if (CustomEventCtor && row.dispatchEvent) {
+        row.dispatchEvent(new CustomEventCtor(FIT_EVENT, { bubbles: true, detail: { hidden } }));
+    }
     return hidden;
 }
 
@@ -99,7 +133,15 @@ export function installMetaRowFit(doc = document) {
         const changed = new Set();
         for (const record of records) {
             record.addedNodes.forEach(scan);
-            const row = record.target.nodeType === 1 && record.target.closest('[data-meta-row]');
+            // Chips added to or removed from the row, or a tag added to the
+            // chip group. A popover opening inside a chip leaves the row as it is.
+            const target = record.target;
+            if (target.nodeType !== 1) continue;
+            let row = null;
+            if (target.matches('[data-meta-row]')) row = target;
+            else if (target.hasAttribute('data-meta-shrink') && target.parentElement?.matches('[data-meta-row]')) {
+                row = target.parentElement;
+            }
             if (row && watched.has(row)) changed.add(row);
         }
         changed.forEach((row) => { observeChildren(row); refit(row); });

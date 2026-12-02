@@ -3,7 +3,7 @@
  * on one line by hiding file facts from the end.
  */
 import { describe, it, expect } from 'vitest';
-import { HIDDEN_CLASS, TIGHT_CLASS, fitMetaRow, hiddenMetaFacts } from './meta-row-fit.js';
+import { HIDDEN_CLASS, TIGHT_CLASS, fitMetaRow, hiddenMetaFacts, rowOverflows } from './meta-row-fit.js';
 
 function el(attrs = {}, { title = '', icon = '', text = '' } = {}) {
     const classes = new Set();
@@ -83,5 +83,38 @@ describe('metadata row fit', () => {
             { icon: 'icon-2', text: 'fact 2' },
         ]);
         expect(hiddenMetaFacts(null)).toEqual([]);
+    });
+});
+
+describe('metadata row measure', () => {
+    // A row with chips of the given border-box widths. A chip may have an
+    // open popover, which widens its scrollWidth but not its box.
+    function measuredRow(width, chips, { gap = 10, padding = 20 } = {}) {
+        const styles = new Map();
+        const children = chips.map(({ w, position = 'static', display = 'flex' }) => {
+            const child = { getBoundingClientRect: () => ({ width: w }), scrollWidth: w + 200 };
+            styles.set(child, { display, position, marginLeft: '0px', marginRight: '0px' });
+            return child;
+        });
+        const row = { clientWidth: width, children };
+        styles.set(row, { paddingLeft: `${padding}px`, paddingRight: `${padding}px`, columnGap: `${gap}px` });
+        row.ownerDocument = { defaultView: { getComputedStyle: (e) => styles.get(e) } };
+        return row;
+    }
+
+    it('counts each chip at its box width, not its scroll width', () => {
+        // 100 + 100 + 10 gap = 210 in 260 - 40 = 220 of room
+        expect(rowOverflows(measuredRow(260, [{ w: 100 }, { w: 100 }]))).toBe(false);
+        expect(rowOverflows(measuredRow(240, [{ w: 100 }, { w: 100 }]))).toBe(true);
+    });
+
+    it('leaves out hidden and positioned children', () => {
+        const row = measuredRow(260, [{ w: 100 }, { w: 100 }, { w: 300, display: 'none' }, { w: 300, position: 'fixed' }]);
+        expect(rowOverflows(row)).toBe(false);
+    });
+
+    it('allows half a pixel for rounding', () => {
+        // 100.4 + 110 + 10 gap = 220.4 in 220 of room
+        expect(rowOverflows(measuredRow(260, [{ w: 100.4 }, { w: 110 }]))).toBe(false);
     });
 });

@@ -51,7 +51,7 @@ import {
 import { canCancelUpload } from './modules/utils/upload-cancel.js';
 import { installCloseOutside } from './modules/utils/close-outside.js';
 import { installTabsBarFit } from './modules/utils/tabs-bar-fit.js';
-import { installMetaRowFit, hiddenMetaFacts } from './modules/utils/meta-row-fit.js';
+import { installMetaRowFit, hiddenMetaFacts, FIT_EVENT as META_ROW_FIT_EVENT } from './modules/utils/meta-row-fit.js';
 import {
     detectPlatform,
     getAudioCapabilities,
@@ -779,7 +779,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
                 const btn = event.currentTarget;
-                metaMoreItems.value = hiddenMetaFacts(btn.closest('[data-meta-row]'));
+                metaMoreRow = btn.closest('[data-meta-row]');
+                metaMoreItems.value = hiddenMetaFacts(metaMoreRow);
                 metaMorePopoverStyle.value = {};
                 showMetaMorePopover.value = true;
                 nextTick(() => {
@@ -787,6 +788,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (pop) metaMorePopoverStyle.value = placeChipPopover(btn, pop);
                 });
             };
+            // When the row is fitted again while the list is open (a resize,
+            // another recording), the list shows the facts hidden now.
+            let metaMoreRow = null;
+            document.addEventListener(META_ROW_FIT_EVENT, (event) => {
+                if (!showMetaMorePopover.value || event.target !== metaMoreRow) return;
+                const items = hiddenMetaFacts(metaMoreRow);
+                if (items.length) metaMoreItems.value = items;
+                else showMetaMorePopover.value = false;
+            });
             const uploadTranscriptionModel = ref('');
             const uploadPromptVariables = reactive({});  // {variableName: value}
             const showPromptVariablesPanel = ref(true);  // expander state
