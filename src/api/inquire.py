@@ -20,7 +20,8 @@ from src.utils.assistant_limits import checked_history, checked_question, histor
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
 from src.services.assistant_events import FilterError, checked_filters, filters_from_request
-from src.services.embeddings import (get_accessible_recording_ids, semantic_search_chunks, EMBEDDINGS_AVAILABLE,
+from src.services.embeddings import (get_accessible_recording_ids, semantic_search_chunks,
+                                     semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
@@ -212,6 +213,27 @@ def inquire_search():
         log_failure(current_app.logger, 'error', "Error in inquire search", e)
         return jsonify(api_error('unexpected_error')), 500
 
+
+
+def _deduped_search_queries(user_message, enriched_terms, limit=3):
+    """The user's question first, then up to `limit` enrichment terms, without repeats.
+
+    A blank term, or one equal to a term already kept ignoring case and
+    surrounding spaces, would only search the same corpus for the same text,
+    so it is dropped rather than searched again.
+    """
+    queries = [user_message]
+    seen = {user_message.strip().casefold()} if isinstance(user_message, str) else set()
+    for term in enriched_terms[:limit]:
+        if not isinstance(term, str):
+            continue
+        term = term.strip()
+        key = term.casefold()
+        if not term or key in seen:
+            continue
+        seen.add(key)
+        queries.append(term)
+    return queries
 
 
 def inquire_stream(user, data, mode='auto', tool_names=None):
@@ -428,7 +450,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                 app.logger.debug(f"Enriched search terms: {enriched_terms}")
                 
                 # Combine original query with enriched terms for search
-                search_queries = [user_message] + enriched_terms[:3]  # Use original + top 3 enriched terms
+                search_queries = _deduped_search_queries(user_message, enriched_terms)
                 
             except Exception as e:
                 log_failure(app.logger, 'warning', "Query enrichment failed, using original query", e)
@@ -444,19 +466,20 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
             # in the context are named keyword matches.
             keyword_reasons = []
 
-            def search(query, search_filters, top_k):
-                found = semantic_search_chunks(user_id, query, search_filters, top_k)
-                mode, reason = search_mode_of(found)
+            def search_many(queries, search_filters, top_k):
+                # One embedding request and one scan of the chunk table for
+                # all queries; the results stay one batch per query.
+                with app.app_context():
+                    return semantic_search_chunks_many(user_id, queries, search_filters, top_k)
+
+            search_batches = search_many(search_queries, filters, 8)
+            for query, chunk_results in zip(search_queries, search_batches):
+                mode, reason = search_mode_of(chunk_results)
                 if mode == SEARCH_MODE_KEYWORD:
                     keyword_reasons.append(reason)
-                return found
+                app.logger.info(f"Search query ({len(query)} characters) returned {len(chunk_results)} chunks")
+                app.logger.debug(f"Search query '{query}' returned {len(chunk_results)} chunks")
 
-            for query in search_queries:
-                with app.app_context():
-                    chunk_results = search(query, filters, 8)
-                    app.logger.info(f"Search query ({len(query)} characters) returned {len(chunk_results)} chunks")
-                    app.logger.debug(f"Search query '{query}' returned {len(chunk_results)} chunks")
-                
                 for chunk, similarity in chunk_results:
                     if chunk and chunk.id not in seen_chunk_ids:
                         all_chunks.append((chunk, similarity))
@@ -513,14 +536,17 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     # Re-run semantic search with speaker filter
                     auto_filtered_chunks = []
                     auto_filtered_seen_ids = set()
-                    
-                    for query in search_queries:
-                        with app.app_context():
-                            auto_filtered_results = search(query, auto_filters, data.get('context_chunks', 8))
-                            app.logger.info(f"Auto-filtered search ({len(query)} characters) with {len(mentioned_speakers)} speakers returned {len(auto_filtered_results)} chunks")
-                            app.logger.debug(f"Auto-filtered search speakers: {mentioned_speakers}")
-                            app.logger.debug(f"Auto-filtered search for '{query}' returned {len(auto_filtered_results)} chunks")
-                        
+
+                    auto_filtered_batches = search_many(
+                        search_queries, auto_filters, data.get('context_chunks', 8))
+                    for query, auto_filtered_results in zip(search_queries, auto_filtered_batches):
+                        mode, reason = search_mode_of(auto_filtered_results)
+                        if mode == SEARCH_MODE_KEYWORD:
+                            keyword_reasons.append(reason)
+                        app.logger.info(f"Auto-filtered search ({len(query)} characters) with {len(mentioned_speakers)} speakers returned {len(auto_filtered_results)} chunks")
+                        app.logger.debug(f"Auto-filtered search speakers: {mentioned_speakers}")
+                        app.logger.debug(f"Auto-filtered search for '{query}' returned {len(auto_filtered_results)} chunks")
+
                         for chunk, similarity in auto_filtered_results:
                             if chunk and chunk.id not in auto_filtered_seen_ids:
                                 auto_filtered_chunks.append((chunk, similarity))
@@ -543,9 +569,11 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     del broader_filters['speaker_names']
                     app.logger.info("Retrying search without speaker filter...")
                     
-                    for query in search_queries:
-                        with app.app_context():
-                            chunk_results_broader = search(query, broader_filters, 6)
+                    broader_batches = search_many(search_queries, broader_filters, 6)
+                    for chunk_results_broader in broader_batches:
+                        mode, reason = search_mode_of(chunk_results_broader)
+                        if mode == SEARCH_MODE_KEYWORD:
+                            keyword_reasons.append(reason)
                         for chunk, similarity in chunk_results_broader:
                             if chunk and chunk.id not in seen_chunk_ids:
                                 all_chunks.append((chunk, similarity))
