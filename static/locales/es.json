@@ -3380,6 +3380,7 @@
   },
   "upload": {
     "completed": "Completado",
+    "conversionWarning": "Los archivos subidos pueden convertirse a otro formato. Conserve una copia del archivo original.",
     "copies": "copias de este archivo",
     "dropzone": "Suelta archivos de audio aquí o haz clic para elegirlos",
     "duplicateDetected": "Posiblemente es el mismo archivo que \"{{existingName}}\" (subido el {{existingDate}})",

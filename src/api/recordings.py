@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from src.database import db
-from src.utils.filenames import content_disposition, download_fallback_name
+from src.utils.filenames import content_disposition, download_extension, download_fallback_name
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
 from src.models import *
 from src.utils import *
@@ -3442,16 +3442,15 @@ def get_audio(recording_id):
 
         # Check if download is requested
         download = request.args.get('download', 'false').lower() == 'true'
+        serve_mime = served_media_mime(recording.mime_type, recording.audio_path)
         download_name = None
         if download:
             # Generate filename from recording title or use default
             filename = recording.title or f'recording_{recording_id}'
-            # Sanitize filename and add extension
+            # Sanitize filename; the extension is the stored format's (#762)
             filename = "".join(c for c in filename if c.isalnum() or c in (' ', '-', '_')).strip()
-            ext = os.path.splitext(recording.original_filename or '')[1] or '.mp3'
+            ext = download_extension(serve_mime, recording.audio_path, recording.original_filename)
             download_name = f"{filename}{ext}"
-
-        serve_mime = served_media_mime(recording.mime_type, recording.audio_path)
         delivery = storage.get_audio_delivery(
             recording.audio_path,
             download=download,

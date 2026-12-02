@@ -4350,13 +4350,17 @@ def download_audio(recording_id):
     # quotes and control characters are removed so they can't reach a confused
     # download dialog or the header; non-ASCII letters are kept and sent as
     # RFC 5987 filename* with an ASCII fallback (#755). This also feeds the S3
-    # presigned Content-Disposition below.
-    from src.utils.filenames import clean_download_name, download_fallback_name
-    safe_download_name = (clean_download_name(recording.original_filename)
-                          or f'recording-{recording_id}.mp3')
-    fallback_name = download_fallback_name(f'recording-{recording_id}', safe_download_name)
-
+    # presigned Content-Disposition below. The extension is the stored
+    # format's, since a conversion leaves original_filename as uploaded (#762).
+    from src.utils.filenames import (clean_download_name, download_extension,
+                                     download_fallback_name, with_download_extension)
     serve_mime = served_media_mime(recording.mime_type or 'audio/mpeg')
+    safe_download_name = (clean_download_name(recording.original_filename)
+                          or f'recording-{recording_id}')
+    ext = download_extension(served_media_mime(recording.mime_type, recording.audio_path),
+                             recording.audio_path, safe_download_name)
+    safe_download_name = with_download_extension(safe_download_name, ext)
+    fallback_name = download_fallback_name(f'recording-{recording_id}', safe_download_name)
     storage = get_storage_service()
     delivery = storage.get_audio_delivery(
         recording.audio_path,

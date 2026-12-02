@@ -30,6 +30,98 @@ def shorten_filename(name, max_bytes=MAX_NAME_BYTES):
     return stem + ext
 
 
+# The suffixes a download may end in for each stored type (#762). The first
+# is the one given when the name has none of them. A type that one ffprobe
+# demuxer reports for several containers accepts their suffixes too, so a
+# .mov stored as video/mp4 or an audio .mka stored as audio/webm keeps its
+# name.
+EXTENSIONS_BY_MIME = {
+    'audio/mpeg': ('.mp3', '.mpga'),
+    'audio/mp3': ('.mp3', '.mpga'),
+    'audio/mp4': ('.m4a', '.mp4', '.m4b'),
+    'audio/x-m4a': ('.m4a', '.mp4', '.m4b'),
+    'audio/m4a': ('.m4a', '.mp4', '.m4b'),
+    'audio/aac': ('.aac',),
+    'audio/x-aac': ('.aac',),
+    'audio/ogg': ('.ogg', '.oga', '.opus'),
+    'audio/opus': ('.opus', '.ogg', '.oga'),
+    'audio/flac': ('.flac',),
+    'audio/x-flac': ('.flac',),
+    'audio/wav': ('.wav',),
+    'audio/x-wav': ('.wav',),
+    'audio/wave': ('.wav',),
+    'audio/vnd.wave': ('.wav',),
+    'audio/webm': ('.webm', '.weba', '.mka'),
+    'audio/x-matroska': ('.mka', '.webm', '.weba'),
+    'audio/x-ms-wma': ('.wma',),
+    'audio/aiff': ('.aiff', '.aif', '.aifc'),
+    'audio/x-aiff': ('.aiff', '.aif', '.aifc'),
+    'audio/3gpp': ('.3gp',),
+    'audio/amr': ('.amr',),
+    'video/mp4': ('.mp4', '.m4v', '.mov'),
+    'video/x-m4v': ('.m4v', '.mp4'),
+    'video/quicktime': ('.mov', '.mp4'),
+    'video/webm': ('.webm', '.mkv'),
+    'video/x-matroska': ('.mkv', '.webm'),
+    'video/matroska': ('.mkv', '.webm'),
+    'video/ogg': ('.ogv', '.ogg'),
+    'video/x-msvideo': ('.avi',),
+    'video/x-flv': ('.flv',),
+    'video/x-ms-wmv': ('.wmv',),
+    'video/mp2t': ('.ts', '.mts'),
+    'video/3gpp': ('.3gp',),
+}
+
+_MEDIA_EXTENSIONS = {ext for exts in EXTENSIONS_BY_MIME.values() for ext in exts}
+
+# What os.path.splitext finds in "Meeting 3.5 hours" is not an extension.
+_EXTENSION = re.compile(r'\.[A-Za-z0-9]{1,5}')
+
+
+def _is_media_extension(ext):
+    if not ext or not _EXTENSION.fullmatch(ext):
+        return False
+    if ext.lower() in _MEDIA_EXTENSIONS:
+        return True
+    from src.utils.mime import guess_media_type
+    guessed = guess_media_type('x' + ext) or ''
+    return guessed.startswith(('audio/', 'video/'))
+
+
+def download_extension(mime_type, locator, original_filename):
+    """The extension of a recording's download, from its stored type (#762).
+
+    Conversion changes the stored file and its type but not
+    original_filename, so a FLAC stored as MP3 downloaded as .flac. The
+    original's extension is kept as written when the stored type accepts
+    it, then the storage key's, then the type's first one. Without a known
+    type, the storage key's media extension is used, and .mp3 last.
+    """
+    base = (mime_type or '').split(';')[0].strip().lower()
+    accepted = EXTENSIONS_BY_MIME.get(base)
+    original_ext = os.path.splitext(original_filename or '')[1]
+    locator_ext = os.path.splitext(locator or '')[1]
+    if accepted:
+        for ext in (original_ext, locator_ext):
+            if ext and ext.lower() in accepted:
+                return ext
+        return accepted[0]
+    if _is_media_extension(locator_ext):
+        return locator_ext.lower()
+    return '.mp3'
+
+
+def with_download_extension(name, ext):
+    """``name`` ending in ``ext``: its own extension replaced, or ``ext``
+    appended when it has none (#762)."""
+    stem, old = os.path.splitext(name or '')
+    if old == ext:
+        return name
+    if old and _EXTENSION.fullmatch(old):
+        name = stem
+    return f'{name}{ext}'
+
+
 def clean_download_name(name):
     """``name`` with only what is illegal in a file name removed (#755).
 

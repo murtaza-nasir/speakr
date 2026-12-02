@@ -3380,6 +3380,7 @@
   },
   "upload": {
     "completed": "已完成",
+    "conversionWarning": "上传的文件可能会被转换为其他格式。请保留原始文件的副本。",
     "copies": "份此文件的副本",
     "dropzone": "将音频文件拖到此处，或点击选择",
     "duplicateDetected": "可能与“{{existingName}}”是同一文件（上传于 {{existingDate}}）",

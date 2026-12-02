@@ -58,6 +58,7 @@
                 <i class="fas fa-cloud-upload-alt text-2xl text-[var(--text-muted)] mb-2"></i>
                 <p class="text-sm text-[var(--text-secondary)] mb-1" v-text="t('upload.dropzone')"></p>
                 <p v-if="pendingQueueFiles.length === 0" class="text-xs text-[var(--text-muted)]" v-text="t('upload.supportedFormats')"></p>
+                <p class="text-xs italic text-[var(--text-muted)] mt-1" v-text="t('upload.conversionWarning')"></p>
             </div>
             <input ref="fileInput" type="file" @change="handleFileSelect" :accept="uploadAccept" multiple class="hidden">
 
