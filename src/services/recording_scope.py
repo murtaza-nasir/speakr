@@ -9,7 +9,7 @@ equals own.
 
 import os
 
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, func, or_, select
 
 from src.database import db
 
@@ -139,6 +139,25 @@ def get_accessible_recording_ids(user_id):
         accessible_ids.update([r.recording_id for r in shared_recordings])
 
     return list(accessible_ids)
+
+
+def accessible_recording_condition(user_id):
+    """SQL condition for the same set as get_accessible_recording_ids.
+
+    Own recordings plus, when internal sharing is on, recordings with an
+    InternalShare for the user. Unlike scope_condition this applies no status
+    filter and does not exclude a shared recording the user also owns: the
+    web list has always shown exactly the ids the helper returns, including
+    shares of recordings that are still processing.
+    """
+    from src.models import InternalShare, Recording
+
+    own = Recording.user_id == user_id
+    if not sharing_enabled():
+        return own
+    shared = select(InternalShare.recording_id).where(
+        InternalShare.shared_with_user_id == user_id)
+    return or_(own, Recording.id.in_(shared))
 
 
 OWN_ITEM = {'is_shared': False, 'owner': None, 'share': None}

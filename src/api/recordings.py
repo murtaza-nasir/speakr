@@ -63,7 +63,10 @@ from src.services.recording_filters import (
     needs_summary_condition,
     needs_speakers_condition,
 )
-from src.services.recording_scope import get_accessible_recording_ids
+# get_accessible_recording_ids stays importable from here: other modules
+# resolve the id helper through this one.
+from src.services.recording_scope import (  # noqa: F401
+    accessible_recording_condition, get_accessible_recording_ids)
 from src.utils.localization import api_error, format_number, translate
 from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
@@ -1357,24 +1360,10 @@ def get_recordings_paginated():
         folder_filter = request.args.get('folder', '').strip()  # folder_id or 'none' for no folder
         status_filter = request.args.get('status', '').strip().upper()  # e.g. 'COMPLETED' (used by the merge picker)
 
-        # Get all accessible recording IDs (own + shared)
-        accessible_recording_ids = get_accessible_recording_ids(current_user.id)
-
-        if not accessible_recording_ids:
-            return jsonify({
-                'recordings': [],
-                'pagination': {
-                    'page': page,
-                    'per_page': per_page,
-                    'total': 0,
-                    'total_pages': 0,
-                    'has_next': False,
-                    'has_prev': False
-                }
-            })
-
-        # Build base query to include accessible recordings
-        stmt = select(Recording).where(Recording.id.in_(accessible_recording_ids))
+        # Build base query from own and, when internal sharing is on, shared
+        # recordings. A subquery keeps the statement free of one bound id per
+        # accessible recording.
+        stmt = select(Recording).where(accessible_recording_condition(current_user.id))
 
         # Apply status filter (AND with other filters). Used by the merge picker
         # to request only mergeable (COMPLETED) recordings server-side.
