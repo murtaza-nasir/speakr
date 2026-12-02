@@ -141,10 +141,13 @@ const parseUnformattedError = (text) => {
             type: 'no_speech'
         },
         {
-            patterns: ['maximum content size limit', 'file too large', '413', 'payload too large', 'exceeded'],
+            // Same list as the size-limit entry of ERROR_PATTERNS in src/utils/error_formatting.py,
+            // including the bare-413 alternative that catches a 413 with an empty body, which is
+            // stored as "ASR request failed with status 413" with no "exceeded" to match on.
+            patterns: [/maximum content size limit.*exceeded/, /file.*too large/, /(?<![\w.-])413(?![\w-]|\.\w).*exceeded/, '413', 'payload too large'],
             title: _t('errors.fileTooLargeTitle', 'File too large'),
-            message: _t('errors.fileTooLargeMessage', 'The file is over the transcription service\'s size limit.'),
-            guidance: _t('errors.fileTooLargeGuidance', 'Enable audio chunking in your admin settings, or compress the audio file before uploading. If chunking is already enabled the file may still exceed the per-chunk limit.'),
+            message: _t('errors.fileTooLargeMessage', 'The audio file exceeds the maximum size allowed by the transcription service.'),
+            guidance: _t('errors.fileTooLargeGuidance', 'Raise the transcription service\'s size limit, or re-encode the audio at a lower bitrate and accept the quality loss. Enabling chunking helps where the deployment supports it: it splits the file into several sequential transcription requests inside the same job, each with its own retry budget, then merges the speakers of every chunk into one list.'),
             icon: 'fa-file-audio',
             type: 'size_limit'
         },

@@ -77,17 +77,33 @@ ERROR_PATTERNS = [
         'icon': 'fa-microphone-slash',
         'type': 'no_speech'
     },
-    # File size errors
+    # File size errors. A bare 413 is included because the connector stores
+    # "ASR request failed with status 413" when the service's body is empty
+    # (src/services/transcription/connectors/asr_endpoint.py), and the client
+    # already matches a bare 413 in parseUnformattedError. Keep this list in
+    # step with that list (tests/test_error_status_codes.py).
     {
         'patterns': [
             r'maximum content size limit.*exceeded',
             r'file.*too large',
             _code(413) + r'.*exceeded',
+            _code(413),
             r'payload too large',
         ],
         'title': 'File Too Large',
         'message': 'The audio file exceeds the maximum size allowed by the transcription service.',
-        'guidance': 'Try enabling audio chunking in your settings, or compress the audio file before uploading.',
+        # Speakr stores a supported MP3 as it arrived and does not re-encode it,
+        # so a file that is already lossy at a low bitrate cannot usefully be
+        # "compressed". The levers that exist are the service's own cap and, where
+        # the deployment supports it, chunking, which is not a free toggle: it
+        # turns one upload into several sequential requests in the same job.
+        'guidance': (
+            "Raise the transcription service's size limit, or re-encode the audio at a "
+            "lower bitrate and accept the quality loss. Enabling chunking helps where the "
+            "deployment supports it: it splits the file into several sequential "
+            "transcription requests inside the same job, each with its own retry budget, "
+            "then merges the speakers of every chunk into one list."
+        ),
         'icon': 'fa-file-audio',
         'type': 'size_limit'
     },

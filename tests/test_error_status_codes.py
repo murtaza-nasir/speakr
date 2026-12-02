@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.utils.error_formatting import ERROR_PATTERNS, format_error_for_user
+from src.utils.error_formatting import ERROR_PATTERNS, _code, format_error_for_user
 
 OOM = ("ASR request failed with status 500: worker error: Traceback (most recent call last): "
        "ray.exceptions.RayTaskError: ActorID 8f2c401ab93e7d10 ... RuntimeError: CUDA failed with error out of memory")
@@ -95,3 +95,53 @@ def _js_no_speech_patterns():
 def test_the_frontend_no_speech_patterns_match_the_backend_list():
     entry = next(p for p in ERROR_PATTERNS if p["type"] == "no_speech")
     assert _js_no_speech_patterns() == entry["patterns"]
+
+
+def _js_size_limit_patterns():
+    """The size-limit pattern list of parseUnformattedError, as Python regexes."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "static", "js", "app.modular.js")
+    source = open(path, encoding="utf-8").read()
+    block = source[:source.index("errors.fileTooLargeTitle")]
+    line = block[block.rindex("patterns: ["):]
+    line = line[len("patterns: ["):line.index("],")]
+    patterns = []
+    for item in re.findall(r"/((?:[^/\\]|\\.)+)/|'([^']*)'", line):
+        regex, literal = item
+        if regex:
+            patterns.append(re.compile(regex))
+        elif len(literal) == 3 and literal.isdigit():
+            # errorTextMatches() in static/js/modules/utils/error-patterns.js
+            # matches a three-digit literal only as a separate token, the same
+            # anchoring _code() adds on this side.
+            patterns.append(re.compile(_code(int(literal))))
+        else:
+            patterns.append(re.compile(re.escape(literal)))
+    return patterns
+
+
+def test_the_frontend_size_limit_patterns_match_the_backend_list():
+    """The size-limit card of a 413 must be picked for the same texts in both lists (#753).
+
+    The two lists spell their patterns differently (a JS literal, an anchored
+    status code, a Python regex), so they are compared by what they match.
+    """
+    entry = next(p for p in ERROR_PATTERNS if p["type"] == "size_limit")
+    backend = [re.compile(p) for p in entry["patterns"]]
+    frontend = _js_size_limit_patterns()
+    corpus = [
+        "asr request failed with status 413",  # the empty-body 413 (#753)
+        "asr request failed with status 413: file too large (109.9mb). maximum allowed: 100mb.",
+        "413 request entity too large",
+        "maximum content size limit exceeded",
+        "payload too large",
+        "file too large: maximum allowed 50mb",
+        "actorid 8f2c401ab93e7d10 out of memory",  # a 413 inside an id
+        "status 4131",  # a longer number
+        "unsupported format: the audio could not be decoded",
+    ]
+    for text in corpus:
+        assert (any(p.search(text) for p in frontend)
+                == any(p.search(text) for p in backend)), text
+    for text in ["asr request failed with status 413", "status 413: file too large"]:
+        assert any(p.search(text) for p in frontend), text

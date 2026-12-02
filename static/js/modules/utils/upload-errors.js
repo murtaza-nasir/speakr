@@ -27,7 +27,7 @@ const CODE_KEYS = {
 };
 
 const TYPE_KEYS = {
-    size_limit: ['errors.fileTooLargeTitle', 'errors.enableChunkingGuidance'],
+    size_limit: ['errors.fileTooLargeTitle', 'errors.fileTooLargeGuidance'],
     timeout: ['errors.processingTimeout', 'errors.splitAudioGuidance'],
     auth: ['errors.authenticationError', 'errors.checkApiKeyGuidance'],
     rate_limit: ['errors.rateLimitExceeded', 'errors.waitAndRetryGuidance'],
@@ -52,7 +52,7 @@ export function getFriendlyError(errorMessage, t, code, errorType) {
         // Speakr sees it, so enabling chunking on the Speakr side will not help.
         { patterns: ['request entity too large', 'request body is too large', '413 request entity too large'], title: _t('errors.uploadBlockedByProxyTitle'), guidance: _t('errors.uploadBlockedByProxyGuidance') },
         { patterns: ['storage quota', 'storage is full'], title: _t('storageQuota.title'), guidance: _t('storageQuota.guidance') },
-        { patterns: ['maximum content size limit', 'file too large', 'payload too large', 'exceeded', 'content too large'], title: _t('errors.fileTooLargeTitle'), guidance: _t('errors.enableChunkingGuidance') },
+        { patterns: ['maximum content size limit', 'file too large', 'payload too large', 'exceeded', 'content too large'], title: _t('errors.fileTooLargeTitle'), guidance: _t('errors.fileTooLargeGuidance') },
         { patterns: ['timed out', 'timeout', 'deadline exceeded'], title: _t('errors.processingTimeout'), guidance: _t('errors.splitAudioGuidance') },
         { patterns: ['401', 'unauthorized', 'invalid api key', 'authentication failed', 'incorrect api key'], title: _t('errors.authenticationError'), guidance: _t('errors.checkApiKeyGuidance') },
         { patterns: ['rate limit', 'too many requests', '429', 'quota exceeded'], title: _t('errors.rateLimitExceeded'), guidance: _t('errors.waitAndRetryGuidance') },
