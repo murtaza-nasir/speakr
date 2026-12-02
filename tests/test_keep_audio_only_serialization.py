@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db
 from src.models import User, Recording
 
+from tests.support import login as _login
+
 app.config["WTF_CSRF_ENABLED"] = False
 
 
@@ -28,12 +30,6 @@ def _setup_user(prefix):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
 
 
 def _make_recording(user_id, keep_audio_only=False):

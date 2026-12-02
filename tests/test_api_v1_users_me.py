@@ -16,6 +16,8 @@ from src.app import app, db
 from src.models import User
 from src.models.organization import Group, GroupMembership
 
+from tests.support import login as _login
+
 app.config["WTF_CSRF_ENABLED"] = False
 
 
@@ -30,12 +32,6 @@ def _setup_user(username_prefix, **overrides):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
 
 
 def test_users_me_returns_authenticated_user():

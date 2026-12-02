@@ -16,6 +16,8 @@ from src.app import app, db, bcrypt
 from src.models import User, Recording
 from src.models.organization import Group, GroupMembership, Tag
 
+from tests.support import login_clearing as _login
+
 app.config['WTF_CSRF_ENABLED'] = False
 
 
@@ -26,18 +28,6 @@ def _user(prefix):
     db.session.add(u)
     db.session.commit()
     return u
-
-
-def _login(client, user):
-    from flask import g
-    with client.session_transaction() as sess:
-        sess.clear()
-        sess['_user_id'] = str(user.id)
-        sess['_fresh'] = True
-    try:
-        g.pop('_login_user', None)
-    except RuntimeError:
-        pass
 
 
 def test_group_admin_only_sees_own_group_members():

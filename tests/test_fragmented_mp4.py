@@ -21,7 +21,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.app import app, db
+from src.app import db
 from src.utils import ffmpeg_utils
 from src.utils.ffmpeg_utils import FFmpegError, remux_fragmented_mp4_in_place
 from src.utils.ffprobe import get_codec_info, get_duration
@@ -54,12 +54,6 @@ def media(tmp_path_factory):
         'fragmented_m4v': _make(d / 'obs.m4v', movflags='frag_keyframe+empty_moov', fmt='mp4'),
         'matroska': _make(d / 'clip.mkv', movflags=None),
     }
-
-
-@pytest.fixture
-def ctx():
-    with app.app_context():
-        yield
 
 
 def _copy(src, tmp_path, name=None):

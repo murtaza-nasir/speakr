@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import uuid
+from functools import partial
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -28,6 +29,8 @@ from src.services.recording_deletion import delete_recording_completely
 from src.services.retention import remove_recording_audio
 from src.services.storage import get_storage_service
 from src.utils.log_filters import loggable_error, loggable_locator
+
+from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
@@ -68,15 +71,7 @@ def user():
         db.session.commit()
 
 
-def _client(uid):
-    from flask import g, has_app_context
-    if has_app_context():
-        g.pop('_login_user', None)
-    client = app.test_client()
-    with client.session_transaction() as s:
-        s['_user_id'] = str(uid)
-        s['_fresh'] = True
-    return client
+_client = partial(login_client, app, clear="pop")
 
 
 def _upload(uid):

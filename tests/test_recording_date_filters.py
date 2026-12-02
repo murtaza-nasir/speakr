@@ -13,6 +13,7 @@ import os
 import sys
 import uuid
 from datetime import datetime
+from functools import partial
 
 import pytest
 
@@ -21,6 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db  # noqa: E402
 from src.models import Recording, User  # noqa: E402
 from src.utils.dates import filter_day  # noqa: E402
+
+from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False
 
@@ -45,12 +48,7 @@ def owner():
         db.session.commit()
 
 
-def _client(uid):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess['_user_id'] = str(uid)
-        sess['_fresh'] = True
-    return client
+_client = partial(login_client, app)
 
 
 def _web(client, q):

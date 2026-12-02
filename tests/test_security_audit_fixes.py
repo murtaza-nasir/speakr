@@ -24,6 +24,8 @@ from src.app import app, db
 from src.models import User, Recording
 from src.models.sharing import SharedRecordingState
 
+from tests.support import login as _login
+
 # The bulk-toggle endpoint is a session-cookie POST guarded by CSRF; disable
 # CSRF for this suite so the test client can exercise it directly (matches the
 # other endpoint suites).
@@ -36,13 +38,6 @@ def _make_user(suffix):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-
 
 # ---------------------------------------------------------------------------
 # bulk_toggle IDOR

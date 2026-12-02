@@ -12,9 +12,8 @@ Run:
 
 import uuid
 
-import pytest
 
-from src.app import app, db
+from src.app import db
 from src.models import (
     User, Recording, Folder, Group, GroupMembership, Tag, RecordingTag,
 )
@@ -27,12 +26,6 @@ def _u():
     db.session.add(u)
     db.session.commit()
     return u
-
-
-@pytest.fixture
-def ctx():
-    with app.app_context():
-        yield
 
 
 def _tag_recording(rec, tag):

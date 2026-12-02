@@ -16,8 +16,6 @@ from datetime import datetime
 from unittest.mock import patch
 
 import pytest
-from flask import g
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -26,14 +24,10 @@ from src.models import Folder, NamingTemplate, Recording, RecordingTag, Tag, Use
 from src.services.titling import compute_title, resolve_naming_template
 from src.tasks import processing
 
+from tests.support import LoginClient as _Client
+
 app.config["WTF_CSRF_ENABLED"] = False
 TRANSCRIPT = "Speaker 1: We agreed to move the launch to next quarter and review the budget on Monday."
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
 
 
 @pytest.fixture

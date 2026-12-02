@@ -2,6 +2,7 @@
 import os
 import sys
 import uuid
+from functools import partial
 
 import pytest
 
@@ -10,27 +11,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db
 from src.models import Folder, Group, GroupMembership, Recording, SystemSetting, User
 
+from tests.support import login_client, make_user as _user
+
 app.config["WTF_CSRF_ENABLED"] = False
 
-
-def _user(prefix):
-    suffix = uuid.uuid4().hex[:8]
-    user = User(username=f"{prefix}_{suffix}", email=f"{prefix}_{suffix}@local.test", password="x")
-    db.session.add(user)
-    db.session.commit()
-    return user
-
-
-def _client(user):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    from flask import g
-    for attr in ("_login_user", "_flask_login_user"):
-        if hasattr(g, attr):
-            delattr(g, attr)
-    return client
+_client = partial(login_client, app, clear="attrs")
 
 
 @pytest.fixture

@@ -17,11 +17,10 @@ import sys
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from functools import partial
 from unittest.mock import MagicMock, patch
 
 import pytest
-from flask import g
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -30,14 +29,9 @@ from src.models import User, Recording, Tag, Folder, RecordingTag, ProcessingJob
 from src.models.upload_join import UploadJoinPart
 from src.services import upload_join as uj
 
+from tests.support import LoginClient as _Client, login_client
+
 app.config["WTF_CSRF_ENABLED"] = False
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
-
 
 _users = []
 
@@ -69,12 +63,7 @@ def _user():
     return u
 
 
-def _client(user):
-    c = _Client(app, app.response_class)
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    return c
+_client = partial(login_client, app, client_class=_Client)
 
 
 class _Stored:

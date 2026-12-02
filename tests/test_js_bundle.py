@@ -18,14 +18,15 @@ import uuid
 from unittest.mock import patch
 
 import pytest
-from flask import Response, g
-from flask.testing import FlaskClient
+from flask import Response
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import _app_version, app, db
 from src.models import Recording, Share, User
 from src.utils import js_bundle
+
+from tests.support import LoginClient as _Client
 
 app.config["WTF_CSRF_ENABLED"] = False
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -75,12 +76,6 @@ PAGES = {
     "share": [("share-page.js", "dist/share-page-GGGG7777.js")],
 }
 SOURCE_MODULE_SCRIPT = re.compile(r'<script type="module" src="/static/js/')
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
 
 
 @pytest.fixture

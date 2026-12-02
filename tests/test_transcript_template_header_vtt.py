@@ -8,6 +8,7 @@ import json
 import os
 import secrets
 import sys
+from functools import partial
 
 import pytest
 
@@ -19,6 +20,8 @@ from src.models import APIToken, Recording, User
 from src.models.templates import TranscriptTemplate
 from src.utils.token_auth import hash_token
 from src.utils.transcript_render import render_segments, render_transcription
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -152,12 +155,7 @@ def world():
         db.session.commit()
 
 
-def _client(user_id):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user_id)
-        sess["_fresh"] = True
-    return client
+_client = partial(login_client, app)
 
 
 def _set_default(template_id, user_id):

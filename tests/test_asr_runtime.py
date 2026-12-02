@@ -8,6 +8,7 @@ import io
 import os
 import time
 import uuid
+from functools import partial
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,6 +18,8 @@ from src.models import Recording, SystemSetting, User
 from src.services import asr_config as ac
 from src.services import voice_embedding_check as vec
 from src.services import recording_ingestion
+
+from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
@@ -85,12 +88,7 @@ def _audio(recording):
     return path
 
 
-def _client(user):
-    client = app.test_client()
-    with client.session_transaction() as session:
-        session['_user_id'] = str(user.id)
-        session['_fresh'] = True
-    return client
+_client = partial(login_client, app)
 
 
 def _connector(text="A transcript body."):

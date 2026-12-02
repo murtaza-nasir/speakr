@@ -34,6 +34,8 @@ from src.services.webhook_dispatch import (
     _is_retryable_status,
 )
 
+from tests.support import login_clearing as _login
+
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -48,19 +50,6 @@ def _make_user(prefix):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    from flask import g
-    with client.session_transaction() as sess:
-        sess.clear()
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    try:
-        g.pop("_login_user", None)
-    except RuntimeError:
-        pass
-
 
 # --- Model tests -----------------------------------------------------------
 

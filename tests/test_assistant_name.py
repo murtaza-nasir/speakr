@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import sys
+from functools import partial
 
 import pytest
 
@@ -23,6 +24,8 @@ from src.models import User
 from src.utils.assistant_name import (
     DEFAULT_ASSISTANT_NAME, assistant_initial, assistant_name_of, clean_assistant_name,
 )
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -45,11 +48,7 @@ def user():
         db.session.commit()
 
 
-def _client(uid):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-    return client
+_client = partial(login_client, app, fresh=False)
 
 
 def _page_name(html):

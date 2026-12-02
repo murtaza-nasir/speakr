@@ -21,6 +21,8 @@ from src.database import db
 from src.models import SystemSetting
 from src.services import voice_embedding_check as vec
 
+from tests.support import login as _login
+
 
 REF = [0.10, -0.20, 0.30, 0.40] * 64          # 256 dims, stands in for the baseline
 SAME = list(REF)
@@ -383,12 +385,6 @@ def admin_client():
         from src.models import User
         User.query.filter(User.id.in_(ids)).delete(synchronize_session=False)
         db.session.commit()
-
-
-def _login(client, user_id):
-    with client.session_transaction() as sess:
-        sess['_user_id'] = str(user_id)
-        sess['_fresh'] = True
 
 
 def test_status_endpoint_never_probes(admin_client):

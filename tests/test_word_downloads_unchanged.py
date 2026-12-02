@@ -21,6 +21,7 @@ import os
 import sys
 import uuid
 from datetime import datetime
+from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -35,6 +36,8 @@ import src.services.document as document_module
 from src.app import app, db
 from src.models import User, Recording
 from src.models.organization import Tag, RecordingTag
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -144,12 +147,7 @@ def recordings():
         db.session.commit()
 
 
-def _client(user_id):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user_id)
-        sess["_fresh"] = True
-    return client
+_client = partial(login_client, app)
 
 
 def _download(user_id, rid, kind):

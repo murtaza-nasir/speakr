@@ -7,6 +7,7 @@ enforcement, error mapping and the audit trail.
 
 import re
 import uuid
+from functools import partial
 
 import httpx
 import pytest
@@ -15,6 +16,8 @@ from src.app import app, db
 from src.models import AuditEvent, SystemSetting, User
 from src.services import asr_config as ac
 from src.services.transcription.registry import get_registry
+
+from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
@@ -96,12 +99,7 @@ def normal_user(ctx):
     db.session.commit()
 
 
-def _client(user):
-    client = app.test_client()
-    with client.session_transaction() as session:
-        session['_user_id'] = str(user.id)
-        session['_fresh'] = True
-    return client
+_client = partial(login_client, app)
 
 
 @pytest.fixture

@@ -19,15 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app
 from src.utils.request_body import DB_INT_MAX, is_db_id, is_int_list
-from tests.request_body_support import code_of, headers, make_world, send
+from tests.request_body_support import code_of, headers, send
 
 HUGE = 2 ** 63 + 1
-
-
-@pytest.fixture
-def world():
-    with make_world() as ids:
-        yield ids
 
 
 def test_is_db_id_holds_the_range_of_an_integer_column():

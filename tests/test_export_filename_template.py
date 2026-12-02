@@ -39,6 +39,8 @@ from src.file_exporter import (
     apply_filename_template_for_user,
 )
 
+from tests.support import login as _login
+
 app.config["WTF_CSRF_ENABLED"] = False
 
 
@@ -57,12 +59,6 @@ def _mk_user(prefix="xf", template=None):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
 
 
 def _mk_recording(user, **kwargs):

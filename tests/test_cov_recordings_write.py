@@ -32,6 +32,8 @@ from src.models import User, Recording, Tag, Folder, RecordingTag, SystemSetting
 from src.utils.ffmpeg_utils import AUDIO_DECODE_FAILED_MESSAGE
 from src.utils.ffprobe import FFProbeError
 
+from tests.support import login as _login
+
 app.config["WTF_CSRF_ENABLED"] = False
 
 
@@ -49,12 +51,6 @@ def _mk_user(prefix="up"):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
 
 
 def _mk_tag(user, **kwargs):

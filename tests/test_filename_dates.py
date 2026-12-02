@@ -20,6 +20,8 @@ from src.utils.filename_dates import (
     VALID_PATTERN_KEYS,
 )
 
+from tests.support import login as _login
+
 
 # ===========================================================================
 # Preset patterns
@@ -190,12 +192,6 @@ def _make_settings_user(suffix):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    with client.session_transaction() as sess:
-        sess['_user_id'] = str(user.id)
-        sess['_fresh'] = True
 
 
 def test_settings_save_and_validation():
