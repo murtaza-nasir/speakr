@@ -13,7 +13,8 @@ from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 
 from src.database import db
-from src.models import *
+from src.models import (ExportTemplate, Folder, Group, GroupMembership,
+                        InternalShare, NamingTemplate, Recording, SystemSetting)
 from src.utils.localization import api_error
 from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_error, is_db_id, is_int_list, json_object_body
 from src.services.auto_shares import (apply_folder_shares, drop_stale_auto_shares, regroup_error,

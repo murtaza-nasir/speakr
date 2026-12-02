@@ -9,8 +9,7 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import Event, Recording
 from src.utils.route_errors import internal_error
 from src.services.calendar import generate_ics_content
 from src.services import audit

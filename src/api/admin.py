@@ -13,8 +13,9 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user, login_user
 
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import (Group, GroupMembership, InternalShare, PermissionGrant,
+                        ProcessingJob, Recording, SystemSetting, TranscriptChunk,
+                        User)
 from src.utils.route_errors import internal_error
 from src.utils.localization import translate, api_error
 from src.utils.request_body import (DB_INT_MAX, flag_fields, id_args_error, int_args_error, is_int,

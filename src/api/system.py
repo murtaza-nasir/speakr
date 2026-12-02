@@ -9,8 +9,7 @@ from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import SystemSetting
 from src.utils.route_errors import internal_error
 from src.config.version import get_version
 from src.utils.localization import format_file_size, api_error, translate
