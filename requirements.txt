@@ -1,6 +1,6 @@
 flask==3.1.3
 flask-sqlalchemy==3.1.1
-SQLAlchemy>=2.0,<2.1
+SQLAlchemy>=2.0.58,<2.1
 flask-login==0.6.3
 flask-wtf==1.3.0
 flask-bcrypt==1.0.1
@@ -13,17 +13,17 @@ pydantic>=2.14.1
 # and JWS signature forgery.
 authlib>=1.9.1,<2.0
 itsdangerous>=2.2.0
-email-validator==2.3.0
+email-validator==2.4.0
 openai>=3.37.0
 httpx>=0.28.1,<1.0.0
 pywebpush==1.14.0
 werkzeug==3.1.9
 gunicorn==26.2.0
 python-dotenv==1.2.4
-markdown==3.11.1
-pytz==2026.5
+markdown==3.11.3
+pytz==2026.6
 # IANA timezone data for zoneinfo when the OS has none (#412)
-tzdata==2026.5
+tzdata==2026.6
 Babel==2.18.0
 bleach==6.4.0
 python-docx==1.2.0
