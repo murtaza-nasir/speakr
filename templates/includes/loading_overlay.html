@@ -131,6 +131,9 @@
             }
         }
         window.__speakrStartupDone = function () {
+            // A reload is already scheduled; keep its count so the next load
+            // does not restart the cycle from zero.
+            if (reloading) return;
             try { window.sessionStorage.removeItem(RELOAD_KEY); } catch (e) { /* no storage */ }
         };
         function startupFailed() {
@@ -151,7 +154,12 @@
         }
         document.addEventListener('error', function (event) {
             var target = event.target;
-            if (target && target.tagName === 'SCRIPT' && target.type === 'module') startupFailed();
+            if (!target || target.tagName !== 'SCRIPT' || target.type !== 'module') return;
+            // Only a script of this page tells us that the app itself did not
+            // load. A blocked cross-origin module (a proxy beacon, for
+            // example) must not trigger a reload.
+            if (!target.src || new URL(target.src, window.location.href).origin !== window.location.origin) return;
+            startupFailed();
         }, true);
 
         // loading.js and the page's own script hide this overlay. When

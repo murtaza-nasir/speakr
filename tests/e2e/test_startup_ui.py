@@ -302,6 +302,27 @@ def test_an_app_whose_script_failed_once_starts_without_a_click(browser, account
         context.close()
 
 
+def test_a_blocked_cross_origin_module_does_not_reload_the_page(browser, account):
+    context, page, problems = session(browser, account)
+    loads = {"n": 0}
+    page.on("framenavigated", lambda frame: loads.__setitem__("n", loads["n"] + 1) if frame == page.main_frame else None)
+    beacon = '<script type="module" src="https://static.example.invalid/beacon.js"></script>'
+
+    def with_beacon(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=response.text().replace("</head>", beacon + "</head>", 1))
+    try:
+        # The CSP blocks the script, as it does for a proxy-injected beacon.
+        context.route(f"{BASE}/", with_beacon)
+        page.goto(f"{BASE}/")
+        page.wait_for_function(SHOWN, timeout=30000)
+        page.wait_for_timeout(4000)
+        assert loads["n"] == 1, loads
+        assert page.evaluate(RELOAD_COUNT) == []
+    finally:
+        context.close()
+
+
 def test_a_link_to_a_recording_does_not_open_the_last_one_first(browser, account):
     last, linked = account["ids"][TITLES[0]], account["ids"][TITLES[1]]
     context, page, problems = session(browser, account)
