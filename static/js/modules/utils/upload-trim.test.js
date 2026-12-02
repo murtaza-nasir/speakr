@@ -37,6 +37,19 @@ describe('keptSeconds', () => {
         expect(keptSeconds(60, 301220, 300)).toBe(240);
         expect(keptSeconds(0, 120, 300)).toBe(120);
     });
+    it('keeps to the file end when one bound is blank', () => {
+        expect(keptSeconds(5, null, 30)).toBe(25);
+        expect(keptSeconds(null, 12, 30)).toBe(12);
+    });
+    it('stays null when a bound is blank and the duration is unknown', () => {
+        expect(keptSeconds(5, null, null)).toBeNull();
+        expect(keptSeconds(null, 12, '')).toBeNull();
+    });
+    it('keeps both-blank bounds whole and clamps a past-the-end bound', () => {
+        expect(keptSeconds(null, null, 30)).toBe(30);
+        expect(keptSeconds(2, 5, 30)).toBe(3);
+        expect(keptSeconds(5, 40, 30)).toBe(25);
+    });
 });
 
 describe('previewSpans', () => {
@@ -46,6 +59,10 @@ describe('previewSpans', () => {
     it('plays a kept span of six seconds or less once', () => {
         expect(previewSpans(2, 8)).toEqual([{ start: 2, end: 8 }]);
         expect(previewSpans(2, 7)).toEqual([{ start: 2, end: 7 }]);
+    });
+    it('previews a one-sided range', () => {
+        expect(previewSpans(50, null, 60)).toEqual([{ start: 50, end: 53 }, { start: 57, end: 60 }]);
+        expect(previewSpans(null, 12, 60)).toEqual([{ start: 0, end: 3 }, { start: 9, end: 12 }]);
     });
 });
 

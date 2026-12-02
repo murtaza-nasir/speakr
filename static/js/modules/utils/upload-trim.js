@@ -66,19 +66,35 @@ export function trimFields(start, end, durationSeconds) {
 }
 
 /**
+ * The bounds of the named range, resolving a blank start to 0 and a blank
+ * end to the duration the way the server does. Null when a bound is not a
+ * whole second, or when a bound is blank and the duration is unknown.
+ */
+function resolvedBounds(start, end, durationSeconds) {
+    const duration = Number(durationSeconds);
+    const known = Number.isFinite(duration) && duration > 0 ? duration : null;
+    if (absent(start) && known === null) return null;
+    if (absent(end) && known === null) return null;
+    const startSeconds = absent(start) ? 0 : wholeSeconds(start);
+    const endSeconds = absent(end) ? known : wholeSeconds(end);
+    if (startSeconds === null || endSeconds === null) return null;
+    return { start: startSeconds, end: endSeconds, duration: known };
+}
+
+/**
  * How many seconds the named range keeps, for the line under the file.
- * An end past the file, or a start before it, stops at the file itself.
+ * A blank start keeps from the file start and a blank end to the file end,
+ * as the server reads them. An end past the file, or a start before it,
+ * stops at the file itself.
  */
 export function keptSeconds(start, end, durationSeconds) {
-    const startSeconds = wholeSeconds(start);
-    const endSeconds = wholeSeconds(end);
-    if (startSeconds === null || endSeconds === null) return null;
-    let from = startSeconds;
-    let to = endSeconds;
-    const duration = Number(durationSeconds);
-    if (Number.isFinite(duration) && duration > 0) {
-        from = Math.min(Math.max(0, from), duration);
-        to = Math.min(Math.max(0, to), duration);
+    const bounds = resolvedBounds(start, end, durationSeconds);
+    if (!bounds) return null;
+    let from = bounds.start;
+    let to = bounds.end;
+    if (bounds.duration !== null) {
+        from = Math.min(Math.max(0, from), bounds.duration);
+        to = Math.min(Math.max(0, to), bounds.duration);
     }
     return Math.max(0, to - from);
 }
@@ -89,13 +105,13 @@ export function keptSeconds(start, end, durationSeconds) {
  * that span is six seconds or shorter.
  */
 export function previewSpans(start, end, durationSeconds) {
-    let startSeconds = wholeSeconds(start);
-    let endSeconds = wholeSeconds(end);
-    if (startSeconds === null || endSeconds === null) return [];
-    const duration = Number(durationSeconds);
-    if (Number.isFinite(duration) && duration > 0) {
-        startSeconds = Math.min(Math.max(0, startSeconds), duration);
-        endSeconds = Math.min(Math.max(0, endSeconds), duration);
+    const bounds = resolvedBounds(start, end, durationSeconds);
+    if (!bounds) return [];
+    let startSeconds = bounds.start;
+    let endSeconds = bounds.end;
+    if (bounds.duration !== null) {
+        startSeconds = Math.min(Math.max(0, startSeconds), bounds.duration);
+        endSeconds = Math.min(Math.max(0, endSeconds), bounds.duration);
     }
     if (endSeconds <= startSeconds) return [];
     if (endSeconds - startSeconds <= 6) return [{ start: startSeconds, end: endSeconds }];

@@ -158,7 +158,7 @@
                                            v-model.number="item.trimEnd"
                                            class="w-14 px-1 py-0.5 rounded border border-[var(--border-secondary)] bg-[var(--bg-input)] text-[var(--text-primary)]">
                                 </label>
-                                <span data-upload-trim-kept v-text="t('upload.trimKept', { kept: formatDuration(queueKeptSeconds(item)), total: formatDuration(item.duration) })"></span>
+                                <span v-if="queueKeptSeconds(item) !== null" data-upload-trim-kept v-text="t('upload.trimKept', { kept: formatDuration(queueKeptSeconds(item)), total: formatDuration(item.duration) })"></span>
                                 <button type="button" @click="previewQueueTrim(item)"
                                         class="text-[var(--text-accent)] hover:underline"
                                         v-text="t('upload.trimPreview')"></button>

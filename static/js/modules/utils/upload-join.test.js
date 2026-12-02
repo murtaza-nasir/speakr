@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     compareForJoin, sortQueuedForJoin, moveQueuedItem, placeQueuedItem,
-    totalJoinDuration, newJoinGroupId, isVideoFileName,
+    partDuration, totalJoinDuration, newJoinGroupId, isVideoFileName,
 } from './upload-join.js';
 
 const item = (clientId, name, lastModified, status = 'queued', duration = null) =>
@@ -49,6 +49,19 @@ describe('placeQueuedItem', () => {
     });
 });
 
+describe('partDuration', () => {
+    it('uses the kept span when one bound is blank', () => {
+        const part = { duration: 30, trimOn: true, trimStart: 5, trimEnd: null };
+        expect(partDuration(part)).toBe(25);
+        const tail = { duration: 30, trimOn: true, trimStart: null, trimEnd: 12 };
+        expect(partDuration(tail)).toBe(12);
+    });
+    it('keeps the full duration when the trim is off or the duration is unknown', () => {
+        expect(partDuration({ duration: 30, trimOn: false })).toBe(30);
+        expect(partDuration({ duration: null, trimOn: true, trimStart: 5, trimEnd: null })).toBeNull();
+    });
+});
+
 describe('totalJoinDuration', () => {
     it('sums known durations', () => {
         expect(totalJoinDuration([item('a', 'a', 1, 'queued', 60), item('b', 'b', 2, 'queued', 30.5)])).toBe(90.5);
@@ -64,6 +77,11 @@ describe('totalJoinDuration', () => {
         cut.trimEnd = 40;
         const whole = item('b', 'b', 2, 'queued', 30);
         expect(totalJoinDuration([cut, whole])).toBe(60);
+    });
+    it('adds a one-sided part as its kept span', () => {
+        const part = { duration: 30, trimOn: true, trimStart: 5, trimEnd: null };
+        const whole = { duration: 30, trimOn: false };
+        expect(totalJoinDuration([part, whole])).toBe(55);
     });
     it('does not count a kept span past the file', () => {
         const cut = item('a', 'a', 1, 'queued', 300);
