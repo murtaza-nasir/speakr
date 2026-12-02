@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.11.9: Entra ID for Open WebUI, uploads over the storage quota, security fixes"
-    Microsoft Entra ID can be used for the System OAuth connection from Open WebUI. A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted. `APP_BASE_URL` is required for password-reset and verification emails.
+!!! success "Latest Release: v0.11.10: Kept spans of copies, download extensions, Cloudflare reload fix"
+    Each entry in the copies dialog shows the kept span and length of that copy. A downloaded recording ends in the extension of the stored format. When a script is added to each page by a proxy, the sign-in page is no longer reloaded repeatedly.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.9) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.10) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.11.10 - Kept spans of copies, download extensions, Cloudflare reload fix"
+    - Each entry in the copies dialog shows the kept span and length of that copy, and copies with the same audio are marked.
+    - A downloaded recording ends in the extension of the stored format, and non-ASCII characters in download names are kept.
+    - When a script is added to each page by a proxy, such as Cloudflare Web Analytics, the sign-in page is no longer reloaded repeatedly.
+
 !!! info "Version 0.11.9 - Entra ID for Open WebUI, uploads over the storage quota, security fixes"
     - Microsoft Entra ID can be used for the System OAuth connection from Open WebUI to Speakr.
     - A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted.
@@ -137,11 +142,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Pages load faster, and long videos from OBS and phones start and seek without delay.
     - An optional API key can be set for the audio.cpp connector.
     - A temporary server error during startup no longer leaves the app on Loading.
-
-!!! info "Version 0.11.7 - SSO account linking fix, player reload after conversion, faster startup"
-    - A security fix for SSO account linking on shared browsers (GHSA-w7wf-8p3w-rmj7).
-    - The players are loaded with the new file when an open recording is converted, trimmed or reprocessed.
-    - The Loading overlay is removed before the startup requests are completed.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

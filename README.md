@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.9-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.10-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,13 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.11.9)
+## Latest Release (v0.11.10)
+
+- Each entry in the copies dialog shows the kept span and length of that copy, and copies with the same audio are marked.
+- A downloaded recording ends in the extension of the stored format, and non-ASCII characters in download names are kept.
+- When a script is added to each page by a proxy, such as Cloudflare Web Analytics, the sign-in page is no longer reloaded repeatedly.
+
+### v0.11.9
 
 - Microsoft Entra ID can be used for the System OAuth connection from Open WebUI to Speakr.
 - A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted.
@@ -250,14 +256,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - An optional API key can be set for the audio.cpp connector.
 - A temporary server error during startup no longer leaves the app on Loading.
 
-### v0.11.7
 
-- A security fix for SSO account linking on shared browsers (GHSA-w7wf-8p3w-rmj7).
-- The players are loaded with the new file when an open recording is converted, trimmed or reprocessed.
-- The Loading overlay is removed before the startup requests are completed.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.9) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.10) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
