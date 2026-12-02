@@ -47,13 +47,21 @@ describe('metadata row fit', () => {
         expect(moreEl.classes.has(HIDDEN_CLASS)).toBe(true);
     });
 
-    it('hides facts from the end until the row fits, and shows More', () => {
+    it('keeps the facts that fit in order and shows More for the rest', () => {
         const { row, factEls, moreEl } = fakeRow({ width: 450 });
         // 300 + 80 + 60 + 30 (More) = 470 > 450, so two facts go
         expect(fitMetaRow(row, measure)).toBe(2);
         expect(factEls.map((f) => f.classes.has(HIDDEN_CLASS))).toEqual([false, true, true]);
         expect(moreEl.classes.has(HIDDEN_CLASS)).toBe(false);
         expect(row.classes.has(TIGHT_CLASS)).toBe(false);
+    });
+
+    it('keeps a short fact that fits after a long one that does not', () => {
+        // 300 + 30 (More) + 80 = 410; the 200 does not fit in 520, the 60 does
+        const { row, factEls } = fakeRow({ width: 520, facts: [80, 200, 60] });
+        expect(fitMetaRow(row, measure)).toBe(1);
+        expect(factEls.map((f) => f.classes.has(HIDDEN_CLASS))).toEqual([false, true, false]);
+        expect(hiddenMetaFacts(row)).toEqual([{ icon: 'icon-1', text: 'fact 1' }]);
     });
 
     it('shows every fact again when the row grows', () => {

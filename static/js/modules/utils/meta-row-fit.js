@@ -2,10 +2,11 @@
  * The metadata row above a recording (templates/themes/<theme>/detail-meta.html,
  * marked data-meta-row) stays on one line.
  *
- * When its chips do not fit, the facts marked data-meta-fact are hidden one
- * at a time from the end (the file name first, then the size and the
- * processed date), and the chip marked data-meta-more is shown in their
- * place; it opens a list of the hidden facts. When the row still does not fit
+ * When its chips do not fit, the chip marked data-meta-more is shown and the
+ * facts marked data-meta-fact are filled into the room left, in order (the
+ * processed date, the size, the file name): each fact is shown when the row
+ * still fits with it, so a short fact after a long one that does not fit
+ * stays on the line. The "More" chip opens a list of the hidden facts. When the row still does not fit
  * with every fact hidden, the row gets meta-row--tight, and the items marked
  * data-meta-shrink (the participants and the folder and tag chips) are
  * shortened with an ellipsis.
@@ -49,8 +50,9 @@ export function rowOverflows(row) {
 }
 
 /**
- * Hide as few facts as the row needs, from the end. Returns the number of
- * hidden facts, or -1 when the row has no width (not shown).
+ * Show every fact the row has room for, in order, and the "More" chip for the
+ * rest. Returns the number of hidden facts, or -1 when the row has no width
+ * (not shown).
  */
 export function fitMetaRow(row, measure = rowOverflows) {
     if (!row.clientWidth) return -1;
@@ -63,9 +65,12 @@ export function fitMetaRow(row, measure = rowOverflows) {
     let hidden = 0;
     if (more && facts.length) {
         more.classList.remove(HIDDEN_CLASS);
-        for (let i = facts.length - 1; i >= 0 && measure(row); i -= 1) {
-            facts[i].classList.add(HIDDEN_CLASS);
-            hidden += 1;
+        facts.forEach((fact) => fact.classList.add(HIDDEN_CLASS));
+        hidden = facts.length;
+        for (const fact of facts) {
+            fact.classList.remove(HIDDEN_CLASS);
+            if (measure(row)) fact.classList.add(HIDDEN_CLASS);
+            else hidden -= 1;
         }
     }
     if (measure(row)) row.classList.add(TIGHT_CLASS);

@@ -63,7 +63,6 @@
                         aria-haspopup="true" :aria-expanded="showMetaMorePopover ? 'true' : 'false'">
                     <i class="fas fa-ellipsis-h"></i>
                 </button>
-                <div v-if="showMetaMorePopover" @click="showMetaMorePopover = false" class="fixed inset-0 z-40"></div>
                 <div v-if="showMetaMorePopover" :style="metaMorePopoverStyle"
                      class="meta-more-popover absolute left-0 top-full mt-1 z-50 min-w-[12rem] max-w-[80vw] p-3 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-md shadow-lg text-left space-y-2">
                     <div v-for="(item, index) in metaMoreItems" :key="`more-${index}`" class="flex items-start gap-2 text-xs text-[var(--text-primary)]">
@@ -90,7 +89,6 @@
                     <i class="fas fa-wand-magic-sparkles"></i>
                     <span>${ t('detail.hints') }</span>
                 </button>
-                <div v-if="showHintsPopover" @click="showHintsPopover = false" class="fixed inset-0 z-40"></div>
                 <div v-if="showHintsPopover" :style="hintsPopoverStyle"
                      class="hints-popover absolute left-0 top-full mt-1 z-50 w-72 max-w-[80vw] p-3 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-md shadow-lg text-left space-y-2">
                     <div v-if="selectedRecording.resolved_hotwords">
