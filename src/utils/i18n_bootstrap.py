@@ -86,13 +86,31 @@ def _fallback_gaps(locale):
     return gaps
 
 
-def i18n_bootstrap(locale=None):
+def _only_namespaces(table, namespaces):
+    """``table`` with only the top-level entries named in ``namespaces``.
+
+    The nesting under each kept entry is unchanged. A name that no locale
+    file has is left out rather than raising, so a list may name a namespace
+    that was removed. ``None`` keeps every entry (the full catalogue).
+    """
+    if namespaces is None or not isinstance(table, dict):
+        return table
+    wanted = {namespaces} if isinstance(namespaces, str) else set(namespaces)
+    return {key: value for key, value in table.items() if key in wanted}
+
+
+def i18n_bootstrap(locale=None, namespaces=None):
     """Return ``{'locale': ..., 'translations': {code: dict}}`` for the page.
 
     ``locale`` defaults to the signed-in user's interface language. Only that
     language is included. For another language than English, ``fallback``
     is added: the English strings of the keys the language lacks (see the
     module text). For an unknown locale, English is returned.
+
+    ``namespaces`` limits both tables to those top-level namespaces. None
+    embeds the whole catalogue, as every page but the public share page does
+    (templates/includes/i18n_bootstrap.html passes it from the view). An
+    unknown name is ignored.
     """
     if not locale:
         try:
@@ -106,9 +124,10 @@ def i18n_bootstrap(locale=None):
     data = _load(locale)
     if data is None:
         locale, data = FALLBACK_LOCALE, _load(FALLBACK_LOCALE)
+    data = _only_namespaces(data, namespaces) if data is not None else None
     result = {'locale': locale, 'translations': {locale: data} if data is not None else {}}
     if locale != FALLBACK_LOCALE and data is not None:
         gaps = _fallback_gaps(locale)
         if gaps is not None:
-            result['fallback'] = gaps
+            result['fallback'] = _only_namespaces(gaps, namespaces)
     return result
