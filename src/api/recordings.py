@@ -1321,7 +1321,8 @@ def get_recordings():
         dup_map = Recording.get_duplicate_info_map(current_user.id)
         batch = RecordingListBatch(recordings, current_user, duplicates=False)
         return jsonify([
-            recording.to_dict(viewer_user=current_user, duplicate_info_map=dup_map, batch=batch)
+            recording.to_dict(include_html=False, viewer_user=current_user,
+                              duplicate_info_map=dup_map, batch=batch)
             for recording in recordings
         ])
     except Exception as e:

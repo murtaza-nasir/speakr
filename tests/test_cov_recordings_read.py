@@ -242,6 +242,31 @@ def test_get_recordings_lists_only_owner(owner, other):
     assert theirs_id not in ids
 
 
+def test_simple_recording_list_does_not_render_markdown(owner):
+    """The compatibility list keeps the HTML keys but does no Markdown work."""
+    with _db():
+        u = db.session.get(User, owner)
+        first = make_recording(u, title="md-one", summary="## Summary\n\n**bold**")
+        first.notes = "Notes with *emphasis* and a [link](https://example.com)"
+        second = make_recording(u, title="md-two", summary="- a list item")
+        second.notes = "Another **note**"
+        db.session.commit()
+        mine = {first.id, second.id}
+
+    c = new_client()
+    login(c, owner)
+    with patch("src.models.recording.md_to_html") as md_to_html:
+        resp = c.get("/recordings")
+
+    assert resp.status_code == 200
+    rows = {r["id"]: r for r in resp.get_json()}
+    assert mine <= set(rows)
+    for recording_id in mine:
+        assert rows[recording_id]["notes_html"] == ""
+        assert rows[recording_id]["summary_html"] == ""
+    md_to_html.assert_not_called()
+
+
 def test_get_recordings_unauthenticated_returns_empty_array():
     c = new_client()
     resp = c.get("/recordings")
