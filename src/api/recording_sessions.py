@@ -278,12 +278,15 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
         db.session.rollback()
         return None, None
 
+    folder = None
+    if resolved_folder_id is not None:
+        from src.models.organization import Folder
+        folder = db.session.get(Folder, resolved_folder_id)
     recording = Recording(
         user_id=user_id,
         title=(title or 'Recording')[:200],
         status='STITCHING',
         notes=notes,
-        folder_id=resolved_folder_id,
         processing_source='recording_session',
         mime_type=session.mime_type,
         # Set meeting_date up front (= when recording started) so the
@@ -293,6 +296,10 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
         meeting_date=session.created_at,
     )
     db.session.add(recording)
+    if folder is not None:
+        # The folder and its shares, as an upload into it (#515)
+        from src.services.folder_assign import assign_folder
+        assign_folder(recording, folder)
     db.session.flush()
 
     session.status = 'finalizing'
@@ -656,26 +663,20 @@ def finalize_session(session_id):
     if folder_id in ('', 'none', 'null'):
         folder_id = None
 
-    # Authorize folder access (#287 c/d, mirrors update_recording in
-    # src/api/api_v1.py). Without this check, an attacker could finalize
-    # a session targeting another user's folder, and the resulting
-    # recording would be linked to it. Personal folders require
-    # ownership; group folders require membership.
+    # Authorize folder access (#287 c/d), by the rule of every move into a
+    # folder (src/services/folder_assign.py). Without this check, an
+    # attacker could finalize a session targeting another user's folder,
+    # and the resulting recording would be linked to it.
     resolved_folder_id = None
     if is_int(folder_id):  # true is not folder 1
-        from src.models.organization import Folder, GroupMembership
+        from src.models.organization import Folder
+        from src.services.folder_assign import placement_error
         target = db.session.get(Folder, folder_id)
         if not target:
             return jsonify(api_error('folder_id_not_found', folderId=folder_id)), 404
-        if target.group_id is None:
-            if target.user_id != current_user.id:
-                return jsonify(api_error('target_folder_access_denied')), 403
-        else:
-            membership = GroupMembership.query.filter_by(
-                user_id=current_user.id, group_id=target.group_id
-            ).first()
-            if not membership:
-                return jsonify(api_error('target_folder_access_denied')), 403
+        error_key = placement_error(current_user.id, target, current_user, 'target_folder_access_denied')
+        if error_key:
+            return jsonify(api_error(error_key)), 403
         resolved_folder_id = target.id
 
     # Create the placeholder Recording, flip the session to finalizing, and

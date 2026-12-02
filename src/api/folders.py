@@ -16,8 +16,9 @@ from src.database import db
 from src.models import *
 from src.utils.localization import api_error
 from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_error, is_db_id, is_int_list, json_object_body
-from src.services.auto_shares import (apply_folder_shares, drop_stale_auto_shares, regroup_error,
+from src.services.auto_shares import (drop_stale_auto_shares, regroup_error,
                                       share_scope_refusal, sharing_state, sync_source_shares)
+from src.services.folder_assign import assign_folder, folder_assign_error, folder_use_error, share_refusal
 
 # Create blueprint
 folders_bp = Blueprint('folders', __name__)
@@ -664,6 +665,7 @@ def assign_recording_folder(recording_id):
     if folder_id is not None and not is_db_id(folder_id):
         return jsonify(api_error('invalid_folder_id')), 400
 
+    folder = None
     if folder_id:
         # Verify folder exists and user has access
         folder = db.session.get(Folder, folder_id)
@@ -675,22 +677,15 @@ def assign_recording_folder(recording_id):
         if error_key:
             return jsonify(api_error(error_key)), 403
 
-        # Handle auto-sharing for group folders
-        recording.folder_id = folder_id
-
-        # Apply auto-shares if moving to a group folder
-        if folder.group_id and (folder.auto_share_on_apply or folder.share_with_group_lead):
-            _apply_folder_auto_shares(recording, folder)
-
-        # Leaving a group folder ends the shares it made (#582)
-        drop_stale_auto_shares(recording_ids=[recording.id])
-        db.session.commit()
+    # The folder's shares, and the end of the previous folder's (#515, #582)
+    refusal = share_refusal(assign_folder(recording, folder))
+    if refusal is not None:
+        db.session.rollback()
+        return refusal
+    db.session.commit()
+    if folder is not None:
         current_app.logger.info(f"Recording {recording_id} moved to folder {folder_id} by user {current_user.id}")
     else:
-        # Remove from folder
-        recording.folder_id = None
-        drop_stale_auto_shares(recording_ids=[recording.id])
-        db.session.commit()
         current_app.logger.info(f"Recording {recording_id} removed from folder by user {current_user.id}")
 
     return jsonify(recording.to_dict(include_html=False, viewer_user=current_user))
@@ -721,9 +716,8 @@ def remove_recording_folder(recording_id):
         if recording.user_id != current_user.id:
             return jsonify(api_error('recording_modify_denied')), 403
 
-    recording.folder_id = None
     # Leaving a group folder ends the shares it made (#582)
-    drop_stale_auto_shares(recording_ids=[recording.id])
+    assign_folder(recording, None)
     db.session.commit()
     current_app.logger.info(f"Recording {recording_id} removed from folder by user {current_user.id}")
 
@@ -761,16 +755,9 @@ def bulk_assign_folder():
             return jsonify(api_error('folder_not_found')), 404
 
         # Check if user can use this folder
-        if folder.group_id:
-            membership = GroupMembership.query.filter_by(
-                group_id=folder.group_id,
-                user_id=current_user.id
-            ).first()
-            if not membership:
-                return jsonify(api_error('folder_access_denied')), 403
-        else:
-            if folder.user_id != current_user.id:
-                return jsonify(api_error('folder_access_denied')), 403
+        error_key = folder_use_error(folder, current_user, 'folder_access_denied')
+        if error_key:
+            return jsonify(api_error(error_key)), 403
 
     recordings = []
     for rec_id in recording_ids:
@@ -794,65 +781,21 @@ def bulk_assign_folder():
         recordings.append(recording)
 
     updated_count = 0
+    created = 0
     for recording in recordings:
-        recording.folder_id = folder_id
-
-        # Apply auto-shares if moving to a group folder
-        if folder and folder.group_id and (folder.auto_share_on_apply or folder.share_with_group_lead):
-            _apply_folder_auto_shares(recording, folder)
-
+        # The folder's shares, and the end of the previous folder's (#515, #582)
+        created += assign_folder(recording, folder)
         updated_count += 1
 
-    # Leaving a group folder ends the shares it made (#582)
-    drop_stale_auto_shares(recording_ids=[r.id for r in recordings])
+    refusal = share_refusal(created)
+    if refusal is not None:
+        db.session.rollback()
+        return refusal
     db.session.commit()
     action = f"moved to folder {folder_id}" if folder_id else "removed from folder"
     current_app.logger.info(f"Bulk folder update: {updated_count} recordings {action} by user {current_user.id}")
 
     return jsonify({'success': True, 'updated_count': updated_count})
-
-
-def folder_assign_error(recording, folder, user, denied_key):
-    """Why `user` may not put `recording` into `folder`, as an error key, or None.
-
-    The group-tag rule applies (#515): your own recordings go into your own
-    folders and your groups' folders; another user's recording goes only into
-    a group folder, and only from an admin of that group. Without it, an
-    editor of a shared recording could share it with a whole group by moving
-    it. Edit access to the recording is checked by each move path.
-    denied_key is the path's error for a folder the user cannot use at all.
-    """
-    if folder.group_id:
-        membership = GroupMembership.query.filter_by(
-            group_id=folder.group_id, user_id=user.id
-        ).first()
-        if not membership:
-            return denied_key
-        if recording.user_id != user.id and membership.role != 'admin':
-            return 'folder_assign_restricted'
-        return None
-    if folder.user_id != user.id:
-        return denied_key
-    if recording.user_id != user.id:
-        return 'folder_assign_restricted'
-    return None
-
-
-def apply_group_folder_shares(recording, folder):
-    """Share a recording placed in a group folder, as that folder's settings say.
-
-    Every path that puts a recording in a folder calls this, so the v1 API and
-    uploads share the same way as moving it in the web app (#515).
-    """
-    if folder is not None and folder.group_id and (folder.auto_share_on_apply or folder.share_with_group_lead):
-        _apply_folder_auto_shares(recording, folder)
-
-
-def _apply_folder_auto_shares(recording, folder):
-    """Apply a group folder's auto-shares to a recording assigned to it (see apply_folder_shares)."""
-    created = apply_folder_shares(recording, folder, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
-    if created > 0:
-        current_app.logger.info(f"Created {created} auto-shares for recording {recording.id} via folder assignment")
 
 
 # Hot-applied System Settings (high priority) with environment fallback.

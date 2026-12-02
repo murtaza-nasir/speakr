@@ -895,12 +895,13 @@ def test_store_recording_runs_prepare_after_the_flush_and_before_storage(owner, 
 
 
 def test_store_recording_adds_tags_in_order_and_the_folder(tagworld, staged):
+    from src.services.folder_assign import assign_folder
     w = tagworld
     with app.app_context():
         tags = [db.session.get(Tag, w.own_tag2), db.session.get(Tag, w.group_tag)]
         folder = db.session.get(Folder, w.own_folder)
         with patch("src.services.storage_quota.reserve_room"), \
-                patch("src.api.folders.apply_group_folder_shares") as shares, \
+                patch("src.services.folder_assign.assign_folder", wraps=assign_folder) as shares, \
                 patch.object(app.logger, "info") as info:
             stored = _store(w.owner, staged, _Storage(), selected_tags=tags, selected_folder=folder,
                             user_title="Board meeting")
@@ -921,7 +922,7 @@ def test_store_recording_adds_tags_in_order_and_the_folder(tagworld, staged):
 def test_store_recording_without_a_folder_shares_nothing(owner, staged):
     with app.app_context():
         with patch("src.services.storage_quota.reserve_room"), \
-                patch("src.api.folders.apply_group_folder_shares") as shares:
+                patch("src.services.folder_assign.assign_folder") as shares:
             _store(owner, staged, _Storage())
         shares.assert_not_called()
 

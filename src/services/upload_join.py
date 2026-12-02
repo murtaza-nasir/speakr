@@ -175,20 +175,20 @@ def create_joined_recording(owner, parts, *, title=None, notes=None, folder=None
         mime_type='audio/mp4',
         audio_duration_seconds=sum(durations) if all(d for d in durations) else None,
         notes=notes,
-        folder_id=folder.id if folder else None,
         processing_source='upload',
         prompt_variables=prompt_variables,
         keep_audio_only=True,  # the merge produces audio only
     )
     db.session.add(recording)
+    if folder is not None:
+        # The folder and its shares (#515)
+        from src.services.folder_assign import assign_folder
+        assign_folder(recording, folder)
     db.session.flush()
     for order, tag in enumerate(tags, 1):
         db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now))
     for p in parts:
         p.recording_id = recording.id
-    if folder is not None:
-        from src.api.folders import apply_group_folder_shares
-        apply_group_folder_shares(recording, folder)
     db.session.commit()
 
     try:

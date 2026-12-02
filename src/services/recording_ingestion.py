@@ -847,10 +847,10 @@ def select_tags_and_folder(*, form, owner):
     folder_id = form.get('folder_id')
     if folder_id:
         folder = Folder.query.filter_by(id=folder_id).first()
-        if folder:
-            # Allow folder if it's user's own folder OR it's a group folder where user is a member
-            if folder.user_id == owner.id or (folder.group_id and GroupMembership.query.filter_by(group_id=folder.group_id, user_id=owner.id).first()):
-                selected_folder = folder
+        # The rule of every move into a folder, for the owner's own recording
+        from src.services.folder_assign import placement_error
+        if folder and not placement_error(owner.id, folder, owner, 'folder_access_denied'):
+            selected_folder = folder
     return TagFolderSelection(selected_tags, selected_folder)
 
 
@@ -920,7 +920,6 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
         mime_type=mime_type,
         audio_duration_seconds=audio_duration_seconds,
         notes=notes,
-        folder_id=selected_folder.id if selected_folder else None,
         processing_source=processing_source,
         file_hash=file_hash,
         upload_trim_start=upload_trim_start,
@@ -933,6 +932,10 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
         keep_audio_only=effective_audio_only,
     )
     db.session.add(recording)
+    if selected_folder:
+        # The folder and its shares (#515)
+        from src.services.folder_assign import assign_folder
+        assign_folder(recording, selected_folder)
     db.session.flush()  # Assign recording.id without committing transaction yet
     if prepare is not None:
         prepare(recording)
@@ -963,10 +966,6 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
                 added_at=datetime.utcnow()
             )
             db.session.add(new_association)
-
-        if selected_folder:
-            from src.api.folders import apply_group_folder_shares
-            apply_group_folder_shares(recording, selected_folder)
 
         db.session.commit()
     except Exception:
