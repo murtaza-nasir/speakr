@@ -533,6 +533,7 @@
       "ssoApiScopesDesc": "Ar komatiem atdalīti tvērumi, kādi ir pieprasījumam ar SSO piekļuves tokenu. Apmainītajam tokenam var būt tikai šie tvērumi. Noklusējums: read.",
       "ssoApiClientNamesDesc": "OIDC klientu ID attēlojamie nosaukumi kā pāri client_id=Nosaukums, atdalīti ar komatiem vai jaunām rindām. Lietotnes nosaukums tiek rādīts konta iestatījumos pie tokena, kas izveidots ar SSO tokena apmaiņu. Nepareizi formatēti pāri tiek ignorēti.",
       "ssoApiClientScopesDesc": "Katras lietotnes tvērumu ierobežojumi kā pāri client_id=scope1 scope2, atdalīti ar komatiem vai jaunām rindām. Tvērumi pārī tiek atdalīti ar atstarpēm, + vai |. Norādītā lietotne saņem tikai šos tvērumus sso_api_scopes ietvaros; lietotne, kas nav norādīta, saņem sso_api_scopes. Norādītajai lietotnei, kurai nav neviena zināma tvēruma, piekļuve tiek noraidīta. Nepareizi formatēti pāri tiek ignorēti.",
+      "ssoApiSubjectClaimDesc": "SSO piekļuves tokena prasība, kas nosaka lietotāju: sub (noklusējums) vai oid. Ar oid tokenu, kura sub neatbilst nevienam kontam, sasaista ar kontu pēc tā tid un oid prasībām, kas saglabātas pēdējās SSO pierakstīšanās laikā Speakr. Microsoft Entra ID gadījumā izmantojiet oid.",
       "ssoApiExchangeClientsDesc": "Ar komatiem atdalīti OIDC klientu ID, kuru piekļuves tokenus drīkst apmainīt pret API tokeniem. Katram no tiem jābūt arī sso_api_allowed_clients. Tukšs lauks nozīmē, ka apmaiņa nav atļauta. Pievienojiet tikai lietotnes, kas sinhronizējas fonā, nekad rīku serveri, piemēram, Open WebUI.",
       "permissionCreateGroupsDesc": "Kas var izveidot grupas. Grupas izveidotājs kļūst par grupas administratoru.",
       "userSearchScopeDesc": "Kurus lietotājus var atrast, kopīgojot."
@@ -2606,7 +2607,9 @@
     "voiceEmbeddingChanged": "Transkripcijas pakalpojumā tagad tiek izmantots cits balss modelis. Ar veco modeli veidotie balss profili neatbilst jaunajiem ierakstiem; tie atkal darbosies, ja atjaunosiet iepriekšējo pakalpojumu. Piešķiriet runātājiem vārdus, lai izveidotu profilus jaunajam modelim.",
     "storageQuotaReached": "Fails {{filename}} tika atstāts uzraudzītajā mapē, jo krātuve ir pilna ({{used_mb}} MB no {{quota_mb}} MB). Tas tiks pievienots, tiklīdz būs vieta.",
     "autoProcessRefused": "Fails {{filename}} uzraudzītajā mapē tika pārdēvēts par {{failed_name}}, jo to neizdevās apstrādāt. {{reason}} Pārdēvējiet to atpakaļ, lai mēģinātu vēlreiz.",
-    "autoProcessFailed": "Failu {{filename}} neizdevās apstrādāt pēc vairākiem mēģinājumiem, un uzraudzītajā mapē tas tika pārdēvēts par {{failed_name}}. Pārdēvējiet to atpakaļ, lai mēģinātu vēlreiz."
+    "autoProcessFailed": "Failu {{filename}} neizdevās apstrādāt pēc vairākiem mēģinājumiem, un uzraudzītajā mapē tas tika pārdēvēts par {{failed_name}}. Pārdēvējiet to atpakaļ, lai mēģinātu vēlreiz.",
+    "appBaseUrlMissing": "Paroles atiestatīšanas un apstiprinājuma e-pasti netiek sūtīti, jo nav iestatīts APP_BASE_URL. Iestatiet to uz adresi, kurā lietotāji atver Speakr, piemēram, https://speakr.example.com, un restartējiet Speakr.",
+    "appBaseUrlMissingVerificationRequired": "Paroles atiestatīšanas un apstiprinājuma e-pasti netiek sūtīti, jo nav iestatīts APP_BASE_URL. E-pasta apstiprināšana ir obligāta, tāpēc jaunos kontus nevar apstiprināt un tajos nevar pierakstīties. Iestatiet APP_BASE_URL uz adresi, kurā lietotāji atver Speakr, piemēram, https://speakr.example.com, un restartējiet Speakr."
   },
   "preferences": {
     "keyboard": "Tastatūra",
@@ -2653,6 +2656,8 @@
     "empty": "Rinda ir tukša",
     "duplicateWarning": "Konstatēts faila dublikāts",
     "retry": "Mēģināt vēlreiz",
+    "uploadAgain": "Augšupielādēt vēlreiz",
+    "saveToDownloads": "Saglabāt lejupielādēs",
     "delete": "Dzēst",
     "joining": "Apvienošana",
     "joiningMessage": "Notiek audio failu apvienošana…",
@@ -3376,6 +3381,7 @@
   },
   "upload": {
     "completed": "Pabeigts",
+    "conversionWarning": "Augšupielādētie faili var tikt pārveidoti citā formātā. Saglabājiet sākotnējā faila kopiju.",
     "copies": "šī faila kopijas",
     "dropzone": "Ievelciet audio failus šeit vai noklikšķiniet, lai izvēlētos",
     "duplicateDetected": "Iespējams, tas pats fails kā „{{existingName}}” (augšupielādēts {{existingDate}})",
@@ -3424,6 +3430,11 @@
     "uploadAndJoin": "Augšupielādēt un apvienot failus: {{count}}",
     "joinFailed": "Apvienošana apturēta, jo fails {{name}} netika augšupielādēts. Lai mēģinātu vēlreiz, pievienojiet failus no jauna.",
     "currentCopy": "(pašreizējā)",
+    "copyWholeFile": "Viss fails",
+    "copySpan": "no {{start}} līdz {{end}}",
+    "copySpanToEnd": "no {{start}} līdz beigām",
+    "copySpanKept": "{{span}}, {{kept}}",
+    "copyIdenticalAudio": "Identisks audio",
     "dialogTitle": "Jauns ieraksts",
     "tabUpload": "Failu augšupielāde",
     "tabRecord": "Ierakstīt",
@@ -3504,6 +3515,7 @@
     "title": "Krātuve pilna",
     "guidance": "Dzēsiet ierakstus vai to audio, vai lūdziet administratoram papildu vietu.",
     "uploadRefused": "Nepietiek vietas: izmantots {{used}} no {{quota}}, un faila izmērs ir {{file}}.",
+    "recordingUploadBlocked": "Jūsu krātuve ir pilna (izmantoti {{used}} no {{quota}}). Šim ierakstam nepieciešami {{file}}. Dzēsiet ierakstus, lai atbrīvotu vismaz {{needed}}, un pēc tam augšupielādējiet to vēlreiz.",
     "recordingBlocked": "Krātuve ir pilna ({{used}} no {{quota}}). Dzēsiet ierakstus vai ierakstu audio, lai ierakstītu vēlreiz."
   },
   "usageMeters": {
