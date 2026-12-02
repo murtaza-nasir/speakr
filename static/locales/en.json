@@ -2602,14 +2602,21 @@
   },
   "notifications": {
     "dismiss": "Dismiss",
-    "empty": "Nothing needs your attention.",
     "view": "View",
     "voiceEmbeddingChanged": "A different voice model is now in use on the transcription service. Voice profiles from the old model don't match new recordings, and they come back if you restore the old backend. Name speakers to build profiles for the new model.",
     "storageQuotaReached": "{{filename}} was left in the watch folder because your storage is full ({{used_mb}} MB of {{quota_mb}} MB). It is added once there is room.",
     "autoProcessRefused": "{{filename}} was renamed to {{failed_name}} in the watch folder because it couldn't be processed. {{reason}} Rename it back to try again.",
     "autoProcessFailed": "{{filename}} couldn't be processed after several attempts and was renamed to {{failed_name}} in the watch folder. Rename it back to try again.",
     "appBaseUrlMissing": "Password-reset and verification emails are not sent because APP_BASE_URL is not set. Set it to the address users reach Speakr on, such as https://speakr.example.com, and restart Speakr.",
-    "appBaseUrlMissingVerificationRequired": "Password-reset and verification emails are not sent because APP_BASE_URL is not set. Email verification is required, so new accounts cannot be verified and cannot sign in. Set APP_BASE_URL to the address users reach Speakr on, such as https://speakr.example.com, and restart Speakr."
+    "appBaseUrlMissingVerificationRequired": "Password-reset and verification emails are not sent because APP_BASE_URL is not set. Email verification is required, so new accounts cannot be verified and cannot sign in. Set APP_BASE_URL to the address users reach Speakr on, such as https://speakr.example.com, and restart Speakr.",
+    "transcriptionFailed": "The transcription of \"{{title}}\" failed. Open the recording to see the error and reprocess it.",
+    "summaryFailed": "The summary of \"{{title}}\" could not be generated. Open the recording to see the error and generate the summary again.",
+    "tokenBudgetWarning": "More than 80% of your monthly token budget is used. Once it is used up, summaries, chat and the other AI features are unavailable until the start of next month.",
+    "tokenBudgetReached": "Your monthly token budget is used up. Summaries, chat and the other AI features are unavailable until the start of next month. Ask your administrator for more.",
+    "transcriptionBudgetWarning": "More than 80% of your monthly transcription budget is used. Once it is used up, new recordings are not transcribed until the start of next month.",
+    "transcriptionBudgetReached": "Your monthly transcription budget is used up. New recordings are not transcribed until the start of next month. Ask your administrator for more.",
+    "recordingShared": "{{name}} shared \"{{title}}\" with you.",
+    "recordingsShared": "{{name}} shared {{count}} recordings with you."
   },
   "preferences": {
     "keyboard": "Keyboard",

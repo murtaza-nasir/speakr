@@ -2602,14 +2602,21 @@
   },
   "notifications": {
     "dismiss": "Ausblenden",
-    "empty": "Nichts erfordert Ihre Aufmerksamkeit.",
     "view": "Ansehen",
     "voiceEmbeddingChanged": "Im Transkriptionsdienst ist jetzt ein anderes Stimmmodell im Einsatz. Stimmprofile des alten Modells passen nicht zu neuen Aufnahmen und kehren zurück, wenn Sie das alte Backend wiederherstellen. Benennen Sie Sprecher, um Profile für das neue Modell aufzubauen.",
     "storageQuotaReached": "{{filename}} wurde im überwachten Ordner belassen, weil Ihr Speicher voll ist ({{used_mb}} MB von {{quota_mb}} MB). Die Datei wird hinzugefügt, sobald Platz ist.",
     "autoProcessRefused": "{{filename}} wurde im überwachten Ordner in {{failed_name}} umbenannt, weil die Datei nicht verarbeitet werden konnte. {{reason}} Benennen Sie die Datei zurück, um es erneut zu versuchen.",
     "autoProcessFailed": "{{filename}} konnte nach mehreren Versuchen nicht verarbeitet werden und wurde im überwachten Ordner in {{failed_name}} umbenannt. Benennen Sie die Datei zurück, um es erneut zu versuchen.",
     "appBaseUrlMissing": "E-Mails zum Zurücksetzen des Passworts und zur Bestätigung werden nicht gesendet, weil APP_BASE_URL nicht gesetzt ist. Setzen Sie die Adresse, unter der Speakr erreichbar ist, zum Beispiel https://speakr.example.com, und starten Sie Speakr neu.",
-    "appBaseUrlMissingVerificationRequired": "E-Mails zum Zurücksetzen des Passworts und zur Bestätigung werden nicht gesendet, weil APP_BASE_URL nicht gesetzt ist. Die E-Mail-Bestätigung ist Pflicht, daher können neue Konten nicht bestätigt werden und sich nicht anmelden. Setzen Sie APP_BASE_URL auf die Adresse, unter der Speakr erreichbar ist, zum Beispiel https://speakr.example.com, und starten Sie Speakr neu."
+    "appBaseUrlMissingVerificationRequired": "E-Mails zum Zurücksetzen des Passworts und zur Bestätigung werden nicht gesendet, weil APP_BASE_URL nicht gesetzt ist. Die E-Mail-Bestätigung ist Pflicht, daher können neue Konten nicht bestätigt werden und sich nicht anmelden. Setzen Sie APP_BASE_URL auf die Adresse, unter der Speakr erreichbar ist, zum Beispiel https://speakr.example.com, und starten Sie Speakr neu.",
+    "transcriptionFailed": "Die Transkription von „{{title}}“ ist fehlgeschlagen. Öffnen Sie die Aufnahme, um den Fehler zu sehen und sie erneut zu verarbeiten.",
+    "summaryFailed": "Die Zusammenfassung von „{{title}}“ konnte nicht erstellt werden. Öffnen Sie die Aufnahme, um den Fehler zu sehen und die Zusammenfassung erneut zu erstellen.",
+    "tokenBudgetWarning": "Mehr als 80 % Ihres monatlichen Token-Budgets sind verbraucht. Ist es aufgebraucht, stehen Zusammenfassungen, Chat und die anderen KI-Funktionen bis zum Beginn des nächsten Monats nicht zur Verfügung.",
+    "tokenBudgetReached": "Ihr monatliches Token-Budget ist aufgebraucht. Zusammenfassungen, Chat und die anderen KI-Funktionen stehen bis zum Beginn des nächsten Monats nicht zur Verfügung. Bitten Sie Ihren Administrator um mehr.",
+    "transcriptionBudgetWarning": "Mehr als 80 % Ihres monatlichen Transkriptionsbudgets sind verbraucht. Ist es aufgebraucht, werden neue Aufnahmen bis zum Beginn des nächsten Monats nicht transkribiert.",
+    "transcriptionBudgetReached": "Ihr monatliches Transkriptionsbudget ist aufgebraucht. Neue Aufnahmen werden bis zum Beginn des nächsten Monats nicht transkribiert. Bitten Sie Ihren Administrator um mehr.",
+    "recordingShared": "{{name}} hat „{{title}}“ mit Ihnen geteilt.",
+    "recordingsShared": "{{name}} hat {{count}} Aufnahmen mit Ihnen geteilt."
   },
   "preferences": {
     "keyboard": "Tastatur",

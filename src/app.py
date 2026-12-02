@@ -1276,6 +1276,8 @@ from src.api.events import events_bp, init_events_helpers
 from src.api.system import system_bp, init_system_helpers
 from src.api.push_notifications import push_bp
 from src.api.notifications import notifications_bp
+# Registers the session hook that raises a notice for every internal share
+import src.services.notice_conditions  # noqa: F401,E402
 from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
 from src.api.recording_sessions import recording_sessions_bp
 from src.api.webhooks import webhooks_bp

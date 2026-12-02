@@ -661,7 +661,6 @@ html body a.ph-row, html body a.ph-row:hover { color: var(--ph-text); text-decor
 .ph-acct__avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ph-accent-c); color: var(--ph-on-accent-c); font-size: 15px; }
 .ph-acct__name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-notes { margin: 0 4px 6px; border: 1px solid var(--ph-divider); border-radius: var(--ph-r-md); background: var(--ph-surface-2); max-height: 40vh; overflow-y: auto; font-size: 13px; }
-.ph-notes__empty { margin: 0; padding: 12px; color: var(--ph-text-3); }
 .ph-notes__item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 2px 8px 12px; border-bottom: 1px solid var(--ph-divider); }
 .ph-notes__item:last-child { border-bottom: 0; }
 .ph-notes__item > i { margin-top: 3px; }

@@ -2602,14 +2602,21 @@
   },
   "notifications": {
     "dismiss": "忽略",
-    "empty": "暂无需要处理的事项。",
     "view": "查看",
     "voiceEmbeddingChanged": "转录服务现在使用了另一个声纹模型。旧模型的声纹档案不会匹配新录音，恢复旧后端后即可重新使用。为发言人命名即可为新模型建立档案。",
     "storageQuotaReached": "由于存储已满（已用 {{used_mb}} MB，共 {{quota_mb}} MB），{{filename}} 仍留在监控文件夹中，有空间后会自动添加。",
     "autoProcessRefused": "{{filename}} 无法处理，已在监视文件夹中重命名为 {{failed_name}}。{{reason}} 将其改回原名即可重试。",
     "autoProcessFailed": "多次尝试后仍无法处理 {{filename}}，已在监视文件夹中将其重命名为 {{failed_name}}。将其改回原名即可重试。",
     "appBaseUrlMissing": "由于未设置 APP_BASE_URL，密码重置邮件和验证邮件不会发送。请将其设置为用户访问 Speakr 的地址（例如 https://speakr.example.com），然后重启 Speakr。",
-    "appBaseUrlMissingVerificationRequired": "由于未设置 APP_BASE_URL，密码重置邮件和验证邮件不会发送。当前要求验证邮箱，因此新账户无法完成验证，也无法登录。请将 APP_BASE_URL 设置为用户访问 Speakr 的地址（例如 https://speakr.example.com），然后重启 Speakr。"
+    "appBaseUrlMissingVerificationRequired": "由于未设置 APP_BASE_URL，密码重置邮件和验证邮件不会发送。当前要求验证邮箱，因此新账户无法完成验证，也无法登录。请将 APP_BASE_URL 设置为用户访问 Speakr 的地址（例如 https://speakr.example.com），然后重启 Speakr。",
+    "transcriptionFailed": "“{{title}}”的转录失败。请打开录音查看错误并重新处理。",
+    "summaryFailed": "无法生成“{{title}}”的摘要。请打开录音查看错误并重新生成摘要。",
+    "tokenBudgetWarning": "您本月的令牌预算已使用超过 80%。用完后，摘要、聊天和其他 AI 功能在下月初之前不可用。",
+    "tokenBudgetReached": "您本月的令牌预算已用完。摘要、聊天和其他 AI 功能在下月初之前不可用。请向管理员申请更多。",
+    "transcriptionBudgetWarning": "您本月的转录预算已使用超过 80%。用完后，新录音在下月初之前不会被转录。",
+    "transcriptionBudgetReached": "您本月的转录预算已用完。新录音在下月初之前不会被转录。请向管理员申请更多。",
+    "recordingShared": "{{name}} 与您共享了“{{title}}”。",
+    "recordingsShared": "{{name}} 与您共享了 {{count}} 个录音。"
   },
   "preferences": {
     "keyboard": "键盘",

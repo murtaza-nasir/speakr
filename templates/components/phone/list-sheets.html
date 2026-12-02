@@ -19,25 +19,12 @@
     </a>
     {% endif %}
     {% if current_user.is_authenticated %}
-    <button type="button" class="ph-row" data-notifications-toggle data-phone-menu-item="notifications" @click="toggleNotifications"
+    <button v-if="activeCount > 0" type="button" class="ph-row" data-notifications-toggle data-phone-menu-item="notifications" @click="toggleNotifications"
             :aria-expanded="isNotificationsOpen ? 'true' : 'false'">
         <i class="fas fa-bell" aria-hidden="true"></i><span class="ph-row__label" v-text="t('nav.notifications')"></span>
         <span v-if="unreadCount > 0" class="ph-row__val"><span class="ph-pill ph-pill--alert" v-text="unreadCount > 9 ? '9+' : unreadCount"></span></span>
     </button>
-    <div v-if="isNotificationsOpen" data-notifications-panel class="ph-notes">
-        <p v-if="notifications.length === 0" class="ph-notes__empty" v-text="t('notifications.empty')"></p>
-        <div v-for="n in notifications" :key="n.id" class="ph-notes__item">
-            <i class="fas" aria-hidden="true"
-               :class="n.level === 'error' ? 'fa-circle-exclamation text-red-500' : (n.level === 'warning' ? 'fa-triangle-exclamation text-amber-500' : 'fa-circle-info text-[var(--text-accent)]')"></i>
-            <div class="flex-1 min-w-0">
-                <p class="break-words" v-text="notificationText(n)"></p>
-                <a v-if="n.link" :href="n.link" class="text-[var(--text-accent)]" v-text="t('notifications.view')"></a>
-            </div>
-            <button type="button" class="ph-ib" @click.stop="dismissNotification(n.id)" :aria-label="t('notifications.dismiss')" :title="t('notifications.dismiss')">
-                <i class="fas fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-    </div>
+    {% with phone = true %}{% include 'components/shared/notification-list.html' %}{% endwith %}
     <button type="button" class="ph-row" data-phone-menu-item="shares" @click="closePhoneSheet(); openSharesList()">
         <i class="fas fa-share-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="t('modal.sharedTranscripts')"></span>
     </button>

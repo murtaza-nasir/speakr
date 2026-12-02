@@ -22,13 +22,71 @@ def admin_user_ids():
     return [u.id for u in User.query.filter_by(is_admin=True).all()]
 
 
-def notify(kind, message_key, *, user_ids=None, admins=False, level='info',
-           params=None, link=None, dedupe_key=None):
-    """Raise a notice for one or more users, without duplicating it.
+_MISSING = object()
 
-    `dedupe_key` defaults to `kind`, which is what makes a notice describing a
-    single instance-wide condition safe to raise on every startup: the second
-    raise updates the existing row instead of adding one.
+
+def _safe_link(link, kind):
+    """The link is rendered as an href. Only a same-origin path is accepted,
+    so no producer can put a javascript: or off-site URL into the one place
+    users are told to click."""
+    if link is not None and not (link.startswith('/') and not link.startswith('//')):
+        logger.warning("Dropping non-relative notification link %r for %s", link, kind)
+        return None
+    return link
+
+
+def upsert(user_id, kind, message_key, *, dedupe_key=None, level='info', params=None,
+           link=None, reopen=False, existing=_MISSING, session=None):
+    """Write one user's notice: the single place that creates or updates a
+    row. Does not commit.
+
+    A row with the same `dedupe_key` (default `kind`) is updated instead of
+    adding one. A notice the user dismissed stays dismissed when the same
+    condition is raised again, as a startup check does on every restart. It
+    comes back, unread, when the condition ended in between (it was
+    resolved), when the message changed (a budget warning became a budget
+    used up) or with `reopen`, which producers of events pass: each failure
+    or share is news. `existing` skips the lookup when the caller has the
+    row (None: there is none).
+    """
+    session = session or db.session
+    key = dedupe_key or kind
+    now = datetime.utcnow()
+    if existing is _MISSING:
+        existing = session.query(Notification).filter_by(user_id=user_id, dedupe_key=key).first()
+    if existing is None:
+        existing = Notification(user_id=user_id, kind=kind, dedupe_key=key, created_at=now)
+        session.add(existing)
+        revive = True
+    else:
+        keep_dismissed = (existing.dismissed_at is not None and existing.resolved_at is None
+                          and existing.message_key == message_key and not reopen)
+        revive = not keep_dismissed and (reopen or not existing.is_active
+                                         or existing.message_key != message_key)
+        if revive:
+            existing.dismissed_at = None
+            existing.resolved_at = None
+    existing.level = level
+    existing.message_key = message_key
+    existing.params = params or {}
+    existing.link = _safe_link(link, kind)
+    existing.updated_at = now
+    if revive:
+        existing.read_at = None
+        existing.created_at = now
+    return existing
+
+
+def end(notice):
+    """Mark one notice's condition as over. Does not commit."""
+    now = datetime.utcnow()
+    notice.resolved_at = now
+    notice.updated_at = now
+
+
+def notify(kind, message_key, *, user_ids=None, admins=False, level='info',
+           params=None, link=None, dedupe_key=None, reopen=False):
+    """Raise a notice for one or more users and commit (see upsert).
 
     Returns the number of rows created or refreshed. Never raises: a
     notification that cannot be stored must not take down whatever produced it.
@@ -38,43 +96,11 @@ def notify(kind, message_key, *, user_ids=None, admins=False, level='info',
     if not user_ids:
         return 0
 
-    # The link is rendered as an href. Only a same-origin path is accepted,
-    # so a future producer cannot put a javascript: or off-site URL into
-    # the one place users are told to click. Today's single producer is
-    # server-internal; this is for the next one.
-    if link is not None and not (link.startswith('/') and not link.startswith('//')):
-        logger.warning("Dropping non-relative notification link %r for %s", link, kind)
-        link = None
-
-    key = dedupe_key or kind
-    now = datetime.utcnow()
     touched = 0
-
     for user_id in user_ids:
         try:
-            existing = Notification.query.filter_by(
-                user_id=user_id, dedupe_key=key).first()
-
-            if existing is not None:
-                # Re-raising a condition that was resolved, or that the user
-                # dismissed, brings it back: the situation is live again and
-                # silence would be wrong. `read_at` is cleared for the same
-                # reason, so it counts as unread once more.
-                was_inactive = not existing.is_active
-                existing.level = level
-                existing.message_key = message_key
-                existing.params = params or {}
-                existing.link = link
-                existing.resolved_at = None
-                existing.dismissed_at = None
-                if was_inactive:
-                    existing.read_at = None
-                existing.updated_at = now
-            else:
-                db.session.add(Notification(
-                    user_id=user_id, kind=kind, level=level,
-                    message_key=message_key, params=params or {},
-                    link=link, dedupe_key=key, created_at=now, updated_at=now))
+            upsert(user_id, kind, message_key, dedupe_key=dedupe_key, level=level,
+                   params=params, link=link, reopen=reopen)
             touched += 1
         except Exception as e:
             logger.warning("Could not raise notification %s for user %s: %s", kind, user_id, e)
@@ -85,7 +111,7 @@ def notify(kind, message_key, *, user_ids=None, admins=False, level='info',
         # Two processes raced the same dedupe key. The row exists either way,
         # which is the outcome we wanted.
         db.session.rollback()
-        logger.debug("Notification %s already raised concurrently", key)
+        logger.debug("Notification %s already raised concurrently", dedupe_key or kind)
         return 0
     except Exception as e:
         db.session.rollback()
@@ -107,11 +133,9 @@ def resolve(dedupe_key, user_ids=None):
     if user_ids:
         query = query.filter(Notification.user_id.in_(user_ids))
 
-    now = datetime.utcnow()
     count = 0
     for notice in query.all():
-        notice.resolved_at = now
-        notice.updated_at = now
+        end(notice)
         count += 1
 
     if count:
@@ -133,6 +157,15 @@ def active_for(user, limit=50):
             .order_by(Notification.created_at.desc())
             .limit(limit)
             .all())
+
+
+def active_count(user):
+    """How many notices the list has: the menu shows its section only then."""
+    return (Notification.query
+            .filter(Notification.user_id == user.id,
+                    Notification.dismissed_at.is_(None),
+                    Notification.resolved_at.is_(None))
+            .count())
 
 
 def unread_count(user):

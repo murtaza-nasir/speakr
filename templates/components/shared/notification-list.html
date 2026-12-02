@@ -1,0 +1,24 @@
+{#
+  The list of notices: the desktop user menu (components/header-controls.html)
+  and the phone menu sheet (components/phone/list-sheets.html) include this
+  one copy. `phone` picks the phone sheet's classes. The section is shown only
+  while there are notices (activeCount), so the list has no empty state.
+#}
+<div v-if="isNotificationsOpen" data-notifications-panel
+     class="{{ 'ph-notes' if phone else 'max-h-64 overflow-y-auto border-y border-[var(--border-secondary)] bg-[var(--bg-tertiary)]' }}">
+    <div v-for="n in notifications" :key="n.id"
+         class="{{ 'ph-notes__item' if phone else 'px-4 py-3 border-b border-[var(--border-secondary)] last:border-b-0 flex items-start gap-2' }}">
+        <i class="fas{{ '' if phone else ' mt-0.5 w-4 text-center' }}" aria-hidden="true" :class="notificationIcon(n)"></i>
+        <div class="flex-1 min-w-0">
+            <p class="break-words{{ '' if phone else ' text-xs text-[var(--text-primary)]' }}" v-text="notificationText(n)"></p>
+            <a v-if="n.link" :href="n.link"
+               class="text-[var(--text-accent)]{{ '' if phone else ' text-[11px] hover:underline' }}"
+               v-text="t('notifications.view')"></a>
+        </div>
+        <button type="button" @click.stop="dismissNotification(n.id)"
+                class="{{ 'ph-ib' if phone else 'text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xs' }}"
+                :aria-label="t('notifications.dismiss')" :title="t('notifications.dismiss')">
+            <i class="fas fa-xmark" aria-hidden="true"></i>
+        </button>
+    </div>
+</div>
