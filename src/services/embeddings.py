@@ -9,7 +9,7 @@ import random
 from urllib.parse import urlsplit
 import numpy as np
 from flask import current_app
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 
 try:
     from sentence_transformers import SentenceTransformer
@@ -450,6 +450,27 @@ def process_recording_chunks(recording_id):
 
 
 
+def _attach_recordings(scored_chunks):
+    """Load the recordings of the returned chunks in one query.
+
+    Ranking needs only the chunk columns. Joining the parent recording would
+    repeat its full row, transcript included, once per chunk, so the
+    recordings of the chunks that survive ranking are fetched separately and
+    attached without marking the chunk as modified.
+    """
+    recording_ids = {chunk.recording_id for chunk, _score in scored_chunks if chunk is not None}
+    if not recording_ids:
+        return scored_chunks
+    recordings = {
+        recording.id: recording
+        for recording in Recording.query.filter(Recording.id.in_(recording_ids)).all()
+    }
+    for chunk, _score in scored_chunks:
+        if chunk is not None:
+            set_committed_value(chunk, 'recording', recordings.get(chunk.recording_id))
+    return scored_chunks
+
+
 def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
     """
     Basic text search fallback when embeddings are not available.
@@ -466,8 +487,9 @@ def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
         if not accessible_recording_ids:
             return []
 
-        # Build base query for chunks from accessible recordings with eager loading
-        chunks_query = TranscriptChunk.query.options(joinedload(TranscriptChunk.recording)).filter(
+        # Build base query for chunks from accessible recordings. The parent
+        # recording is attached to the surviving chunks after ranking.
+        chunks_query = TranscriptChunk.query.filter(
             TranscriptChunk.recording_id.in_(accessible_recording_ids)
         )
         
@@ -585,7 +607,7 @@ def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
 
             # Sort by score descending, take top_k
             scored_chunks.sort(key=lambda x: x[1], reverse=True)
-            return scored_chunks[:top_k]
+            return _attach_recordings(scored_chunks[:top_k])
 
         # No usable query words
         return []
@@ -673,8 +695,9 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
         if not accessible_recording_ids:
             return []
 
-        # Build base query for chunks from accessible recordings with eager loading
-        chunks_query = TranscriptChunk.query.options(joinedload(TranscriptChunk.recording)).filter(
+        # Build base query for chunks from accessible recordings. The parent
+        # recording is attached to the surviving chunks after ranking.
+        chunks_query = TranscriptChunk.query.filter(
             TranscriptChunk.recording_id.in_(accessible_recording_ids)
         )
         
@@ -781,7 +804,8 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
             top_idx = np.argpartition(-similarities, top_k)[:top_k]
             order = top_idx[np.argsort(-similarities[top_idx])]
 
-        return SearchResults([(kept_chunks[i], float(similarities[i])) for i in order])
+        results = SearchResults([(kept_chunks[i], float(similarities[i])) for i in order])
+        return _attach_recordings(results)
         
     except Exception as e:
         current_app.logger.error(f"Error in semantic search: {e}")
