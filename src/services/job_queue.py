@@ -46,14 +46,16 @@ POLL_INTERVAL = 1.0  # seconds between checking for new jobs
 
 # Job type categories.
 #
-# 'stitch' (server-side recording-session assembly, #287 c/d) lives in the
-# transcription category on purpose: it is the local ffmpeg concat step that
-# gates the recording's transcription, and putting it here means the existing
-# transcription workers claim it, get_queue_status counts it, and
-# get_position_in_queue places it — no separate worker pool or queue needed.
-# Every consumer routes via "SUMMARY_JOBS if ... else TRANSCRIPTION_JOBS", so
-# membership in this list is the single source of truth for the whole pipeline.
-TRANSCRIPTION_JOBS = ['transcribe', 'reprocess_transcription', 'stitch', 'merge']
+# 'stitch' (server-side recording-session assembly) and 'ingest_upload' (a
+# sliced upload's deferred ingestion) live in the transcription category on
+# purpose: they are the local ffmpeg and ingest steps that gate the
+# recording's transcription, and putting them here means the existing
+# transcription workers claim them, get_queue_status counts them, and
+# get_position_in_queue places them — no separate worker pool or queue
+# needed. Every consumer routes via "SUMMARY_JOBS if ... else
+# TRANSCRIPTION_JOBS", so membership in this list is the single source of
+# truth for the whole pipeline.
+TRANSCRIPTION_JOBS = ['transcribe', 'reprocess_transcription', 'stitch', 'ingest_upload', 'merge']
 SUMMARY_JOBS = ['summarize', 'reprocess_summary', 'translate_transcription']
 # Building a recording's Inquire chunks (embeddings) has its own workers, so a
 # slow embedding model never holds up a transcription or a summary (#541).
@@ -76,6 +78,7 @@ JOB_RUNNERS = {
     'summarize': '_run_summarization',
     'reprocess_summary': '_run_reprocess_summary',
     'stitch': '_run_stitch',
+    'ingest_upload': '_run_ingest_upload',
     'merge': '_run_merge',
     'translate_transcription': '_run_translation',
     'index_chunks': '_run_index_chunks',
@@ -124,6 +127,27 @@ class StitchTargetMismatch(Exception):
 
     The job fails without a retry and without touching the recording row:
     marking that row FAILED could hit another user's recording (#505).
+    """
+
+
+class SlicedUploadTargetMismatch(Exception):
+    """A deferred sliced-upload job's session belongs to another recording.
+
+    Same rule as :class:`StitchTargetMismatch`: the job fails without a
+    retry and without touching the recording row, which is not its own.
+    """
+
+
+class SlicedUploadIngestDeferred(Exception):
+    """A deferred sliced upload could not start yet; its rows stay pending.
+
+    ``POST /upload/cancel``'s claim belongs to one copy of an upload and
+    goes stale after a while. A worker that died inside that window leaves
+    the claim behind, and a later job naming the same upload gets
+    ``upload_in_progress``. That is not a failure of the file, so neither
+    the session nor the placeholder is failed: the job ends and a later
+    replay or cleanup re-enqueue starts a fresh attempt once the claim has
+    gone stale.
     """
 
 
@@ -645,9 +669,12 @@ class FairJobQueue:
                     self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at)
                     return
 
-                if isinstance(e, StitchTargetMismatch):
-                    # The same session and recording would mismatch again, so
-                    # no retry; the recording row is not this job's (#596).
+                if isinstance(e, (StitchTargetMismatch, SlicedUploadTargetMismatch,
+                                  SlicedUploadIngestDeferred)):
+                    # The same session and recording would mismatch again, or
+                    # another copy of the upload still holds its claim, so no
+                    # retry now; the recording and session rows are left as
+                    # they are for a later replay or cleanup attempt (#596).
                     try:
                         job = own_job()
                         if job:
@@ -1044,6 +1071,36 @@ class FairJobQueue:
             metadata=metadata,
         )
 
+    def _run_ingest_upload(self, job, recording, params, job_type=None):
+        """Fill a sliced upload's placeholder recording off the request path.
+
+        The request has already created the recording and answered with its
+        id; this job reassembles the slices and runs the ordinary upload
+        pipeline into that row, so hashing, probing and conversion never
+        hold a request slot. A failure marks the session and the placeholder
+        failed and removes the slices (see
+        :func:`src.api.recording_sessions.run_sliced_upload_ingest`).
+        """
+        from src.models import RecordingSession
+        from src.database import db
+        from src.api.recording_sessions import run_sliced_upload_ingest
+
+        session_id = (params or {}).get('session_id')
+        if not session_id:
+            raise ValueError("ingest_upload job missing required 'session_id' param")
+
+        # Never let a mismatched job write to a recording it does not own.
+        sess = db.session.get(RecordingSession, session_id)
+        if sess is not None and (sess.finalized_recording_id != recording.id
+                                 or sess.user_id != recording.user_id):
+            logger.error(
+                f"Ingest job {job.id}: session {session_id} does not belong to "
+                f"recording {recording.id}; job dropped")
+            raise SlicedUploadTargetMismatch(
+                f"Recording session {session_id} does not belong to recording {recording.id}")
+
+        run_sliced_upload_ingest(session_id, recording.id)
+
     def _run_merge(self, job, recording, params, job_type=None):
         """Concatenate source recordings' audio into this recording (#323).
 
@@ -1201,6 +1258,11 @@ class FairJobQueue:
                 if recording:
                     if is_background(job_type):
                         # Leave recording status untouched.
+                        pass
+                    elif job_type == 'ingest_upload':
+                        # Keep the placeholder in STITCHING until the job
+                        # itself fills it, so a retry can tell an ingest no
+                        # worker has run from one that already committed.
                         pass
                     elif job_type in SUMMARY_JOBS:
                         recording.status = 'SUMMARIZING'
@@ -1485,6 +1547,10 @@ class FairJobQueue:
         # merge or multi-file join whose audio was never assembled (#592).
         'convert': 'recording.transcription.failed',
         'merge': 'recording.transcription.failed',
+        # A deferred sliced upload that fails while assembling or ingesting
+        # never reaches the transcribe job that would report this, and the
+        # request has already answered, so the job reports it here.
+        'ingest_upload': 'recording.transcription.failed',
     }
 
     # No `summary.started` in the vocabulary today; if one is added later,
@@ -1611,9 +1677,9 @@ class FairJobQueue:
                 logger.info(f"Sent completion email for recording {recording_id} to user {owner.id}")
 
     def _emit_failure_email(self, job_type: str, recording_id: int, error: str):
-        # A failed conversion (#543) or merge (#592) means the transcript
-        # will never come.
-        if job_type not in self._EMAIL_JOB_TYPES + ('convert', 'merge'):
+        # A failed conversion (#543), merge (#592) or deferred sliced-upload
+        # ingest means the transcript will never come.
+        if job_type not in self._EMAIL_JOB_TYPES + ('convert', 'merge', 'ingest_upload'):
             return
         with self._app_context():
             from src.services.email import send_transcription_failed_email
