@@ -114,3 +114,10 @@ finish, which then sets its own status. For a STITCHING recording this
 means: a waiting stitch job is retired, a running one completes the stitch
 and queues the transcription, and the live session and its chunks are kept,
 so the stale-session sweep can still stitch them later."""
+
+INITIAL_STATUSES = ('STITCHING',) + WAITING_STATUSES
+"""The status a recording is created with (src/services/recording_create.py).
+
+An upload waits as PENDING until its first job is queued, a joined upload
+and a merge are QUEUED with their merge job, and a live session is
+STITCHING until its stitch job has assembled the audio."""

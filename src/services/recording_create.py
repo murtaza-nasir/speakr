@@ -14,7 +14,7 @@ The shared rules held here:
 - the title rule of an upload (src/utils/titles.py): a typed title is kept
   and marked 'user', otherwise a placeholder from the file name, which the
   title step replaces with an AI title or the naming template;
-- an initial status from INITIAL_STATUSES and a source from SOURCES;
+- an initial status from recording_status.INITIAL_STATUSES;
 - created_at from the model default and updated_at from the before_flush
   listener (src/services/recording_changes.py); no per-user rows, which
   are created when a user first changes a recording's state.
@@ -35,12 +35,11 @@ creation path through the same checks.
 """
 from src.database import db
 from src.models import Recording
+from src.models.recording_status import INITIAL_STATUSES
 from src.utils.titles import resolve_upload_title, upload_title_source
 
-# The status a recording is created with.
-INITIAL_STATUSES = frozenset({'PENDING', 'QUEUED', 'STITCHING'})
-
-# Recording.processing_source of each creation path.
+# Recording.processing_source of each creation path (the column is free
+# text: tests and older rows have other values).
 SOURCES = frozenset({
     'upload',               # the upload form, API v1 uploads, sliced uploads
     'share_target',         # the PWA share target
@@ -59,12 +58,10 @@ def new_recording(owner_id, *, source, status, original_filename, meeting_date, 
 
     title is the title typed by the user, or None; original_filename names
     the placeholder when no title was typed. Raises ValueError for a status
-    or source outside INITIAL_STATUSES and SOURCES, or without a file name.
+    outside INITIAL_STATUSES, or without a file name.
     """
     if status not in INITIAL_STATUSES:
         raise ValueError(f"{status!r} is not an initial recording status")
-    if source not in SOURCES:
-        raise ValueError(f"{source!r} is not a recording source")
     if not original_filename:
         raise ValueError("a new recording needs a file name for its placeholder title")
     recording = Recording(

@@ -31,7 +31,8 @@ from src.app import app, db
 from src.models import ProcessingJob, Recording, RecordingSession, RecordingTag, User
 from src.models.sharing import SharedRecordingState
 from src.models.upload_join import UploadJoinPart
-from src.services.recording_create import INITIAL_STATUSES, new_recording
+from src.models.recording_status import INITIAL_STATUSES
+from src.services.recording_create import new_recording
 from src.utils.titles import is_placeholder_title, placeholder_title
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -240,9 +241,10 @@ def test_every_creation_path_applies_the_shared_defaults(ctx, path, typed):
 
 def test_the_factory_refuses_a_status_a_recording_does_not_start_in(ctx):
     user = _user()
-    for kwargs in (dict(status="COMPLETED", source="upload"), dict(status="PENDING", source="api")):
+    for status in ("COMPLETED", "PROCESSING", "FAILED"):
         with pytest.raises(ValueError):
-            new_recording(user.id, original_filename="a.mp3", meeting_date=datetime.utcnow(), **kwargs)
+            new_recording(user.id, source="upload", status=status, original_filename="a.mp3",
+                          meeting_date=datetime.utcnow())
 
 
 def test_the_factory_needs_a_file_name_for_the_placeholder(ctx):
