@@ -3961,7 +3961,6 @@
       "summary_generate_denied": "Sie haben keine Berechtigung, eine Zusammenfassung für diese Aufnahme zu erstellen",
       "summary_generation_failed": "Die Zusammenfassung konnte nicht erstellt werden. Prüfen Sie, ob der Dienst des Sprachmodells läuft.",
       "summary_llm_not_configured": "Der Zusammenfassungsdienst ist nicht verfügbar (LLM-Client nicht konfiguriert)",
-      "summary_openrouter_not_configured": "Der Zusammenfassungsdienst ist nicht verfügbar (OpenRouter-Client nicht konfiguriert)",
       "system_info_unavailable": "Systeminformationen konnten nicht abgerufen werden",
       "tag_access_denied": "Sie haben keinen Zugriff auf diesen Tag",
       "tag_already_on_recording": "Der Tag ist dieser Aufnahme bereits zugewiesen",

@@ -3961,7 +3961,6 @@
       "summary_generate_denied": "You do not have permission to generate summary for this recording",
       "summary_generation_failed": "Couldn't generate the summary. Check that the language model service is running.",
       "summary_llm_not_configured": "Summary service is not available (LLM client not configured)",
-      "summary_openrouter_not_configured": "Summary service is not available (OpenRouter client not configured)",
       "system_info_unavailable": "Unable to retrieve system information",
       "tag_access_denied": "You do not have access to this tag",
       "tag_already_on_recording": "Tag is already on this recording",

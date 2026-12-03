@@ -604,69 +604,33 @@ def generate_summary_endpoint(recording_id):
       - additional_instructions (string): added for this run after the prompt
         that runs (#584).
       - prompt_variables (object): replaces the recording's template variables.
+
+    The checks, the clearing and the job parameters are those of
+    reprocess_summary (src/services/reprocessing.py); this route queues a
+    'summarize' job and answers with a message only.
     """
+    from src.services.reprocessing import ReprocessError, queue_summary_reprocess, reprocess_error
     try:
         recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('summary_generate_denied')), 403
-
-        # Check if transcription exists
-        if not recording.transcription or len(recording.transcription.strip()) < 10:
-            return jsonify(api_error('no_transcription_for_summary')), 400
-
-        # Check if transcription is an error message (not actual content)
-        if is_transcription_error(recording.transcription):
-            return jsonify(api_error('summary_blocked_transcription_failed')), 400
-
-        # Check if already processing
-        if recording.status in ['PROCESSING', 'SUMMARIZING']:
-            return jsonify(api_error('recording_already_processing')), 400
-
-        # Check if a text model is available, resolved for this request so a
-        # model assigned in System Settings applies without a restart.
-        if not _text_model_configured():
-            return jsonify(api_error('summary_openrouter_not_configured')), 503
+        error = reprocess_error(recording, current_user, denied_key='summary_generate_denied')
+        if error:
+            return jsonify(api_error(error[0])), error[1]
 
         # Optional custom prompt + mode (issue / discussion #253)
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
-        from src.services.reprocessing import summary_prompt_params, caller_summary_prompt, summary_prompt_used
-        prompt_used = summary_prompt_used(
-            recording, current_user, data.get('custom_prompt'), data.get('prompt_mode'))
-        custom_prompt, custom_prompt_append = summary_prompt_params(
-            data.get('custom_prompt'), data.get('prompt_mode'), data.get('additional_instructions'))
-        custom_prompt, custom_prompt_append = caller_summary_prompt(
-            recording, current_user, custom_prompt, custom_prompt_append)
-        if isinstance(data.get('prompt_variables'), dict):
-            from src.utils.prompt_variables import sanitize_variable_values
-            recording.prompt_variables = sanitize_variable_values(data['prompt_variables'])
-            db.session.commit()
-
-        current_app.logger.info(
-            f"Queueing summary generation for recording {recording_id}"
-            + (f" with custom prompt (append={custom_prompt_append}, length={len(custom_prompt)})"
-               if custom_prompt else "")
-        )
-
-        # Queue summary generation job
-        job_params = {'user_id': current_user.id}
-        if custom_prompt:
-            job_params['custom_prompt'] = custom_prompt
-            job_params['custom_prompt_append'] = custom_prompt_append
-        if prompt_used:
-            job_params['prompt_used'] = prompt_used
-
-        audit.record_in_tx('recording.reprocessed', recording=recording, details={'kind': 'summary'})
-        job_queue.enqueue(
-            user_id=current_user.id,
-            recording_id=recording.id,
-            job_type='summarize',
-            params=job_params,
-        )
+        variables = data.get('prompt_variables')
+        try:
+            queue_summary_reprocess(recording, current_user,
+                                    custom_prompt=data.get('custom_prompt'),
+                                    prompt_mode=data.get('prompt_mode'),
+                                    prompt_variables=variables if isinstance(variables, dict) else None,
+                                    additional_instructions=data.get('additional_instructions'),
+                                    job_type='summarize')
+        except ReprocessError as e:
+            return jsonify(api_error(e.code)), e.status
+        current_app.logger.info(f"Queued summary generation for recording {recording_id}")
 
         return jsonify({
             'success': True,
@@ -808,13 +772,8 @@ def update_transcript(recording_id):
         summary_queued = False
         if regenerate_summary:
             current_app.logger.info(f"Queueing summary regeneration for recording {recording_id} after transcript update.")
-            from src.services.reprocessing import follow_up_summary_params
-            job_queue.enqueue(
-                user_id=current_user.id,
-                recording_id=recording.id,
-                job_type='summarize',
-                params=follow_up_summary_params(recording, current_user)
-            )
+            from src.services.reprocessing import queue_follow_up_summary
+            queue_follow_up_summary(recording, current_user)
             summary_queued = True
             # Export will happen after summary regenerates
         else:
@@ -898,15 +857,13 @@ def auto_identify_speakers(recording_id, *, include_error_detail=True):
 def reprocess_transcription(recording_id):
     """Reprocess transcription for a given recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_reprocess_denied')), 403
-
         # Checks, clearing and settings are shared with every reprocess path (#412).
-        from src.services.reprocessing import queue_transcription_reprocess, ReprocessError
+        from src.services.reprocessing import queue_transcription_reprocess, ReprocessError, reprocess_error
+        recording = db.session.get(Recording, recording_id)
+        error = reprocess_error(recording, current_user)
+        if error:
+            return jsonify(api_error(error[0])), error[1]
+
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
@@ -954,16 +911,14 @@ def reprocess_transcription(recording_id):
 def reprocess_summary(recording_id):
     """Reprocess summary for a given recording (requires existing transcription)."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_reprocess_denied')), 403
-
         # Checks, clearing and job parameters are shared with every reprocess
         # path, including API v1 and the bulk action (#412).
-        from src.services.reprocessing import queue_summary_reprocess, ReprocessError
+        from src.services.reprocessing import queue_summary_reprocess, ReprocessError, reprocess_error
+        recording = db.session.get(Recording, recording_id)
+        error = reprocess_error(recording, current_user)
+        if error:
+            return jsonify(api_error(error[0])), error[1]
+
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
@@ -2025,19 +1980,8 @@ def translate_transcription(recording_id):
                 'message': translate('server.apiMessage.translationSameLanguage', target=effective_target),
             })
 
-        from src.services.job_queue import job_queue
-
-        job_params = {'user_id': current_user.id}
-        if target_language:
-            job_params['target_language'] = target_language
-
-        audit.record_in_tx('recording.reprocessed', recording=recording, details={'kind': 'translation'})
-        job_id = job_queue.enqueue(
-            user_id=current_user.id,
-            recording_id=recording.id,
-            job_type='translate_transcription',
-            params=job_params,
-        )
+        from src.services.reprocessing import queue_translation
+        job_id = queue_translation(recording, current_user, target_language)
 
         return jsonify({
             'success': True,
@@ -4033,28 +3977,24 @@ def bulk_reprocess():
         if reprocess_type not in ['transcription', 'summary']:
             return jsonify(api_error('invalid_reprocess_type')), 400
 
-        if len(recording_ids) > 50:
-            return jsonify(api_error('bulk_reprocess_limit')), 400
+        # Who may reprocess, the batch cap, the checks, clearing and settings
+        # are those of a single reprocess (#412).
+        from src.services.reprocessing import (
+            batch_size_error, queue_transcription_reprocess, queue_summary_reprocess, reprocess_error,
+            ReprocessError)
+        cap_error = batch_size_error(recording_ids)
+        if cap_error:
+            return jsonify(api_error(cap_error)), 400
 
         queued_ids = []
 
         for recording_id in recording_ids:
             try:
+                # A recording the rule refuses is left out of queued_ids.
                 recording = db.session.get(Recording, recording_id)
-                if not recording:
+                if reprocess_error(recording, current_user):
                     continue
 
-                # Check ownership
-                if recording.user_id != current_user.id:
-                    continue
-
-                # Only reprocess completed or failed recordings
-                if recording.status not in ['COMPLETED', 'FAILED']:
-                    continue
-
-                # Same checks, clearing and settings as a single reprocess (#412).
-                from src.services.reprocessing import (
-                    queue_transcription_reprocess, queue_summary_reprocess, ReprocessError)
                 try:
                     if reprocess_type == 'transcription':
                         queue_transcription_reprocess(recording, current_user)

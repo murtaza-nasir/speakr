@@ -1935,6 +1935,8 @@ POST /api/v1/recordings/batch/transcribe
 }
 ```
 
+At most 50 recordings per request; a longer list gets `400 bulk_reprocess_limit` and nothing is queued. Each recording follows the rule of a single transcribe: edit access is required, and a recording that is processing or waiting to be processed is refused. A refused recording is listed in `results` with `success: false` and its `code` (`not_found`, `permission_denied` or `recording_already_processing`).
+
 ---
 
 ## Folders

@@ -3961,7 +3961,6 @@
       "summary_generate_denied": "У вас нет прав на создание резюме для этой записи",
       "summary_generation_failed": "Не удалось создать резюме. Проверьте, что сервис языковой модели запущен.",
       "summary_llm_not_configured": "Сервис резюме недоступен (клиент LLM не настроен)",
-      "summary_openrouter_not_configured": "Сервис резюме недоступен (клиент OpenRouter не настроен)",
       "system_info_unavailable": "Не удалось получить сведения о системе",
       "tag_access_denied": "У вас нет доступа к этому тегу",
       "tag_already_on_recording": "Тег уже добавлен к этой записи",

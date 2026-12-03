@@ -3961,7 +3961,6 @@
       "summary_generate_denied": "Nav atļaujas ģenerēt šī ieraksta kopsavilkumu",
       "summary_generation_failed": "Neizdevās ģenerēt kopsavilkumu. Pārbaudiet, vai valodas modeļa pakalpojums darbojas.",
       "summary_llm_not_configured": "Kopsavilkumu pakalpojums nav pieejams (LLM klients nav konfigurēts)",
-      "summary_openrouter_not_configured": "Kopsavilkumu pakalpojums nav pieejams (OpenRouter klients nav konfigurēts)",
       "system_info_unavailable": "Nevar iegūt sistēmas informāciju",
       "tag_access_denied": "Nav piekļuves šai birkai",
       "tag_already_on_recording": "Birka jau ir pievienota šim ierakstam",

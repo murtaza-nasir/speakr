@@ -127,8 +127,10 @@ def test_v1_batch_uses_the_same_checks(world):
     with _storage(), patch.object(job_queue, "enqueue") as enq:
         resp = _post(plain, "/api/v1/recordings/batch/transcribe", {"recording_ids": [ids["rec"]]})
     assert resp.status_code == 200
+    # A refusal of the reprocess rule has its code, as the access refusals do.
     assert resp.get_json()["results"][0] == {"id": ids["rec"], "success": False,
-                                             "error": "Recording is already being processed"}
+                                             "error": "Recording is already being processed",
+                                             "code": "recording_already_processing"}
     enq.assert_not_called()
 
 

@@ -492,12 +492,10 @@ def run_trim_job(recording, params):
     summary_queued = False
     if params.get('regenerate_summary') and kept:
         from src.models import User
-        from src.services.job_queue import job_queue
-        from src.services.reprocessing import follow_up_summary_params
+        from src.services.reprocessing import queue_follow_up_summary
         user = db.session.get(User, params.get('user_id') or recording.user_id)
         if user is not None:
-            job_queue.enqueue(user_id=user.id, recording_id=recording.id, job_type='summarize',
-                              params=follow_up_summary_params(recording, user))
+            queue_follow_up_summary(recording, user)
             summary_queued = True
     if not summary_queued:
         try:

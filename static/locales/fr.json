@@ -3961,7 +3961,6 @@
       "summary_generate_denied": "Vous n'avez pas l'autorisation de générer un résumé pour cet enregistrement",
       "summary_generation_failed": "Impossible de générer le résumé. Vérifiez que le service du modèle de langage est en cours d'exécution.",
       "summary_llm_not_configured": "Le service de résumé n'est pas disponible (client LLM non configuré)",
-      "summary_openrouter_not_configured": "Le service de résumé n'est pas disponible (client OpenRouter non configuré)",
       "system_info_unavailable": "Impossible de récupérer les informations système",
       "tag_access_denied": "Vous n'avez pas accès à ce tag",
       "tag_already_on_recording": "Le tag est déjà appliqué à cet enregistrement",

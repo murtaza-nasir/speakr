@@ -227,8 +227,8 @@ def test_a_waiting_first_transcription_is_removed_and_the_recording_is_canceled(
     assert card['t'] == 'Processing canceled' and 'Reprocess' in card['g']
     # The audio is kept and the status is one the reprocess route accepts.
     assert recording.audio_path == 'local://m.wav'
-    from src.services.reprocessing import IN_PROGRESS
-    assert recording.status not in IN_PROGRESS
+    from src.services.reprocessing import is_processing
+    assert not is_processing(recording)
     _assert_no_notice(notices)
 
 

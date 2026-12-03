@@ -606,7 +606,7 @@ OPENAPI_SPEC = {
             "delete": {"tags": ["Batch"], "summary": "Batch delete recordings", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}}}
         },
         "/recordings/batch/transcribe": {
-            "post": {"tags": ["Batch"], "summary": "Batch queue transcriptions", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}}}
+            "post": {"tags": ["Batch"], "summary": "Batch queue transcriptions", "description": "At most 50 recordings per request. Each recording needs edit access and must not be processing or waiting to be processed.", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "maxItems": 50, "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}, "400": {"description": "More than 50 recordings (bulk_reprocess_limit)"}}}
         },
         "/recordings/upload": {
             "post": {
@@ -3976,15 +3976,13 @@ def identify_speakers(recording_id):
 def start_transcription(recording_id):
     """Queue transcription for a recording."""
 
+    # Same rule, checks, clearing and settings as the web reprocess (#412).
+    from src.services.reprocessing import queue_transcription_reprocess, ReprocessError, reprocess_error
     recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    error = reprocess_error(recording, current_user, denied_key='permission_denied')
+    if error:
+        return jsonify(api_error(error[0])), error[1]
 
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
-
-    # Same checks, clearing and settings as the web reprocess (#412).
-    from src.services.reprocessing import queue_transcription_reprocess, ReprocessError
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
@@ -4017,16 +4015,14 @@ def start_transcription(recording_id):
 def start_summarization(recording_id):
     """Queue summarization for a recording with optional custom prompt."""
 
+    # Same rule, checks, clearing and parameters as the web reprocess,
+    # including prompt_mode and prompt_variables (#412).
+    from src.services.reprocessing import queue_summary_reprocess, ReprocessError, reprocess_error
     recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    error = reprocess_error(recording, current_user, denied_key='permission_denied')
+    if error:
+        return jsonify(api_error(error[0])), error[1]
 
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
-
-    # Same checks, clearing and parameters as the web reprocess, including
-    # prompt_mode and prompt_variables (#412).
-    from src.services.reprocessing import queue_summary_reprocess, ReprocessError
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
@@ -4597,20 +4593,21 @@ def batch_transcribe_recordings():
     # A list of ids, every item checked before the first change (#666)
     if not is_int_list(recording_ids):
         return jsonify(api_error('invalid_recording_ids_list')), 400
+    # Same rule, batch cap, checks, clearing and settings as a single reprocess (#412).
+    from src.services.reprocessing import (
+        batch_size_error, queue_transcription_reprocess, reprocess_error, ReprocessError)
+    cap_error = batch_size_error(recording_ids)
+    if cap_error:
+        return jsonify(api_error(cap_error)), 400
 
     results = []
     for recording_id in recording_ids:
         recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            results.append({'id': recording_id, 'success': False, **api_error('not_found')})
+        error = reprocess_error(recording, current_user, denied_key='permission_denied', missing_key='not_found')
+        if error:
+            results.append({'id': recording_id, 'success': False, **api_error(error[0])})
             continue
 
-        if not has_recording_access(recording, current_user, require_edit=True):
-            results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
-            continue
-
-        # Same checks, clearing and settings as a single reprocess (#412).
-        from src.services.reprocessing import queue_transcription_reprocess, ReprocessError
         try:
             job_id = queue_transcription_reprocess(recording, current_user)
             results.append({'id': recording_id, 'success': True, 'job_id': job_id})
