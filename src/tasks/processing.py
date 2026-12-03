@@ -28,6 +28,7 @@ from src.utils.ffprobe import get_codec_info, is_video_file, is_lossless_audio, 
 from src.utils.ffmpeg_utils import convert_to_mp3, extract_audio_from_video as ffmpeg_extract_audio, compress_audio, FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError, AUDIO_DECODE_FAILED_MESSAGE
 from src.utils.audio_conversion import convert_if_needed
 from src.utils.error_formatting import sanitize_error_message
+from src.services.recording_outcome import mark_completed, mark_failed
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.transcript_render import resolve_timestamp_template_format
 from src.services.titling import user_title_instructions
@@ -179,8 +180,7 @@ def _fail_without_retry(recording, message):
     queue completes the job without a retry and sends the failure notices
     once (#406, over-budget recordings).
     """
-    recording.status = 'FAILED'
-    recording.error_message = message
+    mark_failed(recording, message)
     from src.services.reprocessing import clear_deferred_follow_up_summary
     clear_deferred_follow_up_summary(recording)
     db.session.commit()
@@ -377,8 +377,7 @@ def finish_processing(recording_id, events_transcript=None, events_summary=None,
         recording = db.session.get(Recording, recording_id)
         if not recording:
             return
-    recording.status = 'COMPLETED'
-    recording.completed_at = datetime.utcnow()
+    mark_completed(recording)
     db.session.commit()
     try:
         apply_team_tag_auto_shares(recording_id)
@@ -478,8 +477,7 @@ def _finish_after_post_transcript_failure(recording_id, will_auto_summarize, sum
         db.session.rollback()
         recording = db.session.get(Recording, recording_id)
         if recording is not None and recording.status not in TRANSCRIPT_STORED_STATUSES:
-            recording.status = 'COMPLETED'
-            recording.completed_at = datetime.utcnow()
+            mark_completed(recording)
             db.session.commit()
     except Exception as e:
         log_failure(current_app.logger, logging.ERROR,
@@ -1060,8 +1058,11 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             recording.summary = error_msg
             recording.clear_summary_prompt_used()
             if not after_transcription:
-                recording.status = 'FAILED'
-            recording.error_message = sanitize_error_message(error_msg)
+                mark_failed(recording, error_msg)
+            else:
+                # The recording is finished COMPLETED with its transcript;
+                # the error stays visible (#583).
+                recording.error_message = sanitize_error_message(error_msg)
             # The error of a failed call is not stored on a new upload that
             # received this id meanwhile.
             _check_recording_before_commit(recording_id, loaded_created_at)
@@ -2214,8 +2215,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         current_app.logger.info(f"Video retained (media path unchanged), temp audio extracted: {loggable_path(audio_filepath)}")
                     except Exception as e:
                         current_app.logger.error(f"Failed to extract audio from video: {loggable_error(e, filepath, recording_id=recording_id)}")
-                        recording.status = 'FAILED'
-                        recording.error_message = sanitize_error_message(f"Audio extraction failed: {str(e)}")
+                        mark_failed(recording, f"Audio extraction failed: {str(e)}")
                         db.session.commit()
                         raise
                 else:
@@ -2272,8 +2272,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         current_app.logger.info(f"Audio extracted: {loggable_path(audio_filepath)}")
                     except Exception as e:
                         current_app.logger.error(f"Failed to extract audio from video: {loggable_error(e, filepath, recording_id=recording_id)}")
-                        recording.status = 'FAILED'
-                        recording.error_message = sanitize_error_message(f"Audio extraction failed: {str(e)}")
+                        mark_failed(recording, f"Audio extraction failed: {str(e)}")
                         db.session.commit()
                         raise  # Re-raise so job queue marks the job as failed
 

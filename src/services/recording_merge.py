@@ -302,8 +302,8 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
         )
     except Exception as e:
         current_app.logger.error(f"Merge enqueue failed for recording {recording.id}: {e}")
-        recording.status = 'FAILED'
-        recording.error_message = f"Processing failed: {e}"
+        from src.services.recording_outcome import mark_failed
+        mark_failed(recording, f"Processing failed: {e}")
         db.session.commit()
         raise MergeError("Could not queue the merge for processing.")
 

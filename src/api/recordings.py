@@ -1120,8 +1120,8 @@ def reset_status(recording_id):
         # included for a live recording whose stitch job was never queued;
         # its session and chunks are kept (RESETTABLE_STATUSES).
         if recording.status in RESETTABLE_STATUSES:
-            recording.status = 'FAILED'
-            recording.error_message = "Manually reset from stuck or failed state."
+            from src.services.recording_outcome import mark_failed
+            mark_failed(recording, "Manually reset from stuck or failed state.")
             # A reset drops the summary an edit deferred.
             from src.services.reprocessing import clear_deferred_follow_up_summary
             clear_deferred_follow_up_summary(recording)
