@@ -149,11 +149,12 @@ def describe_summary_prompt(recording, viewer):
             on_recording.add(tag.id)
             options.append(_option('tag', tag.custom_prompt.strip(), True, tag.name, tag.id,
                                    can_save=can_edit_tag(tag, viewer)))
-    folder = recording.folder
+    # The folder's prompt applies, and can be edited here, while folders are on
+    from src.services.folder_assign import effective_folder
+    folder = effective_folder(recording)
     if is_owner and folder and _has_prompt(folder.custom_prompt):
-        from src.services.folder_assign import folders_enabled
         options.append(_option('folder', folder.custom_prompt.strip(), True, folder.name, folder.id,
-                               can_save=folders_enabled() and can_edit_folder(folder, viewer)))
+                               can_save=can_edit_folder(folder, viewer)))
 
     if _has_prompt(viewer.summary_prompt):
         options.append(_option('user', viewer.summary_prompt, False, can_save=True))

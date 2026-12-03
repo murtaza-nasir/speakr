@@ -241,7 +241,6 @@ def _apply_finalize_metadata(recording, metadata):
     transcribe kickoff sees the resolved options.
     """
     from src.models import Tag
-    from src.models.organization import Folder
     from src.services.tag_apply import attach_tags, tag_use_error
     from src.utils.request_body import DB_INT_MAX, DB_INT_MIN
 
@@ -273,7 +272,9 @@ def _apply_finalize_metadata(recording, metadata):
     attach_tags(recording, selected_tags)
 
     first_tag = selected_tags[0] if selected_tags else None
-    folder = db.session.get(Folder, recording.folder_id) if recording.folder_id else None
+    # The folder's defaults apply while folders are on
+    from src.services.folder_assign import effective_folder
+    folder = effective_folder(recording)
 
     def fill(key, attr):
         if metadata.get(key):

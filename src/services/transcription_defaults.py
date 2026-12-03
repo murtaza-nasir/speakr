@@ -110,7 +110,9 @@ def resolve_transcription_params(recording=None, overrides=None, *, tags=None, f
             # not change how it is transcribed.
             tags = recording.get_visible_tags(owner) if owner else []
         if folder is None:
-            folder = recording.folder
+            # The folder's defaults apply while folders are on
+            from src.services.folder_assign import effective_folder
+            folder = effective_folder(recording)
     tags = list(tags) if tags else []
 
     def _override_str(key):

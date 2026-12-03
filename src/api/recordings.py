@@ -3692,7 +3692,8 @@ def remove_tag_from_recording(recording_id, tag_id):
         # One rule for putting a tag on a recording and taking it off
         # (src/services/tag_apply.py): only its owner takes off a personal
         # tag, with view access; a group tag needs a member who owns the
-        # recording or administers the group, with edit access.
+        # recording or administers the group, with edit access, or the
+        # recording's owner.
         from src.services.tag_apply import detach_tags, tag_remove_error
         tag = db.session.get(Tag, tag_id)
         error_key = tag_remove_error(current_user, recording, tag, has_recording_access)
@@ -3879,8 +3880,11 @@ def bulk_update_tags():
         # puts a tag on a recording or takes it off (src/services/tag_apply.py)
         from src.services.tag_apply import (attach_tags, detach_tags, share_scope_refusal, tag_apply_error,
                                             tag_remove_error, tag_use_error)
+        # A group tag the caller cannot use may still come off the caller's
+        # own recordings (tag_remove_error), so a removal of a group tag is
+        # decided per recording
         tag_error = tag_use_error(current_user.id, tag)
-        if tag_error:
+        if tag_error and not (action == 'remove' and tag.group_id):
             return jsonify(api_error('tag_use_denied' if tag_error == 'personal_tag_apply_own_only'
                                      else tag_error)), 403
 
@@ -3911,8 +3915,8 @@ def bulk_update_tags():
         else:
             # The rule of the single remove: only its owner takes off a
             # personal tag, with view access; a group tag needs the group
-            # rule. Others are skipped. The shares the tag gave end with it
-            # (#570, #582).
+            # rule, or the recording's owner. Others are skipped. The shares
+            # the tag gave end with it (#570, #582).
             for recording_id in recording_ids:
                 try:
                     recording = db.session.get(Recording, recording_id)

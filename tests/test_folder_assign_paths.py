@@ -10,8 +10,9 @@ folder shares as its settings say, and leaving it ends those shares
 recording by moving it into a group folder, as it may not by tagging it.
 
 With the admin setting enable_folders off, every path is driven again: a
-request that moves a recording into or out of a folder gets 403
-folders_disabled, and a path that creates a recording (uploads, a joined
+request that moves a recording into a folder gets 403 folders_disabled, a
+request that takes a recording out of its folder succeeds and ends the
+folder's shares, and a path that creates a recording (uploads, a joined
 upload, a live-session finalize, a merge) creates it in no folder.
 """
 import io
@@ -527,15 +528,26 @@ def test_folders_off_refuses_a_move_into_a_folder(folders_off, path):
     assert _shares(rec.id) == {}
 
 
-@pytest.mark.parametrize("path", MOVE_PATHS)
-def test_folders_off_refuses_taking_a_recording_out_of_its_folder(folders_off, path):
+# Every way to take a recording out of its folder: the web DELETE, the web
+# PUT with null, the web bulk move, the v1 PATCH and the v1 batch PATCH with null
+OUT_PATHS = MOVE_PATHS + ["web_put_null"]
+
+
+def _move_out(path, client, rec_id, headers=None):
+    if path == "web_put_null":
+        return client.put(f"/api/recordings/{rec_id}/folder", json={"folder_id": None}, headers=headers)
+    return _move(path, client, rec_id, None, headers=headers)
+
+
+@pytest.mark.parametrize("path", OUT_PATHS)
+def test_folders_off_takes_a_recording_out_of_its_folder_and_ends_its_shares(folders_off, path):
     t = folders_off
     f, rec = t["folder"](), t["recording"]()
     _place(t, rec, f)
-    _disabled(_move(path, _client(t["owner"]), rec.id, None))
-    # The recording stays where it was, with the folder's shares.
-    assert _folder_of(rec.id) == f.id
     _assert_shared(t, rec.id, f)
+    _ok("web" if path == "web_put_null" else path, _move_out(path, _client(t["owner"]), rec.id))
+    assert _folder_of(rec.id) is None
+    assert _shares(rec.id) == {}
 
 
 @pytest.mark.parametrize("path", TOKEN_PATHS)

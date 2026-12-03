@@ -110,10 +110,12 @@ def test_user_title_instructions_from_titling(ctx):
 
 
 def test_each_level_overrides_the_ones_below(ctx):
+    from tests.test_folder_settings_off import folders_on
     user = _user()
     folder = _folder(user)
     rec = _recording(user, folder)
-    with admin_title_prompt('ADMIN'):
+    # A folder's settings apply while folders are on
+    with admin_title_prompt('ADMIN'), folders_on():
         assert processing.resolve_title_instructions(rec) == ('ADMIN', 'admin')
 
         user.title_prompt = 'USER'

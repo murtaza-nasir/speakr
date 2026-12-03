@@ -631,10 +631,6 @@ def get_group_folders(group_id):
 @login_required
 def assign_recording_folder(recording_id):
     """Assign a recording to a folder (or move to a different folder)."""
-    refusal = folders_disabled_refusal()
-    if refusal is not None:
-        return refusal
-
     recording = db.session.get(Recording, recording_id)
     if not recording:
         return jsonify(api_error('recording_not_found')), 404
@@ -661,6 +657,10 @@ def assign_recording_folder(recording_id):
 
     folder = None
     if folder_id:
+        # While folders are off, a recording only leaves its folder
+        refusal = folders_disabled_refusal()
+        if refusal is not None:
+            return refusal
         # Verify folder exists and user has access
         folder = db.session.get(Folder, folder_id)
         if not folder:
@@ -688,11 +688,7 @@ def assign_recording_folder(recording_id):
 @folders_bp.route('/api/recordings/<int:recording_id>/folder', methods=['DELETE'])
 @login_required
 def remove_recording_folder(recording_id):
-    """Remove a recording from its folder."""
-    refusal = folders_disabled_refusal()
-    if refusal is not None:
-        return refusal
-
+    """Remove a recording from its folder, also while folders are off."""
     recording = db.session.get(Recording, recording_id)
     if not recording:
         return jsonify(api_error('recording_not_found')), 404
@@ -720,11 +716,7 @@ def remove_recording_folder(recording_id):
 @folders_bp.route('/api/recordings/bulk/folder', methods=['POST'])
 @login_required
 def bulk_assign_folder():
-    """Assign multiple recordings to a folder."""
-    refusal = folders_disabled_refusal()
-    if refusal is not None:
-        return refusal
-
+    """Assign multiple recordings to a folder, or take them out of their folders."""
     data, body_error = json_object_body()
     if body_error:
         return body_error
@@ -739,9 +731,13 @@ def bulk_assign_folder():
     if folder_id is not None and not is_db_id(folder_id):
         return jsonify(api_error('invalid_folder_id')), 400
 
-    # Verify folder if specified
+    # Verify folder if specified. While folders are off, recordings only
+    # leave their folders.
     folder = None
     if folder_id:
+        refusal = folders_disabled_refusal()
+        if refusal is not None:
+            return refusal
         folder = db.session.get(Folder, folder_id)
         if not folder:
             return jsonify(api_error('folder_not_found')), 404

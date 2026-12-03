@@ -2628,6 +2628,23 @@ def get_notes(recording_id):
 # Recording Update Operations
 # =============================================================================
 
+# The per-user values of a recording. Each user has their own (the owner's
+# on the recording, a recipient's on their SharedRecordingState row), so a
+# recipient with view access sets their own, as in the web app. The single
+# and the batch PATCH read this one definition.
+PER_USER_FIELDS = ('is_inbox', 'is_highlighted', 'is_archived')
+
+
+def needs_edit_access(keys, view_keys=()):
+    """Whether a PATCH naming keys needs edit access to the recording.
+
+    The per-user fields need view access only, and so do view_keys (the
+    batch PATCH's tag changes, which follow the rules of the single add and
+    remove); any other key needs edit access.
+    """
+    return any(key not in PER_USER_FIELDS and key not in view_keys for key in keys)
+
+
 @api_v1_bp.route('/recordings/<int:recording_id>', methods=['PATCH'])
 @require_scope('write')
 @login_required
@@ -2652,9 +2669,6 @@ def update_recording(recording_id):
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
 
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
-
     data, body_error = json_body()
     if body_error:
         return body_error
@@ -2662,6 +2676,11 @@ def update_recording(recording_id):
         return jsonify(api_error('no_data_provided')), 400
     if not isinstance(data, dict):
         return jsonify(api_error('body_must_be_object')), 400
+
+    # The per-user fields need view access only; any other field needs edit
+    # access (needs_edit_access, the rule of the batch PATCH too)
+    if needs_edit_access(data) and not has_recording_access(recording, current_user, require_edit=True):
+        return jsonify(api_error('permission_denied')), 403
 
     # `keep_audio_only` is set at upload time and dictates whether the
     # processing pipeline retained the video stream. Allowing PATCH to
@@ -2685,7 +2704,7 @@ def update_recording(recording_id):
         return jsonify(api_error('invalid_folder_id')), 400
     # true/false, "true"/"false" or 0/1; anything else is refused before
     # the first change, never cast with bool() (#665, #674)
-    flags, flag_error = flag_fields(data, ('is_inbox', 'is_highlighted', 'is_archived'))
+    flags, flag_error = flag_fields(data, PER_USER_FIELDS)
     if flag_error:
         return flag_error
 
@@ -2728,14 +2747,15 @@ def update_recording(recording_id):
     if 'folder_id' in data:
         from src.services.folder_assign import (assign_folder, folder_assign_error,
                                                 folders_disabled_refusal, share_refusal)
-        # A move into a folder or out of one, as on the web, needs folders on
-        refusal = folders_disabled_refusal()
-        if refusal is not None:
-            db.session.rollback()
-            return refusal
+        # A move into a folder needs folders on, as on the web; taking the
+        # recording out of its folder does not
         new_folder_id = data['folder_id']
         target = None
         if new_folder_id is not None:
+            refusal = folders_disabled_refusal()
+            if refusal is not None:
+                db.session.rollback()
+                return refusal
             from src.models.organization import Folder
             target = db.session.get(Folder, new_folder_id)
             if not target:
@@ -3312,7 +3332,8 @@ def replace_recording_tags(recording_id):
     a new tag needs tag_apply_error, and a visible tag left out is removed
     when tag_remove_error allows it. A visible tag the caller may not remove
     stays, and so do the tags the caller cannot see (another user's personal
-    tags). A visible tag already on the recording may be listed to keep it.
+    tags, and a group tag of a group the caller is not in, which the
+    recording's owner removes with DELETE). A visible tag already on the recording may be listed to keep it.
     An unknown or forbidden id refuses the whole request. Without edit access
     the order of the tags already on the recording stays, as on the web
     reorder route, and new tags go after them.
@@ -3379,7 +3400,8 @@ def replace_recording_tags(recording_id):
 @login_required
 def remove_tag_from_recording(recording_id, tag_id):
     """Remove a tag from a recording, by the rule of the web app: a personal
-    tag by its owner with view access, a group tag by the group rule."""
+    tag by its owner with view access, a group tag by the group rule or by
+    the recording's owner."""
     recording = db.session.get(Recording, recording_id)
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
@@ -4363,7 +4385,7 @@ def _batch_add_tags(recording_ids, tag_ids, needs_edit):
     """The tags a batch PATCH adds, in order (unknown ids left out), and the
     share-scope refusal when one of them would share a recording the batch
     may change, as on the single add (src/services/tag_apply.py). needs_edit
-    is True when the batch changes more than tags."""
+    is True when the batch changes more than tags and per-user fields."""
     from src.services.tag_apply import share_scope_refusal, tag_apply_error
     tags = [tag for tag in (db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(tag_ids)) if tag is not None]
     for recording_id in dict.fromkeys(recording_ids):
@@ -4403,13 +4425,14 @@ def batch_update_recordings():
         if key in updates and not is_int_list(updates[key]):
             return jsonify(api_error('invalid_tag_ids')), 400
     # The same flag reading as the single PATCH (#665, #674)
-    flags, flag_error = flag_fields(updates, ('is_inbox', 'is_highlighted', 'is_archived'))
+    flags, flag_error = flag_fields(updates, PER_USER_FIELDS)
     if flag_error:
         return flag_error
-    # Tags alone follow the rules of the single add and remove, which a
-    # view-only recipient may meet (a personal tag of their own); any other
-    # update needs edit access
-    needs_edit = any(key not in ('add_tag_ids', 'remove_tag_ids') for key in updates)
+    # The per-user fields need view access only, as on the single PATCH
+    # (needs_edit_access). Tags follow the rules of the single add and
+    # remove, which a view-only recipient may meet (a personal tag of their
+    # own). Any other update needs edit access.
+    needs_edit = needs_edit_access(updates, view_keys=('add_tag_ids', 'remove_tag_ids'))
     # A tag that would share a recording needs the share scope, checked
     # before the first change
     add_tags = []
@@ -4427,11 +4450,13 @@ def batch_update_recordings():
         new_folder_id = updates['folder_id']
         if new_folder_id is not None and not is_db_id(new_folder_id):
             return jsonify(api_error('invalid_folder_id')), 400
-        from src.services.folder_assign import folders_disabled_refusal
-        refusal = folders_disabled_refusal()
-        if refusal is not None:
-            return refusal
         if new_folder_id is not None:
+            # A move into a folder needs folders on; taking recordings out
+            # of their folders does not
+            from src.services.folder_assign import folders_disabled_refusal
+            refusal = folders_disabled_refusal()
+            if refusal is not None:
+                return refusal
             from src.models.organization import Folder
             from src.services.folder_assign import folder_use_error
             target = db.session.get(Folder, new_folder_id)
@@ -4487,7 +4512,8 @@ def batch_update_recordings():
 
             # Tag removals by the rule of the single remove
             # (src/services/tag_apply.py): a personal tag by its owner, a
-            # group tag by the group rule; others are skipped. The shares a
+            # group tag by the group rule or the recording's owner; others
+            # are skipped. The shares a
             # removed tag gave end with it (#570, #582).
             if updates.get('remove_tag_ids'):
                 from src.services.tag_apply import detach_tags, tag_remove_error

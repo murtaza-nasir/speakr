@@ -19,7 +19,7 @@ import os
 from flask import current_app
 
 from src.database import db
-from src.models import Folder, SystemSetting
+from src.models import SystemSetting
 
 
 def resolve_naming_template(recording):
@@ -32,10 +32,10 @@ def resolve_naming_template(recording):
     for tag in tags or []:
         if tag.naming_template_id and tag.naming_template:
             return tag.naming_template, 'tag'
-    if recording.folder_id:
-        folder = db.session.get(Folder, recording.folder_id)
-        if folder and folder.naming_template_id and folder.naming_template:
-            return folder.naming_template, 'folder'
+    from src.services.folder_assign import effective_folder
+    folder = effective_folder(recording)
+    if folder and folder.naming_template_id and folder.naming_template:
+        return folder.naming_template, 'folder'
     owner = recording.owner
     if owner and owner.default_naming_template_id and owner.default_naming_template:
         return owner.default_naming_template, 'user'

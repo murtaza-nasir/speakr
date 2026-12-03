@@ -46,8 +46,8 @@ def templates():
 
 def _rec(tag_tid=None, folder_tid=None):
     tags = [SimpleNamespace(export_template_id=tag_tid)] if tag_tid else []
-    folder = SimpleNamespace(export_template_id=folder_tid) if folder_tid else None
-    return SimpleNamespace(tags=tags, folder=folder)
+    folder = SimpleNamespace(id=1, export_template_id=folder_tid) if folder_tid else None
+    return SimpleNamespace(tags=tags, folder=folder, folder_id=folder.id if folder else None)
 
 
 @pytest.mark.parametrize("tag,folder,expected", [
@@ -57,7 +57,9 @@ def _rec(tag_tid=None, folder_tid=None):
     (False, False, "user"),
 ])
 def test_tag_then_folder_then_user_default(templates, tag, folder, expected):
-    with app.app_context():
+    from tests.test_folder_settings_off import folders_on
+    # A folder's settings apply while folders are on
+    with app.app_context(), folders_on():
         user = db.session.get(User, templates["user_id"])
         rec = _rec(templates["tag"] if tag else None, templates["folder"] if folder else None)
         assert get_user_export_template(user, rec).id == templates[expected]

@@ -426,9 +426,11 @@ def get_user_export_template(user, recording=None):
                 if template:
                     return template
 
-    # 2. Check folder's export template
-    if recording and recording.folder and recording.folder.export_template_id:
-        template = db.session.get(ExportTemplate, recording.folder.export_template_id)
+    # 2. Check folder's export template (while folders are on)
+    from src.services.folder_assign import effective_folder
+    folder = effective_folder(recording)
+    if folder and folder.export_template_id:
+        template = db.session.get(ExportTemplate, folder.export_template_id)
         if template:
             return template
 

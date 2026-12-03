@@ -1047,9 +1047,9 @@ PATCH /api/v1/recordings/{id}
 }
 ```
 
-All fields are optional. `title`, `participants`, `notes` and `summary` are strings or `null`. `participants` is at most 500 characters, `notes` and `summary` at most 200,000 each; a longer `title` is cut to 200. A value of another type, or a longer one, gives `400` with the code `invalid_parameter` and changes nothing. The same limits apply to Replace Notes and Replace Summary. Set `folder_id` to an integer to move the recording into that folder (you must have access to the target folder), or to `null` to remove it from any folder. `folder_id` requires folders to be enabled.
+All fields are optional. `title`, `participants`, `notes` and `summary` are strings or `null`. `participants` is at most 500 characters, `notes` and `summary` at most 200,000 each; a longer `title` is cut to 200. A value of another type, or a longer one, gives `400` with the code `invalid_parameter` and changes nothing. The same limits apply to Replace Notes and Replace Summary. Set `folder_id` to an integer to move the recording into that folder (you must have access to the target folder), or to `null` to remove it from any folder. Moving a recording into a folder requires folders to be enabled; `null` also works while they are off, and ends the shares the folder gave.
 
-On a recording shared with you, `is_inbox`, `is_highlighted` and `is_archived` are your own values: setting them changes them for you only, and the owner's values stay as they are. The response and `GET /api/v1/recordings/{id}` show your values.
+On a recording shared with you, `is_inbox`, `is_highlighted` and `is_archived` are your own values: setting them changes them for you only, and the owner's values stay as they are. The response and `GET /api/v1/recordings/{id}` show your values. These three fields need view access only, as in the web app; a request with any other field needs edit access (`403 permission_denied` otherwise, with nothing changed).
 
 ### Replace Notes
 
@@ -1388,7 +1388,7 @@ PUT /api/v1/recordings/{id}/tags
 
 **Scope:** `write`
 
-Sets the recording's tags to exactly this list, in this order. A new tag follows the rules of Add Tags, and a tag left out follows the rules of Remove Tag. A tag you can see but may not remove stays on the recording, and so do the tags of other users that you cannot see. A tag already on the recording can be listed to keep it. Without edit access, the tags already on the recording keep their order and new tags go after them. `tags` in the response lists the tags you can see after the change.
+Sets the recording's tags to exactly this list, in this order. A new tag follows the rules of Add Tags, and a tag left out follows the rules of Remove Tag. A tag you can see but may not remove stays on the recording, and so do the tags you cannot see (other users' personal tags and the tags of groups you are not in; the owner removes such a group tag with Remove Tag). A tag already on the recording can be listed to keep it. Without edit access, the tags already on the recording keep their order and new tags go after them. `tags` in the response lists the tags you can see after the change.
 
 ```json
 {"tag_ids": [3, 9]}
@@ -1414,7 +1414,7 @@ DELETE /api/v1/recordings/{id}/tags/{tag_id}
 
 **Scope:** `write`
 
-The rules of Add Tags apply: you remove your own personal tag with view access, and a group tag needs a member of the group who owns the recording or administers the group, with edit access. Another user's personal tag stays. A refusal gives `403` with the reason in `code` (`personal_tag_remove_own_only`, `group_tag_remove_restricted`, `group_tag_remove_denied`, `tag_access_denied`); a tag that is not on the recording gives `404 tag_not_on_recording`. The shares a group tag gave end with it, unless another group tag or a group folder still gives them.
+The rules of Add Tags apply: you remove your own personal tag with view access, and a group tag needs a member of the group who owns the recording or administers the group, with edit access. The owner of a recording may also remove any group tag from it, including a tag of a group the owner is not in. Another user's personal tag stays. A refusal gives `403` with the reason in `code` (`personal_tag_remove_own_only`, `group_tag_remove_restricted`, `group_tag_remove_denied`, `tag_access_denied`); a tag that is not on the recording gives `404 tag_not_on_recording`. The shares a group tag gave end with it, unless another group tag or a group folder still gives them.
 
 ---
 
@@ -1898,7 +1898,7 @@ PATCH /api/v1/recordings/batch
 }
 ```
 
-Supported `updates` fields: `is_inbox`, `is_highlighted`, `add_tag_ids` (the same rules as adding tags to one recording, including the shares a group tag makes), `remove_tag_ids` (the same rules as removing a tag from one recording), and `folder_id` (move all selected recordings into that folder, or `null` to remove them from their folders; you must have access to the target folder, and folders must be enabled). A `403` is returned if you lack access to the target folder, and `404` if it does not exist. On a recording shared with you, `is_inbox` and `is_highlighted` set your own values, as in the single update. A batch that only adds and removes tags needs view access to each recording, as the tag rules say; any other update needs edit access.
+Supported `updates` fields: `is_inbox`, `is_highlighted`, `is_archived`, `add_tag_ids` (the same rules as adding tags to one recording, including the shares a group tag makes), `remove_tag_ids` (the same rules as removing a tag from one recording), and `folder_id` (move all selected recordings into that folder, or `null` to remove them from their folders; you must have access to the target folder, and moving into a folder requires folders to be enabled; `null` also works while they are off). A `403` is returned if you lack access to the target folder, and `404` if it does not exist. On a recording shared with you, `is_inbox`, `is_highlighted` and `is_archived` set your own values, as in the single update. These three fields, and tags added and removed by the tag rules, need view access to each recording; any other update needs edit access, as in the single update.
 
 **Response:**
 
@@ -1956,7 +1956,7 @@ At most 50 recordings per request; a longer list gets `400 bulk_reprocess_limit`
 Folders organize recordings into a one-to-many structure (a recording belongs to at most one folder).
 
 !!! note "Folders must be enabled"
-    The folders feature is off by default. An administrator must enable it under **System Settings → `enable_folders`**. While disabled, `GET /api/v1/folders` returns an empty list and the create/update/delete endpoints return `403 {"error": "Folders feature is not enabled"}`.
+    The folders feature is off by default. An administrator must enable it under **System Settings → `enable_folders`**. While disabled, `GET /api/v1/folders` returns an empty list and the create/update/delete endpoints return `403 {"error": "Folders feature is not enabled"}`. A recording keeps its folder while folders are disabled, but the folder's settings (summary prompt, title instructions, naming and export templates, transcription defaults) do not apply to it; they apply again when folders are enabled. Recordings can still be taken out of their folders.
 
 Folders can be personal or group-scoped. Personal folders are editable only by their owner. Group folders are visible to all members of the group but editable only by group admins. Each folder's `to_dict()` includes a `can_edit` flag indicating whether the calling user may modify it.
 

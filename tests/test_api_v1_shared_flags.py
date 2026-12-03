@@ -5,10 +5,16 @@ columns, which are the owner's inbox and star. The web app keeps a
 recipient's flags on their SharedRecordingState row; the v1 single and
 batch PATCH now do the same, and the v1 detail shows the caller's flags.
 
+Inbox, star and archive are the per-user fields (PER_USER_FIELDS): as in
+the web app, a recipient with view access sets their own on the single and
+the batch PATCH alike, and any other field needs edit access. Both routes
+read the one rule, needs_edit_access.
+
 SHARED-DB: the users, recording, shares and states are removed afterwards.
 """
 
 import os
+import re
 import secrets
 import sys
 
@@ -111,12 +117,58 @@ def test_editor_patch_of_other_fields_leaves_flags(world):
     assert _columns(w["rec"]) == (True, False)
 
 
-def test_view_only_patch_is_forbidden(world):
+def _patch(w, path, user, fields):
+    c = _client(w[user])
+    if path == "single":
+        return c.patch(f"/api/v1/recordings/{w['rec']}", json=fields)
+    return c.patch("/api/v1/recordings/batch", json={"recording_ids": [w["rec"]], "updates": fields})
+
+
+def _outcome(path, resp):
+    """(succeeded, error code) of a single or a batch PATCH of one recording."""
+    body = resp.get_json()
+    if path == "single":
+        return resp.status_code == 200, body.get("code")
+    assert resp.status_code == 200, body
+    return body["results"][0]["success"], body["results"][0].get("code")
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_view_only_recipient_sets_own_per_user_fields(world, path):
+    from src.services.recording_state import get_user_archived
     w = world
-    resp = _client(w["viewer"]).patch(f"/api/v1/recordings/{w['rec']}", json=FLAGS)
-    assert resp.status_code == 403
-    assert resp.get_json()["code"] == "permission_denied"
+    resp = _patch(w, path, "viewer", {**FLAGS, "is_archived": True})
+    assert _outcome(path, resp) == (True, None), resp.get_json()
+    assert _state(w["rec"], w["viewer"]) == (False, True)
     assert _columns(w["rec"]) == (True, False)
+    assert _owner_view(w) == (True, False)
+    rec = db.session.get(Recording, w["rec"])
+    assert get_user_archived(rec, w["viewer"]) is True
+    assert get_user_archived(rec, w["owner"]) is False
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_view_only_recipient_cannot_patch_other_fields(world, path):
+    w = world
+    resp = _patch(w, path, "viewer", {**FLAGS, "title": "renamed"})
+    assert _outcome(path, resp) == (False, "permission_denied"), resp.get_json()
+    if path == "single":
+        assert resp.status_code == 403
+    assert _state(w["rec"], w["viewer"]) in (None, (True, False))
+    db.session.expire_all()
+    assert db.session.get(Recording, w["rec"]).title == "Sync"
+
+
+def test_single_and_batch_patch_read_one_rule():
+    import inspect
+    assert not api_v1_module.needs_edit_access(["is_inbox", "is_highlighted", "is_archived"])
+    assert api_v1_module.needs_edit_access(["is_inbox", "title"])
+    assert not api_v1_module.needs_edit_access(["add_tag_ids"], view_keys=("add_tag_ids",))
+    for route in (api_v1_module.update_recording, api_v1_module.batch_update_recordings):
+        source = inspect.getsource(route)
+        assert "needs_edit_access(" in source, route.__name__
+        # No second list of the per-user fields to drift from PER_USER_FIELDS
+        assert not re.search(r"['\"]is_inbox['\"],\s*['\"]is_highlighted['\"]", source), route.__name__
 
 
 def test_owner_patch_still_sets_recording_flags(world):
