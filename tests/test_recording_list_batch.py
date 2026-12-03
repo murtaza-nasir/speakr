@@ -56,9 +56,11 @@ _PREFIX = "lstb"
 # viewer's shares, the two share counts, per-user states, owners,
 # duplicates, group memberships, tag counts, folder counts and the
 # group-admin check. The richest page measured 17 (25 or 100 shared rows
-# with group tags, group folders and duplicates); 20 leaves room for a
-# lookup or two, while one per-row query would add at least 25.
-STATEMENT_BOUND = 20
+# with group tags, group folders and duplicates); the enable_folders
+# setting, read once per page since a recording's folder is hidden while
+# folders are off, adds one (21 on the richest page). 22 leaves room for
+# a lookup, while one per-row query would add at least 25.
+STATEMENT_BOUND = 22
 
 
 # --------------------------------------------------------------------------- #
@@ -427,7 +429,8 @@ VIEWS = [
 @pytest.mark.parametrize("params", VIEWS)
 def test_payload_matches_the_per_row_path(world, params, show_usernames):
     params = {k: (world["marker"] if v == "MARKER" else v) for k, v in params.items()}
-    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", show_usernames):
+    # Folders on, so the recordings' folders are part of the payload
+    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", show_usernames), folders_on():
         body = _page(world["viewer"], **params)
         rows = body["recordings"]
         assert rows, "every view of the fixture lists something"
@@ -442,7 +445,7 @@ def test_payload_matches_the_per_row_path(world, params, show_usernames):
 def test_fixture_covers_every_kind_of_row(world):
     """Guards the parity test against a fixture that stopped exercising a case."""
     w = world
-    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", True):
+    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", True), folders_on():
         rows = {r["id"]: r for r in _page(w["viewer"], q=w["marker"])["recordings"]}
     assert set(rows) == {w[k] for k in ("a", "b", "c", "d", "e", "v1", "v2", "s1", "s2", "s3", "s4", "s5", "s6")}
     default_ids = {r["id"] for r in _page(w["viewer"])["recordings"]}
@@ -772,9 +775,10 @@ def _legacy_overview(viewer_id):
 
 def test_get_recordings_matches_the_per_row_path(world):
     w = world
-    rows = _get(w["viewer"], "/recordings")
-    assert [r["id"] for r in rows] == [w[k] for k in ("v2", "v1", "e", "d", "c", "b", "a")]
-    assert rows == _legacy_get_recordings(w["viewer"])
+    with folders_on():
+        rows = _get(w["viewer"], "/recordings")
+        assert [r["id"] for r in rows] == [w[k] for k in ("v2", "v1", "e", "d", "c", "b", "a")]
+        assert rows == _legacy_get_recordings(w["viewer"])
     a = rows[-1]
     assert a["events"][0]["title"] == "Kickoff" and a["notes"] == "owner notes" and a["transcription"] == "hello"
     assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag", "Outsiders"] \

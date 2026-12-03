@@ -2779,6 +2779,7 @@ def update_recording(recording_id):
     # recording.updated goes out from the change listener after the commit
     # (src/services/recording_changes.py), the same for every write path.
 
+    from src.services.folder_assign import folders_enabled
     caller_inbox, caller_highlighted = get_user_recording_status(recording, current_user)
     return jsonify({
         'success': True,
@@ -2792,7 +2793,8 @@ def update_recording(recording_id):
             'is_inbox': caller_inbox,
             'is_highlighted': caller_highlighted,
             'is_archived': get_user_archived(recording, current_user),
-            'folder_id': recording.folder_id,
+            # Hidden while folders are off, as on the detail route
+            'folder_id': recording.folder_id if folders_enabled() else None,
             'updated_at': _updated_at_z(recording),
         }
     })

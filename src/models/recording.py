@@ -420,6 +420,10 @@ class Recording(db.Model):
             visible_tags = self.get_visible_tags(viewer_user)
             tag_dict, folder_dict = (lambda tag: tag.to_dict()), (lambda folder: folder.to_dict())
         is_foreign = viewer_user is not None and self.user_id != viewer_user.id
+        # While folders are off, the recording's folder is not shown, to the
+        # owner or anyone else; folder_id stays stored
+        from src.services.folder_assign import folders_enabled
+        in_folder = self.folder_id is not None and self.folder is not None and folders_enabled()
 
         if not is_foreign:
             # The owner also sees the group tags of groups they are not in
@@ -434,8 +438,9 @@ class Recording(db.Model):
                 'is_group_tag': True, 'group_name': tag.group.name if tag.group else None,
                 'is_foreign': True,
             } for tag in shown or []]
-            folder = folder_dict(self.folder) if self.folder else None
-            return tags, folder, self.folder_id
+            if not in_folder:
+                return tags, None, None
+            return tags, folder_dict(self.folder), self.folder_id
 
         from src.models.sharing import InternalShare
         if share_map is not None:
@@ -465,7 +470,7 @@ class Recording(db.Model):
                 td = tag_dict(tag)
                 td['is_foreign'] = True
                 tags.append(td)
-        if reason_folder_id and self.folder_id == reason_folder_id and self.folder:
+        if reason_folder_id and self.folder_id == reason_folder_id and in_folder:
             folder = folder_dict(self.folder)
             folder['is_foreign'] = True
             return tags, folder, self.folder_id

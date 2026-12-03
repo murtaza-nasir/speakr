@@ -12,6 +12,10 @@ summary request, read the folder through
 src.services.folder_assign.effective_folder; tests/test_folder_assign_owner.py
 fails on a read outside it.
 
+While folders are off, the folder itself is hidden as well: the recording
+JSON of the web app and of API v1 names no folder, and the Ambrose labels,
+folder paths and folder filters leave it out.
+
 SHARED-DB: the user, folder, templates and recording are removed afterwards.
 """
 import os
@@ -181,3 +185,34 @@ def test_settings_apply_again_when_folders_are_turned_back_on(world):
     assert resolve_summary_prompt_detail(_rec(world))[1] != "folder"
     _folders(True)
     assert resolve_summary_prompt_detail(_rec(world))[1] == "folder"
+
+
+# --- The folder itself is hidden while folders are off ------------------------
+
+@ON_OFF
+def test_recording_json_names_the_folder_only_while_folders_are_on(world, on):
+    from tests.test_folder_group_shares import _client
+    _folders(on)
+    client = _client(db.session.get(User, world["user"]))
+    detail = client.get(f"/api/recordings/{world['rec']}").get_json()
+    listed = next(r for r in client.get("/api/recordings").get_json()["recordings"] if r["id"] == world["rec"])
+    v1 = client.get(f"/api/v1/recordings/{world['rec']}").get_json()
+    for body in (detail, listed, v1):
+        assert (body["folder_id"] == world["folder"]) == on
+        assert (body["folder"] is not None) == on
+    # The folder stays stored
+    assert _rec(world).folder_id == world["folder"]
+
+
+@ON_OFF
+def test_ambrose_labels_and_filters_name_the_folder_only_while_folders_are_on(world, on):
+    from src.services.assistant_events import checked_filters
+    from src.services.library_labels import LibraryLabels, filter_label_names
+    _folders(on)
+    labels = LibraryLabels(world["user"], [world["rec"]])
+    assert (labels.folder_path_of(world["rec"]) is not None) == on
+    assert bool(labels.folder_paths_in_use()) == on
+    folder_name = db.session.get(Folder, world["folder"]).name
+    assert (labels.match_folder(folder_name) == {world["rec"]}) == on
+    assert (filter_label_names(world["user"], [world["rec"]], None, [world["folder"]])[1] != []) == on
+    assert (checked_filters({"filter_folders": [world["folder"]]})["filter_folders"] == [world["folder"]]) == on
