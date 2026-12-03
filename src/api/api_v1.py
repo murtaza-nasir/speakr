@@ -2624,6 +2624,23 @@ def get_notes(recording_id):
 # Recording Update Operations
 # =============================================================================
 
+# The per-user values of a recording. Each user has their own (the owner's
+# on the recording, a recipient's on their SharedRecordingState row), so a
+# recipient with view access sets their own, as in the web app. The single
+# and the batch PATCH read this one definition.
+PER_USER_FIELDS = ('is_inbox', 'is_highlighted', 'is_archived')
+
+
+def needs_edit_access(keys, view_keys=()):
+    """Whether a PATCH naming keys needs edit access to the recording.
+
+    The per-user fields need view access only, and so do view_keys (the
+    batch PATCH's tag changes, which follow the rules of the single add and
+    remove); any other key needs edit access.
+    """
+    return any(key not in PER_USER_FIELDS and key not in view_keys for key in keys)
+
+
 @api_v1_bp.route('/recordings/<int:recording_id>', methods=['PATCH'])
 @require_scope('write')
 @login_required
@@ -2648,9 +2665,6 @@ def update_recording(recording_id):
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
 
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
-
     data, body_error = json_body()
     if body_error:
         return body_error
@@ -2658,6 +2672,11 @@ def update_recording(recording_id):
         return jsonify(api_error('no_data_provided')), 400
     if not isinstance(data, dict):
         return jsonify(api_error('body_must_be_object')), 400
+
+    # The per-user fields need view access only; any other field needs edit
+    # access (needs_edit_access, the rule of the batch PATCH too)
+    if needs_edit_access(data) and not has_recording_access(recording, current_user, require_edit=True):
+        return jsonify(api_error('permission_denied')), 403
 
     # `keep_audio_only` is set at upload time and dictates whether the
     # processing pipeline retained the video stream. Allowing PATCH to
@@ -2681,7 +2700,7 @@ def update_recording(recording_id):
         return jsonify(api_error('invalid_folder_id')), 400
     # true/false, "true"/"false" or 0/1; anything else is refused before
     # the first change, never cast with bool() (#665, #674)
-    flags, flag_error = flag_fields(data, ('is_inbox', 'is_highlighted', 'is_archived'))
+    flags, flag_error = flag_fields(data, PER_USER_FIELDS)
     if flag_error:
         return flag_error
 
@@ -4360,7 +4379,7 @@ def _batch_add_tags(recording_ids, tag_ids, needs_edit):
     """The tags a batch PATCH adds, in order (unknown ids left out), and the
     share-scope refusal when one of them would share a recording the batch
     may change, as on the single add (src/services/tag_apply.py). needs_edit
-    is True when the batch changes more than tags."""
+    is True when the batch changes more than tags and per-user fields."""
     from src.services.tag_apply import share_scope_refusal, tag_apply_error
     tags = [tag for tag in (db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(tag_ids)) if tag is not None]
     for recording_id in dict.fromkeys(recording_ids):
@@ -4400,13 +4419,14 @@ def batch_update_recordings():
         if key in updates and not is_int_list(updates[key]):
             return jsonify(api_error('invalid_tag_ids')), 400
     # The same flag reading as the single PATCH (#665, #674)
-    flags, flag_error = flag_fields(updates, ('is_inbox', 'is_highlighted', 'is_archived'))
+    flags, flag_error = flag_fields(updates, PER_USER_FIELDS)
     if flag_error:
         return flag_error
-    # Tags alone follow the rules of the single add and remove, which a
-    # view-only recipient may meet (a personal tag of their own); any other
-    # update needs edit access
-    needs_edit = any(key not in ('add_tag_ids', 'remove_tag_ids') for key in updates)
+    # The per-user fields need view access only, as on the single PATCH
+    # (needs_edit_access). Tags follow the rules of the single add and
+    # remove, which a view-only recipient may meet (a personal tag of their
+    # own). Any other update needs edit access.
+    needs_edit = needs_edit_access(updates, view_keys=('add_tag_ids', 'remove_tag_ids'))
     # A tag that would share a recording needs the share scope, checked
     # before the first change
     add_tags = []
