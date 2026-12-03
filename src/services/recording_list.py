@@ -150,6 +150,9 @@ class RecordingListBatch:
 
         member_group_ids = group_ids_of(viewer, recordings)
         self._visible = {r.id: r.get_visible_tags(viewer, member_group_ids) for r in recordings}
+        # What the page shows: on the viewer's own recordings, also the group
+        # tags of groups the viewer is not in (Recording.get_display_tags)
+        self._display = {r.id: r.get_display_tags(viewer, member_group_ids) for r in recordings}
 
         self.tag_counts = _counts(RecordingTag.tag_id,
                                   sorted({t.id for tags in self._visible.values() for t in tags}))
@@ -199,6 +202,9 @@ class RecordingListBatch:
 
     def visible_tags(self, recording):
         return self._visible[recording.id]
+
+    def display_tags(self, recording):
+        return self._display[recording.id]
 
     def tag_dict(self, tag):
         return tag.to_dict(recording_count=self.tag_counts.get(tag.id, 0))

@@ -2482,6 +2482,8 @@
     "recordingsRemovedFromFolderPlural": "{{count}} grabaciones quitadas de la carpeta",
     "recordingsSkippedInFolderMove": "{{count}} grabación no se ha modificado: ya no existe o solo puedes verla",
     "recordingsSkippedInFolderMovePlural": "{{count}} grabaciones no se han modificado: ya no existen o solo puedes verlas",
+    "recordingsSkippedInTagUpdate": "{{count}} grabación no se ha modificado: ya no existe o no puedes cambiar esta etiqueta en ella",
+    "recordingsSkippedInTagUpdatePlural": "{{count}} grabaciones no se han modificado: ya no existen o no puedes cambiar esta etiqueta en ellas",
     "recordingsSkippedInReprocess": "{{count}} grabación no se ha puesto en cola: se está procesando, solo puedes verla o no se puede reprocesar",
     "recordingsSkippedInReprocessPlural": "{{count}} grabaciones no se han puesto en cola: se están procesando, solo puedes verlas o no se pueden reprocesar",
     "tagAddedToRecordings": "Etiqueta añadida a {{count}} grabación",

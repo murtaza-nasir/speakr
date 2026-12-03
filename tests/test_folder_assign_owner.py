@@ -157,9 +157,9 @@ def test_the_owner_reads_enable_folders():
 # of its settings, with the reason each stays.
 ALLOWED_READS = {
     ("src/services/recording_scope.py", "visible_folder"):
-        "names the folder a viewer of the recording sees",
+        "names the folder a viewer of the recording sees, only while folders are on (folders_enabled)",
     ("src/models/recording.py", "_serialize_tags_and_folder"):
-        "names the folder in the recording's JSON",
+        "names the folder in the recording's JSON, only while folders are on (folders_enabled)",
     ("src/services/auto_shares.py", "_reasons"):
         "the shares a folder gave stay while folders are off, until the recording leaves the folder",
 }

@@ -2482,6 +2482,8 @@
     "recordingsRemovedFromFolderPlural": "已从文件夹中移除 {{count}} 个录音",
     "recordingsSkippedInFolderMove": "{{count}} 条录音未更改：它已不存在，或您只能查看它",
     "recordingsSkippedInFolderMovePlural": "{{count}} 条录音未更改：它们已不存在，或您只能查看它们",
+    "recordingsSkippedInTagUpdate": "{{count}} 条录音未更改：它已不存在，或您无法在其上更改此标签",
+    "recordingsSkippedInTagUpdatePlural": "{{count}} 条录音未更改：它们已不存在，或您无法在其上更改此标签",
     "recordingsSkippedInReprocess": "{{count}} 条录音未加入队列：它正在处理中、您只能查看它，或它无法重新处理",
     "recordingsSkippedInReprocessPlural": "{{count}} 条录音未加入队列：它们正在处理中、您只能查看它们，或它们无法重新处理",
     "tagAddedToRecordings": "已为 {{count}} 个录音添加标签",

@@ -84,6 +84,11 @@ Individual tags can protect recordings from auto-deletion entirely.
 - Tag "Daily Standups": 14 days (shorter than global)
 - Tag "Legal" with protection enabled: Never deleted (permanent)
 
+### 4. Folder Protection
+A folder can protect its recordings from auto-deletion (**Protection** in the folder settings, or `retention_days: -1` through the API). A recording in such a folder is never deleted by retention, whatever its age, tags or the global period. The protection also holds while the administrator has turned folders off (`enable_folders`), because a deletion cannot be undone.
+
+A folder's retention period in days is stored but not applied yet: auto-deletion uses the global period and tag periods only.
+
 ## Protecting Recordings from Deletion
 
 1. Go to **Account settings** → **Tags** tab

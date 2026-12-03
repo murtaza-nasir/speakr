@@ -57,6 +57,14 @@ def _chunks(rec, vectors=None):
                                        if vector is not None else None))
 
 
+@pytest.fixture(autouse=True)
+def _folders_on():
+    """Ambrose names folders and filters by them only while folders are on."""
+    from tests.test_folder_settings_off import folders_on
+    with app.app_context(), folders_on():
+        yield
+
+
 @pytest.fixture
 def lib():
     with app.app_context():

@@ -536,3 +536,131 @@ class TestForeignPersonalTag(RetentionTestBase):
             retention.process_auto_deletion()
         self.assertIsNotNone(db.session.get(Recording, rec.id))
         storage.delete.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Folder protection: a folder with protect_from_deletion (or retention_days
+# -1) exempts its recordings from auto-deletion, while folders are on and
+# while they are off, since a deletion cannot be undone. A folder's other
+# retention_days values are stored but not applied.
+# ---------------------------------------------------------------------------
+
+class TestFolderProtection(RetentionTestBase):
+    def setUp(self):
+        super().setUp()
+        from src.models import SystemSetting
+        self._folders_before = SystemSetting.get_setting('enable_folders', False)
+        self._created_folders = []
+
+    def tearDown(self):
+        from src.models import Folder, SystemSetting
+        db.session.rollback()
+        for rec in self._created_recordings:
+            obj = db.session.get(Recording, rec.id)
+            if obj is not None:
+                obj.folder_id = None
+        db.session.commit()
+        for folder_id in self._created_folders:
+            Folder.query.filter_by(id=folder_id).delete()
+        db.session.commit()
+        self._folders(self._folders_before)
+        super().tearDown()
+
+    def _folders(self, on):
+        from src.models import SystemSetting
+        SystemSetting.set_setting('enable_folders', 'true' if on else 'false', setting_type='boolean')
+
+    def make_folder(self, protect_from_deletion=False, retention_days=None):
+        from src.models import Folder
+        folder = Folder(name=f"f_{uuid.uuid4().hex[:8]}", user_id=self.user.id,
+                        protect_from_deletion=protect_from_deletion, retention_days=retention_days)
+        db.session.add(folder)
+        db.session.commit()
+        self._created_folders.append(folder.id)
+        return folder
+
+    def in_folder(self, folder, **kw):
+        rec = self.make_recording(**kw)
+        rec.folder_id = folder.id
+        db.session.commit()
+        return rec
+
+    def test_protecting_folder_exempts_while_folders_are_on_and_off(self):
+        for protect, days in ((True, None), (False, -1)):
+            rec = self.in_folder(self.make_folder(protect_from_deletion=protect, retention_days=days))
+            for on in (True, False):
+                self._folders(on)
+                self.assertTrue(retention.is_recording_exempt_from_deletion(rec), (protect, days, on))
+
+    def test_folder_without_protection_does_not_exempt(self):
+        rec = self.in_folder(self.make_folder())
+        self._folders(True)
+        self.assertFalse(retention.is_recording_exempt_from_deletion(rec))
+
+    def test_folder_retention_days_are_stored_but_not_applied(self):
+        rec = self.in_folder(self.make_folder(retention_days=7))
+        self._folders(True)
+        self.assertFalse(retention.is_recording_exempt_from_deletion(rec))
+        with patch.object(retention, 'GLOBAL_RETENTION_DAYS', 30):
+            self.assertEqual(retention.get_retention_days_for_recording(rec), 30)
+        with patch.object(retention, 'GLOBAL_RETENTION_DAYS', 0):
+            self.assertIsNone(retention.get_retention_days_for_recording(rec))
+
+    def _run(self, mode):
+        storage = _make_storage_mock(exists=True)
+        with patch.object(retention, 'ENABLE_AUTO_DELETION', True), \
+             patch.object(retention, 'GLOBAL_RETENTION_DAYS', 30), \
+             patch.object(retention, 'DELETION_MODE', mode), \
+             patch.object(retention, 'get_storage_service', return_value=storage), \
+             patch('src.services.speaker_cleanup.cleanup_orphaned_speakers',
+                   return_value={'speakers_deleted': 0, 'embeddings_removed': 0,
+                                 'speakers_evaluated': 0}):
+            return retention.process_auto_deletion(), storage
+
+    def test_auto_deletion_keeps_a_protected_folders_recordings(self):
+        for on in (True, False):
+            for mode in ('full_recording', 'audio_only'):
+                self._folders(on)
+                kept = self.in_folder(self.make_folder(protect_from_deletion=True), age_days=100,
+                                      audio_path='user/kept.mp3')
+                gone = self.make_recording(age_days=100, audio_path='user/gone.mp3')
+                kept_id, gone_id = kept.id, gone.id
+                stats, storage = self._run(mode)
+                self.assertEqual(stats['exempted'], 1, (on, mode, stats))
+                db.session.expire_all()
+                kept = db.session.get(Recording, kept_id)
+                self.assertIsNotNone(kept)
+                self.assertIsNone(kept.audio_deleted_at)
+                self.assertNotIn(('user/kept.mp3',), [c.args[:1] for c in storage.delete.call_args_list])
+                if mode == 'full_recording':
+                    self.assertIsNone(db.session.get(Recording, gone_id))
+                else:
+                    self.assertIsNotNone(db.session.get(Recording, gone_id).audio_deleted_at)
+                _wipe_recordings()
+                db.session.commit()
+                self._created_recordings = []
+
+    def test_admin_stats_count_a_protected_folders_recordings_as_exempted(self):
+        import src.api.admin as admin_module
+        admin = User(username=f"reta_{uuid.uuid4().hex[:8]}", email=f"reta_{uuid.uuid4().hex[:8]}@local.test",
+                     password="x", is_admin=True)
+        db.session.add(admin)
+        db.session.commit()
+        try:
+            self.in_folder(self.make_folder(protect_from_deletion=True), age_days=100)
+            self.make_recording(age_days=100)
+            client = app.test_client()
+            with client.session_transaction() as sess:
+                sess['_user_id'] = str(admin.id)
+                sess['_fresh'] = True
+            for on in (True, False):
+                self._folders(on)
+                with patch.object(admin_module, 'ENABLE_AUTO_DELETION', True), \
+                     patch.object(admin_module, 'GLOBAL_RETENTION_DAYS', 30), \
+                     patch.object(retention, 'GLOBAL_RETENTION_DAYS', 30):
+                    stats = client.get('/admin/auto-deletion/stats').get_json()
+                self.assertEqual((stats['exempted_count'], stats['eligible_count']), (1, 1), (on, stats))
+        finally:
+            db.session.rollback()
+            db.session.delete(db.session.get(User, admin.id))
+            db.session.commit()

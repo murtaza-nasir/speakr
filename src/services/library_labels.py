@@ -7,7 +7,9 @@ Visibility follows the rules the web app applies:
   members of its group (Recording.get_visible_tags);
 - the owner sees a recording's folder; anyone else sees it only while it is
   the group folder that shared the recording with them
-  (recording_scope.visible_folder).
+  (recording_scope.visible_folder);
+- while folders are off (folder_assign.folders_enabled), no folder is
+  visible, so no folder labels, paths or filters apply.
 
 A folder is named by its full path, "Projects / Alpha / 2026", as the folder
 selects show it. Parent links are followed only within the folder's own scope
@@ -66,8 +68,10 @@ class LibraryLabels:
             share_folder = {rid: folder for rid, folder in db.session.query(
                 InternalShare.recording_id, InternalShare.source_folder_id).filter(
                 InternalShare.shared_with_user_id == user_id, InternalShare.recording_id.in_(foreign))}
+        from src.services.folder_assign import folders_enabled
+        folders_on = folders_enabled()
         for rid, owner, folder_id in rows:
-            if folder_id is None:
+            if folder_id is None or not folders_on:
                 continue
             if owner == user_id or (share_folder.get(rid) and share_folder[rid] == folder_id):
                 self.folder_of[rid] = folder_id
@@ -202,7 +206,8 @@ def filter_label_names(user_id, recording_ids, tag_ids, folder_ids):
         tag_names = [name for _id, name, tag_user, tag_group in rows
                      if ((tag_group in member_groups) if tag_group is not None else (tag_user == user_id))]
     folder_names = []
-    if folder_ids:
+    from src.services.folder_assign import folders_enabled
+    if folder_ids and folders_enabled():
         rows = db.session.query(Recording.id, Recording.user_id, Recording.folder_id) \
             .filter(Recording.id.in_(sorted(ids)), Recording.folder_id.in_(list(folder_ids))).all()
         foreign = [rid for rid, owner, _f in rows if owner != user_id]

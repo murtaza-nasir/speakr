@@ -56,9 +56,11 @@ _PREFIX = "lstb"
 # viewer's shares, the two share counts, per-user states, owners,
 # duplicates, group memberships, tag counts, folder counts and the
 # group-admin check. The richest page measured 17 (25 or 100 shared rows
-# with group tags, group folders and duplicates); 20 leaves room for a
-# lookup or two, while one per-row query would add at least 25.
-STATEMENT_BOUND = 20
+# with group tags, group folders and duplicates); the enable_folders
+# setting, read once per page since a recording's folder is hidden while
+# folders are off, adds one (21 on the richest page). 22 leaves room for
+# a lookup, while one per-row query would add at least 25.
+STATEMENT_BOUND = 22
 
 
 # --------------------------------------------------------------------------- #
@@ -427,7 +429,8 @@ VIEWS = [
 @pytest.mark.parametrize("params", VIEWS)
 def test_payload_matches_the_per_row_path(world, params, show_usernames):
     params = {k: (world["marker"] if v == "MARKER" else v) for k, v in params.items()}
-    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", show_usernames):
+    # Folders on, so the recordings' folders are part of the payload
+    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", show_usernames), folders_on():
         body = _page(world["viewer"], **params)
         rows = body["recordings"]
         assert rows, "every view of the fixture lists something"
@@ -442,15 +445,20 @@ def test_payload_matches_the_per_row_path(world, params, show_usernames):
 def test_fixture_covers_every_kind_of_row(world):
     """Guards the parity test against a fixture that stopped exercising a case."""
     w = world
-    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", True):
+    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", True), folders_on():
         rows = {r["id"]: r for r in _page(w["viewer"], q=w["marker"])["recordings"]}
     assert set(rows) == {w[k] for k in ("a", "b", "c", "d", "e", "v1", "v2", "s1", "s2", "s3", "s4", "s5", "s6")}
     default_ids = {r["id"] for r in _page(w["viewer"])["recordings"]}
     assert default_ids == set(rows) - {w["b"], w["s5"]}           # archived by owner / by recipient
 
     a, b, s1, s2, s3, s4, s5, s6 = (rows[w[k]] for k in ("a", "b", "s1", "s2", "s3", "s4", "s5", "s6"))
-    # owned: tags in order, hidden group tag dropped, counts over all recordings
-    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag"]
+    # owned: tags in order, counts over all recordings; the group tag of a
+    # group the owner is not in is shown last, marked, with name, colour and
+    # group only
+    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag", "Outsiders"]
+    outsiders = a["tags"][2]
+    assert outsiders["is_foreign"] is True and outsiders["group_name"]
+    assert "custom_prompt" not in outsiders and "recording_count" not in outsiders
     assert a["tags"][0]["recording_count"] == 4 and a["tags"][0]["naming_template_name"] == "Naming T"
     assert a["tags"][1]["group_name"].startswith(f"{_PREFIX}_member_") and a["tags"][1]["recording_count"] == 3
     assert a["folder"]["recording_count"] == 4 and a["folder"]["export_template_name"] == "Export T"
@@ -767,12 +775,14 @@ def _legacy_overview(viewer_id):
 
 def test_get_recordings_matches_the_per_row_path(world):
     w = world
-    rows = _get(w["viewer"], "/recordings")
-    assert [r["id"] for r in rows] == [w[k] for k in ("v2", "v1", "e", "d", "c", "b", "a")]
-    assert rows == _legacy_get_recordings(w["viewer"])
+    with folders_on():
+        rows = _get(w["viewer"], "/recordings")
+        assert [r["id"] for r in rows] == [w[k] for k in ("v2", "v1", "e", "d", "c", "b", "a")]
+        assert rows == _legacy_get_recordings(w["viewer"])
     a = rows[-1]
     assert a["events"][0]["title"] == "Kickoff" and a["notes"] == "owner notes" and a["transcription"] == "hello"
-    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag"] and a["tags"][0]["recording_count"] == 4
+    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag", "Outsiders"] \
+        and a["tags"][0]["recording_count"] == 4
     assert (a["shared_with_count"], a["public_share_count"]) == (2, 1)
     assert a["duplicate_info"]["total_copies"] == 2 and a["folder"]["recording_count"] == 4
 

@@ -470,6 +470,44 @@ def test_owner_takes_off_a_group_tag_of_a_group_they_are_not_in_and_its_shares_e
     assert not _on(world, "outside") and not _group_shares(world)
 
 
+def test_owner_sees_a_group_tag_of_a_group_they_are_not_in_marked_in_the_web_app(world):
+    assert _put(world, "web_single", "editor", "outside").status_code == 200
+    _seed(world, "a", order=2)
+    owner = _client(world, "owner")
+    detail = owner.get(f"/api/recordings/{world['rec']}").get_json()
+    tags = {t["id"]: t for t in detail["tags"]}
+    # Shown, marked as not the owner's own, with its group
+    assert set(tags) == {world["outside"], world["a"]}
+    assert tags[world["outside"]].get("is_foreign") is True and tags[world["outside"]]["group_id"]
+    # Name, colour and group only: none of the group's prompts or defaults
+    assert "custom_prompt" not in tags[world["outside"]] and "default_hotwords" not in tags[world["outside"]]
+    assert not tags[world["a"]].get("is_foreign")
+    assert detail["has_group_tags"] is True
+    listed = next(r for r in owner.get("/api/recordings").get_json()["recordings"] if r["id"] == world["rec"])
+    listed_tags = {t["id"]: t for t in listed["tags"]}
+    assert listed_tags[world["outside"]].get("is_foreign") is True
+    # A recipient outside the group does not see it
+    viewer_tags = {t["id"] for t in _client(world, "viewer").get(f"/api/recordings/{world['rec']}").get_json()["tags"]}
+    assert world["outside"] not in viewer_tags
+    # The removal the web app sends
+    resp = owner.delete(f"/api/recordings/{world['rec']}/tags/{world['outside']}")
+    assert resp.status_code == 200, resp.get_json()
+    assert world["outside"] not in {t["id"] for t in resp.get_json()["recording"]["tags"]}
+
+
+def test_the_settings_of_a_group_tag_of_a_group_the_owner_is_not_in_do_not_apply(world):
+    from src.tasks.processing import resolve_summary_prompt_detail
+    with app.app_context():
+        tag = db.session.get(Tag, world["outside"])
+        tag.custom_prompt = "OUTSIDE GROUP PROMPT"
+        db.session.commit()
+    _seed(world, "outside")
+    with app.app_context():
+        rec = db.session.get(Recording, world["rec"])
+        assert [t.id for t in rec.get_display_tags(rec.owner)] == [world["outside"]]
+        assert resolve_summary_prompt_detail(rec)[1] != "tag"
+
+
 @pytest.mark.parametrize("path", REMOVE_PATHS)
 def test_only_the_owner_takes_off_a_group_tag_of_a_group_outside_their_own(world, path):
     # The viewer is in neither the outside group nor owns the recording
@@ -506,6 +544,40 @@ def test_tag_remove_error_is_the_rule_of_tag_apply_error_except_for_the_owner(wo
         member = db.session.get(User, world["member"])
         assert tag_remove_error(member, rec, db.session.get(Tag, world["team"])) == "group_tag_remove_restricted"
         assert tag_remove_error(viewer, rec, None) == "tag_not_found"
+
+
+@pytest.mark.parametrize("action", ["add", "remove"])
+def test_the_web_bulk_tag_update_names_what_it_skipped(world, action):
+    # The viewer may put on and take off their own personal tag; a missing
+    # recording and one the viewer cannot see answer alike
+    with app.app_context():
+        hidden = Recording(user_id=world["editor"], title="Hidden", status="COMPLETED", original_filename="h.wav")
+        db.session.add(hidden)
+        db.session.commit()
+        hidden_id = hidden.id
+    try:
+        if action == "remove":
+            _seed(world, "mine_viewer")
+        missing = 2 ** 31 - 7
+        resp = _client(world, "viewer").post("/api/recordings/bulk-tags", json={
+            "recording_ids": [world["rec"], hidden_id, missing], "tag_id": world["mine_viewer"], "action": action})
+        assert resp.status_code == 200, resp.get_json()
+        body = resp.get_json()
+        assert body["affected_ids"] == [world["rec"]]
+        assert [(e["id"], e["code"]) for e in body["skipped"]] == [
+            (hidden_id, "recording_not_found"), (missing, "recording_not_found")]
+        assert all(e["error"] for e in body["skipped"])
+        # A refusal by the tag rule is named with its reason
+        resp = _client(world, "viewer").post("/api/recordings/bulk-tags", json={
+            "recording_ids": [world["rec"]], "tag_id": world["team"], "action": action})
+        # The viewer administers the group but has view access only
+        expected = "group_tag_apply_denied" if action == "add" else "group_tag_remove_denied"
+        assert [(e["id"], e["code"]) for e in resp.get_json()["skipped"]] == [(world["rec"], expected)]
+        assert resp.get_json()["affected_ids"] == []
+    finally:
+        with app.app_context():
+            Recording.query.filter_by(id=hidden_id).delete()
+            db.session.commit()
 
 
 # --- The service-level paths --------------------------------------------------

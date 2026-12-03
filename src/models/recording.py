@@ -232,6 +232,22 @@ class Recording(db.Model):
 
         return visible_tags
 
+    def get_display_tags(self, viewer_user, member_group_ids=None):
+        """The tags the web app shows the viewer on this recording.
+
+        The visible tags (get_visible_tags) and, on a recording the viewer
+        owns, the group tags of groups the viewer is not in: such a tag
+        shares the owner's recording with its group, and the owner may
+        remove it (tag_remove_error). Only the display uses them; prompts,
+        templates and transcription defaults read get_visible_tags, so the
+        settings of such a tag do not apply to the owner's recording.
+        """
+        visible = self.get_visible_tags(viewer_user, member_group_ids)
+        if viewer_user is None or self.user_id != viewer_user.id:
+            return visible
+        shown = {tag.id for tag in visible}
+        return [tag for tag in (self.tags or []) if tag.id in shown or tag.group_id]
+
     @validates('title')
     def _clip_title(self, key, value):
         # The column holds 200 characters; PostgreSQL refuses a longer value,
@@ -412,11 +428,27 @@ class Recording(db.Model):
             visible_tags = self.get_visible_tags(viewer_user)
             tag_dict, folder_dict = (lambda tag: tag.to_dict()), (lambda folder: folder.to_dict())
         is_foreign = viewer_user is not None and self.user_id != viewer_user.id
+        # While folders are off, the recording's folder is not shown, to the
+        # owner or anyone else; folder_id stays stored
+        from src.services.folder_assign import folders_enabled
+        in_folder = self.folder_id is not None and self.folder is not None and folders_enabled()
 
         if not is_foreign:
-            tags = [tag_dict(tag) for tag in visible_tags] if visible_tags else []
-            folder = folder_dict(self.folder) if self.folder else None
-            return tags, folder, self.folder_id
+            # The owner also sees the group tags of groups they are not in
+            # (get_display_tags), marked like a share-reason tag: not a tag
+            # of theirs to filter by, but one they may remove. Such a tag
+            # shows its name, colour and group only, never the group's
+            # prompts, defaults or counts.
+            shown = batch.display_tags(self) if batch is not None else self.get_display_tags(viewer_user)
+            visible_ids = {tag.id for tag in visible_tags or []}
+            tags = [tag_dict(tag) if tag.id in visible_ids else {
+                'id': tag.id, 'name': tag.name, 'color': tag.color, 'group_id': tag.group_id,
+                'is_group_tag': True, 'group_name': tag.group.name if tag.group else None,
+                'is_foreign': True,
+            } for tag in shown or []]
+            if not in_folder:
+                return tags, None, None
+            return tags, folder_dict(self.folder), self.folder_id
 
         from src.models.sharing import InternalShare
         if share_map is not None:
@@ -446,7 +478,7 @@ class Recording(db.Model):
                 td = tag_dict(tag)
                 td['is_foreign'] = True
                 tags.append(td)
-        if reason_folder_id and self.folder_id == reason_folder_id and self.folder:
+        if reason_folder_id and self.folder_id == reason_folder_id and in_folder:
             folder = folder_dict(self.folder)
             folder['is_foreign'] = True
             return tags, folder, self.folder_id

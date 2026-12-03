@@ -2482,6 +2482,8 @@
     "recordingsRemovedFromFolderPlural": "{{count}} enregistrements retirés du dossier",
     "recordingsSkippedInFolderMove": "{{count}} enregistrement n’a pas été modifié : il n’existe plus ou vous pouvez seulement le consulter",
     "recordingsSkippedInFolderMovePlural": "{{count}} enregistrements n’ont pas été modifiés : ils n’existent plus ou vous pouvez seulement les consulter",
+    "recordingsSkippedInTagUpdate": "{{count}} enregistrement n’a pas été modifié : il n’existe plus ou vous ne pouvez pas modifier cette étiquette sur celui-ci",
+    "recordingsSkippedInTagUpdatePlural": "{{count}} enregistrements n’ont pas été modifiés : ils n’existent plus ou vous ne pouvez pas modifier cette étiquette sur ceux-ci",
     "recordingsSkippedInReprocess": "{{count}} enregistrement n’a pas été mis en file d’attente : il est en cours de traitement, vous pouvez seulement le consulter ou il ne peut pas être retraité",
     "recordingsSkippedInReprocessPlural": "{{count}} enregistrements n’ont pas été mis en file d’attente : ils sont en cours de traitement, vous pouvez seulement les consulter ou ils ne peuvent pas être retraités",
     "tagAddedToRecordings": "Étiquette ajoutée à {{count}} enregistrement",

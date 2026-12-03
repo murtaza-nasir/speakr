@@ -106,8 +106,10 @@ def visible_folder(recording, viewer_id, share=None):
     the group folder that shared the recording with them, the rule the web
     app applies (Recording._serialize_tags_and_folder).
     """
+    from src.services.folder_assign import folders_enabled
     folder = recording.folder
-    if folder is None:
+    # While folders are off, no one sees the folder; folder_id stays stored
+    if folder is None or not folders_enabled():
         return None
     if recording.user_id != viewer_id and (
             share is None or not share.source_folder_id or share.source_folder_id != recording.folder_id):

@@ -1717,8 +1717,8 @@ def get_recordings_paginated():
             else:
                 rec_dict['is_shared'] = False
 
-            # Check if recording has group tags (among visible tags)
-            has_group_tags = any(tag.is_group_tag for tag in batch.visible_tags(recording))
+            # Check if recording has group tags (among the tags shown)
+            has_group_tags = any(tag.is_group_tag for tag in batch.display_tags(recording))
             rec_dict['has_group_tags'] = has_group_tags
 
             enriched_recordings.append(rec_dict)
@@ -2982,8 +2982,8 @@ def get_recording_detail(recording_id):
         else:
             rec_dict['is_shared'] = False
 
-        # Check if recording has group tags (among visible tags)
-        visible_tags = recording.get_visible_tags(current_user)
+        # Check if recording has group tags (among the tags shown)
+        visible_tags = recording.get_display_tags(current_user)
         has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
         rec_dict['has_group_tags'] = has_group_tags
 
@@ -3910,6 +3910,15 @@ def bulk_update_tags():
                                      else tag_error)), 403
 
         affected_ids = []
+        # A recording the request leaves out is named here with the reason
+        # (skipped_entry), as the bulk folder move does; a missing recording
+        # and one the caller cannot see answer alike
+        skipped = []
+
+        def refused(recording, rule):
+            if not recording or not has_recording_access(recording, current_user):
+                return 'recording_not_found'
+            return rule(current_user, recording, tag, has_recording_access)
 
         if action == 'add':
             # A personal tag needs view access; a group tag edit access, and
@@ -3918,7 +3927,10 @@ def bulk_update_tags():
             targets = []
             for recording_id in recording_ids:
                 recording = db.session.get(Recording, recording_id)
-                if recording and not tag_apply_error(current_user, recording, tag, has_recording_access):
+                error_key = refused(recording, tag_apply_error)
+                if error_key:
+                    skipped.append(skipped_entry(recording_id, error_key))
+                else:
                     targets.append(recording)
             for recording in targets:
                 refusal = share_scope_refusal([tag], recording=recording,
@@ -3932,6 +3944,7 @@ def bulk_update_tags():
                         affected_ids.append(recording.id)
                 except Exception as e:
                     current_app.logger.error(f"Error updating tag for recording {recording.id}: {e}")
+                    skipped.append(skipped_entry(recording.id, 'unexpected_error'))
 
         else:
             # The rule of the single remove: only its owner takes off a
@@ -3941,19 +3954,23 @@ def bulk_update_tags():
             for recording_id in recording_ids:
                 try:
                     recording = db.session.get(Recording, recording_id)
-                    if not recording or tag_remove_error(current_user, recording, tag, has_recording_access):
+                    error_key = refused(recording, tag_remove_error)
+                    if error_key:
+                        skipped.append(skipped_entry(recording_id, error_key))
                         continue
                     if detach_tags(recording, [tag]):
                         affected_ids.append(recording_id)
                 except Exception as e:
                     current_app.logger.error(f"Error updating tag for recording {recording_id}: {e}")
+                    skipped.append(skipped_entry(recording_id, 'unexpected_error'))
 
         db.session.commit()
 
         return jsonify({
             'success': True,
             'affected_ids': affected_ids,
-            'affected_count': len(affected_ids)
+            'affected_count': len(affected_ids),
+            'skipped': skipped,
         })
 
     except Exception as e:
