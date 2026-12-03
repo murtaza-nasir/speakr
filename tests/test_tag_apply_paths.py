@@ -17,7 +17,8 @@ and PUT and the v1 batch PATCH.
   share the recording, now or when processing completes.
 - A tag goes after the last one, with added_at; a duplicate adds nothing.
 - Taking a tag off follows the rule of putting it on, and the shares a
-  group tag gave end with it.
+  group tag gave end with it. One exception: the recording's owner takes
+  off any group tag, also of a group the owner is not in.
 
 Architecture tests keep RecordingTag rows created and removed in one module.
 
@@ -68,7 +69,9 @@ def world():
         db.session.add_all(users.values())
         db.session.commit()
         team, other = Group(name=f"ta-team-{s}"), Group(name=f"ta-other-{s}")
-        db.session.add_all([team, other])
+        # A group the recording's owner is not in
+        outside = Group(name=f"ta-outside-{s}")
+        db.session.add_all([team, other, outside])
         db.session.commit()
         db.session.add_all([
             GroupMembership(group_id=team.id, user_id=users["owner"].id, role="admin"),
@@ -76,6 +79,8 @@ def world():
             GroupMembership(group_id=team.id, user_id=users["viewer"].id, role="admin"),
             GroupMembership(group_id=team.id, user_id=users["member"].id, role="member"),
             GroupMembership(group_id=other.id, user_id=users["owner"].id, role="admin"),
+            GroupMembership(group_id=outside.id, user_id=users["editor"].id, role="admin"),
+            GroupMembership(group_id=outside.id, user_id=users["member"].id, role="member"),
         ])
         rec = Recording(user_id=users["owner"].id, title="Done", status="COMPLETED", original_filename="d.wav")
         pending = Recording(user_id=users["owner"].id, title="Busy", status="PENDING", original_filename="p.wav")
@@ -87,6 +92,8 @@ def world():
             "mine_member": Tag(name=f"m-{s}", user_id=users["member"].id),
             "team": Tag(name=f"team-{s}", user_id=users["owner"].id, group_id=team.id, auto_share_on_apply=True),
             "other": Tag(name=f"other-{s}", user_id=users["owner"].id, group_id=other.id),
+            "outside": Tag(name=f"out-{s}", user_id=users["editor"].id, group_id=outside.id,
+                           auto_share_on_apply=True),
         }
         db.session.add_all([rec, pending, *tags.values()])
         db.session.commit()
@@ -109,7 +116,8 @@ def world():
         db.session.commit()
         ids = {key: u.id for key, u in users.items()}
         ids.update({key: t.id for key, t in tags.items()})
-        ids.update(rec=rec.id, pending=pending.id, team_group=team.id, other_group=other.id, tokens=tokens)
+        ids.update(rec=rec.id, pending=pending.id, team_group=team.id, other_group=other.id,
+                   outside_group=outside.id, tokens=tokens)
     with patch("src.app.ENABLE_INTERNAL_SHARING", True), patch("src.api.recordings.ENABLE_INTERNAL_SHARING", True):
         yield ids
     with app.app_context():
@@ -121,9 +129,9 @@ def world():
         InternalShare.query.filter(InternalShare.recording_id.in_(recs)).delete(synchronize_session=False)
         Recording.query.filter(Recording.user_id.in_(user_ids)).delete(synchronize_session=False)
         Tag.query.filter(Tag.user_id.in_(user_ids)).delete(synchronize_session=False)
-        GroupMembership.query.filter(GroupMembership.group_id.in_([ids["team_group"], ids["other_group"]])).delete(
-            synchronize_session=False)
-        Group.query.filter(Group.id.in_([ids["team_group"], ids["other_group"]])).delete(synchronize_session=False)
+        group_ids = [ids["team_group"], ids["other_group"], ids["outside_group"]]
+        GroupMembership.query.filter(GroupMembership.group_id.in_(group_ids)).delete(synchronize_session=False)
+        Group.query.filter(Group.id.in_(group_ids)).delete(synchronize_session=False)
         APIToken.query.filter(APIToken.user_id.in_(user_ids)).delete(synchronize_session=False)
         User.query.filter(User.id.in_(user_ids)).delete(synchronize_session=False)
         db.session.commit()
@@ -445,17 +453,52 @@ def test_put_by_a_view_only_recipient_keeps_what_they_may_not_remove(world):
     assert [r[0] for r in _rows(world)] == [world["a"], world["team"], world["mine_member"]]
 
 
-def test_tag_remove_error_is_the_rule_of_tag_apply_error(world):
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_owner_takes_off_a_group_tag_of_a_group_they_are_not_in_and_its_shares_end(world, path):
+    # An admin of the outside group with edit access puts its tag on the
+    # owner's recording, which shares it with that group
+    assert _put(world, "web_single", "editor", "outside").status_code == 200
+    assert _group_shares(world) == {(world["member"], False)}
+    # The tag is hidden from the owner, who is not in its group
+    assert world["outside"] not in _visible(world, "owner")
+    resp = _take(world, path, "owner", "outside")
+    assert resp.status_code == 200, resp.get_json()
+    if path == "v1_put":
+        # PUT keeps the tags the caller cannot see; the owner uses DELETE
+        assert _on(world, "outside") and _group_shares(world) == {(world["member"], False)}
+        return
+    assert not _on(world, "outside") and not _group_shares(world)
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_only_the_owner_takes_off_a_group_tag_of_a_group_outside_their_own(world, path):
+    # The viewer is in neither the outside group nor owns the recording
+    _seed(world, "outside")
+    resp = _take(world, path, "viewer", "outside")
+    assert _on(world, "outside")
+    if path in ("web_single", "v1_delete"):
+        assert resp.status_code == 403 and resp.get_json()["code"] == "tag_access_denied"
+
+
+def test_tag_remove_error_is_the_rule_of_tag_apply_error_except_for_the_owner(world):
     from src.services.tag_apply import tag_apply_error, tag_remove_error
     _share(world, "member", can_edit=True)
     with app.app_context():
         rec = db.session.get(Recording, world["rec"])
         for user_key in ("owner", "editor", "viewer", "member"):
             user = db.session.get(User, world[user_key])
-            for tag_key in ("a", "b", "mine_viewer", "mine_member", "team", "other"):
+            for tag_key in ("a", "b", "mine_viewer", "mine_member", "team", "other", "outside"):
                 tag = db.session.get(Tag, world[tag_key])
-                assert (tag_apply_error(user, rec, tag) is None) == (tag_remove_error(user, rec, tag) is None), \
-                    (user_key, tag_key)
+                # The one exception: the recording's owner takes off any group tag
+                owner_exception = user_key == "owner" and tag.group_id is not None
+                expected = tag_apply_error(user, rec, tag) is None or owner_exception
+                assert (tag_remove_error(user, rec, tag) is None) == expected, (user_key, tag_key)
+        owner = db.session.get(User, world["owner"])
+        assert tag_apply_error(owner, rec, db.session.get(Tag, world["outside"])) == "tag_access_denied"
+        assert tag_remove_error(owner, rec, db.session.get(Tag, world["outside"])) is None
+        # The owner still may not take off another user's personal tag
+        assert tag_remove_error(owner, rec, db.session.get(Tag, world["mine_viewer"])) == \
+            "personal_tag_remove_own_only"
         viewer = db.session.get(User, world["viewer"])
         assert tag_remove_error(viewer, rec, db.session.get(Tag, world["a"])) == "personal_tag_remove_own_only"
         # Before the group tag is on the recording, its admin has view access only

@@ -19,8 +19,11 @@ Deleting a whole recording or a whole tag removes its rows by cascade.
   when the tags would share the recording, now or when processing
   completes (mailr spec section 8).
 - tag_remove_error: whether a user may take a tag off one recording, the
-  same rule as tag_apply_error: a personal tag by its owner with view
-  access, a group tag by the group rule.
+  rule of tag_apply_error with one exception: a personal tag by its owner
+  with view access, a group tag by the group rule, and any group tag by the
+  recording's owner, member of the group or not. A group tag can share the
+  owner's recording with a group the owner is not in, and the owner may
+  always end that.
 - attach_tags: the only writer of new RecordingTag rows. It appends after the
   recording's last tag, sets added_at, skips tags already on the recording
   and applies the group-tag shares (src/services/tag_sharing.py). A
@@ -87,13 +90,18 @@ REMOVE_ERRORS = {
 def tag_remove_error(user, recording, tag, has_access=None):
     """Why user may not take tag off recording, as an error key, or None.
 
-    The rule of tag_apply_error, so a user takes off exactly the tags the
-    user may put on: a personal tag by its owner with view access, a group
-    tag by a member who owns the recording or administers the group, with
-    edit access. Keys: tag_not_found, tag_access_denied,
+    The rule of tag_apply_error, so a user takes off the tags the user may
+    put on: a personal tag by its owner with view access, a group tag by a
+    member who owns the recording or administers the group, with edit
+    access. One exception: the recording's owner takes off any group tag,
+    also of a group the owner is not in, since such a tag shares the
+    owner's recording with that group. Another user's personal tag stays
+    its owner's to remove. Keys: tag_not_found, tag_access_denied,
     personal_tag_remove_own_only, group_tag_remove_restricted,
     group_tag_remove_denied and recording_not_found.
     """
+    if tag is not None and tag.group_id and recording.user_id == user.id:
+        return None
     error = tag_apply_error(user, recording, tag, has_access)
     return REMOVE_ERRORS.get(error, error)
 

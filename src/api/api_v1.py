@@ -3308,7 +3308,8 @@ def replace_recording_tags(recording_id):
     a new tag needs tag_apply_error, and a visible tag left out is removed
     when tag_remove_error allows it. A visible tag the caller may not remove
     stays, and so do the tags the caller cannot see (another user's personal
-    tags). A visible tag already on the recording may be listed to keep it.
+    tags, and a group tag of a group the caller is not in, which the
+    recording's owner removes with DELETE). A visible tag already on the recording may be listed to keep it.
     An unknown or forbidden id refuses the whole request. Without edit access
     the order of the tags already on the recording stays, as on the web
     reorder route, and new tags go after them.
@@ -3375,7 +3376,8 @@ def replace_recording_tags(recording_id):
 @login_required
 def remove_tag_from_recording(recording_id, tag_id):
     """Remove a tag from a recording, by the rule of the web app: a personal
-    tag by its owner with view access, a group tag by the group rule."""
+    tag by its owner with view access, a group tag by the group rule or by
+    the recording's owner."""
     recording = db.session.get(Recording, recording_id)
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
@@ -4482,7 +4484,8 @@ def batch_update_recordings():
 
             # Tag removals by the rule of the single remove
             # (src/services/tag_apply.py): a personal tag by its owner, a
-            # group tag by the group rule; others are skipped. The shares a
+            # group tag by the group rule or the recording's owner; others
+            # are skipped. The shares a
             # removed tag gave end with it (#570, #582).
             if updates.get('remove_tag_ids'):
                 from src.services.tag_apply import detach_tags, tag_remove_error
