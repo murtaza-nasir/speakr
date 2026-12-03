@@ -470,6 +470,44 @@ def test_owner_takes_off_a_group_tag_of_a_group_they_are_not_in_and_its_shares_e
     assert not _on(world, "outside") and not _group_shares(world)
 
 
+def test_owner_sees_a_group_tag_of_a_group_they_are_not_in_marked_in_the_web_app(world):
+    assert _put(world, "web_single", "editor", "outside").status_code == 200
+    _seed(world, "a", order=2)
+    owner = _client(world, "owner")
+    detail = owner.get(f"/api/recordings/{world['rec']}").get_json()
+    tags = {t["id"]: t for t in detail["tags"]}
+    # Shown, marked as not the owner's own, with its group
+    assert set(tags) == {world["outside"], world["a"]}
+    assert tags[world["outside"]].get("is_foreign") is True and tags[world["outside"]]["group_id"]
+    # Name, colour and group only: none of the group's prompts or defaults
+    assert "custom_prompt" not in tags[world["outside"]] and "default_hotwords" not in tags[world["outside"]]
+    assert not tags[world["a"]].get("is_foreign")
+    assert detail["has_group_tags"] is True
+    listed = next(r for r in owner.get("/api/recordings").get_json()["recordings"] if r["id"] == world["rec"])
+    listed_tags = {t["id"]: t for t in listed["tags"]}
+    assert listed_tags[world["outside"]].get("is_foreign") is True
+    # A recipient outside the group does not see it
+    viewer_tags = {t["id"] for t in _client(world, "viewer").get(f"/api/recordings/{world['rec']}").get_json()["tags"]}
+    assert world["outside"] not in viewer_tags
+    # The removal the web app sends
+    resp = owner.delete(f"/api/recordings/{world['rec']}/tags/{world['outside']}")
+    assert resp.status_code == 200, resp.get_json()
+    assert world["outside"] not in {t["id"] for t in resp.get_json()["recording"]["tags"]}
+
+
+def test_the_settings_of_a_group_tag_of_a_group_the_owner_is_not_in_do_not_apply(world):
+    from src.tasks.processing import resolve_summary_prompt_detail
+    with app.app_context():
+        tag = db.session.get(Tag, world["outside"])
+        tag.custom_prompt = "OUTSIDE GROUP PROMPT"
+        db.session.commit()
+    _seed(world, "outside")
+    with app.app_context():
+        rec = db.session.get(Recording, world["rec"])
+        assert [t.id for t in rec.get_display_tags(rec.owner)] == [world["outside"]]
+        assert resolve_summary_prompt_detail(rec)[1] != "tag"
+
+
 @pytest.mark.parametrize("path", REMOVE_PATHS)
 def test_only_the_owner_takes_off_a_group_tag_of_a_group_outside_their_own(world, path):
     # The viewer is in neither the outside group nor owns the recording

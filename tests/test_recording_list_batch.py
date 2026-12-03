@@ -449,8 +449,13 @@ def test_fixture_covers_every_kind_of_row(world):
     assert default_ids == set(rows) - {w["b"], w["s5"]}           # archived by owner / by recipient
 
     a, b, s1, s2, s3, s4, s5, s6 = (rows[w[k]] for k in ("a", "b", "s1", "s2", "s3", "s4", "s5", "s6"))
-    # owned: tags in order, hidden group tag dropped, counts over all recordings
-    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag"]
+    # owned: tags in order, counts over all recordings; the group tag of a
+    # group the owner is not in is shown last, marked, with name, colour and
+    # group only
+    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag", "Outsiders"]
+    outsiders = a["tags"][2]
+    assert outsiders["is_foreign"] is True and outsiders["group_name"]
+    assert "custom_prompt" not in outsiders and "recording_count" not in outsiders
     assert a["tags"][0]["recording_count"] == 4 and a["tags"][0]["naming_template_name"] == "Naming T"
     assert a["tags"][1]["group_name"].startswith(f"{_PREFIX}_member_") and a["tags"][1]["recording_count"] == 3
     assert a["folder"]["recording_count"] == 4 and a["folder"]["export_template_name"] == "Export T"
@@ -772,7 +777,8 @@ def test_get_recordings_matches_the_per_row_path(world):
     assert rows == _legacy_get_recordings(w["viewer"])
     a = rows[-1]
     assert a["events"][0]["title"] == "Kickoff" and a["notes"] == "owner notes" and a["transcription"] == "hello"
-    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag"] and a["tags"][0]["recording_count"] == 4
+    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag", "Outsiders"] \
+        and a["tags"][0]["recording_count"] == 4
     assert (a["shared_with_count"], a["public_share_count"]) == (2, 1)
     assert a["duplicate_info"]["total_copies"] == 2 and a["folder"]["recording_count"] == 4
 

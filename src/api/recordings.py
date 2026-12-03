@@ -1701,8 +1701,8 @@ def get_recordings_paginated():
             else:
                 rec_dict['is_shared'] = False
 
-            # Check if recording has group tags (among visible tags)
-            has_group_tags = any(tag.is_group_tag for tag in batch.visible_tags(recording))
+            # Check if recording has group tags (among the tags shown)
+            has_group_tags = any(tag.is_group_tag for tag in batch.display_tags(recording))
             rec_dict['has_group_tags'] = has_group_tags
 
             enriched_recordings.append(rec_dict)
@@ -2961,8 +2961,8 @@ def get_recording_detail(recording_id):
         else:
             rec_dict['is_shared'] = False
 
-        # Check if recording has group tags (among visible tags)
-        visible_tags = recording.get_visible_tags(current_user)
+        # Check if recording has group tags (among the tags shown)
+        visible_tags = recording.get_display_tags(current_user)
         has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
         rec_dict['has_group_tags'] = has_group_tags
 
