@@ -159,12 +159,14 @@
         const parentEl = document.getElementById('folderParentId');
         if (parentEl) folderData.parent_id = parentEl.value ? parseInt(parentEl.value) : null;
 
+        // Protection alone: a folder's retention period is stored but not
+        // applied yet, so the dialog neither offers nor sends it, and a stored
+        // value stays as it is. The checkbox counts only where it is shown
+        // (auto-deletion on).
         const protect = document.getElementById('folderProtectFromDeletion');
-        const retention = document.getElementById('folderRetentionDays');
-        if (protect && protect.checked) {
-            folderData.retention_days = -1;
-        } else if (retention && retention.value) {
-            folderData.retention_days = parseInt(retention.value);
+        const section = document.getElementById('folderRetentionSection');
+        if (protect && !(section && section.classList.contains('hidden'))) {
+            folderData.protect_from_deletion = protect.checked;
         }
         const folderIds = { default_language: 'folderLanguage', default_min_speakers: 'folderMinSpeakers', default_max_speakers: 'folderMaxSpeakers', default_hotwords: 'folderHotwords', default_initial_prompt: 'folderInitialPrompt', default_transcription_model: 'folderTranscriptionModel' };
         return omitHiddenDefaults(folderData, (key) => !!document.getElementById(folderIds[key]));

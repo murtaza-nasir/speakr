@@ -227,6 +227,10 @@ def create_folder():
     if retention_days == -1:
         # -1 indicates infinite retention (protected from auto-deletion)
         protect_from_deletion = True if _self.ENABLE_AUTO_DELETION else False
+    elif data.get('protect_from_deletion'):
+        # The web forms send the protection alone: a folder's retention
+        # period is stored but not applied yet, and they no longer offer it
+        protect_from_deletion = True
 
     # Validate naming_template_id if provided
     naming_template_id = data.get('naming_template_id')
@@ -406,6 +410,13 @@ def update_folder(folder_id):
             # Regular retention period or null (use global)
             folder.protect_from_deletion = False
             folder.retention_days = retention_days if retention_days else None
+    elif 'protect_from_deletion' in data:
+        # The web forms send the protection alone and leave a stored
+        # retention period as it is; turning protection off also ends the
+        # -1 marker, which means protection
+        folder.protect_from_deletion = bool(data['protect_from_deletion'])
+        if not folder.protect_from_deletion and folder.retention_days == -1:
+            folder.retention_days = None
     if 'auto_share_on_apply' in data:
         # Only applicable to group folders
         if folder.group_id:

@@ -62,3 +62,40 @@ describe('saving a tag or folder keeps the defaults the dialog does not show', (
         expect('default_initial_prompt' in payload).toBe(false);
     });
 });
+
+describe('the folder dialog sends protection, never a retention period', () => {
+    // A folder's retention period is stored but not applied yet: the dialog
+    // has no field for it, and a saved folder keeps the stored value.
+    const shown = { classList: { contains: () => false } };
+    const hidden = { classList: { contains: (c) => c === 'hidden' } };
+
+    it('sends the protection checkbox and no retention_days while the section is shown', () => {
+        for (const checked of [true, false]) {
+            const payload = load({
+                folderName: { value: 'F' },
+                folderProtectFromDeletion: { checked },
+                folderRetentionSection: shown,
+            }).buildFolderPayload();
+            expect(payload.protect_from_deletion).toBe(checked);
+            expect('retention_days' in payload).toBe(false);
+        }
+    });
+
+    it('sends neither field while the section is hidden (auto-deletion off)', () => {
+        const payload = load({
+            folderName: { value: 'F' },
+            folderProtectFromDeletion: { checked: true },
+            folderRetentionSection: hidden,
+        }).buildFolderPayload();
+        expect('protect_from_deletion' in payload).toBe(false);
+        expect('retention_days' in payload).toBe(false);
+    });
+
+    it('has no retention period field in the dialog or the group admin page', () => {
+        const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+        expect(read('../../templates/includes/organizer_modals.html')).not.toContain('id="folderRetentionDays"');
+        const groupAdmin = read('../../templates/group-admin.html');
+        expect(groupAdmin).not.toContain('newTeamFolder.retention_days');
+        expect(groupAdmin).not.toContain('folder.retention_days } ${');
+    });
+});

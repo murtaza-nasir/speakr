@@ -41,8 +41,9 @@ Each folder can have custom settings that apply to recordings placed in it:
 | **Min/Max Speakers** | Speaker count hints for ASR diarization |
 | **Hotwords** | Comma-separated vocabulary hints for transcription accuracy |
 | **Initial prompt** | Context description to guide transcription |
-| **Retention days** | Stored with the folder but not applied yet: auto-deletion uses the global period and tag periods only |
 | **Protection** | Exempts the folder's recordings from auto-deletion, also while folders are turned off |
+
+A folder retention period is not offered in the folder settings: auto-deletion does not apply it yet, and it uses the global period and tag periods only. The API stores a value sent as `retention_days`, and saving a folder in the web app leaves it as it is.
 
 These settings work like tag settings - when you add a recording to a folder, the folder's custom prompt and ASR settings are applied during processing. Tag-level defaults take precedence over folder-level defaults; per-upload selections take precedence over both.
 

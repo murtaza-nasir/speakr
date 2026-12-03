@@ -636,17 +636,7 @@
                             </div>
                         </div>
 
-                        <!-- Retention and Protection -->
-                        <div>
-                            <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                                ${ t('groups.retentionPeriod') }
-                                <span class="text-[var(--text-muted)] font-normal">- ${ t('groups.optionalRetentionOverride') }</span>
-                            </label>
-                            <input v-model.number="newTeamFolder.retention_days" type="number" min="0" step="1"
-                                   class="w-full px-3 py-2 border border-[var(--border-secondary)] rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
-                                   :placeholder="t('groups.retentionPlaceholder')">
-                            <p class="text-xs text-[var(--text-muted)] mt-1" v-text="t('groups.folderRetentionHelp', { days: globalRetentionDays })"></p>
-                        </div>
+                        <!-- Protection only: a folder's retention period is stored but not applied yet -->
                         <div class="flex items-center">
                             <input v-model="newTeamFolder.protect_from_deletion" type="checkbox" id="folderProtectFromDeletion"
                                    class="mr-2 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] rounded focus:ring-[var(--border-focus)]">
@@ -693,13 +683,7 @@
                                     <div class="flex-1">
                                         <div class="text-sm font-medium text-[var(--text-primary)]">${ folder.name }</div>
                                         <div class="text-xs text-[var(--text-muted)] mt-1 space-x-3">
-                                            <span v-if="folder.retention_days">
-                                                <i class="fas fa-clock mr-1"></i> ${ folder.retention_days } ${ t('groups.dayRetention') }
-                                            </span>
-                                            <span v-else>
-                                                <i class="fas fa-globe mr-1"></i> ${ t('groups.globalRetention') }
-                                            </span>
-                                            <span v-if="folder.protect_from_deletion" class="text-green-500">
+                                            <span v-if="folder.protect_from_deletion || folder.retention_days === -1" class="text-green-500">
                                                 <i class="fas fa-shield-alt mr-1"></i> ${ t('groups.protected') }
                                             </span>
                                             <span>
@@ -1302,8 +1286,7 @@
                         default_language: folder.default_language || '',
                         default_min_speakers: folder.default_min_speakers,
                         default_max_speakers: folder.default_max_speakers,
-                        retention_days: folder.retention_days,
-                        protect_from_deletion: folder.protect_from_deletion || false,
+                        protect_from_deletion: !!folder.protect_from_deletion || folder.retention_days === -1,
                         auto_share_on_apply: folder.auto_share_on_apply !== undefined ? folder.auto_share_on_apply : true,
                         share_with_group_lead: folder.share_with_group_lead !== undefined ? folder.share_with_group_lead : true
                     };
@@ -1359,9 +1342,9 @@
                         if (newTeamFolder.value.default_max_speakers) {
                             payload.default_max_speakers = newTeamFolder.value.default_max_speakers;
                         }
-                        if (newTeamFolder.value.retention_days && newTeamFolder.value.retention_days > 0) {
-                            payload.retention_days = newTeamFolder.value.retention_days;
-                        }
+                        // A folder's retention period is stored but not applied
+                        // yet: the form sends protection only, so a stored
+                        // period stays as it is
 
                         let response;
                         if (editingTeamFolderId.value) {

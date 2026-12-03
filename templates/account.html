@@ -4951,7 +4951,7 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
             tagTabSharing: ['tagGroupId'],
         };
         const FOLDER_TAB_FIELDS = {
-            folderTabTranscription: ['folderLanguage','folderMinSpeakers','folderMaxSpeakers','folderHotwords','folderInitialPrompt','folderTranscriptionModel','folderRetentionDays','folderProtectFromDeletion'],
+            folderTabTranscription: ['folderLanguage','folderMinSpeakers','folderMaxSpeakers','folderHotwords','folderInitialPrompt','folderTranscriptionModel','folderProtectFromDeletion'],
             folderTabSummary: ['folderCustomPrompt','folderTitlePrompt','folderNamingTemplate','folderExportTemplate'],
             folderTabSharing: ['folderGroupId'],
         };
@@ -5985,18 +5985,11 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                 if (shareWithLead) shareWithLead.checked = folder.share_with_group_lead !== false;
 
                 // Retention settings
-                const folderRetentionDays = document.getElementById('folderRetentionDays');
+                // Protection only: a folder's retention period is stored but
+                // not applied yet, and the dialog does not offer it
                 const folderProtectFromDeletion = document.getElementById('folderProtectFromDeletion');
-                if (folderProtectFromDeletion && folderRetentionDays) {
-                    if (folder.retention_days === -1 || folder.protect_from_deletion) {
-                        folderProtectFromDeletion.checked = true;
-                        folderRetentionDays.value = '';
-                        folderRetentionDays.disabled = true;
-                    } else {
-                        folderProtectFromDeletion.checked = false;
-                        folderRetentionDays.value = folder.retention_days || '';
-                        folderRetentionDays.disabled = false;
-                    }
+                if (folderProtectFromDeletion) {
+                    folderProtectFromDeletion.checked = folder.retention_days === -1 || !!folder.protect_from_deletion;
                 }
             } else {
                 // Create mode
@@ -6057,22 +6050,6 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
         const folderGroupIdSelect = document.getElementById('folderGroupId');
         if (folderGroupIdSelect) {
             folderGroupIdSelect.addEventListener('change', updateFolderGroupSettingsVisibility);
-        }
-
-        // Folder protect from deletion checkbox
-        const folderProtectCheckbox = document.getElementById('folderProtectFromDeletion');
-        const folderRetentionInput = document.getElementById('folderRetentionDays');
-        if (folderProtectCheckbox && folderRetentionInput) {
-            folderProtectCheckbox.addEventListener('change', function() {
-                if (folderProtectCheckbox.checked) {
-                    folderRetentionInput.value = '';
-                    folderRetentionInput.disabled = true;
-                    folderRetentionInput.classList.add('opacity-50', 'cursor-not-allowed');
-                } else {
-                    folderRetentionInput.disabled = false;
-                    folderRetentionInput.classList.remove('opacity-50', 'cursor-not-allowed');
-                }
-            });
         }
 
         // Delete folder
