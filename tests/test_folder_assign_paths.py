@@ -212,8 +212,9 @@ def test_a_viewer_cannot_move(world, path):
     if path == "batch":
         assert resp.get_json()["results"][0]["code"] == "permission_denied"
     elif path == "bulk":
-        # The bulk move skips a recording the caller cannot edit.
+        # The bulk move skips a recording the caller cannot edit and names it.
         assert resp.status_code == 200 and resp.get_json()["updated_count"] == 0
+        assert [(s["id"], s["code"]) for s in resp.get_json()["skipped"]] == [(rec.id, "permission_denied")]
     else:
         assert resp.status_code == 403
         assert resp.get_json()["code"] == ("recording_modify_denied" if path == "web" else "permission_denied")
@@ -453,6 +454,45 @@ def test_merge_leaves_out_a_folder_of_a_group_the_owner_left(world):
     merged = _merge(t, f)
     assert _folder_of(merged) is None
     assert _shares(merged) == {}
+
+
+# ------------------------------------------------------ the bulk move's reply
+
+
+def test_the_bulk_move_names_what_it_skipped(world):
+    t = world
+    shared_view, unseen = t["recording"](), t["recording"]()
+    _share_with(t, shared_view, t["other_admin"], can_edit=False)
+    theirs = Folder(name=f"own_{uuid.uuid4().hex[:6]}", user_id=t["other_admin"].id)
+    db.session.add(theirs)
+    db.session.commit()
+    # The other admin's own recording, so that one id moves
+    own = Recording(user_id=t["other_admin"].id, title="o", audio_path="/tmp/o.mp3", status="COMPLETED")
+    db.session.add(own)
+    db.session.commit()
+    missing = own.id + 100000
+    try:
+        resp = _client(t["other_admin"]).post("/api/recordings/bulk/folder", json={
+            "recording_ids": [own.id, shared_view.id, unseen.id, missing], "folder_id": theirs.id})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        body = resp.get_json()
+        assert body["success"] is True and body["updated_count"] == 1
+        assert [(s["id"], s["code"]) for s in body["skipped"]] == [
+            (shared_view.id, "permission_denied"), (unseen.id, "recording_not_found"),
+            (missing, "recording_not_found")]
+        assert all(s["error"] for s in body["skipped"])
+        assert _folder_of(own.id) == theirs.id
+        assert _folder_of(shared_view.id) is None and _folder_of(unseen.id) is None
+    finally:
+        Recording.query.filter_by(id=own.id).delete()
+        db.session.commit()
+
+
+def test_a_bulk_move_that_skips_nothing_says_so(world):
+    t = world
+    rec = t["recording"]()
+    resp = _move("bulk", _client(t["owner"]), rec.id, None)
+    assert resp.get_json()["skipped"] == []
 
 
 # ------------------------------------------------------- folders turned off

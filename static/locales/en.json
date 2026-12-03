@@ -2479,6 +2479,8 @@
     "recordingsMovedToFolderPlural": "{{count}} recordings moved to \"{{name}}\"",
     "recordingsRemovedFromFolder": "{{count}} recording removed from folder",
     "recordingsRemovedFromFolderPlural": "{{count}} recordings removed from folder",
+    "recordingsSkippedInFolderMove": "{{count}} recording was left as it was: it no longer exists or you can only view it",
+    "recordingsSkippedInFolderMovePlural": "{{count}} recordings were left as they were: they no longer exist or you can only view them",
     "tagAddedToRecordings": "Tag added to {{count}} recording",
     "tagAddedToRecordingsPlural": "Tag added to {{count}} recordings",
     "tagRemovedFromRecordings": "Tag removed from {{count}} recording",

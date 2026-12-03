@@ -2479,6 +2479,8 @@
     "recordingsMovedToFolderPlural": "{{count}} grabaciones movidas a \"{{name}}\"",
     "recordingsRemovedFromFolder": "{{count}} grabación quitada de la carpeta",
     "recordingsRemovedFromFolderPlural": "{{count}} grabaciones quitadas de la carpeta",
+    "recordingsSkippedInFolderMove": "{{count}} grabación no se ha modificado: ya no existe o solo puedes verla",
+    "recordingsSkippedInFolderMovePlural": "{{count}} grabaciones no se han modificado: ya no existen o solo puedes verlas",
     "tagAddedToRecordings": "Etiqueta añadida a {{count}} grabación",
     "tagAddedToRecordingsPlural": "Etiqueta añadida a {{count}} grabaciones",
     "tagRemovedFromRecordings": "Etiqueta quitada de {{count}} grabación",

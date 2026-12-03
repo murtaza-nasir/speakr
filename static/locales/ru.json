@@ -2479,6 +2479,8 @@
     "recordingsMovedToFolderPlural": "Перемещено в «{{name}}»: {{count}}",
     "recordingsRemovedFromFolder": "Убрано из папки записей: {{count}}",
     "recordingsRemovedFromFolderPlural": "Убрано из папки записей: {{count}}",
+    "recordingsSkippedInFolderMove": "{{count}} запись не изменена: её больше нет или вы можете только просматривать её",
+    "recordingsSkippedInFolderMovePlural": "Записей не изменено: {{count}}. Их больше нет или вы можете только просматривать их",
     "tagAddedToRecordings": "Тег добавлен к записям: {{count}}",
     "tagAddedToRecordingsPlural": "Тег добавлен к записям: {{count}}",
     "tagRemovedFromRecordings": "Тег удалён из записей: {{count}}",

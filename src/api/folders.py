@@ -751,18 +751,25 @@ def bulk_assign_folder():
         if error_key:
             return jsonify(api_error(error_key)), 403
 
+    # A recording that is missing, or that the caller may not edit, is
+    # skipped and named in the reply; a missing one and one the caller cannot
+    # see answer alike.
     recordings = []
+    skipped = []
     for rec_id in recording_ids:
         recording = db.session.get(Recording, rec_id)
-        if not recording:
+        if not recording or (has_recording_access and not has_recording_access(recording, current_user)):
+            skipped.append({'id': rec_id, **api_error('recording_not_found')})
             continue
 
         # Check access (require edit permission)
         if has_recording_access:
             if not has_recording_access(recording, current_user, require_edit=True):
+                skipped.append({'id': rec_id, **api_error('permission_denied')})
                 continue
         else:
             if recording.user_id != current_user.id:
+                skipped.append({'id': rec_id, **api_error('permission_denied')})
                 continue
 
         # Another user's recording: refuse the whole move before changing any
@@ -787,7 +794,7 @@ def bulk_assign_folder():
     action = f"moved to folder {folder_id}" if folder_id else "removed from folder"
     current_app.logger.info(f"Bulk folder update: {updated_count} recordings {action} by user {current_user.id}")
 
-    return jsonify({'success': True, 'updated_count': updated_count})
+    return jsonify({'success': True, 'updated_count': updated_count, 'skipped': skipped})
 
 
 # Hot-applied System Settings (high priority) with environment fallback.

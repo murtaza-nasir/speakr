@@ -2479,6 +2479,8 @@
     "recordingsMovedToFolderPlural": "Uz mapi „{{name}}” pārvietoti ieraksti: {{count}}",
     "recordingsRemovedFromFolder": "No mapes noņemti ieraksti: {{count}}",
     "recordingsRemovedFromFolderPlural": "No mapes noņemti ieraksti: {{count}}",
+    "recordingsSkippedInFolderMove": "{{count}} ieraksts netika mainīts: tas vairs nepastāv vai jūs to varat tikai skatīt",
+    "recordingsSkippedInFolderMovePlural": "{{count}} ieraksti netika mainīti: tie vairs nepastāv vai jūs tos varat tikai skatīt",
     "tagAddedToRecordings": "Birka pievienota ierakstiem: {{count}}",
     "tagAddedToRecordingsPlural": "Birka pievienota ierakstiem: {{count}}",
     "tagRemovedFromRecordings": "Birka noņemta no ierakstiem: {{count}}",

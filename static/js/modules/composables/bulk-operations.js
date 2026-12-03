@@ -742,17 +742,23 @@ export function useBulkOperations({
                 throw new Error(data.error || t('errors.updateFoldersFailed'));
             }
 
+            // The server skips a recording that is gone or that the user can
+            // only view, and names it in skipped: only the others moved.
+            const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+            const skippedIds = new Set(skipped.map(s => s.id));
+            const movedIds = ids.filter(id => !skippedIds.has(id));
+
             // Update local state
             const folder = folderId ? availableFolders.value.find(f => f.id === folderId) : null;
             recordings.value.forEach(recording => {
-                if (ids.includes(recording.id)) {
+                if (movedIds.includes(recording.id)) {
                     recording.folder_id = folderId;
                     recording.folder = folder;
                 }
             });
 
             // Update selected recording if affected
-            if (selectedRecording.value && ids.includes(selectedRecording.value.id)) {
+            if (selectedRecording.value && movedIds.includes(selectedRecording.value.id)) {
                 selectedRecording.value.folder_id = folderId;
                 selectedRecording.value.folder = folder;
             }
@@ -765,11 +771,15 @@ export function useBulkOperations({
                 });
             }
 
-            const count = data.updated_count || ids.length;
-            if (folderId) {
+            const count = data.updated_count ?? movedIds.length;
+            if (count > 0 && folderId) {
                 showToast(t(count === 1 ? 'messages.recordingsMovedToFolder' : 'messages.recordingsMovedToFolderPlural', { count, name: folder?.name || t('form.folder') }), 'fa-folder', 3000, 'success');
-            } else {
+            } else if (count > 0) {
                 showToast(t(count === 1 ? 'messages.recordingsRemovedFromFolder' : 'messages.recordingsRemovedFromFolderPlural', { count }), 'fa-folder-minus', 3000, 'success');
+            }
+            if (skipped.length > 0) {
+                const n = skipped.length;
+                showToast(t(n === 1 ? 'messages.recordingsSkippedInFolderMove' : 'messages.recordingsSkippedInFolderMovePlural', { count: n }), 'fa-exclamation-triangle', 5000, 'warning');
             }
         } catch (error) {
             console.error('Bulk folder assignment error:', error);
