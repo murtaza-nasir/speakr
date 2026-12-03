@@ -1372,7 +1372,7 @@ POST /api/v1/recordings/{id}/tags
 }
 ```
 
-Adds the tags after the ones already on the recording. Needs edit access to the recording. A group tag can be applied by the recording's owner or a group admin.
+Adds the tags after the ones already on the recording, by the rules of the web app. Your own personal tag needs view access to the recording, so a recipient of a view-only share can add it. A group tag needs a member of the group who owns the recording or administers the group, with edit access. Another user's personal tag cannot be added. A tag you may not add is left out and reported in `errors`.
 
 **Tags that share.** A group tag with *auto-share on apply* (or *share with group lead*) shares a completed recording with the group, as in the web app: admins get edit access, members read access; a recording still processing is shared when processing completes. A scoped token needs the `share` scope for such a tag, on this route, on `PUT`, on the batch update (`add_tag_ids`) and on an upload (`tag_ids`); without it the request gets `403 insufficient_scope` and nothing changes.
 
@@ -1384,7 +1384,7 @@ PUT /api/v1/recordings/{id}/tags
 
 **Scope:** `write`
 
-Sets the recording's tags to exactly this list, in this order. The access and sharing rules of Add Tags apply. Tags of other users that you cannot see stay on the recording.
+Sets the recording's tags to exactly this list, in this order. A new tag follows the rules of Add Tags, and a tag left out follows the rules of Remove Tag. A tag you can see but may not remove stays on the recording, and so do the tags of other users that you cannot see. A tag already on the recording can be listed to keep it. Without edit access, the tags already on the recording keep their order and new tags go after them. `tags` in the response lists the tags you can see after the change.
 
 ```json
 {"tag_ids": [3, 9]}
@@ -1409,6 +1409,8 @@ DELETE /api/v1/recordings/{id}/tags/{tag_id}
 ```
 
 **Scope:** `write`
+
+The rules of Add Tags apply: you remove your own personal tag with view access, and a group tag needs a member of the group who owns the recording or administers the group, with edit access. Another user's personal tag stays. A refusal gives `403` with the reason in `code` (`personal_tag_remove_own_only`, `group_tag_remove_restricted`, `group_tag_remove_denied`, `tag_access_denied`); a tag that is not on the recording gives `404 tag_not_on_recording`. The shares a group tag gave end with it, unless another group tag or a group folder still gives them.
 
 ---
 
@@ -1886,7 +1888,7 @@ PATCH /api/v1/recordings/batch
 }
 ```
 
-Supported `updates` fields: `is_inbox`, `is_highlighted`, `add_tag_ids` (the same rules as adding tags to one recording, including the shares a group tag makes), `remove_tag_ids`, and `folder_id` (move all selected recordings into that folder, or `null` to remove them from their folders; you must have access to the target folder, and folders must be enabled). A `403` is returned if you lack access to the target folder, and `404` if it does not exist. On a recording shared with you, `is_inbox` and `is_highlighted` set your own values, as in the single update.
+Supported `updates` fields: `is_inbox`, `is_highlighted`, `add_tag_ids` (the same rules as adding tags to one recording, including the shares a group tag makes), `remove_tag_ids` (the same rules as removing a tag from one recording), and `folder_id` (move all selected recordings into that folder, or `null` to remove them from their folders; you must have access to the target folder, and folders must be enabled). A `403` is returned if you lack access to the target folder, and `404` if it does not exist. On a recording shared with you, `is_inbox` and `is_highlighted` set your own values, as in the single update. A batch that only adds and removes tags needs view access to each recording, as the tag rules say; any other update needs edit access.
 
 **Response:**
 

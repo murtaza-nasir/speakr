@@ -564,6 +564,39 @@ def test_merge_tags_unioned_first_source_first():
         assert [t.id for t in merged.tags] == [t1.id, t2.id]
 
 
+def test_merge_copies_only_the_tags_the_user_may_apply():
+    # A recipient's personal tag on a source, and a tag of a group the
+    # merging user is not in, stay behind (src/services/tag_apply.py)
+    from src.models import Group, GroupMembership, InternalShare
+    from src.services.recording_merge import create_merge_recording
+    with app.app_context():
+        user, other = _mk_user(), _mk_user("mo")
+        mine_group, their_group = Group(name=f"mg_{uuid.uuid4().hex[:6]}"), Group(name=f"tg_{uuid.uuid4().hex[:6]}")
+        db.session.add_all([mine_group, their_group])
+        db.session.commit()
+        db.session.add_all([GroupMembership(group_id=mine_group.id, user_id=user.id, role="member"),
+                            GroupMembership(group_id=their_group.id, user_id=other.id, role="admin")])
+        own = Tag(name=f"own_{uuid.uuid4().hex[:6]}", user_id=user.id)
+        foreign = Tag(name=f"foreign_{uuid.uuid4().hex[:6]}", user_id=other.id)
+        team = Tag(name=f"team_{uuid.uuid4().hex[:6]}", user_id=user.id, group_id=mine_group.id)
+        theirs = Tag(name=f"theirs_{uuid.uuid4().hex[:6]}", user_id=other.id, group_id=their_group.id)
+        db.session.add_all([own, foreign, team, theirs])
+        db.session.commit()
+        a = _mk_recording(user, title="A")
+        b = _mk_recording(user, title="B")
+        db.session.add(InternalShare(recording_id=b.id, owner_id=user.id, shared_with_user_id=other.id,
+                                     can_edit=True))
+        db.session.add(RecordingTag(recording_id=a.id, tag_id=own.id, order=1))
+        for order, tag in enumerate((foreign, team, theirs), 1):
+            db.session.add(RecordingTag(recording_id=b.id, tag_id=tag.id, order=order))
+        db.session.commit()
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [a.id, b.id])
+        assert [t.id for t in merged.tags] == [own.id, team.id]
+        # The sources keep their tags
+        assert [t.id for t in db.session.get(Recording, b.id).tags] == [foreign.id, team.id, theirs.id]
+
+
 def test_merge_endpoint_passes_notes_source_id():
     with app.app_context():
         user = _mk_user()

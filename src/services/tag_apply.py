@@ -1,9 +1,13 @@
-"""Putting tags on a recording: the one owner of the rules and of the rows.
+"""Putting tags on a recording and taking them off: the one owner of the
+rules and of the rows.
 
 Every path that adds a tag to a recording goes through this module: the web
 routes (single add and bulk add), API v1 (POST and PUT on a recording's
 tags, the batch PATCH, uploads), form uploads and the folder watch, joined
-upload parts, recording sessions (stitch) and merges.
+upload parts, recording sessions (stitch) and merges. Every path that takes
+a tag off one goes through it too: the web routes (single remove and bulk
+remove) and API v1 (DELETE and PUT on a recording's tags, the batch PATCH).
+Deleting a whole recording or a whole tag removes its rows by cascade.
 
 - tag_use_error: whether a user may use a tag at all (a personal tag of
   their own, or a tag of a group they belong to).
@@ -14,15 +18,20 @@ upload parts, recording sessions (stitch) and merges.
 - share_scope_refusal: the 403 for an API token without the share scope
   when the tags would share the recording, now or when processing
   completes (mailr spec section 8).
-- attach_tags: the only writer of RecordingTag rows. It appends after the
+- tag_remove_error: whether a user may take a tag off one recording, the
+  same rule as tag_apply_error: a personal tag by its owner with view
+  access, a group tag by the group rule.
+- attach_tags: the only writer of new RecordingTag rows. It appends after the
   recording's last tag, sets added_at, skips tags already on the recording
   and applies the group-tag shares (src/services/tag_sharing.py). A
   recording that is not completed yet gets those shares when processing
   completes (apply_team_tag_auto_shares in src/tasks/processing.py).
+- detach_tags: the only remover of single RecordingTag rows. It ends the
+  shares the removed tags gave, unless another reason still gives them
+  (drop_stale_auto_shares in src/services/auto_shares.py).
 
 Callers check the rules first and keep their own response codes; attach_tags
-itself checks nothing, so a path that copies existing tags (a merge) can use
-it too.
+and detach_tags check nothing.
 """
 
 from datetime import datetime
@@ -66,6 +75,27 @@ def tag_apply_error(user, recording, tag, has_access=None):
     if not has_access(recording, user):
         return 'recording_not_found'
     return None
+
+
+REMOVE_ERRORS = {
+    'personal_tag_apply_own_only': 'personal_tag_remove_own_only',
+    'group_tag_apply_restricted': 'group_tag_remove_restricted',
+    'group_tag_apply_denied': 'group_tag_remove_denied',
+}
+
+
+def tag_remove_error(user, recording, tag, has_access=None):
+    """Why user may not take tag off recording, as an error key, or None.
+
+    The rule of tag_apply_error, so a user takes off exactly the tags the
+    user may put on: a personal tag by its owner with view access, a group
+    tag by a member who owns the recording or administers the group, with
+    edit access. Keys: tag_not_found, tag_access_denied,
+    personal_tag_remove_own_only, group_tag_remove_restricted,
+    group_tag_remove_denied and recording_not_found.
+    """
+    error = tag_apply_error(user, recording, tag, has_access)
+    return REMOVE_ERRORS.get(error, error)
 
 
 def tags_that_share(tags, *, recording=None, owner_id=None, sharing_enabled=None):
@@ -137,3 +167,27 @@ def attach_tags(recording, tags, *, sharing_enabled=None):
         apply_tag_shares(recording, tag, sharing_enabled=sharing_enabled)
         added.append(tag)
     return added
+
+
+def detach_tags(recording, tags):
+    """Take tags off recording (no commit); returns the tags taken off.
+
+    A tag not on the recording is skipped. The shares a removed tag gave end,
+    unless another group tag or the recording's group folder still gives
+    them (#570, #582). The rows are deleted through the session, so the
+    change counts as a change of the recording's tags (updated_at and the
+    recording.updated webhook).
+    """
+    from src.models import RecordingTag
+    from src.services.auto_shares import drop_stale_auto_shares
+    wanted = {tag.id: tag for tag in tags if tag is not None}
+    if not wanted:
+        return []
+    rows = RecordingTag.query.filter(RecordingTag.recording_id == recording.id,
+                                     RecordingTag.tag_id.in_(list(wanted))).all()
+    for row in rows:
+        db.session.delete(row)
+    if rows:
+        drop_stale_auto_shares(recording_ids=[recording.id])
+    removed = {row.tag_id for row in rows}
+    return [tag for tag_id, tag in wanted.items() if tag_id in removed]

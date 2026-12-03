@@ -1,12 +1,14 @@
-"""Every path that puts a tag on a recording follows one rule (src/services/tag_apply.py).
+"""Every path that puts a tag on a recording, or takes one off, follows one
+rule (src/services/tag_apply.py).
 
 The same scenarios run through the web single add, the web bulk add, API v1
 POST and PUT on a recording's tags and the v1 batch PATCH; the service-level
-paths (upload selection, session stitch, attach_tags itself) follow.
+paths (upload selection, session stitch, attach_tags itself) follow. The
+removal scenarios run through the web single and bulk remove, API v1 DELETE
+and PUT and the v1 batch PATCH.
 
-- A personal tag needs view access to the recording. API v1 asks edit
-  access for every tag write (mailr spec section 8), so a view-only
-  recipient adds a personal tag only in the web app.
+- A personal tag needs view access to the recording, on the web and in
+  API v1 alike; only its owner puts it on or takes it off.
 - A group tag needs a member of the group who owns the recording or
   administers the group, with edit access (#578, #579).
 - A group tag with sharing shares the recording with the group on every
@@ -14,12 +16,15 @@ paths (upload selection, session stitch, attach_tags itself) follow.
 - A scoped API token without the share scope cannot add a tag that would
   share the recording, now or when processing completes.
 - A tag goes after the last one, with added_at; a duplicate adds nothing.
+- Taking a tag off follows the rule of putting it on, and the shares a
+  group tag gave end with it.
 
-An architecture test keeps RecordingTag rows created in one module.
+Architecture tests keep RecordingTag rows created and removed in one module.
 
 SHARED-DB: users, groups, tags, shares, tokens and recordings are removed afterwards.
 """
 
+import ast
 import json
 import os
 import re
@@ -42,6 +47,7 @@ from src.utils.token_auth import hash_token
 app.config["WTF_CSRF_ENABLED"] = False
 
 ROUTE_PATHS = ["web_single", "web_bulk", "v1_post", "v1_put", "v1_batch"]
+REMOVE_PATHS = ["web_single", "web_bulk", "v1_delete", "v1_put", "v1_batch"]
 WEB_PATHS = {"web_single", "web_bulk"}
 V1_PATHS = ["v1_post", "v1_put", "v1_batch"]
 
@@ -78,6 +84,7 @@ def world():
             "b": Tag(name=f"b-{s}", user_id=users["owner"].id),
             "mine_viewer": Tag(name=f"v-{s}", user_id=users["viewer"].id),
             "mine_editor": Tag(name=f"e-{s}", user_id=users["editor"].id),
+            "mine_member": Tag(name=f"m-{s}", user_id=users["member"].id),
             "team": Tag(name=f"team-{s}", user_id=users["owner"].id, group_id=team.id, auto_share_on_apply=True),
             "other": Tag(name=f"other-{s}", user_id=users["owner"].id, group_id=other.id),
         }
@@ -90,6 +97,7 @@ def world():
                                          shared_with_user_id=users["editor"].id, can_edit=True))
         tokens = {}
         for key, user, scopes in (("owner", "owner", None), ("editor", "editor", None), ("viewer", "viewer", None),
+                                  ("member", "member", None),
                                   ("write", "owner", ["read", "write"]),
                                   ("share", "owner", ["read", "write", "share"]),
                                   ("upload", "owner", ["read", "write", "upload"]),
@@ -191,14 +199,18 @@ def test_owner_adds_personal_tag_after_the_last_with_added_at(world, path):
 
 
 @pytest.mark.parametrize("path", ROUTE_PATHS)
-def test_view_only_recipient_adds_own_personal_tag_on_the_web_only(world, path):
+def test_view_only_recipient_adds_own_personal_tag(world, path):
     resp = _put(world, path, "viewer", "mine_viewer")
-    if path in WEB_PATHS:
-        assert resp.status_code == 200 and _on(world, "mine_viewer")
-    else:
-        # API v1 needs edit access for every tag write (mailr spec section 8)
-        assert not _on(world, "mine_viewer")
-        assert resp.status_code == (200 if path == "v1_batch" else 403)
+    assert resp.status_code == 200, resp.get_json()
+    assert _on(world, "mine_viewer")
+
+
+@pytest.mark.parametrize("path", ROUTE_PATHS)
+def test_view_only_recipient_cannot_add_another_users_personal_tag(world, path):
+    resp = _put(world, path, "viewer", "a")
+    assert not _on(world, "a")
+    if path == "web_single":
+        assert resp.status_code == 403 and resp.get_json()["code"] == "personal_tag_apply_own_only"
 
 
 @pytest.mark.parametrize("path", ROUTE_PATHS)
@@ -286,6 +298,171 @@ def test_group_tag_on_a_recording_still_processing_shares_when_processing_comple
         db.session.commit()
         processing.apply_team_tag_auto_shares(world["pending"])
     assert _group_shares(world, "pending") == {(world["member"], False)}
+
+
+# --- Taking a tag off ----------------------------------------------------------
+
+def _visible(world, user, rec="rec"):
+    with app.app_context():
+        recording = db.session.get(Recording, world[rec])
+        return [t.id for t in recording.get_visible_tags(db.session.get(User, world[user]))]
+
+
+def _take(world, path, user, tag, rec="rec"):
+    """Take tag off rec through path as user (a session on the web, a token on v1)."""
+    tag_id, rec_id = world[tag], world[rec]
+    if path in WEB_PATHS:
+        c, headers = _client(world, user), {}
+    else:
+        c, headers = _client(world), {"Authorization": f"Bearer {world['tokens'][user]}"}
+    if path == "web_single":
+        return c.delete(f"/api/recordings/{rec_id}/tags/{tag_id}", headers=headers)
+    if path == "web_bulk":
+        return c.post("/api/recordings/bulk-tags", json={"recording_ids": [rec_id], "tag_id": tag_id,
+                                                         "action": "remove"}, headers=headers)
+    if path == "v1_delete":
+        return c.delete(f"/api/v1/recordings/{rec_id}/tags/{tag_id}", headers=headers)
+    if path == "v1_put":
+        keep = [t for t in _visible(world, user, rec) if t != tag_id]
+        return c.put(f"/api/v1/recordings/{rec_id}/tags", json={"tag_ids": keep}, headers=headers)
+    if path == "v1_batch":
+        return c.patch("/api/v1/recordings/batch", json={"recording_ids": [rec_id],
+                                                         "updates": {"remove_tag_ids": [tag_id]}}, headers=headers)
+    raise AssertionError(path)
+
+
+def _share(world, user, can_edit):
+    with app.app_context():
+        db.session.add(InternalShare(recording_id=world["rec"], owner_id=world["owner"],
+                                     shared_with_user_id=world[user], can_edit=can_edit))
+        db.session.commit()
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_owner_takes_off_own_personal_tag_and_the_rest_keep_their_order(world, path):
+    _seed(world, "a", order=1)
+    _seed(world, "b", order=2)
+    _seed(world, "mine_viewer", order=3)
+    resp = _take(world, path, "owner", "a")
+    assert resp.status_code == 200, resp.get_json()
+    assert [r[0] for r in _rows(world)] == [world["b"], world["mine_viewer"]]
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_view_only_recipient_takes_off_own_personal_tag(world, path):
+    _seed(world, "a", order=1)
+    _seed(world, "mine_viewer", order=2)
+    resp = _take(world, path, "viewer", "mine_viewer")
+    assert resp.status_code == 200, resp.get_json()
+    assert [r[0] for r in _rows(world)] == [world["a"]]
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_view_only_group_member_cannot_take_off_group_tag(world, path):
+    # A group tag on a recording gives the group's admins edit access, so a
+    # view-only recipient who may see it is a plain member (#578)
+    _share(world, "member", can_edit=False)
+    _seed(world, "team")
+    resp = _take(world, path, "member", "team")
+    assert _on(world, "team")
+    if path in ("web_single", "v1_delete"):
+        assert resp.status_code == 403 and resp.get_json()["code"] == "group_tag_remove_restricted"
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_editor_cannot_take_off_another_users_personal_tag(world, path):
+    # Not even the recording's owner: a personal tag is its owner's to remove
+    _seed(world, "mine_viewer", order=1)
+    _seed(world, "a", order=2)
+    for user, tag in (("owner", "mine_viewer"), ("editor", "a")):
+        resp = _take(world, path, user, tag)
+        assert _on(world, tag)
+        if path in ("web_single", "v1_delete"):
+            assert resp.status_code == 403 and resp.get_json()["code"] == "personal_tag_remove_own_only"
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_editor_who_administers_the_group_takes_off_group_tag_and_its_shares_end(world, path):
+    assert _put(world, "web_single", "owner", "team").status_code == 200
+    assert _group_shares(world) == {(world["member"], False)}
+    resp = _take(world, path, "editor", "team")
+    assert resp.status_code == 200, resp.get_json()
+    assert not _on(world, "team") and not _group_shares(world)
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_group_member_with_edit_access_cannot_take_off_group_tag_from_another_users_recording(world, path):
+    # Only the recording's owner or a group admin (#578)
+    _share(world, "member", can_edit=True)
+    _seed(world, "team")
+    resp = _take(world, path, "member", "team")
+    assert _on(world, "team")
+    if path in ("web_single", "v1_delete"):
+        assert resp.status_code == 403 and resp.get_json()["code"] == "group_tag_remove_restricted"
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_editor_outside_the_group_cannot_take_off_its_tag(world, path):
+    _seed(world, "other")
+    resp = _take(world, path, "editor", "other")
+    assert _on(world, "other")
+    if path in ("web_single", "v1_delete"):
+        assert resp.status_code == 403 and resp.get_json()["code"] == "tag_access_denied"
+
+
+@pytest.mark.parametrize("path", REMOVE_PATHS)
+def test_taking_off_a_tag_not_on_the_recording_changes_nothing(world, path):
+    _seed(world, "a")
+    resp = _take(world, path, "owner", "b")
+    if path in ("web_single", "v1_delete"):
+        assert resp.status_code == 404 and resp.get_json()["code"] == "tag_not_on_recording"
+    else:
+        assert resp.status_code == 200
+    assert [r[0] for r in _rows(world)] == [world["a"]]
+
+
+def test_put_by_a_view_only_recipient_keeps_what_they_may_not_remove(world):
+    # The member sees the group tag and the own personal tag; the owner's
+    # personal tag is hidden from them
+    _share(world, "member", can_edit=False)
+    _seed(world, "a", order=1)
+    _seed(world, "team", order=2)
+    _seed(world, "mine_member", order=3)
+    c = _client(world)
+    headers = {"Authorization": f"Bearer {world['tokens']['member']}"}
+    resp = c.put(f"/api/v1/recordings/{world['rec']}/tags", json={"tag_ids": []}, headers=headers)
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    assert body["removed"] == [world["mine_member"]] and body["added"] == []
+    assert [t["id"] for t in body["tags"]] == [world["team"]]
+    assert [r[0] for r in _rows(world)] == [world["a"], world["team"]]
+    # Listing the group tag keeps it; without edit access the tags on the
+    # recording keep their order, and a new tag goes after them
+    resp = c.put(f"/api/v1/recordings/{world['rec']}/tags", json={"tag_ids": [world["mine_member"], world["team"]]},
+                 headers=headers)
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json()["added"] == [world["mine_member"]]
+    assert [r[0] for r in _rows(world)] == [world["a"], world["team"], world["mine_member"]]
+
+
+def test_tag_remove_error_is_the_rule_of_tag_apply_error(world):
+    from src.services.tag_apply import tag_apply_error, tag_remove_error
+    _share(world, "member", can_edit=True)
+    with app.app_context():
+        rec = db.session.get(Recording, world["rec"])
+        for user_key in ("owner", "editor", "viewer", "member"):
+            user = db.session.get(User, world[user_key])
+            for tag_key in ("a", "b", "mine_viewer", "mine_member", "team", "other"):
+                tag = db.session.get(Tag, world[tag_key])
+                assert (tag_apply_error(user, rec, tag) is None) == (tag_remove_error(user, rec, tag) is None), \
+                    (user_key, tag_key)
+        viewer = db.session.get(User, world["viewer"])
+        assert tag_remove_error(viewer, rec, db.session.get(Tag, world["a"])) == "personal_tag_remove_own_only"
+        # Before the group tag is on the recording, its admin has view access only
+        assert tag_remove_error(viewer, rec, db.session.get(Tag, world["team"])) == "group_tag_remove_denied"
+        member = db.session.get(User, world["member"])
+        assert tag_remove_error(member, rec, db.session.get(Tag, world["team"])) == "group_tag_remove_restricted"
+        assert tag_remove_error(viewer, rec, None) == "tag_not_found"
 
 
 # --- The service-level paths --------------------------------------------------
@@ -377,6 +554,42 @@ def _calls(pattern):
 def test_recording_tag_rows_are_created_in_one_module():
     # The model's own class statement is not a call and is left out above.
     assert _calls(r"\bRecordingTag\(") == {"services/tag_apply.py"}
+
+
+def _deletes_recording_tag_rows():
+    """The functions outside tag_apply.py that name RecordingTag and delete
+    something, and the lines that drop rows from a recording's or a tag's
+    association list or delete from the table in SQL."""
+    found = set()
+    for path in SRC.rglob("*.py"):
+        rel = path.relative_to(SRC).as_posix()
+        if rel == "services/tag_apply.py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+            if "RecordingTag" not in names:
+                continue
+            if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "delete"
+                   for n in ast.walk(node)):
+                found.add(f"{rel}:{node.name}")
+        for number, line in enumerate(text.splitlines(), 1):
+            code = line.split("#", 1)[0]
+            if re.search(r"(tag|recording)_associations\s*\.(remove|clear|pop)\(", code) \
+                    or re.search(r"\.(tag|recording)_associations\s*=[^=]", code) \
+                    or re.search(r"\bdel\b.*_associations", code) \
+                    or re.search(r"DELETE\s+FROM\s+recording_tags", code, re.IGNORECASE):
+                found.add(f"{rel}:{number}")
+    return found
+
+
+def test_recording_tag_rows_are_removed_in_one_module():
+    # A tag comes off a recording only through tag_apply.detach_tags.
+    # Deleting a whole recording or a whole tag removes its rows by the
+    # models' cascade, which names no RecordingTag and is not listed here.
+    assert _deletes_recording_tag_rows() == set()
 
 
 def test_group_tag_shares_are_applied_in_one_module_and_at_completion():
