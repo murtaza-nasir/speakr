@@ -1561,9 +1561,11 @@ Each value in `speaker_map` is either a name or an object with `name` and
 `isMe`. A diarization label given as the name is accepted as text and does not
 create a saved speaker or voice sample. Set `regenerate_summary` to queue a new
 summary after the names change. On a recording that is processing or waiting
-to be processed, the names are saved but no summary is queued: `summary_queued`
-is `false` and `summary_skipped` gives the reason (`error` and the code
-`summary_follow_up_skipped`). Otherwise `summary_skipped` is `null`.
+to be processed, the names are saved and the summary is queued when the
+processing ends: `summary_queued` is `false` and `summary_deferred` says so
+(`error` and the code `summary_follow_up_deferred`). A summary that starts
+after the change reads the new names, so none is queued after it. Otherwise
+`summary_deferred` is `null`.
 
 **Request Body:**
 
@@ -1585,7 +1587,7 @@ is `false` and `summary_skipped` gives the reason (`error` and the code
   "message": "Speakers updated.",
   "recording": {"id": 123, "title": "Weekly sync", "participants": "Jane Doe, Bob", "status": "COMPLETED"},
   "summary_queued": false,
-  "summary_skipped": null,
+  "summary_deferred": null,
   "embeddings_updated": 2,
   "snippets_created": 2
 }

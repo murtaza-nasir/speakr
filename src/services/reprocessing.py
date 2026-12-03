@@ -24,9 +24,14 @@ The work that follows a transcript keeps the access rule of its own route but
 is refused on a recording that is processing (is_processing) as well:
 speaker identification (view access), title regeneration and translation
 (edit access), and the summary that follows an edit. An edit of the
-transcript or of the speaker names is still saved on a processing recording;
-only its follow-up summary is skipped (follow_up_summary_after_edit), and the
-reply says so in summary_skipped, so that the edit is never lost.
+transcript or of the speaker names is still saved on a processing recording,
+so that the edit is never lost. Its follow-up summary is deferred
+(follow_up_summary_after_edit): it is recorded on the recording and queued
+when the processing ends (run_deferred_follow_up_summary, called by
+finish_processing), and the reply says so in summary_deferred. A summary job
+that starts after the edit reads the edited transcript, so it clears the
+deferred summary (clear_deferred_follow_up_summary), and a failure, a cancel,
+a reset or a new reprocess clears it as well.
 
 Every job a reprocess or an edit queues for a recording (transcription,
 summary, follow-up summary, translation) is queued by a function of this
@@ -142,6 +147,7 @@ def queue_transcription_reprocess(recording, user, overrides=None):
     recording.transcription = None
     recording.summary = None
     recording.clear_summary_prompt_used()
+    clear_deferred_follow_up_summary(recording)
     recording.status = 'QUEUED'
     Event.query.filter_by(recording_id=recording.id).delete()
     from src.services import audit
@@ -293,6 +299,7 @@ def queue_summary_reprocess(recording, user, custom_prompt=None, prompt_mode='re
 
     recording.summary = None
     recording.clear_summary_prompt_used()
+    clear_deferred_follow_up_summary(recording)
     Event.query.filter_by(recording_id=recording.id).delete()
     from src.services import audit
     audit.record_in_tx('recording.reprocessed', recording=recording, details={'kind': 'summary'})
@@ -325,19 +332,57 @@ def queue_follow_up_summary(recording, user):
 
 
 def follow_up_summary_after_edit(recording, user):
-    """Queue the summary that follows a saved edit, or skip it.
+    """Queue the summary that follows a saved edit, or defer it.
 
     The edit is committed before this is called and stays saved either way.
-    Returns (True, None) when the summary is queued, and (False, body) when
-    the recording is processing, body being the api_error body of
-    summary_follow_up_skipped for the reply (summary_skipped).
+    Returns (True, None) when the summary is queued. On a recording that is
+    processing the summary is recorded (follow_up_summary_user_id) and
+    queued when the processing ends; the return is then (False, body), body
+    being the api_error body of summary_follow_up_deferred for the reply
+    (summary_deferred).
     """
     try:
         queue_follow_up_summary(recording, user)
     except ReprocessError:
+        recording.follow_up_summary_user_id = user.id
+        db.session.commit()
         from src.utils.localization import api_error
-        return False, api_error('summary_follow_up_skipped')
+        return False, api_error('summary_follow_up_deferred')
     return True, None
+
+
+def clear_deferred_follow_up_summary(recording):
+    """Drop a deferred follow-up summary; the caller commits.
+
+    Called when a summary job starts (it reads the edited transcript), and on
+    a failure, a cancel, a reset or a new reprocess of the recording.
+    """
+    if recording is not None and recording.follow_up_summary_user_id is not None:
+        recording.follow_up_summary_user_id = None
+
+
+def run_deferred_follow_up_summary(recording_id):
+    """Queue the follow-up summary an edit deferred, once the processing has ended.
+
+    Called at the end of finish_processing. Nothing happens without a
+    deferred summary. The user who asked must still have edit access, as for
+    a trim that waited in the queue; otherwise the summary is dropped. A
+    recording that is processing again keeps it for the next end of
+    processing. Returns the job id, or None.
+    """
+    from src.app import has_recording_access
+    from src.models import Recording, User
+    recording = db.session.get(Recording, recording_id)
+    if recording is None or recording.follow_up_summary_user_id is None:
+        return None
+    if is_processing(recording):
+        return None
+    user = db.session.get(User, recording.follow_up_summary_user_id)
+    recording.follow_up_summary_user_id = None
+    db.session.commit()
+    if user is None or not has_recording_access(recording, user, require_edit=True):
+        return None
+    return queue_follow_up_summary(recording, user)
 
 
 def queue_translation(recording, user, target_language=None):

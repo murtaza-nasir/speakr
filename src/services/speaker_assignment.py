@@ -21,10 +21,10 @@ def apply_speaker_names(recording, user, speaker_map, regenerate_summary=False):
     speaker_map: {label: {'name': str, 'isMe': bool}}. Updates participants,
     speaker usage and voice profiles, rebuilds the Inquire chunks, then either
     queues a summary or rewrites the auto-export. Returns a dict with
-    summary_queued, summary_skipped, embeddings_updated and snippets_created.
-    summary_skipped is None, or the api_error body that says why the
-    requested summary was not queued (a recording that is processing); the
-    names are saved in both cases.
+    summary_queued, summary_deferred, embeddings_updated and snippets_created.
+    summary_deferred is None, or the api_error body that says the requested
+    summary waits for the end of the processing of the recording; the names
+    are saved in both cases.
     """
     from src.services.speaker import (apply_speaker_map, labels_typed_as_names, participants_from_segments,
                                       update_speaker_usage, update_voice_profiles)
@@ -80,11 +80,11 @@ def apply_speaker_names(recording, user, speaker_map, regenerate_summary=False):
     from src.api import recordings as recordings_api
     recordings_api.reindex_recording_chunks_async(recording.id)
 
-    summary_queued, summary_skipped = False, None
+    summary_queued, summary_deferred = False, None
     if regenerate_summary:
-        # The names stay saved; a recording that is processing gets no new summary.
+        # The names stay saved; on a processing recording the summary waits.
         from src.services.reprocessing import follow_up_summary_after_edit
-        summary_queued, summary_skipped = follow_up_summary_after_edit(recording, user)
+        summary_queued, summary_deferred = follow_up_summary_after_edit(recording, user)
     if not summary_queued:
         # Without a new summary, rewrite the export now so it shows the names.
         from src.file_exporter import ENABLE_AUTO_EXPORT, export_recording
@@ -94,6 +94,6 @@ def apply_speaker_names(recording, user, speaker_map, regenerate_summary=False):
             except Exception as e:
                 current_app.logger.warning(f"Export after speaker update failed for {recording.id}: {e}")
 
-    return {'summary_queued': summary_queued, 'summary_skipped': summary_skipped,
+    return {'summary_queued': summary_queued, 'summary_deferred': summary_deferred,
             'embeddings_updated': embeddings_updated,
             'snippets_created': snippets_created}

@@ -9,10 +9,14 @@ and is refused on a recording that is processing (is_processing):
 - the summary that follows an edit (web update_transcript, web
   update_speakers, API v1 speakers/assign, and a trim through
   follow_up_summary_after_edit): the edit is saved on a processing recording
-  as before, and only the summary is skipped, named in summary_skipped;
+  as before, and the summary is deferred (summary_deferred) and queued when
+  the processing ends (finish_processing), unless a summary job started after
+  the edit; a failure, a cancel, a reset or a new reprocess drops it;
 - the web bulk reprocess and the API v1 batch transcribe: every refused
   recording is named with its code;
-- the batch caps: the messages name MAX_BATCH_REPROCESS and MAX_BATCH_DELETE.
+- the batch caps: the messages name MAX_BATCH_REPROCESS, MAX_BATCH_DELETE and
+  MAX_BULK_UPDATE, and the API v1 description of the batch delete names
+  MAX_BATCH_DELETE.
 
 SHARED-DB: users, tokens, shares and recordings are removed afterwards.
 """
@@ -184,6 +188,18 @@ def test_the_queue_functions_refuse_a_processing_recording(people, status):
 
 # ---- the summary that follows an edit ------------------------------------------------
 
+def _deferred(rec_id):
+    """The user id of the summary an edit deferred on the recording, or None."""
+    with app.app_context():
+        return db.session.get(Recording, rec_id).follow_up_summary_user_id
+
+
+def _defer(rec_id, user_id):
+    with app.app_context():
+        db.session.get(Recording, rec_id).follow_up_summary_user_id = user_id
+        db.session.commit()
+
+
 def _renamed(segments, name):
     return [{**s, 'speaker': name} for s in segments]
 
@@ -214,13 +230,15 @@ def test_an_edit_is_saved_and_only_its_follow_up_waits_for_processing(people, ch
         assert rec.status == status
     if status in BUSY_STATUSES:
         assert data['summary_queued'] is False
-        assert data['summary_skipped']['code'] == 'summary_follow_up_skipped'
-        assert data['summary_skipped']['error']
+        assert data['summary_deferred']['code'] == 'summary_follow_up_deferred'
+        assert data['summary_deferred']['error']
         assert 'summarize' not in queued, f'{channel}: {status}'
+        assert _deferred(rec_id) == people['owner'], f'{channel}: {status}: the summary was not deferred'
     else:
         assert data['summary_queued'] is True
-        assert data['summary_skipped'] is None
+        assert data['summary_deferred'] is None
         assert 'summarize' in queued, f'{channel}: {status}'
+        assert _deferred(rec_id) is None
 
 
 @pytest.mark.parametrize('channel', list(EDITS))
@@ -230,8 +248,9 @@ def test_an_edit_without_a_follow_up_skips_nothing(people, channel):
     got, data, queued = _call(people, 'owner', method, path.format(id=rec_id),
                               {**body, 'regenerate_summary': False})
     assert got == 200
-    assert (data['summary_queued'], data['summary_skipped']) == (False, None)
+    assert (data['summary_queued'], data['summary_deferred']) == (False, None)
     assert 'summarize' not in queued
+    assert _deferred(rec_id) is None
 
 
 @pytest.mark.parametrize('status,queued', [('COMPLETED', True), ('SUMMARIZING', False), ('QUEUED', False)])
@@ -245,8 +264,9 @@ def test_follow_up_summary_after_edit(people, status, queued):
     assert done is queued
     assert (skipped is None) is queued
     if not queued:
-        assert skipped['code'] == 'summary_follow_up_skipped'
+        assert skipped['code'] == 'summary_follow_up_deferred'
     assert enqueue.call_count == (1 if queued else 0)
+    assert _deferred(rec_id) == (None if queued else people['owner'])
 
 
 def test_every_edit_asks_for_its_follow_up_through_one_function():
@@ -385,3 +405,154 @@ def test_the_cap_message_names_the_constant(people, url, cap):
     data = r.get_json()
     assert r.status_code == 400 and data['code'] == f'bulk_{cap}_limit'
     assert str(limit) in data['error'] and '{{' not in data['error']
+
+
+# ---- the deferred summary at the end of the processing ---------------------------------
+
+def _summary_jobs(enqueue):
+    return [call for call in enqueue.call_args_list if call.kwargs.get('job_type') == 'summarize']
+
+
+def test_the_end_of_processing_queues_the_deferred_summary(people):
+    """The summary job that ran during the edit read the old transcript: the
+    deferred summary is queued when finish_processing ends the run, with the
+    user who asked."""
+    from src.tasks.processing import finish_processing
+    rec_id = _recording(people['owner'], status='SUMMARIZING', share_with=people['peer'], can_edit=True)
+    _defer(rec_id, people['peer'])
+    with app.app_context(), patch("src.tasks.processing.llm_config.is_configured", return_value=False), \
+            patch.object(job_queue, "enqueue", return_value=7) as enqueue:
+        finish_processing(rec_id)
+    (call,) = _summary_jobs(enqueue)
+    assert (call.kwargs['recording_id'], call.kwargs['user_id']) == (rec_id, people['peer'])
+    assert _deferred(rec_id) is None
+
+
+def test_a_summary_that_starts_after_the_edit_takes_its_place(people):
+    """A summary job that starts after the edit reads the edited transcript:
+    the deferred summary is dropped, and the run ends without a second one."""
+    from src.tasks.processing import generate_summary_only_task
+    rec_id = _recording(people['owner'], status='SUMMARIZING')
+    with app.app_context():
+        db.session.get(Recording, rec_id).transcription = 'Short'
+        db.session.commit()
+    _defer(rec_id, people['owner'])
+    with patch("src.tasks.processing.llm_config.is_configured", return_value=True), \
+            patch.object(job_queue, "enqueue", return_value=7) as enqueue:
+        generate_summary_only_task(app.app_context(), rec_id)
+    assert _summary_jobs(enqueue) == []
+    assert _deferred(rec_id) is None
+    with app.app_context():
+        assert db.session.get(Recording, rec_id).status == 'COMPLETED'
+
+
+def test_the_deferred_summary_waits_while_the_recording_is_processing(people):
+    from src.services.reprocessing import run_deferred_follow_up_summary
+    rec_id = _recording(people['owner'], status='PROCESSING')
+    _defer(rec_id, people['owner'])
+    with app.app_context(), patch.object(job_queue, "enqueue", return_value=7) as enqueue:
+        assert run_deferred_follow_up_summary(rec_id) is None
+    enqueue.assert_not_called()
+    assert _deferred(rec_id) == people['owner']
+
+
+def test_the_deferred_summary_needs_edit_access_still(people):
+    """A share revoked or made view-only while the recording was processing
+    drops the summary that user asked for."""
+    from src.services.reprocessing import run_deferred_follow_up_summary
+    rec_id = _recording(people['owner'], share_with=people['peer'], can_edit=False)
+    _defer(rec_id, people['peer'])
+    with app.app_context(), patch.object(job_queue, "enqueue", return_value=7) as enqueue:
+        assert run_deferred_follow_up_summary(rec_id) is None
+    enqueue.assert_not_called()
+    assert _deferred(rec_id) is None
+
+
+def test_no_deferred_summary_no_job(people):
+    from src.services.reprocessing import run_deferred_follow_up_summary
+    rec_id = _recording(people['owner'])
+    with app.app_context(), patch.object(job_queue, "enqueue", return_value=7) as enqueue:
+        assert run_deferred_follow_up_summary(rec_id) is None
+    enqueue.assert_not_called()
+
+
+def test_a_reset_drops_the_deferred_summary(people):
+    rec_id = _recording(people['owner'], status='QUEUED')
+    _defer(rec_id, people['owner'])
+    with app.test_client() as c:
+        r = c.post(f'/recording/{rec_id}/reset_status', headers=_headers(people, 'owner'))
+    assert r.status_code == 200
+    assert _deferred(rec_id) is None
+
+
+@pytest.mark.parametrize('job_type', ['summarize', 'reprocess_transcription'])
+def test_a_cancel_drops_the_deferred_summary(people, job_type):
+    from types import SimpleNamespace
+    from src.services.job_cancel import settle_recording
+    rec_id = _recording(people['owner'], status='SUMMARIZING')
+    _defer(rec_id, people['owner'])
+    with app.app_context(), patch.object(job_queue, "enqueue", return_value=7) as enqueue:
+        rec = db.session.get(Recording, rec_id)
+        settle_recording(rec, SimpleNamespace(job_type=job_type, restore_state=None, params=None), ran=True)
+        db.session.commit()
+    assert _summary_jobs(enqueue) == []
+    assert _deferred(rec_id) is None
+
+
+def test_a_failure_without_retry_drops_the_deferred_summary(people):
+    from src.tasks.processing import _fail_without_retry
+    rec_id = _recording(people['owner'], status='PROCESSING')
+    _defer(rec_id, people['owner'])
+    with app.app_context():
+        _fail_without_retry(db.session.get(Recording, rec_id), 'Over budget')
+    assert _deferred(rec_id) is None
+
+
+def test_a_failed_job_drops_the_deferred_summary():
+    """The job queue's final failure of a recording's job clears it before
+    the recording is finished (source check: the branch is deep in the worker)."""
+    source = pathlib.Path('src/services/job_queue.py').read_text(encoding='utf-8')
+    branch = source.split("if recording and not is_background(job_type):", 1)[1].split('\n')[:4]
+    assert any('clear_deferred_follow_up_summary(recording)' in line for line in branch)
+
+
+@pytest.mark.parametrize('route,kind', [('/recording/{id}/reprocess_summary', 'reprocess_summary'),
+                                        ('/recording/{id}/reprocess_transcription', 'reprocess_transcription')])
+def test_a_new_reprocess_drops_the_deferred_summary(people, route, kind):
+    rec_id = _recording(people['owner'])
+    _defer(rec_id, people['owner'])
+    got, data, queued = _call(people, 'owner', 'post', route.format(id=rec_id))
+    assert got == 200 and queued == [kind], data
+    assert _deferred(rec_id) is None
+
+
+# ---- bulk_update_limit and the batch delete description ------------------------------------
+
+@pytest.mark.parametrize('url,body', [
+    ('/api/recordings/bulk-tags', {'tag_id': 1, 'action': 'add'}),
+    ('/api/recordings/bulk-toggle', {'field': 'inbox', 'value': True}),
+])
+def test_the_bulk_update_cap_message_names_the_constant(people, url, body):
+    from src.api.recordings import MAX_BULK_UPDATE
+    with app.test_client() as c:
+        r = c.post(url, headers=_headers(people, 'owner'),
+                   json={**body, 'recording_ids': list(range(1, MAX_BULK_UPDATE + 2))})
+    data = r.get_json()
+    assert r.status_code == 400 and data['code'] == 'bulk_update_limit'
+    assert str(MAX_BULK_UPDATE) in data['error'] and '{{' not in data['error']
+
+
+@pytest.mark.parametrize('path', LOCALES, ids=[p.stem for p in LOCALES])
+def test_the_bulk_update_cap_message_takes_the_cap(path):
+    text = json.loads(path.read_text(encoding='utf-8'))['server']['apiError']['bulk_update_limit']
+    assert '{{max}}' in text and not re.search(r'\d', text), path.stem
+
+
+def test_the_batch_delete_description_names_the_cap():
+    from src.api.api_v1 import OPENAPI_SPEC
+    from src.services.recording_deletion import MAX_BATCH_DELETE
+    op = OPENAPI_SPEC['paths']['/recordings/batch']['delete']
+    schema = op['requestBody']['content']['application/json']['schema']
+    assert schema['properties']['recording_ids']['maxItems'] == MAX_BATCH_DELETE
+    assert str(MAX_BATCH_DELETE) in op['responses']['400']['description']
+    assert 'bulk_delete_limit' in op['responses']['400']['description']

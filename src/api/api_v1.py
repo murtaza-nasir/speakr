@@ -58,6 +58,7 @@ from src.utils.error_text import log_failure
 from src.utils.metadata_limits import PARTICIPANTS_MAX_CHARS, metadata_error
 from src.utils.assistant_limits import MAX_QUESTION_CHARS, checked_history, checked_question
 from src.utils.route_errors import unexpected_error_body
+from src.services.recording_deletion import MAX_BATCH_DELETE
 from src.services.reprocessing import MAX_BATCH_REPROCESS
 
 # Create blueprint with /api/v1 prefix
@@ -605,7 +606,7 @@ OPENAPI_SPEC = {
         },
         "/recordings/batch": {
             "patch": {"tags": ["Batch"], "summary": "Batch update recordings", "description": "Apply the same set of updates to multiple recordings in one call. Supported fields inside `updates`: `is_inbox`, `is_highlighted`, `is_archived`, `add_tag_ids` (array of tag ids to add), `remove_tag_ids` (array of tag ids to remove), `folder_id` (move all to this folder, or null to remove from any folder).", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids", "updates"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}, "updates": {"type": "object", "properties": {"is_inbox": {"type": "boolean"}, "is_highlighted": {"type": "boolean"}, "is_archived": {"type": "boolean"}, "add_tag_ids": {"type": "array", "items": {"type": "integer"}}, "remove_tag_ids": {"type": "array", "items": {"type": "integer"}}, "folder_id": {"type": "integer", "nullable": True, "description": "Target folder id, or null to remove all selected recordings from their folders. Caller must have access."}}}}}}}}, "responses": {"200": {"description": "Batch results"}, "403": {"description": "No access to target folder"}, "404": {"description": "Target folder not found"}}},
-            "delete": {"tags": ["Batch"], "summary": "Batch delete recordings", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}}}
+            "delete": {"tags": ["Batch"], "summary": "Batch delete recordings", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "maxItems": MAX_BATCH_DELETE, "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}, "400": {"description": f"More than {MAX_BATCH_DELETE} recordings (bulk_delete_limit)"}}}
         },
         "/recordings/batch/transcribe": {
             "post": {"tags": ["Batch"], "summary": "Batch queue transcriptions", "description": f"At most {MAX_BATCH_REPROCESS} recordings per request. Each recording needs edit access and must not be processing or waiting to be processed.", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "maxItems": MAX_BATCH_REPROCESS, "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results; a refused recording has success false and its code"}, "400": {"description": f"More than {MAX_BATCH_REPROCESS} recordings (bulk_reprocess_limit)"}}}
@@ -3974,7 +3975,7 @@ def assign_speakers(recording_id):
                 'status': recording.status
             },
             'summary_queued': summary_queued,
-            'summary_skipped': result['summary_skipped'],
+            'summary_deferred': result['summary_deferred'],
             'embeddings_updated': embeddings_updated,
             'snippets_created': snippets_created
         })

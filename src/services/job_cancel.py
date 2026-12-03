@@ -150,6 +150,9 @@ def settle_recording(recording, job, ran):
 
     if is_background(job.job_type):
         return 'unchanged'
+    # A canceled run drops the summary an edit deferred.
+    from src.services.reprocessing import clear_deferred_follow_up_summary
+    clear_deferred_follow_up_summary(recording)
     state = _load_snapshot(job.restore_state)
 
     if job.job_type not in _TRANSCRIPTION_SIDE and state is not None:
@@ -355,6 +358,9 @@ def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_create
                 recording.status = 'COMPLETED' if _has_transcript(recording) else 'FAILED'
                 if recording.status == 'FAILED':
                     recording.error_message = CANCELED_MESSAGE
+            if recording is not None:
+                from src.services.reprocessing import clear_deferred_follow_up_summary
+                clear_deferred_follow_up_summary(recording)
         _cancel_dependents(view)
 
     job = db.session.get(ProcessingJob, job_id)

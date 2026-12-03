@@ -489,6 +489,10 @@ def _run_migrations(app, engine):
                                     ('summary_prompt_user_id', 'INTEGER')):
             add_column('recording', column, column_type)
 
+        # The summary an edit asked for while the recording was processing,
+        # queued when the processing ends. No backfill: none is pending.
+        add_column('recording', 'follow_up_summary_user_id', 'INTEGER')
+
         # Transcription templates now bundle hotwords alongside the prompt (#309)
         add_column('initial_prompt_template', 'hotwords', 'TEXT')
 

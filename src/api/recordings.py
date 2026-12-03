@@ -76,6 +76,8 @@ recordings_bp = Blueprint('recordings', __name__)
 
 # Configuration from environment
 ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+# Most recordings one bulk tag change or bulk toggle may name (bulk_update_limit)
+MAX_BULK_UPDATE = 100
 USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
 ENABLE_CHUNKING = os.environ.get('ENABLE_CHUNKING', 'true').lower() == 'true'
 
@@ -674,7 +676,7 @@ def update_speakers(recording_id):
         from src.services.speaker_assignment import apply_speaker_names
         result = apply_speaker_names(recording, current_user, speaker_map, regenerate_summary)
         summary_queued = result['summary_queued']
-        summary_skipped = result['summary_skipped']
+        summary_deferred = result['summary_deferred']
 
         # Return recording with per-user status
         recording_dict = recording.to_dict(viewer_user=current_user)
@@ -684,7 +686,7 @@ def update_speakers(recording_id):
             'message': translate('server.apiMessage.speakersUpdated'),
             'recording': recording_dict,
             'summary_queued': summary_queued,
-            'summary_skipped': summary_skipped
+            'summary_deferred': summary_deferred
         })
 
     except Exception as e:
@@ -772,13 +774,14 @@ def update_transcript(recording_id):
         # search reflects the edits (names, corrections). Background + best-effort.
         reindex_recording_chunks_async(recording_id)
 
-        # The edit is saved; a recording that is processing gets no follow-up
-        # summary, and the reply says so (summary_skipped).
-        summary_queued, summary_skipped = False, None
+        # The edit is saved; on a recording that is processing the follow-up
+        # summary waits for the end of the processing, and the reply says so
+        # (summary_deferred).
+        summary_queued, summary_deferred = False, None
         if regenerate_summary:
             current_app.logger.info(f"Queueing summary regeneration for recording {recording_id} after transcript update.")
             from src.services.reprocessing import follow_up_summary_after_edit
-            summary_queued, summary_skipped = follow_up_summary_after_edit(recording, current_user)
+            summary_queued, summary_deferred = follow_up_summary_after_edit(recording, current_user)
         if not summary_queued:
             # Re-export the recording if auto-export is enabled; a queued
             # summary exports it when it is done.
@@ -792,7 +795,7 @@ def update_transcript(recording_id):
             'message': translate('server.apiMessage.transcriptUpdated'),
             'recording': recording_dict,
             'summary_queued': summary_queued,
-            'summary_skipped': summary_skipped
+            'summary_deferred': summary_deferred
         })
 
     except Exception as e:
@@ -1109,6 +1112,9 @@ def reset_status(recording_id):
         if recording.status in RESETTABLE_STATUSES:
             recording.status = 'FAILED'
             recording.error_message = "Manually reset from stuck or failed state."
+            # A reset drops the summary an edit deferred.
+            from src.services.reprocessing import clear_deferred_follow_up_summary
+            clear_deferred_follow_up_summary(recording)
             # A job still waiting in the queue would claim the recording
             # later and overwrite the reset. A running job cannot be stopped
             # from here; it finishes on its own and sets a final status.
@@ -3868,8 +3874,8 @@ def bulk_update_tags():
         if action not in ['add', 'remove']:
             return jsonify(api_error('invalid_bulk_tag_action')), 400
 
-        if len(recording_ids) > 100:
-            return jsonify(api_error('bulk_update_limit')), 400
+        if len(recording_ids) > MAX_BULK_UPDATE:
+            return jsonify(api_error('bulk_update_limit', max=MAX_BULK_UPDATE)), 400
 
         # Verify tag exists and user has access
         tag = db.session.get(Tag, tag_id)
@@ -4047,8 +4053,8 @@ def bulk_toggle():
         if value is None:
             return jsonify(api_error('invalid_boolean_flag', key='value')), 400
 
-        if len(recording_ids) > 100:
-            return jsonify(api_error('bulk_update_limit')), 400
+        if len(recording_ids) > MAX_BULK_UPDATE:
+            return jsonify(api_error('bulk_update_limit', max=MAX_BULK_UPDATE)), 400
 
         affected_ids = []
 

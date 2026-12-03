@@ -156,6 +156,14 @@ class Recording(db.Model):
     summary_prompt_source_name = db.Column(db.Text, nullable=True)
     summary_prompt_user_id = db.Column(db.Integer, nullable=True)
 
+    # A summary asked for by an edit (new speaker names, an edited transcript,
+    # a trim) while the recording was processing: the id of the user who
+    # asked, whose prompt the summary uses. finish_processing queues it when
+    # the processing ends, unless a summary job started after the edit; a
+    # failure, a cancel, a reset or a new reprocess clears it
+    # (reprocessing.follow_up_summary_after_edit). NULL: none is pending.
+    follow_up_summary_user_id = db.Column(db.Integer, nullable=True)
+
     # Rendered auto-export filename WITHOUT the .md extension (#348). Set on
     # first export and authoritative from then on: re-exports overwrite this
     # file and deletion renames it. Null = legacy "recording_{id}" naming, so

@@ -181,6 +181,8 @@ def _fail_without_retry(recording, message):
     """
     recording.status = 'FAILED'
     recording.error_message = message
+    from src.services.reprocessing import clear_deferred_follow_up_summary
+    clear_deferred_follow_up_summary(recording)
     db.session.commit()
     return recording.error_message
 
@@ -392,6 +394,13 @@ def finish_processing(recording_id, events_transcript=None, events_summary=None,
             queue_inquire_chunks(recording_id)
         except Exception as e:
             current_app.logger.error(f"Could not queue the Inquire chunks for completed recording {recording_id}: {e}")
+    # The summary an edit asked for while the recording was processing.
+    try:
+        from src.services.reprocessing import run_deferred_follow_up_summary
+        run_deferred_follow_up_summary(recording_id)
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Could not queue the deferred summary of recording {recording_id}: {e}")
 
 
 def queue_inquire_chunks(recording_id):
@@ -795,6 +804,10 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             return
 
         recording.status = 'SUMMARIZING'
+        # This summary reads the transcript after the commit below, edits
+        # included: a summary an edit deferred is not needed after it.
+        from src.services.reprocessing import clear_deferred_follow_up_summary
+        clear_deferred_follow_up_summary(recording)
         summarization_start_time = time.time()
         db.session.commit()
         job_control.current().stage('summarizing')

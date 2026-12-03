@@ -717,6 +717,9 @@ class FairJobQueue:
                             # Always keep recordings with FAILED status so users can see the error
                             # and reprocess later (e.g., when ASR server recovers)
                             if recording and not is_background(job_type):
+                                # A failed run drops the summary an edit deferred.
+                                from src.services.reprocessing import clear_deferred_follow_up_summary
+                                clear_deferred_follow_up_summary(recording)
                                 # Keep the recording with FAILED status so user can see the error and fix settings.
                                 # The summary after a transcript leaves it
                                 # COMPLETED with the transcript; finished
