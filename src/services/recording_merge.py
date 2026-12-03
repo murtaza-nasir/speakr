@@ -40,6 +40,7 @@ from flask import current_app
 from src.database import db
 from src.services.recording_deletion import delete_recording_completely
 from src.models import Recording
+from src.models.recording_status import TRANSCRIPTION_ENDED_STATUSES
 from src.services.tag_apply import attach_tags, tag_apply_error
 from src.services.job_queue import job_queue
 from src.services.storage.service import get_storage_service
@@ -54,7 +55,7 @@ _MERGED_BITRATE = '192k'
 # Statuses whose audio file is guaranteed stable (not being written/converted by
 # the pipeline). A source mid-transcription may have its audio_path swapped when
 # video is extracted to audio, so PENDING/PROCESSING sources are rejected.
-_STABLE_STATUSES = {'COMPLETED', 'SUMMARIZING', 'FAILED'}
+_STABLE_STATUSES = TRANSCRIPTION_ENDED_STATUSES
 
 # Distinguishes "caller did not choose a notes source" (default to the first
 # source, for API back-compat) from "explicitly keep no notes" (None).

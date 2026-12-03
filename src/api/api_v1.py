@@ -40,6 +40,7 @@ from src.database import db
 from src.services.recording_state import get_user_archived, set_user_archived
 from src.models import Recording, User, Tag, RecordingTag, Speaker, Event, TranscriptTemplate
 from src.models.processing_job import ProcessingJob
+from src.models.recording_status import RECORDING_STATUSES, RUNNING_STATUSES, SETTLED_STATUSES
 from src.models.token_usage import TokenUsage
 from src.models.transcription_usage import TranscriptionUsage
 from src.services.token_tracking import TokenTracker
@@ -162,7 +163,7 @@ OPENAPI_SPEC = {
                 "properties": {
                     "id": {"type": "integer"},
                     "title": {"type": "string"},
-                    "status": {"type": "string", "enum": ["PENDING", "PROCESSING", "SUMMARIZING", "COMPLETED", "FAILED"]},
+                    "status": {"type": "string", "enum": list(RECORDING_STATUSES)},
                     "created_at": {"type": "string", "format": "date-time"},
                     "meeting_date": {"type": "string", "format": "date-time"},
                     "file_size": {"type": "integer"},
@@ -1268,7 +1269,7 @@ def get_stats():
     completed = Recording.query.filter(recording_filter, Recording.status == 'COMPLETED').count()
     processing = Recording.query.filter(
         recording_filter,
-        Recording.status.in_(['PROCESSING', 'SUMMARIZING'])
+        Recording.status.in_(RUNNING_STATUSES)
     ).count()
     pending = Recording.query.filter(recording_filter, Recording.status == 'PENDING').count()
     failed = Recording.query.filter(recording_filter, Recording.status == 'FAILED').count()
@@ -1894,7 +1895,7 @@ def list_recordings():
     if status_filter == 'pending':
         query = query.filter(Recording.status == 'PENDING')
     elif status_filter == 'processing':
-        query = query.filter(Recording.status.in_(['PROCESSING', 'SUMMARIZING']))
+        query = query.filter(Recording.status.in_(RUNNING_STATUSES))
     elif status_filter == 'completed':
         query = query.filter(Recording.status == 'COMPLETED')
     elif status_filter == 'failed':
@@ -2884,7 +2885,7 @@ def delete_recording_audio(recording_id):
         return jsonify(api_error('deletion_not_allowed')), 403
     if recording.audio_deleted_at:
         return jsonify(api_error('audio_already_removed')), 409
-    if recording.status not in ('COMPLETED', 'FAILED'):
+    if recording.status not in SETTLED_STATUSES:
         return jsonify(api_error('audio_remove_while_processing')), 409
 
     from src.services.retention import remove_recording_audio

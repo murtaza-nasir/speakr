@@ -76,7 +76,7 @@ class Recording(db.Model):
     # Time taken for the latest translation, in wall-clock seconds (#translation).
     translation_duration_seconds = db.Column(db.Integer, nullable=True)
     summary = db.Column(db.Text, nullable=True)
-    status = db.Column(db.String(50), default='PENDING')  # PENDING, PROCESSING, SUMMARIZING, COMPLETED, FAILED
+    status = db.Column(db.String(50), default='PENDING')  # src/models/recording_status.py
     audio_path = db.Column(db.String(500))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     meeting_date = db.Column(db.DateTime, nullable=True)

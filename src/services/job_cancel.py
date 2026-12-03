@@ -30,6 +30,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 from src.database import db
+from src.models.recording_status import JOB_HELD_STATUSES, SETTLED_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +112,7 @@ def _restore_snapshot(recording, state):
             continue
         setattr(recording, field, state.get(field))
     status = state.get('status')
-    if status not in ('COMPLETED', 'FAILED'):
+    if status not in SETTLED_STATUSES:
         status = 'COMPLETED' if _has_transcript(recording) else 'FAILED'
     recording.status = status
 
@@ -350,7 +351,7 @@ def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_create
             logger.error(f"Could not settle recording {recording_id} after the cancel of job {job_id}: "
                          f"{type(e).__name__}")
             recording = db.session.get(Recording, recording_id)
-            if recording is not None and recording.status in ('QUEUED', 'PROCESSING', 'SUMMARIZING'):
+            if recording is not None and recording.status in JOB_HELD_STATUSES:
                 recording.status = 'COMPLETED' if _has_transcript(recording) else 'FAILED'
                 if recording.status == 'FAILED':
                     recording.error_message = CANCELED_MESSAGE

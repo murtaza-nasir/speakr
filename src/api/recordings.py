@@ -22,6 +22,7 @@ from src.database import db
 from src.utils.filenames import content_disposition, download_extension, download_fallback_name
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
 from src.models import *
+from src.models.recording_status import BUSY_DISPLAY_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
 from src.utils import *
 from src.utils.route_errors import internal_error
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -1090,7 +1091,7 @@ def reset_status(recording_id):
         # Allow resetting if it's stuck or failed. QUEUED is included for a
         # recording whose job never ran: reprocess refuses it as "already
         # being processed", so this is its only way out.
-        if recording.status in ['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED']:
+        if recording.status in RESETTABLE_STATUSES:
             recording.status = 'FAILED'
             recording.error_message = "Manually reset from stuck or failed state."
             # A job still waiting in the queue would claim the recording
@@ -2071,7 +2072,7 @@ def delete_recording_audio(recording_id):
             return jsonify(api_error('recording_delete_admin_only')), 403
         if recording.audio_deleted_at:
             return jsonify(api_error('audio_already_removed')), 409
-        if recording.status not in ('COMPLETED', 'FAILED'):
+        if recording.status not in SETTLED_STATUSES:
             return jsonify(api_error('audio_remove_while_processing')), 409
 
         from src.services.retention import remove_recording_audio
@@ -2815,7 +2816,7 @@ def get_inbox_recordings():
         stmt = select(Recording).where(
             Recording.user_id == current_user.id,
             Recording.is_inbox == True,
-            Recording.status.in_(['PENDING', 'PROCESSING', 'SUMMARIZING'])
+            Recording.status.in_(BUSY_DISPLAY_STATUSES)
         ).order_by(Recording.created_at.desc())
 
         # Page lookups read once, not per row (D#483)

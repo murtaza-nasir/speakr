@@ -26,12 +26,11 @@ tests/test_reprocess_rule.py drives every route through the same cases.
 
 from src.database import db
 from src.models import Event
-from src.services.recording_filters import ACTIVE_RECORDING_STATUSES
+from src.models.recording_status import IN_PROGRESS_STATUSES
 
-# Statuses of a recording with work under way or waiting: the idle filter's
-# active statuses, and STITCHING, a live recording whose chunks are being
-# joined.
-PROCESSING_STATUSES = frozenset(ACTIVE_RECORDING_STATUSES) | {'STITCHING'}
+# Statuses of a recording with work under way or waiting
+# (src/models/recording_status.py)
+PROCESSING_STATUSES = IN_PROGRESS_STATUSES
 
 # Most recordings one bulk or batch reprocess may name
 MAX_BATCH_REPROCESS = 50

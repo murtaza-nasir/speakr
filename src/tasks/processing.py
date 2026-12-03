@@ -20,6 +20,7 @@ from flask import current_app
 from src.services.llm_settings import get_temperature
 from src.database import db
 from src.models import Recording, Tag, Event, SystemSetting, RecordingTag, User
+from src.models.recording_status import TRANSCRIPT_STORED_STATUSES, TRANSCRIPTION_ENDED_STATUSES
 from src.services.llm import call_llm_completion, format_api_error_message, TokenBudgetExceeded
 from src.services import llm_config
 from src.utils import safe_json_loads
@@ -453,7 +454,7 @@ def _finish_after_post_transcript_failure(recording_id, will_auto_summarize, sum
     try:
         db.session.rollback()
         recording = db.session.get(Recording, recording_id)
-        if recording is None or recording.status in ('COMPLETED', 'SUMMARIZING'):
+        if recording is None or recording.status in TRANSCRIPT_STORED_STATUSES:
             return None
         if will_auto_summarize is None:
             will_auto_summarize = _auto_summary_decision(recording)[0]
@@ -467,7 +468,7 @@ def _finish_after_post_transcript_failure(recording_id, will_auto_summarize, sum
     try:
         db.session.rollback()
         recording = db.session.get(Recording, recording_id)
-        if recording is not None and recording.status not in ('COMPLETED', 'SUMMARIZING'):
+        if recording is not None and recording.status not in TRANSCRIPT_STORED_STATUSES:
             recording.status = 'COMPLETED'
             recording.completed_at = datetime.utcnow()
             db.session.commit()
@@ -2889,7 +2890,7 @@ def transcribe_audio_task(app_context, recording_id, filepath, filename_for_asr,
         recording = db.session.get(Recording, recording_id)
         # SUMMARIZING: the summary was handed to a job of its own (D#663),
         # and this is the time of the transcription job.
-        if recording and recording.status in ['COMPLETED', 'FAILED', 'SUMMARIZING']:
+        if recording and recording.status in TRANSCRIPTION_ENDED_STATUSES:
             end_time = datetime.utcnow()
             recording.processing_time_seconds = (end_time - start_time).total_seconds()
             db.session.commit()

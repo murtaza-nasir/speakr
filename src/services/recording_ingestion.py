@@ -75,6 +75,7 @@ from src.database import db
 from src.models import (
     Folder, GroupMembership, ProcessingJob, Recording, SystemSetting, Tag,
 )
+from src.models.recording_status import WAITING_STATUSES
 from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
@@ -214,7 +215,7 @@ def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_sta
         ProcessingJob.recording_id == existing.id,
         ProcessingJob.job_type.in_(('transcribe', 'convert')),
     ).first()
-    if existing.status in ('PENDING', 'QUEUED') and existing_job is None:
+    if existing.status in WAITING_STATUSES and existing_job is None:
         # Resolve from the existing recording (tags/folder aware), not
         # just the owner: equivalent for ASR-sourced recordings today,
         # but robust if another caller ever reuses this recovery path.

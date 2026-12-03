@@ -7,6 +7,7 @@ from flask import current_app
 
 from src.database import db
 from src.models import Recording
+from src.models.recording_status import SETTLED_STATUSES
 from src.services.storage import get_storage_service
 from src.utils.localization import api_error
 from src.utils.log_filters import loggable_locator
@@ -130,7 +131,7 @@ def process_auto_deletion():
         # or PROCESSING, so an in-flight backlog can't be swept mid-work)
         # In audio_only mode: Skip recordings where audio was already deleted
         # In full_recording mode: Include all (to catch audio-only deletions for full cleanup)
-        settled_statuses = ['COMPLETED', 'FAILED']
+        settled_statuses = SETTLED_STATUSES
         if _self.DELETION_MODE == 'audio_only':
             all_recordings = Recording.query.filter(
                 Recording.status.in_(settled_statuses),
