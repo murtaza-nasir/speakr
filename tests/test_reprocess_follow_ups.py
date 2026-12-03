@@ -72,7 +72,13 @@ def people():
         recs = [r.id for r in Recording.query.filter(Recording.user_id.in_(users)).all()]
         Event.query.filter(Event.recording_id.in_(recs)).delete(synchronize_session=False)
         InternalShare.query.filter(InternalShare.recording_id.in_(recs)).delete(synchronize_session=False)
+        from src.models import Speaker
+        from src.models.speaker_snippet import SpeakerSnippet
+        speakers = [s.id for s in Speaker.query.filter(Speaker.user_id.in_(users)).all()]
+        SpeakerSnippet.query.filter(SpeakerSnippet.speaker_id.in_(speakers)).delete(synchronize_session=False)
+        SpeakerSnippet.query.filter(SpeakerSnippet.recording_id.in_(recs)).delete(synchronize_session=False)
         Recording.query.filter(Recording.id.in_(recs)).delete(synchronize_session=False)
+        Speaker.query.filter(Speaker.user_id.in_(users)).delete(synchronize_session=False)
         APIToken.query.filter(APIToken.user_id.in_(users)).delete(synchronize_session=False)
         User.query.filter(User.id.in_(users)).delete(synchronize_session=False)
         db.session.commit()
