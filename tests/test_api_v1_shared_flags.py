@@ -5,10 +5,10 @@ columns, which are the owner's inbox and star. The web app keeps a
 recipient's flags on their SharedRecordingState row; the v1 single and
 batch PATCH now do the same, and the v1 detail shows the caller's flags.
 
-Inbox, star and archive are the per-user fields (PER_USER_FIELDS): as in
-the web app, a recipient with view access sets their own on the single and
-the batch PATCH alike, and any other field needs edit access. Both routes
-read the one rule, needs_edit_access.
+Inbox, star, archive and notes are the per-user fields (PER_USER_FIELDS):
+as in the web app and the v1 notes PUT, a recipient with view access sets
+their own on the single and the batch PATCH alike, and any other field
+needs edit access. Both routes read the one rule, needs_edit_access.
 
 SHARED-DB: the users, recording, shares and states are removed afterwards.
 """
@@ -148,6 +148,32 @@ def test_view_only_recipient_sets_own_per_user_fields(world, path):
 
 
 @pytest.mark.parametrize("path", ["single", "batch"])
+def test_view_only_recipient_writes_personal_notes(world, path):
+    w = world
+    resp = _patch(w, path, "viewer", {"notes": "mine"})
+    assert _outcome(path, resp) == (True, None), resp.get_json()
+    db.session.expire_all()
+    rec = db.session.get(Recording, w["rec"])
+    assert rec.get_user_notes(w["viewer"]) == "mine"
+    assert rec.notes != "mine"
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_owner_patch_writes_the_recordings_notes(world, path):
+    w = world
+    resp = _patch(w, path, "owner", {"notes": "owner notes"})
+    assert _outcome(path, resp) == (True, None), resp.get_json()
+    db.session.expire_all()
+    assert db.session.get(Recording, w["rec"]).notes == "owner notes"
+
+
+def test_batch_refuses_notes_that_are_not_a_string(world):
+    w = world
+    resp = _patch(w, "batch", "owner", {"notes": 5})
+    assert resp.status_code == 400 and resp.get_json()["code"] == "invalid_parameter"
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
 def test_view_only_recipient_cannot_patch_other_fields(world, path):
     w = world
     resp = _patch(w, path, "viewer", {**FLAGS, "title": "renamed"})
@@ -161,7 +187,7 @@ def test_view_only_recipient_cannot_patch_other_fields(world, path):
 
 def test_single_and_batch_patch_read_one_rule():
     import inspect
-    assert not api_v1_module.needs_edit_access(["is_inbox", "is_highlighted", "is_archived"])
+    assert not api_v1_module.needs_edit_access(["is_inbox", "is_highlighted", "is_archived", "notes"])
     assert api_v1_module.needs_edit_access(["is_inbox", "title"])
     assert not api_v1_module.needs_edit_access(["add_tag_ids"], view_keys=("add_tag_ids",))
     for route in (api_v1_module.update_recording, api_v1_module.batch_update_recordings):

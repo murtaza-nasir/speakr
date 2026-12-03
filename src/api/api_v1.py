@@ -604,7 +604,7 @@ OPENAPI_SPEC = {
             }
         },
         "/recordings/batch": {
-            "patch": {"tags": ["Batch"], "summary": "Batch update recordings", "description": "Apply the same set of updates to multiple recordings in one call. Supported fields inside `updates`: `is_inbox`, `is_highlighted`, `is_archived`, `add_tag_ids` (array of tag ids to add), `remove_tag_ids` (array of tag ids to remove), `folder_id` (move all to this folder, or null to remove from any folder).", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids", "updates"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}, "updates": {"type": "object", "properties": {"is_inbox": {"type": "boolean"}, "is_highlighted": {"type": "boolean"}, "is_archived": {"type": "boolean"}, "add_tag_ids": {"type": "array", "items": {"type": "integer"}}, "remove_tag_ids": {"type": "array", "items": {"type": "integer"}}, "folder_id": {"type": "integer", "nullable": True, "description": "Target folder id, or null to remove all selected recordings from their folders. Caller must have access."}}}}}}}}, "responses": {"200": {"description": "Batch results"}, "403": {"description": "No access to target folder"}, "404": {"description": "Target folder not found"}}},
+            "patch": {"tags": ["Batch"], "summary": "Batch update recordings", "description": "Apply the same set of updates to multiple recordings in one call. Supported fields inside `updates`: `is_inbox`, `is_highlighted`, `is_archived`, `notes` (your notes on each recording: the owner's notes, or your personal notes on a recording shared with you), `add_tag_ids` (array of tag ids to add), `remove_tag_ids` (array of tag ids to remove), `folder_id` (move all to this folder, or null to remove from any folder).", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids", "updates"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}, "updates": {"type": "object", "properties": {"is_inbox": {"type": "boolean"}, "is_highlighted": {"type": "boolean"}, "is_archived": {"type": "boolean"}, "notes": {"type": "string", "nullable": True}, "add_tag_ids": {"type": "array", "items": {"type": "integer"}}, "remove_tag_ids": {"type": "array", "items": {"type": "integer"}}, "folder_id": {"type": "integer", "nullable": True, "description": "Target folder id, or null to remove all selected recordings from their folders. Caller must have access."}}}}}}}}, "responses": {"200": {"description": "Batch results"}, "403": {"description": "No access to target folder"}, "404": {"description": "Target folder not found"}}},
             "delete": {"tags": ["Batch"], "summary": "Batch delete recordings", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}}}
         },
         "/recordings/batch/transcribe": {
@@ -2630,9 +2630,10 @@ def get_notes(recording_id):
 
 # The per-user values of a recording. Each user has their own (the owner's
 # on the recording, a recipient's on their SharedRecordingState row), so a
-# recipient with view access sets their own, as in the web app. The single
-# and the batch PATCH read this one definition.
-PER_USER_FIELDS = ('is_inbox', 'is_highlighted', 'is_archived')
+# recipient with view access sets their own, as in the web app and the v1
+# notes PUT. The single and the batch PATCH read this one definition.
+PER_USER_FLAGS = ('is_inbox', 'is_highlighted', 'is_archived')
+PER_USER_FIELDS = PER_USER_FLAGS + ('notes',)
 
 
 def needs_edit_access(keys, view_keys=()):
@@ -2704,7 +2705,7 @@ def update_recording(recording_id):
         return jsonify(api_error('invalid_folder_id')), 400
     # true/false, "true"/"false" or 0/1; anything else is refused before
     # the first change, never cast with bool() (#665, #674)
-    flags, flag_error = flag_fields(data, PER_USER_FIELDS)
+    flags, flag_error = flag_fields(data, PER_USER_FLAGS)
     if flag_error:
         return flag_error
 
@@ -4403,6 +4404,7 @@ def _batch_add_tags(recording_ids, tag_ids, needs_edit):
 @api_v1_bp.route('/recordings/batch', methods=['PATCH'])
 @require_scope('write')
 @login_required
+@audit.emits('recording.edited')
 def batch_update_recordings():
     """Batch update multiple recordings."""
     data, body_error = json_object_body()
@@ -4425,9 +4427,14 @@ def batch_update_recordings():
         if key in updates and not is_int_list(updates[key]):
             return jsonify(api_error('invalid_tag_ids')), 400
     # The same flag reading as the single PATCH (#665, #674)
-    flags, flag_error = flag_fields(updates, PER_USER_FIELDS)
+    flags, flag_error = flag_fields(updates, PER_USER_FLAGS)
     if flag_error:
         return flag_error
+    # Notes as on the single PATCH: a string or null, within the length limit
+    if 'notes' in updates:
+        error = metadata_error({'notes': updates['notes']})
+        if error:
+            return jsonify(error), 400
     # The per-user fields need view access only, as on the single PATCH
     # (needs_edit_access). Tags follow the rules of the single add and
     # remove, which a view-only recipient may meet (a personal tag of their
@@ -4494,6 +4501,13 @@ def batch_update_recordings():
                     commit=False)
             if 'is_archived' in flags:
                 set_user_archived(recording, current_user, flags['is_archived'], commit=False)
+            if 'notes' in updates:
+                # The owner's notes, or a recipient's personal notes, as on
+                # the single PATCH and the notes PUT
+                from src.services.recording_state import set_user_notes
+                set_user_notes(recording, current_user, updates['notes'])
+                if recording.user_id == current_user.id:
+                    audit.edited(recording, ['notes'])
             if 'folder_id' in updates:
                 # `target` already validated above (None to remove, or a
                 # folder the caller may put this recording in). The folder's
