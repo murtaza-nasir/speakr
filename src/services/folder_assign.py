@@ -17,10 +17,12 @@ not share by tagging: share_refusal and folder_share_refusal answer for it.
 
 The admin setting enable_folders turns the feature on and off for everyone.
 folders_enabled is the one reader of it. While folders are off, a request
-that names a folder, or takes a recording out of one, gets
-folders_disabled_refusal (403 folders_disabled); every placement rule below
-answers 'folders_disabled', so an upload, a joined upload and a merge put
-the new recording in no folder and still succeed.
+that puts a recording into a folder gets folders_disabled_refusal (403
+folders_disabled); every placement rule below answers 'folders_disabled',
+so an upload, a joined upload and a merge put the new recording in no
+folder and still succeed. Taking a recording out of its folder stays
+allowed while folders are off, on every path, and ends the shares the
+folder gave (assign_folder(recording, None)).
 """
 
 from flask import current_app, jsonify
