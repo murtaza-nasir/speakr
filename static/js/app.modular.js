@@ -7,6 +7,7 @@ import { resolveInitialSort } from './modules/utils/sort-preference.js';
 import { keepSelectionAfterReconcile } from './modules/utils/reconcile-selection.js';
 import { releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
 import { copySpanLabel } from './modules/utils/copy-span.js';
+import { isBusyDisplayStatus, isPipelineStatus, isResettableStatus, isSettledStatus } from './modules/utils/recording-status.js';
 import { useUpload } from './modules/composables/upload.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
@@ -3380,7 +3381,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Backend processing queue - recordings being processed on the server
             const backendProcessingRecordings = computed(() => {
-                return recordings.value.filter(r => ['PENDING', 'PROCESSING', 'SUMMARIZING', 'QUEUED'].includes(r.status));
+                return recordings.value.filter(r => isPipelineStatus(r.status));
             });
 
             // Job queue polling state
@@ -3478,9 +3479,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Check if we have active items that need polling
             const hasActiveProcessing = computed(() => {
-                const completedStatuses = ['completed', 'failed', 'COMPLETED', 'FAILED'];
                 const hasActiveUploads = uploadQueue.value.some(item =>
-                    !completedStatuses.includes(item.status)
+                    !['completed', 'failed'].includes(item.status) && !isSettledStatus(item.status)
                 );
                 const hasActiveJobs = activeJobs.value.length > 0;
                 const hasProcessingRecordings = backendProcessingRecordings.value.length > 0;
@@ -5332,6 +5332,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 formatStatus,
                 formatRecordingStatus,
                 getStatusClass,
+                // The status sets of src/models/recording_status.py, for the templates
+                isSettledStatus,
+                isResettableStatus,
+                isBusyDisplayStatus,
                 formatTime,
                 formatDuration,
                 formatEventDateTime,

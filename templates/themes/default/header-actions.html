@@ -65,35 +65,35 @@
             <!-- Reprocess menu: transcription and summary for settled
                  recordings, reset for stuck ones. Transcription needs the
                  audio, so it is left out once the audio is removed. -->
-            <div v-if="(selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')) || ['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED'].includes(selectedRecording.status)"
+            <div v-if="(selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)) || isResettableStatus(selectedRecording.status)"
                  class="relative hidden md:inline-flex" data-header-reprocess-menu>
                 <button @click.stop="showHeaderReprocessMenu = !showHeaderReprocessMenu; showHeaderMoreMenu = false"
                         class="btn btn--icon" :aria-expanded="showHeaderReprocessMenu" aria-haspopup="menu"
-                        :style="['PENDING', 'PROCESSING', 'SUMMARIZING'].includes(selectedRecording.status) ? 'color: rgb(249, 115, 22);' : ''"
+                        :style="isBusyDisplayStatus(selectedRecording.status) ? 'color: rgb(249, 115, 22);' : ''"
                         :title="t('headerActions.reprocess')" :aria-label="t('headerActions.reprocess')">
                     <i class="fas fa-redo-alt"></i>
                     <i class="fas fa-caret-down text-[10px] ml-0.5"></i>
                 </button>
                 <div v-if="showHeaderReprocessMenu" role="menu" class="absolute right-0 top-full mt-2 min-w-[15rem] surface-raised z-50 py-1">
-                    <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED') && !selectedRecording.audio_deleted_at"
+                    <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && !selectedRecording.audio_deleted_at"
                             role="menuitem" @click="showHeaderReprocessMenu = false; confirmReprocess('transcription', selectedRecording)"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
                         <i class="fas fa-redo-alt w-4 text-center text-[var(--text-muted)]"></i>
                         <span v-text="useAsrEndpoint ? t('tooltips.reprocessWithAsr') : t('tooltips.reprocessTranscription')"></span>
                     </button>
-                    <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+                    <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)"
                             role="menuitem" @click="showHeaderReprocessMenu = false; openRegenerateSummaryModal(selectedRecording)"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
                         <i class="fas fa-sync-alt w-4 text-center text-[var(--text-muted)]"></i>
                         <span v-text="t('buttons.reprocessSummary')" data-i18n="buttons.reprocessSummary"></span>
                     </button>
-                    <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED') && selectedRecording.transcription && !selectedRecording.incognito"
+                    <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && selectedRecording.transcription && !selectedRecording.incognito"
                             role="menuitem" @click="showHeaderReprocessMenu = false; openTranslationModal()"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
                         <i class="fas fa-language w-4 text-center text-[var(--text-muted)]"></i>
                         <span v-text="t('buttons.reprocessTranslation')" data-i18n="buttons.reprocessTranslation"></span>
                     </button>
-                    <button v-if="['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED'].includes(selectedRecording.status)"
+                    <button v-if="isResettableStatus(selectedRecording.status)"
                             role="menuitem" @click="showHeaderReprocessMenu = false; confirmReset(selectedRecording)"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap" style="color: rgb(249, 115, 22);">
                         <i class="fas fa-undo w-4 text-center"></i>
@@ -177,13 +177,13 @@
                     </button>
                     <template v-if="canDeleteRecordings && selectedRecording.can_delete !== false">
                     <div class="lg:hidden my-1 border-t border-[var(--border-primary)]"></div>
-                    <button v-if="!selectedRecording.audio_deleted_at && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+                    <button v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
                             role="menuitem" @click="showHeaderMoreMenu = false; confirmDeleteAudio(selectedRecording)"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
                         <i class="fas fa-volume-xmark w-4 text-center text-[var(--text-muted)]"></i>
                         <span v-text="((selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')) ? t('deleteAudio.actionVideo') : t('deleteAudio.action'))"></span>
                     </button>
-                    <div v-if="!selectedRecording.audio_deleted_at && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+                    <div v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
                          class="my-1 border-t border-[var(--border-primary)]"></div>
                     <button role="menuitem" @click="showHeaderMoreMenu = false; confirmDelete(selectedRecording)"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap" style="color: var(--text-danger);">

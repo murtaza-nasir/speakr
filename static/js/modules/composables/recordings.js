@@ -8,6 +8,7 @@ import { matchTagsByLabelName } from '../utils/label-links.js';
 import { confirmDialog } from '../utils/dialogs.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { isValidDateInput } from '../utils/date-filter.js';
+import { isRunningStatus } from '../utils/recording-status.js';
 
 // Guarded: the module can run before i18n.js has loaded.
 const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
@@ -295,7 +296,7 @@ export function useRecordings(state, utils, reprocessComposable) {
                     }
 
                     // Auto-start polling if recording is still processing or summarizing
-                    if (['PROCESSING', 'SUMMARIZING'].includes(fullRecording.status)) {
+                    if (isRunningStatus(fullRecording.status)) {
                         console.log(`[AUTO-POLL] Recording ${fullRecording.id} is in ${fullRecording.status} state, starting auto-polling`);
                         if (reprocessComposable && reprocessComposable.startReprocessingPoll) {
                             reprocessComposable.startReprocessingPoll(fullRecording.id);

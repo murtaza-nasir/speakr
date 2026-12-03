@@ -5,6 +5,7 @@
 
 import * as IncognitoStorage from '../db/incognito-storage.js';
 import { readJsonResponse } from '../utils/response.js';
+import { isTranscriptionPendingStatus, isTranscriptStoredStatus } from '../utils/recording-status.js';
 import { buildRegenerateBody, normalizePrompt, openingBase } from '../utils/regenerate-summary.js';
 
 export function useReprocess(state, utils) {
@@ -502,12 +503,12 @@ export function useReprocess(state, utils) {
                     }
                 }
 
-                if (['PENDING', 'QUEUED', 'PROCESSING'].includes(statusData.status)) {
+                if (isTranscriptionPendingStatus(statusData.status)) {
                     transcriptPending = true;
                 }
 
                 // Check if summarization has started (fetch transcript) or processing is complete
-                if (statusData.status === 'SUMMARIZING' || statusData.status === 'COMPLETED') {
+                if (isTranscriptStoredStatus(statusData.status)) {
                     // At SUMMARIZING, fetch only the new transcript of this run, once
                     const shouldFetch = (statusData.status === 'SUMMARIZING' && transcriptPending) ||
                                       statusData.status === 'COMPLETED';

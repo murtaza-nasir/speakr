@@ -1115,6 +1115,13 @@ def inject_assistant_name():
 
 
 @app.context_processor
+def inject_recording_status():
+    """The status sets (src/models/recording_status.py) for the server-rendered templates."""
+    from src.models import recording_status
+    return {'recording_status': recording_status}
+
+
+@app.context_processor
 def inject_inquire_mode_flag():
     """The shared header shows the Inquire button on every page."""
     return {'inquire_mode_enabled': ENABLE_INQUIRE_MODE}

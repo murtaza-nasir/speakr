@@ -593,7 +593,7 @@
                                     
                                     <div class="text-center p-4 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)] shadow-sm">
                                         <span class="block text-3xl font-bold text-[var(--text-warn-strong)]">
-                                            {% set processing_count = current_user.recordings|selectattr('status', 'in', ['PENDING', 'PROCESSING', 'SUMMARIZING'])|list|length %}
+                                            {% set processing_count = current_user.recordings|selectattr('status', 'in', recording_status.BUSY_DISPLAY_STATUSES)|list|length %}
                                             {{ processing_count }}
                                         </span>
                                         <span class="block text-sm text-[var(--text-muted)]" data-i18n="account.processingRecordings">Processing</span>

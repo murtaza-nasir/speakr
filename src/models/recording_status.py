@@ -80,7 +80,8 @@ TRANSCRIPT_STORED_STATUSES = ('SUMMARIZING', 'COMPLETED')
 """The transcription step has finished and stored its transcript.
 
 The pipeline leaves a recording in one of these alone when a step after the
-transcript fails."""
+transcript fails, and the page's status poll after a reprocess fetches the
+new transcript."""
 
 TRANSCRIPTION_ENDED_STATUSES = ('SUMMARIZING', 'COMPLETED', 'FAILED')
 """The transcription step has ended, with or without a transcript.

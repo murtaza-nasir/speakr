@@ -61,10 +61,10 @@
 
             <!-- Process: reprocess menu and speakers -->
             <div class="ws-tb-group">
-                <div v-if="(selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')) || ['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED'].includes(selectedRecording.status)"
+                <div v-if="(selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)) || isResettableStatus(selectedRecording.status)"
                      class="relative inline-flex" data-header-reprocess-menu>
                     <button @click.stop="showHeaderReprocessMenu = !showHeaderReprocessMenu; showHeaderMoreMenu = false"
-                            class="ws-tb" :class="{ 'is-on': showHeaderReprocessMenu, 'is-busy': ['PENDING', 'PROCESSING', 'SUMMARIZING'].includes(selectedRecording.status) }"
+                            class="ws-tb" :class="{ 'is-on': showHeaderReprocessMenu, 'is-busy': isBusyDisplayStatus(selectedRecording.status) }"
                             :aria-expanded="showHeaderReprocessMenu" aria-haspopup="menu"
                             :title="t('headerActions.reprocess')" :aria-label="t('headerActions.reprocess')">
                         <i class="fas fa-redo-alt"></i>
@@ -72,25 +72,25 @@
                         <i class="fas fa-caret-down ws-tb__caret"></i>
                     </button>
                     <div v-if="showHeaderReprocessMenu" role="menu" class="ws-menu absolute left-0 top-full mt-1 min-w-[15rem] z-50">
-                        <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED') && !selectedRecording.audio_deleted_at"
+                        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && !selectedRecording.audio_deleted_at"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; confirmReprocess('transcription', selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-redo-alt w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="useAsrEndpoint ? t('tooltips.reprocessWithAsr') : t('tooltips.reprocessTranscription')"></span>
                         </button>
-                        <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+                        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; openRegenerateSummaryModal(selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-sync-alt w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="t('buttons.reprocessSummary')" data-i18n="buttons.reprocessSummary"></span>
                         </button>
-                        <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED') && selectedRecording.transcription && !selectedRecording.incognito"
+                        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && selectedRecording.transcription && !selectedRecording.incognito"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; openTranslationModal()"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-language w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="t('buttons.reprocessTranslation')" data-i18n="buttons.reprocessTranslation"></span>
                         </button>
-                        <button v-if="['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED'].includes(selectedRecording.status)"
+                        <button v-if="isResettableStatus(selectedRecording.status)"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; confirmReset(selectedRecording)"
                                 class="ws-menu__item ws-menu__item--warn whitespace-nowrap">
                             <i class="fas fa-undo w-4 text-center"></i>
@@ -122,13 +122,13 @@
                         <i class="fas fa-ellipsis-vertical"></i>
                     </button>
                     <div v-if="showHeaderMoreMenu" role="menu" class="ws-menu absolute right-0 top-full mt-1 min-w-[15rem] z-50">
-                        <button v-if="!selectedRecording.audio_deleted_at && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+                        <button v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
                                 role="menuitem" @click="showHeaderMoreMenu = false; confirmDeleteAudio(selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-volume-xmark w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="((selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')) ? t('deleteAudio.actionVideo') : t('deleteAudio.action'))"></span>
                         </button>
-                        <div v-if="!selectedRecording.audio_deleted_at && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+                        <div v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
                              class="ws-menu__sep"></div>
                         <button role="menuitem" @click="showHeaderMoreMenu = false; confirmDelete(selectedRecording)"
                                 class="ws-menu__item ws-menu__item--danger whitespace-nowrap">

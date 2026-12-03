@@ -81,19 +81,19 @@
     </button>
 
     <template v-if="!selectedRecording.incognito">
-        <div v-if="(selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')) || ['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED'].includes(selectedRecording.status)"
+        <div v-if="(selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)) || isResettableStatus(selectedRecording.status)"
              class="ph-group" v-text="t('headerActions.reprocess')"></div>
-        <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED') && !selectedRecording.audio_deleted_at"
+        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && !selectedRecording.audio_deleted_at"
                 type="button" class="ph-row" data-phone-action="reprocess-transcription"
                 @click="closePhoneSheet(); confirmReprocess('transcription', selectedRecording)">
             <i class="fas fa-redo-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="useAsrEndpoint ? t('tooltips.reprocessWithAsr') : t('tooltips.reprocessTranscription')"></span>
         </button>
-        <button v-if="selectedRecording.can_edit !== false && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)"
                 type="button" class="ph-row" data-phone-action="regenerate-summary"
                 @click="closePhoneSheet(); openRegenerateSummaryModal(selectedRecording)">
             <i class="fas fa-sync-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="t('summary.regenerateSummary')"></span>
         </button>
-        <button v-if="['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED'].includes(selectedRecording.status)"
+        <button v-if="isResettableStatus(selectedRecording.status)"
                 type="button" class="ph-row ph-row--warn" data-phone-action="reset"
                 @click="closePhoneSheet(); confirmReset(selectedRecording)">
             <i class="fas fa-undo" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.resetStuckProcessing')"></span>
@@ -129,7 +129,7 @@
 
         <template v-if="canDeleteRecordings && selectedRecording.can_delete !== false">
             <div class="ph-group" v-text="t('common.delete')"></div>
-            <button v-if="!selectedRecording.audio_deleted_at && (selectedRecording.status === 'COMPLETED' || selectedRecording.status === 'FAILED')"
+            <button v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
                     type="button" class="ph-row ph-row--danger" data-phone-action="delete-audio"
                     @click="closePhoneSheet(); confirmDeleteAudio(selectedRecording)">
                 <i class="fas fa-volume-xmark" aria-hidden="true"></i>
