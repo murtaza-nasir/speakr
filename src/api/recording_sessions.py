@@ -667,8 +667,11 @@ def finalize_session(session_id):
     # folder (src/services/folder_assign.py). Without this check, an
     # attacker could finalize a session targeting another user's folder,
     # and the resulting recording would be linked to it.
+    # While folders are off, the recording is kept and put in no folder, as
+    # an upload's is.
+    from src.services.folder_assign import folders_enabled
     resolved_folder_id = None
-    if is_int(folder_id):  # true is not folder 1
+    if is_int(folder_id) and folders_enabled():  # true is not folder 1
         from src.models.organization import Folder
         from src.services.folder_assign import placement_error
         target = db.session.get(Folder, folder_id)

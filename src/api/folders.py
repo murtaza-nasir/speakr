@@ -18,7 +18,8 @@ from src.utils.localization import api_error
 from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_error, is_db_id, is_int_list, json_object_body
 from src.services.auto_shares import (drop_stale_auto_shares, regroup_error,
                                       share_scope_refusal, sharing_state, sync_source_shares)
-from src.services.folder_assign import assign_folder, folder_assign_error, folder_use_error, share_refusal
+from src.services.folder_assign import (assign_folder, folder_assign_error, folder_use_error,
+                                        folders_disabled_refusal, folders_enabled, share_refusal)
 
 # Create blueprint
 folders_bp = Blueprint('folders', __name__)
@@ -124,9 +125,8 @@ def _name_taken_key(name, group_id, group_key):
 @login_required
 def get_folders():
     """Get all folders for the current user, including group folders they have access to."""
-    # Check if folders feature is enabled - return empty array if not
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
+    # No folders while the feature is off
+    if not folders_enabled():
         return jsonify([])
 
     # Get user's personal folders
@@ -171,10 +171,9 @@ def get_folders():
 @login_required
 def create_folder():
     """Create a new folder (personal or group folder)."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -282,10 +281,9 @@ def create_folder():
 @login_required
 def update_folder(folder_id):
     """Update a folder."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     folder = db.session.get(Folder, folder_id)
     if not folder:
@@ -458,10 +456,9 @@ def update_folder(folder_id):
 @login_required
 def delete_folder(folder_id):
     """Delete a folder. Recordings in this folder will have folder_id set to NULL."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     folder = db.session.get(Folder, folder_id)
     if not folder:
@@ -498,10 +495,9 @@ def delete_folder(folder_id):
 @login_required
 def create_group_folder(group_id):
     """Create a group-scoped folder (group admins only)."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     if not _self.ENABLE_INTERNAL_SHARING:
         return jsonify(api_error('group_folders_require_internal_sharing')), 403
@@ -606,10 +602,9 @@ def create_group_folder(group_id):
 @login_required
 def get_group_folders(group_id):
     """Get all folders for a team (team members only)."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     # Verify team exists
     team = db.session.get(Group, group_id)
@@ -636,10 +631,9 @@ def get_group_folders(group_id):
 @login_required
 def assign_recording_folder(recording_id):
     """Assign a recording to a folder (or move to a different folder)."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     recording = db.session.get(Recording, recording_id)
     if not recording:
@@ -695,10 +689,9 @@ def assign_recording_folder(recording_id):
 @login_required
 def remove_recording_folder(recording_id):
     """Remove a recording from its folder."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     recording = db.session.get(Recording, recording_id)
     if not recording:
@@ -728,10 +721,9 @@ def remove_recording_folder(recording_id):
 @login_required
 def bulk_assign_folder():
     """Assign multiple recordings to a folder."""
-    # Check if folders feature is enabled
-    folders_enabled = SystemSetting.get_setting('enable_folders', False)
-    if not folders_enabled:
-        return jsonify(api_error('folders_disabled')), 403
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
 
     data, body_error = json_object_body()
     if body_error:
@@ -759,18 +751,25 @@ def bulk_assign_folder():
         if error_key:
             return jsonify(api_error(error_key)), 403
 
+    # A recording that is missing, or that the caller may not edit, is
+    # skipped and named in the reply; a missing one and one the caller cannot
+    # see answer alike.
     recordings = []
+    skipped = []
     for rec_id in recording_ids:
         recording = db.session.get(Recording, rec_id)
-        if not recording:
+        if not recording or (has_recording_access and not has_recording_access(recording, current_user)):
+            skipped.append({'id': rec_id, **api_error('recording_not_found')})
             continue
 
         # Check access (require edit permission)
         if has_recording_access:
             if not has_recording_access(recording, current_user, require_edit=True):
+                skipped.append({'id': rec_id, **api_error('permission_denied')})
                 continue
         else:
             if recording.user_id != current_user.id:
+                skipped.append({'id': rec_id, **api_error('permission_denied')})
                 continue
 
         # Another user's recording: refuse the whole move before changing any
@@ -795,7 +794,7 @@ def bulk_assign_folder():
     action = f"moved to folder {folder_id}" if folder_id else "removed from folder"
     current_app.logger.info(f"Bulk folder update: {updated_count} recordings {action} by user {current_user.id}")
 
-    return jsonify({'success': True, 'updated_count': updated_count})
+    return jsonify({'success': True, 'updated_count': updated_count, 'skipped': skipped})
 
 
 # Hot-applied System Settings (high priority) with environment fallback.

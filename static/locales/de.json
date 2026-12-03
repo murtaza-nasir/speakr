@@ -2479,6 +2479,8 @@
     "recordingsMovedToFolderPlural": "{{count}} Aufnahmen nach „{{name}}“ verschoben",
     "recordingsRemovedFromFolder": "{{count}} Aufnahme aus dem Ordner entfernt",
     "recordingsRemovedFromFolderPlural": "{{count}} Aufnahmen aus dem Ordner entfernt",
+    "recordingsSkippedInFolderMove": "{{count}} Aufnahme wurde nicht geändert: Sie existiert nicht mehr oder Sie können sie nur ansehen",
+    "recordingsSkippedInFolderMovePlural": "{{count}} Aufnahmen wurden nicht geändert: Sie existieren nicht mehr oder Sie können sie nur ansehen",
     "tagAddedToRecordings": "Tag zu {{count}} Aufnahme hinzugefügt",
     "tagAddedToRecordingsPlural": "Tag zu {{count}} Aufnahmen hinzugefügt",
     "tagRemovedFromRecordings": "Tag von {{count}} Aufnahme entfernt",

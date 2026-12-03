@@ -33,6 +33,8 @@ EVENT = {"system": "mailr", "kind": "event", "ref": "5f1c@example.com@2026-10-06
 @pytest.fixture
 def world():
     with app.app_context():
+        from src.models import SystemSetting
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         s = secrets.token_hex(4)
         owner = User(username=f"xr_{s}", email=f"xr_{s}@local.test", password="x")
         guest = User(username=f"xrg_{s}", email=f"xrg_{s}@local.test", password="x")

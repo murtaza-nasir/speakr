@@ -151,9 +151,9 @@ def describe_summary_prompt(recording, viewer):
                                    can_save=can_edit_tag(tag, viewer)))
     folder = recording.folder
     if is_owner and folder and _has_prompt(folder.custom_prompt):
-        folders_enabled = SystemSetting.get_setting('enable_folders', False)
+        from src.services.folder_assign import folders_enabled
         options.append(_option('folder', folder.custom_prompt.strip(), True, folder.name, folder.id,
-                               can_save=bool(folders_enabled) and can_edit_folder(folder, viewer)))
+                               can_save=folders_enabled() and can_edit_folder(folder, viewer)))
 
     if _has_prompt(viewer.summary_prompt):
         options.append(_option('user', viewer.summary_prompt, False, can_save=True))
@@ -191,6 +191,7 @@ def save_summary_prompt(recording, viewer, target, target_id, prompt):
     Raises SummaryPromptError otherwise.
     """
     from src.models import Folder
+    from src.services.folder_assign import folders_enabled
 
     text = prompt.strip() if isinstance(prompt, str) else ''
     if not text or len(text) > MAX_PROMPT_LENGTH:
@@ -207,7 +208,7 @@ def save_summary_prompt(recording, viewer, target, target_id, prompt):
     elif target == 'folder':
         folder = db.session.get(Folder, target_id) if is_db_id(target_id) else None
         if (folder is None or recording.folder_id != folder.id or recording.user_id != viewer.id
-                or not SystemSetting.get_setting('enable_folders', False)
+                or not folders_enabled()
                 or not can_edit_folder(folder, viewer)):
             raise SummaryPromptError('summary_prompt_save_denied', 403)
         folder.custom_prompt = text

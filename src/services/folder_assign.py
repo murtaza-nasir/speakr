@@ -14,19 +14,46 @@ writes Recording.folder_id.
 Moving a recording into a group folder can share it. A scoped API token
 without the share scope may not do that (mailr spec section 8), as it may
 not share by tagging: share_refusal and folder_share_refusal answer for it.
+
+The admin setting enable_folders turns the feature on and off for everyone.
+folders_enabled is the one reader of it. While folders are off, a request
+that names a folder, or takes a recording out of one, gets
+folders_disabled_refusal (403 folders_disabled); every placement rule below
+answers 'folders_disabled', so an upload, a joined upload and a merge put
+the new recording in no folder and still succeed.
 """
 
-from flask import current_app
+from flask import current_app, jsonify
 
 from src.database import db
+
+
+def folders_enabled():
+    """Whether the admin has turned the Folders feature on (SystemSetting 'enable_folders')."""
+    from src.models import SystemSetting
+    value = SystemSetting.get_setting('enable_folders', False)
+    if isinstance(value, str):
+        return value.strip().lower() in ('true', '1', 'yes')
+    return bool(value)
+
+
+def folders_disabled_refusal():
+    """The 403 for a request that uses folders while they are off, else None."""
+    if folders_enabled():
+        return None
+    from src.utils.localization import api_error
+    return jsonify(api_error('folders_disabled')), 403
 
 
 def folder_use_error(folder, user, denied_key):
     """denied_key when user may not use folder at all, else None.
 
     A personal folder is its owner's; a group folder is every member's.
+    While folders are off, no one may use a folder: 'folders_disabled'.
     """
     from src.models import GroupMembership
+    if not folders_enabled():
+        return 'folders_disabled'
     if folder.group_id:
         membership = GroupMembership.query.filter_by(group_id=folder.group_id, user_id=user.id).first()
         return None if membership is not None else denied_key

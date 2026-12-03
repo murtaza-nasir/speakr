@@ -69,6 +69,8 @@ def _mk_tag(user, **kwargs):
 
 
 def _mk_folder(user, **kwargs):
+    # Folders are used only while the admin has them on
+    SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
     folder = Folder(
         name=f"folder_{uuid.uuid4().hex[:8]}",
         user_id=user.id,

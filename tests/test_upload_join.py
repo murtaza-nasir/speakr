@@ -149,6 +149,8 @@ def _group():
 # ------------------------------------------------------------ the join
 
 def test_three_files_become_one_recording_with_the_upload_options(ctx):
+    from src.models import SystemSetting
+    SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
     user = _user()
     tag = Tag(name=f"t_{uuid.uuid4().hex[:6]}", user_id=user.id)
     folder = Folder(name=f"f_{uuid.uuid4().hex[:6]}", user_id=user.id)

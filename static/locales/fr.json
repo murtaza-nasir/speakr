@@ -2479,6 +2479,8 @@
     "recordingsMovedToFolderPlural": "{{count}} enregistrements déplacés dans « {{name}} »",
     "recordingsRemovedFromFolder": "{{count}} enregistrement retiré du dossier",
     "recordingsRemovedFromFolderPlural": "{{count}} enregistrements retirés du dossier",
+    "recordingsSkippedInFolderMove": "{{count}} enregistrement n’a pas été modifié : il n’existe plus ou vous pouvez seulement le consulter",
+    "recordingsSkippedInFolderMovePlural": "{{count}} enregistrements n’ont pas été modifiés : ils n’existent plus ou vous pouvez seulement les consulter",
     "tagAddedToRecordings": "Étiquette ajoutée à {{count}} enregistrement",
     "tagAddedToRecordingsPlural": "Étiquette ajoutée à {{count}} enregistrements",
     "tagRemovedFromRecordings": "Étiquette retirée de {{count}} enregistrement",
