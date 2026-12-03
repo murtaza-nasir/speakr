@@ -127,6 +127,14 @@ def test_batch_update_uses_one_code_for_hidden_and_missing(world):
     assert r.status_code == 200
     codes = {item["id"]: item.get("code") for item in r.get_json()["results"]}
     assert codes[world["foreign"]] == codes[MISSING_ID] == "not_found"
+    # The star is a per-user value, which view access sets
+    assert codes[world["viewable"]] is None
+    # An update that needs edit access is refused on the viewable recording
+    r = _call(world, "PATCH", "/api/v1/recordings/batch",
+              json={"recording_ids": [world["foreign"], MISSING_ID, world["viewable"]],
+                    "updates": {"title": "x"}})
+    codes = {item["id"]: item.get("code") for item in r.get_json()["results"]}
+    assert codes[world["foreign"]] == codes[MISSING_ID] == "not_found"
     assert codes[world["viewable"]] == "permission_denied"
 
 
