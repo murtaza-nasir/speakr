@@ -64,7 +64,9 @@ def test_tag_defaults_override_owner():
 
 
 def test_folder_fills_gaps_not_covered_by_tag():
-    with app.app_context():
+    from tests.test_folder_settings_off import folders_on
+    # A folder's settings apply while folders are on
+    with app.app_context(), folders_on():
         user = _mk_user()
         folder = Folder(name=f"f_{uuid.uuid4().hex[:6]}", user_id=user.id,
                         default_hotwords="folder_hw", default_min_speakers=3)

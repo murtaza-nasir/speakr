@@ -23,6 +23,14 @@ so an upload, a joined upload and a merge put the new recording in no
 folder and still succeed. Taking a recording out of its folder stays
 allowed while folders are off, on every path, and ends the shares the
 folder gave (assign_folder(recording, None)).
+
+A folder's settings (summary prompt, title instructions, naming and export
+templates, transcription defaults) apply to the recordings in it only
+while folders are on. effective_folder is the one reader of a recording's
+folder for its settings: while folders are off it answers None, and the
+stored folder_id brings the settings back when the admin turns folders on
+again. tests/test_folder_assign_owner.py fails on a read of a recording's
+folder outside this module, except the reads it lists with their reasons.
 """
 
 from flask import current_app, jsonify
@@ -37,6 +45,24 @@ def folders_enabled():
     if isinstance(value, str):
         return value.strip().lower() in ('true', '1', 'yes')
     return bool(value)
+
+
+def effective_folder(recording):
+    """The folder whose settings apply to recording, or None.
+
+    The recording's folder while folders are on; None while they are off, so
+    the folder's prompts, templates and transcription defaults stop applying
+    to the recordings in it. folder_id stays stored, and the settings apply
+    again when folders are turned back on.
+    """
+    if recording is None or recording.folder_id is None or not folders_enabled():
+        return None
+    from src.models import Folder
+    folder = recording.folder
+    if folder is None or folder.id != recording.folder_id:
+        # The relationship is not loaded yet after a new folder_id was set
+        folder = db.session.get(Folder, recording.folder_id)
+    return folder
 
 
 def folders_disabled_refusal():

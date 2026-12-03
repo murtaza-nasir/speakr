@@ -244,8 +244,8 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # The first source's folder is kept while the owner may still put a
     # recording there (a group folder of a group they left is not). Read
     # before the new row is added, so no query flushes it without its folder.
-    from src.services.folder_assign import assign_folder, folder_assign_error
-    first_folder = first.folder
+    from src.services.folder_assign import assign_folder, effective_folder, folder_assign_error
+    first_folder = effective_folder(first)
     if first_folder is not None and folder_assign_error(first, first_folder, user, 'folder_access_denied'):
         first_folder = None
 

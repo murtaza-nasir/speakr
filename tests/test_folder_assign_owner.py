@@ -19,6 +19,12 @@ The admin setting enable_folders is read in the same module too
 (folders_enabled): a second reader could let a path place a recording while
 folders are off, as the v1 routes, uploads, the live-session finalize and
 the merge did. A get_setting('enable_folders') call outside it fails.
+
+A recording's folder is read for its settings in the same module as well
+(effective_folder): while folders are off, a folder's settings stop
+applying to the recordings in it. A read of `<x>.folder`, or a lookup of a
+Folder by `<x>.folder_id`, outside the module fails, except the reads in
+ALLOWED_READS, which do not apply a folder's settings.
 """
 import ast
 import os
@@ -145,3 +151,85 @@ def test_only_the_folder_assign_service_reads_enable_folders():
 def test_the_owner_reads_enable_folders():
     with open(os.path.join(ROOT, OWNER), encoding="utf-8") as fh:
         assert list(_setting_reads(ast.parse(fh.read()))), "the check above would pass for the wrong reason"
+
+
+# (relative path, function) of reads of a recording's folder that apply none
+# of its settings, with the reason each stays.
+ALLOWED_READS = {
+    ("src/services/recording_scope.py", "visible_folder"):
+        "names the folder a viewer of the recording sees",
+    ("src/models/recording.py", "_serialize_tags_and_folder"):
+        "names the folder in the recording's JSON",
+    ("src/services/auto_shares.py", "_reasons"):
+        "the shares a folder gave stay while folders are off, until the recording leaves the folder",
+}
+
+
+def _folder_reads(tree):
+    """(line, function) of each read of `<x>.folder` and each Folder lookup by `<x>.folder_id`."""
+    found = []
+
+    def visit(node, function):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function = node.name
+        if isinstance(node, ast.Attribute) and node.attr == "folder" and isinstance(node.ctx, ast.Load) \
+                and not (isinstance(node.value, ast.Name) and node.value.id == "Recording"):
+            found.append((node.lineno, function))
+        if isinstance(node, ast.Call):
+            names_folder = "Folder" in ast.unparse(node.func) or (
+                node.args and isinstance(node.args[0], ast.Name) and node.args[0].id == "Folder")
+            values = list(node.args) + [k.value for k in node.keywords]
+            if names_folder and any(isinstance(v, ast.Attribute) and v.attr == "folder_id" for v in values):
+                found.append((node.lineno, function))
+            if isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) >= 2 \
+                    and isinstance(node.args[1], ast.Constant) and node.args[1].value == "folder":
+                found.append((node.lineno, function))
+        for child in ast.iter_child_nodes(node):
+            visit(child, function)
+
+    visit(tree, None)
+    return found
+
+
+def test_only_the_folder_assign_service_reads_a_recordings_folder_settings():
+    found = []
+    for dirpath, _dirs, files in os.walk(SRC):
+        for name in files:
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, ROOT)
+            if rel == OWNER:
+                continue
+            with open(path, encoding="utf-8") as fh:
+                source = fh.read()
+            lines = source.splitlines()
+            for lineno, function in _folder_reads(ast.parse(source, filename=rel)):
+                if (rel, function) in ALLOWED_READS:
+                    continue
+                found.append(f"{rel}:{lineno} ({function}): {lines[lineno - 1].strip()}")
+    assert not found, ("Read a recording's folder with src.services.folder_assign.effective_folder, "
+                       "so its settings stop applying while folders are off:\n" + "\n".join(found))
+
+
+def test_each_allowed_folder_read_still_exists():
+    for rel, function in ALLOWED_READS:
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+            functions = {f for _, f in _folder_reads(ast.parse(fh.read()))}
+        assert function in functions, f"{rel}:{function} no longer reads a folder; drop it from ALLOWED_READS"
+
+
+def test_the_check_finds_each_kind_of_folder_read():
+    sample = (
+        "def f(r):\n"
+        "    a = r.folder\n"
+        "    b = r.folder.custom_prompt\n"
+        "    c = db.session.get(Folder, r.folder_id)\n"
+        "    d = Folder.query.get(r.folder_id)\n"
+        "    e = Folder.query.filter_by(id=r.folder_id).first()\n"
+        "    g = getattr(r, 'folder', None)\n"
+        "    h = selectinload(Recording.folder)\n"
+        "    i = r.folder_id\n"
+        "    j = db.session.get(Folder, folder_id)\n"
+    )
+    assert sorted({lineno for lineno, _ in _folder_reads(ast.parse(sample))}) == [2, 3, 4, 5, 6, 7]

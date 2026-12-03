@@ -1946,7 +1946,7 @@ At most 50 recordings per request; a longer list gets `400 bulk_reprocess_limit`
 Folders organize recordings into a one-to-many structure (a recording belongs to at most one folder).
 
 !!! note "Folders must be enabled"
-    The folders feature is off by default. An administrator must enable it under **System Settings → `enable_folders`**. While disabled, `GET /api/v1/folders` returns an empty list and the create/update/delete endpoints return `403 {"error": "Folders feature is not enabled"}`.
+    The folders feature is off by default. An administrator must enable it under **System Settings → `enable_folders`**. While disabled, `GET /api/v1/folders` returns an empty list and the create/update/delete endpoints return `403 {"error": "Folders feature is not enabled"}`. A recording keeps its folder while folders are disabled, but the folder's settings (summary prompt, title instructions, naming and export templates, transcription defaults) do not apply to it; they apply again when folders are enabled. Recordings can still be taken out of their folders.
 
 Folders can be personal or group-scoped. Personal folders are editable only by their owner. Group folders are visible to all members of the group but editable only by group admins. Each folder's `to_dict()` includes a `can_edit` flag indicating whether the calling user may modify it.
 

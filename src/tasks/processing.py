@@ -602,7 +602,8 @@ def resolve_summary_prompt_detail(recording, viewer=None):
         ]
         if tags:
             return "\n\n".join(tag.custom_prompt.strip() for tag in tags), 'tag', tags
-    folder = recording.folder
+    from src.services.folder_assign import effective_folder
+    folder = effective_folder(recording)
     if owner_view and folder and folder.custom_prompt and folder.custom_prompt.strip():
         return folder.custom_prompt.strip(), 'folder', folder
     if viewer and viewer.summary_prompt and viewer.summary_prompt.strip():
@@ -636,7 +637,8 @@ def resolve_title_instructions(recording, viewer=None):
         if tag_prompts:
             return "\n\n".join(tag_prompts), 'tag'
 
-    folder = recording.folder
+    from src.services.folder_assign import effective_folder
+    folder = effective_folder(recording)
     if folder and folder.title_prompt and folder.title_prompt.strip():
         return folder.title_prompt.strip(), 'folder'
 
@@ -909,9 +911,11 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
         if recording.title:
             context_parts.append(f"Recording title: {recording.title}")
 
-        # Add folder information if recording is in a folder
-        if recording.folder:
-            context_parts.append(f"Folder: {recording.folder.name}")
+        # Add folder information if recording is in a folder (while folders are on)
+        from src.services.folder_assign import effective_folder
+        folder = effective_folder(recording)
+        if folder:
+            context_parts.append(f"Folder: {folder.name}")
 
         # Add selected tags information (the owner's view of the tags, #412)
         if recording.owner:
