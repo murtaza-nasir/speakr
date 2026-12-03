@@ -7,7 +7,7 @@ import { resolveInitialSort } from './modules/utils/sort-preference.js';
 import { keepSelectionAfterReconcile } from './modules/utils/reconcile-selection.js';
 import { releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
 import { copySpanLabel } from './modules/utils/copy-span.js';
-import { isBusyDisplayStatus, isPipelineStatus, isResettableStatus, isSettledStatus } from './modules/utils/recording-status.js';
+import { isInProgressStatus, isPipelineStatus, isResettableStatus, isSettledStatus } from './modules/utils/recording-status.js';
 import { useUpload } from './modules/composables/upload.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
@@ -5335,7 +5335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // The status sets of src/models/recording_status.py, for the templates
                 isSettledStatus,
                 isResettableStatus,
-                isBusyDisplayStatus,
+                isInProgressStatus,
                 formatTime,
                 formatDuration,
                 formatEventDateTime,

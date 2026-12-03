@@ -64,7 +64,7 @@
                 <div v-if="(selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)) || isResettableStatus(selectedRecording.status)"
                      class="relative inline-flex" data-header-reprocess-menu>
                     <button @click.stop="showHeaderReprocessMenu = !showHeaderReprocessMenu; showHeaderMoreMenu = false"
-                            class="ws-tb" :class="{ 'is-on': showHeaderReprocessMenu, 'is-busy': isBusyDisplayStatus(selectedRecording.status) }"
+                            class="ws-tb" :class="{ 'is-on': showHeaderReprocessMenu, 'is-busy': isInProgressStatus(selectedRecording.status) }"
                             :aria-expanded="showHeaderReprocessMenu" aria-haspopup="menu"
                             :title="t('headerActions.reprocess')" :aria-label="t('headerActions.reprocess')">
                         <i class="fas fa-redo-alt"></i>

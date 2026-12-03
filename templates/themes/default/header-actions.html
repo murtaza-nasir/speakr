@@ -69,7 +69,7 @@
                  class="relative hidden md:inline-flex" data-header-reprocess-menu>
                 <button @click.stop="showHeaderReprocessMenu = !showHeaderReprocessMenu; showHeaderMoreMenu = false"
                         class="btn btn--icon" :aria-expanded="showHeaderReprocessMenu" aria-haspopup="menu"
-                        :style="isBusyDisplayStatus(selectedRecording.status) ? 'color: rgb(249, 115, 22);' : ''"
+                        :style="isInProgressStatus(selectedRecording.status) ? 'color: rgb(249, 115, 22);' : ''"
                         :title="t('headerActions.reprocess')" :aria-label="t('headerActions.reprocess')">
                     <i class="fas fa-redo-alt"></i>
                     <i class="fas fa-caret-down text-[10px] ml-0.5"></i>

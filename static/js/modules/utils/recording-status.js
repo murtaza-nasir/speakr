@@ -3,16 +3,16 @@
 // question it answers; tests/test_recording_status_sets.py fails when the two
 // differ, and on a page script or template that spells out its own list.
 
-export const RUNNING_STATUSES = Object.freeze(['PROCESSING', 'SUMMARIZING']);
+export const IN_PROGRESS_STATUSES = Object.freeze(['STITCHING', 'PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING']);
 export const PIPELINE_STATUSES = Object.freeze(['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING']);
 export const TRANSCRIPTION_PENDING_STATUSES = Object.freeze(['PENDING', 'QUEUED', 'PROCESSING']);
 export const TRANSCRIPT_STORED_STATUSES = Object.freeze(['SUMMARIZING', 'COMPLETED']);
 export const SETTLED_STATUSES = Object.freeze(['COMPLETED', 'FAILED']);
-export const RESETTABLE_STATUSES = Object.freeze(['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED']);
-export const BUSY_DISPLAY_STATUSES = Object.freeze(['PENDING', 'PROCESSING', 'SUMMARIZING']);
+export const RESETTABLE_STATUSES = Object.freeze(['STITCHING', 'PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED']);
 
-// A transcription or a summary runs: opening the recording starts the status poll.
-export const isRunningStatus = (status) => RUNNING_STATUSES.includes(status);
+// Work runs or waits: opening the recording starts the status poll, and the
+// reprocess button shows its busy colour.
+export const isInProgressStatus = (status) => IN_PROGRESS_STATUSES.includes(status);
 
 // Waiting for or running the pipeline: the processing queue lists the recording.
 export const isPipelineStatus = (status) => PIPELINE_STATUSES.includes(status);
@@ -28,6 +28,3 @@ export const isSettledStatus = (status) => SETTLED_STATUSES.includes(status);
 
 // Stuck or failed: the reset action is offered.
 export const isResettableStatus = (status) => RESETTABLE_STATUSES.includes(status);
-
-// The reprocess button shows its busy colour.
-export const isBusyDisplayStatus = (status) => BUSY_DISPLAY_STATUSES.includes(status);

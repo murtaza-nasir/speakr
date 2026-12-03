@@ -14,7 +14,7 @@ from flask_login import login_required, current_user, login_user
 
 from src.database import db
 from src.models import *
-from src.models.recording_status import RUNNING_STATUSES
+from src.models.recording_status import RUNNING_STATUSES, WAITING_STATUSES
 from src.utils import *
 from src.utils.route_errors import internal_error
 from src.utils.localization import translate, api_error
@@ -996,7 +996,7 @@ def admin_get_stats():
     processing_recordings = Recording.query.filter(Recording.status.in_(RUNNING_STATUSES)).count()
     transcribing_recordings = Recording.query.filter_by(status='PROCESSING').count()
     summarizing_recordings = Recording.query.filter_by(status='SUMMARIZING').count()
-    pending_recordings = Recording.query.filter_by(status='PENDING').count()
+    pending_recordings = Recording.query.filter(Recording.status.in_(WAITING_STATUSES)).count()
     failed_recordings = Recording.query.filter_by(status='FAILED').count()
     audio_removed_recordings = Recording.query.filter(Recording.audio_deleted_at.isnot(None)).count()
     archived_recordings = Recording.query.filter(Recording.is_archived.is_(True)).count()

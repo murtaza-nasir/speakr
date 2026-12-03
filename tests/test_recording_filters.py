@@ -109,7 +109,7 @@ def test_needs_transcription_includes_blank_and_error_transcripts():
         assert ready.id not in selected
 
 
-@pytest.mark.parametrize("status", ["QUEUED", "PENDING", "PROCESSING", "SUMMARIZING"])
+@pytest.mark.parametrize("status", ["STITCHING", "QUEUED", "PENDING", "PROCESSING", "SUMMARIZING"])
 def test_needs_transcription_excludes_every_active_status(status):
     with _db():
         user = _user()

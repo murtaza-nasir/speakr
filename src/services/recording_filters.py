@@ -16,7 +16,7 @@ Every predicate returns a SQLAlchemy expression over ``Recording``:
   still contains the literal ``SPEAKER_`` token, i.e. structured speaker
   labels that have not been replaced with names.
 
-"Idle" means a status outside ``PIPELINE_STATUSES``
+"Idle" means a status outside ``IN_PROGRESS_STATUSES``
 (src/models/recording_status.py); a NULL
 status counts as idle, for rows written before the column existed. "Blank"
 means NULL or ``trim(column) = ''``, so stray spaces do not hide a recording
@@ -27,12 +27,10 @@ wildcard.
 
 from src.database import db
 from src.models import Recording
-from src.models.recording_status import PIPELINE_STATUSES
+from src.models.recording_status import IN_PROGRESS_STATUSES
 from src.utils.error_formatting import TRANSCRIPTION_ERROR_PREFIXES
 from src.utils.search import LIKE_ESCAPE, escape_like
 
-# The name before src/models/recording_status.py
-ACTIVE_RECORDING_STATUSES = PIPELINE_STATUSES
 SUMMARY_NEEDS_PREFIXES = [
     '[Summary generation failed:',
     '[Summary skipped:',
@@ -44,7 +42,7 @@ def idle_recording_condition():
     """Recordings that are not currently queued or running work."""
     return db.or_(
         Recording.status.is_(None),
-        ~Recording.status.in_(PIPELINE_STATUSES),
+        ~Recording.status.in_(IN_PROGRESS_STATUSES),
     )
 
 

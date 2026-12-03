@@ -79,15 +79,16 @@ def test_every_set_names_known_statuses_once():
 
 
 def test_the_sets_relate_as_documented():
-    assert set(rs.IN_PROGRESS_STATUSES) == set(rs.PIPELINE_STATUSES) | {"STITCHING"}
-    assert set(rs.PIPELINE_STATUSES) == set(rs.WAITING_STATUSES) | set(rs.RUNNING_STATUSES)
-    assert set(rs.IN_PROGRESS_STATUSES) | set(rs.SETTLED_STATUSES) == NAMES
-    assert not set(rs.IN_PROGRESS_STATUSES) & set(rs.SETTLED_STATUSES)
-    assert set(rs.RESETTABLE_STATUSES) == set(rs.PIPELINE_STATUSES) | {"FAILED"}
+    in_progress = set(rs.IN_PROGRESS_STATUSES)
+    assert in_progress == set(rs.WAITING_STATUSES) | set(rs.RUNNING_STATUSES)
+    assert not set(rs.WAITING_STATUSES) & set(rs.RUNNING_STATUSES)
+    assert set(rs.PIPELINE_STATUSES) == in_progress - {"STITCHING"}
+    assert in_progress | set(rs.SETTLED_STATUSES) == NAMES
+    assert not in_progress & set(rs.SETTLED_STATUSES)
+    assert set(rs.RESETTABLE_STATUSES) == in_progress | {"FAILED"}
     assert set(rs.TRANSCRIPTION_ENDED_STATUSES) == set(rs.TRANSCRIPT_STORED_STATUSES) | {"FAILED"}
-    for subset in (rs.WAITING_STATUSES, rs.RUNNING_STATUSES, rs.TRANSCRIPTION_PENDING_STATUSES,
-                   rs.JOB_HELD_STATUSES, rs.BUSY_DISPLAY_STATUSES):
-        assert set(subset) <= set(rs.IN_PROGRESS_STATUSES), subset
+    for subset in (rs.TRANSCRIPTION_PENDING_STATUSES, rs.JOB_HELD_STATUSES):
+        assert set(subset) <= in_progress, subset
 
 
 def test_reprocessing_keeps_its_names():

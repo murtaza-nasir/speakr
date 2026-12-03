@@ -307,6 +307,8 @@ GET /api/v1/stats
 }
 ```
 
+`recordings.pending` counts recordings that are `PENDING` or `QUEUED`, and `recordings.processing` counts recordings that are `STITCHING`, `PROCESSING` or `SUMMARIZING`.
+
 ??? example "gethomepage.dev Widget Configuration"
     ```yaml
     - Speakr:
@@ -583,7 +585,7 @@ GET /api/v1/recordings
 |-----------|------|---------|-------------|
 | `page` | integer | 1 | Page number |
 | `per_page` | integer | 25 | Items per page (max: 100) |
-| `status` | string | `all` | Filter: `all`, `pending`, `processing`, `completed`, `failed` |
+| `status` | string | `all` | Filter: `all`, `pending` (`PENDING` or `QUEUED`), `processing` (`STITCHING`, `PROCESSING` or `SUMMARIZING`), `completed`, `failed` |
 | `sort_by` | string | `created_at` | Sort field: `created_at`, `meeting_date`, `title`, `file_size`, `status`, `updated_at` |
 | `sort_order` | string | `desc` | Sort order: `asc`, `desc` |
 | `date_from` | string | - | Filter from date (ISO format, 1900 to 2100) |
@@ -994,6 +996,7 @@ GET /api/v1/recordings/{id}/status
 
 | Status | Description |
 |--------|-------------|
+| `STITCHING` | The chunks of a live recording are being joined into one file |
 | `PENDING` | Waiting in queue |
 | `QUEUED` | Waiting for conversion or transcription (see `stage`) |
 | `PROCESSING` | Transcription in progress |

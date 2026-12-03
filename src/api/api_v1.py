@@ -40,7 +40,7 @@ from src.database import db
 from src.services.recording_state import get_user_archived, set_user_archived
 from src.models import Recording, User, Tag, RecordingTag, Speaker, Event, TranscriptTemplate
 from src.models.processing_job import ProcessingJob
-from src.models.recording_status import RECORDING_STATUSES, RUNNING_STATUSES, SETTLED_STATUSES
+from src.models.recording_status import RECORDING_STATUSES, RUNNING_STATUSES, SETTLED_STATUSES, WAITING_STATUSES
 from src.models.token_usage import TokenUsage
 from src.models.transcription_usage import TranscriptionUsage
 from src.services.token_tracking import TokenTracker
@@ -465,7 +465,7 @@ OPENAPI_SPEC = {
             "get": {
                 "tags": ["Stats"],
                 "summary": "Get system statistics",
-                "description": "Returns stats compatible with gethomepage.dev widgets",
+                "description": "Returns stats compatible with gethomepage.dev widgets. recordings.pending counts PENDING and QUEUED recordings; recordings.processing counts STITCHING, PROCESSING and SUMMARIZING.",
                 "parameters": [{"name": "scope", "in": "query", "schema": {"type": "string", "enum": ["user", "all"], "default": "user"}, "description": "user=personal stats, all=global (admin only)"}],
                 "responses": {"200": {"description": "Stats object"}}
             }
@@ -485,7 +485,7 @@ OPENAPI_SPEC = {
                 "parameters": [
                     {"name": "page", "in": "query", "schema": {"type": "integer", "default": 1}},
                     {"name": "per_page", "in": "query", "schema": {"type": "integer", "default": 25, "maximum": 100}},
-                    {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["all", "pending", "processing", "completed", "failed"]}},
+                    {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["all", "pending", "processing", "completed", "failed"]}, "description": "pending: PENDING or QUEUED; processing: STITCHING, PROCESSING or SUMMARIZING"},
                     {"name": "sort_by", "in": "query", "schema": {"type": "string", "enum": ["created_at", "meeting_date", "title", "file_size", "status", "updated_at"]}},
                     {"name": "updated_since", "in": "query", "schema": {"type": "string", "format": "date-time"}, "description": "Only recordings changed after this time"},
                     {"name": "date_from", "in": "query", "schema": {"type": "string"}, "description": "ISO 8601 date or date-time from 1900 to 2100; a bad value is a 400"},
@@ -1241,6 +1241,7 @@ def get_stats():
     Returns JSON compatible with gethomepage.dev custom API widget:
     {
         "recordings": {"total": N, "completed": N, "processing": N, "pending": N, "failed": N},
+            (pending: PENDING or QUEUED; processing: STITCHING, PROCESSING or SUMMARIZING)
         "storage": {"used_bytes": N, "used_human": "X.X GB"},
         "queue": {"jobs_queued": N, "jobs_processing": N},
         "tokens": {"used_this_month": N, "budget": N, "percentage": N},
@@ -1271,7 +1272,7 @@ def get_stats():
         recording_filter,
         Recording.status.in_(RUNNING_STATUSES)
     ).count()
-    pending = Recording.query.filter(recording_filter, Recording.status == 'PENDING').count()
+    pending = Recording.query.filter(recording_filter, Recording.status.in_(WAITING_STATUSES)).count()
     failed = Recording.query.filter(recording_filter, Recording.status == 'FAILED').count()
 
     # Storage calculation. Exclude recordings whose audio was removed by
@@ -1825,7 +1826,8 @@ def list_recordings():
     Query params:
         page: Page number (default: 1)
         per_page: Items per page (default: 25, max: 100)
-        status: Filter by status (pending, processing, completed, failed, all)
+        status: Filter by status (pending, processing, completed, failed, all);
+            pending is PENDING or QUEUED, processing is STITCHING, PROCESSING or SUMMARIZING
         sort_by: Sort field (created_at, meeting_date, title, file_size, status)
         sort_order: asc or desc (default: desc)
         date_from: Filter from date (ISO format, 1900 to 2100; else 400)
@@ -1893,7 +1895,7 @@ def list_recordings():
 
     # Status filter
     if status_filter == 'pending':
-        query = query.filter(Recording.status == 'PENDING')
+        query = query.filter(Recording.status.in_(WAITING_STATUSES))
     elif status_filter == 'processing':
         query = query.filter(Recording.status.in_(RUNNING_STATUSES))
     elif status_filter == 'completed':

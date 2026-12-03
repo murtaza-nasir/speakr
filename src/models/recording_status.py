@@ -32,29 +32,35 @@ RECORDING_STATUSES = ('STITCHING', 'PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZI
 WAITING_STATUSES = ('PENDING', 'QUEUED')
 """No work has started: the file is stored, and a job may wait in the queue.
 
-The upload retry of an ASR delivery queues the transcription again for a
-recording in one of these statuses that has no job."""
+The "pending" count of the admin and API v1 statistics and the API v1
+``status=pending`` filter. The upload retry of an ASR delivery queues the
+transcription again for a recording in one of these statuses that has no
+job."""
 
-RUNNING_STATUSES = ('PROCESSING', 'SUMMARIZING')
-"""A transcription or a summary runs (or the summary waits for a worker).
+RUNNING_STATUSES = ('STITCHING', 'PROCESSING', 'SUMMARIZING')
+"""A step of the processing is under way: the joining of a live recording's
+chunks, the transcription, or the summary (whose job may still wait for a
+worker).
 
-The "processing" count of the admin and API v1 statistics, the API v1
-``status=processing`` filter, and the page's automatic status poll when a
-recording is opened. STITCHING is not in it, and the statistics count QUEUED
-in no bucket: an open question for the owner."""
+The "processing" count of the admin and API v1 statistics and the API v1
+``status=processing`` filter. With WAITING_STATUSES it makes up
+IN_PROGRESS_STATUSES."""
 
 PIPELINE_STATUSES = ('PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING')
 """Waiting for or running the transcription and summary pipeline.
 
 STITCHING is not in it: the joining of a live recording's chunks comes
-before the pipeline. The "needs transcription / summary / speakers" filters
-leave these recordings out (they are not idle), and the page's processing
-queue lists them."""
+before the pipeline, and its stitch job shows in the job list. The page's
+processing queue lists these recordings."""
 
 IN_PROGRESS_STATUSES = ('STITCHING',) + PIPELINE_STATUSES
 """Work on the recording runs or waits: is it still processing?
 
-A reprocess is refused for these (reprocessing.is_processing)."""
+A reprocess is refused for these (reprocessing.is_processing). The "needs
+transcription / summary / speakers" filters leave them out (they are not
+idle). The inbox list, the processing count of the account page and the
+busy colour of the reprocess button count them, and opening one starts the
+page's status poll."""
 
 TRANSCRIPTION_PENDING_STATUSES = ('PENDING', 'QUEUED', 'PROCESSING')
 """The pipeline has not stored this run's transcript yet.
@@ -73,8 +79,8 @@ SETTLED_STATUSES = ('COMPLETED', 'FAILED')
 """Finished: no work runs or waits, and none starts on its own.
 
 The audio may be removed, retention may delete the recording, a canceled
-reprocess restores one of these, and the page offers the reprocess, trim and
-download actions."""
+reprocess restores one of these, and the page offers the reprocess actions
+and the audio removal."""
 
 TRANSCRIPT_STORED_STATUSES = ('SUMMARIZING', 'COMPLETED')
 """The transcription step has finished and stored its transcript.
@@ -90,15 +96,11 @@ The audio file no longer changes (a transcription may swap a video for its
 extracted audio), so a merge accepts these sources, and the transcription
 job records its processing time."""
 
-RESETTABLE_STATUSES = PIPELINE_STATUSES + ('FAILED',)
+RESETTABLE_STATUSES = IN_PROGRESS_STATUSES + ('FAILED',)
 """The user may reset the recording to FAILED (stuck or failed).
 
-STITCHING is not in it: whether a recording stuck in STITCHING may be reset
-is an open question for the owner."""
-
-BUSY_DISPLAY_STATUSES = ('PENDING', 'PROCESSING', 'SUMMARIZING')
-"""The older "processing" set of the inbox list, the account page count and
-the busy colour of the reprocess button.
-
-It is PIPELINE_STATUSES without QUEUED, which it predates. Whether these
-should become IN_PROGRESS_STATUSES is an open question for the owner."""
+The reset retires the recording's waiting jobs and leaves a running job to
+finish, which then sets its own status. For a STITCHING recording this
+means: a waiting stitch job is retired, a running one completes the stitch
+and queues the transcription, and the live session and its chunks are kept,
+so the stale-session sweep can still stitch them later."""
