@@ -80,7 +80,7 @@ from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
 from src.utils.audio_conversion import convert_if_needed
-from src.utils.dates import to_utc_naive
+from src.utils.dates import MeetingDateError, parse_meeting_date, to_utc_naive
 from src.utils.log_filters import loggable_error, loggable_locator, loggable_path
 from src.utils.ffmpeg_utils import FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError
 from src.utils.ffprobe import (
@@ -154,15 +154,11 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
                 original_filename=original_filename,
                 notes=form.get('notes'),
             )
-            replay_meeting_date = None
-            raw_meeting_date = form.get('meeting_date')
-            if raw_meeting_date:
-                try:
-                    replay_meeting_date = to_utc_naive(
-                        datetime.fromisoformat(raw_meeting_date.replace('Z', '+00:00'))
-                    )
-                except (ValueError, TypeError):
-                    pass
+            # Read as the upload below stores it (src/utils/dates.py).
+            try:
+                replay_meeting_date = parse_meeting_date(form.get('meeting_date'))
+            except MeetingDateError:
+                replay_meeting_date = None
             if replay_meeting_date is not None:
                 duplicate_query = duplicate_query.filter_by(meeting_date=replay_meeting_date)
             else:
@@ -1515,16 +1511,16 @@ def ingest(
         # Determine meeting_date: prefer user-provided, then client lastModified, then file metadata, then current time
         meeting_date = None
 
-        # First try user-provided meeting_date (ISO 8601 format)
-        if user_meeting_date:
-            try:
-                parsed = datetime.fromisoformat(user_meeting_date.replace('Z', '+00:00'))
-                # meeting_date is stored as naive UTC: convert zone-aware input
-                # to UTC before stripping the timezone
-                meeting_date = to_utc_naive(parsed)
+        # First try the user-provided meeting_date, read as on every path
+        # (src/utils/dates.py). The API v1 upload refuses a value that is
+        # not a date before this point; here it falls through to the
+        # file's dates.
+        try:
+            meeting_date = parse_meeting_date(user_meeting_date)
+            if meeting_date:
                 current_app.logger.info(f"Using user-provided meeting_date: {meeting_date}")
-            except (ValueError, TypeError) as e:
-                current_app.logger.warning(f"Could not parse user meeting_date '{user_meeting_date}': {e}")
+        except MeetingDateError as e:
+            current_app.logger.warning(f"Could not parse user meeting_date '{user_meeting_date}': {e}")
 
         # Then try parsing a date from the filename when the user opted in
         # (#342). The pattern is explicit user intent, so it outranks the

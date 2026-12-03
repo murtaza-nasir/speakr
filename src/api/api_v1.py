@@ -21,7 +21,7 @@ import math
 from datetime import datetime, date, timedelta, timezone
 from functools import wraps
 
-from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, to_utc_naive
+from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date, to_utc_naive
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
                                     parse_flag, str_field)
 
@@ -2709,6 +2709,14 @@ def update_recording(recording_id):
     flags, flag_error = flag_fields(data, PER_USER_FLAGS)
     if flag_error:
         return flag_error
+    # The date is read as on every path (src/utils/dates.py), and a value
+    # that is not one is refused before the first change
+    meeting_date = None
+    if 'meeting_date' in data:
+        try:
+            meeting_date = parse_meeting_date(data['meeting_date'])
+        except MeetingDateError:
+            return jsonify(api_error('invalid_meeting_date')), 400
 
     # Update fields if provided
     if 'title' in data:
@@ -2726,15 +2734,7 @@ def update_recording(recording_id):
         if not (data['summary'] or '').strip():
             recording.clear_summary_prompt_used()
     if 'meeting_date' in data:
-        try:
-            if data['meeting_date']:
-                # meeting_date is stored as naive UTC (like created_at): convert
-                # zone-aware input to UTC before storing
-                recording.meeting_date = to_utc_naive(datetime.fromisoformat(data['meeting_date'].replace('Z', '+00:00')))
-            else:
-                recording.meeting_date = None
-        except (ValueError, TypeError, AttributeError):
-            return jsonify(api_error('invalid_meeting_date')), 400
+        recording.meeting_date = meeting_date
     if 'is_inbox' in flags or 'is_highlighted' in flags:
         # Inbox and star are per user: a shared editor sets their own (#599)
         set_user_recording_status(
@@ -4822,7 +4822,9 @@ def upload_recording():
       - file (required)
       - notes (optional)
       - title (optional)
-      - meeting_date (optional, ISO 8601)
+      - meeting_date (optional, ISO 8601 date or datetime; a date alone is
+        stored as noon UTC; another value is refused with 400
+        invalid_meeting_date)
       - file_last_modified (optional, ms epoch)
       - language (optional)
       - min_speakers (optional)
@@ -4851,6 +4853,12 @@ def upload_recording():
     from src.services import external_refs as xr
     form = request.form
 
+    # A meeting date the upload cannot store is refused before the file is
+    # read, as on the PATCH; the web upload falls back to the file's date.
+    try:
+        parse_meeting_date(form.get('meeting_date'))
+    except MeetingDateError:
+        return jsonify(api_error('invalid_meeting_date')), 400
     participants = form.get('participants')
     if participants is not None and len(participants) > PARTICIPANTS_MAX_CHARS:
         return jsonify({'error': translate('server.apiError.participants_too_long'), 'code': 'invalid_parameter'}), 400

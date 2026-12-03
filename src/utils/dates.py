@@ -35,6 +35,63 @@ def filter_year_ok(year: int) -> bool:
     return FILTER_DATE_MIN.year <= year <= FILTER_DATE_MAX.year
 
 
+class MeetingDateError(ValueError):
+    """A meeting_date value that is not a date or a datetime Speakr stores."""
+
+
+# The meeting dates a client may write: the days the date filters can find.
+MEETING_DATE_MIN = FILTER_DATE_MIN
+MEETING_DATE_MAX = FILTER_DATE_MAX
+
+
+def parse_meeting_date(value) -> Optional[datetime]:
+    """The stored form (naive UTC) of a meeting_date a client sent, or None
+    for no date.
+
+    Every path that writes Recording.meeting_date from a client's value
+    reads it here: the web save, the API v1 PATCH, the web and API v1
+    uploads (and the watch folder and ASR Voice Recorder uploads that go
+    through them), and the duplicate lookup of an upload.
+    tests/test_meeting_date_owner.py fails on a parse of a meeting date
+    outside this function.
+
+    - None, an empty string or blanks: None (no date; a save clears it).
+    - A date without a time (2026-03-10): noon UTC of that day, so the
+      calendar day reads the same from UTC-11 to UTC+11. Python 3.11 reads
+      a bare date as midnight, which showed as the previous day west of UTC
+      (#412 B5).
+    - A datetime with a zone (Z or an offset): converted to UTC.
+    - A datetime without a zone: taken as UTC, the storage convention, as
+      the web date picker sends it.
+
+    Anything else, and a day outside MEETING_DATE_MIN to MEETING_DATE_MAX,
+    raises MeetingDateError. The API answers it with 400
+    invalid_meeting_date; the web save and the web upload log it and keep
+    their old behaviour (the date is left as it was, or taken from the file).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise MeetingDateError(f'meeting_date must be a string, not {type(value).__name__}')
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        day = None
+    try:
+        if day is not None:
+            parsed = datetime(day.year, day.month, day.day, 12, 0)
+        else:
+            parsed = to_utc_naive(datetime.fromisoformat(text))
+    except (ValueError, OverflowError) as e:
+        raise MeetingDateError(f'meeting_date is not an ISO 8601 date or datetime: {value!r}') from e
+    if not MEETING_DATE_MIN <= parsed.date() <= MEETING_DATE_MAX:
+        raise MeetingDateError(f'meeting_date is outside {MEETING_DATE_MIN} to {MEETING_DATE_MAX}: {value!r}')
+    return parsed
+
+
 def to_utc_naive(dt: Optional[datetime]) -> Optional[datetime]:
     """Normalize a datetime to naive UTC.
 

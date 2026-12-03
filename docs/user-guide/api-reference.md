@@ -416,7 +416,7 @@ Upload a recording as multipart form-data and immediately queue transcription.
 | `file` | file | yes | Audio or video file |
 | `title` | string | no | Title. Without it, the title comes from your title settings once the transcript exists. |
 | `participants` | string | no | Comma-separated names, at most 500 characters |
-| `meeting_date` | string | no | ISO 8601. Takes precedence over every other date source. |
+| `meeting_date` | string | no | An ISO 8601 date or date-time from 1900 to 2100. Takes precedence over every other date source. A date-time without a zone is read as UTC; a date alone is stored as noon UTC. Another value gives `400` with the code `invalid_meeting_date`, and nothing is stored. |
 | `file_last_modified` | string | no | The file's last-modified time in milliseconds since the epoch. Used when `meeting_date` is absent and no date is read from the file name. |
 | `notes` | string | no | Notes |
 | `folder_id` | integer | no | Folder (your own or a group folder you belong to) |
@@ -1048,6 +1048,8 @@ PATCH /api/v1/recordings/{id}
 ```
 
 All fields are optional. `title`, `participants`, `notes` and `summary` are strings or `null`. `participants` is at most 500 characters, `notes` and `summary` at most 200,000 each; a longer `title` is cut to 200. A value of another type, or a longer one, gives `400` with the code `invalid_parameter` and changes nothing. The same limits apply to Replace Notes and Replace Summary. Set `folder_id` to an integer to move the recording into that folder (you must have access to the target folder), or to `null` to remove it from any folder. Moving a recording into a folder requires folders to be enabled; `null` also works while they are off, and ends the shares the folder gave.
+
+`meeting_date` is read as on [Upload Recording](#upload-recording): an ISO 8601 date or date-time from 1900 to 2100, a date-time without a zone as UTC, a date alone as noon UTC. `null` or `""` removes the date. Another value gives `400` with the code `invalid_meeting_date` and changes nothing.
 
 On a recording shared with you, `is_inbox`, `is_highlighted`, `is_archived` and `notes` are your own values: setting them changes them for you only, and the owner's values stay as they are. The response and `GET /api/v1/recordings/{id}` show your values. `notes` on a recording shared with you are your personal notes, as with Replace Notes. These four fields need view access only, as in the web app; a request with any other field needs edit access (`403 permission_denied` otherwise, with nothing changed).
 

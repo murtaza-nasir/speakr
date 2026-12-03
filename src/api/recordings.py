@@ -38,7 +38,7 @@ from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE
 from src.services.transcription_defaults import (  # noqa: F401
     resolve_transcription_model as _resolve_transcription_model,
 )
-from src.utils.dates import filter_day, filter_year_ok, to_utc_naive
+from src.utils.dates import MeetingDateError, filter_day, filter_year_ok, parse_meeting_date
 from src.utils.log_filters import loggable_error, loggable_locator
 from src.utils.transcript_render import BASIC_TEMPLATE_FORMAT, parse_segments, render_segments
 from src.services.speaker import (
@@ -1827,25 +1827,12 @@ def save_metadata():
                 if not (data['summary'] or '').strip():
                     recording.clear_summary_prompt_used()
             if 'meeting_date' in data:
+                # One reading for every path (src/utils/dates.py). A value
+                # that is not a date leaves the stored date as it is; the
+                # other fields of the save are kept.
                 try:
-                    date_str = data['meeting_date']
-                    if date_str:
-                        # Try to parse as full ISO datetime first. meeting_date is
-                        # stored as naive UTC (like created_at), so convert any
-                        # zone-aware input to UTC before storing.
-                        if re.match(r'^\d{4}-\d{2}-\d{2}$', date_str.strip()):
-                            # Date only: keep the existing time of day, else noon UTC
-                            # so the calendar day reads the same in every timezone.
-                            # (Python 3.11 parses a bare date as midnight UTC, which
-                            # showed as the previous day west of UTC, #412 B5.)
-                            parsed_date = datetime.strptime(date_str.strip(), '%Y-%m-%d')
-                            existing_time = recording.meeting_date.time() if recording.meeting_date else datetime.min.time().replace(hour=12)
-                            recording.meeting_date = datetime.combine(parsed_date.date(), existing_time)
-                        else:
-                            recording.meeting_date = to_utc_naive(datetime.fromisoformat(date_str.replace('Z', '+00:00')))
-                    else:
-                        recording.meeting_date = None
-                except (ValueError, TypeError, AttributeError) as e:
+                    recording.meeting_date = parse_meeting_date(data['meeting_date'])
+                except MeetingDateError as e:
                     current_app.logger.warning(f"Could not parse meeting_date '{data.get('meeting_date')}': {e}")
 
         # Handle per-user status fields (only requires view permission)
