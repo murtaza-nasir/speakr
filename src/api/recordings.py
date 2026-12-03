@@ -3725,48 +3725,22 @@ def remove_tag_from_recording(recording_id, tag_id):
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
 
-        # Find the recording-tag association
-        recording_tag = RecordingTag.query.filter_by(
-            recording_id=recording_id,
-            tag_id=tag_id
-        ).first()
-
-        if not recording_tag:
-            return jsonify(api_error('tag_not_on_recording')), 404
-
-        # Get the tag to check permissions and for cleanup
+        # One rule for putting a tag on a recording and taking it off
+        # (src/services/tag_apply.py): only its owner takes off a personal
+        # tag, with view access; a group tag needs a member who owns the
+        # recording or administers the group, with edit access.
+        from src.services.tag_apply import detach_tags, tag_remove_error
         tag = db.session.get(Tag, tag_id)
-        if tag:
-            # Check permissions to remove this specific tag
-            if tag.group_id:
-                # Group tag - only file owner or group admin can remove
-                membership = GroupMembership.query.filter_by(
-                    group_id=tag.group_id,
-                    user_id=current_user.id
-                ).first()
-                if recording.user_id != current_user.id:
-                    if not membership or membership.role != 'admin':
-                        return jsonify(api_error('group_tag_remove_restricted')), 403
+        error_key = tag_remove_error(current_user, recording, tag, has_recording_access)
+        if error_key == 'tag_not_found':
+            return jsonify(api_error('tag_not_on_recording')), 404
+        if error_key:
+            return jsonify(api_error(error_key)), 403
 
-                # Group tags require edit permission
-                if not has_recording_access(recording, current_user, require_edit=True):
-                    return jsonify(api_error('group_tag_remove_denied')), 403
-            else:
-                # Personal tag - can be removed by tag owner (view access) or recording owner (edit access)
-                if tag.user_id != current_user.id:
-                    # Not the tag owner, must be recording owner with edit permission
-                    if not has_recording_access(recording, current_user, require_edit=True):
-                        return jsonify(api_error('personal_tag_remove_own_only')), 403
-
-        # Remove the association
-        db.session.delete(recording_tag)
-
-        # Shares this group tag made end, unless another group tag or the
-        # recording's group folder still gives them (#570, #582)
-        from src.services.auto_shares import drop_stale_auto_shares
-        shares_removed = drop_stale_auto_shares(recording_ids=[recording_id])
-        if shares_removed > 0:
-            current_app.logger.info(f"Removed {shares_removed} auto-shares for recording {recording_id} after removing tag {tag_id}")
+        # The shares the tag gave end with it, unless another group tag or
+        # the recording's group folder still gives them (#570, #582)
+        if not detach_tags(recording, [tag]):
+            return jsonify(api_error('tag_not_on_recording')), 404
 
         db.session.commit()
 
@@ -3938,8 +3912,9 @@ def bulk_update_tags():
             return jsonify(api_error('tag_not_found')), 404
 
         # The tag first, then each recording, by the rule of every path that
-        # puts a tag on a recording (src/services/tag_apply.py)
-        from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error, tag_use_error
+        # puts a tag on a recording or takes it off (src/services/tag_apply.py)
+        from src.services.tag_apply import (attach_tags, detach_tags, share_scope_refusal, tag_apply_error,
+                                            tag_remove_error, tag_use_error)
         tag_error = tag_use_error(current_user.id, tag)
         if tag_error:
             return jsonify(api_error('tag_use_denied' if tag_error == 'personal_tag_apply_own_only'
@@ -3970,32 +3945,20 @@ def bulk_update_tags():
                     current_app.logger.error(f"Error updating tag for recording {recording.id}: {e}")
 
         else:
+            # The rule of the single remove: only its owner takes off a
+            # personal tag, with view access; a group tag needs the group
+            # rule. Others are skipped. The shares the tag gave end with it
+            # (#570, #582).
             for recording_id in recording_ids:
                 try:
                     recording = db.session.get(Recording, recording_id)
-                    if not recording:
+                    if not recording or tag_remove_error(current_user, recording, tag, has_recording_access):
                         continue
-
-                    # Check ownership or edit access
-                    if not has_recording_access(recording, current_user, require_edit=True):
-                        continue
-
-                    recording_tag = RecordingTag.query.filter_by(
-                        recording_id=recording_id,
-                        tag_id=tag_id
-                    ).first()
-
-                    if recording_tag:
-                        db.session.delete(recording_tag)
+                    if detach_tags(recording, [tag]):
                         affected_ids.append(recording_id)
-
                 except Exception as e:
                     current_app.logger.error(f"Error updating tag for recording {recording_id}: {e}")
 
-        if action == 'remove' and affected_ids:
-            # Shares the tag made end with it (#570, #582)
-            from src.services.auto_shares import drop_stale_auto_shares
-            drop_stale_auto_shares(recording_ids=affected_ids)
         db.session.commit()
 
         return jsonify({

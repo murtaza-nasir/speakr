@@ -1,6 +1,7 @@
 """Tag writes in API v1 (mailr spec section 8).
 
-POST needs edit access; PUT sets the tags exactly; a group tag that shares
+POST and PUT follow the rule of the web app (a personal tag of one's own
+needs view access, a group tag the group rule); PUT sets the tags exactly; a group tag that shares
 the recording shares it the same way as the web app, and a scoped token
 needs the share scope for that. GET /tags?name= finds a tag by name.
 
@@ -105,11 +106,21 @@ def _shared_with(world):
         return {(s.shared_with_user_id, s.source_type) for s in InternalShare.query.filter_by(recording_id=world["rec"])}
 
 
-def test_a_view_only_recipient_cannot_add_tags(world):
+def test_a_view_only_recipient_adds_only_their_own_personal_tag(world):
+    # The viewer administers the group, but a group tag needs edit access
+    with app.app_context():
+        db.session.add(GroupMembership(group_id=world["group"], user_id=world["viewer"], role="admin"))
+        db.session.commit()
+    url = f"/api/v1/recordings/{world['rec']}/tags"
     with app.test_client() as c:
-        resp = c.post(f"/api/v1/recordings/{world['rec']}/tags", json={"tag_ids": [world["foreign"]]},
-                      headers=_h(world, "viewer"))
-    assert resp.status_code == 403 and world["foreign"] not in _tags(world)
+        own = c.post(url, json={"tag_ids": [world["foreign"]]}, headers=_h(world, "viewer"))
+        group = c.post(url, json={"tag_ids": [world["team"]]}, headers=_h(world, "viewer"))
+        others = c.post(url, json={"tag_ids": [world["b"]]}, headers=_h(world, "viewer"))
+    assert own.status_code == 200 and [t["id"] for t in own.get_json()["added_tags"]] == [world["foreign"]]
+    assert group.get_json()["added_tags"] == [] and group.get_json()["errors"]
+    assert others.get_json()["added_tags"] == [] and others.get_json()["errors"]
+    assert _tags(world) == [world["a"], world["foreign"]]
+    assert (world["member"], "group_tag") not in _shared_with(world)
 
 
 def test_put_replaces_in_order_and_reports(world):

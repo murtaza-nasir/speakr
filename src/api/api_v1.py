@@ -3220,10 +3220,8 @@ def delete_tag(tag_id):
         if tag.user_id != current_user.id:
             return jsonify(api_error('permission_denied')), 403
 
-    # Remove all recording associations
-    recording_ids = [rid for (rid,) in db.session.query(RecordingTag.recording_id).filter_by(tag_id=tag_id)]
-    RecordingTag.query.filter_by(tag_id=tag_id).delete()
-
+    # The tag's rows on recordings go with it (cascade), as on the web route
+    recording_ids = [rt.recording_id for rt in tag.recording_associations]
     db.session.delete(tag)
     # Shares the tag made end with it (#570, #582)
     from src.services.auto_shares import drop_stale_auto_shares
@@ -3238,14 +3236,13 @@ def delete_tag(tag_id):
 @require_scope('write')
 @login_required
 def add_tags_to_recording(recording_id):
-    """Add tag(s) to a recording. Needs edit access; a group tag that shares
-    the recording also needs the share scope on a scoped token."""
+    """Add tag(s) to a recording by the rule of the web app: a personal tag of
+    the caller's own needs view access, a group tag the group rule (edit
+    access); a group tag that shares the recording also needs the share
+    scope on a scoped token."""
     recording = db.session.get(Recording, recording_id)
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
-
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -3301,25 +3298,34 @@ def add_tags_to_recording(recording_id):
 def replace_recording_tags(recording_id):
     """Set the recording's tags to exactly tag_ids, in that order.
 
-    Tags the caller cannot see (another user's personal tags) stay on the
-    recording. An unknown or forbidden id refuses the whole request.
+    The rules of adding and removing one tag apply (src/services/tag_apply.py):
+    a new tag needs tag_apply_error, and a visible tag left out is removed
+    when tag_remove_error allows it. A visible tag the caller may not remove
+    stays, and so do the tags the caller cannot see (another user's personal
+    tags). A visible tag already on the recording may be listed to keep it.
+    An unknown or forbidden id refuses the whole request. Without edit access
+    the order of the tags already on the recording stays, as on the web
+    reorder route, and new tags go after them.
     """
     recording = db.session.get(Recording, recording_id)
     if not recording or not has_recording_access(recording, current_user):
         return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
     tag_ids = data.get('tag_ids')
     if not is_int_list(tag_ids):
         return jsonify({'error': translate('server.apiError.invalid_tag_ids_list'), 'code': 'invalid_parameter'}), 400
-    from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
+    from src.services.tag_apply import attach_tags, detach_tags, share_scope_refusal, tag_apply_error, tag_remove_error
+    visible = {t.id for t in recording.get_visible_tags(current_user)}
+    current = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
+    current_ids = [rt.tag_id for rt in current]
     wanted, bad = [], []
     for tag_id in dict.fromkeys(tag_ids):
         tag = db.session.get(Tag, tag_id)
-        if tag_apply_error(current_user, recording, tag, has_recording_access):
+        if tag_id in visible and tag_id in current_ids:
+            wanted.append(tag)  # kept, not put on
+        elif tag_apply_error(current_user, recording, tag, has_recording_access):
             bad.append(tag_id)
         else:
             wanted.append(tag)
@@ -3327,37 +3333,32 @@ def replace_recording_tags(recording_id):
         return jsonify({'error': translate('server.apiError.forbidden_tag_ids'), 'code': 'invalid_parameter',
                         'tag_ids': bad}), 400
 
-    visible = {t.id for t in recording.get_visible_tags(current_user)}
-    current = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
-    current_ids = [rt.tag_id for rt in current]
+    wanted_ids = {t.id for t in wanted}
     added = [t for t in wanted if t.id not in current_ids]
-    removed = [rt.tag_id for rt in current if rt.tag_id in visible and rt.tag_id not in {t.id for t in wanted}]
+    left_out = [rt.tag for rt in current if rt.tag_id in visible and rt.tag_id not in wanted_ids]
+    removable = [t for t in left_out if not tag_remove_error(current_user, recording, t, has_recording_access)]
 
     refusal = share_scope_refusal(added, recording=recording)
     if refusal is not None:
         return refusal
 
-    for rt in current:
-        if rt.tag_id in removed:
-            db.session.delete(rt)
-    db.session.flush()
-    kept_hidden = [rt for rt in current if rt.tag_id not in visible]
+    # Added first, so a share that a removed group tag gave and an added one
+    # still gives is kept (#570, #582)
     attach_tags(recording, added)
-    by_id = {rt.tag_id: rt for rt in RecordingTag.query.filter_by(recording_id=recording_id)}
-    order = 0
-    for tag in wanted:
-        order += 1
-        by_id[tag.id].order = order
-    for rt in kept_hidden:
-        order += 1
-        rt.order = order
-    if removed:
-        # Shares a removed tag made end with it (#570, #582)
-        from src.services.auto_shares import drop_stale_auto_shares
-        drop_stale_auto_shares(recording_ids=[recording_id])
+    removed = [t.id for t in detach_tags(recording, removable)]
+    db.session.flush()
+    rows = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
+    if has_recording_access(recording, current_user, require_edit=True):
+        # The listed tags in their order, then the tags that stay
+        by_id = {rt.tag_id: rt for rt in rows}
+        ordered = [by_id[t.id] for t in wanted] + [rt for rt in rows if rt.tag_id not in wanted_ids]
+        for order, rt in enumerate(ordered, 1):
+            rt.order = order
+        rows = ordered
     db.session.commit()
     return jsonify({
-        'tags': [{'id': t.id, 'name': t.name, 'color': t.color} for t in wanted],
+        'tags': [{'id': rt.tag.id, 'name': rt.tag.name, 'color': rt.tag.color} for rt in rows
+                 if rt.tag_id in visible or rt.tag_id in wanted_ids],
         'added': [t.id for t in added],
         'removed': removed,
     })
@@ -3367,26 +3368,23 @@ def replace_recording_tags(recording_id):
 @require_scope('write')
 @login_required
 def remove_tag_from_recording(recording_id, tag_id):
-    """Remove a tag from a recording."""
+    """Remove a tag from a recording, by the rule of the web app: a personal
+    tag by its owner with view access, a group tag by the group rule."""
     recording = db.session.get(Recording, recording_id)
     if not recording or not has_recording_access(recording, current_user):
         return jsonify(api_error('recording_not_found')), 404
 
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
-
-    recording_tag = RecordingTag.query.filter_by(
-        recording_id=recording_id,
-        tag_id=tag_id
-    ).first()
-
-    if not recording_tag:
+    from src.services.tag_apply import detach_tags, tag_remove_error
+    tag = db.session.get(Tag, tag_id)
+    error_key = tag_remove_error(current_user, recording, tag, has_recording_access)
+    if error_key == 'tag_not_found':
         return jsonify(api_error('tag_not_on_recording')), 404
+    if error_key:
+        return jsonify(api_error(error_key)), 403
 
-    db.session.delete(recording_tag)
-    # Shares the tag made end with it (#570, #582)
-    from src.services.auto_shares import drop_stale_auto_shares
-    drop_stale_auto_shares(recording_ids=[recording_id])
+    # The shares the tag gave end with it (#570, #582)
+    if not detach_tags(recording, [tag]):
+        return jsonify(api_error('tag_not_on_recording')), 404
     db.session.commit()
 
     return jsonify({'success': True, 'message': translate('server.apiMessage.tagRemoved')})
@@ -4350,15 +4348,17 @@ def download_audio(recording_id):
 # Batch Operations
 # =============================================================================
 
-def _batch_add_tags(recording_ids, tag_ids):
+def _batch_add_tags(recording_ids, tag_ids, needs_edit):
     """The tags a batch PATCH adds, in order (unknown ids left out), and the
     share-scope refusal when one of them would share a recording the batch
-    may change, as on the single add (src/services/tag_apply.py)."""
+    may change, as on the single add (src/services/tag_apply.py). needs_edit
+    is True when the batch changes more than tags."""
     from src.services.tag_apply import share_scope_refusal, tag_apply_error
     tags = [tag for tag in (db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(tag_ids)) if tag is not None]
     for recording_id in dict.fromkeys(recording_ids):
         recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user, require_edit=True):
+        if not recording or not has_recording_access(recording, current_user) \
+                or (needs_edit and not has_recording_access(recording, current_user, require_edit=True)):
             continue
         allowed = [tag for tag in tags if not tag_apply_error(current_user, recording, tag, has_recording_access)]
         refusal = share_scope_refusal(allowed, recording=recording)
@@ -4395,11 +4395,15 @@ def batch_update_recordings():
     flags, flag_error = flag_fields(updates, ('is_inbox', 'is_highlighted', 'is_archived'))
     if flag_error:
         return flag_error
+    # Tags alone follow the rules of the single add and remove, which a
+    # view-only recipient may meet (a personal tag of their own); any other
+    # update needs edit access
+    needs_edit = any(key not in ('add_tag_ids', 'remove_tag_ids') for key in updates)
     # A tag that would share a recording needs the share scope, checked
     # before the first change
     add_tags = []
     if updates.get('add_tag_ids'):
-        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'])
+        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'], needs_edit)
         if tag_refusal is not None:
             return tag_refusal
 
@@ -4429,7 +4433,7 @@ def batch_update_recordings():
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
 
-        if not has_recording_access(recording, current_user, require_edit=True):
+        if needs_edit and not has_recording_access(recording, current_user, require_edit=True):
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 
@@ -4466,33 +4470,18 @@ def batch_update_recordings():
                 attach_tags(recording, [tag for tag in add_tags
                                         if not tag_apply_error(current_user, recording, tag, has_recording_access)])
 
-            # Handle tag removals. Removing an unauthorised tag from
-            # one's own recording isn't an IDOR per se (you're only
-            # editing your own RecordingTag rows) but symmetry keeps
-            # the contract simple.
-            if 'remove_tag_ids' in updates:
-                from src.models.organization import Tag, GroupMembership
-                for tag_id in updates['remove_tag_ids']:
-                    tag = db.session.get(Tag, tag_id)
-                    if tag is None:
-                        continue
-                    if tag.group_id is None:
-                        if tag.user_id != current_user.id:
-                            continue
-                    else:
-                        is_member = GroupMembership.query.filter_by(
-                            user_id=current_user.id, group_id=tag.group_id
-                        ).first() is not None
-                        if not is_member:
-                            continue
-                    RecordingTag.query.filter_by(
-                        recording_id=recording_id,
-                        tag_id=tag_id
-                    ).delete()
+            # Tag removals by the rule of the single remove
+            # (src/services/tag_apply.py): a personal tag by its owner, a
+            # group tag by the group rule; others are skipped. The shares a
+            # removed tag gave end with it (#570, #582).
+            if updates.get('remove_tag_ids'):
+                from src.services.tag_apply import detach_tags, tag_remove_error
+                remove_tags = [db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(updates['remove_tag_ids'])]
+                detach_tags(recording, [tag for tag in remove_tags if tag is not None and not tag_remove_error(
+                    current_user, recording, tag, has_recording_access)])
 
-            if 'folder_id' in updates or 'remove_tag_ids' in updates:
-                # Leaving a group folder or losing a group tag ends the
-                # shares it made (#570, #582)
+            if 'folder_id' in updates:
+                # Leaving a group folder ends the shares it made (#570, #582)
                 from src.services.auto_shares import drop_stale_auto_shares
                 drop_stale_auto_shares(recording_ids=[recording_id])
 
