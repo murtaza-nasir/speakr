@@ -605,7 +605,7 @@ OPENAPI_SPEC = {
             }
         },
         "/recordings/batch": {
-            "patch": {"tags": ["Batch"], "summary": "Batch update recordings", "description": "Apply the same set of updates to multiple recordings in one call. Supported fields inside `updates`: `is_inbox`, `is_highlighted`, `is_archived`, `notes` (your notes on each recording: the owner's notes, or your personal notes on a recording shared with you), `add_tag_ids` (array of tag ids to add), `remove_tag_ids` (array of tag ids to remove), `folder_id` (move all to this folder, or null to remove from any folder).", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids", "updates"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}, "updates": {"type": "object", "properties": {"is_inbox": {"type": "boolean"}, "is_highlighted": {"type": "boolean"}, "is_archived": {"type": "boolean"}, "notes": {"type": "string", "nullable": True}, "add_tag_ids": {"type": "array", "items": {"type": "integer"}}, "remove_tag_ids": {"type": "array", "items": {"type": "integer"}}, "folder_id": {"type": "integer", "nullable": True, "description": "Target folder id, or null to remove all selected recordings from their folders. Caller must have access."}}}}}}}}, "responses": {"200": {"description": "Batch results"}, "403": {"description": "No access to target folder"}, "404": {"description": "Target folder not found"}}},
+            "patch": {"tags": ["Batch"], "summary": "Batch update recordings", "description": "Apply the same set of updates to multiple recordings in one call. Supported fields inside `updates`: `is_inbox`, `is_highlighted`, `is_archived`, `add_tag_ids` (array of tag ids to add), `remove_tag_ids` (array of tag ids to remove), `folder_id` (move all to this folder, or null to remove from any folder).", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids", "updates"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}, "updates": {"type": "object", "properties": {"is_inbox": {"type": "boolean"}, "is_highlighted": {"type": "boolean"}, "is_archived": {"type": "boolean"}, "add_tag_ids": {"type": "array", "items": {"type": "integer"}}, "remove_tag_ids": {"type": "array", "items": {"type": "integer"}}, "folder_id": {"type": "integer", "nullable": True, "description": "Target folder id, or null to remove all selected recordings from their folders. Caller must have access."}}}}}}}}, "responses": {"200": {"description": "Batch results"}, "403": {"description": "No access to target folder"}, "404": {"description": "Target folder not found"}}},
             "delete": {"tags": ["Batch"], "summary": "Batch delete recordings", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "maxItems": MAX_BATCH_DELETE, "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}, "400": {"description": f"More than {MAX_BATCH_DELETE} recordings (bulk_delete_limit)"}}}
         },
         "/recordings/batch/transcribe": {
@@ -4412,7 +4412,6 @@ def _batch_add_tags(recording_ids, tag_ids, needs_edit):
 @api_v1_bp.route('/recordings/batch', methods=['PATCH'])
 @require_scope('write')
 @login_required
-@audit.emits('recording.edited')
 def batch_update_recordings():
     """Batch update multiple recordings."""
     data, body_error = json_object_body()
@@ -4438,11 +4437,11 @@ def batch_update_recordings():
     flags, flag_error = flag_fields(updates, PER_USER_FLAGS)
     if flag_error:
         return flag_error
-    # Notes as on the single PATCH: a string or null, within the length limit
+    # Notes are per recording and per user: the same text on every listed
+    # recording is refused, before any change. The single PATCH and the
+    # notes PUT write them.
     if 'notes' in updates:
-        error = metadata_error({'notes': updates['notes']})
-        if error:
-            return jsonify(error), 400
+        return jsonify(api_error('notes_not_batchable')), 400
     # The per-user fields need view access only, as on the single PATCH
     # (needs_edit_access). Tags follow the rules of the single add and
     # remove, which a view-only recipient may meet (a personal tag of their
@@ -4509,13 +4508,6 @@ def batch_update_recordings():
                     commit=False)
             if 'is_archived' in flags:
                 set_user_archived(recording, current_user, flags['is_archived'], commit=False)
-            if 'notes' in updates:
-                # The owner's notes, or a recipient's personal notes, as on
-                # the single PATCH and the notes PUT
-                from src.services.recording_state import set_user_notes
-                set_user_notes(recording, current_user, updates['notes'])
-                if recording.user_id == current_user.id:
-                    audit.edited(recording, ['notes'])
             if 'folder_id' in updates:
                 # `target` already validated above (None to remove, or a
                 # folder the caller may put this recording in). The folder's

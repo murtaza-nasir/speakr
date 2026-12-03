@@ -7,8 +7,9 @@ batch PATCH now do the same, and the v1 detail shows the caller's flags.
 
 Inbox, star, archive and notes are the per-user fields (PER_USER_FIELDS):
 as in the web app and the v1 notes PUT, a recipient with view access sets
-their own on the single and the batch PATCH alike, and any other field
-needs edit access. Both routes read the one rule, needs_edit_access.
+their own, and any other field needs edit access. Both PATCH routes read
+the one rule, needs_edit_access. The batch PATCH sets the flags and refuses
+notes (notes_not_batchable): notes belong to one recording.
 
 SHARED-DB: the users, recording, shares and states are removed afterwards.
 """
@@ -147,9 +148,9 @@ def test_view_only_recipient_sets_own_per_user_fields(world, path):
     assert get_user_archived(rec, w["owner"]) is False
 
 
-@pytest.mark.parametrize("path", ["single", "batch"])
-def test_view_only_recipient_writes_personal_notes(world, path):
+def test_view_only_recipient_writes_personal_notes(world):
     w = world
+    path = "single"
     resp = _patch(w, path, "viewer", {"notes": "mine"})
     assert _outcome(path, resp) == (True, None), resp.get_json()
     db.session.expire_all()
@@ -158,19 +159,26 @@ def test_view_only_recipient_writes_personal_notes(world, path):
     assert rec.notes != "mine"
 
 
-@pytest.mark.parametrize("path", ["single", "batch"])
-def test_owner_patch_writes_the_recordings_notes(world, path):
+def test_owner_patch_writes_the_recordings_notes(world):
     w = world
+    path = "single"
     resp = _patch(w, path, "owner", {"notes": "owner notes"})
     assert _outcome(path, resp) == (True, None), resp.get_json()
     db.session.expire_all()
     assert db.session.get(Recording, w["rec"]).notes == "owner notes"
 
 
-def test_batch_refuses_notes_that_are_not_a_string(world):
+@pytest.mark.parametrize("user", ["owner", "viewer"])
+def test_batch_refuses_notes_before_any_change(world, user):
     w = world
-    resp = _patch(w, "batch", "owner", {"notes": 5})
-    assert resp.status_code == 400 and resp.get_json()["code"] == "invalid_parameter"
+    for notes in ("same text everywhere", None, 5):
+        resp = _patch(w, "batch", user, {"notes": notes, "is_highlighted": True})
+        assert resp.status_code == 400 and resp.get_json()["code"] == "notes_not_batchable"
+        assert resp.get_json()["error"]
+    db.session.expire_all()
+    rec = db.session.get(Recording, w["rec"])
+    assert rec.notes != "same text everywhere" and _columns(w["rec"]) == (True, False)
+    assert _state(w["rec"], w["viewer"]) is None
 
 
 @pytest.mark.parametrize("path", ["single", "batch"])

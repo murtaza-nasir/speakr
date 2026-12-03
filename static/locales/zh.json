@@ -4070,6 +4070,7 @@
       "invalid_token_budget": "每月令牌预算必须是大于或等于 0 的整数。留空表示不设限制。",
       "invalid_transcription_budget": "每月转录预算必须是大于或等于 0 的整数。留空表示不设限制。",
       "invalid_updates": "updates 必须是一个对象",
+      "notes_not_batchable": "notes 不能在批量更新中设置；请在每条录音上单独设置",
       "tag_name_too_long": "标签名称最多 {{max}} 个字符",
       "message_contains_nul": "问题不能包含 NUL 字符",
       "field_out_of_range": "{{field}} 必须是 {{min}} 到 {{max}} 之间的整数",

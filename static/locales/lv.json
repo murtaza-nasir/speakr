@@ -4070,6 +4070,7 @@
       "invalid_token_budget": "Mēneša tekstvienību budžetam jābūt veselam skaitlim, kas ir 0 vai lielāks. Atstājiet tukšu, lai nebūtu ierobežojuma.",
       "invalid_transcription_budget": "Mēneša transkripcijas budžetam jābūt veselam skaitlim, kas ir 0 vai lielāks. Atstājiet tukšu, lai nebūtu ierobežojuma.",
       "invalid_updates": "Atjauninājumiem jābūt objektam",
+      "notes_not_batchable": "notes nevar iestatīt pakešatjauninājumā; iestatiet to katram ierakstam atsevišķi",
       "tag_name_too_long": "Birku nosaukumi nedrīkst būt garāki par {{max}} rakstzīmēm",
       "message_contains_nul": "Jautājums nedrīkst saturēt NUL rakstzīmi",
       "field_out_of_range": "Parametram {{field}} jābūt veselam skaitlim no {{min}} līdz {{max}}",
