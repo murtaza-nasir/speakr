@@ -65,7 +65,7 @@ from src.services.recording_filters import (
     needs_speakers_condition,
 )
 from src.services.recording_scope import get_accessible_recording_ids
-from src.utils.localization import api_error, format_number, translate
+from src.utils.localization import api_error, format_number, skipped_entry, translate
 from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
 from src.utils.error_text import log_failure, user_error_text
@@ -674,6 +674,7 @@ def update_speakers(recording_id):
         from src.services.speaker_assignment import apply_speaker_names
         result = apply_speaker_names(recording, current_user, speaker_map, regenerate_summary)
         summary_queued = result['summary_queued']
+        summary_skipped = result['summary_skipped']
 
         # Return recording with per-user status
         recording_dict = recording.to_dict(viewer_user=current_user)
@@ -682,7 +683,8 @@ def update_speakers(recording_id):
             'success': True,
             'message': translate('server.apiMessage.speakersUpdated'),
             'recording': recording_dict,
-            'summary_queued': summary_queued
+            'summary_queued': summary_queued,
+            'summary_skipped': summary_skipped
         })
 
     except Exception as e:
@@ -770,15 +772,16 @@ def update_transcript(recording_id):
         # search reflects the edits (names, corrections). Background + best-effort.
         reindex_recording_chunks_async(recording_id)
 
-        summary_queued = False
+        # The edit is saved; a recording that is processing gets no follow-up
+        # summary, and the reply says so (summary_skipped).
+        summary_queued, summary_skipped = False, None
         if regenerate_summary:
             current_app.logger.info(f"Queueing summary regeneration for recording {recording_id} after transcript update.")
-            from src.services.reprocessing import queue_follow_up_summary
-            queue_follow_up_summary(recording, current_user)
-            summary_queued = True
-            # Export will happen after summary regenerates
-        else:
-            # Re-export the recording if auto-export is enabled
+            from src.services.reprocessing import follow_up_summary_after_edit
+            summary_queued, summary_skipped = follow_up_summary_after_edit(recording, current_user)
+        if not summary_queued:
+            # Re-export the recording if auto-export is enabled; a queued
+            # summary exports it when it is done.
             export_recording(recording_id)
 
         # Return recording with per-user status
@@ -788,7 +791,8 @@ def update_transcript(recording_id):
             'success': True,
             'message': translate('server.apiMessage.transcriptUpdated'),
             'recording': recording_dict,
-            'summary_queued': summary_queued
+            'summary_queued': summary_queued,
+            'summary_skipped': summary_skipped
         })
 
     except Exception as e:
@@ -816,6 +820,11 @@ def auto_identify_speakers(recording_id, *, include_error_detail=True):
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
+
+        # View access is enough; a recording that is processing is refused.
+        from src.services.reprocessing import is_processing
+        if is_processing(recording):
+            return jsonify(api_error('recording_already_processing')), 400
 
         if not recording.transcription:
             return jsonify(api_error('no_transcription_for_identification')), 400
@@ -1019,6 +1028,10 @@ def regenerate_title(recording_id):
 
         if not has_recording_access(recording, current_user, require_edit=True):
             return jsonify(api_error('recording_edit_denied')), 403
+
+        from src.services.reprocessing import is_processing
+        if is_processing(recording):
+            return jsonify(api_error('recording_already_processing')), 400
 
         # Same title step as processing (naming template, AI title, fallbacks), so
         # regenerating gives the title the pipeline would give (#412). The checks
@@ -1917,6 +1930,10 @@ def translate_transcription(recording_id):
 
         if not has_recording_access(recording, current_user, require_edit=True):
             return jsonify(api_error('recording_edit_denied')), 403
+
+        from src.services.reprocessing import is_processing
+        if is_processing(recording):
+            return jsonify(api_error('recording_already_processing')), 400
 
         if not recording.transcription or len(recording.transcription.strip()) < 10:
             return jsonify(api_error('translation_no_transcription')), 400
@@ -3780,7 +3797,7 @@ def bulk_delete_recordings():
             MAX_BATCH_DELETE, deletable_recording, delete_refusal, may_delete_recordings)
         # Limit bulk operations to prevent abuse
         if len(recording_ids) > MAX_BATCH_DELETE:
-            return jsonify(api_error('bulk_delete_limit')), 400
+            return jsonify(api_error('bulk_delete_limit', max=MAX_BATCH_DELETE)), 400
 
         allowed = may_delete_recordings(current_user)
         if not allowed:
@@ -3950,15 +3967,20 @@ def bulk_reprocess():
             ReprocessError)
         cap_error = batch_size_error(recording_ids)
         if cap_error:
-            return jsonify(api_error(cap_error)), 400
+            return jsonify(cap_error), 400
 
+        # A recording the rule refuses, or that cannot be queued, is left out
+        # of queued_ids and named in skipped with its code, as in the bulk
+        # folder move.
         queued_ids = []
+        skipped = []
 
         for recording_id in recording_ids:
             try:
-                # A recording the rule refuses is left out of queued_ids.
                 recording = db.session.get(Recording, recording_id)
-                if reprocess_error(recording, current_user):
+                error = reprocess_error(recording, current_user)
+                if error:
+                    skipped.append(skipped_entry(recording_id, error[0]))
                     continue
 
                 try:
@@ -3966,20 +3988,24 @@ def bulk_reprocess():
                         queue_transcription_reprocess(recording, current_user)
                     else:
                         queue_summary_reprocess(recording, current_user)
-                except ReprocessError:
+                except ReprocessError as e:
+                    skipped.append(skipped_entry(recording_id, e.code))
                     continue
 
                 queued_ids.append(recording_id)
 
             except Exception as e:
+                db.session.rollback()
                 current_app.logger.error(f"Error queueing reprocess for recording {recording_id}: {e}")
+                skipped.append(skipped_entry(recording_id, 'unexpected_error'))
 
         db.session.commit()
 
         return jsonify({
             'success': True,
             'queued_ids': queued_ids,
-            'queued_count': len(queued_ids)
+            'queued_count': len(queued_ids),
+            'skipped': skipped
         })
 
     except Exception as e:

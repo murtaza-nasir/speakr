@@ -17,11 +17,23 @@ API v1 transcribe, summarize and batch transcribe.
 - A bulk or batch request names at most MAX_BATCH_REPROCESS recordings.
 
 The routes keep their own error codes for a missing recording and for a
-refusal, and their own response shapes. Every job a reprocess or an edit
-queues for a recording (transcription, summary, follow-up summary,
-translation) is queued by a function of this module;
-tests/test_reprocess_owner.py fails when another module queues one, and
-tests/test_reprocess_rule.py drives every route through the same cases.
+refusal, and their own response shapes. A bulk or batch request skips a
+recording that is refused and names it in the reply with its code.
+
+The work that follows a transcript keeps the access rule of its own route but
+is refused on a recording that is processing (is_processing) as well:
+speaker identification (view access), title regeneration and translation
+(edit access), and the summary that follows an edit. An edit of the
+transcript or of the speaker names is still saved on a processing recording;
+only its follow-up summary is skipped (follow_up_summary_after_edit), and the
+reply says so in summary_skipped, so that the edit is never lost.
+
+Every job a reprocess or an edit queues for a recording (transcription,
+summary, follow-up summary, translation) is queued by a function of this
+module; tests/test_reprocess_owner.py fails when another module queues one.
+tests/test_reprocess_rule.py drives every reprocess route through the same
+cases, and tests/test_reprocess_follow_ups.py the work that follows a
+transcript.
 """
 
 from src.database import db
@@ -65,8 +77,14 @@ def reprocess_error(recording, user, denied_key='recording_reprocess_denied',
 
 
 def batch_size_error(recording_ids):
-    """The error key of a bulk or batch request over the cap, else None."""
-    return 'bulk_reprocess_limit' if len(recording_ids) > MAX_BATCH_REPROCESS else None
+    """The api_error body of a bulk or batch request over the cap, else None.
+
+    The message names the cap (MAX_BATCH_REPROCESS).
+    """
+    if len(recording_ids) <= MAX_BATCH_REPROCESS:
+        return None
+    from src.utils.localization import api_error
+    return api_error('bulk_reprocess_limit', max=MAX_BATCH_REPROCESS)
 
 
 class ReprocessError(Exception):
@@ -296,21 +314,43 @@ def queue_follow_up_summary(recording, user):
 
     New speaker names, an edited transcript and a trim ask for it with
     regenerate_summary. The edit itself checks access; the summary keeps the
-    form of the current one (follow_up_summary_params).
+    form of the current one (follow_up_summary_params). A recording that is
+    processing is refused with ReprocessError (recording_already_processing).
     """
     from src.services.job_queue import job_queue
+    if is_processing(recording):
+        raise ReprocessError('recording_already_processing')
     return job_queue.enqueue(user_id=user.id, recording_id=recording.id, job_type='summarize',
                              params=follow_up_summary_params(recording, user))
+
+
+def follow_up_summary_after_edit(recording, user):
+    """Queue the summary that follows a saved edit, or skip it.
+
+    The edit is committed before this is called and stays saved either way.
+    Returns (True, None) when the summary is queued, and (False, body) when
+    the recording is processing, body being the api_error body of
+    summary_follow_up_skipped for the reply (summary_skipped).
+    """
+    try:
+        queue_follow_up_summary(recording, user)
+    except ReprocessError:
+        from src.utils.localization import api_error
+        return False, api_error('summary_follow_up_skipped')
+    return True, None
 
 
 def queue_translation(recording, user, target_language=None):
     """Queue a translation of the transcript. Returns the job id.
 
     target_language None: the job resolves the user's language. The route
-    checks access, the transcript and the language first.
+    checks access, the transcript and the language first. A recording that
+    is processing is refused with ReprocessError (recording_already_processing).
     """
     from src.services import audit
     from src.services.job_queue import job_queue
+    if is_processing(recording):
+        raise ReprocessError('recording_already_processing')
     params = {'user_id': user.id}
     if target_language:
         params['target_language'] = target_language

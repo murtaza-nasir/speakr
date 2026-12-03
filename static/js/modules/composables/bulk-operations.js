@@ -342,8 +342,11 @@ export function useBulkOperations({
                 throw new Error(data.error || t('errors.queueReprocessingFailed'));
             }
 
-            // Update status for queued recordings
-            const queuedIds = new Set(data.queued_ids || ids);
+            // The server skips a recording it refuses (processing, view only,
+            // nothing to reprocess) and names it in skipped: only the others are queued.
+            const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+            const skippedIds = new Set(skipped.map(s => s.id));
+            const queuedIds = new Set(data.queued_ids || ids.filter(id => !skippedIds.has(id)));
             const newStatus = bulkReprocessType.value === 'transcription' ? 'PROCESSING' : 'SUMMARIZING';
 
             recordings.value.forEach(recording => {
@@ -365,7 +368,11 @@ export function useBulkOperations({
                 ? 'bulkReprocessModal.queuedSummaryToast'
                 : 'bulkReprocessModal.queuedTranscriptionToast';
             const toastKey = count === 1 ? baseKey : `${baseKey}Plural`;
-            showToast(t(toastKey, { count }), 'fa-sync-alt', 3000, 'success');
+            if (count > 0) showToast(t(toastKey, { count }), 'fa-sync-alt', 3000, 'success');
+            if (skipped.length > 0) {
+                const n = skipped.length;
+                showToast(t(n === 1 ? 'messages.recordingsSkippedInReprocess' : 'messages.recordingsSkippedInReprocessPlural', { count: n }), 'fa-exclamation-triangle', 5000, 'warning');
+            }
         } catch (error) {
             console.error('Bulk reprocess error:', error);
             setGlobalError(t('errors.queueReprocessingFailedDetail', { error: error.message }));

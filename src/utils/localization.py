@@ -386,6 +386,16 @@ def api_error(code: str, /, language: Optional[str] = None, **params) -> dict:
     return {'error': translate(f'server.apiError.{code}', language, **params), 'code': code}
 
 
+def skipped_entry(item_id, code: str, /, **params) -> dict:
+    """
+    One entry of the skipped list of a bulk reply: the id of an item the
+    request left out, with the api_error body of the reason, e.g.
+    {'id': 7, 'error': 'Recording not found', 'code': 'recording_not_found'}.
+    The web bulk folder move and the web bulk reprocess answer this way.
+    """
+    return {'id': item_id, **api_error(code, **params)}
+
+
 _FILE_SIZE_UNITS = ('bytes', 'kilobytes', 'megabytes', 'gigabytes', 'terabytes')
 
 

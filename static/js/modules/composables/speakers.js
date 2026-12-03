@@ -239,6 +239,9 @@ export function useSpeakers(state, utils, processedTranscription) {
             editedTranscriptData.value = null;
             closeSpeakerModal();
 
+            // The edit is saved; on a recording that is processing the server
+            // queues no summary and says so in summary_skipped.
+            if (data.summary_skipped) showToast(data.summary_skipped.error, 'fa-exclamation-triangle', 5000, 'warning');
             // If summary regeneration was requested, update status immediately
             if (regenerateSummaryAfterSpeakerUpdate.value && data.summary_queued) {
                 editedTranscriptData.value = null;
@@ -296,6 +299,9 @@ export function useSpeakers(state, utils, processedTranscription) {
 
             closeSpeakerModal();
 
+            // The edit is saved; on a recording that is processing the server
+            // queues no summary and says so in summary_skipped.
+            if (data.summary_skipped) showToast(data.summary_skipped.error, 'fa-exclamation-triangle', 5000, 'warning');
             // If summary regeneration was requested, update status immediately
             if (regenerateSummaryAfterSpeakerUpdate.value && data.summary_queued) {
                 showToast(t('help.speakerNamesUpdated'), 'fa-check-circle');
