@@ -492,11 +492,14 @@ def run_trim_job(recording, params):
     summary_queued = False
     if params.get('regenerate_summary') and kept:
         from src.models import User
-        from src.services.reprocessing import queue_follow_up_summary
+        from src.services.reprocessing import follow_up_summary_after_edit
         user = db.session.get(User, params.get('user_id') or recording.user_id)
         if user is not None:
-            queue_follow_up_summary(recording, user)
-            summary_queued = True
+            # The cut stays; a recording that is processing gets no new summary.
+            summary_queued, skipped = follow_up_summary_after_edit(recording, user)
+            if skipped:
+                current_app.logger.info(f"Trim of recording {recording.id}: the recording is processing; "
+                                        f"the summary was not queued")
     if not summary_queued:
         try:
             from src.file_exporter import export_recording

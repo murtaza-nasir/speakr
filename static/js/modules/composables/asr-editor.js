@@ -353,6 +353,8 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
                     regenerateSummary: regenerate,
                 }, { fallbackMessage: t('errors.updateTranscriptFailed') });
                 summaryQueued = regenerate && !!data.summary_queued;
+                // Saved either way; the summary is skipped on a recording that is processing.
+                if (data.summary_skipped) showToast(data.summary_skipped.error, 'fa-exclamation-triangle', 5000, 'warning');
                 const recording = data.recording || {};
                 savedText = typeof recording.transcription === 'string' ? recording.transcription : JSON.stringify(stored);
                 try { serverSegments = JSON.parse(savedText); } catch (e) { serverSegments = null; }

@@ -1105,8 +1105,9 @@ text model must be configured.
 }
 ```
 
-`400` means there is no usable transcript for a title, `403` means the caller
-cannot edit the recording, `404` means the recording does not exist, `503`
+`400` means there is no usable transcript for a title, or that the recording
+is processing or waiting to be processed (`recording_already_processing`),
+`403` means the caller cannot edit the recording, `404` means the recording does not exist, `503`
 means no text model is configured, and `500` means title generation failed.
 
 ### Delete Audio, Keep Transcript
@@ -1556,7 +1557,10 @@ Assigns names to the diarization labels in a recording. Requires edit access.
 Each value in `speaker_map` is either a name or an object with `name` and
 `isMe`. A diarization label given as the name is accepted as text and does not
 create a saved speaker or voice sample. Set `regenerate_summary` to queue a new
-summary after the names change.
+summary after the names change. On a recording that is processing or waiting
+to be processed, the names are saved but no summary is queued: `summary_queued`
+is `false` and `summary_skipped` gives the reason (`error` and the code
+`summary_follow_up_skipped`). Otherwise `summary_skipped` is `null`.
 
 **Request Body:**
 
@@ -1578,6 +1582,7 @@ summary after the names change.
   "message": "Speakers updated.",
   "recording": {"id": 123, "title": "Weekly sync", "participants": "Jane Doe, Bob", "status": "COMPLETED"},
   "summary_queued": false,
+  "summary_skipped": null,
   "embeddings_updated": 2,
   "snippets_created": 2
 }
@@ -1598,8 +1603,10 @@ Uses the chat model to suggest names from the transcript context. It returns
 suggestions only and does not change the recording. The response contains a
 `speaker_map` in the same shape accepted by [Assign Speaker Names](#assign-speaker-names).
 
-A recording without a transcript or with an unsupported transcript format
-answers `400`. `503` means no text model is configured.
+View access to the recording is enough. A recording without a transcript or
+with an unsupported transcript format answers `400`, and so does a recording
+that is processing or waiting to be processed (`recording_already_processing`).
+`503` means no text model is configured.
 
 ## Processing Operations
 
@@ -1937,7 +1944,7 @@ POST /api/v1/recordings/batch/transcribe
 }
 ```
 
-At most 50 recordings per request; a longer list gets `400 bulk_reprocess_limit` and nothing is queued. Each recording follows the rule of a single transcribe: edit access is required, and a recording that is processing or waiting to be processed is refused. A refused recording is listed in `results` with `success: false` and its `code` (`not_found`, `permission_denied` or `recording_already_processing`).
+At most 50 recordings per request; a longer list gets `400 bulk_reprocess_limit` and nothing is queued. Each recording follows the rule of a single transcribe: edit access is required, and a recording that is processing or waiting to be processed is refused. A refused recording is listed in `results` with `success: false`, its `error` and its `code` (`not_found`, `permission_denied` or `recording_already_processing`). A recording that cannot be queued has its code as well, for example `reprocess_audio_not_found`.
 
 ---
 

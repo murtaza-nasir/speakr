@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 
 from src.database import db
 from src.models import *
-from src.utils.localization import api_error
+from src.utils.localization import api_error, skipped_entry
 from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_error, is_db_id, is_int_list, json_object_body
 from src.services.auto_shares import (drop_stale_auto_shares, regroup_error,
                                       share_scope_refusal, sharing_state, sync_source_shares)
@@ -759,17 +759,17 @@ def bulk_assign_folder():
     for rec_id in recording_ids:
         recording = db.session.get(Recording, rec_id)
         if not recording or (has_recording_access and not has_recording_access(recording, current_user)):
-            skipped.append({'id': rec_id, **api_error('recording_not_found')})
+            skipped.append(skipped_entry(rec_id, 'recording_not_found'))
             continue
 
         # Check access (require edit permission)
         if has_recording_access:
             if not has_recording_access(recording, current_user, require_edit=True):
-                skipped.append({'id': rec_id, **api_error('permission_denied')})
+                skipped.append(skipped_entry(rec_id, 'permission_denied'))
                 continue
         else:
             if recording.user_id != current_user.id:
-                skipped.append({'id': rec_id, **api_error('permission_denied')})
+                skipped.append(skipped_entry(rec_id, 'permission_denied'))
                 continue
 
         # Another user's recording: refuse the whole move before changing any

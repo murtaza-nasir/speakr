@@ -102,20 +102,24 @@ def _request(people, who, channel, ids):
     code = data.get('code')
     if channel in BATCH and r.status_code == 200:
         code = data['results'][0].get('code')
+    if channel in BULK and r.status_code == 200:
+        code = data['skipped'][0]['code'] if data['skipped'] else None
     queued = [call.kwargs['job_type'] for call in enqueue.call_args_list]
     return r.status_code, code, queued
 
 
 # (case, caller, status, shared, can_edit, refusal per route family)
 # A refusal is (status, code); None means the job is queued. A bulk refusal of
-# one recording answers 200 and leaves it out of queued_ids; a v1 batch
-# refusal answers 200 with the code on the recording's result.
+# one recording answers 200, leaves it out of queued_ids and names it in
+# skipped with its code; a v1 batch refusal answers 200 with the code on the
+# recording's result.
 NOT_FOUND = {'web': (404, 'recording_not_found'), 'generate': (404, 'recording_not_found'),
-             'v1': (404, 'recording_not_found'), 'bulk': (200, None), 'batch': (200, 'not_found')}
+             'v1': (404, 'recording_not_found'), 'bulk': (200, 'recording_not_found'), 'batch': (200, 'not_found')}
 VIEW_ONLY = {'web': (403, 'recording_reprocess_denied'), 'generate': (403, 'summary_generate_denied'),
-             'v1': (403, 'permission_denied'), 'bulk': (200, None), 'batch': (200, 'permission_denied')}
+             'v1': (403, 'permission_denied'), 'bulk': (200, 'recording_reprocess_denied'),
+             'batch': (200, 'permission_denied')}
 BUSY = {'web': (400, 'recording_already_processing'), 'generate': (400, 'recording_already_processing'),
-        'v1': (400, 'recording_already_processing'), 'bulk': (200, None),
+        'v1': (400, 'recording_already_processing'), 'bulk': (200, 'recording_already_processing'),
         'batch': (200, 'recording_already_processing')}
 CASES = [
     ('no access', 'peer', 'COMPLETED', False, False, NOT_FOUND),
@@ -175,7 +179,7 @@ def test_the_cap_is_one_constant():
     from src.services.reprocessing import MAX_BATCH_REPROCESS, batch_size_error
     assert MAX_BATCH_REPROCESS == 50
     assert batch_size_error(list(range(50))) is None
-    assert batch_size_error(list(range(51))) == 'bulk_reprocess_limit'
+    assert batch_size_error(list(range(51)))['code'] == 'bulk_reprocess_limit'
 
 
 def test_generate_summary_shares_the_summary_reprocess():

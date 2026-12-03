@@ -57,6 +57,7 @@ from src.utils.error_text import log_failure
 from src.utils.metadata_limits import PARTICIPANTS_MAX_CHARS, metadata_error
 from src.utils.assistant_limits import MAX_QUESTION_CHARS, checked_history, checked_question
 from src.utils.route_errors import unexpected_error_body
+from src.services.reprocessing import MAX_BATCH_REPROCESS
 
 # Create blueprint with /api/v1 prefix
 api_v1_bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
@@ -598,7 +599,7 @@ OPENAPI_SPEC = {
                 "summary": "Auto-identify speakers via LLM",
                 "description": "Analyzes transcript context to suggest speaker names. Returns suggestions only - does not modify the recording.",
                 "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                "responses": {"200": {"description": "Speaker identification suggestions"}, "400": {"description": "Transcription not available or unsupported format"}}
+                "responses": {"200": {"description": "Speaker identification suggestions"}, "400": {"description": "Transcription not available or unsupported format, or the recording is processing (recording_already_processing)"}}
             }
         },
         "/recordings/batch": {
@@ -606,7 +607,7 @@ OPENAPI_SPEC = {
             "delete": {"tags": ["Batch"], "summary": "Batch delete recordings", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}}}
         },
         "/recordings/batch/transcribe": {
-            "post": {"tags": ["Batch"], "summary": "Batch queue transcriptions", "description": "At most 50 recordings per request. Each recording needs edit access and must not be processing or waiting to be processed.", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "maxItems": 50, "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results"}, "400": {"description": "More than 50 recordings (bulk_reprocess_limit)"}}}
+            "post": {"tags": ["Batch"], "summary": "Batch queue transcriptions", "description": f"At most {MAX_BATCH_REPROCESS} recordings per request. Each recording needs edit access and must not be processing or waiting to be processed.", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["recording_ids"], "properties": {"recording_ids": {"type": "array", "maxItems": MAX_BATCH_REPROCESS, "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Batch results; a refused recording has success false and its code"}, "400": {"description": f"More than {MAX_BATCH_REPROCESS} recordings (bulk_reprocess_limit)"}}}
         },
         "/recordings/upload": {
             "post": {
@@ -896,7 +897,7 @@ OPENAPI_SPEC = {
                             "title": {"type": "string"},
                             "recording": {"$ref": "#/components/schemas/Recording"}
                         }}}}},
-                    "400": {"description": "No usable transcript for a title"},
+                    "400": {"description": "No usable transcript for a title, or the recording is processing (recording_already_processing)"},
                     "403": {"description": "Permission denied"},
                     "404": {"description": "Recording not found"},
                     "500": {"description": "Title generation failed"},
@@ -3948,6 +3949,7 @@ def assign_speakers(recording_id):
                 'status': recording.status
             },
             'summary_queued': summary_queued,
+            'summary_skipped': result['summary_skipped'],
             'embeddings_updated': embeddings_updated,
             'snippets_created': snippets_created
         })
@@ -4540,7 +4542,7 @@ def batch_delete_recordings():
     from src.services.recording_deletion import (
         MAX_BATCH_DELETE, deletable_recording, delete_refusal, may_delete_recordings)
     if len(recording_ids) > MAX_BATCH_DELETE:
-        return jsonify(api_error('bulk_delete_limit')), 400
+        return jsonify(api_error('bulk_delete_limit', max=MAX_BATCH_DELETE)), 400
     allowed = may_delete_recordings(current_user)
     if not allowed:
         return jsonify(api_error('deletion_not_allowed')), 403
@@ -4601,7 +4603,7 @@ def batch_transcribe_recordings():
         batch_size_error, queue_transcription_reprocess, reprocess_error, ReprocessError)
     cap_error = batch_size_error(recording_ids)
     if cap_error:
-        return jsonify(api_error(cap_error)), 400
+        return jsonify(cap_error), 400
 
     results = []
     for recording_id in recording_ids:
@@ -4614,11 +4616,12 @@ def batch_transcribe_recordings():
         try:
             job_id = queue_transcription_reprocess(recording, current_user)
             results.append({'id': recording_id, 'success': True, 'job_id': job_id})
+        # Every refused recording has its error and code, as the rule's refusals above.
         except ReprocessError as e:
-            results.append({'id': recording_id, 'success': False, 'error': e.message})
+            results.append({'id': recording_id, 'success': False, **api_error(e.code)})
         except Exception as e:
-            results.append({'id': recording_id, 'success': False,
-                            'error': unexpected_error_body(e)['error']})
+            db.session.rollback()
+            results.append({'id': recording_id, 'success': False, **unexpected_error_body(e)})
 
     success_count = sum(1 for r in results if r['success'])
     return jsonify({
