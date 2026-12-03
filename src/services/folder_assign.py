@@ -31,6 +31,8 @@ folder for its settings: while folders are off it answers None, and the
 stored folder_id brings the settings back when the admin turns folders on
 again. tests/test_folder_assign_owner.py fails on a read of a recording's
 folder outside this module, except the reads it lists with their reasons.
+One setting holds while folders are off: protection from auto-deletion
+(protecting_folder), since a deletion cannot be undone.
 """
 
 from flask import current_app, jsonify
@@ -55,7 +57,24 @@ def effective_folder(recording):
     to the recordings in it. folder_id stays stored, and the settings apply
     again when folders are turned back on.
     """
-    if recording is None or recording.folder_id is None or not folders_enabled():
+    if not folders_enabled():
+        return None
+    return _stored_folder(recording)
+
+
+def protecting_folder(recording):
+    """The folder whose deletion protection holds for recording, or None.
+
+    The one exception to effective_folder: the recording's stored folder,
+    also while folders are off. Deleting a recording cannot be undone, so a
+    folder that protects its recordings from auto-deletion keeps protecting
+    them when the admin turns folders off (src/services/retention.py).
+    """
+    return _stored_folder(recording)
+
+
+def _stored_folder(recording):
+    if recording is None or recording.folder_id is None:
         return None
     from src.models import Folder
     folder = recording.folder

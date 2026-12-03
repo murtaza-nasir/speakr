@@ -49,6 +49,14 @@ def is_recording_exempt_from_deletion(recording):
     if recording.deletion_exempt:
         return True
 
+    # A folder that protects its recordings, also while folders are off: a
+    # deletion cannot be undone (folder_assign.protecting_folder). The folder's
+    # retention_days other than -1 is stored but not applied.
+    from src.services.folder_assign import protecting_folder
+    folder = protecting_folder(recording)
+    if folder is not None and (folder.protect_from_deletion or folder.retention_days == -1):
+        return True
+
     # Check if any of the recording's tags protect it from deletion
     # Protection can be indicated by either protect_from_deletion flag OR retention_days == -1
     for tag in retention_tags(recording):

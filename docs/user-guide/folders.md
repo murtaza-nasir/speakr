@@ -41,8 +41,8 @@ Each folder can have custom settings that apply to recordings placed in it:
 | **Min/Max Speakers** | Speaker count hints for ASR diarization |
 | **Hotwords** | Comma-separated vocabulary hints for transcription accuracy |
 | **Initial prompt** | Context description to guide transcription |
-| **Retention days** | Override global retention for recordings in this folder |
-| **Protection** | Exempt folder contents from auto-deletion |
+| **Retention days** | Stored with the folder but not applied yet: auto-deletion uses the global period and tag periods only |
+| **Protection** | Exempts the folder's recordings from auto-deletion, also while folders are turned off |
 
 These settings work like tag settings - when you add a recording to a folder, the folder's custom prompt and ASR settings are applied during processing. Tag-level defaults take precedence over folder-level defaults; per-upload selections take precedence over both.
 
@@ -129,7 +129,7 @@ Both folders and tags help organize recordings, but they serve different purpose
 | **Assignment** | One folder per recording | Multiple tags per recording |
 | **Purpose** | Primary organization | Categorization and filtering |
 | **Hierarchy** | Folders can contain subfolders | Flat list |
-| **Settings** | Custom prompt, ASR, retention | Custom prompt, ASR, retention |
+| **Settings** | Custom prompt, ASR, deletion protection | Custom prompt, ASR, deletion protection |
 | **Visual** | Pill badge, sidebar filter | Colored badges |
 
 **Use folders for:** Project-based organization, client separation, meeting types
@@ -162,12 +162,11 @@ For client meetings, create a summary with:
 
 ### Retention Strategies
 
-Set folder-level retention to match content needs:
+Folder retention periods are stored but not applied yet. Retention periods come from the global setting and from tags; a folder can protect its recordings from auto-deletion:
 
-- **Active projects:** No retention limit
-- **Completed projects:** 90 days after project close
-- **Routine meetings:** 30 days
-- **Compliance recordings:** Use protection flag
+- **Compliance recordings:** A folder with protection enabled
+- **Routine meetings:** A tag with a short retention period
+- **Long-lived references:** A tag with a long retention period, or protection
 
 ---
 

@@ -97,7 +97,7 @@ Organize recordings into folders for clean, project-based organization. Each rec
 - **Sidebar Selector** - Quick folder dropdown to filter recordings by folder
 - **Folder Pills** - Visual indicators showing which folder a recording belongs to
 - **Group Folders** - Share folders with groups for automatic access when recordings are added
-- **Retention Policies** - Set folder-specific retention periods or protect folder contents from auto-deletion
+- **Deletion Protection** - Protect a folder's recordings from auto-deletion (folder retention periods are stored but not applied yet)
 
 Folders complement tags rather than replacing them. Use folders for primary organization (by project, client, or meeting type) and tags for cross-cutting categorization (status, topics, follow-ups).
 

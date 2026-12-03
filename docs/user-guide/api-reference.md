@@ -2043,7 +2043,7 @@ POST /api/v1/folders
 }
 ```
 
-Only `name` is required. Set `group_id` to create a group folder (you must be an admin of that group). Set `parent_id` to create a child folder; the parent must belong to the same user or group. Use `retention_days: -1` to mark the folder as protected from auto-deletion (only effective when auto-deletion is enabled at the server). Returns the created folder with `201`.
+Only `name` is required. Set `group_id` to create a group folder (you must be an admin of that group). Set `parent_id` to create a child folder; the parent must belong to the same user or group. Use `retention_days: -1` to mark the folder as protected from auto-deletion: its recordings are never deleted by retention, also while folders are turned off. Any other `retention_days` value is stored but not applied yet; auto-deletion uses the global period and tag periods only. Returns the created folder with `201`.
 
 ### Update Folder
 
