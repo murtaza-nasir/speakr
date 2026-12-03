@@ -2276,7 +2276,7 @@ def ingest_uploaded_recording(
 def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename, file_size,
                       mime_type, duration, meeting_date, title, notes, folder, tags,
                       prompt_variables, transcribe_params, duplicate_warning, success_status,
-                      trim_start=None, trim_end=None):
+                      trim_start=None, trim_end=None, processing_source='upload'):
     """Store one file of a join; the file that completes the group creates the recording."""
     from src.services.upload_join import (
         store_part, claim_group, create_joined_recording, joined_recording, received_count)
@@ -2299,7 +2299,8 @@ def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename,
 
     recording = create_joined_recording(
         owner, parts, title=title, notes=notes, folder=folder, tags=tags,
-        prompt_variables=prompt_variables, transcribe_params=transcribe_params)
+        prompt_variables=prompt_variables, transcribe_params=transcribe_params,
+        source=processing_source)
     current_app.logger.info(f"Joined {count} uploaded files into recording {recording.id}")
     from src.services.webhook_dispatch import emit_recording_created
     emit_recording_created(recording)

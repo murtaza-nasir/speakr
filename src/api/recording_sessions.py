@@ -62,7 +62,7 @@ from flask_login import login_required, current_user
 from werkzeug.datastructures import FileStorage
 
 from src.database import db
-from src.models import RecordingSession, Recording, User
+from src.models import RecordingSession, Recording
 from src.services.job_queue import job_queue
 from src.services.recording_stitch import byte_join, session_chunk_paths
 from src.utils.localization import api_error
@@ -282,12 +282,18 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
     if resolved_folder_id is not None:
         from src.models.organization import Folder
         folder = db.session.get(Folder, resolved_folder_id)
-    recording = Recording(
-        user_id=user_id,
-        title=(title or 'Recording')[:200],
+    # The file name of the stitched media is chosen now, so the recording
+    # gets the title of an upload of that file: the typed title, or the
+    # placeholder the title step replaces (src/utils/titles.py).
+    from src.services.recording_create import new_recording
+    from src.services.recording_stitch import stitched_filename
+    recording = new_recording(
+        user_id,
+        source='recording_session',
         status='STITCHING',
+        original_filename=stitched_filename(session),
+        title=title,
         notes=notes,
-        processing_source='recording_session',
         mime_type=session.mime_type,
         # Set meeting_date up front (= when recording started) so the
         # sidebar sorts it into the right position the instant it appears,
@@ -295,7 +301,6 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
         # (which left newly-finalized recordings at the bottom of "Today").
         meeting_date=session.created_at,
     )
-    db.session.add(recording)
     if folder is not None:
         # The folder and its shares, as an upload into it (#515)
         from src.services.folder_assign import assign_folder
@@ -655,9 +660,8 @@ def finalize_session(session_id):
 
     # Create a placeholder Recording row. The stitch worker will fill in
     # audio_path and file_size after concat completes.
-    from src.utils.timezones import now_local, user_timezone
-    _local_now = now_local(user_timezone(current_user))
-    title = (metadata.get('title') or f"Recording {_local_now.strftime('%Y-%m-%d %H:%M')}").strip() or "Recording"
+    # A typed title, or None for the placeholder of an upload.
+    title = (metadata.get('title') or '').strip() or None
     notes = metadata.get('notes') or None
     folder_id = metadata.get('folder_id')
     if folder_id in ('', 'none', 'null'):
@@ -992,12 +996,8 @@ def cleanup_expired_sessions(app=None):
         for s in candidates:
             try:
                 if s.status == 'recording' and (s.chunk_count or 0) > 0 and not s.is_sliced_upload:
-                    from src.utils.timezones import to_user_local
-                    _owner = db.session.get(User, s.user_id)
-                    when = to_user_local(s.created_at, _owner).strftime('%Y-%m-%d %H:%M') if s.created_at else ''
-                    title = f"Recovered recording {when}".strip()
                     recovered_rec, _enq_err = _finalize_session_into_stitch(
-                        s, user_id=s.user_id, title=title,
+                        s, user_id=s.user_id, title=None,
                         metadata={'recovered': True},
                     )
                     if recovered_rec is None:

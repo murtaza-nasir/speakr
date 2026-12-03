@@ -158,7 +158,8 @@ def _make_user():
 
 def _plant_session(upload_folder, user, mime_type='audio/webm', chunk_count=1):
     """Create the placeholder Recording + RecordingSession the way
-    finalize_session does, and return (recording, session, sess_dir)."""
+    finalize_session did before it chose the file name (no original_filename),
+    and return (recording, session, sess_dir)."""
     recording = Recording(
         user_id=user.id,
         title="Stitch test",
@@ -342,6 +343,83 @@ def test_stitch_multi_segment_resume_sums_durations_end_to_end():
         rec = db.session.get(Recording, recording_id)
         sess = db.session.get(RecordingSession, session.id)
         db.session.delete(sess)
+        db.session.delete(rec)
+        db.session.delete(user)
+        db.session.commit()
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def _plant_finalized_session(upload_folder, user, title=None):
+    """Create the session and its recording as finalize does now: the file
+    name is chosen at finalize and the title follows the upload title rule."""
+    from src.services.recording_create import new_recording
+    from src.services.recording_stitch import stitched_filename
+    session = RecordingSession(user_id=user.id, mime_type='audio/webm', status='finalizing',
+                               chunk_count=1, bytes_received=12345)
+    db.session.add(session)
+    db.session.flush()
+    recording = new_recording(user.id, source='recording_session', status='STITCHING',
+                              original_filename=stitched_filename(session), title=title,
+                              mime_type='audio/webm', meeting_date=session.created_at)
+    db.session.flush()
+    session.finalized_recording_id = recording.id
+    session.finalize_metadata = json.dumps({"title": title} if title else {})
+    db.session.commit()
+    sess_dir = os.path.join(upload_folder, "_sessions", session.id)
+    os.makedirs(sess_dir, exist_ok=True)
+    return recording, session, sess_dir
+
+
+@_needs_webm
+@pytest.mark.parametrize("title", [None, "Q3 Planning Sync"])
+def test_stitch_keeps_the_name_and_title_chosen_at_finalize(title):
+    """The stitched file has the name chosen at finalize, and the title made
+    from it stays a recognised placeholder (or the typed title)."""
+    from src.utils.titles import is_placeholder_title
+    upload_folder = tempfile.mkdtemp(prefix="speakr-stitch-named-")
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _make_user()
+        recording, session, sess_dir = _plant_finalized_session(upload_folder, user, title)
+        name, placeholder = recording.original_filename, recording.title
+        _generate_webm(os.path.join(sess_dir, 'chunk-000001.bin'), duration_seconds=2)
+
+        recording_id, audio_path, _metadata = stitch_recording_session(session.id)
+
+        rec = db.session.get(Recording, recording_id)
+        assert rec.original_filename == name
+        assert os.path.basename(audio_path) == name
+        assert rec.title == placeholder
+        assert is_placeholder_title(rec.title, rec.original_filename) is (title is None)
+        assert rec.title_source == ('user' if title else None)
+
+        os.remove(audio_path)
+        db.session.delete(db.session.get(RecordingSession, session.id))
+        db.session.delete(rec)
+        db.session.delete(user)
+        db.session.commit()
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+@_needs_webm
+def test_a_rename_while_stitching_is_kept():
+    """The title was set at finalize, so the stitch leaves a later rename alone."""
+    upload_folder = tempfile.mkdtemp(prefix="speakr-stitch-rename-")
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _make_user()
+        recording, session, sess_dir = _plant_finalized_session(upload_folder, user)
+        recording.title, recording.title_source = "Renamed", "user"
+        db.session.commit()
+        _generate_webm(os.path.join(sess_dir, 'chunk-000001.bin'), duration_seconds=2)
+
+        recording_id, audio_path, _metadata = stitch_recording_session(session.id)
+
+        rec = db.session.get(Recording, recording_id)
+        assert (rec.title, rec.title_source) == ("Renamed", "user")
+
+        os.remove(audio_path)
+        db.session.delete(db.session.get(RecordingSession, session.id))
         db.session.delete(rec)
         db.session.delete(user)
         db.session.commit()

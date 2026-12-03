@@ -78,6 +78,12 @@ def session_chunk_paths(session_dir: str) -> list:
     return [os.path.join(session_dir, e) for e in entries]
 
 
+def stitched_filename(session, now=None) -> str:
+    """The file name of a session's stitched media, chosen at finalize."""
+    timestamp = (now or datetime.utcnow()).strftime('%Y%m%d%H%M%S')
+    return f'{timestamp}_recording-{session.id[:8]}.{_mime_to_extension(session.mime_type)}'
+
+
 def _mime_to_extension(mime_type: str) -> str:
     """Pick a sensible output extension for the stitched container."""
     mapping = {
@@ -324,9 +330,10 @@ def stitch_recording_session(session_id: str) -> Tuple[int, str, dict]:
     if not chunk_paths:
         raise StitchError(f'session {session_id} has no chunks on disk')
 
-    extension = _mime_to_extension(session.mime_type)
-    timestamp = datetime.utcnow().strftime('%Y%m%d%H%M%S')
-    final_filename = f'{timestamp}_recording-{session_id[:8]}.{extension}'
+    # The name chosen at finalize, which the title was made from. A recording
+    # finalized before the name was chosen there gets one now.
+    named_at_finalize = bool(recording.original_filename)
+    final_filename = recording.original_filename or stitched_filename(session)
     final_path = os.path.join(upload_folder, final_filename)
 
     _assemble_session_audio(chunk_paths, final_path, session.mime_type)
@@ -367,17 +374,17 @@ def stitch_recording_session(session_id: str) -> Tuple[int, str, dict]:
         except json.JSONDecodeError:
             metadata = {}
 
-    # Update the recording row in place. Resolve the title through the SAME
-    # shared helper as drag-drop upload and the PWA share target
-    # (src/utils/titles.py): a real user-supplied title is kept, otherwise we
-    # set a recognised placeholder so generate_title_task gives it an AI
-    # title — instead of a fabricated default being mistaken for a user
-    # choice and AI titling getting skipped (the same class of bug fixed for
-    # the share target in 482614c).
-    from src.utils.titles import resolve_upload_title, upload_title_source
-    user_title = (metadata.get('title') or '').strip()
-    recording.title = resolve_upload_title(user_title, final_filename)
-    recording.title_source = upload_title_source(user_title)
+    # Update the recording row in place. The title was set at finalize by the
+    # upload title rule (src/services/recording_create.py), so a rename while
+    # the session stitches is kept. A recording finalized before the file
+    # name was chosen there gets the title of that rule now: a real
+    # user-supplied title is kept, otherwise a recognised placeholder so
+    # generate_title_task gives it an AI title.
+    if not named_at_finalize:
+        from src.utils.titles import resolve_upload_title, upload_title_source
+        user_title = (metadata.get('title') or '').strip()
+        recording.title = resolve_upload_title(user_title, final_filename)
+        recording.title_source = upload_title_source(user_title)
     recording.audio_path = final_path
     recording.original_filename = final_filename
     recording.file_size = file_size

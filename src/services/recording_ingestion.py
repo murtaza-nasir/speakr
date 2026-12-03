@@ -76,6 +76,7 @@ from src.models import (
     Folder, GroupMembership, ProcessingJob, Recording, SystemSetting, Tag,
 )
 from src.models.recording_status import WAITING_STATUSES
+from src.services.recording_create import new_recording
 from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
@@ -90,7 +91,6 @@ from src.utils.ffprobe import (
 from src.utils.filenames import shorten_filename
 from src.utils.localization import api_error, format_number, translate
 from src.utils.mime import stored_media_mime
-from src.utils.titles import resolve_upload_title, upload_title_source
 
 
 # Extensions taken as video before (or without) a probe: the size limit
@@ -911,19 +911,18 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
             _discard_staging(filepath)
             return StoredRecording(None, quota_error.response())
 
-    recording = Recording(
-        audio_path=None,
-        original_filename=original_filename,
-        title=resolve_upload_title(user_title, original_filename),
-        title_source=upload_title_source(user_title),
-        file_size=final_file_size,
+    # PENDING until enqueue_ingestion_jobs queues its first job.
+    recording = new_recording(
+        owner.id,
+        source=processing_source,
         status='PENDING',
+        original_filename=original_filename,
+        title=user_title,
+        file_size=final_file_size,
         meeting_date=meeting_date,
-        user_id=owner.id,
         mime_type=mime_type,
         audio_duration_seconds=audio_duration_seconds,
         notes=notes,
-        processing_source=processing_source,
         file_hash=file_hash,
         upload_trim_start=upload_trim_start,
         upload_trim_end=upload_trim_end,
@@ -934,7 +933,6 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
         # the user explicitly toggled it or when VIDEO_RETENTION is off.
         keep_audio_only=effective_audio_only,
     )
-    db.session.add(recording)
     if selected_folder:
         # The folder and its shares (#515)
         from src.services.folder_assign import assign_folder
@@ -1578,6 +1576,7 @@ def ingest(
                 mime_type=mime_type, duration=audio_duration_seconds, meeting_date=meeting_date,
                 title=user_title, notes=notes, folder=selected_folder, tags=selected_tags,
                 prompt_variables=prompt_variables, transcribe_params=resolved_params,
+                processing_source=processing_source,
                 duplicate_warning=duplicate_warning, success_status=success_status,
                 trim_start=(trim_params or {}).get('trim_start'),
                 trim_end=(trim_params or {}).get('trim_end'),
