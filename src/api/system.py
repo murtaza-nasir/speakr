@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
 from src.services.recording_deletion import users_can_delete
+from src.services.folder_assign import folders_enabled as _folders_enabled
 from src.database import db
 from src.models import *
 from src.utils import *
@@ -410,7 +411,7 @@ def get_config():
             'users_can_delete_enabled': users_can_delete(),
             'enable_incognito_mode': _self.ENABLE_INCOGNITO_MODE,
             'incognito_mode_default': _self.INCOGNITO_MODE_DEFAULT,
-            'enable_folders': SystemSetting.get_setting('enable_folders', False) == True,
+            'enable_folders': _folders_enabled(),
             'enable_auto_export': ENABLE_AUTO_EXPORT,
             'video_retention': _self.VIDEO_RETENTION,
             'max_audio_only_video_size_mb': max_audio_only_video_size_mb,

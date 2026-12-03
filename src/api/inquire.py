@@ -1170,7 +1170,8 @@ def get_available_filters():
         # Folders (#428): the user's own and those of their groups, when the
         # feature is on
         folders = []
-        if SystemSetting.get_setting('enable_folders', False):
+        from src.services.folder_assign import folders_enabled
+        if folders_enabled():
             folders = Folder.query.filter_by(user_id=current_user.id, group_id=None).all()
             if group_ids:
                 folders += Folder.query.filter(Folder.group_id.in_(group_ids)).all()

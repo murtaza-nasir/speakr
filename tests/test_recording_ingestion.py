@@ -700,6 +700,8 @@ def test_post_extraction_size_guard_lets_the_rest_through(staged):
 def tagworld(owner):
     """The owner, another user, a group the owner is in and one the owner is not in."""
     with app.app_context():
+        from src.models import SystemSetting
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         s = uuid.uuid4().hex[:8]
         other = User(username=f"ing3o_{s}", email=f"ing3o_{s}@local.test", password="x")
         member_of = Group(name=f"ing3g_{s}")

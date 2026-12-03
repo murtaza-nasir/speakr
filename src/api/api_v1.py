@@ -2722,7 +2722,13 @@ def update_recording(recording_id):
         # themselves only (#394).
         set_user_archived(recording, current_user, flags['is_archived'], commit=False)
     if 'folder_id' in data:
-        from src.services.folder_assign import assign_folder, folder_assign_error, share_refusal
+        from src.services.folder_assign import (assign_folder, folder_assign_error,
+                                                folders_disabled_refusal, share_refusal)
+        # A move into a folder or out of one, as on the web, needs folders on
+        refusal = folders_disabled_refusal()
+        if refusal is not None:
+            db.session.rollback()
+            return refusal
         new_folder_id = data['folder_id']
         target = None
         if new_folder_id is not None:
@@ -3433,7 +3439,11 @@ def create_folder():
 def get_folder(folder_id):
     """Get a single folder by id."""
     from src.models.organization import Folder, GroupMembership
+    from src.services.folder_assign import folders_disabled_refusal
 
+    refusal = folders_disabled_refusal()
+    if refusal is not None:
+        return refusal
     folder = db.session.get(Folder, folder_id)
     if not folder:
         return jsonify(api_error('folder_not_found')), 404
@@ -4412,6 +4422,10 @@ def batch_update_recordings():
         new_folder_id = updates['folder_id']
         if new_folder_id is not None and not is_db_id(new_folder_id):
             return jsonify(api_error('invalid_folder_id')), 400
+        from src.services.folder_assign import folders_disabled_refusal
+        refusal = folders_disabled_refusal()
+        if refusal is not None:
+            return refusal
         if new_folder_id is not None:
             from src.models.organization import Folder
             from src.services.folder_assign import folder_use_error

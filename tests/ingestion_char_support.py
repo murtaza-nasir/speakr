@@ -212,6 +212,9 @@ class World:
         return t
 
     def folder(self, name, owner=None, **kw):
+        # Folders are used only while the admin has them on
+        from src.models import SystemSetting
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         f = Folder(name=name, user_id=owner.id if owner else self.uid, **kw)
         db.session.add(f)
         db.session.commit()

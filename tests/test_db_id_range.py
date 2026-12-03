@@ -99,6 +99,9 @@ def test_batch_patch_refuses_a_folder_id_that_is_not_an_id(world, folder_id):
 
 
 def test_a_huge_unknown_folder_id_in_range_is_still_404(world):
+    with app.app_context():
+        from src.models import SystemSetting
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
     resp = send(world, "PATCH", f"/api/v1/recordings/{world['rec']}", json_body={"folder_id": DB_INT_MAX})
     assert resp.status_code == 404
 

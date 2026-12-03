@@ -8,6 +8,11 @@ folder the same way (assign_folder) and so shares the same way: a group
 folder shares as its settings say, and leaving it ends those shares
 (#515, #582). A scoped API token without the share scope may not share a
 recording by moving it into a group folder, as it may not by tagging it.
+
+With the admin setting enable_folders off, every path is driven again: a
+request that moves a recording into or out of a folder gets 403
+folders_disabled, and a path that creates a recording (uploads, a joined
+upload, a live-session finalize, a merge) creates it in no folder.
 """
 import io
 import json
@@ -22,7 +27,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import APIToken, Folder, GroupMembership, InternalShare, Recording, RecordingSession
+from src.models import (APIToken, Folder, GroupMembership, InternalShare, Recording, RecordingSession,
+                        SystemSetting)
 from src.utils.token_auth import hash_token
 
 from tests.test_folder_group_shares import _Client, _client, _shares, team  # noqa: F401  (fixture)
@@ -444,6 +450,140 @@ def test_merge_leaves_out_a_folder_of_a_group_the_owner_left(world):
     f = t["folder"]()
     GroupMembership.query.filter_by(group_id=t["group"].id, user_id=t["owner"].id).delete()
     db.session.commit()
+    merged = _merge(t, f)
+    assert _folder_of(merged) is None
+    assert _shares(merged) == {}
+
+
+# ------------------------------------------------------- folders turned off
+
+
+@pytest.fixture
+def folders_off(world):
+    """The world with the admin setting enable_folders off."""
+    SystemSetting.set_setting("enable_folders", "false", setting_type="boolean")
+    yield world
+    SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
+
+
+def _place(t, rec, folder):
+    """Put rec in folder while folders are on, as before the admin turned them off."""
+    SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
+    _ok("web", _move("web", _client(t["owner"]), rec.id, folder.id))
+    SystemSetting.set_setting("enable_folders", "false", setting_type="boolean")
+
+
+def _disabled(resp):
+    assert resp.status_code == 403, resp.get_data(as_text=True)
+    assert resp.get_json()["code"] == "folders_disabled"
+
+
+@pytest.mark.parametrize("path", MOVE_PATHS)
+def test_folders_off_refuses_a_move_into_a_folder(folders_off, path):
+    t = folders_off
+    f, rec = t["folder"](), t["recording"]()
+    _disabled(_move(path, _client(t["owner"]), rec.id, f.id))
+    assert _folder_of(rec.id) is None
+    assert _shares(rec.id) == {}
+
+
+@pytest.mark.parametrize("path", MOVE_PATHS)
+def test_folders_off_refuses_taking_a_recording_out_of_its_folder(folders_off, path):
+    t = folders_off
+    f, rec = t["folder"](), t["recording"]()
+    _place(t, rec, f)
+    _disabled(_move(path, _client(t["owner"]), rec.id, None))
+    # The recording stays where it was, with the folder's shares.
+    assert _folder_of(rec.id) == f.id
+    _assert_shared(t, rec.id, f)
+
+
+@pytest.mark.parametrize("path", TOKEN_PATHS)
+def test_folders_off_refuses_a_token_move(folders_off, path):
+    t = folders_off
+    personal, rec = t["folder"](group_id=None), t["recording"]()
+    _disabled(_move(path, _token_client(), rec.id, personal.id, headers=_h(t, "share")))
+    assert _folder_of(rec.id) is None
+
+
+def test_folders_off_refuses_a_patch_without_changing_other_fields(folders_off):
+    t = folders_off
+    personal, rec = t["folder"](group_id=None), t["recording"]()
+    _disabled(_client(t["owner"]).patch(f"/api/v1/recordings/{rec.id}",
+                                        json={"title": "renamed", "folder_id": personal.id}))
+    db.session.expire_all()
+    assert db.session.get(Recording, rec.id).title == "r"
+
+
+def test_folders_off_a_patch_without_a_folder_still_works(folders_off):
+    t = folders_off
+    rec = t["recording"]()
+    resp = _client(t["owner"]).patch(f"/api/v1/recordings/{rec.id}", json={"title": "renamed"})
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+
+
+def test_folders_off_refuses_reading_a_folder_through_v1(folders_off):
+    t = folders_off
+    personal = t["folder"](group_id=None)
+    _disabled(_client(t["owner"]).get(f"/api/v1/folders/{personal.id}"))
+    assert _client(t["owner"]).get("/api/v1/folders").get_json() == []
+
+
+@pytest.mark.parametrize("url", ["/upload", "/api/v1/recordings/upload"])
+def test_folders_off_an_upload_is_kept_in_no_folder(folders_off, url):
+    t = folders_off
+    f = t["folder"]()
+    data = {"folder_id": str(f.id), "file": (io.BytesIO(os.urandom(2048)), "meeting.mp3")}
+    with _upload_mocks(t["tmp"]):
+        resp = _client(t["owner"]).post(url, data=data, content_type="multipart/form-data")
+    assert resp.status_code == 202, resp.get_data(as_text=True)
+    rec = Recording.query.filter_by(user_id=t["owner"].id).one()
+    assert rec.folder_id is None
+    assert _shares(rec.id) == {}
+    if url.startswith("/api/v1"):
+        # The folder is reported as one the upload could not use.
+        assert resp.get_json()["ignored"]["folder_id"] == f.id
+
+
+def test_folders_off_a_strict_v1_upload_naming_a_folder_is_refused(folders_off):
+    t = folders_off
+    f = t["folder"](group_id=None)
+    data = {"folder_id": str(f.id), "strict": "true", "file": (io.BytesIO(os.urandom(2048)), "meeting.mp3")}
+    with _upload_mocks(t["tmp"]):
+        resp = _client(t["owner"]).post("/api/v1/recordings/upload", data=data, content_type="multipart/form-data")
+    assert resp.status_code == 400 and resp.get_json()["ignored"]["folder_id"] == f.id
+    assert Recording.query.filter_by(user_id=t["owner"].id).count() == 0
+
+
+def test_folders_off_a_joined_upload_is_kept_in_no_folder(folders_off):
+    from tests.test_upload_join import _part
+    t = folders_off
+    f = t["folder"]()
+    client, group = _client(t["owner"]), uuid.uuid4().hex
+    with _upload_mocks(t["tmp"], durations=[60.0, 60.0]):
+        bodies = [_part(client, group, i, 2, folder_id=str(f.id)) for i in range(2)]
+    assert [b.status_code for b in bodies] == [202, 202], bodies[-1].get_data(as_text=True)
+    rec_id = bodies[-1].get_json()["id"]
+    assert _folder_of(rec_id) is None
+    assert _shares(rec_id) == {}
+
+
+def test_folders_off_a_session_finalize_is_kept_in_no_folder(folders_off):
+    t = folders_off
+    f = t["folder"]()
+    sid, resp = _finalize(t, _client(t["owner"]), f.id)
+    try:
+        assert resp.status_code == 202, resp.get_data(as_text=True)
+        rec_id = resp.get_json()["recording_id"]
+        assert _folder_of(rec_id) is None
+        assert _shares(rec_id) == {}
+    finally:
+        _end_session(sid)
+
+
+def test_folders_off_a_merge_is_kept_in_no_folder(folders_off):
+    t = folders_off
+    f = t["folder"]()
     merged = _merge(t, f)
     assert _folder_of(merged) is None
     assert _shares(merged) == {}

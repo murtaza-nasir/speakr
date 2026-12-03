@@ -319,6 +319,8 @@ def test_finalize_rejects_finalizing_into_other_users_personal_folder():
     upload_folder = _make_tmp_upload_folder()
     with app.app_context():
         app.config["UPLOAD_FOLDER"] = upload_folder
+        from src.models import SystemSetting
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         victim = _setup_user("sess_idor_victim")
         attacker = _setup_user("sess_idor_attacker")
         victim_folder = Folder(name="victim-private", user_id=victim.id)
@@ -374,6 +376,8 @@ def test_finalize_returns_404_for_nonexistent_folder():
     upload_folder = _make_tmp_upload_folder()
     with app.app_context():
         app.config["UPLOAD_FOLDER"] = upload_folder
+        from src.models import SystemSetting
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         user = _setup_user("sess_bad_folder")
         client = app.test_client()
         _login(client, user)

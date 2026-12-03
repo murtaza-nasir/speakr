@@ -14,6 +14,11 @@ recording's folder outside the owning module:
 
 Writes of other models' fields with these names are listed in ALLOWED with
 the reason they stay.
+
+The admin setting enable_folders is read in the same module too
+(folders_enabled): a second reader could let a path place a recording while
+folders are off, as the v1 routes, uploads, the live-session finalize and
+the merge did. A get_setting('enable_folders') call outside it fails.
 """
 import ast
 import os
@@ -106,3 +111,37 @@ def test_the_check_finds_each_kind_of_write():
         "x = r.folder_id\n"
     )
     assert [lineno for lineno, _ in _writes(ast.parse(sample))] == [1, 2, 3, 4, 5, 6, 7]
+
+
+def _setting_reads(tree):
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+        if name == "get_setting" and node.args and isinstance(node.args[0], ast.Constant) \
+                and node.args[0].value == "enable_folders":
+            yield node.lineno
+
+
+def test_only_the_folder_assign_service_reads_enable_folders():
+    found = []
+    for dirpath, _dirs, files in os.walk(SRC):
+        for name in files:
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, ROOT)
+            if rel == OWNER:
+                continue
+            with open(path, encoding="utf-8") as fh:
+                source = fh.read()
+            lines = source.splitlines()
+            found += [f"{rel}:{n}: {lines[n - 1].strip()}" for n in _setting_reads(ast.parse(source, filename=rel))]
+    assert not found, ("Ask src.services.folder_assign.folders_enabled whether folders are on:\n"
+                       + "\n".join(found))
+
+
+def test_the_owner_reads_enable_folders():
+    with open(os.path.join(ROOT, OWNER), encoding="utf-8") as fh:
+        assert list(_setting_reads(ast.parse(fh.read()))), "the check above would pass for the wrong reason"
