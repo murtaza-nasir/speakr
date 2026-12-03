@@ -102,6 +102,7 @@
                 </div>
             </div>
             <button @click="openSpeakerModal" v-if="processedTranscription.hasDialogue"
+                    :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
                     class="btn btn--icon hidden lg:inline-flex"
                     :title="t('buttons.identifySpeakers')">
                 <i class="fas fa-user-tag"></i>
@@ -171,6 +172,7 @@
                         <span v-text="t('buttons.editTags')"></span>
                     </button>
                     <button v-if="processedTranscription.hasDialogue" role="menuitem" @click="showHeaderMoreMenu = false; openSpeakerModal()"
+                            :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
                             class="lg:hidden w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
                         <i class="fas fa-user-tag w-4 text-center text-[var(--text-muted)]"></i>
                         <span v-text="t('buttons.identifySpeakers')"></span>

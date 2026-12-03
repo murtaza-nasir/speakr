@@ -3930,6 +3930,11 @@ def assign_speakers(recording_id):
         if not has_recording_access(recording, current_user, require_edit=True):
             return jsonify(api_error('permission_denied')), 403
 
+        from src.services.reprocessing import transcript_edit_error
+        edit_error = transcript_edit_error(recording)
+        if edit_error:
+            return jsonify(api_error(edit_error)), 400
+
         data, body_error = json_object_body()
         if body_error:
             return body_error

@@ -12,6 +12,11 @@ and is refused on a recording that is processing (is_processing):
   as before, and the summary is deferred (summary_deferred) and queued when
   the processing ends (finish_processing), unless a summary job started after
   the edit; a failure, a cancel, a reset or a new reprocess drops it;
+- an edit of the transcript or of the speaker names (the three web routes and
+  API v1 speakers/assign) is refused with transcript_not_ready_for_edit while
+  the transcription of this run will replace the transcript
+  (TRANSCRIPT_NOT_READY_STATUSES), and every route that writes a transcript
+  asks transcript_edit_error;
 - the web bulk reprocess and the API v1 batch transcribe: every refused
   recording is named with its code;
 - the batch caps: the messages name MAX_BATCH_REPROCESS, MAX_BATCH_DELETE and
@@ -42,6 +47,7 @@ SEGMENTS = [{"speaker": "SPEAKER_00", "sentence": "We agreed to move the launch 
              "start_time": 0.0, "end_time": 3.0}]
 TRANSCRIPT = json.dumps(SEGMENTS)
 BUSY_STATUSES = ('PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'STITCHING')
+NOT_READY_STATUSES = ('PENDING', 'QUEUED', 'PROCESSING', 'STITCHING')
 
 
 @pytest.fixture
@@ -218,7 +224,7 @@ EDITS = {
 
 
 @pytest.mark.parametrize('channel', list(EDITS))
-@pytest.mark.parametrize('status', ('COMPLETED', 'FAILED') + BUSY_STATUSES)
+@pytest.mark.parametrize('status', ('COMPLETED', 'FAILED', 'SUMMARIZING'))
 def test_an_edit_is_saved_and_only_its_follow_up_waits_for_processing(people, channel, status):
     method, path, body = EDITS[channel]
     rec_id = _recording(people['owner'], status=status)
@@ -244,7 +250,7 @@ def test_an_edit_is_saved_and_only_its_follow_up_waits_for_processing(people, ch
 @pytest.mark.parametrize('channel', list(EDITS))
 def test_an_edit_without_a_follow_up_skips_nothing(people, channel):
     method, path, body = EDITS[channel]
-    rec_id = _recording(people['owner'], status='PROCESSING')
+    rec_id = _recording(people['owner'], status='SUMMARIZING')
     got, data, queued = _call(people, 'owner', method, path.format(id=rec_id),
                               {**body, 'regenerate_summary': False})
     assert got == 200
@@ -556,3 +562,82 @@ def test_the_batch_delete_description_names_the_cap():
     assert schema['properties']['recording_ids']['maxItems'] == MAX_BATCH_DELETE
     assert str(MAX_BATCH_DELETE) in op['responses']['400']['description']
     assert 'bulk_delete_limit' in op['responses']['400']['description']
+
+
+# ---- no transcript or speaker edit while the transcript is not ready ------------------------
+
+ALL_EDITS = {**EDITS,
+             'web_update_transcription': ('post', '/recording/{id}/update_transcription',
+                                          {'transcription': json.dumps(_renamed(SEGMENTS, 'Jane Doe'))})}
+
+
+@pytest.mark.parametrize('channel', list(ALL_EDITS))
+@pytest.mark.parametrize('status', NOT_READY_STATUSES + ('SUMMARIZING', 'COMPLETED', 'FAILED'))
+@pytest.mark.parametrize('who', ['owner', 'editor'])
+def test_no_edit_while_the_transcript_is_not_ready(people, channel, status, who):
+    method, path, body = ALL_EDITS[channel]
+    rec_id = _recording(people['owner'], status=status, share_with=people['peer'], can_edit=True)
+    got, data, queued = _call(people, 'owner' if who == 'owner' else 'peer', method, path.format(id=rec_id), body)
+    with app.app_context():
+        rec = db.session.get(Recording, rec_id)
+        transcript, kept_status = rec.transcription, rec.status
+    if status in NOT_READY_STATUSES:
+        assert (got, data.get('code')) == (400, 'transcript_not_ready_for_edit'), f'{channel}: {status}'
+        assert data.get('error')
+        assert (transcript, kept_status) == (TRANSCRIPT, status), f'{channel}: {status} changed the recording'
+        assert queued == []
+        assert _deferred(rec_id) is None
+    else:
+        assert got == 200, f'{channel}: {status} ({data})'
+        assert 'Jane Doe' in transcript, f'{channel}: {status}'
+
+
+@pytest.mark.parametrize('channel', list(ALL_EDITS))
+def test_the_access_checks_come_before_the_status(people, channel):
+    """A view-only user and a user without access get the access answer, as before."""
+    method, path, body = ALL_EDITS[channel]
+    view_only = _recording(people['owner'], status='PROCESSING', share_with=people['peer'], can_edit=False)
+    hidden = _recording(people['owner'], status='PROCESSING')
+    got, data, _ = _call(people, 'peer', method, path.format(id=view_only), body)
+    assert got == 403, channel
+    got, data, _ = _call(people, 'peer', method, path.format(id=hidden), body)
+    assert got == 404, channel
+
+
+def test_the_edit_rule_follows_the_named_set():
+    from types import SimpleNamespace
+    from src.models.recording_status import (RECORDING_STATUSES, TRANSCRIPT_NOT_READY_STATUSES,
+                                             TRANSCRIPT_STORED_STATUSES, TRANSCRIPTION_PENDING_STATUSES)
+    from src.services.reprocessing import transcript_edit_error
+    assert set(TRANSCRIPT_NOT_READY_STATUSES) == set(TRANSCRIPTION_PENDING_STATUSES) | {'STITCHING'}
+    assert not set(TRANSCRIPT_NOT_READY_STATUSES) & set(TRANSCRIPT_STORED_STATUSES)
+    for status in RECORDING_STATUSES:
+        expected = 'transcript_not_ready_for_edit' if status in TRANSCRIPT_NOT_READY_STATUSES else None
+        assert transcript_edit_error(SimpleNamespace(status=status)) == expected, status
+
+
+def _route_functions():
+    """(path, name, source) of every route function under src/api."""
+    import ast
+    for path in sorted(pathlib.Path('src/api').glob('*.py')):
+        source = path.read_text(encoding='utf-8')
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.FunctionDef) and any(
+                    isinstance(d, ast.Call) and getattr(d.func, 'attr', '') == 'route' for d in node.decorator_list):
+                yield path.as_posix(), node.name, ast.get_source_segment(source, node)
+
+
+TRANSCRIPT_WRITES = ('recording.transcription =', 'apply_speaker_names(', 'apply_speaker_map(')
+
+
+def test_every_route_that_edits_a_transcript_asks_the_edit_rule():
+    """A route that writes the transcript or its speaker names asks
+    transcript_edit_error. A new edit route without the check fails here."""
+    editors, missing = [], []
+    for path, name, body in _route_functions():
+        if any(write in body for write in TRANSCRIPT_WRITES):
+            editors.append(name)
+            if 'transcript_edit_error(' not in body:
+                missing.append(f'{path} {name}')
+    assert not missing, 'Ask reprocessing.transcript_edit_error in: ' + ', '.join(missing)
+    assert {'update_speakers', 'update_transcript', 'update_transcription', 'assign_speakers'} <= set(editors)

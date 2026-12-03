@@ -6,6 +6,7 @@
 import { saveTranscriptWithSpeakers } from '../utils/speaker-save.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { createSummaryFollowUp } from '../utils/summary-follow-up.js';
+import { isTranscriptNotReadyStatus } from '../utils/recording-status.js';
 
 export function useSpeakers(state, utils, processedTranscription) {
     const { nextTick } = Vue;
@@ -75,6 +76,11 @@ export function useSpeakers(state, utils, processedTranscription) {
     // the per-line edits.
     const openSpeakerModal = () => {
         if (!selectedRecording.value) return;
+        // This run's transcription will replace the transcript: no edit now.
+        if (isTranscriptNotReadyStatus(selectedRecording.value?.status)) {
+            showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
+            return;
+        }
 
         // Pause outer audio player to avoid conflicts with modal's player
         pauseOuterAudioPlayer();
@@ -241,7 +247,7 @@ export function useSpeakers(state, utils, processedTranscription) {
 
             // The edit is saved; on a recording that is processing the summary
             // waits for the end of the processing (summary_deferred).
-            if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-exclamation-triangle', 5000, 'warning');
+            if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-info-circle', 5000, 'info');
             // If summary regeneration was requested, update status immediately
             if (regenerateSummaryAfterSpeakerUpdate.value && data.summary_queued) {
                 editedTranscriptData.value = null;
@@ -301,7 +307,7 @@ export function useSpeakers(state, utils, processedTranscription) {
 
             // The edit is saved; on a recording that is processing the summary
             // waits for the end of the processing (summary_deferred).
-            if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-exclamation-triangle', 5000, 'warning');
+            if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-info-circle', 5000, 'info');
             // If summary regeneration was requested, update status immediately
             if (regenerateSummaryAfterSpeakerUpdate.value && data.summary_queued) {
                 showToast(t('help.speakerNamesUpdated'), 'fa-check-circle');

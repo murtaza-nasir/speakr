@@ -6,6 +6,7 @@
 export const IN_PROGRESS_STATUSES = Object.freeze(['STITCHING', 'PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING']);
 export const PIPELINE_STATUSES = Object.freeze(['PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING']);
 export const TRANSCRIPTION_PENDING_STATUSES = Object.freeze(['PENDING', 'QUEUED', 'PROCESSING']);
+export const TRANSCRIPT_NOT_READY_STATUSES = Object.freeze(['STITCHING', 'PENDING', 'QUEUED', 'PROCESSING']);
 export const TRANSCRIPT_STORED_STATUSES = Object.freeze(['SUMMARIZING', 'COMPLETED']);
 export const SETTLED_STATUSES = Object.freeze(['COMPLETED', 'FAILED']);
 export const RESETTABLE_STATUSES = Object.freeze(['STITCHING', 'PENDING', 'QUEUED', 'PROCESSING', 'SUMMARIZING', 'FAILED']);
@@ -19,6 +20,10 @@ export const isPipelineStatus = (status) => PIPELINE_STATUSES.includes(status);
 
 // This run's transcript is not stored yet.
 export const isTranscriptionPendingStatus = (status) => TRANSCRIPTION_PENDING_STATUSES.includes(status);
+
+// This run's transcription will replace the transcript: the transcript and
+// speaker edit controls are disabled.
+export const isTranscriptNotReadyStatus = (status) => TRANSCRIPT_NOT_READY_STATUSES.includes(status);
 
 // The transcript of this run is stored: the status poll fetches it.
 export const isTranscriptStoredStatus = (status) => TRANSCRIPT_STORED_STATUSES.includes(status);

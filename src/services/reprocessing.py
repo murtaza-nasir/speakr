@@ -20,12 +20,16 @@ The routes keep their own error codes for a missing recording and for a
 refusal, and their own response shapes. A bulk or batch request skips a
 recording that is refused and names it in the reply with its code.
 
+An edit of the transcript or of the speaker names is refused while the
+transcription of this run will replace the stored transcript
+(transcript_edit_error).
+
 The work that follows a transcript keeps the access rule of its own route but
 is refused on a recording that is processing (is_processing) as well:
 speaker identification (view access), title regeneration and translation
 (edit access), and the summary that follows an edit. An edit of the
-transcript or of the speaker names is still saved on a processing recording,
-so that the edit is never lost. Its follow-up summary is deferred
+transcript or of the speaker names on a SUMMARIZING recording is saved, so
+that the edit is never lost. Its follow-up summary is deferred
 (follow_up_summary_after_edit): it is recorded on the recording and queued
 when the processing ends (run_deferred_follow_up_summary, called by
 finish_processing), and the reply says so in summary_deferred. A summary job
@@ -61,6 +65,20 @@ REPROCESS_JOB_TYPES = ('reprocess_transcription', 'reprocess_summary', 'summariz
 def is_processing(recording):
     """Whether the recording is being processed or waits to be."""
     return recording.status in PROCESSING_STATUSES
+
+
+def transcript_edit_error(recording):
+    """'transcript_not_ready_for_edit' while an edit of the transcript or of
+    the speaker names would be overwritten, else None.
+
+    The transcription of this run replaces the stored transcript when it ends
+    (TRANSCRIPT_NOT_READY_STATUSES). Every route that edits a transcript or
+    its speaker names asks this after its access check and answers 400 with
+    the key. A recording that is SUMMARIZING may be edited; the summary the
+    edit asks for is deferred (follow_up_summary_after_edit).
+    """
+    from src.models.recording_status import TRANSCRIPT_NOT_READY_STATUSES
+    return 'transcript_not_ready_for_edit' if recording.status in TRANSCRIPT_NOT_READY_STATUSES else None
 
 
 def reprocess_error(recording, user, denied_key='recording_reprocess_denied',

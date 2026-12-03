@@ -114,6 +114,7 @@
                 </div>
             </div>
             <button @click="openSpeakerModal" v-if="processedTranscription.hasDialogue"
+                    :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
                     class="btn btn--icon hidden md:inline-flex"
                     :title="t('buttons.identifySpeakers')">
                 <i class="fas fa-user-tag"></i>

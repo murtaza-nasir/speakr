@@ -82,6 +82,16 @@ The audio may be removed, retention may delete the recording, a canceled
 reprocess restores one of these, and the page offers the reprocess actions
 and the audio removal."""
 
+TRANSCRIPT_NOT_READY_STATUSES = ('STITCHING',) + TRANSCRIPTION_PENDING_STATUSES
+"""This run's transcription has not stored its transcript, and will replace
+whatever transcript the recording holds when it does.
+
+An edit of the transcript or of the speaker names is refused for these
+(reprocessing.transcript_edit_error), so that no edit is overwritten without
+notice; the page disables its edit controls. SUMMARIZING is not in it: the
+transcript is stored, an edit is kept, and the summary the edit asks for
+waits for the end of the processing."""
+
 TRANSCRIPT_STORED_STATUSES = ('SUMMARIZING', 'COMPLETED')
 """The transcription step has finished and stored its transcript.
 

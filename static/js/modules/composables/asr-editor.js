@@ -8,6 +8,7 @@
  * suggestions.
  */
 
+import { isTranscriptNotReadyStatus } from '../utils/recording-status.js';
 import { createAsrModel } from '../asr-editor/model.js';
 import { createDraftStore, hashText } from '../asr-editor/draft.js';
 import { saveTranscriptWithSpeakers, withAcceptedMatches } from '../utils/speaker-save.js';
@@ -157,6 +158,11 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
     const openAsrEditorModal = async () => {
         const recording = selectedRecording.value;
         if (!recording) return;
+        // This run's transcription will replace the transcript: no edit now.
+        if (isTranscriptNotReadyStatus(recording.status)) {
+            showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
+            return;
+        }
         pauseOuterAudioPlayer();
 
         const field = viewingTranslation.value ? 'transcription_translation' : 'transcription';
@@ -354,7 +360,7 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
                 }, { fallbackMessage: t('errors.updateTranscriptFailed') });
                 summaryQueued = regenerate && !!data.summary_queued;
                 // Saved either way; on a processing recording the summary waits.
-                if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-exclamation-triangle', 5000, 'warning');
+                if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-info-circle', 5000, 'info');
                 const recording = data.recording || {};
                 savedText = typeof recording.transcription === 'string' ? recording.transcription : JSON.stringify(stored);
                 try { serverSegments = JSON.parse(savedText); } catch (e) { serverSegments = null; }

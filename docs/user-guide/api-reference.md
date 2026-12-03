@@ -1593,8 +1593,11 @@ after the change reads the new names, so none is queued after it. Otherwise
 }
 ```
 
-`400` means `speaker_map` is missing or invalid, `403` means edit access is
-required, and `404` means the recording does not exist.
+`400` means `speaker_map` is missing or invalid, or that the transcription of
+the recording has not finished (`transcript_not_ready_for_edit`: the recording
+is waiting to be transcribed or is being transcribed, and the new transcript
+would replace the names); `403` means edit access is required, and `404` means
+the recording does not exist.
 
 ### Identify Speakers
 

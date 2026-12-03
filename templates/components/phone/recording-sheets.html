@@ -51,10 +51,12 @@
 
     <div v-if="selectedRecording.transcription" class="ph-group" v-text="t('transcription.title')"></div>
     <button v-if="!selectedRecording.incognito && processedTranscription.hasDialogue"
+            :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
             type="button" class="ph-row" data-phone-action="speakers" @click="closePhoneSheet(); openSpeakerModal()">
         <i class="fas fa-user-tag" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.identifySpeakers')"></span>
     </button>
     <button v-if="viewingTranslation ? selectedRecording.transcription_translation : selectedRecording.transcription"
+            :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
             type="button" class="ph-row" data-phone-action="edit-transcript" @click="closePhoneSheet(); openTranscriptionEditor()">
         <i class="fas fa-edit" aria-hidden="true"></i><span class="ph-row__label" v-text="viewingTranslation ? t('tooltips.editTranslation') : t('tooltips.editTranscript')"></span>
     </button>

@@ -96,6 +96,7 @@
 
             <!-- Edit -->
             <button @click="openTranscriptionEditor"
+                    :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
                     v-if="selectedRecording && (viewingTranslation ? selectedRecording.transcription_translation : selectedRecording.transcription)"
                     class="btn btn--icon"
                     :title="viewingTranslation ? t('tooltips.editTranslation') : t('tooltips.editTranscript')">

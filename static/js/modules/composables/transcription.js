@@ -6,6 +6,8 @@
  */
 
 // Guarded: the module can run before i18n.js has loaded.
+import { isTranscriptNotReadyStatus } from '../utils/recording-status.js';
+
 const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
 
 export function useTranscription(state, utils) {
@@ -28,6 +30,11 @@ export function useTranscription(state, utils) {
 
     const openTranscriptionEditor = () => {
         if (!selectedRecording.value) return;
+        // This run's transcription will replace the transcript: no edit now.
+        if (isTranscriptNotReadyStatus(selectedRecording.value?.status)) {
+            showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
+            return;
+        }
         const source = displayedTranscription();
         if (!source) return;
 
