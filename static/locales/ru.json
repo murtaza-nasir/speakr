@@ -2481,6 +2481,8 @@
     "recordingsRemovedFromFolderPlural": "Убрано из папки записей: {{count}}",
     "recordingsSkippedInFolderMove": "{{count}} запись не изменена: её больше нет или вы можете только просматривать её",
     "recordingsSkippedInFolderMovePlural": "Записей не изменено: {{count}}. Их больше нет или вы можете только просматривать их",
+    "recordingsSkippedInTagUpdate": "{{count}} запись не изменена: её больше нет или вы не можете изменить этот тег в ней",
+    "recordingsSkippedInTagUpdatePlural": "Записей не изменено: {{count}}. Их больше нет или вы не можете изменить этот тег в них",
     "recordingsSkippedInReprocess": "{{count}} запись не поставлена в очередь: она обрабатывается, вы можете только просматривать её или её нельзя обработать повторно",
     "recordingsSkippedInReprocessPlural": "Записей не поставлено в очередь: {{count}}. Они обрабатываются, вы можете только просматривать их или их нельзя обработать повторно",
     "tagAddedToRecordings": "Тег добавлен к записям: {{count}}",

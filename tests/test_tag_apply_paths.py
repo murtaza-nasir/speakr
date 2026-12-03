@@ -546,6 +546,40 @@ def test_tag_remove_error_is_the_rule_of_tag_apply_error_except_for_the_owner(wo
         assert tag_remove_error(viewer, rec, None) == "tag_not_found"
 
 
+@pytest.mark.parametrize("action", ["add", "remove"])
+def test_the_web_bulk_tag_update_names_what_it_skipped(world, action):
+    # The viewer may put on and take off their own personal tag; a missing
+    # recording and one the viewer cannot see answer alike
+    with app.app_context():
+        hidden = Recording(user_id=world["editor"], title="Hidden", status="COMPLETED", original_filename="h.wav")
+        db.session.add(hidden)
+        db.session.commit()
+        hidden_id = hidden.id
+    try:
+        if action == "remove":
+            _seed(world, "mine_viewer")
+        missing = 2 ** 31 - 7
+        resp = _client(world, "viewer").post("/api/recordings/bulk-tags", json={
+            "recording_ids": [world["rec"], hidden_id, missing], "tag_id": world["mine_viewer"], "action": action})
+        assert resp.status_code == 200, resp.get_json()
+        body = resp.get_json()
+        assert body["affected_ids"] == [world["rec"]]
+        assert [(e["id"], e["code"]) for e in body["skipped"]] == [
+            (hidden_id, "recording_not_found"), (missing, "recording_not_found")]
+        assert all(e["error"] for e in body["skipped"])
+        # A refusal by the tag rule is named with its reason
+        resp = _client(world, "viewer").post("/api/recordings/bulk-tags", json={
+            "recording_ids": [world["rec"]], "tag_id": world["team"], "action": action})
+        # The viewer administers the group but has view access only
+        expected = "group_tag_apply_denied" if action == "add" else "group_tag_remove_denied"
+        assert [(e["id"], e["code"]) for e in resp.get_json()["skipped"]] == [(world["rec"], expected)]
+        assert resp.get_json()["affected_ids"] == []
+    finally:
+        with app.app_context():
+            Recording.query.filter_by(id=hidden_id).delete()
+            db.session.commit()
+
+
 # --- The service-level paths --------------------------------------------------
 
 def test_tag_apply_error_is_the_rule(world):

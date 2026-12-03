@@ -2481,6 +2481,8 @@
     "recordingsRemovedFromFolderPlural": "{{count}} recordings removed from folder",
     "recordingsSkippedInFolderMove": "{{count}} recording was left as it was: it no longer exists or you can only view it",
     "recordingsSkippedInFolderMovePlural": "{{count}} recordings were left as they were: they no longer exist or you can only view them",
+    "recordingsSkippedInTagUpdate": "{{count}} recording was left as it was: it no longer exists or you may not change this tag on it",
+    "recordingsSkippedInTagUpdatePlural": "{{count}} recordings were left as they were: they no longer exist or you may not change this tag on them",
     "recordingsSkippedInReprocess": "{{count}} recording was not queued: it is being processed, you can only view it, or it cannot be reprocessed",
     "recordingsSkippedInReprocessPlural": "{{count}} recordings were not queued: they are being processed, you can only view them, or they cannot be reprocessed",
     "tagAddedToRecordings": "Tag added to {{count}} recording",

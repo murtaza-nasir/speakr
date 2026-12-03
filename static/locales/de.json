@@ -2481,6 +2481,8 @@
     "recordingsRemovedFromFolderPlural": "{{count}} Aufnahmen aus dem Ordner entfernt",
     "recordingsSkippedInFolderMove": "{{count}} Aufnahme wurde nicht geändert: Sie existiert nicht mehr oder Sie können sie nur ansehen",
     "recordingsSkippedInFolderMovePlural": "{{count}} Aufnahmen wurden nicht geändert: Sie existieren nicht mehr oder Sie können sie nur ansehen",
+    "recordingsSkippedInTagUpdate": "{{count}} Aufnahme wurde nicht geändert: Sie existiert nicht mehr oder Sie dürfen diesen Tag bei ihr nicht ändern",
+    "recordingsSkippedInTagUpdatePlural": "{{count}} Aufnahmen wurden nicht geändert: Sie existieren nicht mehr oder Sie dürfen diesen Tag bei ihnen nicht ändern",
     "recordingsSkippedInReprocess": "{{count}} Aufnahme wurde nicht eingereiht: Sie wird gerade verarbeitet, Sie können sie nur ansehen oder sie kann nicht neu verarbeitet werden",
     "recordingsSkippedInReprocessPlural": "{{count}} Aufnahmen wurden nicht eingereiht: Sie werden gerade verarbeitet, Sie können sie nur ansehen oder sie können nicht neu verarbeitet werden",
     "tagAddedToRecordings": "Tag zu {{count}} Aufnahme hinzugefügt",

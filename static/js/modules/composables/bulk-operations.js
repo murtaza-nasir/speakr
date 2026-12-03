@@ -292,9 +292,18 @@ export function useBulkOperations({
                 }
             }
 
-            const count = data.affected_ids?.length || ids.length;
+            // The server names in skipped each recording it left out (gone,
+            // not visible, or not one the user may change this tag on)
+            const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+            const count = Array.isArray(data.affected_ids) ? data.affected_ids.length : ids.length - skipped.length;
             const tagToastKey = action === 'add' ? 'messages.tagAddedToRecordings' : 'messages.tagRemovedFromRecordings';
-            showToast(t(count === 1 ? tagToastKey : `${tagToastKey}Plural`, { count }), 'fa-tags', 3000, 'success');
+            if (count > 0) {
+                showToast(t(count === 1 ? tagToastKey : `${tagToastKey}Plural`, { count }), 'fa-tags', 3000, 'success');
+            }
+            if (skipped.length > 0) {
+                const n = skipped.length;
+                showToast(t(n === 1 ? 'messages.recordingsSkippedInTagUpdate' : 'messages.recordingsSkippedInTagUpdatePlural', { count: n }), 'fa-exclamation-triangle', 5000, 'warning');
+            }
         } catch (error) {
             console.error('Bulk tag error:', error);
             setGlobalError(action === 'add' ? t('errors.addTagFailedDetail', { error: error.message }) : t('errors.removeTagFailedDetail', { error: error.message }));
