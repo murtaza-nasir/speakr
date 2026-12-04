@@ -280,7 +280,8 @@ def test_token_usage_recorded(monkeypatch):
 
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 50.0, None)
-    with patch('src.services.token_tracking.token_tracker', fake_tracker):
+    with patch('src.services.token_tracking.token_tracker', fake_tracker), \
+         patch('src.services.budget.check_budget', return_value=(True, 50.0, None)):
         text = json.dumps([{"speaker": "A", "sentence": "Hello"}])
         tt.translate_transcription_text(text, user_id=uid, target_language="Spanish")
 

@@ -233,7 +233,7 @@ def test_an_exhausted_budget_fails_the_recording_and_returns_the_message(ctx):
     rec = _recording()
     connector = _connector(lambda request: _response("never called"))
     with patch("src.services.transcription.get_connector", return_value=connector), \
-         patch.object(proc.transcription_tracker, "check_budget",
+         patch.object(proc.budget, "check_budget",
                       return_value=(False, 120.0, BUDGET_MESSAGE)):
         outcome = proc.transcribe_audio_task(app.app_context(), rec.id, "/tmp/unused.mp3",
                                              "w.mp3", proc.datetime.utcnow())

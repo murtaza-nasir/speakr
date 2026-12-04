@@ -26,6 +26,7 @@ from src.services.retention import (is_recording_exempt_from_deletion, get_reten
 from src.services.embeddings import EMBEDDINGS_AVAILABLE, process_recording_chunks
 from src.services.token_tracking import token_tracker
 from src.services.transcription_tracking import transcription_tracker
+from src.services import budget as budget_owner
 from src.services.storage_quota import default_quota_mb
 from src.services import audit, llm_config, login_lock
 from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
@@ -328,17 +329,11 @@ def admin_get_users():
                 PermissionGrant.user_id.in_(page_ids)).all()
         }
 
+    # The month's usage of the page's users, in two queries
+    summaries = budget_owner.usage_summaries(users)
     for user in users:
         recordings_count = counts_by_uid.get(user.id, 0)
         storage_used = sizes_by_uid.get(user.id) or 0
-
-        # Get current month token usage
-        current_usage = token_tracker.get_monthly_usage(user.id)
-        usage_percentage = (current_usage / user.monthly_token_budget * 100) if user.monthly_token_budget else 0
-
-        # Get current month transcription usage
-        current_transcription_usage = transcription_tracker.get_monthly_usage(user.id)
-        transcription_usage_percentage = (current_transcription_usage / user.monthly_transcription_budget * 100) if user.monthly_transcription_budget else 0
 
         user_data.append({
             'id': user.id,
@@ -349,14 +344,7 @@ def admin_get_users():
             'recordings_count': recordings_count,
             'storage_used': storage_used,
             'storage_quota_mb': user.storage_quota_mb,
-            'monthly_token_budget': user.monthly_token_budget,
-            'current_token_usage': current_usage,
-            'token_usage_percentage': round(usage_percentage, 1),
-            'monthly_transcription_budget': user.monthly_transcription_budget,
-            'monthly_transcription_budget_minutes': (user.monthly_transcription_budget // 60) if user.monthly_transcription_budget else None,
-            'current_transcription_usage': current_transcription_usage,
-            'current_transcription_usage_minutes': current_transcription_usage // 60,
-            'transcription_usage_percentage': round(transcription_usage_percentage, 1),
+            **_budget_usage_fields(summaries[user.id]),
             'login_locked': user.id in locked_ids,
             'create_groups_granted': user.id in create_groups_ids,
         })
@@ -465,14 +453,7 @@ def admin_add_user():
         'recordings_count': 0,
         'storage_used': 0,
         'storage_quota_mb': new_user.storage_quota_mb,
-        'monthly_token_budget': new_user.monthly_token_budget,
-        'current_token_usage': 0,
-        'token_usage_percentage': 0,
-        'monthly_transcription_budget': new_user.monthly_transcription_budget,
-        'monthly_transcription_budget_minutes': (new_user.monthly_transcription_budget // 60) if new_user.monthly_transcription_budget else None,
-        'current_transcription_usage': 0,
-        'current_transcription_usage_minutes': 0,
-        'transcription_usage_percentage': 0
+        **_budget_usage_fields(budget_owner.usage_summary(new_user)),
     }), 201
 
 
@@ -597,14 +578,6 @@ def admin_update_user(user_id):
     recordings_count = len(user.recordings)
     storage_used = sum(r.file_size for r in user.recordings if r.file_size and not r.audio_deleted_at) or 0
 
-    # Get current month token usage
-    current_usage = token_tracker.get_monthly_usage(user.id)
-    usage_percentage = (current_usage / user.monthly_token_budget * 100) if user.monthly_token_budget else 0
-
-    # Get current month transcription usage
-    current_transcription_usage = transcription_tracker.get_monthly_usage(user.id)
-    transcription_usage_percentage = (current_transcription_usage / user.monthly_transcription_budget * 100) if user.monthly_transcription_budget else 0
-
     return jsonify({
         'id': user.id,
         'username': user.username,
@@ -615,14 +588,7 @@ def admin_update_user(user_id):
         'recordings_count': recordings_count,
         'storage_used': storage_used,
         'storage_quota_mb': user.storage_quota_mb,
-        'monthly_token_budget': user.monthly_token_budget,
-        'current_token_usage': current_usage,
-        'token_usage_percentage': round(usage_percentage, 1),
-        'monthly_transcription_budget': user.monthly_transcription_budget,
-        'monthly_transcription_budget_minutes': (user.monthly_transcription_budget // 60) if user.monthly_transcription_budget else None,
-        'current_transcription_usage': current_transcription_usage,
-        'current_transcription_usage_minutes': current_transcription_usage // 60,
-        'transcription_usage_percentage': round(transcription_usage_percentage, 1),
+        **_budget_usage_fields(budget_owner.usage_summary(user)),
         'login_locked': bool(login_lock.locked_user_ids([user.id]))
     })
 
@@ -788,6 +754,22 @@ def _budget_fields(data):
                 code = 'invalid_token_budget' if field == 'monthly_token_budget' else 'invalid_transcription_budget'
                 return None, (jsonify(api_error(code)), 400)
     return values, None
+
+
+def _budget_usage_fields(summary):
+    """The budget and usage fields of a user in the admin user list and
+    dialog, from budget.usage_summary. A percentage is null without a budget."""
+    tokens, transcription = summary['tokens'], summary['transcription']
+    return {
+        'monthly_token_budget': tokens['limit'],
+        'current_token_usage': tokens['used'],
+        'token_usage_percentage': tokens['percentage'],
+        'monthly_transcription_budget': transcription['limit'],
+        'monthly_transcription_budget_minutes': transcription['limit_minutes'],
+        'current_transcription_usage': transcription['used'],
+        'current_transcription_usage_minutes': transcription['used_minutes'],
+        'transcription_usage_percentage': transcription['percentage'],
+    }
 
 
 # --- Audit log ---------------------------------------------------------------
@@ -1057,13 +1039,11 @@ def admin_get_stats():
     # AI requests this month: every model call except embeddings (chat,
     # summaries, titles, events, speakers, Inquire). It replaces a "total
     # queries" figure that was a hard-coded 0.
-    from datetime import date as _date
     from src.models import TokenUsage
-    from src.services.token_tracking import token_tracker
-    month_start = _date.today().replace(day=1)
+    month_start, next_month = budget_owner.month_bounds()
     ai_requests_month = sum(
         int(n or 0) for op, n in db.session.query(TokenUsage.operation_type, db.func.sum(TokenUsage.request_count))
-        .filter(TokenUsage.date >= month_start).group_by(TokenUsage.operation_type)
+        .filter(TokenUsage.date >= month_start, TokenUsage.date < next_month).group_by(TokenUsage.operation_type)
         if not token_tracker.is_embedding_op(op))
     
     return jsonify({
@@ -1096,6 +1076,24 @@ def admin_get_stats_overview():
 
 # --- Token Usage Stats ---
 
+def _month_rows(kind):
+    """(user, usage of the kind this month) for every user, by id."""
+    users = User.query.order_by(User.id).all()
+    summaries = budget_owner.usage_summaries(users)
+    return [(u, summaries[u.id][kind]) for u in users]
+
+
+def _budget_counts(kind):
+    """How many users used some of the kind this month, are at the warning
+    level or past it, and have used their budget up."""
+    rows = [t for _u, t in _month_rows(kind)]
+    return {
+        'user_count_with_usage': sum(1 for t in rows if t['used'] > 0),
+        'users_over_80_percent': sum(1 for t in rows if t['level'] is not None),
+        'users_at_100_percent': sum(1 for t in rows if t['level'] == budget_owner.LEVEL_EXCEEDED),
+    }
+
+
 @admin_bp.route('/admin/token-stats', methods=['GET'])
 @login_required
 def admin_get_token_stats():
@@ -1105,8 +1103,7 @@ def admin_get_token_stats():
 
     try:
         from src.models import TokenUsage
-        from sqlalchemy import func, extract
-        from datetime import date
+        from sqlalchemy import func
 
         # Get today's usage (already split into llm_/embedding_ buckets)
         today_usage = token_tracker.get_today_usage()
@@ -1119,12 +1116,9 @@ def admin_get_token_stats():
             'embedding_tokens': 0, 'embedding_cost': 0,
         }
 
-        # Get per-user stats for current month
-        user_stats = token_tracker.get_user_stats()
-
         # Per-operation breakdown for the current month so the UI can show
         # how the total splits across summarization, chat, embedding, etc.
-        today = date.today()
+        month_start, next_month = budget_owner.month_bounds()
         op_rows = db.session.query(
             TokenUsage.operation_type,
             func.sum(TokenUsage.total_tokens).label('tokens'),
@@ -1133,8 +1127,7 @@ def admin_get_token_stats():
             func.sum(TokenUsage.cached_tokens).label('cached_tokens'),
             func.sum(TokenUsage.cache_write_tokens).label('cache_write_tokens'),
         ).filter(
-            extract('year', TokenUsage.date) == today.year,
-            extract('month', TokenUsage.date) == today.month,
+            TokenUsage.date >= month_start, TokenUsage.date < next_month,
         ).group_by(TokenUsage.operation_type).all()
         by_operation = [
             {
@@ -1164,9 +1157,7 @@ def admin_get_token_stats():
                 'cache_write_tokens': current_month.get('cache_write_tokens', 0),
                 'by_operation': by_operation,
             },
-            'user_count_with_usage': len([u for u in user_stats if u['current_usage'] > 0]),
-            'users_over_80_percent': len([u for u in user_stats if u['percentage'] >= 80]),
-            'users_at_100_percent': len([u for u in user_stats if u['percentage'] >= 100])
+            **_budget_counts(budget_owner.TOKENS),
         })
 
     except Exception as e:
@@ -1233,11 +1224,10 @@ def admin_get_user_token_stats():
         return jsonify(api_error('unauthorized')), 403
 
     try:
-        user_stats = token_tracker.get_user_stats()
-
-        return jsonify({
-            'users': user_stats
-        })
+        return jsonify({'users': [
+            {'user_id': u.id, 'username': u.username, 'monthly_budget': t['limit'],
+             'current_usage': t['used'], 'cost': t['cost'], 'percentage': t['percentage']}
+            for u, t in _month_rows(budget_owner.TOKENS)]})
 
     except Exception as e:
         current_app.logger.error(f"Error getting user token stats: {e}")
@@ -1262,9 +1252,6 @@ def admin_get_transcription_stats():
         monthly_stats = transcription_tracker.get_monthly_stats(months=1)
         current_month = monthly_stats[-1] if monthly_stats else {'seconds': 0, 'minutes': 0, 'cost': 0}
 
-        # Get per-user stats for current month
-        user_stats = transcription_tracker.get_user_stats()
-
         # Calculate totals
         total_monthly_seconds = current_month.get('seconds', 0)
         total_monthly_cost = current_month.get('cost', 0)
@@ -1276,9 +1263,7 @@ def admin_get_transcription_stats():
                 'minutes': total_monthly_seconds // 60,
                 'cost': total_monthly_cost
             },
-            'user_count_with_usage': len([u for u in user_stats if u['current_usage_seconds'] > 0]),
-            'users_over_80_percent': len([u for u in user_stats if u['percentage'] >= 80]),
-            'users_at_100_percent': len([u for u in user_stats if u['percentage'] >= 100])
+            **_budget_counts(budget_owner.TRANSCRIPTION),
         })
 
     except Exception as e:
@@ -1345,11 +1330,12 @@ def admin_get_user_transcription_stats():
         return jsonify(api_error('unauthorized')), 403
 
     try:
-        user_stats = transcription_tracker.get_user_stats()
-
-        return jsonify({
-            'users': user_stats
-        })
+        return jsonify({'users': [
+            {'user_id': u.id, 'username': u.username,
+             'monthly_budget_seconds': t['limit'], 'monthly_budget_minutes': t['limit_minutes'],
+             'current_usage_seconds': t['used'], 'current_usage_minutes': t['used_minutes'],
+             'cost': t['cost'], 'percentage': t['percentage']}
+            for u, t in _month_rows(budget_owner.TRANSCRIPTION)]})
 
     except Exception as e:
         current_app.logger.error(f"Error getting user transcription stats: {e}")

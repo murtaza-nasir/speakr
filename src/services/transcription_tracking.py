@@ -4,15 +4,13 @@ Transcription usage tracking service for monitoring audio transcription consumpt
 
 import logging
 from datetime import date, timedelta
-from typing import Tuple, Optional, Dict, List
+from typing import Dict, List
 
 from sqlalchemy import func, extract
 
 from src.database import db
 from src.models.transcription_usage import TranscriptionUsage
 from src.services.usage_aggregate import add_daily_usage
-from src.models.user import User
-from src.utils.localization import format_number, format_percent, translate
 
 logger = logging.getLogger(__name__)
 
@@ -108,74 +106,8 @@ class TranscriptionTracker:
             logger.debug(f"Recorded {audio_duration_seconds}s transcription for user {user_id}, connector {connector_type}")
         return result
 
-    def get_monthly_usage(self, user_id: int, year: int = None, month: int = None) -> int:
-        """Get total seconds transcribed by a user in a given month."""
-        if year is None:
-            year = date.today().year
-        if month is None:
-            month = date.today().month
-
-        result = db.session.query(func.sum(TranscriptionUsage.audio_duration_seconds)).filter(
-            TranscriptionUsage.user_id == user_id,
-            extract('year', TranscriptionUsage.date) == year,
-            extract('month', TranscriptionUsage.date) == month
-        ).scalar()
-
-        return result or 0
-
-    def get_monthly_cost(self, user_id: int, year: int = None, month: int = None) -> float:
-        """Get total estimated cost for a user in a given month."""
-        if year is None:
-            year = date.today().year
-        if month is None:
-            month = date.today().month
-
-        result = db.session.query(func.sum(TranscriptionUsage.estimated_cost)).filter(
-            TranscriptionUsage.user_id == user_id,
-            extract('year', TranscriptionUsage.date) == year,
-            extract('month', TranscriptionUsage.date) == month
-        ).scalar()
-
-        return result or 0.0
-
-    def check_budget(self, user_id: int) -> Tuple[bool, float, Optional[str]]:
-        """
-        Check if user is within transcription budget.
-
-        Returns:
-            (can_proceed, usage_percentage, message)
-            - can_proceed: False if hard cap (100%) reached
-            - usage_percentage: 0-100+
-            - message: Warning/error message if applicable
-        """
-        try:
-            user = db.session.get(User, user_id)
-            if not user or not user.monthly_transcription_budget:
-                return (True, 0, None)  # No budget = unlimited
-
-            current_usage = self.get_monthly_usage(user_id)
-            budget = user.monthly_transcription_budget
-            percentage = (current_usage / budget) * 100
-
-            # In the user's interface language: the exceeded message is
-            # shown to them as the error of the failed recording.
-            language = user.ui_language
-            if percentage >= 100:
-                return (False, percentage, translate(
-                    'server.budget.transcriptionExceeded', language,
-                    used=format_number(current_usage // 60, language),
-                    budget=format_number(budget // 60, language)))
-            elif percentage >= 80:
-                return (True, percentage, translate(
-                    'server.budget.transcriptionWarning', language,
-                    percent=format_percent(percentage, language)))
-            else:
-                return (True, percentage, None)
-
-        except Exception as e:
-            logger.error(f"Failed to check transcription budget for user {user_id}: {e}")
-            # Fail open - allow the request if we can't check
-            return (True, 0, None)
+    # The month's usage against the budget, and the budget check, are
+    # src/services/budget.py (usage_summary, enforce_budget).
 
     def get_daily_stats(self, days: int = 30, user_id: int = None) -> List[Dict]:
         """Get daily transcription usage for charts."""
@@ -242,38 +174,6 @@ class TranscriptionTracker:
                         'cost': (r.cost or 0) if r else 0})
             y, m = (y, m - 1) if m > 1 else (y - 1, 12)
         return list(reversed(out))
-
-    def get_user_stats(self) -> List[Dict]:
-        """Get per-user transcription usage breakdown for current month."""
-        today = date.today()
-
-        results = db.session.query(
-            User.id,
-            User.username,
-            User.monthly_transcription_budget,
-            func.sum(TranscriptionUsage.audio_duration_seconds).label('usage'),
-            func.sum(TranscriptionUsage.estimated_cost).label('cost')
-        ).outerjoin(
-            TranscriptionUsage,
-            (User.id == TranscriptionUsage.user_id) &
-            (extract('year', TranscriptionUsage.date) == today.year) &
-            (extract('month', TranscriptionUsage.date) == today.month)
-        ).group_by(User.id).all()
-
-        return [
-            {
-                'user_id': r.id,
-                'username': r.username,
-                'monthly_budget_seconds': r.monthly_transcription_budget,
-                'monthly_budget_minutes': (r.monthly_transcription_budget // 60) if r.monthly_transcription_budget else None,
-                'current_usage_seconds': r.usage or 0,
-                'current_usage_minutes': (r.usage or 0) // 60,
-                'cost': r.cost or 0,
-                'percentage': ((r.usage or 0) / r.monthly_transcription_budget * 100)
-                              if r.monthly_transcription_budget else 0
-            }
-            for r in results
-        ]
 
     def get_today_usage(self, user_id: int = None) -> Dict:
         """Get today's transcription usage."""

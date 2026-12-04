@@ -31,7 +31,7 @@ from src.utils.token_auth import public_route, require_scope, token_rate_key
 from src.services import audit
 from src.utils.speaker_labels import (MAX_SPEAKER_NAME_LENGTH, clean_participants, is_generic_speaker_label,
                                       real_speaker_names, speaker_map_name_too_long, speaker_name_too_long)
-from sqlalchemy import func, extract, or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
@@ -41,10 +41,7 @@ from src.services.recording_state import get_user_archived, set_user_archived
 from src.models import Recording, User, Tag, RecordingTag, Speaker, Event, TranscriptTemplate
 from src.models.processing_job import ProcessingJob
 from src.models.recording_status import RECORDING_STATUSES, RUNNING_STATUSES, SETTLED_STATUSES, WAITING_STATUSES
-from src.models.token_usage import TokenUsage
-from src.models.transcription_usage import TranscriptionUsage
-from src.services.token_tracking import TokenTracker
-from src.services.transcription_tracking import transcription_tracker
+from src.services.budget import site_usage, usage_summary
 from src.file_exporter import format_transcription_with_template
 from src.api.recordings import (
     ingest_uploaded_recording,
@@ -73,9 +70,6 @@ bcrypt = None
 csrf = None
 limiter = None
 chunking_service = None
-
-# Token tracker instance
-token_tracker = TokenTracker()
 
 
 def init_api_v1_helpers(**kwargs):
@@ -1294,71 +1288,34 @@ def get_stats():
         ProcessingJob.status == 'processing'
     ).count()
 
-    # Token usage
-    tokens_data = {}
+    # Token and transcription usage this month (src/services/budget.py)
     if user_id_for_tokens:
-        # Single user stats
-        monthly_usage = token_tracker.get_monthly_usage(user_id_for_tokens)
-        user = db.session.get(User, user_id_for_tokens)
-        budget = user.monthly_token_budget if user else None
-
+        summary = usage_summary(db.session.get(User, user_id_for_tokens))
+        tokens, transcription = summary['tokens'], summary['transcription']
         tokens_data = {
-            'used_this_month': monthly_usage,
-            'budget': budget,
-            'percentage': round((monthly_usage / budget * 100), 1) if budget else None
+            'used_this_month': tokens['used'],
+            'budget': tokens['limit'],
+            'percentage': tokens['percentage'],
+        }
+        transcription_data = {
+            'used_this_month_seconds': transcription['used'],
+            'used_this_month_minutes': transcription['used_minutes'],
+            'budget_seconds': transcription['limit'],
+            'budget_minutes': transcription['limit_minutes'],
+            'percentage': transcription['percentage'],
+            'estimated_cost': round(transcription['cost'], 4),
         }
     else:
-        # Aggregate all users (admin scope)
-        current_year = date.today().year
-        current_month = date.today().month
-        total_usage = db.session.query(func.sum(TokenUsage.total_tokens)).filter(
-            extract('year', TokenUsage.date) == current_year,
-            extract('month', TokenUsage.date) == current_month
-        ).scalar() or 0
-
-        tokens_data = {
-            'used_this_month': total_usage,
-            'budget': None,
-            'percentage': None
-        }
-
-    # Transcription usage
-    transcription_data = {}
-    if user_id_for_tokens:
-        # Single user stats
-        monthly_transcription = transcription_tracker.get_monthly_usage(user_id_for_tokens)
-        monthly_cost = transcription_tracker.get_monthly_cost(user_id_for_tokens)
-        user = db.session.get(User, user_id_for_tokens)
-        transcription_budget = user.monthly_transcription_budget if user else None
-
+        # Every user (admin scope): totals, no budget
+        site = site_usage()
+        tokens_data = {'used_this_month': site['tokens'], 'budget': None, 'percentage': None}
         transcription_data = {
-            'used_this_month_seconds': monthly_transcription,
-            'used_this_month_minutes': monthly_transcription // 60,
-            'budget_seconds': transcription_budget,
-            'budget_minutes': transcription_budget // 60 if transcription_budget else None,
-            'percentage': round((monthly_transcription / transcription_budget * 100), 1) if transcription_budget else None,
-            'estimated_cost': round(monthly_cost, 4)
-        }
-    else:
-        # Aggregate all users (admin scope)
-        current_year = date.today().year
-        current_month = date.today().month
-        total_seconds = db.session.query(func.sum(TranscriptionUsage.audio_duration_seconds)).filter(
-            extract('year', TranscriptionUsage.date) == current_year,
-            extract('month', TranscriptionUsage.date) == current_month
-        ).scalar() or 0
-        total_cost = db.session.query(func.sum(TranscriptionUsage.estimated_cost)).filter(
-            extract('year', TranscriptionUsage.date) == current_year,
-            extract('month', TranscriptionUsage.date) == current_month
-        ).scalar() or 0
-
-        transcription_data = {
-            'used_this_month_seconds': total_seconds,
-            'used_this_month_minutes': total_seconds // 60,
+            'used_this_month_seconds': site['seconds'],
+            'used_this_month_minutes': site['seconds'] // 60,
             'budget_seconds': None,
             'budget_minutes': None,
             'percentage': None,
-            'estimated_cost': round(total_cost, 4)
+            'estimated_cost': round(site['transcription_cost'], 4),
         }
 
     # Recent activity

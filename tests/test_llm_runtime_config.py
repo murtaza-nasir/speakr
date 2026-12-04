@@ -233,7 +233,7 @@ def test_token_tracking_records_the_resolved_model(ctx):
     client = _FakeClient(_completion(usage=usage))
     ctx.setattr(llm, 'client', client)
 
-    with patch.object(token_tracker, 'check_budget', return_value=(True, 0, None)), \
+    with patch('src.services.budget.check_budget', return_value=(True, 0, None)), \
          patch.object(token_tracker, 'record_usage') as record:
         llm.call_llm_completion(_messages(), user_id=1, operation_type='summarization')
 

@@ -885,21 +885,20 @@ def _usage_limits(user):
 
     rows = []
     try:
-        from src.services.token_tracking import token_tracker
-        rows.append(row('tokens', 'account.aiTokensMonth', 'fa-coins',
-                        int(token_tracker.get_monthly_usage(user.id) or 0), user.monthly_token_budget,
-                        lambda n: format_number(int(n))))
+        from src.services.budget import usage_summary
+        summary = usage_summary(user)
+        tokens, transcription = summary['tokens'], summary['transcription']
+        rows.append({'key': 'tokens', 'label_key': 'account.aiTokensMonth', 'icon': 'fa-coins',
+                     'used': format_number(tokens['used']),
+                     'limit': format_number(tokens['limit']) if tokens['limit'] else None,
+                     'percentage': tokens['percentage']})
+        minutes = lambda n: translate('adminDashboard.statsPage.minutesShort', count=format_number(int(n)))
+        rows.append({'key': 'transcription', 'label_key': 'account.transcriptionMonth', 'icon': 'fa-microphone',
+                     'used': minutes(transcription['used_minutes']),
+                     'limit': minutes(transcription['limit_minutes']) if transcription['limit'] else None,
+                     'percentage': transcription['percentage']})
     except Exception as e:
-        current_app.logger.warning(f"Could not read token usage for user {user.id}: {e}")
-    try:
-        from src.services.transcription_tracking import transcription_tracker
-        seconds = int(transcription_tracker.get_monthly_usage(user.id) or 0)
-        budget = user.monthly_transcription_budget
-        rows.append(row('transcription', 'account.transcriptionMonth', 'fa-microphone',
-                        seconds // 60, (budget // 60) if budget else None,
-                        lambda n: translate('adminDashboard.statsPage.minutesShort', count=format_number(int(n)))))
-    except Exception as e:
-        current_app.logger.warning(f"Could not read transcription usage for user {user.id}: {e}")
+        current_app.logger.warning(f"Could not read the budget usage of user {user.id}: {e}")
     storage = _storage_usage(user)
     if storage:
         rows.append(row('storage', 'account.storage', 'fa-hdd', storage['used_bytes'], storage['quota_bytes'], format_file_size))

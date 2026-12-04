@@ -22,7 +22,7 @@ from src.database import db
 from src.models import Recording, Tag, Event, SystemSetting, RecordingTag, User
 from src.models.recording_status import TRANSCRIPT_STORED_STATUSES, TRANSCRIPTION_ENDED_STATUSES
 from src.services.llm import call_llm_completion, format_api_error_message, TokenBudgetExceeded
-from src.services import llm_config
+from src.services import budget, llm_config
 from src.utils import safe_json_loads
 from src.utils.ffprobe import get_codec_info, is_video_file, is_lossless_audio, FFProbeError, has_audio_stream, probe_rejected_input
 from src.utils.ffmpeg_utils import convert_to_mp3, extract_audio_from_video as ffmpeg_extract_audio, compress_audio, FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError, AUDIO_DECODE_FAILED_MESSAGE
@@ -2144,14 +2144,12 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             recording.resolved_initial_prompt = initial_prompt or None
             db.session.commit()
 
-            # Check transcription budget before processing
-            can_proceed, usage_pct, budget_msg = transcription_tracker.check_budget(recording.user_id)
-            if not can_proceed:
-                current_app.logger.warning(f"User {recording.user_id} exceeded transcription budget: {budget_msg}")
-                return _fail_without_retry(recording, sanitize_error_message(budget_msg))
-            elif budget_msg:
-                # Log warning but continue
-                current_app.logger.warning(budget_msg)
+            # Refused when the monthly transcription budget is used up
+            # (src/services/budget.py); a warning is logged there.
+            try:
+                budget.enforce_budget(recording.user_id, budget.TRANSCRIPTION)
+            except budget.TranscriptionBudgetExceeded as exceeded:
+                return _fail_without_retry(recording, sanitize_error_message(exceeded.message))
 
             # Handle video extraction (keep existing logic)
             actual_filepath = filepath
@@ -2973,10 +2971,11 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
         # to any other. The route checks it before the upload is saved; this
         # check covers every other caller.
         if user is not None and getattr(user, 'id', None):
-            can_proceed, _usage_pct, budget_msg = transcription_tracker.check_budget(user.id)
-            if not can_proceed:
+            try:
+                budget.enforce_budget(user.id, budget.TRANSCRIPTION)
+            except budget.TranscriptionBudgetExceeded as exceeded:
                 incognito_log.warning(f"[Incognito] User {user.id} exceeded the transcription budget")
-                result['error'] = budget_msg
+                result['error'] = exceeded.message
                 result['error_code'] = 'transcription_budget_exceeded'
                 return result
 
