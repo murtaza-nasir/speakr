@@ -836,7 +836,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             const includeChildFolders = ref(false);
 
             // --- Modal State ---
-            const showEditModal = ref(false);
             const showDeleteModal = ref(false);
             const showEditTagsModal = ref(false);
             const selectedNewTagId = ref('');
@@ -2084,7 +2083,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 selectionMode, selectedRecordingIds, bulkActionInProgress,
 
                 // Modals
-                showEditModal, showDeleteModal, showEditTagsModal, selectedNewTagId, tagSearchFilter,
+                showDeleteModal, showEditTagsModal, selectedNewTagId, tagSearchFilter,
                 showReprocessModal, showResetModal, showSpeakerModal, speakerModalTab, speakerModalVideoCollapsed, toggleSpeakerModalVideo, showShareModal, showSharesListModal,
                 showTextEditorModal, showAsrEditorModal, asrEditorSession, asrEditorDirty, asrEditorRev, asrEditorSaving, asrEditorRegenerateSummary, showRegenerateSummaryModal, regenSummary, userSummaryPrompt, editingRecording, editingTranscriptionContent,
                 findReplace, availableSpeakers,
