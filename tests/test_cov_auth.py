@@ -143,8 +143,10 @@ def _envset(**overrides):
                     if v is None:
                         SystemSetting.query.filter_by(key=key).delete()
                     else:
+                        # No saved value, so the .env value under test applies
+                        # (a saved switch reads 1 and yes as on).
                         SystemSetting.set_setting(
-                            key, v,
+                            key, None,
                             setting_type='string' if key == 'registration_allowed_domains' else 'boolean')
             db.session.commit()
         yield

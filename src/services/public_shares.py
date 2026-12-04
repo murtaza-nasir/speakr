@@ -14,10 +14,8 @@ from src.database import db
 
 def public_sharing_enabled():
     """The enable_public_sharing system setting (ENABLE_PUBLIC_SHARING in .env)."""
-    from src.models import SystemSetting
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS['enable_public_sharing'][:2]
-    return bool(SystemSetting.get_setting('enable_public_sharing', env_fallback(env_var, default)))
+    from src.utils import system_settings
+    return bool(system_settings.get('enable_public_sharing'))
 
 
 def user_can_share_publicly(user, sharing_enabled=None):

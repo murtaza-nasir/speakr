@@ -46,20 +46,20 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from src.utils.system_settings import apply_hot_settings
+from src.utils.system_settings import module_attributes
 
 logger = logging.getLogger(__name__)
 
-_SYSTEM_SETTING_MAP = {
-    "SSO_API_TOKENS_ENABLED": ("sso_api_tokens_enabled", "SSO_API_TOKENS_ENABLED", False),
-    "SSO_API_ALLOWED_CLIENTS": ("sso_api_allowed_clients", "SSO_API_ALLOWED_CLIENTS", ""),
-    "SSO_API_SCOPES": ("sso_api_scopes", "SSO_API_SCOPES", "read"),
-    "SSO_API_EXCHANGE_CLIENTS": ("sso_api_exchange_clients", "SSO_API_EXCHANGE_CLIENTS", ""),
-    "SSO_API_CLIENT_NAMES": ("sso_api_client_names", "SSO_API_CLIENT_NAMES", ""),
-    "SSO_API_CLIENT_SCOPES": ("sso_api_client_scopes", "SSO_API_CLIENT_SCOPES", ""),
-    "SSO_API_SUBJECT_CLAIM": ("sso_api_subject_claim", "SSO_API_SUBJECT_CLAIM", "sub"),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+_self, __getattr__ = module_attributes(
+    __name__,
+    'SSO_API_TOKENS_ENABLED',
+    'SSO_API_ALLOWED_CLIENTS',
+    'SSO_API_SCOPES',
+    'SSO_API_EXCHANGE_CLIENTS',
+    'SSO_API_CLIENT_NAMES',
+    'SSO_API_CLIENT_SCOPES',
+    'SSO_API_SUBJECT_CLAIM',
+)
 
 # Asymmetric algorithms only: a symmetric (HS*) algorithm would let anyone who
 # knows the provider's public key sign tokens (key confusion), and none is no

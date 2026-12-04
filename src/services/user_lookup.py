@@ -16,20 +16,17 @@ At every level an email address matches only when it is typed in full
 result carries the email address only for a site admin.
 """
 
-import os
-
 from src.database import db
-from src.models import GroupMembership, SystemSetting, User
+from src.models import GroupMembership, User
 from src.utils.search import LIKE_ESCAPE, contains_pattern
-from src.utils.system_settings import env_fallback
+from src.utils import system_settings
 
 SCOPE_EVERYONE = 'everyone'
 SCOPE_GROUPS = 'groups'
 SCOPE_EXACT = 'exact'
-SCOPES = (SCOPE_EVERYONE, SCOPE_GROUPS, SCOPE_EXACT)
-
 SETTING_KEY = 'user_search_scope'
-ENV_VAR = 'USER_SEARCH_SCOPE'
+# The levels in order, as src/utils/system_settings.py declares them.
+SCOPES = system_settings.setting(SETTING_KEY).choices
 
 MIN_QUERY_LENGTH = 2
 MAX_RESULTS = 10
@@ -47,16 +44,16 @@ def default_search_scope():
     show_usernames_in_ui, as the search did before the setting existed:
     usernames shown means everyone, usernames hidden means exact.
     """
-    from_env = _valid_scope(os.environ.get(ENV_VAR))
+    from_env = system_settings.env_value(SETTING_KEY)
     if from_env:
         return from_env
-    shown = SystemSetting.get_setting('show_usernames_in_ui', env_fallback('SHOW_USERNAMES_IN_UI', False))
+    shown = system_settings.get('show_usernames_in_ui')
     return SCOPE_EVERYONE if shown else SCOPE_EXACT
 
 
 def search_scope():
     """The level in force: the saved setting, else default_search_scope()."""
-    return _valid_scope(SystemSetting.get_setting(SETTING_KEY, None)) or default_search_scope()
+    return system_settings.saved_value(SETTING_KEY) or default_search_scope()
 
 
 def _exact_matches(identifier):

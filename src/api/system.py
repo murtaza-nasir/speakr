@@ -402,19 +402,16 @@ def get_config():
             'connector_supports_exact_speaker_count': connector_supports_exact_speaker_count,  # Exact-N only (#362)
             'connector_supports_hotwords': connector_supports_hotwords,
             'connector_supports_initial_prompt': connector_supports_initial_prompt,
-            'enable_internal_sharing': _self.ENABLE_INTERNAL_SHARING,
             'enable_audio_removed_filter': enable_audio_removed_filter,
-            'show_usernames_in_ui': _self.SHOW_USERNAMES_IN_UI,
+            # The hot settings the browser reads (src/utils/system_settings.py),
+            # with the search scope in effect in place of the saved one.
+            **system_settings.exposed_values(),
             'user_search_scope': _user_search_scope(),
             'can_delete_recordings': can_delete,
             'users_can_delete_enabled': users_can_delete(),
-            'enable_incognito_mode': _self.ENABLE_INCOGNITO_MODE,
-            'incognito_mode_default': _self.INCOGNITO_MODE_DEFAULT,
             'enable_folders': _folders_enabled(),
             'enable_auto_export': ENABLE_AUTO_EXPORT,
-            'video_retention': _self.VIDEO_RETENTION,
             'max_audio_only_video_size_mb': max_audio_only_video_size_mb,
-            'max_concurrent_uploads': _self.MAX_CONCURRENT_UPLOADS,
             'user_transcription_language': user_transcription_language,
             'user_summary_prompt': user_summary_prompt,
             'admin_default_summary_prompt': admin_default_summary_prompt,
@@ -475,15 +472,6 @@ def check_deletion_permission():
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "ENABLE_INTERNAL_SHARING": ('enable_internal_sharing', 'ENABLE_INTERNAL_SHARING', False),
-    "SHOW_USERNAMES_IN_UI": ('show_usernames_in_ui', 'SHOW_USERNAMES_IN_UI', False),
-    "ENABLE_INCOGNITO_MODE": ('enable_incognito_mode', 'ENABLE_INCOGNITO_MODE', False),
-    "INCOGNITO_MODE_DEFAULT": ('incognito_mode_default', 'INCOGNITO_MODE_DEFAULT', False),
-    "ENABLE_AUTO_DELETION": ('enable_auto_deletion', 'ENABLE_AUTO_DELETION', False),
-    "DELETION_MODE": ('deletion_mode', 'DELETION_MODE', 'full_recording'),
-    "VIDEO_RETENTION": ('video_retention', 'VIDEO_RETENTION', False),
-    "MAX_CONCURRENT_UPLOADS": ('max_concurrent_uploads', 'MAX_CONCURRENT_UPLOADS', 3),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils import system_settings
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(__name__, 'ENABLE_AUTO_DELETION', 'DELETION_MODE')

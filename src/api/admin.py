@@ -1415,21 +1415,22 @@ def admin_get_settings():
         return jsonify(api_error('unauthorized')), 403
     
     from sqlalchemy import func
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_backed_display_value
+    from src.utils import system_settings
     settings = SystemSetting.query.order_by(func.lower(SystemSetting.key)).all()
     result = []
     for setting in settings:
-        if setting.key in (llm_config.SETTING_KEY, 'asr_config_json'):
-            # Managed by the LLM and ASR configuration APIs only.
+        if not system_settings.admin_listed(setting.key):
+            # Secret, or managed by its own API (LLM and ASR configuration).
             continue
         data = setting.to_dict()
-        if setting.key in ENV_BACKED_SETTINGS:
+        if system_settings.is_hot(setting.key):
             data['env_backed'] = True
-            if setting.value is None:
+            data['setting_type'] = system_settings.setting(setting.key).type
+            if system_settings.saved_value(setting.key) is None:
                 # No value saved: the value from .env applies.
-                data['value'] = env_backed_display_value(setting.key)
+                data['value'] = system_settings.display_value(setting.key)
                 data['source'] = 'env'
-                if setting.key == 'user_search_scope':
+                if setting.key == 'user_search_scope' and not data['value']:
                     # Unset in .env as well, it follows show_usernames_in_ui.
                     from src.services import user_lookup
                     data['value'] = user_lookup.default_search_scope()
@@ -1463,13 +1464,11 @@ def admin_update_setting():
         if field_value is not None and not isinstance(field_value, str):
             return jsonify(api_error('field_must_be_string', field=field)), 400
 
-    if key == llm_config.SETTING_KEY:
-        return jsonify(api_error('llm_config_managed_elsewhere')), 400
-    if key == 'asr_config_json':
-        return jsonify(api_error('asr_config_managed_elsewhere')), 400
-    # An empty value for a setting that falls back to .env clears the saved
-    # value, so the .env value applies again (#567).
-    from src.utils.system_settings import ENV_BACKED_SETTINGS
+    from src.utils import system_settings
+    managed = system_settings.managed_error(key)
+    if managed:
+        return jsonify(api_error(managed)), 400
+    hot = system_settings.is_hot(key)
     # The stored value before the change, for the audit row.
     existing_row = SystemSetting.query.filter_by(key=key).first()
     old_value = existing_row.value if existing_row is not None else None
@@ -1489,13 +1488,15 @@ def admin_update_setting():
         audit.setting_changed(key, old_default, new_default, users_updated=updated)
         return updated
 
-    if key in ENV_BACKED_SETTINGS and (value is None or (isinstance(value, str) and not value.strip())):
+    # An empty value for a hot setting clears the saved value, so the .env
+    # value applies again (#567).
+    if hot and (value is None or (isinstance(value, str) and not value.strip())):
         try:
             if user_default:
                 users_updated = _save_user_default(user_default.fallback())
             else:
                 audit.setting_changed(key, old_value, None)
-            setting = SystemSetting.set_setting(key, None, description, ENV_BACKED_SETTINGS[key][2])
+            setting = system_settings.save(key, None, description)
             if user_default:
                 return jsonify({**setting.to_dict(), 'users_updated': users_updated})
             return jsonify(setting.to_dict())
@@ -1510,6 +1511,15 @@ def admin_update_setting():
         except ValueError:
             return jsonify(api_error(user_default.error_code, **user_default.error_params())), 400
         setting_type = user_default.setting_type
+    elif hot:
+        # The declared type wins over the one in the request, and the value
+        # is stored as the readers parse it ('true' or 'false' for a switch).
+        try:
+            value = system_settings.clean(key, value)
+        except system_settings.SettingValueError as error:
+            return jsonify(api_error(error.code, **error.params)), 400
+    if hot:
+        setting_type = system_settings.setting(key).type
 
     # Validate setting type
     valid_types = ['string', 'integer', 'boolean', 'float']
@@ -1531,17 +1541,6 @@ def admin_update_setting():
         if value not in ['true', 'false', '1', '0', 'yes', 'no', True, False, 1, 0]:
             return jsonify(api_error('invalid_boolean_value')), 400
     
-    if key == 'deletion_mode':
-        if value not in ('audio_only', 'full_recording'):
-            return jsonify(api_error('invalid_deletion_mode_value')), 400
-
-    if key == 'user_search_scope':
-        from src.services import user_lookup
-        value = str(value).strip().lower()
-        if value not in user_lookup.SCOPES:
-            return jsonify(api_error('invalid_user_search_scope', scopes=', '.join(user_lookup.SCOPES))), 400
-        setting_type = 'string'
-
     from src.auth.permissions import MODES as PERMISSION_MODES, permission_for_setting
     if permission_for_setting(key):
         value = str(value or '').strip().lower()
@@ -2547,14 +2546,14 @@ def admin_voice_embedding_rebaseline():
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "ENABLE_INTERNAL_SHARING": ('enable_internal_sharing', 'ENABLE_INTERNAL_SHARING', False),
-    "ENABLE_AUTO_DELETION": ('enable_auto_deletion', 'ENABLE_AUTO_DELETION', False),
-    "GLOBAL_RETENTION_DAYS": ('global_retention_days', 'GLOBAL_RETENTION_DAYS', 0),
-    "DELETION_MODE": ('deletion_mode', 'DELETION_MODE', 'full_recording'),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(
+    __name__,
+    'ENABLE_INTERNAL_SHARING',
+    'ENABLE_AUTO_DELETION',
+    'GLOBAL_RETENTION_DAYS',
+    'DELETION_MODE',
+)
 
 
 # --- ASR (transcription) models ---------------------------------------------

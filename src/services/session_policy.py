@@ -45,15 +45,8 @@ _https_cookie_warned = False
 
 def idle_timeout_minutes():
     """session_idle_timeout_minutes; 0 or less means no idle timeout."""
-    from src.models import SystemSetting
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS['session_idle_timeout_minutes'][:2]
-    fallback = env_fallback(env_var, default)
-    try:
-        value = SystemSetting.get_setting('session_idle_timeout_minutes', fallback)
-        return max(0, int(fallback if value is None else value))
-    except Exception:
-        return max(0, int(fallback or 0))
+    from src.utils import system_settings
+    return max(0, system_settings.get('session_idle_timeout_minutes'))
 
 
 def _enforce_idle_timeout():

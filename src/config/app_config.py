@@ -197,10 +197,10 @@ def _validate_legacy_transcription_config(app):
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "VIDEO_PASSTHROUGH_ASR": ("video_passthrough_asr", "VIDEO_PASSTHROUGH_ASR", False),
-    "ENABLE_EMAIL_VERIFICATION": ("enable_email_verification", "ENABLE_EMAIL_VERIFICATION", False),
-    "REQUIRE_EMAIL_VERIFICATION": ("require_email_verification", "REQUIRE_EMAIL_VERIFICATION", False),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(
+    __name__,
+    'VIDEO_PASSTHROUGH_ASR',
+    'ENABLE_EMAIL_VERIFICATION',
+    'REQUIRE_EMAIL_VERIFICATION',
+)

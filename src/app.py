@@ -64,17 +64,18 @@ except ImportError:
 load_dotenv()
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "ENABLE_AUTO_DELETION": ("enable_auto_deletion", "ENABLE_AUTO_DELETION", False),
-    "GLOBAL_RETENTION_DAYS": ("global_retention_days", "GLOBAL_RETENTION_DAYS", 0),
-    "DELETION_MODE": ("deletion_mode", "DELETION_MODE", "full_recording"),
-    "ENABLE_INTERNAL_SHARING": ("enable_internal_sharing", "ENABLE_INTERNAL_SHARING", False),
-    "SHOW_USERNAMES_IN_UI": ("show_usernames_in_ui", "SHOW_USERNAMES_IN_UI", False),
-    "ENABLE_PUBLIC_SHARING": ("enable_public_sharing", "ENABLE_PUBLIC_SHARING", True),
-    "VIDEO_RETENTION": ("video_retention", "VIDEO_RETENTION", False),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils import system_settings
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(
+    __name__,
+    'ENABLE_AUTO_DELETION',
+    'GLOBAL_RETENTION_DAYS',
+    'DELETION_MODE',
+    'ENABLE_INTERNAL_SHARING',
+    'SHOW_USERNAMES_IN_UI',
+    'ENABLE_PUBLIC_SHARING',
+    'VIDEO_RETENTION',
+)
 
 # Early check for Inquire Mode configuration (needed for startup message)
 ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
@@ -1135,8 +1136,8 @@ def inject_help_center_link():
     optionally HELP_CENTER_LABEL) to surface it prominently for users.
     """
     return {
-        'help_center_url': (SystemSetting.get_setting('help_center_url', os.environ.get('HELP_CENTER_URL', '')) or '').strip(),
-        'help_center_label': (SystemSetting.get_setting('help_center_label', os.environ.get('HELP_CENTER_LABEL', '')) or '').strip(),
+        'help_center_url': system_settings.get('help_center_url') or '',
+        'help_center_label': system_settings.get('help_center_label') or '',
     }
 
 @app.context_processor

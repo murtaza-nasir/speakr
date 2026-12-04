@@ -606,7 +606,7 @@ def has_video_after_failed_probe(*, codec_info, probe_error, has_video, original
                 has_video = True
                 current_app.logger.info(
                     f"Probe failed but file extension '{file_ext}' indicates video — "
-                    f"treating as video for {'VIDEO_PASSTHROUGH_ASR' if _self.VIDEO_PASSTHROUGH_ASR else 'VIDEO_RETENTION'}"
+                    f"treating as video for {system_settings.setting('video_passthrough_asr' if _self.VIDEO_PASSTHROUGH_ASR else 'video_retention').env}"
                 )
     return has_video
 
@@ -1669,9 +1669,6 @@ def ingest(
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "VIDEO_RETENTION": ('video_retention', 'VIDEO_RETENTION', False),
-    "VIDEO_PASSTHROUGH_ASR": ('video_passthrough_asr', 'VIDEO_PASSTHROUGH_ASR', False),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils import system_settings
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(__name__, 'VIDEO_RETENTION', 'VIDEO_PASSTHROUGH_ASR')

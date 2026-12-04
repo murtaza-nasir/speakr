@@ -38,7 +38,7 @@ from urllib.parse import urlsplit
 import httpx
 from openai import OpenAI
 
-from src.utils.system_settings import env_fallback
+from src.utils import system_settings
 
 logger = logging.getLogger(__name__)
 
@@ -773,12 +773,13 @@ def is_configured(role):
 
 # ---------------------------------------------------------------- runtime settings
 
+# Field of RuntimeSettings -> hot setting key (src/utils/system_settings.py).
 RUNTIME_SETTINGS = {
-    'request_timeout': ('llm_request_timeout', 'LLM_REQUEST_TIMEOUT', 600),
-    'max_retries': ('llm_max_retries', 'LLM_MAX_RETRIES', 2),
-    'connect_timeout': ('llm_connect_timeout', 'LLM_CONNECT_TIMEOUT', 30.0),
-    'write_timeout': ('llm_write_timeout', 'LLM_WRITE_TIMEOUT', 30.0),
-    'enable_stream_options': ('enable_stream_options', 'ENABLE_STREAM_OPTIONS', True),
+    'request_timeout': 'llm_request_timeout',
+    'max_retries': 'llm_max_retries',
+    'connect_timeout': 'llm_connect_timeout',
+    'write_timeout': 'llm_write_timeout',
+    'enable_stream_options': 'enable_stream_options',
 }
 
 
@@ -791,55 +792,9 @@ class RuntimeSettings:
     enable_stream_options: bool
 
 
-def _runtime_raw(setting_key, env_name, default):
-    try:
-        from flask import has_app_context
-        if has_app_context():
-            from src.models import SystemSetting
-            # Read through the per-request System Setting cache.
-            value = SystemSetting.get_setting(setting_key)
-            if value not in (None, ''):
-                return value
-    except Exception as error:  # noqa: BLE001 - fall back to the environment on any read failure
-        logger.debug('Could not read the runtime setting %s: %s', setting_key, error)
-    return env_fallback(env_name, default)
-
-
-def _as_int(value, fallback):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return fallback
-
-
-def _as_float(value, fallback):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return fallback
-
-
-def _as_bool(value, fallback):
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str) and value.strip():
-        return value.strip().lower() in ('true', '1', 'yes')
-    return fallback
-
-
 def runtime_settings():
     """Timeouts, retries and streaming behavior in effect right now."""
-    values = {
-        name: _runtime_raw(setting_key, env_name, default)
-        for name, (setting_key, env_name, default) in RUNTIME_SETTINGS.items()
-    }
-    return RuntimeSettings(
-        request_timeout=_as_int(values['request_timeout'], 600),
-        max_retries=_as_int(values['max_retries'], 2),
-        connect_timeout=_as_float(values['connect_timeout'], 30.0),
-        write_timeout=_as_float(values['write_timeout'], 30.0),
-        enable_stream_options=_as_bool(values['enable_stream_options'], True),
-    )
+    return RuntimeSettings(**{name: system_settings.get(key) for name, key in RUNTIME_SETTINGS.items()})
 
 
 # ---------------------------------------------------------------- clients

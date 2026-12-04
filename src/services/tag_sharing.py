@@ -20,7 +20,7 @@ def _sharing_enabled(enabled):
     if enabled is not None:
         return bool(enabled)
     from src import app as app_module
-    return bool(getattr(app_module, 'ENABLE_INTERNAL_SHARING', False))
+    return bool(app_module.ENABLE_INTERNAL_SHARING)
 
 
 def group_share_members(tag, sharing_enabled=None):

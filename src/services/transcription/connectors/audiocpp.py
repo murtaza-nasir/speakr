@@ -148,6 +148,14 @@ class AudioCppTranscriptionConnector(BaseTranscriptionConnector):
                 recommended_chunk_seconds=int(max_seconds * 0.8),
             )
 
+    @property
+    def timeout(self):
+        """The asr_timeout_seconds setting (saved, else ASR_TIMEOUT in .env),
+        else the timeout of the connector's configuration. Read per request."""
+        from src.utils import system_settings
+        value = system_settings.explicit('asr_timeout_seconds')
+        return self._config_timeout if value is None else value
+
     def _validate_config(self) -> None:
         # The model is checked when a recording is sent, not here: Test and
         # Discover models run before a model is chosen.
@@ -232,8 +240,8 @@ class AudioCppTranscriptionConnector(BaseTranscriptionConnector):
         }
         if request.language:
             files['language'] = (None, request.language)
-        timeout = httpx.Timeout(None, connect=30.0, read=float(self._config_timeout),
-                                write=float(self._config_timeout))
+        timeout = httpx.Timeout(None, connect=30.0, read=float(self.timeout),
+                                write=float(self.timeout))
         logger.info(f"audio.cpp transcription: model={model}, {len(wav)} bytes of WAV")
         try:
             with httpx.Client() as client:
@@ -256,9 +264,9 @@ class AudioCppTranscriptionConnector(BaseTranscriptionConnector):
                 f"audio.cpp request failed (status {status}): {excerpt}",
                 provider=self.PROVIDER_NAME, status_code=status) from error
         except httpx.TimeoutException as error:
-            logger.error(f"audio.cpp request timed out after {self._config_timeout}s")
+            logger.error(f"audio.cpp request timed out after {self.timeout}s")
             raise TranscriptionError(
-                f"audio.cpp request timed out after {self._config_timeout}s") from error
+                f"audio.cpp request timed out after {self.timeout}s") from error
         except httpx.HTTPError as error:
             log_failure(logger, logging.ERROR, "audio.cpp request failed", error)
             raise TranscriptionError(f"audio.cpp request failed: {error}") from error

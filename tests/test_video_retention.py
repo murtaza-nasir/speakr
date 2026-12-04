@@ -44,8 +44,10 @@ class TestVideoRetentionConfig(unittest.TestCase):
 
     def test_exposed_in_api_config(self):
         """VIDEO_RETENTION is exposed in the /api/config response."""
+        from src.utils import system_settings
+        self.assertTrue(system_settings.setting('video_retention').exposed)
         content = self._read_file('src/api/system.py')
-        self.assertIn("'video_retention': _self.VIDEO_RETENTION", content)
+        self.assertIn("**system_settings.exposed_values()", content)
 
     def test_default_is_false(self):
         """All VIDEO_RETENTION reads default to 'false'."""

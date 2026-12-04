@@ -61,6 +61,7 @@ from sqlalchemy.pool import NullPool
 
 from src.database import db
 from src.models.audit import AuditEvent
+from src.utils import system_settings
 
 logger = logging.getLogger('speakr.audit')
 
@@ -164,17 +165,13 @@ DEDUP_RESET_REQUESTED = 5 * 60
 DEDUP_ONCE = 10 ** 11
 
 # System settings whose old and new value are stored with a change: booleans,
-# integers and enumerations. For every other key only the name is stored.
+# integers and enumerations. For every other key only the name is stored. The
+# hot settings come from their declaration (src/utils/system_settings.py).
 SETTING_VALUE_KEYS = frozenset({
-    'audit_log_enabled', 'audit_log_retention_days', 'audit_log_store_ip', 'audit_log_record_views',
+    s.key for s in system_settings.SETTINGS
+    if not s.secret and (s.type in (system_settings.BOOLEAN, system_settings.INTEGER) or s.choices)
+} | {
     'audit_log_notice_dismissed',
-    'allow_registration', 'users_can_delete', 'enable_public_sharing', 'enable_internal_sharing',
-    'show_usernames_in_ui', 'user_search_scope', 'enable_incognito_mode', 'incognito_mode_default',
-    'incognito_temp_max_age_hours', 'enable_auto_deletion', 'global_retention_days', 'deletion_mode',
-    'recording_tombstone_days', 'webhook_delivery_retention_days', 'webhook_omit_titles',
-    'auto_export_delete_with_recording', 'video_retention', 'video_passthrough_asr', 'asr_async_jobs',
-    'max_concurrent_uploads', 'enable_email_verification', 'require_email_verification',
-    'session_idle_timeout_minutes', 'api_query_tokens_enabled', 'sso_api_tokens_enabled',
     'login_max_failed_attempts', 'login_lockout_minutes', 'max_file_size_mb',
     'default_storage_quota_mb', 'transcript_length_limit',
 })
@@ -216,15 +213,8 @@ _atexit_registered = False
 # --- Settings ---------------------------------------------------------------
 
 def _setting(key):
-    from src.models import SystemSetting
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS[key][:2]
-    fallback = env_fallback(env_var, default)
-    try:
-        value = SystemSetting.get_setting(key, fallback)
-    except Exception:
-        return fallback
-    return fallback if value is None else value
+    from src.utils import system_settings
+    return system_settings.get(key)
 
 
 def is_enabled():
@@ -234,16 +224,12 @@ def is_enabled():
 
 def retention_days():
     """audit_log_retention_days; 0 (or less) keeps every row."""
-    try:
-        return max(0, int(_setting('audit_log_retention_days')))
-    except (TypeError, ValueError):
-        return 365
+    return max(0, _setting('audit_log_retention_days'))
 
 
 def ip_mode():
     """audit_log_store_ip: full, truncated or off. An unknown value counts as full."""
-    value = str(_setting('audit_log_store_ip') or '').strip().lower()
-    return value if value in ('full', 'truncated', 'off') else 'full'
+    return _setting('audit_log_store_ip')
 
 
 def views_recorded():
@@ -969,11 +955,7 @@ def _record_access(event, dedup, details, recording_of, view_args, status):
 
 # --- System settings --------------------------------------------------------
 
-_SETTING_ENUMS = {
-    'user_search_scope': ('everyone', 'groups', 'exact'),
-    'deletion_mode': ('audio_only', 'full_recording'),
-    'audit_log_store_ip': ('full', 'truncated', 'off'),
-}
+_SETTING_ENUMS = {s.key: s.choices for s in system_settings.SETTINGS if s.choices}
 _BOOLEAN_WORDS = {'true': 'true', '1': 'true', 'yes': 'true', 'false': 'false', '0': 'false', 'no': 'false'}
 
 
@@ -1015,7 +997,7 @@ def setting_value(key, raw):
 # tests/test_audit_log_admin.py checks that every key of init_db is here.
 _DEFINED_SETTING_KEYS = frozenset({
     'admin_default_contextual_speaker_prompt', 'admin_default_hotwords', 'admin_default_initial_prompt',
-    'admin_default_summary_prompt', 'admin_default_title_prompt', 'asr_timeout_seconds',
+    'admin_default_summary_prompt', 'admin_default_title_prompt',
     'audit_log_notice_dismissed', 'custom_banner', 'default_storage_quota_mb', 'default_timezone',
     'disable_auto_summarization', 'disable_auto_translation', 'embedding_identifier', 'enable_folders',
     'login_lockout_minutes', 'login_max_failed_attempts', 'max_audio_only_video_size_mb',
@@ -1031,10 +1013,9 @@ def known_setting_key(key):
     POST /admin/settings accepts any key, so a key is typed text until it is
     found in a list of the code. A key that was merely saved before is not
     known."""
-    from src.utils.system_settings import ENV_BACKED_SETTINGS
     if not isinstance(key, str):
         return False
-    if key in ENV_BACKED_SETTINGS or key in SETTING_VALUE_KEYS or key in _DEFINED_SETTING_KEYS:
+    if system_settings.is_hot(key) or key in SETTING_VALUE_KEYS or key in _DEFINED_SETTING_KEYS:
         return True
     try:
         from src.auth.permissions import permission_for_setting

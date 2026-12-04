@@ -215,15 +215,8 @@ def delete_export_with_recording():
     the file is deleted with its recording, which a deployment for regulated
     data needs: the file holds the transcript and the summary.
     """
-    from src.models import SystemSetting
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS['auto_export_delete_with_recording'][:2]
-    fallback = env_fallback(env_var, default)
-    try:
-        value = SystemSetting.get_setting('auto_export_delete_with_recording', fallback)
-    except Exception:
-        return bool(fallback)
-    return bool(fallback if value is None else value)
+    from src.utils import system_settings
+    return bool(system_settings.get('auto_export_delete_with_recording'))
 
 
 def mark_export_as_deleted(recording_id):

@@ -2827,7 +2827,8 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         current_app.logger.error(f"Timeout details - configured connector timeout: {connector_timeout}s")
                     else:
                         # Fall back to database/env setting
-                        asr_timeout = SystemSetting.get_setting('asr_timeout_seconds', 1800)
+                        from src.utils import system_settings
+                        asr_timeout = system_settings.get('asr_timeout_seconds')
                         current_app.logger.error(f"Timeout details - configured timeout: {asr_timeout}s")
                 except Exception:
                     pass  # Don't fail the error handling if we can't get timeout info
@@ -3427,14 +3428,12 @@ def translate_transcription_task(app_context, recording_id, user_id=None, target
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "ENABLE_INTERNAL_SHARING": ("enable_internal_sharing", "ENABLE_INTERNAL_SHARING", False),
-    "PREFIX_CACHE_OPTIMIZED_PROMPTS": (
-        "prefix_cache_optimized_prompts", "PREFIX_CACHE_OPTIMIZED_PROMPTS", False),
-    "TEXT_MODEL_CACHE_BREAKPOINTS": (
-        "text_model_cache_breakpoints", "TEXT_MODEL_CACHE_BREAKPOINTS", False),
-    "VIDEO_RETENTION": ("video_retention", "VIDEO_RETENTION", False),
-    "VIDEO_PASSTHROUGH_ASR": ("video_passthrough_asr", "VIDEO_PASSTHROUGH_ASR", False),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(
+    __name__,
+    'ENABLE_INTERNAL_SHARING',
+    'PREFIX_CACHE_OPTIMIZED_PROMPTS',
+    'TEXT_MODEL_CACHE_BREAKPOINTS',
+    'VIDEO_RETENTION',
+    'VIDEO_PASSTHROUGH_ASR',
+)

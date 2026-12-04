@@ -161,13 +161,24 @@ def test_the_standard_look_can_be_the_default():
         assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme()) == ("default", "blue")
 
 
-@pytest.mark.parametrize("theme,scheme", [("neon", "red"), ("", ""), ("<x>", "blue; x")])
+@pytest.mark.parametrize("theme,scheme", [("neon", "red"), ("<x>", "blue; x")])
 def test_invalid_values_fall_back_with_a_warning(theme, scheme, caplog):
     with env(DEFAULT_UI_THEME=theme, DEFAULT_COLOR_SCHEME=scheme), app.app_context(), \
             caplog.at_level(logging.WARNING, logger="src.config.ui_themes"):
         assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme()) == ("default", "blue")
     text = caplog.text
     assert "DEFAULT_UI_THEME" in text and "DEFAULT_COLOR_SCHEME" in text
+
+
+def test_a_blank_env_variable_counts_as_unset(caplog):
+    """A blank value is no value, as for every hot setting
+    (src/utils/system_settings.py): the declared default applies, without a
+    warning."""
+    with env(DEFAULT_UI_THEME="", DEFAULT_COLOR_SCHEME=" ", DEFAULT_AUDIO_PLAYER_POSITION=""), \
+            app.app_context(), caplog.at_level(logging.WARNING, logger="src.config.ui_themes"):
+        assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme(),
+                ui_themes.new_user_audio_player_position()) == ("cards", "emerald", "top")
+    assert "DEFAULT_" not in caplog.text
 
 
 def test_the_warning_is_logged_once(caplog):
@@ -227,7 +238,7 @@ def test_the_env_variable_sets_the_player_position(value, expected):
         assert ui_themes.new_user_audio_player_position() == expected
 
 
-@pytest.mark.parametrize("value", ["middle", "", "<x>"])
+@pytest.mark.parametrize("value", ["middle", "<x>"])
 def test_an_invalid_player_position_falls_back_to_bottom_with_one_warning(value, caplog):
     with env(DEFAULT_AUDIO_PLAYER_POSITION=value), app.app_context(), \
             caplog.at_level(logging.WARNING, logger="src.config.ui_themes"):
