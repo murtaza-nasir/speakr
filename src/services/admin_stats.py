@@ -215,10 +215,12 @@ def build_overview(days=30, today=None):
             'id': u.id, 'username': u.username, 'recordings': n, 'storage': size,
             'storage_quota': u.storage_quota_mb * 1024 * 1024 if u.storage_quota_mb else None,
             'storage_pct': round(size / (u.storage_quota_mb * 1024 * 1024) * 100, 1) if u.storage_quota_mb else None,
+            'storage_level': budget.meter_level(size, u.storage_quota_mb * 1024 * 1024 if u.storage_quota_mb else None),
             'last_recording_at': last.isoformat() + 'Z' if last else None,
             'tokens_month': tok['used'], 'token_budget': tok['limit'], 'token_pct': tok['percentage'],
             'minutes_month': tra['used_minutes'], 'minutes_budget': tra['limit_minutes'],
             'minutes_pct': tra['percentage'],
+            'token_level': tok['level'], 'minutes_level': tra['level'],
             'cost_month': round(tok['cost'] + tra['cost'], 6),
         })
 

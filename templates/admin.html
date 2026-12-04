@@ -265,7 +265,7 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">${ user.recordings_count }</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">
-                                        ${ formatFileSize(user.storage_used) }<span v-if="user.storage_quota_mb" class="text-xs" :class="storagePctClass(storagePct(user)) || 'text-[var(--text-muted)]'"> / ${ formatFileSize(user.storage_quota_mb * 1048576) }</span>
+                                        ${ formatFileSize(user.storage_used) }<span v-if="user.storage_quota_mb" class="text-xs" :class="levelTextClass(user.storage_level) || 'text-[var(--text-muted)]'"> / ${ formatFileSize(user.storage_quota_mb * 1048576) }</span>
                                     </td>
                                     <!-- Last active: relative time, the full date and time on hover -->
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-muted)]">
@@ -558,28 +558,28 @@
                                 <tr v-for="u in sortedStatsUsers" :key="u.id" class="border-t border-[var(--border-primary)] first:border-t-0">
                                     <td class="py-2 px-3 font-medium text-[var(--text-primary)] whitespace-nowrap">
                                         <span v-text="u.username"></span>
-                                        <i v-if="(u.token_pct || 0) >= 80 || (u.minutes_pct || 0) >= 80 || (u.storage_pct || 0) >= 80" class="fas fa-exclamation-triangle ml-1.5"
-                                           :class="(u.token_pct || 0) >= 100 || (u.minutes_pct || 0) >= 100 || (u.storage_pct || 0) >= 100 ? 'text-[var(--text-danger-strong)]' : 'text-[var(--text-warn-strong)]'"
+                                        <i v-if="u.token_level || u.minutes_level || u.storage_level" class="fas fa-exclamation-triangle ml-1.5"
+                                           :class="[u.token_level, u.minutes_level, u.storage_level].includes('exceeded') ? 'text-[var(--text-danger-strong)]' : 'text-[var(--text-warn-strong)]'"
                                            :title="t('adminDashboard.statsPage.nearBudget')"></i>
                                     </td>
                                     <td class="py-2 px-3 text-right tabular-nums" v-text="u.recordings.toLocaleString(uiLocale())"></td>
                                     <td class="py-2 px-3 text-right min-w-[7rem]">
                                         <span class="tabular-nums whitespace-nowrap" v-text="formatFileSize(u.storage)"></span><span v-if="u.storage_quota" class="text-xs text-[var(--text-muted)] whitespace-nowrap"> / <span v-text="formatFileSize(u.storage_quota)"></span></span>
                                         <div v-if="u.storage_quota" class="w-full bg-[var(--bg-secondary)] rounded-full h-1 mt-1">
-                                            <div class="h-1 rounded-full" :class="budgetBarClass(u.storage_pct)" :style="{ width: Math.min(u.storage_pct || 0, 100) + '%' }"></div>
+                                            <div class="h-1 rounded-full" :class="budgetBarClass(u.storage_level)" :style="{ width: Math.min(u.storage_pct || 0, 100) + '%' }"></div>
                                         </div>
                                     </td>
                                     <td class="py-2 px-3 whitespace-nowrap text-[var(--text-secondary)]" v-text="u.last_recording_at ? formatDay(u.last_recording_at.slice(0, 10)) : '—'"></td>
                                     <td class="py-2 px-3 text-right min-w-[8rem]">
                                         <span class="tabular-nums" v-text="formatCompact(u.tokens_month)"></span><span v-if="u.token_budget" class="text-xs text-[var(--text-muted)]"> / <span v-text="formatCompact(u.token_budget)"></span></span>
                                         <div v-if="u.token_budget" class="w-full bg-[var(--bg-secondary)] rounded-full h-1 mt-1">
-                                            <div class="h-1 rounded-full" :class="budgetBarClass(u.token_pct)" :style="{ width: Math.min(u.token_pct || 0, 100) + '%' }"></div>
+                                            <div class="h-1 rounded-full" :class="budgetBarClass(u.token_level)" :style="{ width: Math.min(u.token_pct || 0, 100) + '%' }"></div>
                                         </div>
                                     </td>
                                     <td class="py-2 px-3 text-right min-w-[8rem]">
                                         <span class="tabular-nums" v-text="u.minutes_month.toLocaleString(uiLocale())"></span><span v-if="u.minutes_budget" class="text-xs text-[var(--text-muted)]"> / <span v-text="u.minutes_budget.toLocaleString(uiLocale())"></span></span>
                                         <div v-if="u.minutes_budget" class="w-full bg-[var(--bg-secondary)] rounded-full h-1 mt-1">
-                                            <div class="h-1 rounded-full" :class="budgetBarClass(u.minutes_pct)" :style="{ width: Math.min(u.minutes_pct || 0, 100) + '%' }"></div>
+                                            <div class="h-1 rounded-full" :class="budgetBarClass(u.minutes_level)" :style="{ width: Math.min(u.minutes_pct || 0, 100) + '%' }"></div>
                                         </div>
                                     </td>
                                     <td class="py-2 px-3 text-right tabular-nums whitespace-nowrap" v-text="formatCost(u.cost_month)"></td>
@@ -2142,10 +2142,10 @@ Summarization Instructions:
                         <div v-if="editingUser.monthly_token_budget && editingUser.current_token_usage !== undefined" class="mt-2">
                             <div class="flex justify-between text-xs text-[var(--text-muted)] mb-1">
                                 <span>${t('adminDashboard.currentUsage')}: ${ editingUser.current_token_usage?.toLocaleString(uiLocale()) || 0 } ${t('adminDashboard.tokens')}</span>
-                                <span :class="{'text-[var(--text-danger-strong)]': editingUser.token_usage_percentage >= 100, 'text-[var(--text-warn-strong)]': editingUser.token_usage_percentage >= 80 && editingUser.token_usage_percentage < 100}">${ formatPercent(editingUser.token_usage_percentage || 0) }</span>
+                                <span :class="levelTextClass(editingUser.token_level)">${ formatPercent(editingUser.token_usage_percentage || 0) }</span>
                             </div>
                             <div class="w-full bg-[var(--bg-tertiary)] rounded-full h-2">
-                                <div class="h-2 rounded-full" :class="{'bg-[var(--text-danger-strong)]': editingUser.token_usage_percentage >= 100, 'bg-[var(--text-warn-strong)]': editingUser.token_usage_percentage >= 80 && editingUser.token_usage_percentage < 100, 'bg-[var(--text-success-strong)]': editingUser.token_usage_percentage < 80}" :style="{width: Math.min(editingUser.token_usage_percentage || 0, 100) + '%'}"></div>
+                                <div class="h-2 rounded-full" :class="budgetBarClass(editingUser.token_level)" :style="{width: Math.min(editingUser.token_usage_percentage || 0, 100) + '%'}"></div>
                             </div>
                         </div>
                     </div>
@@ -2156,10 +2156,10 @@ Summarization Instructions:
                         <div v-if="editingUser.monthly_transcription_budget && editingUser.current_transcription_usage !== undefined" class="mt-2">
                             <div class="flex justify-between text-xs text-[var(--text-muted)] mb-1">
                                 <span>${t('adminDashboard.currentUsageMinutes')}: ${ editingUser.current_transcription_usage_minutes || 0 } ${t('adminDashboard.minutes')}</span>
-                                <span :class="{'text-[var(--text-danger-strong)]': editingUser.transcription_usage_percentage >= 100, 'text-[var(--text-warn-strong)]': editingUser.transcription_usage_percentage >= 80 && editingUser.transcription_usage_percentage < 100}">${ formatPercent(editingUser.transcription_usage_percentage || 0) }</span>
+                                <span :class="levelTextClass(editingUser.transcription_level)">${ formatPercent(editingUser.transcription_usage_percentage || 0) }</span>
                             </div>
                             <div class="w-full bg-[var(--bg-tertiary)] rounded-full h-2">
-                                <div class="h-2 rounded-full" :class="{'bg-[var(--text-danger-strong)]': editingUser.transcription_usage_percentage >= 100, 'bg-[var(--text-warn-strong)]': editingUser.transcription_usage_percentage >= 80 && editingUser.transcription_usage_percentage < 100, 'bg-[var(--text-success-strong)]': editingUser.transcription_usage_percentage < 80}" :style="{width: Math.min(editingUser.transcription_usage_percentage || 0, 100) + '%'}"></div>
+                                <div class="h-2 rounded-full" :class="budgetBarClass(editingUser.transcription_level)" :style="{width: Math.min(editingUser.transcription_usage_percentage || 0, 100) + '%'}"></div>
                             </div>
                         </div>
                     </div>
@@ -2171,10 +2171,10 @@ Summarization Instructions:
                         <div class="mt-2">
                             <div class="flex justify-between text-xs text-[var(--text-muted)] mb-1">
                                 <span>${t('adminDashboard.storageUsedLabel')}: ${ formatFileSize(editingUser.storage_used || 0) }</span>
-                                <span v-if="editingUser.storage_quota_mb" :class="storagePctClass(storagePct(editingUser))">${ formatPercent(storagePct(editingUser)) }</span>
+                                <span v-if="editingUser.storage_quota_mb" :class="levelTextClass(editingUser.storage_level)">${ formatPercent(storagePct(editingUser)) }</span>
                             </div>
                             <div v-if="editingUser.storage_quota_mb" class="w-full bg-[var(--bg-tertiary)] rounded-full h-2">
-                                <div class="h-2 rounded-full" :class="budgetBarClass(storagePct(editingUser))" :style="{width: Math.min(storagePct(editingUser), 100) + '%'}"></div>
+                                <div class="h-2 rounded-full" :class="budgetBarClass(editingUser.storage_level)" :style="{width: Math.min(storagePct(editingUser), 100) + '%'}"></div>
                             </div>
                         </div>
                     </div>
@@ -4504,9 +4504,13 @@ Summarization Instructions:
                 // Storage used against a quota in MB, as a percentage (#413).
                 const storagePct = (u) => u && u.storage_quota_mb
                     ? Math.round((u.storage_used || 0) / (u.storage_quota_mb * 1048576) * 1000) / 10 : 0;
-                const storagePctClass = (pct) => pct >= 100 ? 'text-[var(--text-danger-strong)]' : (pct >= 80 ? 'text-[var(--text-warn-strong)]' : '');
-                const budgetBarClass = (pct) => pct >= 100 ? 'bg-[var(--text-danger-strong)]'
-                    : (pct >= 80 ? 'bg-[var(--text-warn-strong)]' : 'bg-[var(--text-success-strong)]');
+                // The colour of a budget or storage meter from the level the
+                // server sends with it (src/services/budget.py): 'warning',
+                // 'exceeded' or null. No percentage is compared here.
+                const levelTextClass = (level) => level === 'exceeded' ? 'text-[var(--text-danger-strong)]'
+                    : (level === 'warning' ? 'text-[var(--text-warn-strong)]' : '');
+                const budgetBarClass = (level) => level === 'exceeded' ? 'bg-[var(--text-danger-strong)]'
+                    : (level === 'warning' ? 'bg-[var(--text-warn-strong)]' : 'bg-[var(--text-success-strong)]');
 
                 // Charts live outside Vue's reactivity; Chart.js mutates them.
                 const statsCharts = {};
@@ -6198,7 +6202,7 @@ Summarization Instructions:
                     stats,
                     voiceEmbedding, voiceEmbeddingBusy, checkVoiceEmbedding, rebaselineVoiceEmbedding,
                     statsDays, overview, overviewLoading, overviewCards, statusRows,
-                    userColumns, statsSort, sortUsersBy, sortedStatsUsers, budgetBarClass, storagePct, storagePctClass,
+                    userColumns, statsSort, sortUsersBy, sortedStatsUsers, budgetBarClass, storagePct, levelTextClass,
                     formatCompact, formatCost, formatModelCost, formatSeconds, formatDay,
                     settings,
                     displayedSettings,

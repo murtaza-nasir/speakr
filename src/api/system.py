@@ -150,7 +150,7 @@ def _storage_meter(user):
     if not u['quota_bytes']:
         return {'has_quota': False, 'used_bytes': u['used_bytes']}
     return {'has_quota': True, 'used_bytes': u['used_bytes'], 'quota_bytes': u['quota_bytes'],
-            'percentage': u['percentage'], 'used_label': format_file_size(u['used_bytes']),
+            'percentage': u['percentage'], 'level': u['level'], 'used_label': format_file_size(u['used_bytes']),
             'quota_label': format_file_size(u['quota_bytes'])}
 
 
@@ -171,6 +171,7 @@ def get_user_token_budget():
                 'budget': None,
                 'usage': 0,
                 'percentage': 0,
+                'level': None,
                 'storage': storage,
             })
 
@@ -179,6 +180,7 @@ def get_user_token_budget():
             'budget': tokens['limit'],
             'usage': tokens['used'],
             'percentage': tokens['percentage'],
+            'level': tokens['level'],
             'storage': storage,
         })
     except Exception as e:

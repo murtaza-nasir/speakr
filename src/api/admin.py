@@ -344,6 +344,7 @@ def admin_get_users():
             'recordings_count': recordings_count,
             'storage_used': storage_used,
             'storage_quota_mb': user.storage_quota_mb,
+            'storage_level': _storage_level(storage_used, user.storage_quota_mb),
             **_budget_usage_fields(summaries[user.id]),
             'login_locked': user.id in locked_ids,
             'create_groups_granted': user.id in create_groups_ids,
@@ -453,6 +454,7 @@ def admin_add_user():
         'recordings_count': 0,
         'storage_used': 0,
         'storage_quota_mb': new_user.storage_quota_mb,
+        'storage_level': _storage_level(0, new_user.storage_quota_mb),
         **_budget_usage_fields(budget_owner.usage_summary(new_user)),
     }), 201
 
@@ -588,6 +590,7 @@ def admin_update_user(user_id):
         'recordings_count': recordings_count,
         'storage_used': storage_used,
         'storage_quota_mb': user.storage_quota_mb,
+        'storage_level': _storage_level(storage_used, user.storage_quota_mb),
         **_budget_usage_fields(budget_owner.usage_summary(user)),
         'login_locked': bool(login_lock.locked_user_ids([user.id]))
     })
@@ -764,12 +767,19 @@ def _budget_usage_fields(summary):
         'monthly_token_budget': tokens['limit'],
         'current_token_usage': tokens['used'],
         'token_usage_percentage': tokens['percentage'],
+        'token_level': tokens['level'],
         'monthly_transcription_budget': transcription['limit'],
         'monthly_transcription_budget_minutes': transcription['limit_minutes'],
         'current_transcription_usage': transcription['used'],
         'current_transcription_usage_minutes': transcription['used_minutes'],
         'transcription_usage_percentage': transcription['percentage'],
+        'transcription_level': transcription['level'],
     }
+
+
+def _storage_level(used_bytes, quota_mb):
+    """The colour level of a user's storage against the quota."""
+    return budget_owner.meter_level(used_bytes, quota_mb * 1024 * 1024 if quota_mb else None)
 
 
 # --- Audit log ---------------------------------------------------------------

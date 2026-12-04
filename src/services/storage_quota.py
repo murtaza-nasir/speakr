@@ -67,6 +67,7 @@ def quota_bytes(user):
 
 def usage(user):
     """Used bytes, quota and percentage, for the account page and the API."""
+    from src.services.budget import meter_level
     used = storage_used(user.id)
     quota = quota_bytes(user)
     return {
@@ -75,6 +76,8 @@ def usage(user):
         'quota_mb': getattr(user, 'storage_quota_mb', None),
         'available_bytes': max(quota - used, 0) if quota else None,
         'percentage': round(used / quota * 100, 1) if quota else None,
+        # The colour of the meter, with the levels of the budgets
+        'level': meter_level(used, quota),
     }
 
 

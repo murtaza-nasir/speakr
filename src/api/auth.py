@@ -878,10 +878,10 @@ def _usage_limits(user):
     against its limit when one is set, for the Account page (#413). The
     numbers are in the interface language's notation (#481)."""
 
-    def row(key, label_key, icon, used, limit, fmt):
+    def row(key, label_key, icon, used, limit, fmt, level):
         pct = round(used / limit * 100, 1) if limit else None
         return {'key': key, 'label_key': label_key, 'icon': icon, 'used': fmt(used),
-                'limit': fmt(limit) if limit else None, 'percentage': pct}
+                'limit': fmt(limit) if limit else None, 'percentage': pct, 'level': level}
 
     rows = []
     try:
@@ -891,17 +891,18 @@ def _usage_limits(user):
         rows.append({'key': 'tokens', 'label_key': 'account.aiTokensMonth', 'icon': 'fa-coins',
                      'used': format_number(tokens['used']),
                      'limit': format_number(tokens['limit']) if tokens['limit'] else None,
-                     'percentage': tokens['percentage']})
+                     'percentage': tokens['percentage'], 'level': tokens['level']})
         minutes = lambda n: translate('adminDashboard.statsPage.minutesShort', count=format_number(int(n)))
         rows.append({'key': 'transcription', 'label_key': 'account.transcriptionMonth', 'icon': 'fa-microphone',
                      'used': minutes(transcription['used_minutes']),
                      'limit': minutes(transcription['limit_minutes']) if transcription['limit'] else None,
-                     'percentage': transcription['percentage']})
+                     'percentage': transcription['percentage'], 'level': transcription['level']})
     except Exception as e:
         current_app.logger.warning(f"Could not read the budget usage of user {user.id}: {e}")
     storage = _storage_usage(user)
     if storage:
-        rows.append(row('storage', 'account.storage', 'fa-hdd', storage['used_bytes'], storage['quota_bytes'], format_file_size))
+        rows.append(row('storage', 'account.storage', 'fa-hdd', storage['used_bytes'], storage['quota_bytes'], format_file_size,
+                        storage.get('level')))
     return rows
 
 

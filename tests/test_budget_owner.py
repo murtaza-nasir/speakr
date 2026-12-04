@@ -154,3 +154,46 @@ def test_every_usage_display_uses_the_owner():
         os.path.join("src", "services", "admin_stats.py"),
         os.path.join("src", "services", "notice_conditions.py"),
     }
+
+
+# --- pages colour a meter by the level the server sends ----------------------
+
+# A percentage (pct, percentage, Pct) compared with 80 or 100, either way round.
+# Math.min(pct, 100) caps a bar's width and is not a comparison.
+_PCT = r"[\w.?\[\]'\"]*(?:pct|percent)\w*"
+PERCENT_COMPARED = __import__("re").compile(
+    r"(?i)" + _PCT + r"[\s|)0]*(?:>=|<=|>|<|===|==)\s*(?:80|100)\b"
+    r"|\b(?:80|100)\s*(?:>=|<=|>|<|===|==)\s*\(?" + _PCT)
+PAGE_DIRS = (("templates", ".html"), (os.path.join("static", "js"), ".js"))
+PAGE_SKIP_DIRS = {"vendor", "node_modules", "dist"}
+
+
+def _page_files():
+    for top, ext in PAGE_DIRS:
+        for dirpath, dirs, files in os.walk(os.path.join(ROOT, top)):
+            dirs[:] = [d for d in dirs if d not in PAGE_SKIP_DIRS]
+            for name in files:
+                if name.endswith(ext) and not name.endswith((".min.js", ".test.js")):
+                    yield os.path.join(dirpath, name)
+
+
+def test_no_template_or_script_compares_a_budget_percentage_with_80_or_100():
+    """The thresholds are budget.WARNING_PERCENT and EXCEEDED_PERCENT. A page
+    colours a budget or storage meter from the level sent with it
+    ('warning', 'exceeded' or null): budget.usage_summary, budget.meter_level."""
+    offenders = []
+    for path in _page_files():
+        with open(path, encoding="utf-8") as fh:
+            for n, line in enumerate(fh, 1):
+                if PERCENT_COMPARED.search(line):
+                    offenders.append(f"{os.path.relpath(path, ROOT)}:{n}: {line.strip()[:120]}")
+    assert not offenders, "Colour the meter by its level:\n" + "\n".join(offenders)
+
+
+def test_the_percentage_rule_catches_the_old_forms():
+    for line in ("(u.token_pct || 0) >= 80", "editingUser.token_usage_percentage >= 100",
+                 "{% if pct >= 100 %}", "tokenBudget.percentage >= 80 ? x : y", "100 <= row.percentage",
+                 "const cls = (pct) => pct >= 100 ? a : b"):
+        assert PERCENT_COMPARED.search(line), line
+    for line in ("Math.min(u.token_pct || 0, 100) + '%'", "kbps >= 100", "u.token_level === 'exceeded'"):
+        assert not PERCENT_COMPARED.search(line), line

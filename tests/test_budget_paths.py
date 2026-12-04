@@ -178,6 +178,49 @@ def test_the_minutes_are_whole_minutes_of_the_same_seconds(world):
     assert (o["minutes_month"], o["minutes_budget"]) == (2, 2)
 
 
+def _levels(user, admin):
+    """{path: (token level, transcription level, storage level)}; None where
+    a path does not colour that meter."""
+    uc, ac = _client(user), _client(admin)
+    out = {}
+    r = uc.get("/api/user/token-budget").get_json()
+    out["header meter"] = (r["level"], None, r["storage"].get("level"))
+    from src.api.auth import _usage_limits
+    with app.test_request_context():
+        rows = {row["key"]: row["level"] for row in _usage_limits(user)}
+    out["account page"] = (rows["tokens"], rows["transcription"], rows.get("storage"))
+    [row] = [u for u in ac.get(f"/admin/users?search={user.username}").get_json()["users"] if u["id"] == user.id]
+    out["admin user list"] = (row["token_level"], row["transcription_level"], row["storage_level"])
+    r = ac.put(f"/admin/users/{user.id}", json={"can_share_publicly": True}).get_json()
+    out["admin user dialog"] = (r["token_level"], r["transcription_level"], r["storage_level"])
+    [o] = [u for u in ac.get("/admin/stats/overview").get_json()["users"] if u["id"] == user.id]
+    out["statistics overview"] = (o["token_level"], o["minutes_level"], o["storage_level"])
+    return out
+
+
+def test_every_meter_gets_the_same_level_from_the_server(world):
+    """The pages colour a meter by this level and compare no percentage."""
+    user, admin = world
+    u = db.session.get(User, user.id)
+    u.storage_quota_mb = 1
+    u.monthly_transcription_budget = 125  # used up
+    db.session.add(Recording(user_id=user.id, original_filename="s.mp3", audio_path="local://s.mp3",
+                             status="COMPLETED", title="storage", file_size=900 * 1024))
+    db.session.commit()
+    expected = (budget.LEVEL_WARNING, budget.LEVEL_EXCEEDED, budget.LEVEL_WARNING)
+    for path, got in _levels(u, admin).items():
+        for want, have in zip(expected, got):
+            if have is not None:
+                assert have == want, (path, got)
+
+
+def test_an_unlimited_user_has_no_level(ctx):
+    user, admin = _user(), _user(is_admin=True)
+    _tokens(user.id, "chat", 10)
+    for path, got in _levels(user, admin).items():
+        assert got == (None, None, None), path
+
+
 def test_the_cost_of_the_month_is_the_same_everywhere(world):
     user, admin = world
     r = _client(user).get("/api/v1/stats").get_json()
