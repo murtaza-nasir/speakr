@@ -11,7 +11,6 @@ import json
 import re
 from datetime import datetime
 
-from src.services.recording_access import is_owner
 from src.database import db
 from src.models import Recording
 from src.services.embeddings import (basic_text_search_chunks, semantic_search_chunks, search_mode_of,
@@ -31,13 +30,16 @@ def _truncate_to_tokens(text, cap_tokens, pagination_hint=None):
     return text[:cap_chars] + marker
 
 
-def _recording_brief(rec, zone=None):
+def _recording_brief(rec, user_id, zone=None):
+    """has_notes is about the user's own notes: on a shared recording their
+    personal notes, never the owner's."""
+    from src.services.recording_state import user_notes_by_id
     d = {
         'recording_id': rec.id,
         'title': rec.title or 'Untitled Recording',
         'has_transcript': bool(rec.transcription),
         'has_summary': bool(rec.summary),
-        'has_notes': bool(rec.notes),
+        'has_notes': bool((user_notes_by_id(rec, user_id) or '').strip()),
     }
     if rec.meeting_date:
         from src.utils.timezones import to_local, user_timezone
@@ -239,7 +241,7 @@ def tool_list_recordings(ctx, args):
     out = {
         'total_in_scope': total,
         'returned': len(recs),
-        'recordings': [{**_recording_brief(r, _zone), **_label_fields(ctx, r.id)} for r in recs],
+        'recordings': [{**_recording_brief(r, ctx.user_id, _zone), **_label_fields(ctx, r.id)} for r in recs],
     }
     if notes:
         out['note'] = ' '.join(notes)
@@ -322,13 +324,14 @@ def tool_get_notes(ctx, args):
     rec, err = ctx.check_scope(args.get('recording_id'))
     if err:
         return {'error': err}
-    # Decision (2026-08-28): only the user's OWN notes, never notes on
-    # recordings shared with them, regardless of toggles.
-    if not is_owner(rec, ctx.user_id):
-        return {'error': "Notes are only available on your own recordings"}
-    if not rec.notes:
-        return {'error': f"Recording {rec.id} has no notes"}
-    return {'recording_id': rec.id, 'title': rec.title, 'notes': rec.notes}
+    # Decision (2026-08-28): only the user's OWN notes, never the owner's
+    # notes of a recording shared with them; there the user's own personal
+    # notes (Recording.get_user_notes), as in the detail view.
+    from src.services.recording_state import user_notes_by_id
+    notes = user_notes_by_id(rec, ctx.user_id)
+    if not (notes or '').strip():
+        return {'error': f"Recording {rec.id} has no notes of yours"}
+    return {'recording_id': rec.id, 'title': rec.title, 'notes': notes}
 
 
 def tool_get_recording_metadata(ctx, args):
@@ -336,7 +339,7 @@ def tool_get_recording_metadata(ctx, args):
     if err:
         return {'error': err}
     from src.utils.timezones import user_timezone_by_id
-    info = _recording_brief(rec, user_timezone_by_id(ctx.user_id))
+    info = _recording_brief(rec, ctx.user_id, user_timezone_by_id(ctx.user_id))
     # Only the tags and folder this user can see.
     info.update(_label_fields(ctx, rec.id))
     return info
@@ -503,18 +506,18 @@ def tool_search_text(ctx, args):
         hit.update(_label_fields(ctx, rec.id))
         return hit
 
+    from src.services.recording_state import user_notes_by_id, user_notes_condition
     hits = []
-    for field, column, extra in (('title', Recording.title, None),
-                                 ('summary', Recording.summary, None),
-                                 # Only the user's own notes (get_notes rule).
-                                 ('notes', Recording.notes, Recording.user_id == ctx.user_id)):
+    for field, condition in (('title', matches(Recording.title)),
+                             ('summary', matches(Recording.summary)),
+                             # Only the user's own notes (get_notes rule)
+                             ('notes', user_notes_condition(Recording, ctx.user_id, matches))):
         if field not in fields:
             continue
-        rq = Recording.query.filter(Recording.id.in_(ids), matches(column))
-        if extra is not None:
-            rq = rq.filter(extra)
+        rq = Recording.query.filter(Recording.id.in_(ids), condition)
         for rec in rq.order_by(Recording.meeting_date.desc()).limit(top_k).all():
-            hits.append({**base(rec), 'field': field, 'snippet': _snippet(getattr(rec, field), terms)})
+            text = user_notes_by_id(rec, ctx.user_id) if field == 'notes' else getattr(rec, field)
+            hits.append({**base(rec), 'field': field, 'snippet': _snippet(text, terms)})
 
     cap = SEARCH_TEXT_PER_RECORDING
     shown, more = {}, set()
@@ -1027,7 +1030,7 @@ def build_toolbox(availability, tool_names=None):
     if availability.get('notes'):
         tools.append((
             'get_notes', tool_get_notes,
-            'Read the user\'s own notes on one recording (only available on recordings they own).',
+            'Read the user\'s own notes on one recording (on a recording shared with them, their personal notes).',
             {'type': 'object',
              'properties': {'recording_id': {'type': 'integer'}},
              'required': ['recording_id']}))

@@ -81,3 +81,27 @@ def set_user_notes(recording, user, notes):
         db.session.add(state)
     state.personal_notes = notes
 
+
+
+def user_notes_condition(recording_model, user_id, contains):
+    """SQL condition: the user's own notes of the recording match.
+
+    contains(column) builds the match on a notes column. The owner's notes
+    are the recording's; anyone else's are their personal notes
+    (SharedRecordingState), never the owner's (mailr spec Q2), as in
+    Recording.get_user_notes.
+    """
+    personal = select(SharedRecordingState.recording_id).where(
+        db.and_(SharedRecordingState.user_id == user_id, contains(SharedRecordingState.personal_notes))
+    ).scalar_subquery()
+    return db.or_(
+        db.and_(recording_model.user_id == user_id, contains(recording_model.notes)),
+        db.and_(recording_model.user_id != user_id, recording_model.id.in_(personal)),
+    )
+
+
+def user_notes_by_id(recording, user_id):
+    """Recording.get_user_notes for a user known by id (the assistant tools)."""
+    from src.models import User
+    user = db.session.get(User, user_id)
+    return recording.get_user_notes(user) if user is not None else None
