@@ -40,10 +40,13 @@ Status codes: a recording the user may not VIEW answers like a missing id
 (404), so its existence does not leak. A recording the user may VIEW but
 not act on answers 403. find() returns which of the two applies.
 
-Lists: a recording appears in a user's lists and searches when the user
-owns it, or it is shared with the user and COMPLETED (listed_condition,
-get_accessible_recording_ids). A shared recording that is processing can
-still be opened by id.
+Lists: a recording appears in a user's lists, Shared with me and the
+search and Inquire scope when the user owns it, or it is shared with the
+user and has a transcript, or its run is past the transcription
+(listed_condition, shared_recording_listed). A shared recording is hidden
+from recipients only while its status is in TRANSCRIPT_NOT_READY_STATUSES
+and it holds no transcript, so a summary or title run keeps it listed. It
+can still be opened by id.
 """
 
 from src.database import db
@@ -339,12 +342,22 @@ def _shared_ids_query(user_id):
     return db.session.query(InternalShare.recording_id).filter(InternalShare.shared_with_user_id == user_id)
 
 
+def _listed_shared_condition():
+    """SQL form of shared_recording_listed."""
+    from sqlalchemy import and_, func, or_
+    from src.models import Recording
+    from src.models.recording_status import TRANSCRIPT_NOT_READY_STATUSES
+    has_transcript = and_(Recording.transcription.isnot(None), func.length(Recording.transcription) > 0)
+    return or_(Recording.status.notin_(TRANSCRIPT_NOT_READY_STATUSES), Recording.status.is_(None), has_transcript)
+
+
 def listed_condition(user, scope='all'):
     """SQL condition on Recording for the recordings user sees in a list.
 
     scope: own, shared or all (API v1, mailr spec G4). Shared means an
-    InternalShare for the user on a COMPLETED recording of someone else;
-    with internal sharing off it is empty and all equals own.
+    InternalShare for the user on a recording of someone else that is
+    listed (_listed_shared_condition); with internal sharing off it is
+    empty and all equals own.
     """
     from sqlalchemy import and_, or_
     from src.models import Recording
@@ -353,7 +366,7 @@ def listed_condition(user, scope='all'):
     if scope == 'own' or not sharing_enabled():
         return own if scope != 'shared' else Recording.id.is_(None)
     shared = and_(Recording.id.in_(_shared_ids_query(uid)), Recording.user_id != uid,
-                  Recording.status == 'COMPLETED')
+                  _listed_shared_condition())
     return shared if scope == 'shared' else or_(own, shared)
 
 
@@ -375,8 +388,12 @@ def received_shares_query(user):
 
 def shared_recording_listed(recording):
     """Whether a recording shared with someone appears in their lists
-    (listed_condition): once it is COMPLETED."""
-    return recording is not None and recording.status == 'COMPLETED'
+    (listed_condition): unless it has no transcript yet while its status is
+    in TRANSCRIPT_NOT_READY_STATUSES."""
+    from src.models.recording_status import TRANSCRIPT_NOT_READY_STATUSES
+    if recording is None:
+        return False
+    return recording.status not in TRANSCRIPT_NOT_READY_STATUSES or bool(recording.transcription)
 
 
 def recipient_ids(recording_id, session=None, *, any_setting=False):

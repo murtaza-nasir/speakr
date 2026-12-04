@@ -742,11 +742,12 @@ def _shared_targets(session, event_type, data):
     if not event_type.startswith('recording.') or not rid:
         return []
     from src.models import Recording
-    from src.services.recording_access import recipient_ids, sharing_enabled, shared_recording_listed
+    from src.services.recording_access import recipient_ids, sharing_enabled
     if not sharing_enabled():
         return []
+    # Recipients' webhooks hear of a recording once it is completed (spec W6)
     recording = session.get(Recording, rid)
-    if not shared_recording_listed(recording):
+    if recording is None or recording.status != 'COMPLETED':
         return []
     recipients = recipient_ids(rid, session)
     if not recipients:
