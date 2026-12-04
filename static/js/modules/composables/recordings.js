@@ -455,17 +455,6 @@ export function useRecordings(state, utils, reprocessComposable) {
         }
     };
 
-    const getRecordingTags = (recording) => {
-        if (!recording || !recording.tags) return [];
-        return recording.tags || [];
-    };
-
-    const getAvailableTagsForRecording = (recording) => {
-        if (!recording || !availableTags.value) return [];
-        const recordingTagIds = getRecordingTags(recording).map(tag => tag.id);
-        return availableTags.value.filter(tag => !recordingTagIds.includes(tag.id));
-    };
-
     const filterByTag = (tag) => {
         filterTags.value = [tag.id];
         applyAdvancedFilters();
@@ -574,8 +563,6 @@ export function useRecordings(state, utils, reprocessComposable) {
         toggleInbox,
         toggleHighlight,
         toggleArchive,
-        getRecordingTags,
-        getAvailableTagsForRecording,
         filterByTag,
         filterByLabelName,
         buildSearchQuery,
