@@ -8,14 +8,13 @@ const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
 
 export function useModals(state, utils) {
     const {
-        showEditModal, showDeleteModal, showEditTagsModal,
+        showDeleteModal,
         showReprocessModal, showResetModal, showShareModal,
         showSharesListModal, showTextEditorModal, showAsrEditorModal,
         showAddSpeakerModal, showEditTextModal,
         showShareDeleteModal, showUnifiedShareModal, showColorSchemeModal,
-        showSystemAudioHelpModal, editingRecording, recordingToDelete, recordingToReset,
-        selectedRecording, recordings, selectedNewTagId, tagSearchFilter,
-        availableTags, currentView, totalRecordings, toasts, uploadQueue, allJobs,
+        showSystemAudioHelpModal, recordingToDelete, recordingToReset,
+        selectedRecording, recordings, currentView, totalRecordings, toasts, uploadQueue, allJobs,
         // DateTime picker state
         showDateTimePicker, pickerMonth, pickerYear, pickerHour, pickerMinute,
         pickerAmPm, pickerSelectedDate, dateTimePickerTarget, dateTimePickerCallback
@@ -23,57 +22,6 @@ export function useModals(state, utils) {
 
     const { showToast, setGlobalError } = utils;
     const { computed } = Vue;
-
-    // =========================================
-    // Edit Recording Modal
-    // =========================================
-
-    const openEditModal = (recording) => {
-        editingRecording.value = { ...recording };
-        showEditModal.value = true;
-    };
-
-    const cancelEdit = () => {
-        showEditModal.value = false;
-        editingRecording.value = null;
-    };
-
-    const saveEdit = async () => {
-        if (!editingRecording.value) return;
-        try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const response = await fetch(`/api/recordings/${editingRecording.value.id}`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({
-                    title: editingRecording.value.title,
-                    participants: editingRecording.value.participants,
-                    meeting_date: editingRecording.value.meeting_date,
-                    notes: editingRecording.value.notes
-                })
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || t('errors.saveChangesFailed'));
-
-            // Update local data
-            const index = recordings.value.findIndex(r => r.id === editingRecording.value.id);
-            if (index !== -1) {
-                recordings.value[index] = { ...recordings.value[index], ...editingRecording.value };
-            }
-            if (selectedRecording.value && selectedRecording.value.id === editingRecording.value.id) {
-                selectedRecording.value = { ...selectedRecording.value, ...editingRecording.value };
-            }
-
-            showToast(t('messages.recordingUpdated'), 'fa-check-circle');
-            showEditModal.value = false;
-            editingRecording.value = null;
-        } catch (error) {
-            setGlobalError(t('errors.saveChangesFailedDetail', { error: error.message }));
-        }
-    };
 
     // =========================================
     // Delete Recording Modal
@@ -206,88 +154,6 @@ export function useModals(state, utils) {
         }
     };
     // =========================================
-    // Edit Tags Modal
-    // =========================================
-
-    const openEditTagsModal = () => {
-        selectedNewTagId.value = '';
-        tagSearchFilter.value = '';
-        showEditTagsModal.value = true;
-    };
-
-    const closeEditTagsModal = () => {
-        showEditTagsModal.value = false;
-    };
-
-    const addTagToRecording = async (tagId) => {
-        if (!selectedRecording.value || !tagId) return;
-        try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const response = await fetch(`/api/recordings/${selectedRecording.value.id}/tags`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({ tag_id: tagId })
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || t('errors.addTagFailed'));
-
-            // Find the tag object
-            const tag = availableTags.value.find(t => t.id === tagId);
-            if (tag) {
-                if (!selectedRecording.value.tags) {
-                    selectedRecording.value.tags = [];
-                }
-                selectedRecording.value.tags.push(tag);
-            }
-
-            // Update in recordings list
-            const index = recordings.value.findIndex(r => r.id === selectedRecording.value.id);
-            if (index !== -1 && tag) {
-                if (!recordings.value[index].tags) {
-                    recordings.value[index].tags = [];
-                }
-                recordings.value[index].tags.push(tag);
-            }
-
-            selectedNewTagId.value = '';
-            showToast(t('messages.tagAdded'), 'fa-tag');
-        } catch (error) {
-            setGlobalError(t('errors.addTagFailedDetail', { error: error.message }));
-        }
-    };
-
-    const removeTagFromRecording = async (tagId) => {
-        if (!selectedRecording.value || !tagId) return;
-        try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const response = await fetch(`/api/recordings/${selectedRecording.value.id}/tags/${tagId}`, {
-                method: 'DELETE',
-                headers: { 'X-CSRFToken': csrfToken }
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || t('errors.removeTagFailed'));
-
-            // Remove from selected recording
-            if (selectedRecording.value.tags) {
-                selectedRecording.value.tags = selectedRecording.value.tags.filter(t => t.id !== tagId);
-            }
-
-            // Update in recordings list
-            const index = recordings.value.findIndex(r => r.id === selectedRecording.value.id);
-            if (index !== -1 && recordings.value[index].tags) {
-                recordings.value[index].tags = recordings.value[index].tags.filter(t => t.id !== tagId);
-            }
-
-            showToast(t('messages.tagRemoved'), 'fa-tag');
-        } catch (error) {
-            setGlobalError(t('errors.removeTagFailedDetail', { error: error.message }));
-        }
-    };
-
-    // =========================================
     // Reset Modal
     // =========================================
 
@@ -353,10 +219,6 @@ export function useModals(state, utils) {
     const dismissToast = (id) => {
         toasts.value = toasts.value.filter(t => t.id !== id);
     };
-
-    // Aliases for template compatibility
-    const editRecording = openEditModal;
-    const editRecordingTags = openEditTagsModal;
 
     // =========================================
     // DateTime Picker
@@ -680,12 +542,6 @@ export function useModals(state, utils) {
     };
 
     return {
-        // Edit modal
-        openEditModal,
-        editRecording,
-        cancelEdit,
-        saveEdit,
-
         // Delete modal
         confirmDelete,
         cancelDelete,
@@ -694,13 +550,6 @@ export function useModals(state, utils) {
         // Delete audio
         showDeleteAudioModal, recordingToDeleteAudio, isDeletingAudio,
         confirmDeleteAudio, cancelDeleteAudio, deleteRecordingAudio,
-
-        // Tags modal
-        openEditTagsModal,
-        editRecordingTags,
-        closeEditTagsModal,
-        addTagToRecording,
-        removeTagFromRecording,
 
         // Reset modal
         openResetModal,
