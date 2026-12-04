@@ -143,8 +143,7 @@ def _envset(**overrides):
                     if v is None:
                         SystemSetting.query.filter_by(key=key).delete()
                     else:
-                        # No saved value, so the .env value under test applies
-                        # (a saved switch reads 1 and yes as on).
+                        # No saved value, so the .env value under test applies.
                         SystemSetting.set_setting(
                             key, None,
                             setting_type='string' if key == 'registration_allowed_domains' else 'boolean')
@@ -776,12 +775,13 @@ def test_register_blocked_by_disallowed_domain(cleanup_users):
 
 
 # The login page and the /register route must agree on every value (#479):
-# only 'true' in any case opens registration, unset defaults to open, and any
-# other value ('false', 'yes', '1', '') closes it.
+# true, 1 or yes in any case opens registration, unset defaults to open, and
+# any other value ('false', 'on', '') closes it.
 _REGISTRATION_VALUES = [
     ('true', True), ('True', True), ('TRUE', True), (None, True),
+    ('yes', True), ('1', True),
     ('false', False), ('False', False), ('FALSE', False),
-    ('yes', False), ('1', False), ('', False),
+    ('on', False), ('', False),
 ]
 
 

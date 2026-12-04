@@ -19,14 +19,15 @@ goes through this module:
 - seed_rows(): the rows that the first start creates, with no value.
 
 Parsing, one rule per source:
-- .env: unset means not set. A boolean is on only when it reads "true" in
-  any case; any other value, blank included, is off (#567, #479). For the
-  other types a blank value, an integer or a number that cannot be read, or a
-  value outside the declared choices means not set.
-- saved: blank means not set. A boolean reads true/1/yes as on and any other
-  word as off, as SystemSetting.get_setting always did; the admin save stores
-  "true" or "false". An integer or number that cannot be read, or a value
-  outside the declared choices, means not set.
+- a boolean, from either source: parse_bool. true, 1 or yes in any case is
+  on; any other value is off. A blank .env value is off, not unset, so
+  ALLOW_REGISTRATION= keeps registration closed (#479).
+- .env: unset means not set. For the other types a blank value, an integer
+  or a number that cannot be read, or a value outside the declared choices
+  means not set.
+- saved: blank means not set (the admin save clears with an empty value and
+  stores "true" or "false" for a switch). An integer or number that cannot be
+  read, or a value outside the declared choices, means not set.
 
 tests/test_system_settings_owner.py fails when another module reads one of
 these .env variables, keeps its own map of keys, variables or defaults, or
@@ -352,6 +353,14 @@ def is_hot(key) -> bool:
 
 # --- Parsing -----------------------------------------------------------------
 
+def parse_bool(raw) -> bool:
+    """The one boolean rule of .env and saved values: true, 1 or yes in any
+    case is on; any other value, blank included, is off."""
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in TRUE_WORDS
+
+
 def _choice(s: HotSetting, value: str):
     if not s.choices:
         return value
@@ -365,7 +374,7 @@ def parse_env(s: HotSetting, raw) -> Any:
         return None
     text = str(raw).strip()
     if s.type == BOOLEAN:
-        return text.lower() == 'true'
+        return parse_bool(text)
     if not text:
         return None
     if s.type == INTEGER:
@@ -389,8 +398,7 @@ def parse_saved(s: HotSetting, raw) -> Any:
     if s.type == BOOLEAN:
         if isinstance(raw, bool):
             return raw
-        text = str(raw).strip().lower()
-        return (text in TRUE_WORDS) if text else None
+        return parse_bool(raw) if str(raw).strip() else None
     if isinstance(raw, bool):
         return None
     if s.type == INTEGER:

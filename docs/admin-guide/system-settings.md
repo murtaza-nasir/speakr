@@ -310,6 +310,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `allow_registration` | `ALLOW_REGISTRATION` |
 | `api_query_tokens_enabled` | `API_QUERY_TOKENS_ENABLED` |
 | `asr_async_jobs` | `ASR_ASYNC_JOBS` |
+| `asr_timeout_seconds` | `ASR_TIMEOUT` |
 | `audit_log_enabled` | `AUDIT_LOG_ENABLED` |
 | `audit_log_record_views` | `AUDIT_LOG_RECORD_VIEWS` |
 | `audit_log_retention_days` | `AUDIT_LOG_RETENTION_DAYS` |
@@ -362,6 +363,8 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `video_retention` | `VIDEO_RETENTION` |
 | `webhook_delivery_retention_days` | `WEBHOOK_DELIVERY_RETENTION_DAYS` |
 | `webhook_omit_titles` | `WEBHOOK_OMIT_TITLES` |
+
+A switch reads `true`, `1` or `yes` in any case as on, in `.env` and on this page alike. Any other value is off, an empty one included: `ALLOW_REGISTRATION=` keeps registration closed. A variable that is not in `.env` at all gives the built-in default.
 
 ## Environment Variable Configuration
 

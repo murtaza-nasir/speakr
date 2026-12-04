@@ -184,6 +184,17 @@ def test_a_switch_refuses_a_word_it_cannot_read(admin, clean_env):
 
 # --- registration: '1' saved, a blank .env value ------------------------------------
 
+@pytest.mark.parametrize('raw', ['yes', '1'])
+def test_the_same_words_are_on_saved_and_in_env(clean_env, raw):
+    from src.api.auth import registration_enabled
+    clean_env.setenv('ALLOW_REGISTRATION', raw)
+    assert _read(registration_enabled) is True
+    clean_env.setenv('ALLOW_REGISTRATION', 'false')
+    with app.app_context():
+        SystemSetting.set_setting('allow_registration', raw, None, 'boolean')
+    assert _read(registration_enabled) is True
+
+
 def test_registration_reads_a_saved_switch_like_every_other_reader(admin, clean_env):
     """registration_enabled read only 'true' as on; the rest read 1 and yes too."""
     from src.api.auth import registration_enabled
@@ -197,10 +208,11 @@ def test_registration_reads_a_saved_switch_like_every_other_reader(admin, clean_
 
 
 @pytest.mark.parametrize('env, expected', [('', False), ('  ', False), ('true', True), (' TRUE ', True),
-                                           ('false', False), ('1', False), ('treu', False)])
-def test_an_env_switch_is_on_only_for_true(clean_env, env, expected):
-    """Blank included, any value but true closes registration (#479), as for
-    every switch; unset, the declared default applies."""
+                                           ('1', True), ('yes', True), ('Yes', True),
+                                           ('false', False), ('0', False), ('treu', False)])
+def test_an_env_switch_reads_the_words_of_a_saved_one(clean_env, env, expected):
+    """true, 1 and yes open registration, as saved; blank and any other value
+    close it (#479); unset, the declared default applies."""
     from src.api.auth import registration_enabled
     clean_env.setenv('ALLOW_REGISTRATION', env)
     assert _read(registration_enabled) is expected
@@ -363,8 +375,8 @@ def test_the_seeded_asr_timeout_is_cleared_once(clean_env, value, age, cleared):
 
 # --- user defaults read .env like every other hot setting ---------------------------
 
-@pytest.mark.parametrize('env, expected', [('true', 'true'), ('false', 'false'), ('1', 'false'),
-                                           ('', 'false'), (None, 'true')])
+@pytest.mark.parametrize('env, expected', [('true', 'true'), ('false', 'false'), ('1', 'true'),
+                                           ('YES', 'true'), ('', 'false'), ('off', 'false'), (None, 'true')])
 def test_a_user_default_switch_reads_env_like_the_owner(clean_env, env, expected):
     from src.services import user_defaults
     clean_env.delenv('DEFAULT_AUTO_SUMMARIZATION', raising=False)
