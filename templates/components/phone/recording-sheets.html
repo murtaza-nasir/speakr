@@ -30,8 +30,8 @@
         </div>
     </template>
 
-    <div v-if="!selectedRecording.incognito || selectedRecording.can_edit !== false" class="ph-group" v-text="t('phone.organize')"></div>
-    <button v-if="!selectedRecording.incognito && foldersEnabled && selectedRecording.can_edit !== false"
+    <div v-if="!selectedRecording.incognito || canEditRecording(selectedRecording)" class="ph-group" v-text="t('phone.organize')"></div>
+    <button v-if="canAssignFolder(selectedRecording)"
             type="button" class="ph-row" data-phone-action="folder" @click="openPhoneSheet('folder')">
         <i class="fas fa-folder" aria-hidden="true"></i><span class="ph-row__label" v-text="t('folderManagement.moveToFolder')"></span>
         <span class="ph-row__val" v-text="selectedRecording.folder_id ? getFolderName(selectedRecording.folder_id) : t('folderManagement.noFolder')"></span>
@@ -40,10 +40,10 @@
             @click="closePhoneSheet(); editRecordingTags(selectedRecording)">
         <i class="fas fa-tags" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.editTags')"></span>
     </button>
-    <button v-if="selectedRecording.can_edit !== false" type="button" class="ph-row" data-phone-action="rename" @click="phoneRename()">
+    <button v-if="canEditRecording(selectedRecording)" type="button" class="ph-row" data-phone-action="rename" @click="phoneRename()">
         <i class="fas fa-pen" aria-hidden="true"></i><span class="ph-row__label" v-text="t('common.rename')"></span>
     </button>
-    <button v-if="selectedRecording.can_edit !== false && selectedRecording.status === 'COMPLETED'"
+    <button v-if="canRegenerateTitle(selectedRecording)"
             type="button" class="ph-row" data-phone-action="regenerate-title" :disabled="regeneratingTitle"
             @click="closePhoneSheet(); regenerateTitle()">
         <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="ph-row__label" v-text="t('tooltips.regenerateTitle')"></span>
@@ -51,12 +51,12 @@
 
     <div v-if="selectedRecording.transcription" class="ph-group" v-text="t('transcription.title')"></div>
     <button v-if="!selectedRecording.incognito && processedTranscription.hasDialogue"
-            :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
+            :disabled="isTranscriptNotReady(selectedRecording)"
             type="button" class="ph-row" data-phone-action="speakers" @click="closePhoneSheet(); openSpeakerModal()">
         <i class="fas fa-user-tag" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.identifySpeakers')"></span>
     </button>
     <button v-if="viewingTranslation ? selectedRecording.transcription_translation : selectedRecording.transcription"
-            :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
+            :disabled="isTranscriptNotReady(selectedRecording)"
             type="button" class="ph-row" data-phone-action="edit-transcript" @click="closePhoneSheet(); openTranscriptionEditor()">
         <i class="fas fa-edit" aria-hidden="true"></i><span class="ph-row__label" v-text="viewingTranslation ? t('tooltips.editTranslation') : t('tooltips.editTranscript')"></span>
     </button>
@@ -70,32 +70,32 @@
             type="button" class="ph-row" data-phone-action="download-transcript" @click="closePhoneSheet(); downloadTranscript()">
         <i class="fas fa-download" aria-hidden="true"></i><span class="ph-row__label" v-text="t('transcription.downloadTranscript')"></span>
     </button>
-    <button v-if="selectedRecording.transcription && !selectedRecording.incognito"
+    <button v-if="canTranslate(selectedRecording)"
             type="button" class="ph-row" data-phone-action="translate" :disabled="translationJobActive"
             @click="closePhoneSheet(); mobileTab = 'transcript'; viewingTranslation = true; generateTranslation()">
         <i class="fas fa-language" aria-hidden="true"></i>
         <span class="ph-row__label" v-text="selectedRecording.transcription_translation ? t('phone.translateAgain') : t('tooltips.translateTranscript')"></span>
         <span v-if="selectedRecording.transcription_translation_language" class="ph-row__val" v-text="translationLanguageLabel(selectedRecording.transcription_translation_language)"></span>
     </button>
-    <button v-if="selectedRecording.transcription && !selectedRecording.incognito"
+    <button v-if="canTranslate(selectedRecording)"
             type="button" class="ph-row" data-phone-action="translation-preferences" @click="closePhoneSheet(); openTranslationModal()">
         <i class="fas fa-sliders-h" aria-hidden="true"></i><span class="ph-row__label" v-text="t('translation.preferences')"></span>
     </button>
 
     <template v-if="!selectedRecording.incognito">
-        <div v-if="(selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)) || isResettableStatus(selectedRecording.status)"
+        <div v-if="hasReprocessActions(selectedRecording)"
              class="ph-group" v-text="t('headerActions.reprocess')"></div>
-        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && !selectedRecording.audio_deleted_at"
+        <button v-if="canReprocessTranscription(selectedRecording)"
                 type="button" class="ph-row" data-phone-action="reprocess-transcription"
                 @click="closePhoneSheet(); confirmReprocess('transcription', selectedRecording)">
             <i class="fas fa-redo-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="useAsrEndpoint ? t('tooltips.reprocessWithAsr') : t('tooltips.reprocessTranscription')"></span>
         </button>
-        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)"
+        <button v-if="canReprocessSummary(selectedRecording)"
                 type="button" class="ph-row" data-phone-action="regenerate-summary"
                 @click="closePhoneSheet(); openRegenerateSummaryModal(selectedRecording)">
             <i class="fas fa-sync-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="t('summary.regenerateSummary')"></span>
         </button>
-        <button v-if="isResettableStatus(selectedRecording.status)"
+        <button v-if="canResetRecording(selectedRecording)"
                 type="button" class="ph-row ph-row--warn" data-phone-action="reset"
                 @click="closePhoneSheet(); confirmReset(selectedRecording)">
             <i class="fas fa-undo" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.resetStuckProcessing')"></span>
@@ -116,26 +116,26 @@
     </button>
 
     <template v-if="!selectedRecording.incognito">
-        <div v-if="(!selectedRecording.is_shared || (selectedRecording.share_info && selectedRecording.share_info.can_reshare)) || !selectedRecording.audio_deleted_at"
+        <div v-if="canShareRecording(selectedRecording) || !selectedRecording.audio_deleted_at"
              class="ph-group" v-text="t('phone.shareExport')"></div>
-        <button v-if="!selectedRecording.is_shared || (selectedRecording.share_info && selectedRecording.share_info.can_reshare)"
+        <button v-if="canShareRecording(selectedRecording)"
                 type="button" class="ph-row" data-phone-action="share"
                 @click="closePhoneSheet(); openUnifiedShareModal(selectedRecording)">
             <i class="fas fa-share-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.shareRecording')"></span>
-            <span v-if="!selectedRecording.is_shared && selectedRecording.shared_with_count > 0" class="ph-row__val" v-text="selectedRecording.shared_with_count"></span>
+            <span v-if="isSharedOut(selectedRecording)" class="ph-row__val" v-text="selectedRecording.shared_with_count"></span>
         </button>
         <a v-if="!selectedRecording.audio_deleted_at" class="ph-row" data-phone-action="download-audio"
            :href="'/audio/' + selectedRecording.id + '?download=true'" download @click="closePhoneSheet()">
             <i class="fas fa-download" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.downloadAudio')"></span>
         </a>
 
-        <template v-if="canDeleteRecordings && selectedRecording.can_delete !== false">
+        <template v-if="canDeleteRecording(selectedRecording)">
             <div class="ph-group" v-text="t('common.delete')"></div>
-            <button v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
+            <button v-if="canDeleteAudio(selectedRecording)"
                     type="button" class="ph-row ph-row--danger" data-phone-action="delete-audio"
                     @click="closePhoneSheet(); confirmDeleteAudio(selectedRecording)">
                 <i class="fas fa-volume-xmark" aria-hidden="true"></i>
-                <span class="ph-row__label" v-text="((selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')) ? t('deleteAudio.actionVideo') : t('deleteAudio.action'))"></span>
+                <span class="ph-row__label" v-text="(isVideoRecording(selectedRecording) ? t('deleteAudio.actionVideo') : t('deleteAudio.action'))"></span>
             </button>
             <button type="button" class="ph-row ph-row--danger" data-phone-action="delete"
                     @click="closePhoneSheet(); confirmDelete(selectedRecording)">
@@ -178,9 +178,9 @@
         <div v-if="selectedRecording.original_filename" data-phone-info-filename><dt v-text="t('metadata.fileName')"></dt><dd dir="auto" v-text="selectedRecording.original_filename"></dd></div>
         <div v-if="selectedRecording.is_shared"><dt v-text="t('unifiedShareModal.owner')"></dt><dd dir="auto" v-text="selectedRecording.owner_username || t('sharing.unknown')"></dd></div>
         <div><dt v-text="t('summary.participants')"></dt><dd dir="auto" v-text="selectedRecording.participants || t('help.noParticipants')"></dd></div>
-        <div v-if="foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito"><dt v-text="t('phone.folder')"></dt><dd dir="auto" v-text="getFolderName(selectedRecording.folder_id)"></dd></div>
+        <div v-if="showsFolderChip(selectedRecording)"><dt v-text="t('phone.folder')"></dt><dd dir="auto" v-text="getFolderName(selectedRecording.folder_id)"></dd></div>
         <div v-if="getRecordingTags(selectedRecording).length > 0"><dt v-text="t('sidebar.tags')"></dt><dd dir="auto" v-text="getRecordingTags(selectedRecording).map(tag => tag.name).join(', ')"></dd></div>
-        <div v-if="selectedRecording.status !== 'COMPLETED'"><dt v-text="t('metadata.status')"></dt><dd v-text="formatRecordingStatus(selectedRecording)"></dd></div>
+        <div v-if="!isCompleted(selectedRecording)"><dt v-text="t('metadata.status')"></dt><dd v-text="formatRecordingStatus(selectedRecording)"></dd></div>
         <template v-for="(item, index) in (activeRecordingMetadata || [])" :key="'processing-' + index">
             <div v-if="item.icon === 'fas fa-history' && item.fullText"><dt v-text="t('metadata.processingTime')"></dt><dd class="whitespace-pre-line" v-text="item.fullText"></dd></div>
         </template>

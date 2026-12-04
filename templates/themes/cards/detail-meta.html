@@ -15,15 +15,15 @@
              and lists them under the "More" chip. -->
         <div data-meta-row class="detail-meta bg-[var(--bg-secondary)] border-b border-[var(--border-primary)] px-5 py-2.5 flex-shrink-0 flex flex-nowrap items-center gap-x-2.5 text-xs text-[var(--text-muted)]">
             <!-- Chip group (folder + tags), tight 4px gap like the sidebar -->
-            <div v-if="(foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito) || (selectedRecording.tags && selectedRecording.tags.length > 0)"
+            <div v-if="hasDetailChips(selectedRecording)"
                  data-meta-shrink class="meta-chips flex flex-nowrap items-center gap-1">
-                <span v-if="foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito"
+                <span v-if="showsFolderChip(selectedRecording)"
                       class="chip"
                       :style="{ '--tag': getFolderMarkColor(selectedRecording.folder_id) }"
                       :title="t('tooltips.folderLabel', { name: getFolderName(selectedRecording.folder_id) })">
                     <i class="fas fa-folder chip__icon"></i>
                     <span class="chip__label">${ getFolderName(selectedRecording.folder_id) }</span>
-                    <i v-if="selectedRecording.folder && selectedRecording.folder.is_foreign" class="fas fa-share-nodes chip__shared"></i>
+                    <i v-if="hasForeignFolder(selectedRecording)" class="fas fa-share-nodes chip__shared"></i>
                 </span>
                 <span v-for="tag in selectedRecording.tags" :key="tag.id"
                       class="chip"

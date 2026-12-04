@@ -23,7 +23,7 @@
 
             <!-- Place: folder and tags -->
             <div class="ws-tb-group">
-                <div v-if="foldersEnabled && selectedRecording.can_edit !== false" class="relative inline-flex">
+                <div v-if="canAssignFolder(selectedRecording)" class="relative inline-flex">
                     <button @click.stop="showHeaderFolderMenu = !showHeaderFolderMenu"
                             data-header-folder-toggle
                             class="ws-tb" :class="{ 'is-on': showHeaderFolderMenu }"
@@ -61,10 +61,10 @@
 
             <!-- Process: reprocess menu and speakers -->
             <div class="ws-tb-group">
-                <div v-if="(selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)) || isResettableStatus(selectedRecording.status)"
+                <div v-if="hasReprocessActions(selectedRecording)"
                      class="relative inline-flex" data-header-reprocess-menu>
                     <button @click.stop="showHeaderReprocessMenu = !showHeaderReprocessMenu; showHeaderMoreMenu = false"
-                            class="ws-tb" :class="{ 'is-on': showHeaderReprocessMenu, 'is-busy': isInProgressStatus(selectedRecording.status) }"
+                            class="ws-tb" :class="{ 'is-on': showHeaderReprocessMenu, 'is-busy': isProcessing(selectedRecording) }"
                             :aria-expanded="showHeaderReprocessMenu" aria-haspopup="menu"
                             :title="t('headerActions.reprocess')" :aria-label="t('headerActions.reprocess')">
                         <i class="fas fa-redo-alt"></i>
@@ -72,25 +72,25 @@
                         <i class="fas fa-caret-down ws-tb__caret"></i>
                     </button>
                     <div v-if="showHeaderReprocessMenu" role="menu" class="ws-menu absolute left-0 top-full mt-1 min-w-[15rem] z-50">
-                        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && !selectedRecording.audio_deleted_at"
+                        <button v-if="canReprocessTranscription(selectedRecording)"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; confirmReprocess('transcription', selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-redo-alt w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="useAsrEndpoint ? t('tooltips.reprocessWithAsr') : t('tooltips.reprocessTranscription')"></span>
                         </button>
-                        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status)"
+                        <button v-if="canReprocessSummary(selectedRecording)"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; openRegenerateSummaryModal(selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-sync-alt w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="t('buttons.reprocessSummary')" data-i18n="buttons.reprocessSummary"></span>
                         </button>
-                        <button v-if="selectedRecording.can_edit !== false && isSettledStatus(selectedRecording.status) && selectedRecording.transcription && !selectedRecording.incognito"
+                        <button v-if="canTranslate(selectedRecording)"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; openTranslationModal()"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-language w-4 text-center text-[var(--text-muted)]"></i>
                             <span v-text="t('buttons.reprocessTranslation')" data-i18n="buttons.reprocessTranslation"></span>
                         </button>
-                        <button v-if="isResettableStatus(selectedRecording.status)"
+                        <button v-if="canResetRecording(selectedRecording)"
                                 role="menuitem" @click="showHeaderReprocessMenu = false; confirmReset(selectedRecording)"
                                 class="ws-menu__item ws-menu__item--warn whitespace-nowrap">
                             <i class="fas fa-undo w-4 text-center"></i>
@@ -99,7 +99,7 @@
                     </div>
                 </div>
                 <button @click="openSpeakerModal" v-if="processedTranscription.hasDialogue"
-                        :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
+                        :disabled="isTranscriptNotReady(selectedRecording)"
                         class="ws-tb" :title="t('buttons.identifySpeakers')">
                     <i class="fas fa-user-tag"></i><span class="ws-tb__label" v-text="t('form.speakers')"></span>
                 </button>
@@ -109,12 +109,12 @@
 
             <!-- Share and the destructive More menu -->
             <div class="ws-tb-group">
-                <button v-if="!selectedRecording.is_shared || (selectedRecording.share_info && selectedRecording.share_info.can_reshare)"
+                <button v-if="canShareRecording(selectedRecording)"
                         @click="openUnifiedShareModal(selectedRecording)"
                         class="ws-tb" :title="t('buttons.shareRecording')">
                     <i class="fas fa-share-alt"></i><span class="ws-tb__label" v-text="t('workspace.share')"></span>
                 </button>
-                <div v-if="canDeleteRecordings && selectedRecording.can_delete !== false"
+                <div v-if="canDeleteRecording(selectedRecording)"
                      class="relative inline-flex" data-header-more-menu>
                     <button @click.stop="showHeaderMoreMenu = !showHeaderMoreMenu; showHeaderReprocessMenu = false"
                             class="ws-tb ws-tb--icon" :class="{ 'is-on': showHeaderMoreMenu }"
@@ -123,13 +123,13 @@
                         <i class="fas fa-ellipsis-vertical"></i>
                     </button>
                     <div v-if="showHeaderMoreMenu" role="menu" class="ws-menu absolute right-0 top-full mt-1 min-w-[15rem] z-50">
-                        <button v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
+                        <button v-if="canDeleteAudio(selectedRecording)"
                                 role="menuitem" @click="showHeaderMoreMenu = false; confirmDeleteAudio(selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
                             <i class="fas fa-volume-xmark w-4 text-center text-[var(--text-muted)]"></i>
-                            <span v-text="((selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')) ? t('deleteAudio.actionVideo') : t('deleteAudio.action'))"></span>
+                            <span v-text="(isVideoRecording(selectedRecording) ? t('deleteAudio.actionVideo') : t('deleteAudio.action'))"></span>
                         </button>
-                        <div v-if="!selectedRecording.audio_deleted_at && isSettledStatus(selectedRecording.status)"
+                        <div v-if="canDeleteAudio(selectedRecording)"
                              class="ws-menu__sep"></div>
                         <button role="menuitem" @click="showHeaderMoreMenu = false; confirmDelete(selectedRecording)"
                                 class="ws-menu__item ws-menu__item--danger whitespace-nowrap">
@@ -158,15 +158,15 @@
              and lists them under the "More" chip. -->
         <div data-meta-row class="bg-[var(--bg-secondary)] border-b border-[var(--border-primary)] px-5 py-2.5 flex-shrink-0 flex flex-nowrap items-center gap-x-2.5 text-xs text-[var(--text-muted)]">
             <!-- Chip group (folder + tags), tight 4px gap like the sidebar -->
-            <div v-if="(foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito) || (selectedRecording.tags && selectedRecording.tags.length > 0)"
+            <div v-if="hasDetailChips(selectedRecording)"
                  data-meta-shrink class="meta-chips flex flex-nowrap items-center gap-1">
-                <span v-if="foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito"
+                <span v-if="showsFolderChip(selectedRecording)"
                       class="chip chip--dot"
                       :style="{ '--chip-c': getFolderMarkColor(selectedRecording.folder_id) }"
                       :title="t('tooltips.folderLabel', { name: getFolderName(selectedRecording.folder_id) })">
                     <i class="fas fa-folder chip__icon"></i>
                     <span class="chip__label">${ getFolderName(selectedRecording.folder_id) }</span>
-                    <i v-if="selectedRecording.folder && selectedRecording.folder.is_foreign" class="fas fa-share-nodes chip__shared"></i>
+                    <i v-if="hasForeignFolder(selectedRecording)" class="fas fa-share-nodes chip__shared"></i>
                 </span>
                 <span v-for="tag in selectedRecording.tags" :key="tag.id"
                       class="chip chip--dot"

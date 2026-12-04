@@ -42,7 +42,7 @@
     </div>
     <div class="ph-pane__body ph-pane__body--transcript relative">
         <!-- Floating Processing Indicator (Mobile) -->
-        <div v-if="selectedRecording.status === 'PROCESSING'"
+        <div v-if="isTranscribing(selectedRecording)"
              :class="['processing-indicator-floating', processingIndicatorMinimized ? 'minimized' : '']">
             <template v-if="!processingIndicatorMinimized">
                 <div class="processing-indicator-content">
@@ -91,7 +91,7 @@
                             attrs='v-if="viewingTranslation && !translationJobActive && selectedRecording.transcription && !selectedRecording.transcription_translation"') %}
             <div v-if="selectedRecording.incognito" class="empty__body" :title="t('tooltips.translateTranscriptIncognito')"
                  v-text="t('translation.incognitoUnavailable')"></div>
-            <div v-else-if="selectedRecording.can_edit !== false" class="ph-empty__acts">
+            <div v-else-if="canTranslate(selectedRecording)" class="ph-empty__acts">
                 <button @click="generateTranslation()" :disabled="translationJobActive" class="btn btn--primary">
                     <i class="fas fa-language"></i>
                     <span v-text="t('translation.generate')" data-i18n="translation.generate"></span>

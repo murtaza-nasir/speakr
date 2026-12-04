@@ -7,7 +7,7 @@ import { resolveInitialSort } from './modules/utils/sort-preference.js';
 import { keepSelectionAfterReconcile } from './modules/utils/reconcile-selection.js';
 import { releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
 import { copySpanLabel } from './modules/utils/copy-span.js';
-import { isInProgressStatus, isPipelineStatus, isResettableStatus, isSettledStatus, isTranscriptNotReadyStatus } from './modules/utils/recording-status.js';
+import { isPipelineStatus, isSettledStatus } from './modules/utils/recording-status.js';
 import { useUpload } from './modules/composables/upload.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
@@ -32,6 +32,8 @@ import { useBulkSelection } from './modules/composables/bulk-selection.js';
 import { useBulkOperations } from './modules/composables/bulk-operations.js';
 import { useFolders } from './modules/composables/folders.js';
 import { usePhoneLayout } from './modules/composables/phone-layout.js';
+import { useRecordingRules } from './modules/composables/recording-rules.js';
+import { useListFilters } from './modules/composables/list-filters.js';
 import { useAppShortcuts } from './modules/composables/shortcuts.js';
 
 // Import utilities
@@ -3032,6 +3034,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 recordings,
                 availableFolders,
                 filterFolder,
+                foldersEnabled,
                 selectedRecording,
                 showToast,
                 setGlobalError
@@ -3131,13 +3134,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                 seekAudioTo: uiComposable.seekAudioTo,
                 editingSummary, editingNotes, editingTitle, toggleEditTitle: uiComposable.toggleEditTitle,
                 filterByTag: recordingsComposable.filterByTag,
-                filterTags, filterSpeakers, filterDatePreset, filterDateRange, filterAudioRemoved,
-                filterNeedsTranscription, filterNeedsSummary, filterNeedsSpeakers,
                 parseServerInstant,
                 composerText: () => chatComposable.assistant.input,
                 locale: () => window.i18n?.getIntlLocale?.(),
             });
             const { phoneListOpen } = phoneLayoutComposable;
+
+            // The rules the themes and the phone layout ask by name
+            // (utils/recording-rules.js, utils/list-filters.js).
+            const recordingRulesComposable = useRecordingRules({
+                foldersEnabled, canDeleteRecordings, filterFolder, currentView, selectedRecording,
+            });
+            const listFiltersComposable = useListFilters({
+                searchQuery, filterTags, filterSpeakers, filterDatePreset, filterDateRange, filterTextQuery,
+                filterStarred, filterInbox, filterAudioRemoved, filterNeedsTranscription, filterNeedsSummary,
+                filterNeedsSpeakers, availableTags, availableSpeakers,
+            });
 
             // Recording ids in the order the sidebar shows them, for
             // Shift-click span selection.
@@ -4118,6 +4130,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             // An open panel stays when its last row is cleared (the empty state)
             const queuePopupShown = computed(() => showProcessingPopup.value || (!isPhoneLayout.value && queuePanelOpen.value));
             const queueStatusBar = computed(() => uiTheme.value === 'desk' && !isMobileScreen.value);
+            // The panel over the page while the list is collapsed
+            const queueFloatShown = computed(() => queuePlace.value === 'float' && queuePopupShown.value && queuePanelOpen.value);
             const queueIndicatorLabel = computed(() => `${t('progressQueue.title')}: ${queueParts.value.map(part => part.text).join(', ')}`);
 
             const toggleQueuePanel = () => {
@@ -5289,6 +5303,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 queueSummaryText,
                 queuePlace,
                 queuePanelOpen,
+                queueFloatShown,
                 queueStatusBar,
                 queueIndicatorLabel,
                 toggleQueuePanel,
@@ -5332,11 +5347,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 formatStatus,
                 formatRecordingStatus,
                 getStatusClass,
-                // The status sets of src/models/recording_status.py, for the templates
-                isSettledStatus,
-                isResettableStatus,
-                isInProgressStatus,
-                isTranscriptNotReadyStatus,
                 formatTime,
                 formatDuration,
                 formatEventDateTime,
@@ -5404,6 +5414,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...bulkSelectionComposable,
                 ...bulkOperationsComposable,
                 ...phoneLayoutComposable,
+                ...recordingRulesComposable,
+                ...listFiltersComposable,
                 ...shortcutsComposable,
 
                 // Inline tag/folder creation (upload dialog)

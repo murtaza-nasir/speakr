@@ -11,7 +11,7 @@
         <h3 class="notice__title">${processedTranscription.error.title}</h3>
         <p class="notice__message">${processedTranscription.error.message}</p>
         <p v-if="processedTranscription.error.guidance" class="notice__hint">${processedTranscription.error.guidance}</p>
-        <div v-if="selectedRecording.can_edit !== false" class="notice__actions">
+        <div v-if="canEditRecording(selectedRecording)" class="notice__actions">
             <button class="btn btn--primary" @click="reprocessTranscription(selectedRecording.id)">
                 <i class="fas fa-redo-alt"></i>
                 <span v-text="t('buttons.reprocessTranscription')"></span>

@@ -27,7 +27,7 @@
             </span>
             <span class="ph-details__hint">${ t('incognito.sessionOnly') } · ${ t('incognito.notSavedToAccount') }</span>
         </div>
-        <div v-if="selectedRecording.status !== 'COMPLETED'" class="ph-details__state">
+        <div v-if="!isCompleted(selectedRecording)" class="ph-details__state">
             <span :class="getStatusClass(selectedRecording.status)" data-phone-status
                   class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap"
                   v-text="formatRecordingStatus(selectedRecording)"></span>
@@ -38,13 +38,13 @@
         </div>
         <div class="ph-details__chips">
             <span class="ph-chips">
-                <span v-if="foldersEnabled && selectedRecording.folder_id && !selectedRecording.incognito"
+                <span v-if="showsFolderChip(selectedRecording)"
                       class="ph-chip" data-phone-folder-chip
                       :style="{ '--tag': getFolderMarkColor(selectedRecording.folder_id) }"
                       :title="t('tooltips.folderLabel', { name: getFolderName(selectedRecording.folder_id) })">
                     <i class="fas fa-folder" aria-hidden="true"></i>
                     <span class="ph-chip__label" v-text="getFolderName(selectedRecording.folder_id)"></span>
-                    <i v-if="selectedRecording.folder && selectedRecording.folder.is_foreign" class="fas fa-share-nodes ph-chip__shared" aria-hidden="true"></i>
+                    <i v-if="hasForeignFolder(selectedRecording)" class="fas fa-share-nodes ph-chip__shared" aria-hidden="true"></i>
                 </span>
                 <button v-for="tag in getRecordingTags(selectedRecording)" :key="tag.id" type="button"
                         class="ph-chip" data-phone-tag-chip
@@ -59,10 +59,10 @@
                 <span v-if="selectedRecording.is_shared" class="ph-pill ph-pill--info" data-phone-shared-in :title="selectedRecording.owner_username || ''">
                     <i class="fas fa-arrow-down" aria-hidden="true"></i><span v-text="t('sharing.sharedBadge')"></span>
                 </span>
-                <span v-if="!selectedRecording.is_shared && selectedRecording.shared_with_count > 0" class="ph-pill ph-pill--info" :title="t('tooltips.shareWithUsers')">
+                <span v-if="isSharedOut(selectedRecording)" class="ph-pill ph-pill--info" :title="t('tooltips.shareWithUsers')">
                     <i class="fas fa-arrow-up" aria-hidden="true"></i><span v-text="selectedRecording.shared_with_count"></span>
                 </span>
-                <span v-if="!selectedRecording.is_shared && selectedRecording.public_share_count > 0" class="ph-pill ph-pill--info">
+                <span v-if="hasPublicLinks(selectedRecording)" class="ph-pill ph-pill--info">
                     <i class="fas fa-globe" aria-hidden="true"></i><span v-text="selectedRecording.public_share_count"></span>
                 </span>
             </span>

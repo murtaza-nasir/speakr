@@ -93,10 +93,3 @@ export function phoneListShown({ isPhone, sidebarCollapsed, view, hasRecording }
     return !(view === 'detail' && hasRecording);
 }
 
-/** How many of the filters behind the search field's button are set. */
-export function advancedFilterCount({ tags = [], speakers = [], datePreset = '', dateRange = {}, audioRemoved = false,
-    needsTranscription = false, needsSummary = false, needsSpeakers = false } = {}) {
-    return (tags.length ? 1 : 0) + (speakers.length ? 1 : 0)
-        + (datePreset || (dateRange && (dateRange.start || dateRange.end)) ? 1 : 0)
-        + (audioRemoved ? 1 : 0) + (needsTranscription ? 1 : 0) + (needsSummary ? 1 : 0) + (needsSpeakers ? 1 : 0);
-}

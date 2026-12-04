@@ -27,7 +27,7 @@
                  @mousemove="videoFullscreen && handleFullscreenMouseMove()"
                  @click.self="videoFullscreen && toggleAudioPlayback()">
 
-                <component :is="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') ? 'video' : 'audio'"
+                <component :is="isVideoRecording(selectedRecording) ? 'video' : 'audio'"
                        ref="audioPlayerElement"
                        id="mainPlayerMedia"
                        :src="selectedAudioSrc"
@@ -40,9 +40,9 @@
                        @ended="handleAudioEnded"
                        @waiting="handleAudioWaiting"
                        @canplay="handleAudioCanPlay"
-                       @click="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') && toggleAudioPlayback()"
-                       @dblclick="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') && !videoFullscreen && enterVideoFullscreen()"
-                       :class="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')
+                       @click="isVideoRecording(selectedRecording) && toggleAudioPlayback()"
+                       @dblclick="isVideoRecording(selectedRecording) && !videoFullscreen && enterVideoFullscreen()"
+                       :class="isVideoRecording(selectedRecording)
                            ? (videoFullscreen ? 'video-fullscreen-video' : 'hidden')
                            : 'hidden'">
                 </component>
@@ -205,7 +205,7 @@
             </a>
 
             <!-- Video fullscreen -->
-            <button v-if="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')"
+            <button v-if="isVideoRecording(selectedRecording)"
                     @click="enterVideoFullscreen"
                     class="btn btn--icon"
                     style="color: var(--text-accent);"

@@ -109,7 +109,7 @@
         </div>
 
         <div class="ph-group" v-text="t('tags.filterByTag')"></div>
-        <div v-if="availableTags.length > 5" class="ph-search ph-search--inline">
+        <div v-if="showsTagFilterSearch" class="ph-search ph-search--inline">
             <i class="fas fa-search" aria-hidden="true"></i>
             <input v-model="filterTagSearch" type="search" autocomplete="off" :placeholder="t('tags.searchTags')" :aria-label="t('tags.searchTags')">
         </div>
@@ -126,7 +126,7 @@
 
         <template v-if="availableSpeakers.length > 0">
             <div class="ph-group" v-text="t('speakers.filterBySpeaker')"></div>
-            <div v-if="availableSpeakers.length > 5" class="ph-search ph-search--inline">
+            <div v-if="showsSpeakerFilterSearch" class="ph-search ph-search--inline">
                 <i class="fas fa-search" aria-hidden="true"></i>
                 <input v-model="filterSpeakerSearch" type="search" autocomplete="off" :placeholder="t('speakers.searchSpeakers')" :aria-label="t('speakers.searchSpeakers')">
             </div>

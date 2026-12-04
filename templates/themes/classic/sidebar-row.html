@@ -39,18 +39,18 @@
                                 {% include 'components/assistant/answering-mark.html' %}
                                 <div class="flex items-center gap-0.5 flex-shrink-0">
                                     <!-- Combined sharing status badge -->
-                                    <span v-if="recording.is_shared || recording.has_group_tags || recording.shared_with_count > 0 || recording.public_share_count > 0"
+                                    <span v-if="hasSharingBadge(recording)"
                                           class="inline-flex items-center justify-center gap-1 h-5 px-2 rounded-full text-[9px] leading-none bg-violet-100 dark:bg-violet-900/50 border border-violet-300 dark:border-violet-600"
                                           :title="[
                                               recording.is_shared ? t('sharing.sharedBy') + ' ' + (recording.owner_username || t('sharing.unknown')) : '',
                                               recording.has_group_tags ? t('sharing.teamRecording') : '',
-                                              !recording.is_shared && recording.shared_with_count > 0 ? t('sharing.sharedWith') + ' ' + recording.shared_with_count + ' ' + t('sharing.users') : '',
-                                              !recording.is_shared && recording.public_share_count > 0 ? recording.public_share_count + ' ' + t('sharing.publicLinksGenerated') : ''
+                                              isSharedOut(recording) ? t('sharing.sharedWith') + ' ' + recording.shared_with_count + ' ' + t('sharing.users') : '',
+                                              hasPublicLinks(recording) ? recording.public_share_count + ' ' + t('sharing.publicLinksGenerated') : ''
                                           ].filter(s => s).join(' • ')">
                                         <i v-if="recording.is_shared" class="fas fa-arrow-down text-purple-600 dark:text-purple-400"></i>
                                         <i v-if="recording.has_group_tags" class="fas fa-users text-blue-600 dark:text-blue-400"></i>
-                                        <i v-if="!recording.is_shared && recording.shared_with_count > 0" class="fas fa-arrow-up text-indigo-600 dark:text-indigo-400"></i>
-                                        <i v-if="!recording.is_shared && recording.public_share_count > 0" class="fas fa-globe text-teal-600 dark:text-teal-400"></i>
+                                        <i v-if="isSharedOut(recording)" class="fas fa-arrow-up text-indigo-600 dark:text-indigo-400"></i>
+                                        <i v-if="hasPublicLinks(recording)" class="fas fa-globe text-teal-600 dark:text-teal-400"></i>
                                     </span>
 
                                     <!-- Audio removed badge -->
@@ -68,13 +68,13 @@
                                     </span>
 
                                     <!-- Show Failed status for failed recordings -->
-                                    <span v-if="recording.status === 'FAILED'"
+                                    <span v-if="isFailed(recording)"
                                           class="inline-flex items-center justify-center h-5 px-1.5 rounded-full text-[9px] leading-none bg-red-100 dark:bg-red-900/50 border border-red-300 dark:border-red-700 text-red-700 dark:text-red-400">
                                         <i class="fas fa-exclamation-circle"></i>
                                     </span>
 
                                     <!-- Show Processing status for non-completed recordings -->
-                                    <span v-else-if="recording.status !== 'COMPLETED'"
+                                    <span v-else-if="!isCompleted(recording)"
                                           :class="getStatusClass(recording.status)"
                                           class="status-badge">
                                         ${formatRecordingStatus(recording)}
@@ -116,7 +116,7 @@
 
                                 <!-- Copies of the same file, and the video marker: at the end
                                      of the names line, not on a line of their own below it. -->
-                                <span v-if="recording.duplicate_info || (recording.mime_type && recording.mime_type.startsWith('video/') && !recording.audio_deleted_at && !recording.incognito)"
+                                <span v-if="recording.duplicate_info || (showsVideoMark(recording))"
                                       class="rr-flags flex items-center gap-1 flex-shrink-0 ml-auto">
                                     <button v-if="recording.duplicate_info"
                                             type="button"
@@ -126,7 +126,7 @@
                                             :aria-label="recording.duplicate_info.total_copies + ' ' + (t('upload.copies') || 'copies')">
                                         <i class="fas fa-copy"></i>
                                     </button>
-                                    <span v-if="recording.mime_type && recording.mime_type.startsWith('video/') && !recording.audio_deleted_at && !recording.incognito"
+                                    <span v-if="showsVideoMark(recording)"
                                           class="inline-flex items-center justify-center h-5 px-1.5 rounded-full text-[9px] leading-none"
                                           :title="t('tooltips.video')">
                                         <i class="fas fa-video"></i>
@@ -141,12 +141,12 @@
                                  visible recording is in it and the pill would be
                                  redundant. Hidden for incognito recordings (no
                                  folder association). -->
-                            <div v-if="(foldersEnabled && !filterFolder && recording.folder_id && !recording.incognito) || (recording.folder && recording.folder.is_foreign) || getRecordingTags(recording).length > 0"
+                            <div v-if="hasListChips(recording)"
                                  class="flex flex-wrap items-center gap-1 mt-1">
                                 <!-- Foreign (shared-in) folder: the folder that granted access. Shown
                                      leftmost, marked, and NOT clickable — it isn't a folder you own,
                                      so it must never become a sticky filter (#314). -->
-                                <span v-if="recording.folder && recording.folder.is_foreign && !recording.incognito"
+                                <span v-if="showsListForeignFolder(recording)"
                                       class="chip"
                                       :style="{ '--chip-dot': folderMarkColor(recording.folder.color || '#6B7280') }"
                                       :title="t('sharing.sharedBadge') + ': ' + recording.folder.name">
@@ -154,7 +154,7 @@
                                     <span class="chip__label" v-text="recording.folder.name"></span>
                                     <i class="fas fa-share-nodes chip__shared"></i>
                                 </span>
-                                <button v-if="foldersEnabled && !filterFolder && recording.folder_id && !recording.incognito && !(recording.folder && recording.folder.is_foreign)"
+                                <button v-if="showsListFolderChip(recording)"
                                         @click.stop="filterFolder = recording.folder_id"
                                         class="chip chip--clickable"
                                         :style="{ '--chip-dot': getFolderMarkColor(recording.folder_id) }"

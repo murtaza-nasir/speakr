@@ -14,15 +14,13 @@
  */
 
 import {
-    advancedFilterCount, composerHeight, detailDates, phoneListShown, skipTarget, speakerAt,
+    composerHeight, detailDates, phoneListShown, skipTarget, speakerAt,
 } from '../utils/phone-layout.js';
 
 export function usePhoneLayout({
     isMobile, isSidebarCollapsed, currentView, selectedRecording, mobileTab,
     processedTranscription, currentPlayingSegmentIndex, audioCurrentTime, audioDuration, seekAudioTo,
     editingSummary, editingNotes, editingTitle, toggleEditTitle, filterByTag,
-    filterTags, filterSpeakers, filterDatePreset, filterDateRange, filterAudioRemoved,
-    filterNeedsTranscription, filterNeedsSummary, filterNeedsSpeakers,
     parseServerInstant, composerText = () => '', locale = () => undefined,
 }) {
     const { ref, computed, watch, nextTick } = Vue;
@@ -74,16 +72,6 @@ export function usePhoneLayout({
         filterByTag(tag);
         showPhoneList();
     };
-    const phoneFilterCount = computed(() => advancedFilterCount({
-        tags: filterTags.value,
-        speakers: filterSpeakers.value,
-        datePreset: filterDatePreset.value,
-        dateRange: filterDateRange.value,
-        audioRemoved: filterAudioRemoved.value,
-        needsTranscription: filterNeedsTranscription.value,
-        needsSummary: filterNeedsSummary.value,
-        needsSpeakers: filterNeedsSpeakers.value,
-    }));
 
     // ---- the recording -----------------------------------------------------
 
@@ -156,7 +144,7 @@ export function usePhoneLayout({
 
     return {
         phoneSheet, openPhoneSheet, closePhoneSheet,
-        phoneListOpen, showPhoneList, phoneFilterByTag, phoneFilterCount,
+        phoneListOpen, showPhoneList, phoneFilterByTag,
         phoneDetailsOpen, phoneDates, phoneEditing, phoneFill, phoneRename, revealPhoneFilter,
         phoneSpeaker, skipAudio, growPhoneComposer,
     };

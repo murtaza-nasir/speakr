@@ -14,6 +14,7 @@ export function useFolders({
     recordings,
     availableFolders,
     filterFolder,
+    foldersEnabled = { value: false },
     selectedRecording,
     showToast,
     setGlobalError
@@ -64,6 +65,12 @@ export function useFolders({
         if (!id || id === 'none' || !window.SpeakrFolderTree) return false;
         return window.SpeakrFolderTree.hasChildren(availableFolders.value, Number(id));
     });
+
+    // The folder filter of the list: folders are on and the user has one.
+    const showsFolderFilter = computed(() => !!foldersEnabled.value && (availableFolders.value || []).length > 0);
+
+    // The "Include subfolders" option of the folder filter.
+    const canIncludeSubfolders = computed(() => !!foldersEnabled.value && selectedFolderHasChildren.value);
 
     const getAvailableFoldersForRecording = () => {
         if (!availableFolders.value) return [];
@@ -144,6 +151,8 @@ export function useFolders({
         folderOptionLabel,
         folderIndentStyle,
         selectedFolderHasChildren,
+        showsFolderFilter,
+        canIncludeSubfolders,
         assignFolderToRecording,
         removeRecordingFromFolder
     };

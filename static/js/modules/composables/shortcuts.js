@@ -15,6 +15,7 @@
  */
 
 import { createPageShortcuts, globalBindings, openShortcutHelp } from '../utils/shortcut-help.js';
+import { canDeleteRecording } from '../utils/recording-rules.js';
 
 /** The id after `current` in `ids`, `step` rows on (the first row from nowhere); the ends do not wrap. */
 export function neighborId(ids, current, step) {
@@ -192,7 +193,7 @@ export function useAppShortcuts(ctx) {
         { keys: ['a'], scope: ['list', 'recording'], group: 'list', label: 'shortcuts.archive',
             when: () => !!target(), run: () => toggleArchive(target()) },
         { keys: ['#'], scope: ['list', 'recording'], group: 'list', label: 'shortcuts.delete',
-            when: () => !!target() && canDeleteRecordings.value && target().can_delete !== false, run: () => confirmDelete(target()) },
+            when: () => canDeleteRecording(target(), { canDeleteRecordings: canDeleteRecordings.value }), run: () => confirmDelete(target()) },
         { keys: ['Ctrl+A'], scope: 'list', group: 'list', label: 'shortcuts.selectAll' },
 
         tab('summary'),

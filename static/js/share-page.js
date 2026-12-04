@@ -18,6 +18,7 @@ import { shareTranscript, transcriptText } from './modules/utils/share-transcrip
 import { createFollow, createPlaybackIndex, isScrollKey } from './modules/utils/follow-playback.js';
 import { showToast as toast } from './modules/utils/toast.js';
 import { audioAddress, holdPlayback, replacedRevision, resumePlayback } from './modules/utils/reload-players.js';
+import { isVideoRecording } from './modules/utils/recording-rules.js';
 
 const { createApp, ref, shallowRef, computed, nextTick, onMounted } = Vue;
 
@@ -321,7 +322,7 @@ const app = createApp({
 
         return {
             t,
-            recording, activeTab, transcriptionViewMode, isDarkMode, toggleDarkMode,
+            recording, isVideoRecording, activeTab, transcriptionViewMode, isDarkMode, toggleDarkMode,
             audioPlayer, transcriptBox,
             processedTranscription, uiTheme, showTimestampsSimpleView, formatTimestamp: formatAudioTime,
             transcriptView: view.transcriptView,

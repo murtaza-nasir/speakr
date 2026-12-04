@@ -24,7 +24,7 @@
                  @mousemove="videoFullscreen && handleFullscreenMouseMove()"
                  @click.self="videoFullscreen && toggleAudioPlayback()">
 
-                <component :is="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') ? 'video' : 'audio'"
+                <component :is="isVideoRecording(selectedRecording) ? 'video' : 'audio'"
                        ref="audioPlayerElement"
                        :src="selectedAudioSrc"
                        :volume="playerVolume"
@@ -36,9 +36,9 @@
                        @ended="handleAudioEnded"
                        @waiting="handleAudioWaiting"
                        @canplay="handleAudioCanPlay"
-                       @click="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') && toggleAudioPlayback()"
-                       @dblclick="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') && !videoFullscreen && enterVideoFullscreen()"
-                       :class="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')
+                       @click="isVideoRecording(selectedRecording) && toggleAudioPlayback()"
+                       @dblclick="isVideoRecording(selectedRecording) && !videoFullscreen && enterVideoFullscreen()"
+                       :class="isVideoRecording(selectedRecording)
                            ? (videoFullscreen ? 'video-fullscreen-video' : (videoCollapsed ? 'hidden' : 'w-full rounded-lg mb-2 cursor-pointer mobile-player-video'))
                            : 'hidden'">
                 </component>
@@ -178,7 +178,7 @@
                     v-text="formatPlaybackRate(speed)"></button>
         </div>
     </div>
-    <template v-if="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')">
+    <template v-if="isVideoRecording(selectedRecording)">
         <button type="button" class="ph-row" data-phone-action="video-toggle" @click="videoCollapsed = !videoCollapsed">
             <i :class="!videoCollapsed ? 'fas fa-video' : 'fas fa-video-slash'" aria-hidden="true"></i>
             <span class="ph-row__label" v-text="!videoCollapsed ? t('tooltips.hideVideo') : t('tooltips.showVideo')"></span>

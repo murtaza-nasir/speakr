@@ -13,7 +13,7 @@
         <i class="fas fa-arrow-down-wide-short" aria-hidden="true"></i>
         <span v-text="sortBy === 'meeting_date' ? t('sidebar.sortByMeetingDate') : t('sidebar.sortByDate')"></span>
     </button>
-    <button v-if="foldersEnabled && availableFolders.length > 0" type="button" class="ph-fc" data-phone-filter="folder"
+    <button v-if="showsFolderFilter" type="button" class="ph-fc" data-phone-filter="folder"
             @click="openPhoneSheet('list-folder')" aria-haspopup="dialog"
             :aria-pressed="filterFolder ? 'true' : 'false'">
         <i class="fas fa-folder" aria-hidden="true"
@@ -37,12 +37,12 @@
             :aria-pressed="showSharedWithMe ? 'true' : 'false'" :title="t('sidebar.sharedWithMe')">
         <i class="fas fa-users" aria-hidden="true"></i><span v-text="t('sidebar.shared')"></span>
     </button>
-    <button v-if="searchQuery || phoneFilterCount > 0 || filterStarred || filterInbox" type="button" class="ph-fc ph-fc--clear" data-phone-filter="clear"
+    <button v-if="listFiltersActive" type="button" class="ph-fc ph-fc--clear" data-phone-filter="clear"
             @click="clearAllFilters" :title="t('buttons.clearAllFilters')">
         <i class="fas fa-times" aria-hidden="true"></i><span v-text="t('common.clearAll')"></span>
     </button>
 </div>
-    <label v-if="foldersEnabled && selectedFolderHasChildren" class="ph-filters__check">
+    <label v-if="canIncludeSubfolders" class="ph-filters__check">
         <input type="checkbox" v-model="includeChildFolders">
         <span v-text="t('folderManagement.includeSubfolders')"></span>
     </label>

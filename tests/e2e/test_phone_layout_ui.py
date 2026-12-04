@@ -558,10 +558,11 @@ def test_actions_of_a_recording_shared_without_rights(phone):
     phone.page.locator("[data-phone-shared-in]").wait_for(state="visible", timeout=WAIT)
     names = phone.actions()
     kept = {"inbox", "star", "archive", "tags", "speakers", "edit-transcript", "bubbles", "download-transcript",
-            "translate", "translation-preferences", "stats", "info", "download-audio"}
+            "stats", "info", "download-audio"}
     assert kept <= names, sorted(kept - names)
+    # Translation needs edit rights (translate_transcription), as on the desktop
     gone = {"rename", "regenerate-title", "reprocess-transcription", "regenerate-summary", "reset", "share",
-            "delete-audio", "delete", "folder"}
+            "delete-audio", "delete", "folder", "translate", "translation-preferences"}
     assert not (names & gone), sorted(names & gone)
     assert names - kept <= OPTIONAL, sorted(names - kept)
     phone.check("actions of a shared recording")

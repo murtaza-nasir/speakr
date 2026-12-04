@@ -56,7 +56,7 @@
                 </div>
 
                 <!-- Folders: replaces the old folder dropdown; same state. -->
-                <div v-if="foldersEnabled && availableFolders.length > 0" class="ws-section">
+                <div v-if="showsFolderFilter" class="ws-section">
                     <div class="ws-section__head">
                         <span class="ws-section__title" v-text="t('inquire.folders')"></span>
                     </div>
@@ -75,7 +75,7 @@
                         <span class="ws-nav-item__count" v-text="folder.recording_count || 0"></span>
                     </button>
                     <!-- Include subfolders (#585): only for a folder that has subfolders -->
-                    <label v-if="selectedFolderHasChildren"
+                    <label v-if="canIncludeSubfolders"
                            class="flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--text-secondary)] cursor-pointer">
                         <input type="checkbox" v-model="includeChildFolders"
                                class="h-4 w-4 text-[var(--bg-accent)] border-[var(--border-secondary)] rounded focus:ring-[var(--border-focus)]">
@@ -90,7 +90,7 @@
                         <button v-if="filterTags.length > 0" type="button" class="ws-section__action"
                                 @click="filterTags = []" v-text="t('common.clearAll')"></button>
                     </div>
-                    <div v-if="availableTags.length > 5" class="ws-nav-search">
+                    <div v-if="showsTagFilterSearch" class="ws-nav-search">
                         <i class="fas fa-search"></i>
                         <input v-model="filterTagSearch" type="text" :placeholder="t('tags.searchTags')" :aria-label="t('tags.searchTags')">
                     </div>
@@ -127,11 +127,11 @@
                         :aria-expanded="showAdvancedFilters"
                         :title="t('sidebar.filters')" :aria-label="t('sidebar.filters')">
                     <i class="fas fa-sliders-h"></i>
-                    <span v-if="(filterSpeakers.length > 0 ? 1 : 0) + (filterDatePreset || dateRangeActive ? 1 : 0) + (filterAudioRemoved ? 1 : 0) + (filterNeedsTranscription ? 1 : 0) + (filterNeedsSummary ? 1 : 0) + (filterNeedsSpeakers ? 1 : 0) > 0"
+                    <span v-if="filterPanelCount > 0"
                           class="ws-iconbtn__badge"
-                          v-text="(filterSpeakers.length > 0 ? 1 : 0) + (filterDatePreset || dateRangeActive ? 1 : 0) + (filterAudioRemoved ? 1 : 0) + (filterNeedsTranscription ? 1 : 0) + (filterNeedsSummary ? 1 : 0) + (filterNeedsSpeakers ? 1 : 0)"></span>
+                          v-text="filterPanelCount"></span>
                 </button>
-                <button v-if="searchQuery || filterTags.length > 0 || filterSpeakers.length > 0 || filterDatePreset || filterDateRange.start || filterDateRange.end || filterTextQuery || filterStarred || filterInbox || filterAudioRemoved || filterNeedsTranscription || filterNeedsSummary || filterNeedsSpeakers"
+                <button v-if="listFiltersActive"
                         type="button" class="ws-iconbtn"
                         @click="clearAllFilters"
                         :title="t('buttons.clearAllFilters')" :aria-label="t('buttons.clearAllFilters')">
@@ -171,7 +171,7 @@
                 <div v-if="availableSpeakers.length > 0" class="ws-filters__group ws-filters__group--col">
                     <div class="ws-filters__label">
                         <span v-text="t('speakers.filterBySpeaker')"></span>
-                        <input v-if="availableSpeakers.length > 5" v-model="filterSpeakerSearch" type="text"
+                        <input v-if="showsSpeakerFilterSearch" v-model="filterSpeakerSearch" type="text"
                                class="ws-filters__mini" :placeholder="t('speakers.searchSpeakers')" :aria-label="t('speakers.searchSpeakers')">
                     </div>
                     <div class="ws-filters__scroll">
