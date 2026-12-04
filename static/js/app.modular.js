@@ -2846,7 +2846,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             watch(() => uploadQueue.value.filter(item => item.status === 'queued').length, (n, old) => {
                 if (n > (old || 0)) uploadDialogTab.value = 'upload';
             });
-            // A typed date outside 1900-2100, or a day that does not exist, is
+            // A typed date outside 1800-2100, or a day that does not exist, is
             // not sent (#631): the panel says so and does not count it.
             const dateRangeActive = computed(() => {
                 const r = filterDateRange.value || {};

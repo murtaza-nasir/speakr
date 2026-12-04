@@ -126,7 +126,10 @@ def test_inquire_filter_dates_are_plain_iso(world):
 
 # --------------------------------------------- B5: date-only meeting_date edit
 
-def test_a_date_only_edit_keeps_the_time_of_day(world):
+def test_a_date_only_edit_is_stored_at_noon_utc(world):
+    """A date alone is noon UTC on every path (src/utils/dates.py,
+    parse_meeting_date). The edit kept the stored time of day before; a time
+    such as 23:30 UTC shows the next day east of UTC."""
     ids, _ = world
     c = _Client(app, app.response_class, use_cookies=True)
     with c.session_transaction() as sess:
@@ -135,7 +138,7 @@ def test_a_date_only_edit_keeps_the_time_of_day(world):
         resp = c.post("/save", json={"id": ids["b"], "meeting_date": "2026-03-10"})
     assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
     with app.app_context():
-        assert db.session.get(Recording, ids["b"]).meeting_date == datetime(2026, 3, 10, 10, 0)
+        assert db.session.get(Recording, ids["b"]).meeting_date == datetime(2026, 3, 10, 12, 0)
 
 
 # ----------------------------------------------------- B6: file times in UTC

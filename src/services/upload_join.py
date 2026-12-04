@@ -201,8 +201,8 @@ def create_joined_recording(owner, parts, *, title=None, notes=None, folder=None
         )
     except Exception as e:
         current_app.logger.error(f"Join enqueue failed for recording {recording.id}: {e}")
-        recording.status = 'FAILED'
-        recording.error_message = f"Processing failed: {e}"
+        from src.services.recording_outcome import mark_failed
+        mark_failed(recording, f"Processing failed: {e}")
         db.session.commit()
     return recording
 

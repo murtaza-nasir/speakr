@@ -416,7 +416,7 @@ Upload a recording as multipart form-data and immediately queue transcription.
 | `file` | file | yes | Audio or video file |
 | `title` | string | no | Title. Without it, the title comes from your title settings once the transcript exists. |
 | `participants` | string | no | Comma-separated names, at most 500 characters |
-| `meeting_date` | string | no | ISO 8601. Takes precedence over every other date source. |
+| `meeting_date` | string | no | An ISO 8601 date or date-time from 1800 to 2100. Takes precedence over every other date source. A date-time without a zone is read as UTC; a date alone is stored as noon UTC. Another value gives `400` with the code `invalid_meeting_date`, and nothing is stored. |
 | `file_last_modified` | string | no | The file's last-modified time in milliseconds since the epoch. Used when `meeting_date` is absent and no date is read from the file name. |
 | `notes` | string | no | Notes |
 | `folder_id` | integer | no | Folder (your own or a group folder you belong to) |
@@ -588,8 +588,8 @@ GET /api/v1/recordings
 | `status` | string | `all` | Filter: `all`, `pending` (`PENDING` or `QUEUED`), `processing` (`STITCHING`, `PROCESSING` or `SUMMARIZING`), `completed`, `failed` |
 | `sort_by` | string | `created_at` | Sort field: `created_at`, `meeting_date`, `title`, `file_size`, `status`, `updated_at` |
 | `sort_order` | string | `desc` | Sort order: `asc`, `desc` |
-| `date_from` | string | - | Filter from date (ISO format, 1900 to 2100) |
-| `date_to` | string | - | Filter to date (ISO format, 1900 to 2100); a date alone includes that whole day |
+| `date_from` | string | - | Filter from date (ISO format, 1800 to 2100) |
+| `date_to` | string | - | Filter to date (ISO format, 1800 to 2100); a date alone includes that whole day |
 | `date_field` | string | `created_at` | What `date_from` and `date_to` filter: `created_at` or `meeting_date` |
 | `updated_since` | string | - | Only recordings changed after this time (ISO 8601). Deletions are not listed; use the [changes feed](#changes-feed) for those. |
 | `external_system`, `external_ref`, `external_kind` | string | - | Only recordings that carry this [external reference](#external-references) of yours (`external_kind` optional) |
@@ -603,7 +603,7 @@ GET /api/v1/recordings
 | `folder_id` | string | - | Filter by folder. Pass an integer folder ID to list recordings in that folder, or the literal `none` to list recordings not in any folder. Requires folders to be enabled. |
 | `include_children` | boolean | `false` | With `folder_id`, include recordings assigned to all descendant folders. |
 
-A `date_from` or `date_to` that is not an ISO date or date-time from 1900 to 2100 (`9999-99-99`, `2026-02-30`) gives `400` with the code `invalid_parameter`, as a bad `updated_since` or `folder_id` does; it is not ignored.
+A `date_from` or `date_to` that is not an ISO date or date-time from 1800 to 2100 (`9999-99-99`, `2026-02-30`) gives `400` with the code `invalid_parameter`, as a bad `updated_since` or `folder_id` does; it is not ignored.
 
 The answer has a weak `ETag`; send it back in `If-None-Match` with the same query parameters, and an unchanged page answers `304 Not Modified` (see [Conditional Requests](#conditional-requests)).
 
@@ -1048,6 +1048,8 @@ PATCH /api/v1/recordings/{id}
 ```
 
 All fields are optional. `title`, `participants`, `notes` and `summary` are strings or `null`. `participants` is at most 500 characters, `notes` and `summary` at most 200,000 each; a longer `title` is cut to 200. A value of another type, or a longer one, gives `400` with the code `invalid_parameter` and changes nothing. The same limits apply to Replace Notes and Replace Summary. Set `folder_id` to an integer to move the recording into that folder (you must have access to the target folder), or to `null` to remove it from any folder. Moving a recording into a folder requires folders to be enabled; `null` also works while they are off, and ends the shares the folder gave.
+
+`meeting_date` is read as on [Upload Recording](#upload-recording): an ISO 8601 date or date-time from 1800 to 2100, a date-time without a zone as UTC, a date alone as noon UTC. `null`, `""` or blanks remove the date. Another value gives `400` with the code `invalid_meeting_date` and changes nothing.
 
 On a recording shared with you, `is_inbox`, `is_highlighted`, `is_archived` and `notes` are your own values: setting them changes them for you only, and the owner's values stay as they are. The response and `GET /api/v1/recordings/{id}` show your values. `notes` on a recording shared with you are your personal notes, as with Replace Notes. These four fields need view access only, as in the web app; a request with any other field needs edit access (`403 permission_denied` otherwise, with nothing changed).
 

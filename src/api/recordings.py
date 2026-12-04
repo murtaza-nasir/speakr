@@ -38,7 +38,7 @@ from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE
 from src.services.transcription_defaults import (  # noqa: F401
     resolve_transcription_model as _resolve_transcription_model,
 )
-from src.utils.dates import filter_day, filter_year_ok, to_utc_naive
+from src.utils.dates import MeetingDateError, filter_day, filter_year_ok, parse_meeting_date
 from src.utils.log_filters import loggable_error, loggable_locator
 from src.utils.transcript_render import BASIC_TEMPLATE_FORMAT, parse_segments, render_segments
 from src.services.speaker import (
@@ -1120,8 +1120,8 @@ def reset_status(recording_id):
         # included for a live recording whose stitch job was never queued;
         # its session and chunks are kept (RESETTABLE_STATUSES).
         if recording.status in RESETTABLE_STATUSES:
-            recording.status = 'FAILED'
-            recording.error_message = "Manually reset from stuck or failed state."
+            from src.services.recording_outcome import mark_failed
+            mark_failed(recording, "Manually reset from stuck or failed state.")
             # A reset drops the summary an edit deferred.
             from src.services.reprocessing import clear_deferred_follow_up_summary
             clear_deferred_follow_up_summary(recording)
@@ -1495,7 +1495,7 @@ def get_recordings_paginated():
             def _next_month(d):
                 return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
 
-            # A date that is not a day, month or year from 1900 to 2100 is
+            # A date that is not a day, month or year from 1800 to 2100 is
             # refused, as a bad folder id is, not dropped (#631).
             def _bad_date(field):
                 key = 'invalid_date_preset' if field == 'date' else 'invalid_date_filter'
@@ -1542,7 +1542,7 @@ def get_recordings_paginated():
                     return _bad_date('date')
 
             # Apply date range filters (date_to includes that whole day)
-            # (Checked above: each value is a day from 1900 to 2100.)
+            # (Checked above: each value is a day from 1800 to 2100.)
             if date_from_filters:
                 stmt = stmt.where(_days(filter_day(date_from_filters[0])))
 
@@ -1827,25 +1827,12 @@ def save_metadata():
                 if not (data['summary'] or '').strip():
                     recording.clear_summary_prompt_used()
             if 'meeting_date' in data:
+                # One reading for every path (src/utils/dates.py). A value
+                # that is not a date leaves the stored date as it is; the
+                # other fields of the save are kept.
                 try:
-                    date_str = data['meeting_date']
-                    if date_str:
-                        # Try to parse as full ISO datetime first. meeting_date is
-                        # stored as naive UTC (like created_at), so convert any
-                        # zone-aware input to UTC before storing.
-                        if re.match(r'^\d{4}-\d{2}-\d{2}$', date_str.strip()):
-                            # Date only: keep the existing time of day, else noon UTC
-                            # so the calendar day reads the same in every timezone.
-                            # (Python 3.11 parses a bare date as midnight UTC, which
-                            # showed as the previous day west of UTC, #412 B5.)
-                            parsed_date = datetime.strptime(date_str.strip(), '%Y-%m-%d')
-                            existing_time = recording.meeting_date.time() if recording.meeting_date else datetime.min.time().replace(hour=12)
-                            recording.meeting_date = datetime.combine(parsed_date.date(), existing_time)
-                        else:
-                            recording.meeting_date = to_utc_naive(datetime.fromisoformat(date_str.replace('Z', '+00:00')))
-                    else:
-                        recording.meeting_date = None
-                except (ValueError, TypeError, AttributeError) as e:
+                    recording.meeting_date = parse_meeting_date(data['meeting_date'])
+                except MeetingDateError as e:
                     current_app.logger.warning(f"Could not parse meeting_date '{data.get('meeting_date')}': {e}")
 
         # Handle per-user status fields (only requires view permission)

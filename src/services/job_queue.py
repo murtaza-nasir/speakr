@@ -724,7 +724,10 @@ class FairJobQueue:
                                 # The summary after a transcript leaves it
                                 # COMPLETED with the transcript; finished
                                 # below, after this commit (D#663).
-                                recording.status = 'COMPLETED' if auto_summary else 'FAILED'
+                                from src.services.recording_outcome import mark_completed, mark_failed
+                                if auto_summary:
+                                    # The summary's error stays visible (#583).
+                                    mark_completed(recording, keep_error=True)
                                 # Format the error for nice display. A failed summary
                                 # job keeps the transcript and shows the error as the
                                 # summary; it used to overwrite a good transcript (#412).
@@ -740,14 +743,17 @@ class FairJobQueue:
                                     recording.clear_summary_prompt_used()
                                 else:
                                     recording.transcription = format_error_for_storage(error_str)
-                                if not isinstance(e, SummaryStepFailed):
-                                    # The v1 API reports error_message for FAILED
-                                    # recordings; this path never set it (#583).
-                                    try:
-                                        from src.utils.error_formatting import sanitize_error_message
-                                        recording.error_message = sanitize_error_message(error_str)
-                                    except Exception:
-                                        recording.error_message = error_str[:1000]
+                                # The v1 API reports error_message for FAILED
+                                # recordings; this path never set it (#583).
+                                # A failed summary step stored its own
+                                # message, which is kept.
+                                message = (recording.error_message or error_str
+                                           if isinstance(e, SummaryStepFailed) else error_str)
+                                if not auto_summary:
+                                    mark_failed(recording, message)
+                                elif not isinstance(e, SummaryStepFailed):
+                                    from src.utils.error_formatting import sanitize_error_message
+                                    recording.error_message = sanitize_error_message(error_str)
 
                             if is_permanent_error:
                                 logger.error(f"Job {job_id} failed permanently (non-retryable error)")
@@ -805,12 +811,13 @@ class FairJobQueue:
         """The steps after COMPLETED for a recording whose summary failed (D#663).
 
         Events come from the transcript alone, as with auto-summary off.
-        Best-effort: the recording is COMPLETED already.
+        Best-effort: the recording is COMPLETED already. The summary's error
+        message is kept (#583).
         """
         from src.database import db
         try:
             from src.tasks.processing import finish_processing
-            finish_processing(recording_id)
+            finish_processing(recording_id, keep_error=True)
         except Exception as e:
             logger.error(f"Steps after the failed summary of recording {recording_id} failed "
                          f"(recording stays COMPLETED): {describe_error(e)}")
@@ -1030,7 +1037,8 @@ class FairJobQueue:
             # except in cases where stitch raised before touching it; do both
             # defensively.
             from src.models import RecordingSession
-            recording.status = 'FAILED'
+            from src.services.recording_outcome import mark_failed
+            mark_failed(recording, e)
             recording.transcription = f"Processing failed: {e}"
             sess = db.session.get(RecordingSession, session_id)
             if sess and sess.status not in ('finalized', 'aborted', 'expired'):
@@ -1059,8 +1067,8 @@ class FairJobQueue:
         try:
             run_merge_job(recording, params)
         except MergeError as e:
-            recording.status = 'FAILED'
-            recording.error_message = str(e)
+            from src.services.recording_outcome import mark_failed
+            mark_failed(recording, e)
             recording.transcription = f"Processing failed: {e}"
             db.session.commit()
             raise
