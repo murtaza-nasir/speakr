@@ -40,7 +40,6 @@ CHECKED_KINDS = (KIND_SHARE_RECEIVED,) + BUDGET_KINDS
 
 # The recordings one share notice keeps, to count and check them
 MAX_SHARE_IDS = 200
-BUDGET_WARNING_PERCENT = 80
 
 
 def _title(recording):
@@ -120,25 +119,18 @@ def _shares_raise_notices(session, _flush_context, _instances):
 # --- what still applies --------------------------------------------------
 
 def _budget_message(user, kind):
-    """(message_key, level) of a budget over 80% or used up, else None."""
+    """(message_key, level) of a budget at the warning level or used up, else
+    None. The levels are those of src/services/budget.py."""
+    from src.services import budget
     if kind == KIND_TOKEN_BUDGET:
-        budget = user.monthly_token_budget
-        if not budget:
-            return None
-        from src.services.token_tracking import token_tracker
-        used = token_tracker.get_monthly_usage(user.id)
+        lvl = budget.budget_level(user, budget.TOKENS)
         keys = ('notifications.tokenBudgetWarning', 'notifications.tokenBudgetReached')
     else:
-        budget = user.monthly_transcription_budget
-        if not budget:
-            return None
-        from src.services.transcription_tracking import transcription_tracker
-        used = transcription_tracker.get_monthly_usage(user.id)
+        lvl = budget.budget_level(user, budget.TRANSCRIPTION)
         keys = ('notifications.transcriptionBudgetWarning', 'notifications.transcriptionBudgetReached')
-    percent = (used or 0) * 100.0 / budget
-    if percent >= 100:
+    if lvl == budget.LEVEL_EXCEEDED:
         return keys[1], 'error'
-    if percent >= BUDGET_WARNING_PERCENT:
+    if lvl == budget.LEVEL_WARNING:
         return keys[0], 'warning'
     return None
 

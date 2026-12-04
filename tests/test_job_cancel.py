@@ -507,7 +507,7 @@ def _run_transcription(job, connector, tmp_path, *, chunks=0, converted=None, on
          patch.object(proc, 'ENABLE_INQUIRE_MODE', False), \
          patch.object(proc, 'ENABLE_AUTO_EXPORT', False), \
          patch.object(proc.time, 'sleep'), \
-         patch.object(proc.transcription_tracker, 'check_budget', return_value=(True, 0, None)), \
+         patch.object(proc.budget, 'check_budget', return_value=(True, 0, None)), \
          patch.object(proc.transcription_tracker, 'record_usage', side_effect=on_usage) as usage, \
          patch.object(proc, 'generate_title_task') as title, \
          patch.object(proc, 'generate_summary_only_task') as summary, \

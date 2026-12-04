@@ -2459,11 +2459,12 @@ def _upload_incognito_request():
         # The monthly transcription budget applies to an incognito request as
         # to any other. It is checked before the upload is saved, so nothing
         # of a refused request reaches the disk.
-        from src.services.transcription_tracking import transcription_tracker
-        can_proceed, _usage_pct, budget_msg = transcription_tracker.check_budget(current_user.id)
-        if not can_proceed:
+        from src.services import budget
+        try:
+            budget.enforce_budget(current_user.id, budget.TRANSCRIPTION)
+        except budget.TranscriptionBudgetExceeded as exceeded:
             incognito_log.warning(f"[Incognito] User {current_user.id} exceeded the transcription budget")
-            return jsonify({'incognito': True, 'error': budget_msg, 'budget_exceeded': True}), 403
+            return jsonify({'incognito': True, 'error': exceeded.message, 'budget_exceeded': True}), 403
 
         # Save to temp file - use secure temp directory. Suffix carries only
         # the extension, not the user's filename: the temp path is logged and

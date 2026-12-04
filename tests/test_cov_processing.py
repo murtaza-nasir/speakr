@@ -735,7 +735,7 @@ def test_transcribe_with_connector_budget_exceeded_sets_failed():
         connector = _make_connector()
 
         with patch("src.services.transcription.get_connector", return_value=connector), \
-             patch.object(proc.transcription_tracker, "check_budget",
+             patch.object(proc.budget, "check_budget",
                           return_value=(False, 100, "Budget exceeded for month")):
             proc.transcribe_with_connector(
                 app.app_context(), rid, "/nonexistent.mp3", "cov.mp3", _time.time(),

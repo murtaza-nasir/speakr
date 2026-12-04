@@ -18,7 +18,7 @@ from src.config.version import get_version
 from src.utils.localization import format_file_size, api_error, translate
 from src.services import llm_config
 from src.config.app_config import ASR_BASE_URL, USE_NEW_TRANSCRIPTION_ARCHITECTURE
-from src.services.token_tracking import token_tracker
+from src.services.budget import usage_summary
 from src.services.transcription import TranscriptionCapability
 from src.utils.request_body import json_object_body
 
@@ -163,8 +163,9 @@ def get_user_token_budget():
         user = current_user
         storage = _storage_meter(user)
 
-        # If user has no budget, return null to indicate unlimited
-        if not user.monthly_token_budget:
+        tokens = usage_summary(user)['tokens']
+        # No budget: has_budget false, and usage and percentage 0
+        if not tokens['limit']:
             return jsonify({
                 'has_budget': False,
                 'budget': None,
@@ -173,15 +174,11 @@ def get_user_token_budget():
                 'storage': storage,
             })
 
-        # Get current usage
-        current_usage = token_tracker.get_monthly_usage(user.id)
-        percentage = (current_usage / user.monthly_token_budget) * 100
-
         return jsonify({
             'has_budget': True,
-            'budget': user.monthly_token_budget,
-            'usage': current_usage,
-            'percentage': round(percentage, 1),
+            'budget': tokens['limit'],
+            'usage': tokens['used'],
+            'percentage': tokens['percentage'],
             'storage': storage,
         })
     except Exception as e:

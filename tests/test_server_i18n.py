@@ -257,32 +257,31 @@ def test_format_percent_follows_the_language(lang, percent):
     assert format_percent(100, lang) == percent.replace('85,3', '100').replace('85.3', '100')
 
 
-def _budget(tracker, uid, used, budget_field, budget):
+def _budget(kind, uid, used, budget_field, budget):
+    from src.services import budget as owner
     with app.app_context():
         u = db.session.get(User, uid)
         setattr(u, budget_field, budget)
         db.session.commit()
-        with mock.patch.object(tracker, 'get_monthly_usage', return_value=used):
-            return tracker.check_budget(uid)
+        with mock.patch.object(owner, 'monthly_used', return_value=used):
+            return owner.check_budget(uid, kind)
 
 
 def test_token_budget_messages_use_the_users_language(make_user):
-    from src.services.token_tracking import token_tracker
     de, en = make_user('de'), make_user(None)
-    assert _budget(token_tracker, de, 1200, 'monthly_token_budget', 1000) == (
+    assert _budget('tokens', de, 1200, 'monthly_token_budget', 1000) == (
         False, 120.0, 'Monatliches Token-Budget aufgebraucht (120\xa0%). '
         'Bitten Sie Ihren Administrator um mehr.')
-    assert _budget(token_tracker, en, 853, 'monthly_token_budget', 1000) == (
+    assert _budget('tokens', en, 853, 'monthly_token_budget', 1000) == (
         True, 85.3, '85.3% of your monthly token budget used.')
-    assert _budget(token_tracker, en, 100, 'monthly_token_budget', 1000) == (True, 10.0, None)
+    assert _budget('tokens', en, 100, 'monthly_token_budget', 1000) == (True, 10.0, None)
 
 
 def test_transcription_budget_messages_use_the_users_language(make_user):
-    from src.services.transcription_tracking import transcription_tracker
     ru, en = make_user('ru'), make_user('en')
-    can, _, msg = _budget(transcription_tracker, ru, 90 * 60, 'monthly_transcription_budget', 60 * 60)
+    can, _, msg = _budget('transcription', ru, 90 * 60, 'monthly_transcription_budget', 60 * 60)
     assert not can and msg.startswith('Месячный бюджет транскрипции исчерпан (90/60 мин).')
-    assert _budget(transcription_tracker, en, 54 * 60, 'monthly_transcription_budget', 60 * 60)[2] == (
+    assert _budget('transcription', en, 54 * 60, 'monthly_transcription_budget', 60 * 60)[2] == (
         '90% of your monthly transcription budget used.')
 
 

@@ -69,7 +69,7 @@ def test_the_token_budget_route_hides_the_exception(user, caplog):
         u.monthly_token_budget = 1000
         db.session.commit()
         _login(client, u)
-    with patch("src.api.system.token_tracker.get_monthly_usage", side_effect=RuntimeError(SECRET)):
+    with patch("src.api.system.usage_summary", side_effect=RuntimeError(SECRET)):
         resp = client.get("/api/user/token-budget")
     _check(resp, caplog)
 

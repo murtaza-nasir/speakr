@@ -16,6 +16,7 @@ network is touched and behaviour is deterministic.
 """
 
 import json
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -33,6 +34,17 @@ from src.services.llm import (
     extract_cache_tokens,
     TokenBudgetExceeded,
 )
+import src.services.budget as budget_owner
+
+
+@contextmanager
+def _tracker(fake):
+    """The token tracker, and the budget check of src/services/budget.py,
+    both answered by fake (its check_budget returns the old tuple)."""
+    with patch("src.services.token_tracking.token_tracker", fake), \
+         patch.object(budget_owner, "check_budget",
+                      lambda uid, kind: budget_owner.BudgetCheck(*fake.check_budget(uid))):
+        yield
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +317,7 @@ def test_call_llm_completion_budget_exceeded(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (False, 120.0, "over budget")
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         with pytest.raises(TokenBudgetExceeded):
             call_llm_completion(
                 [{"role": "user", "content": "q"}],
@@ -321,7 +333,7 @@ def test_call_llm_completion_records_usage(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 50.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(
             [{"role": "user", "content": "q"}],
             user_id=99002,
@@ -350,7 +362,7 @@ def test_call_llm_completion_records_cache_tokens(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 50.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(
             [{"role": "user", "content": "q"}],
             user_id=99012,
@@ -410,7 +422,7 @@ def test_call_llm_completion_budget_warning_near_limit(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 85.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         resp = call_llm_completion(
             [{"role": "user", "content": "q"}],
             user_id=99003,
@@ -425,7 +437,7 @@ def test_call_llm_completion_budget_check_error_non_blocking(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.side_effect = RuntimeError("db down")
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         # Budget check failure must not block the call.
         resp = call_llm_completion(
             [{"role": "user", "content": "q"}],
@@ -443,7 +455,7 @@ def test_call_llm_completion_record_usage_error_non_blocking(monkeypatch):
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 10.0, None)
     fake_tracker.record_usage.side_effect = RuntimeError("write failed")
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         resp = call_llm_completion(
             [{"role": "user", "content": "q"}],
             user_id=99005,
@@ -537,7 +549,7 @@ def test_call_chat_completion_records_usage(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 10.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_chat_completion(
             [{"role": "user", "content": "q"}],
             user_id=99010,
@@ -556,7 +568,7 @@ def test_call_chat_completion_budget_exceeded(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (False, 120.0, "over")
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         with pytest.raises(TokenBudgetExceeded):
             call_chat_completion(
                 [{"role": "user", "content": "q"}],
@@ -725,7 +737,7 @@ def test_streaming_records_usage(monkeypatch):
     stream = [make_chunk("hi"), make_chunk(None, usage=usage)]
     fake_tracker = MagicMock()
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         events = _collect(
             process_streaming_with_thinking(
                 stream, user_id=99020, operation_type="chat", model_name="gpt-4o"
@@ -749,7 +761,7 @@ def test_streaming_records_usage_with_app_context(monkeypatch):
 
     fake_app = MagicMock()
     fake_app.app_context.return_value = FakeAppCtx()
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         list(
             process_streaming_with_thinking(
                 stream, user_id=99021, operation_type="chat", app=fake_app
@@ -764,7 +776,7 @@ def test_streaming_usage_record_error_non_blocking(monkeypatch):
     stream = [make_chunk("hi"), make_chunk(None, usage=usage)]
     fake_tracker = MagicMock()
     fake_tracker.record_usage.side_effect = RuntimeError("fail")
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         events = _collect(
             process_streaming_with_thinking(
                 stream, user_id=99022, operation_type="chat"
@@ -795,7 +807,7 @@ def test_call_llm_budget_skipped_with_only_user_id(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(_msgs(), user_id=42)  # no operation_type
     fake_tracker.check_budget.assert_not_called()
     fake_tracker.record_usage.assert_not_called()
@@ -808,7 +820,7 @@ def test_call_llm_budget_skipped_with_only_operation_type(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(_msgs(), operation_type="chat")  # no user_id
     fake_tracker.check_budget.assert_not_called()
     fake_tracker.record_usage.assert_not_called()
@@ -824,7 +836,7 @@ def test_call_llm_records_usage_only_when_not_streaming(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 10.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(_msgs(), user_id=1, operation_type="chat", stream=True)
     fake_tracker.record_usage.assert_not_called()
 
@@ -836,10 +848,10 @@ def test_call_llm_budget_warning_logged_at_80(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_logger = MagicMock()
-    monkeypatch.setattr(llm, "logger", fake_logger)
+    monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 80.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(_msgs(), user_id=7, operation_type="chat")
     assert any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
 
@@ -849,10 +861,10 @@ def test_call_llm_budget_no_warning_below_80(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_logger = MagicMock()
-    monkeypatch.setattr(llm, "logger", fake_logger)
+    monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 79.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_llm_completion(_msgs(), user_id=7, operation_type="chat")
     assert not any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
 
@@ -949,7 +961,7 @@ def test_call_chat_budget_skipped_with_only_user_id(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_tracker = MagicMock()
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_chat_completion(_msgs(), user_id=42)  # no operation_type
     fake_tracker.check_budget.assert_not_called()
     fake_tracker.record_usage.assert_not_called()
@@ -964,10 +976,10 @@ def test_call_chat_budget_warning_logged_at_80(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_logger = MagicMock()
-    monkeypatch.setattr(llm, "logger", fake_logger)
+    monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 80.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_chat_completion(_msgs(), user_id=7, operation_type="chat")
     assert any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
 
@@ -981,10 +993,10 @@ def test_call_chat_budget_no_warning_below_80(monkeypatch):
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_logger = MagicMock()
-    monkeypatch.setattr(llm, "logger", fake_logger)
+    monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 79.0, None)
-    with patch("src.services.token_tracking.token_tracker", fake_tracker):
+    with _tracker(fake_tracker):
         call_chat_completion(_msgs(), user_id=7, operation_type="chat")
     assert not any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
 

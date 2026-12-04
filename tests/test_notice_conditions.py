@@ -189,12 +189,10 @@ def test_every_share_path_raises_the_notice_through_the_one_hook():
 
 @pytest.fixture
 def usage(monkeypatch):
-    from src.services.token_tracking import token_tracker
-    from src.services.transcription_tracking import transcription_tracker
+    from src.services import budget
     used = {'token': 0, 'transcription': 0}
-    monkeypatch.setattr(token_tracker, 'get_monthly_usage', lambda uid, *a, **k: used['token'])
-    monkeypatch.setattr(transcription_tracker, 'get_monthly_usage',
-                        lambda uid, *a, **k: used['transcription'])
+    monkeypatch.setattr(budget, 'monthly_used', lambda uid, kind, *a, **k:
+                        used['token' if kind == budget.TOKENS else 'transcription'])
     return used
 
 

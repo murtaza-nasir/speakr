@@ -15,17 +15,10 @@ from openai import APITimeoutError, BadRequestError
 logger = logging.getLogger(__name__)
 
 
-class TokenBudgetExceeded(Exception):
-    """Raised when user exceeds their token budget."""
-    # The budget is as used up at the second attempt as at the first: the job
-    # queue does not retry (src/services/job_queue.py reads this attribute)
-    permanent = True
-    def __init__(self, message, usage_percentage=100):
-        self.message = message
-        self.usage_percentage = usage_percentage
-        super().__init__(message)
+# Defined by the budget owner; imported from here by the callers of the LLM
+from src.services.budget import TokenBudgetExceeded  # noqa: F401
 
-from src.services import llm_config
+from src.services import budget, llm_config
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
 
@@ -344,20 +337,9 @@ def call_llm_completion(messages, temperature=0.7, response_format=None, stream=
     base_url = _cfg('TEXT_MODEL_BASE_URL') or ''
     runtime = llm_config.runtime_settings()
 
-    # Check budget before making the call
+    # Refused when the monthly token budget is used up (src/services/budget.py)
     if user_id and operation_type:
-        try:
-            from src.services.token_tracking import token_tracker
-            can_proceed, usage_pct, msg = token_tracker.check_budget(user_id)
-            if not can_proceed:
-                raise TokenBudgetExceeded(msg, usage_pct)
-            if usage_pct >= 80:
-                logger.warning(f"User {user_id} at {usage_pct:.1f}% of token budget")
-        except TokenBudgetExceeded:
-            raise
-        except Exception as e:
-            # Log but don't block on budget check errors
-            logger.warning(f"Budget check failed for user {user_id}: {e}")
+        budget.enforce_budget(user_id, budget.TOKENS)
 
     try:
         # Check if we're using GPT-5 with OpenAI API (or forced for Azure AI
@@ -500,20 +482,9 @@ def call_chat_completion(messages, temperature=0.7, response_format=None, stream
     if not effective_client:
         raise ValueError("Chat LLM client not initialized")
 
-    # Check budget before making the call
+    # Refused when the monthly token budget is used up (src/services/budget.py)
     if user_id and operation_type:
-        try:
-            from src.services.token_tracking import token_tracker
-            can_proceed, usage_pct, msg = token_tracker.check_budget(user_id)
-            if not can_proceed:
-                raise TokenBudgetExceeded(msg, usage_pct)
-            if usage_pct >= 80:
-                logger.warning(f"User {user_id} at {usage_pct:.1f}% of token budget")
-        except TokenBudgetExceeded:
-            raise
-        except Exception as e:
-            # Log but don't block on budget check errors
-            logger.warning(f"Budget check failed for user {user_id}: {e}")
+        budget.enforce_budget(user_id, budget.TOKENS)
 
     try:
         model_name = chat_config['model_name']
@@ -640,20 +611,9 @@ def call_translation_completion(messages, temperature=0.7, response_format=None,
     if not effective_client:
         raise ValueError("Translation LLM client not initialized")
 
-    # Check budget before making the call
+    # Refused when the monthly token budget is used up (src/services/budget.py)
     if user_id and operation_type:
-        try:
-            from src.services.token_tracking import token_tracker
-            can_proceed, usage_pct, msg = token_tracker.check_budget(user_id)
-            if not can_proceed:
-                raise TokenBudgetExceeded(msg, usage_pct)
-            if usage_pct >= 80:
-                logger.warning(f"User {user_id} at {usage_pct:.1f}% of token budget")
-        except TokenBudgetExceeded:
-            raise
-        except Exception as e:
-            # Log but don't block on budget check errors
-            logger.warning(f"Budget check failed for user {user_id}: {e}")
+        budget.enforce_budget(user_id, budget.TOKENS)
 
     try:
         model_name = translation_config['model_name']
