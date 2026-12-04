@@ -726,7 +726,8 @@ class FairJobQueue:
                                 # below, after this commit (D#663).
                                 from src.services.recording_outcome import mark_completed, mark_failed
                                 if auto_summary:
-                                    mark_completed(recording)
+                                    # The summary's error stays visible (#583).
+                                    mark_completed(recording, keep_error=True)
                                 # Format the error for nice display. A failed summary
                                 # job keeps the transcript and shows the error as the
                                 # summary; it used to overwrite a good transcript (#412).
@@ -810,12 +811,13 @@ class FairJobQueue:
         """The steps after COMPLETED for a recording whose summary failed (D#663).
 
         Events come from the transcript alone, as with auto-summary off.
-        Best-effort: the recording is COMPLETED already.
+        Best-effort: the recording is COMPLETED already. The summary's error
+        message is kept (#583).
         """
         from src.database import db
         try:
             from src.tasks.processing import finish_processing
-            finish_processing(recording_id)
+            finish_processing(recording_id, keep_error=True)
         except Exception as e:
             logger.error(f"Steps after the failed summary of recording {recording_id} failed "
                          f"(recording stays COMPLETED): {describe_error(e)}")

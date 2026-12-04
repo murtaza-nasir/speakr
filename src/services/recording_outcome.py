@@ -16,13 +16,16 @@ completions set no completed_at. Every path now calls one of these:
   statistics read. A failed reprocess of a completed recording keeps the
   time its transcript was made.
 - mark_completed(recording): status COMPLETED and completed_at, now unless
-  the caller gives the time. The error message is left as it is: a summary
-  that failed after the transcript leaves the recording COMPLETED with that
-  error (#583).
-- restore_status(recording, status): a canceled reprocess puts back the
-  status it cleared (src/services/job_cancel.py). The error message and
-  completed_at come back with the rest of the snapshot or were never
-  cleared, so nothing else is set.
+  the caller gives the time. The error message of an earlier failure is
+  cleared. One completion keeps its message (keep_error=True): a summary
+  that failed after the transcript was stored leaves the recording
+  COMPLETED with that error (#583).
+- restore_status(recording, status): a settled status put back as it was,
+  with nothing else set. A canceled reprocess restores the status it
+  cleared, and the error message and completed_at come back with the rest
+  of its snapshot or were never cleared; a cancel that keeps an earlier
+  transcript keeps the completed_at of that transcript
+  (src/services/job_cancel.py).
 
 tests/test_recording_outcome_owner.py fails on a write of COMPLETED or
 FAILED to a recording's status outside this module, and
@@ -48,10 +51,16 @@ def mark_failed(recording, error):
     return recording.error_message
 
 
-def mark_completed(recording, completed_at=None):
-    """Set the recording COMPLETED, finished at ``completed_at`` (default now, UTC)."""
+def mark_completed(recording, completed_at=None, keep_error=False):
+    """Set the recording COMPLETED, finished at ``completed_at`` (default now, UTC).
+
+    The error message of an earlier failure is cleared unless keep_error is
+    set, which only the summary that failed after the transcript (#583) does.
+    """
     recording.status = 'COMPLETED'
     recording.completed_at = completed_at or datetime.utcnow()
+    if not keep_error:
+        recording.error_message = None
 
 
 def restore_status(recording, status):

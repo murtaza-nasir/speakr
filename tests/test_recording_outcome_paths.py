@@ -3,11 +3,15 @@
 Every path sets COMPLETED or FAILED through src/services/recording_outcome.py:
 a failure always stores a cleaned error message (paths under the storage
 roots redacted, whitespace collapsed, at most 500 characters) and keeps
-completed_at, and a completion stores completed_at. The paths driven here:
-the job queue's final failure of a transcription and of a summary, the
-summary after a transcript that fails (COMPLETED), the end of processing
-(finish_processing), a failed stitch, a failed merge, a cancel, the manual
-reset and a reprocess that could not be queued.
+completed_at, and a completion stores completed_at and clears the error
+message of an earlier failure. The summary that failed after the transcript
+(#583) completes with its error kept. A cancel that keeps an earlier
+transcript keeps its completed_at, and a restored snapshot is exactly as
+saved. The paths driven here: the job queue's final failure of a
+transcription and of a summary, the summary after a transcript that fails
+(COMPLETED), the end of processing (finish_processing), a failed stitch, a
+failed merge, a cancel, the manual reset and a reprocess that could not be
+queued.
 """
 import os
 from datetime import datetime, timedelta
@@ -113,15 +117,21 @@ def test_mark_failed_always_stores_a_message(error):
     _assert_failed(rec, GENERIC_FAILURE_MESSAGE)
 
 
-def test_mark_completed_stores_completed_at():
-    rec = SimpleNamespace(status='SUMMARIZING', error_message="kept", completed_at=None)
+def test_mark_completed_stores_completed_at_and_clears_a_stale_error():
+    rec = SimpleNamespace(status='SUMMARIZING', error_message="stale", completed_at=None)
     since = datetime.utcnow()
     mark_completed(rec)
     _assert_completed(rec, since)
-    assert rec.error_message == "kept"
+    assert rec.error_message is None
     at = datetime(2026, 1, 1)
     mark_completed(rec, at)
     assert rec.completed_at == at
+
+
+def test_mark_completed_keeps_the_error_when_asked():
+    rec = SimpleNamespace(status='SUMMARIZING', error_message="summary failed", completed_at=None)
+    mark_completed(rec, keep_error=True)
+    assert (rec.status, rec.error_message) == ('COMPLETED', "summary failed")
 
 
 def test_restore_status_puts_back_a_settled_status_only():
@@ -174,14 +184,39 @@ def test_a_failed_summary_after_the_transcript_completes_the_recording(made):
     assert rec.error_message == CLEAN
 
 
-def test_finish_processing_completes_with_completed_at(made):
+def test_finish_processing_completes_with_completed_at_and_clears_a_stale_error(made):
     from src.tasks.processing import finish_processing
     user = _user(made)
     rec = _recording(made, user, status='SUMMARIZING', transcription="Hello there, this is the transcript.")
+    rec.error_message = "An earlier run failed."
+    db.session.commit()
     since = datetime.utcnow() - timedelta(seconds=1)
     with patch("src.tasks.processing.apply_team_tag_auto_shares"):
         finish_processing(rec.id, extract_events=False)
-    _assert_completed(_fresh(rec.id), since)
+    rec = _fresh(rec.id)
+    _assert_completed(rec, since)
+    assert rec.error_message is None
+
+
+def test_a_reprocess_that_succeeds_clears_the_error_of_the_failed_run(made):
+    """A recording that failed, reprocessed and summarized ends without the old error."""
+    rid, job = _final_attempt(made, "summarize", status='SUMMARIZING',
+                              transcription="Hello there, this is the transcript.")
+    rec = db.session.get(Recording, rid)
+    rec.error_message = "Transcription failed: the service was down."
+    db.session.commit()
+
+    def summarize(job, recording, params, job_type=None):
+        from src.tasks.processing import finish_processing
+        finish_processing(recording.id, extract_events=False)
+
+    with patch.object(job_queue, '_run_summarization', side_effect=summarize), \
+            patch("src.tasks.processing.apply_team_tag_auto_shares"), \
+            patch.object(job_queue, '_emit_completion_notices'):
+        job_queue._process_job(job)
+    rec = _fresh(rid)
+    assert rec.status == 'COMPLETED'
+    assert rec.error_message is None
 
 
 def test_a_failed_stitch_stores_its_error(made):
@@ -218,15 +253,59 @@ def test_a_canceled_first_transcription_fails_as_canceled(made):
     _assert_failed(_fresh(rec.id), CANCELED_MESSAGE)
 
 
-def test_a_canceled_summary_of_a_transcribed_recording_completes_it(made):
+def test_a_cancel_that_keeps_an_earlier_transcript_keeps_its_completed_at(made):
     from src.services.job_cancel import settle_recording
     user = _user(made)
     rec = _recording(made, user, status='SUMMARIZING', transcription="Hello there, this is the transcript.")
-    since = datetime.utcnow() - timedelta(seconds=1)
     job = SimpleNamespace(job_type='reprocess_summary', restore_state=None, params=None)
     assert settle_recording(rec, job, ran=False) == 'kept'
     db.session.commit()
-    _assert_completed(_fresh(rec.id), since)
+    rec = _fresh(rec.id)
+    assert rec.status == 'COMPLETED'
+    assert rec.completed_at == EARLIER
+
+
+@pytest.mark.parametrize("this_run", [True, False])
+def test_the_cancel_fallback_completes_by_whose_transcript_it_is(made, this_run):
+    """After a settle that raised: this run's transcript completes now, an earlier one keeps its time."""
+    from src.services.job_cancel import _settle_by_transcript
+    user = _user(made)
+    rec = _recording(made, user, status='PROCESSING', transcription="Hello there, this is the transcript.")
+    since = datetime.utcnow() - timedelta(seconds=1)
+    _settle_by_transcript(rec, this_run=this_run)
+    db.session.commit()
+    rec = _fresh(rec.id)
+    assert rec.status == 'COMPLETED'
+    if this_run:
+        assert rec.completed_at >= since
+    else:
+        assert rec.completed_at == EARLIER
+
+
+@pytest.mark.parametrize("status,message,transcription", [
+    ('FAILED', "Transcription failed: timeout.", None),
+    ('FAILED', None, None),
+    ('COMPLETED', "Summary generation failed: rate limit.", "Hello there, this is the transcript."),
+])
+def test_a_restored_snapshot_is_exactly_as_saved(made, status, message, transcription):
+    import json
+    from src.services.job_cancel import settle_recording, snapshot_for_reprocess
+    user = _user(made)
+    rec = _recording(made, user, status=status, transcription=transcription)
+    rec.error_message = message
+    db.session.commit()
+    state = json.dumps(snapshot_for_reprocess(rec, 'transcription'), default=str)
+    # What the reprocess clears.
+    rec.transcription = None
+    rec.status = 'QUEUED'
+    rec.error_message = None
+    db.session.commit()
+    job = SimpleNamespace(job_type='reprocess_transcription', restore_state=state, params=None)
+    assert settle_recording(rec, job, ran=True) == 'restored'
+    db.session.commit()
+    rec = _fresh(rec.id)
+    assert (rec.status, rec.error_message, rec.completed_at, rec.transcription) == \
+        (status, message, EARLIER, transcription)
 
 
 # ------------------------------------------------------ routes and services

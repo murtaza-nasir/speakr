@@ -347,7 +347,8 @@ def _connector_specs_log(specs):
     )
 
 
-def finish_processing(recording_id, events_transcript=None, events_summary=None, extract_events=True):
+def finish_processing(recording_id, events_transcript=None, events_summary=None, extract_events=True,
+                      keep_error=False):
     """The last step of every processing path (#412).
 
     Extracts events (when the owner has event extraction on), marks the
@@ -362,6 +363,9 @@ def finish_processing(recording_id, events_transcript=None, events_summary=None,
 
     extract_events=False leaves out the event extraction, an LLM call: a
     canceled job whose transcript is kept finishes without one.
+
+    keep_error=True keeps the recording's error message, which mark_completed
+    clears otherwise: the summary that failed after the transcript (#583).
     """
     recording = db.session.get(Recording, recording_id)
     if not recording:
@@ -377,7 +381,7 @@ def finish_processing(recording_id, events_transcript=None, events_summary=None,
         recording = db.session.get(Recording, recording_id)
         if not recording:
             return
-    mark_completed(recording)
+    mark_completed(recording, keep_error=keep_error)
     db.session.commit()
     try:
         apply_team_tag_auto_shares(recording_id)
