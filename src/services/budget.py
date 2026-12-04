@@ -20,6 +20,8 @@ The rules:
 - A budget of None or 0 is no limit: no percentage, never blocked.
 - The percentage is used / limit * 100 from the raw units (tokens, seconds).
   Enforcement compares the unrounded value; displays round to one decimal.
+- Pages colour a meter by its level ('warning', 'exceeded' or null), sent
+  with the numbers; no template or script compares a percentage itself.
 - At WARNING_PERCENT a request goes ahead with a warning; at 100 it is refused.
 - Administrators are held to their budget like any other user.
 - A failed check lets the request through (fail open) and logs the error.
@@ -174,6 +176,12 @@ def budget_level(user, kind):
     if not limit:
         return None
     return level(percentage(monthly_used(user.id, kind), limit))
+
+
+def meter_level(used, limit):
+    """The level of any usage meter (a budget or the storage quota): the
+    colour a page gives it. Pages compare no number with 80 or 100."""
+    return level(percentage(used, limit))
 
 
 def _message(user, kind, used, limit, pct):

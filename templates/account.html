@@ -664,6 +664,7 @@
                             <div class="bg-[var(--bg-tertiary)] p-4 rounded-lg border border-[var(--border-primary)] space-y-4" id="account-storage">
                                 {% for row in usage_limits %}
                                 {% set pct = row.percentage %}
+                                {% set level = row.level %}
                                 <div>
                                     <div class="flex items-baseline justify-between gap-3 text-sm">
                                         <span class="font-medium text-[var(--text-secondary)]"><i class="fas {{ row.icon }} mr-1.5 text-[var(--text-muted)]"></i>{% if row.key == 'tokens' %}<span data-i18n="account.aiTokensMonth">AI tokens this month</span>{% elif row.key == 'transcription' %}<span data-i18n="account.transcriptionMonth">Transcription this month</span>{% else %}<span data-i18n="account.storage">Storage</span>{% endif %}</span>
@@ -675,9 +676,9 @@
                                     </div>
                                     {% if row.limit %}
                                     <div class="w-full bg-[var(--bg-secondary)] rounded-full h-2 mt-2">
-                                        <div class="h-2 rounded-full {% if pct >= 100 %}bg-[var(--text-danger-strong)]{% elif pct >= 80 %}bg-[var(--text-warn-strong)]{% else %}bg-[var(--text-success-strong)]{% endif %}" style="width: {{ [pct, 100]|min }}%"></div>
+                                        <div class="h-2 rounded-full {% if level == 'exceeded' %}bg-[var(--text-danger-strong)]{% elif level == 'warning' %}bg-[var(--text-warn-strong)]{% else %}bg-[var(--text-success-strong)]{% endif %}" style="width: {{ [pct, 100]|min }}%"></div>
                                     </div>
-                                    {% if row.key == 'storage' and pct >= 100 %}
+                                    {% if row.key == 'storage' and level == 'exceeded' %}
                                     <p class="text-xs text-[var(--text-danger-strong)] mt-2" data-i18n="account.storageFull">Storage is full. To upload or record again, delete recordings or their audio.</p>
                                     {% endif %}
                                     {% endif %}

@@ -390,7 +390,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 has_budget: false,
                 budget: null,
                 usage: 0,
-                percentage: 0
+                percentage: 0,
+                level: null
             });
             const isDarkMode = ref(false);
             const currentColorScheme = ref('blue');
