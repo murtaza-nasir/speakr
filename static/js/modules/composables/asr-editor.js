@@ -16,6 +16,7 @@ import { confirmDialog } from '../utils/dialogs.js';
 import { createSummaryFollowUp } from '../utils/summary-follow-up.js';
 import { formatExact } from '../asr-editor/helpers.js';
 import { sendTrim, waitForTrim } from '../utils/recording-trim.js';
+import { canEditRecording, isCompleted } from '../utils/recording-rules.js';
 
 // Scroll position per recording, so reopening the editor in the same page
 // session returns to where it was.
@@ -429,7 +430,7 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
     const canTrimRecording = (session = current()) => {
         const recording = selectedRecording.value;
         return !!session && session.field === 'transcription' && !!recording && !recording.incognito
-            && !recording.audio_deleted_at && recording.status === 'COMPLETED' && recording.can_edit !== false;
+            && !recording.audio_deleted_at && isCompleted(recording) && canEditRecording(recording);
     };
 
     const refreshRecording = async (recordingId) => {

@@ -3,6 +3,8 @@
  * Handles opening, closing, and saving modal dialogs
  */
 
+import { isVideoRecording } from '../utils/recording-rules.js';
+
 // Guarded: the module can run before i18n.js has loaded.
 const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
 
@@ -144,8 +146,7 @@ export function useModals(state, utils) {
             if (selectedRecording.value && selectedRecording.value.id === recording.id) {
                 selectedRecording.value.audio_deleted_at = removedAt;
             }
-            const isVideo = !!(recording.mime_type && recording.mime_type.startsWith('video/'));
-            showToast(t(isVideo ? 'deleteAudio.doneVideo' : 'deleteAudio.done'), 'fa-volume-xmark');
+            showToast(t(isVideoRecording(recording) ? 'deleteAudio.doneVideo' : 'deleteAudio.done'), 'fa-volume-xmark');
             cancelDeleteAudio();
         } catch (error) {
             setGlobalError(error.message);

@@ -4,6 +4,7 @@
  */
 
 import { savedColorScheme } from '../utils/theme-defaults.js';
+import { canEditRecording } from '../utils/recording-rules.js';
 import { filenameFromContentDisposition } from '../utils/content-disposition.js';
 import { confirmDialog } from '../utils/dialogs.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
@@ -509,7 +510,7 @@ export function useUI(state, utils, processedTranscription) {
         if (!selectedRecording.value) return;
 
         // Check if user has permission to edit
-        if (selectedRecording.value.can_edit === false) {
+        if (!canEditRecording(selectedRecording.value)) {
             showToast(t('messages.noPermissionToEdit'), 'fa-exclamation-circle', 3000, 'error');
             return;
         }
