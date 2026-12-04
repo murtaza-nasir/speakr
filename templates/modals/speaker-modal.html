@@ -208,9 +208,9 @@
                         <span v-text="t('speakerModal.incognitoAudio')"></span>
                     </div>
                     <div v-else>
-                        <component :is="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') ? 'video' : 'audio'"
+                        <component :is="isVideoRecording(selectedRecording) ? 'video' : 'audio'"
                                    ref="speakerModalPlayer"
-                                   :class="(selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/') && !speakerModalVideoCollapsed) ? 'w-full rounded-lg mb-2 spk-video' : 'hidden'"
+                                   :class="(isVideoRecording(selectedRecording) && !speakerModalVideoCollapsed) ? 'w-full rounded-lg mb-2 spk-video' : 'hidden'"
                                    :key="'speaker-modal-' + selectedRecording.id"
                                    :src="selectedAudioSrc"
                                    :volume="playerVolume"
@@ -247,7 +247,7 @@
                                     :title="t('speakerModal.playbackSpeed')" :aria-label="t('speakerModal.playbackSpeed')">
                                 <span class="text-[10px] font-semibold font-mono">${ formatPlaybackRate(modalPlaybackRate) }</span>
                             </button>
-                            <button v-if="selectedRecording.mime_type && selectedRecording.mime_type.startsWith('video/')"
+                            <button v-if="isVideoRecording(selectedRecording)"
                                     @click="toggleSpeakerModalVideo" class="btn btn--icon btn--sm"
                                     :title="speakerModalVideoCollapsed ? t('speakerModal.showVideo') : t('speakerModal.hideVideo')"
                                     :aria-label="speakerModalVideoCollapsed ? t('speakerModal.showVideo') : t('speakerModal.hideVideo')">

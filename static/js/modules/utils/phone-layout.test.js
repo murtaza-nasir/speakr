@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    advancedFilterCount, composerHeight, detailDates, formatCompactDate, phoneListShown, sameCalendarDay, skipTarget, speakerAt,
+    composerHeight, detailDates, formatCompactDate, phoneListShown, sameCalendarDay, skipTarget, speakerAt,
 } from './phone-layout.js';
 
 const now = new Date(2026, 10, 15, 12, 0);
@@ -117,11 +117,3 @@ describe('the list as a screen', () => {
     });
 });
 
-describe('the filters behind the search field', () => {
-    it('counts each kind once', () => {
-        expect(advancedFilterCount()).toBe(0);
-        expect(advancedFilterCount({ tags: [1, 2], speakers: ['a'] })).toBe(2);
-        expect(advancedFilterCount({ datePreset: 'today', dateRange: { start: '2026-01-01', end: '' } })).toBe(1);
-        expect(advancedFilterCount({ dateRange: { start: '', end: '2026-01-01' }, audioRemoved: true, needsTranscription: true, needsSummary: true, needsSpeakers: true })).toBe(5);
-    });
-});

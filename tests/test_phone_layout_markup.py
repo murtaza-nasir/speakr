@@ -206,7 +206,7 @@ def test_an_incognito_recording_has_no_download_control():
         assert INCOGNITO_GATE in _element_with(phone, needle), needle
     sheets = _read(PHONE_DIR, 'recording-sheets.html')
     audio = sheets[:sheets.index('data-phone-action="download-audio"')]
-    assert '<template v-if="!selectedRecording.incognito">' in audio[audio.rindex('<div v-if="(!selectedRecording.is_shared'):] \
+    assert '<template v-if="!selectedRecording.incognito">' in audio[audio.rindex('<div v-if="canShareRecording(selectedRecording)'):] \
         or INCOGNITO_GATE in audio[audio.rindex('<template'):]
     # copy stays
     for call in ('copySummary', 'copyNotes', 'copyTranscription'):

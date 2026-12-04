@@ -47,11 +47,11 @@
                     <img src="{{ url_for('static', filename='img/icon-64.png') }}" srcset="{{ url_for('static', filename='img/icon-64.png') }} 1x, {{ url_for('static', filename='img/icon-128.png') }} 2x" alt="Speakr" class="app-logo w-7 h-7">
                 </a>
                 <h1 v-if="!editingTitle"
-                    @dblclick="selectedRecording.can_edit !== false ? toggleEditTitle() : null"
+                    @dblclick="canEditRecording(selectedRecording) ? toggleEditTitle() : null"
                     :class="[
                         'text-base sm:text-lg font-semibold truncate transition-opacity min-w-0',
                         selectedRecording.is_shared ? 'text-[var(--text-accent)]' : 'text-[var(--text-primary)]',
-                        selectedRecording.can_edit !== false ? 'cursor-text hover:opacity-80' : ''
+                        canEditRecording(selectedRecording) ? 'cursor-text hover:opacity-80' : ''
                     ]"
                     dir="auto"
                     :title="selectedRecording.title || t('help.untitled')">
@@ -66,7 +66,7 @@
                        data-title-input
                        class="text-base sm:text-lg font-semibold bg-transparent border-b border-[var(--border-focus)] focus:outline-none text-[var(--text-primary)] flex-1 px-1 min-w-0"
                        :placeholder="t('help.untitled')">
-                <button v-if="!editingTitle && selectedRecording.can_edit !== false"
+                <button v-if="!editingTitle && canEditRecording(selectedRecording)"
                         @click="toggleEditTitle"
                         class="btn btn--icon btn--sm flex-shrink-0"
                         :title="t('tooltips.editTitle')">
@@ -77,7 +77,7 @@
                      queue item #4 — was lost when the bespoke
                      desktop-header.html merged into this adaptive
                      header. -->
-                <button v-if="!editingTitle && selectedRecording.can_edit !== false && selectedRecording.status === 'COMPLETED'"
+                <button v-if="!editingTitle && canRegenerateTitle(selectedRecording)"
                         @click="regenerateTitle"
                         :disabled="regeneratingTitle"
                         class="btn btn--icon btn--sm flex-shrink-0"
@@ -85,7 +85,7 @@
                     <i class="fas fa-sync-alt text-xs" :class="{ 'fa-spin': regeneratingTitle }"></i>
                 </button>
                 <!-- Status badge for non-completed recordings -->
-                <span v-if="!editingTitle && selectedRecording.status !== 'COMPLETED'"
+                <span v-if="!editingTitle && !isCompleted(selectedRecording)"
                       :class="getStatusClass(selectedRecording.status)"
                       class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap flex-shrink-0">
                     ${formatRecordingStatus(selectedRecording)}

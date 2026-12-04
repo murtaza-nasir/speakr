@@ -322,8 +322,16 @@ class TestFrontendTemplates(unittest.TestCase):
         for tmpl in self.TEMPLATE_FILES:
             content = self._read_template(tmpl)
             self.assertIn("<component :is=", content, f"Missing dynamic component in {tmpl}")
-            self.assertIn("startsWith('video/')", content, f"Missing video/ check in {tmpl}")
+            self.assertIn("isVideoRecording(", content, f"Missing video/ check in {tmpl}")
             self.assertIn("</component>", content, f"Missing </component> in {tmpl}")
+
+    def test_the_video_rule_has_one_owner(self):
+        """The templates ask isVideoRecording (static/js/modules/utils/recording-rules.js)."""
+        rules = self._read_template('static/js/modules/utils/recording-rules.js')
+        self.assertIn("export const isVideoRecording", rules)
+        self.assertIn("startsWith('video/')", rules)
+        share_app = self._read_template('static/js/share-page.js')
+        self.assertRegex(share_app, r"return \{[^}]*\bisVideoRecording\b")
 
     def test_no_bare_audio_elements_in_main_players(self):
         """Main player templates should not have bare <audio elements (replaced by component)."""

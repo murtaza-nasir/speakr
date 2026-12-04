@@ -7,7 +7,7 @@
     theme does with its status bar. -#}
 {% from 'components/queue/_queue.html' import queue_panel, queue_rows %}
 {% from 'components/phone/_sheet.html' import phone_sheet %}
-<div v-if="queuePlace === 'float' && queuePopupShown && queuePanelOpen" class="queue-float"
+<div v-if="queueFloatShown" class="queue-float"
      :class="{ 'queue-float--status': queueStatusBar }" data-queue-float>
     {{ queue_panel('float') }}
 </div>

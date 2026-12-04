@@ -57,9 +57,9 @@
                     </div>
                     <!-- Custom Audio/Video Player -->
                     <div v-else>
-                        <component :is="recording.mime_type && recording.mime_type.startsWith('video/') ? 'video' : 'audio'"
+                        <component :is="isVideoRecording(recording) ? 'video' : 'audio'"
                                ref="audioPlayer"
-                               :class="recording.mime_type && recording.mime_type.startsWith('video/') ? 'w-full rounded-lg mb-3' : 'hidden'"
+                               :class="isVideoRecording(recording) ? 'w-full rounded-lg mb-3' : 'hidden'"
                                :src="shareAudioSrc"
                                @play="handleAudioPlayPause"
                                @pause="handleAudioPlayPause"

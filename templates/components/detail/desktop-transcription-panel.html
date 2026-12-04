@@ -96,7 +96,7 @@
 
             <!-- Edit -->
             <button @click="openTranscriptionEditor"
-                    :disabled="isTranscriptNotReadyStatus(selectedRecording?.status)"
+                    :disabled="isTranscriptNotReady(selectedRecording)"
                     v-if="selectedRecording && (viewingTranslation ? selectedRecording.transcription_translation : selectedRecording.transcription)"
                     class="btn btn--icon"
                     :title="viewingTranslation ? t('tooltips.editTranslation') : t('tooltips.editTranscript')">
@@ -110,7 +110,7 @@
     <!-- Transcription Content -->
     <div class="flex-1 overflow-y-auto p-4 relative" tabindex="0" role="region" :aria-label="t('transcription.title')">
         <!-- Floating Processing Indicator -->
-        <div v-if="selectedRecording.status === 'PROCESSING'"
+        <div v-if="isTranscribing(selectedRecording)"
              :class="['processing-indicator-floating', processingIndicatorMinimized ? 'minimized' : '']">
             <template v-if="!processingIndicatorMinimized">
                 <div class="processing-indicator-content">
@@ -133,7 +133,7 @@
         </div>
 
         <!-- No transcription state (only show if not processing and no transcription) -->
-        <div v-if="selectedRecording.status !== 'PROCESSING' && !selectedRecording.transcription" class="text-center py-8">
+        <div v-if="!isTranscribing(selectedRecording) && !selectedRecording.transcription" class="text-center py-8">
             <i class="fas fa-file-text text-3xl text-[var(--text-muted)] mb-3"></i>
             <p class="text-[var(--text-muted)]" v-text="t('transcription.noTranscription')" data-i18n="transcription.noTranscription"></p>
         </div>
@@ -162,7 +162,7 @@
                     <span class="text-sm text-[var(--text-muted)]" v-text="t('translation.incognitoUnavailable')" data-i18n="translation.incognitoUnavailable"></span>
                 </div>
             </template>
-            <template v-else-if="selectedRecording.can_edit !== false">
+            <template v-else-if="canTranslate(selectedRecording)">
                 <div class="flex items-center justify-center gap-2">
                     <button @click="generateTranslation()" :disabled="translationJobActive"
                             class="btn btn--primary" :class="{ 'opacity-50 cursor-not-allowed': translationJobActive }">

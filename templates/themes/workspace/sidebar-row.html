@@ -24,7 +24,7 @@
                             <span v-else class="ws-row__lead">
                                 <span class="ws-status"
                                       :class="'ws-status--' + String(recording.status || '').toLowerCase()"
-                                      :title="recording.status === 'COMPLETED' ? '' : formatRecordingStatus(recording)"></span>
+                                      :title="isCompleted(recording) ? '' : formatRecordingStatus(recording)"></span>
                             </span>
 
                             <h4 dir="auto" class="ws-row__title">
@@ -33,7 +33,7 @@
                             {% include 'components/assistant/answering-mark.html' %}
 
                             <!-- State text for work in progress or failed -->
-                            <span v-if="recording.status !== 'COMPLETED'"
+                            <span v-if="!isCompleted(recording)"
                                   :class="getStatusClass(recording.status)"
                                   class="status-badge ws-row__state">
                                 ${formatRecordingStatus(recording)}
@@ -41,13 +41,13 @@
 
                             <span class="ws-row__meta">
                                 <!-- Folder dot, only in the All view and while folders are on -->
-                                <span v-if="recording.folder && recording.folder.is_foreign && !recording.incognito"
+                                <span v-if="showsListForeignFolder(recording)"
                                       class="ws-glyph ws-glyph--shared"
                                       :title="t('sharing.sharedBadge') + ': ' + recording.folder.name">
                                     <i class="fas fa-folder" :style="{ color: folderMarkColor(recording.folder.color) || '' }"></i>
                                     <i class="fas fa-share-nodes"></i>
                                 </span>
-                                <button v-if="foldersEnabled && !filterFolder && recording.folder_id && !recording.incognito && !(recording.folder && recording.folder.is_foreign)"
+                                <button v-if="showsListFolderChip(recording)"
                                         type="button"
                                         @click.stop="filterFolder = recording.folder_id"
                                         class="ws-glyph ws-glyph--folder"
@@ -72,17 +72,17 @@
                                 </span>
 
                                 <!-- Sharing -->
-                                <span v-if="recording.is_shared || recording.has_group_tags || recording.shared_with_count > 0 || recording.public_share_count > 0"
+                                <span v-if="hasSharingBadge(recording)"
                                       class="ws-glyph"
                                       :title="[
                                           recording.is_shared ? t('sharing.sharedBy') + ' ' + (recording.owner_username || t('sharing.unknown')) : '',
                                           recording.has_group_tags ? t('sharing.teamRecording') : '',
-                                          !recording.is_shared && recording.shared_with_count > 0 ? t('sharing.sharedWith') + ' ' + recording.shared_with_count + ' ' + t('sharing.users') : '',
-                                          !recording.is_shared && recording.public_share_count > 0 ? recording.public_share_count + ' ' + t('sharing.publicLinksGenerated') : ''
+                                          isSharedOut(recording) ? t('sharing.sharedWith') + ' ' + recording.shared_with_count + ' ' + t('sharing.users') : '',
+                                          hasPublicLinks(recording) ? recording.public_share_count + ' ' + t('sharing.publicLinksGenerated') : ''
                                       ].filter(s => s).join(' • ')">
                                     <i v-if="recording.is_shared" class="fas fa-arrow-down"></i>
                                     <i v-else-if="recording.has_group_tags" class="fas fa-users"></i>
-                                    <i v-else-if="recording.shared_with_count > 0" class="fas fa-arrow-up"></i>
+                                    <i v-else-if="isSharedOut(recording)" class="fas fa-arrow-up"></i>
                                     <i v-else class="fas fa-globe"></i>
                                 </span>
                                 <span v-if="recording.audio_deleted_at" class="ws-glyph" :title="t('audioRemoved.label')"><i class="fas fa-volume-xmark"></i></span>
@@ -92,11 +92,11 @@
                                         :title="recording.duplicate_info.total_copies + ' ' + (t('upload.copies') || 'copies')">
                                     <i class="fas fa-copy"></i>
                                 </button>
-                                <span v-if="recording.mime_type && recording.mime_type.startsWith('video/') && !recording.audio_deleted_at && !recording.incognito"
+                                <span v-if="showsVideoMark(recording)"
                                       class="ws-glyph" :title="t('tooltips.video')"><i class="fas fa-video"></i></span>
 
                                 <!-- Star and inbox keep their click-to-toggle behaviour -->
-                                <template v-if="recording.status === 'COMPLETED'">
+                                <template v-if="isCompleted(recording)">
                                     <button v-if="recording.is_highlighted" type="button"
                                             @click.stop="toggleHighlight(recording)"
                                             class="ws-glyph ws-glyph--star"

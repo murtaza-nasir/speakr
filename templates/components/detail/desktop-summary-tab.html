@@ -11,7 +11,7 @@
 <div v-if="selectedTab === 'summary'" class="h-full flex flex-col overflow-hidden">
 
     <!-- In progress -->
-    <div v-if="selectedRecording.status === 'SUMMARIZING'" class="flex-1 overflow-y-auto px-4 py-4">
+    <div v-if="isSummarizing(selectedRecording)" class="flex-1 overflow-y-auto px-4 py-4">
         <div class="empty">
             <div class="spinner spinner--lg"></div>
             <div class="empty__title" v-text="t('summary.summaryInProgress')"></div>
@@ -34,7 +34,7 @@
                     <i class="fas fa-magic"></i>
                     <span>${ t('summary.generateSummary') }</span>
                 </button>
-                <button v-if="!processedTranscription.isError && !selectedRecording.incognito && selectedRecording.can_edit !== false"
+                <button v-if="!processedTranscription.isError && !selectedRecording.incognito && canEditRecording(selectedRecording)"
                         class="btn btn--ghost btn--icon"
                         @click="openRegenerateSummaryModal(selectedRecording)"
                         :title="t('summary.customizePrompt')">
