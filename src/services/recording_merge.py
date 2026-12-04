@@ -200,7 +200,7 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # title step names the merged recording like an upload (AI title or naming
     # template); without an LLM its fallback is the "<first title> (merged)"
     # filename, the name merges had before (#412).
-    from src.utils.titles import resolve_upload_title, upload_title_source
+    from src.services.recording_create import announce_created, new_recording
     user_title = (title or '').strip()
     merged_name = user_title or f"{first.title or 'Recording'} (merged)"
 
@@ -250,23 +250,21 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     if first_folder is not None and folder_assign_error(first, first_folder, user, 'folder_access_denied'):
         first_folder = None
 
-    recording = Recording(
-        audio_path=None,
+    recording = new_recording(
+        user.id,
+        source='merge',
         original_filename=f"{merged_name}.m4a",
-        title=resolve_upload_title(user_title, f"{merged_name}.m4a"),
-        title_source=upload_title_source(user_title),
+        title=user_title,
         # 'QUEUED' matches what job_queue.enqueue() sets for a transcription-side
         # job; set it here too so the row is consistent even before enqueue.
         status='QUEUED',
         meeting_date=merged_meeting_date,
-        user_id=user.id,
         mime_type='audio/mp4',
         notes=merged_notes,
         participants=merged_participants,
         prompt_variables=merged_prompt_variables,
-        processing_source='merge',
+        keep_audio_only=True,  # the merge produces audio only (_concat_audio)
     )
-    db.session.add(recording)
     if first_folder is not None:
         # The folder and its shares (#515)
         assign_folder(recording, first_folder)
@@ -283,8 +281,7 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
                             if not tag_apply_error(user, recording, tag)])
 
     db.session.commit()
-    from src.services.webhook_dispatch import emit_recording_created
-    emit_recording_created(recording)
+    announce_created(recording)
 
     try:
         job_queue.enqueue(

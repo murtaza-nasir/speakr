@@ -405,6 +405,30 @@ def test_merge_job_joins_parts_and_queues_one_transcription(ctx):
     assert enqueue.call_args.kwargs["params"] == {"language": "fr"}
 
 
+def test_a_rename_while_the_parts_are_joined_is_kept(ctx):
+    """The title is set when the joined recording is created; the merge job
+    leaves a later rename alone."""
+    from src.services import recording_merge
+    user = _user()
+    rec, _parts, params = _claimed_group(user)
+    assert rec.title == "Recording - p0.m4a" and rec.title_source is None
+    rec.title, rec.title_source = "Renamed", "user"
+    db.session.commit()
+
+    def _fake_concat(inputs, output, spans=None):
+        with open(output, "wb") as f:
+            f.write(b"\x00" * 1024)
+
+    with patch("src.services.recording_merge.get_storage_service", return_value=_MergeStorage(ctx)), \
+         patch("src.services.recording_merge._concat_audio", side_effect=_fake_concat), \
+         patch("src.services.recording_merge.job_queue.enqueue", return_value=1):
+        recording_merge.run_merge_job(rec, params)
+
+    db.session.expire_all()
+    rec = db.session.get(Recording, rec.id)
+    assert rec.audio_path and (rec.title, rec.title_source) == ("Renamed", "user")
+
+
 def test_merge_job_refuses_parts_of_another_recording(ctx):
     from src.services import recording_merge
     user = _user()

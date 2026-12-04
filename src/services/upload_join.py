@@ -154,32 +154,33 @@ def _joined_filename(first_name):
 
 
 def create_joined_recording(owner, parts, *, title=None, notes=None, folder=None, tags=(),
-                            prompt_variables=None, transcribe_params=None):
-    """Create the recording for a claimed group and queue the merge job. Commits."""
+                            prompt_variables=None, transcribe_params=None, source='upload'):
+    """Create the recording for a claimed group and queue the merge job. Commits.
+
+    source is the processing_source of the upload the parts came from.
+    """
     from src.services.job_queue import job_queue
-    from src.utils.titles import resolve_upload_title, upload_title_source
+    from src.services.recording_create import new_recording
 
     now = datetime.utcnow()
     original_filename = _joined_filename(parts[0].original_filename)
     meeting_dates = [p.meeting_date for p in parts if p.meeting_date]
     durations = [_kept_seconds(p) for p in parts]
-    recording = Recording(
-        audio_path=None,
-        original_filename=original_filename,
-        title=resolve_upload_title(title, original_filename),
-        title_source=upload_title_source(title),
-        file_size=sum(p.file_size or 0 for p in parts),
+    # QUEUED: the merge job is queued below.
+    recording = new_recording(
+        owner.id,
+        source=source,
         status='QUEUED',
+        original_filename=original_filename,
+        title=title,
+        file_size=sum(p.file_size or 0 for p in parts),
         meeting_date=min(meeting_dates) if meeting_dates else now,
-        user_id=owner.id,
         mime_type='audio/mp4',
         audio_duration_seconds=sum(durations) if all(d for d in durations) else None,
         notes=notes,
-        processing_source='upload',
         prompt_variables=prompt_variables,
         keep_audio_only=True,  # the merge produces audio only
     )
-    db.session.add(recording)
     if folder is not None:
         # The folder and its shares (#515)
         from src.services.folder_assign import assign_folder
