@@ -13,6 +13,7 @@ lists.
 from sqlalchemy import case, func
 from sqlalchemy.orm import defer, joinedload, selectinload, with_expression
 
+from src.services.recording_access import is_owner, shares_of
 from src.database import db
 from src.models import (
     Folder, GroupMembership, InternalShare, Recording, RecordingTag, Share, SharedRecordingState, Tag, User,
@@ -124,15 +125,11 @@ class RecordingListBatch:
     def __init__(self, recordings, viewer, share_map=None, duplicates=True):
         self.viewer = viewer
         ids = [r.id for r in recordings]
-        foreign = [r for r in recordings if r.user_id != viewer.id]
+        foreign = [r for r in recordings if not is_owner(r, viewer)]
         foreign_ids = [r.id for r in foreign]
 
         if share_map is None:
-            share_map = {}
-            if foreign_ids:
-                share_map = {s.recording_id: s for s in InternalShare.query.filter(
-                    InternalShare.recording_id.in_(foreign_ids),
-                    InternalShare.shared_with_user_id == viewer.id)}
+            share_map = shares_of(viewer, foreign_ids)
         self.share_map = share_map
 
         self.shared_with_counts = _counts(InternalShare.recording_id, ids)
@@ -214,21 +211,21 @@ class RecordingListBatch:
 
     def user_status(self, recording):
         """get_user_recording_status for the viewer: (is_inbox, is_highlighted)."""
-        if recording.user_id == self.viewer.id:
+        if is_owner(recording, self.viewer):
             return (recording.is_inbox, recording.is_highlighted)
         state = self.states.get(recording.id)
         return (state.is_inbox, state.is_highlighted) if state else (True, False)
 
     def user_notes(self, recording):
         """Recording.get_user_notes for the viewer."""
-        if recording.user_id == self.viewer.id:
+        if is_owner(recording, self.viewer):
             return recording.notes
         state = self.states.get(recording.id)
         return state.personal_notes if state else None
 
     def user_archived(self, recording):
         """get_user_archived for the viewer."""
-        if recording.user_id == self.viewer.id:
+        if is_owner(recording, self.viewer):
             return bool(recording.is_archived)
         state = self.states.get(recording.id)
         return bool(state and state.is_archived)

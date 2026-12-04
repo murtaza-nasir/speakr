@@ -882,15 +882,6 @@ def emits(*events):
     return decorator
 
 
-_has_recording_access = None
-
-
-def init_access_check(has_recording_access):
-    """The access rule of the application (src/app.py), given at start."""
-    global _has_recording_access
-    _has_recording_access = has_recording_access
-
-
 def media_event():
     """Play or download, by the download parameter of the audio routes."""
     from flask import request
@@ -962,7 +953,8 @@ def _record_access(event, dedup, details, recording_of, view_args, status):
         record(event, recording=recording, details=values, dedup=dedup, dedup_extra=extra)
         return
     from flask_login import current_user
-    if _has_recording_access is not None and not _has_recording_access(recording, current_user):
+    from src.services.recording_access import VIEW, can
+    if not can(current_user, recording, VIEW):
         record(event, recording=recording, outcome='denied', details=values,
                dedup=DEDUP_DENIED, dedup_extra=extra)
 

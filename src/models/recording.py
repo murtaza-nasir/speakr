@@ -36,6 +36,12 @@ def resolved_span(start, end):
     return (start or 0, end)
 
 
+
+def _is_owner(recording, user):
+    """recording_access.is_owner, imported when called (models load first)."""
+    from src.services.recording_access import is_owner
+    return is_owner(recording, user)
+
 class Recording(db.Model):
     """Main recording model storing audio files and their metadata."""
 
@@ -243,7 +249,7 @@ class Recording(db.Model):
         settings of such a tag do not apply to the owner's recording.
         """
         visible = self.get_visible_tags(viewer_user, member_group_ids)
-        if viewer_user is None or self.user_id != viewer_user.id:
+        if viewer_user is None or not _is_owner(self, viewer_user):
             return visible
         shown = {tag.id for tag in visible}
         return [tag for tag in (self.tags or []) if tag.id in shown or tag.group_id]
@@ -273,7 +279,7 @@ class Recording(db.Model):
         if user is None:
             return self.notes
 
-        if self.user_id == user.id:
+        if _is_owner(self, user):
             return self.notes  # Owner sees Recording.notes
         else:
             # Shared user sees their personal notes
@@ -427,7 +433,7 @@ class Recording(db.Model):
         else:
             visible_tags = self.get_visible_tags(viewer_user)
             tag_dict, folder_dict = (lambda tag: tag.to_dict()), (lambda folder: folder.to_dict())
-        is_foreign = viewer_user is not None and self.user_id != viewer_user.id
+        is_foreign = viewer_user is not None and not _is_owner(self, viewer_user)
         # While folders are off, the recording's folder is not shown, to the
         # owner or anyone else; folder_id stays stored
         from src.services.folder_assign import folders_enabled
@@ -450,13 +456,11 @@ class Recording(db.Model):
                 return tags, None, None
             return tags, folder_dict(self.folder), self.folder_id
 
-        from src.models.sharing import InternalShare
         if share_map is not None:
             share = share_map.get(self.id)
         else:
-            share = InternalShare.query.filter_by(
-                recording_id=self.id, shared_with_user_id=viewer_user.id
-            ).first()
+            from src.services.recording_access import shares_of
+            share = shares_of(viewer_user, [self.id]).get(self.id)
         reason_tag_id = share.source_tag_id if share else None
         reason_folder_id = getattr(share, 'source_folder_id', None) if share else None
 

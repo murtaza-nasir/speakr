@@ -8,6 +8,7 @@ anyone else.
 
 from sqlalchemy import select
 
+from src.services.recording_access import is_owner
 from src.database import db
 from src.models.sharing import SharedRecordingState
 
@@ -17,7 +18,7 @@ def _state(recording, user):
 
 
 def get_user_archived(recording, user):
-    if recording.user_id == user.id:
+    if is_owner(recording, user):
         return bool(recording.is_archived)
     state = _state(recording, user)
     return bool(state and state.is_archived)
@@ -25,7 +26,7 @@ def get_user_archived(recording, user):
 
 def set_user_archived(recording, user, value, commit=True):
     value = bool(value)
-    if recording.user_id == user.id:
+    if is_owner(recording, user):
         recording.is_archived = value
     else:
         state = _state(recording, user)
@@ -70,7 +71,7 @@ def archived_condition(recording_model, user_id):
 def set_user_notes(recording, user, notes):
     """The owner writes the recording's notes; anyone else writes their own
     personal notes and never sees or changes the owner's (mailr spec Q2)."""
-    if recording.user_id == user.id:
+    if is_owner(recording, user):
         recording.notes = notes
         return
     state = _state(recording, user)

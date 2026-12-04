@@ -11,6 +11,7 @@ import json
 import re
 from datetime import datetime
 
+from src.services.recording_access import is_owner
 from src.database import db
 from src.models import Recording
 from src.services.embeddings import (basic_text_search_chunks, semantic_search_chunks, search_mode_of,
@@ -323,7 +324,7 @@ def tool_get_notes(ctx, args):
         return {'error': err}
     # Decision (2026-08-28): only the user's OWN notes, never notes on
     # recordings shared with them, regardless of toggles.
-    if rec.user_id != ctx.user_id:
+    if not is_owner(rec, ctx.user_id):
         return {'error': "Notes are only available on your own recordings"}
     if not rec.notes:
         return {'error': f"Recording {rec.id} has no notes"}

@@ -37,6 +37,7 @@ from datetime import datetime
 
 from flask import current_app
 
+from src.services.recording_access import is_owner
 from src.database import db
 from src.services.recording_deletion import delete_recording_completely
 from src.models import Recording
@@ -164,7 +165,7 @@ def _validate_sources(user, recording_ids, storage, require_settled=True):
     recordings = []
     for rid in ordered_ids:
         rec = db.session.get(Recording, rid)
-        if not rec or rec.user_id != user.id:
+        if not rec or not is_owner(rec, user):
             raise MergeError("One or more recordings were not found.")
         if require_settled and rec.status not in _STABLE_STATUSES:
             raise MergeError(

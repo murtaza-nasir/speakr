@@ -41,12 +41,8 @@ from datetime import datetime
 
 from sqlalchemy import func
 
+from src.services.recording_access import VIEW, can, is_owner
 from src.database import db
-
-
-def _default_access():
-    from src.app import has_recording_access
-    return has_recording_access
 
 
 def tag_use_error(user_id, tag):
@@ -60,22 +56,21 @@ def tag_use_error(user_id, tag):
     return None if tag.user_id == user_id else 'personal_tag_apply_own_only'
 
 
-def tag_apply_error(user, recording, tag, has_access=None):
+def tag_apply_error(user, recording, tag):
     """Why user may not put tag on recording, as an error key, or None.
 
     Keys: tag_not_found, tag_access_denied, personal_tag_apply_own_only,
     group_tag_apply_restricted, group_tag_apply_denied and, for a personal
     tag on a recording the user cannot see, recording_not_found.
-    has_access is has_recording_access (None reads src.app's).
+    Access to the recording is recording_access's.
     """
     from src.services.tag_sharing import group_tag_apply_error
     error = tag_use_error(user.id, tag)
     if error:
         return error
-    has_access = has_access or _default_access()
     if tag.group_id:
-        return group_tag_apply_error(recording, tag.group_id, user, has_access)
-    if not has_access(recording, user):
+        return group_tag_apply_error(recording, tag.group_id, user)
+    if not can(user, recording, VIEW):
         return 'recording_not_found'
     return None
 
@@ -87,7 +82,7 @@ REMOVE_ERRORS = {
 }
 
 
-def tag_remove_error(user, recording, tag, has_access=None):
+def tag_remove_error(user, recording, tag):
     """Why user may not take tag off recording, as an error key, or None.
 
     The rule of tag_apply_error, so a user takes off the tags the user may
@@ -100,9 +95,9 @@ def tag_remove_error(user, recording, tag, has_access=None):
     personal_tag_remove_own_only, group_tag_remove_restricted,
     group_tag_remove_denied and recording_not_found.
     """
-    if tag is not None and tag.group_id and recording.user_id == user.id:
+    if tag is not None and tag.group_id and is_owner(recording, user):
         return None
-    error = tag_apply_error(user, recording, tag, has_access)
+    error = tag_apply_error(user, recording, tag)
     return REMOVE_ERRORS.get(error, error)
 
 

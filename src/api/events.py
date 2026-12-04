@@ -8,6 +8,7 @@ from flask import Blueprint, jsonify, current_app, make_response
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
+from src.services.recording_access import has_recording_access
 from src.database import db
 from src.models import *
 from src.utils import *
@@ -20,15 +21,13 @@ from src.utils.localization import api_error
 events_bp = Blueprint('events', __name__)
 
 # Global helpers (will be injected from app)
-has_recording_access = None
 bcrypt = None
 csrf = None
 limiter = None
 
 def init_events_helpers(**kwargs):
     """Initialize helper functions and extensions from app."""
-    global has_recording_access, bcrypt, csrf, limiter
-    has_recording_access = kwargs.get('has_recording_access')
+    global bcrypt, csrf, limiter
     bcrypt = kwargs.get('bcrypt')
     csrf = kwargs.get('csrf')
     limiter = kwargs.get('limiter')

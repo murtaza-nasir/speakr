@@ -118,69 +118,6 @@ class InternalShare(db.Model):
         }
 
     @staticmethod
-    def get_user_max_permissions(recording, user):
-        """
-        Get the maximum permissions a user can grant for a recording.
-
-        Args:
-            recording: Recording object
-            user: User object attempting to share
-
-        Returns:
-            Dict with 'can_edit' and 'can_reshare' boolean flags
-        """
-        # Owner has unlimited permissions
-        if recording.user_id == user.id:
-            return {'can_edit': True, 'can_reshare': True}
-
-        # Get user's share for this recording
-        user_share = InternalShare.query.filter_by(
-            recording_id=recording.id,
-            shared_with_user_id=user.id
-        ).first()
-
-        if not user_share:
-            # User has no access
-            return {'can_edit': False, 'can_reshare': False}
-
-        # User can only grant what they have
-        return {
-            'can_edit': user_share.can_edit,
-            'can_reshare': user_share.can_reshare
-        }
-
-    @staticmethod
-    def validate_reshare_permissions(recording, grantor_user, requested_permissions):
-        """
-        Validate that a user can grant the requested permissions.
-
-        Args:
-            recording: Recording object being shared
-            grantor_user: User attempting to share (current_user)
-            requested_permissions: Dict with 'can_edit' and 'can_reshare' flags
-
-        Returns:
-            Tuple of (is_valid: bool, error code: str or None); the code is a
-            server.apiError key (#477)
-        """
-        # Owner can grant anything
-        if recording.user_id == grantor_user.id:
-            return True, None
-
-        # Get grantor's permissions
-        max_permissions = InternalShare.get_user_max_permissions(recording, grantor_user)
-
-        # Validate edit permission
-        if requested_permissions.get('can_edit', False) and not max_permissions['can_edit']:
-            return False, 'reshare_edit_not_permitted'
-
-        # Validate reshare permission
-        if requested_permissions.get('can_reshare', False) and not max_permissions['can_reshare']:
-            return False, 'reshare_reshare_not_permitted'
-
-        return True, None
-
-    @staticmethod
     def find_downstream_shares(recording_id, user_id):
         """
         Find every share of a recording that reaches people through a user:

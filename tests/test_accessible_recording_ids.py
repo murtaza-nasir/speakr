@@ -2,11 +2,14 @@
 
 The helper was defined twice, in src/api/recordings.py and in
 src/services/embeddings.py. Both copies now name the function of
-src/services/recording_scope.py. These tests compare it with the deleted
-body, which read the internal sharing setting through the module of each
-copy, for manual, group tag and group folder shares, for shared recordings
-that are not completed, and with internal sharing on and off in System
-Settings.
+src/services/recording_access.py (re-exported by recording_scope). These
+tests compare it with the deleted body, which read the internal sharing
+setting through the module of each copy, for manual, group tag and group
+folder shares, and with internal sharing on and off in System Settings.
+
+A shared recording that is not completed is no longer listed: the lists
+follow the rule of the API v1 list and the Shared with me list
+(recording_access.listed_condition, decision of the access refactor).
 
 SHARED-DB: users, recordings, shares and the setting row are restored.
 """
@@ -34,9 +37,10 @@ def _deleted_copy(module, user_id):
     own_recordings = db.session.query(Recording.id).filter_by(user_id=user_id).all()
     accessible_ids.update([r.id for r in own_recordings])
     if module._self.ENABLE_INTERNAL_SHARING:
-        shared_recordings = db.session.query(InternalShare.recording_id).filter_by(
-            shared_with_user_id=user_id
-        ).all()
+        # Since the access refactor: completed recordings of other users only
+        shared_recordings = db.session.query(InternalShare.recording_id).join(
+            Recording, Recording.id == InternalShare.recording_id
+        ).filter(InternalShare.shared_with_user_id == user_id, Recording.status == "COMPLETED").all()
         accessible_ids.update([r.recording_id for r in shared_recordings])
     return list(accessible_ids)
 
@@ -118,8 +122,9 @@ def test_with_sharing_on_every_kind_of_share_counts(world):
     with app.app_context():
         SystemSetting.set_setting(KEY, "true", setting_type="boolean")
         got = set(recording_scope.get_accessible_recording_ids(world["me"]))
-    # Unlike scope_condition, shares of recordings that are not completed count.
-    assert got == {world[k] for k in ("mine", "mine_queued", "manual", "group_tag", "group_folder", "processing")}
+    # As in scope_condition, a shared recording counts once it is completed;
+    # the user's own recordings count whatever their status.
+    assert got == {world[k] for k in ("mine", "mine_queued", "manual", "group_tag", "group_folder")}
 
 
 def test_with_sharing_off_only_own_recordings_count(world):

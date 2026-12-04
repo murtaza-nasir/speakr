@@ -141,9 +141,8 @@ def _share_ended(notice):
     ids = params.get('recording_ids') or []
     if not ids:
         return True
-    still = {rid for (rid,) in db.session.query(InternalShare.recording_id).filter(
-        InternalShare.shared_with_user_id == notice.user_id,
-        InternalShare.recording_id.in_(ids))}
+    from src.services.recording_access import still_shared_ids
+    still = still_shared_ids(notice.user_id, ids)
     if len(still) == len(set(ids)):
         return False
     if not still:

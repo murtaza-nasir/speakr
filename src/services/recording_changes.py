@@ -176,14 +176,13 @@ def _before_flush(session, flush_context, instances):
 
 
 def _tombstones_for_deleted_recording(session, recording, now):
-    from src.models import InternalShare
+    from src.services.recording_access import recipient_ids
     reason = session.info.get('tombstone_reason', 'deleted')
     users = set()
     if recording.user_id is not None:
         users.add(recording.user_id)
-    for (uid,) in session.query(InternalShare.shared_with_user_id).filter(
-            InternalShare.recording_id == recording.id).all():
-        users.add(uid)
+    # Every recipient, also while sharing is off: a client may hold the recording
+    users.update(recipient_ids(recording.id, session, any_setting=True))
     for uid in users:
         _add_tombstone(session, recording.id, uid, now, reason)
 

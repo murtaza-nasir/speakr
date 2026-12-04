@@ -45,6 +45,7 @@ cases, and tests/test_reprocess_follow_ups.py the work that follows a
 transcript.
 """
 
+from src.services.recording_access import is_owner
 from src.database import db
 from src.models import Event
 from src.models.recording_status import IN_PROGRESS_STATUSES
@@ -89,10 +90,11 @@ def reprocess_error(recording, user, denied_key='recording_reprocess_denied',
     missing_key are the route's own codes for a refusal and a recording the
     user cannot see.
     """
-    from src.app import has_recording_access
-    if recording is None or not has_recording_access(recording, user):
+    from src.services.recording_access import NOT_FOUND, REPROCESS, refusal
+    refused = refusal(user, recording, REPROCESS)
+    if refused == NOT_FOUND:
         return missing_key, 404
-    if not has_recording_access(recording, user, require_edit=True):
+    if refused:
         return denied_key, 403
     if is_processing(recording):
         return 'recording_already_processing', 400
@@ -221,7 +223,7 @@ def caller_summary_prompt(recording, user, custom_prompt, append):
     passed as the prompt that runs. A prompt the caller sends to replace the
     resolved one is used unchanged.
     """
-    if user is None or recording.user_id is None or recording.user_id == user.id:
+    if user is None or recording.user_id is None or is_owner(recording, user):
         return custom_prompt, append
     if custom_prompt and not append:
         return custom_prompt, append
@@ -251,8 +253,8 @@ def summary_prompt_used(recording, user, custom_prompt=None, prompt_mode='replac
     text = custom_prompt.strip() if isinstance(custom_prompt, str) and custom_prompt.strip() else None
     mode = (prompt_mode or 'replace').strip().lower() if isinstance(prompt_mode, str) else 'replace'
     replacing = bool(text) and mode != 'append'
-    is_owner = user is None or recording.user_id is None or recording.user_id == user.id
-    if not replacing and is_owner:
+    owns = user is None or recording.user_id is None or is_owner(recording, user)
+    if not replacing and owns:
         return None
     base, source, supplier = resolve_summary_prompt_detail(recording, user)
     if replacing and not same_prompt(text, base):
@@ -387,7 +389,7 @@ def run_deferred_follow_up_summary(recording_id):
     recording that is processing again keeps it for the next end of
     processing. Returns the job id, or None.
     """
-    from src.app import has_recording_access
+    from src.services.recording_access import REPROCESS, can
     from src.models import Recording, User
     recording = db.session.get(Recording, recording_id)
     if recording is None or recording.follow_up_summary_user_id is None:
@@ -397,7 +399,7 @@ def run_deferred_follow_up_summary(recording_id):
     user = db.session.get(User, recording.follow_up_summary_user_id)
     recording.follow_up_summary_user_id = None
     db.session.commit()
-    if user is None or not has_recording_access(recording, user, require_edit=True):
+    if user is None or not can(user, recording, REPROCESS):
         return None
     return queue_follow_up_summary(recording, user)
 
