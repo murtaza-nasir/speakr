@@ -200,7 +200,7 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # title step names the merged recording like an upload (AI title or naming
     # template); without an LLM its fallback is the "<first title> (merged)"
     # filename, the name merges had before (#412).
-    from src.services.recording_create import new_recording
+    from src.services.recording_create import announce_created, new_recording
     user_title = (title or '').strip()
     merged_name = user_title or f"{first.title or 'Recording'} (merged)"
 
@@ -281,8 +281,7 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
                             if not tag_apply_error(user, recording, tag)])
 
     db.session.commit()
-    from src.services.webhook_dispatch import emit_recording_created
-    emit_recording_created(recording)
+    announce_created(recording)
 
     try:
         job_queue.enqueue(

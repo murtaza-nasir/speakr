@@ -76,7 +76,7 @@ from src.models import (
     Folder, GroupMembership, ProcessingJob, Recording, SystemSetting, Tag,
 )
 from src.models.recording_status import WAITING_STATUSES
-from src.services.recording_create import new_recording
+from src.services.recording_create import announce_created, new_recording
 from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
@@ -1085,8 +1085,7 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
     # Webhook event (#275). Fan-out happens off-request via the
     # dispatcher; this call only enqueues a delivery row per matching
     # subscription, so it is cheap and safe inside the request path.
-    from src.services.webhook_dispatch import emit_recording_created
-    emit_recording_created(recording)
+    announce_created(recording)
 
 
 def ingest(

@@ -2,7 +2,7 @@
 
 P11: recording.created fired only for /upload, upload join and the v1/ASR
 uploads. The share target, watch folder, merge and recording-session finalize
-now call the same emit_recording_created helper.
+now call the same helper, recording_create.announce_created.
 P12: the summary step reports its own result. The first summary of an upload
 (run inside the transcription job) now fires recording.summary.completed, and
 a failed summary fires recording.summary.failed instead of "completed".
@@ -86,8 +86,8 @@ def test_a_failed_summary_step_raises_and_leaves_the_event_to_its_caller(rec):
 
 def test_every_creation_path_emits_recording_created():
     """Each module that creates a recording (new_recording, #412) must call
-    emit_recording_created. tests/test_recording_create_paths.py counts the
-    event on every path."""
+    announce_created. tests/test_recording_create_paths.py counts the event
+    on every path."""
     creators = []
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "src")):
         for name in files:
@@ -103,10 +103,10 @@ def test_every_creation_path_emits_recording_created():
                 creators.append((rel, src))
     assert len(creators) >= 4
     missing = [rel for rel, src in creators
-               if rel != "src/services/upload_join.py" and "emit_recording_created(" not in src]
+               if rel != "src/services/upload_join.py" and "announce_created(" not in src]
     assert not missing, f"Recording created without recording.created: {missing}"
     # upload join emits from the /upload route after create_joined_recording
-    assert "emit_recording_created(recording)" in open(os.path.join(ROOT, "src/api/recordings.py")).read()
+    assert "announce_created(recording)" in open(os.path.join(ROOT, "src/api/recordings.py")).read()
 
 
 def test_merge_emits_recording_created(rec):

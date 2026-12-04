@@ -5,7 +5,8 @@ each built their own Recording with their own defaults, and the defaults
 drifted: the live-session placeholder had its own title rule, a joined
 upload dropped the source of the upload, a merge did not mark its audio-only
 output as audio only. This test reads every module under src/ and fails on
-a call of Recording(...) outside the owning module. Migrations are not
+a call of Recording(...) outside the owning module, and on a
+recording.created event sent outside its announce_created. Migrations are not
 scanned: they build rows of their own schema.
 """
 import ast
@@ -62,6 +63,27 @@ def test_every_creation_site_uses_the_factory():
         os.path.join("src", "services", "recording_merge.py"),
         os.path.join("src", "api", "recording_sessions.py"),
     }
+
+
+def test_only_the_recording_create_service_announces_a_new_recording():
+    """recording.created is sent by announce_created alone: no module calls
+    emit_recording_created, or sends the event by name, outside the owner and
+    the webhook dispatcher that defines the event."""
+    # The dispatcher defines the event; the webhook model lists the event names.
+    named_in = {os.path.join("src", "services", "webhook_dispatch.py"), os.path.join("src", "models", "webhook.py")}
+    offenders = []
+    for rel, tree in _modules():
+        if rel == OWNER:
+            continue
+        offenders += [f"{rel}:{c.lineno} calls emit_recording_created"
+                      for c in _calls(tree, "emit_recording_created")]
+        if rel in named_in:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and node.value == "recording.created":
+                offenders.append(f"{rel}:{node.lineno} names recording.created")
+    assert not offenders, ("Announce it with "
+                           "src/services/recording_create.announce_created:\n" + "\n".join(offenders))
 
 
 def test_every_ingest_source_is_a_recording_source():

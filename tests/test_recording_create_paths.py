@@ -18,7 +18,7 @@ import re
 import sys
 import uuid
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -32,7 +32,7 @@ from src.models import ProcessingJob, Recording, RecordingSession, RecordingTag,
 from src.models.sharing import SharedRecordingState
 from src.models.upload_join import UploadJoinPart
 from src.models.recording_status import INITIAL_STATUSES
-from src.services.recording_create import new_recording
+from src.services.recording_create import announce_created, new_recording
 from src.utils.titles import is_placeholder_title, placeholder_title
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -182,6 +182,23 @@ def _create_by_session(user, tmp_path, title):
     return resp.get_json()["recording_id"]
 
 
+def _create_by_recovery(user, tmp_path, title):
+    """A session the browser left: the hourly cleanup finishes it."""
+    from src.api.recording_sessions import cleanup_expired_sessions
+    assert title is None  # nobody types a title for a recovered session
+    c = _client(user)
+    sid = c.post("/upload/session", json={"mime_type": "audio/webm"}).get_json()["session_id"]
+    c.post(f"/upload/session/{sid}/chunks/1", data=b"\x00" * 100, content_type="application/octet-stream")
+    session = db.session.get(RecordingSession, sid)
+    session.last_seen_at = datetime.utcnow() - timedelta(days=30)
+    db.session.commit()
+    cleanup_expired_sessions(app)
+    db.session.expire_all()
+    return db.session.get(RecordingSession, sid).finalized_recording_id
+
+
+SESSION_NAME = r"\d{4}-\d{2}-\d{2} \d{2}-\d{2}\.webm"
+
 # The differences each path keeps on purpose.
 EXPECTED = {
     "upload": dict(create=_create_by_upload, status="PENDING", source="upload",
@@ -193,13 +210,18 @@ EXPECTED = {
                   filename=re.compile(r"(Board review|Part 0 \(merged\))\.m4a"), keep_audio_only=True,
                   stored=False),
     "session": dict(create=_create_by_session, status="STITCHING", source="recording_session",
-                    filename=re.compile(r"\d{14}_recording-[0-9a-f-]{8}\.webm"), keep_audio_only=False,
+                    filename=re.compile(r"Recording " + SESSION_NAME), keep_audio_only=False,
                     stored=False),
+    "recovered": dict(create=_create_by_recovery, status="STITCHING", source="recording_session",
+                      filename=re.compile(r"Recovered recording " + SESSION_NAME), keep_audio_only=False,
+                      stored=False, typed=False),
 }
 
 
-@pytest.mark.parametrize("typed", [True, False], ids=["typed-title", "no-title"])
-@pytest.mark.parametrize("path", sorted(EXPECTED))
+@pytest.mark.parametrize("path,typed", [
+    pytest.param(path, typed, id=f"{path}-{'typed-title' if typed else 'no-title'}")
+    for path in sorted(EXPECTED) for typed in (True, False)
+    if not typed or EXPECTED[path].get("typed", True)])
 def test_every_creation_path_applies_the_shared_defaults(ctx, path, typed):
     expected = EXPECTED[path]
     user = _user()
@@ -216,6 +238,9 @@ def test_every_creation_path_applies_the_shared_defaults(ctx, path, typed):
         assert rec.title == placeholder_title(rec.original_filename)
         assert rec.title_source is None
         assert is_placeholder_title(rec.title, rec.original_filename)
+        if path in ("session", "recovered"):
+            # A live session's name is already a readable title
+            assert rec.title == rec.original_filename[:-len(".webm")]
 
     # Initial flags and timestamps
     assert rec.status in INITIAL_STATUSES
@@ -225,7 +250,8 @@ def test_every_creation_path_applies_the_shared_defaults(ctx, path, typed):
 
     # No per-user rows, and one recording.created
     assert SharedRecordingState.query.filter_by(recording_id=rec.id).count() == 0
-    created = [c for c in webhook.call_args_list if c.kwargs.get("event_type") == "recording.created"]
+    created = [c for c in webhook.call_args_list if c.kwargs.get("event_type") == "recording.created"
+               and c.kwargs["data"]["recording_id"] == rec.id]
     assert len(created) == 1
 
     # The deliberate differences
@@ -261,3 +287,37 @@ def test_the_factory_adds_without_flushing(ctx):
                         meeting_date=datetime.utcnow())
     assert rec in db.session.new and rec.id is None
     db.session.rollback()
+
+
+# ------------------------------------------------------------------ the announcement
+
+def test_the_announcement_is_sent_once_the_recording_is_committed(ctx):
+    user = _user()
+    rec = new_recording(user.id, source="upload", status="PENDING", original_filename="a.mp3",
+                        meeting_date=datetime.utcnow())
+    with patch("src.services.webhook_dispatch.emit_webhook_event") as webhook:
+        with pytest.raises(ValueError):
+            announce_created(rec)  # pending
+        db.session.flush()
+        db.session.commit()
+        announce_created(rec)
+    assert [c.kwargs["event_type"] for c in webhook.call_args_list] == ["recording.created"]
+    assert webhook.call_args.kwargs["data"]["recording_id"] == rec.id
+
+
+def test_the_announcement_refuses_a_recording_never_added(ctx):
+    with pytest.raises(ValueError):
+        announce_created(Recording(title="loose"))
+
+
+# ------------------------------------------------------------------ the title rule
+
+def test_a_session_name_is_its_own_placeholder_and_an_upload_name_is_not():
+    for name in ("Recording 2026-12-03 14-05.webm", "Recovered recording 2026-12-03 14-05.mp4"):
+        stem = name.rsplit(".", 1)[0]
+        assert placeholder_title(name) == stem
+        assert is_placeholder_title(stem, name)
+        assert is_placeholder_title(f"Recording - {name}", name)
+    assert placeholder_title("board.mp3") == "Recording - board.mp3"
+    assert not is_placeholder_title("board", "board.mp3")
+    assert not is_placeholder_title("Recording 2026-12-03 14-05", "board.mp3")

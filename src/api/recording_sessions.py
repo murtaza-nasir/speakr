@@ -284,14 +284,16 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
         folder = db.session.get(Folder, resolved_folder_id)
     # The file name of the stitched media is chosen now, so the recording
     # gets the title of an upload of that file: the typed title, or the
-    # placeholder the title step replaces (src/utils/titles.py).
-    from src.services.recording_create import new_recording
-    from src.services.recording_stitch import stitched_filename
+    # placeholder the title step replaces (src/utils/titles.py), which for
+    # this name is "Recording <start time>" or "Recovered recording <start
+    # time>".
+    from src.services.recording_create import announce_created, new_recording
+    from src.services.recording_stitch import session_media_name
     recording = new_recording(
         user_id,
         source='recording_session',
         status='STITCHING',
-        original_filename=stitched_filename(session),
+        original_filename=session_media_name(session, recovered=bool((metadata or {}).get('recovered'))),
         title=title,
         notes=notes,
         mime_type=session.mime_type,
@@ -312,8 +314,7 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
     session.finalized_recording_id = recording.id
     session.last_seen_at = datetime.utcnow()
     db.session.commit()
-    from src.services.webhook_dispatch import emit_recording_created
-    emit_recording_created(recording)
+    announce_created(recording)
 
     try:
         job_queue.enqueue(

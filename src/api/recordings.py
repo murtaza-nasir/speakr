@@ -2302,8 +2302,8 @@ def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename,
         prompt_variables=prompt_variables, transcribe_params=transcribe_params,
         source=processing_source)
     current_app.logger.info(f"Joined {count} uploaded files into recording {recording.id}")
-    from src.services.webhook_dispatch import emit_recording_created
-    emit_recording_created(recording)
+    from src.services.recording_create import announce_created
+    announce_created(recording)
     response_data = recording.to_dict(viewer_user=owner)
     response_data['joined_parts'] = count
     if duplicate_warning:

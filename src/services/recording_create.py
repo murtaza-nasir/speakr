@@ -27,12 +27,16 @@ trim range of an upload, the participants of a merge).
 
 The recording is added to the session, not flushed. Its folder and tags
 have their own owners: callers place it with folder_assign.assign_folder
-before the first flush and tag it with tag_apply.attach_tags. Callers emit
-recording.created once the recording is committed.
+before the first flush and tag it with tag_apply.attach_tags. Once the
+recording is committed, the caller calls announce_created, the one sender
+of recording.created.
 tests/test_recording_create_owner.py fails when a module outside this one
-constructs a Recording; tests/test_recording_create_paths.py drives every
-creation path through the same checks.
+constructs a Recording or sends recording.created;
+tests/test_recording_create_paths.py drives every creation path through
+the same checks.
 """
+from sqlalchemy import inspect
+
 from src.database import db
 from src.models import Recording
 from src.models.recording_status import INITIAL_STATUSES
@@ -86,3 +90,17 @@ def new_recording(owner_id, *, source, status, original_filename, meeting_date, 
     )
     db.session.add(recording)
     return recording
+
+
+def announce_created(recording):
+    """Send recording.created for a new recording, once it is committed.
+
+    Every creation path calls this after the commit that first stores the
+    recording, so a webhook subscriber hears of every new recording once.
+    Raises ValueError for a recording that is not yet in the database.
+    """
+    state = inspect(recording)
+    if state.transient or state.pending:
+        raise ValueError("recording.created is sent after the recording is committed")
+    from src.services.webhook_dispatch import emit_recording_created
+    emit_recording_created(recording)
