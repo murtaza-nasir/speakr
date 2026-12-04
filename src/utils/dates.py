@@ -10,11 +10,16 @@ import re
 from datetime import date, datetime, timezone
 from typing import Optional
 
-# The days a recording list date filter accepts (#631). A value outside is
-# refused with 400, never dropped: a filter that does nothing returned the
-# whole list. The date inputs of the filter panel use the same bounds.
-FILTER_DATE_MIN = date(1900, 1, 1)
-FILTER_DATE_MAX = date(2100, 12, 31)
+# The days a date sent to Speakr may fall on: a recording list date filter
+# (#631) and a client's meeting date. A value outside is refused with 400,
+# never dropped: a filter that does nothing returned the whole list. The
+# date inputs of the filter panel (static/js/modules/utils/date-filter.js
+# and the min and max of the date inputs in templates/) use the same bounds;
+# tests/test_date_bounds.py fails when any of them differ.
+DATE_MIN = date(1800, 1, 1)
+DATE_MAX = date(2100, 12, 31)
+FILTER_DATE_MIN = DATE_MIN
+FILTER_DATE_MAX = DATE_MAX
 _DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 
@@ -40,8 +45,8 @@ class MeetingDateError(ValueError):
 
 
 # The meeting dates a client may write: the days the date filters can find.
-MEETING_DATE_MIN = FILTER_DATE_MIN
-MEETING_DATE_MAX = FILTER_DATE_MAX
+MEETING_DATE_MIN = DATE_MIN
+MEETING_DATE_MAX = DATE_MAX
 
 
 def parse_meeting_date(value) -> Optional[datetime]:
@@ -55,7 +60,8 @@ def parse_meeting_date(value) -> Optional[datetime]:
     tests/test_meeting_date_owner.py fails on a parse of a meeting date
     outside this function.
 
-    - None, an empty string or blanks: None (no date; a save clears it).
+    - None, an empty string or blanks: None (no date; every edit path
+      clears the stored date).
     - A date without a time (2026-03-10): noon UTC of that day, so the
       calendar day reads the same from UTC-11 to UTC+11. Python 3.11 reads
       a bare date as midnight, which showed as the previous day west of UTC

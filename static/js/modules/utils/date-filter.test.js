@@ -10,7 +10,7 @@ describe('isValidDateInput', () => {
     });
 
     it('refuses a day that does not exist, a value outside the range and anything else', () => {
-        for (const value of ['9999-99-99', '0000-00-00', '2026-13-40', '2025-02-29', '1899-12-31',
+        for (const value of ['9999-99-99', '0000-00-00', '2026-13-40', '2025-02-29', '1799-12-31',
             '2101-01-01', '20255-01-01', 'not-a-date', '', null, undefined, 20261031]) {
             expect(isValidDateInput(value)).toBe(false);
         }

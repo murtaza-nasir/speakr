@@ -490,8 +490,8 @@ OPENAPI_SPEC = {
                     {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["all", "pending", "processing", "completed", "failed"]}, "description": "pending: PENDING or QUEUED; processing: STITCHING, PROCESSING or SUMMARIZING"},
                     {"name": "sort_by", "in": "query", "schema": {"type": "string", "enum": ["created_at", "meeting_date", "title", "file_size", "status", "updated_at"]}},
                     {"name": "updated_since", "in": "query", "schema": {"type": "string", "format": "date-time"}, "description": "Only recordings changed after this time"},
-                    {"name": "date_from", "in": "query", "schema": {"type": "string"}, "description": "ISO 8601 date or date-time from 1900 to 2100; a bad value is a 400"},
-                    {"name": "date_to", "in": "query", "schema": {"type": "string"}, "description": "ISO 8601 date (that whole day) or date-time from 1900 to 2100; a bad value is a 400"},
+                    {"name": "date_from", "in": "query", "schema": {"type": "string"}, "description": "ISO 8601 date or date-time from 1800 to 2100; a bad value is a 400"},
+                    {"name": "date_to", "in": "query", "schema": {"type": "string"}, "description": "ISO 8601 date (that whole day) or date-time from 1800 to 2100; a bad value is a 400"},
                     {"name": "date_field", "in": "query", "schema": {"type": "string", "enum": ["created_at", "meeting_date"], "default": "created_at"}, "description": "What date_from and date_to filter"},
                     {"name": "scope", "in": "query", "schema": {"type": "string", "enum": ["own", "shared", "all"], "default": "own"}},
                     {"name": "owner_id", "in": "query", "schema": {"type": "integer"}},
@@ -1832,8 +1832,8 @@ def list_recordings():
             pending is PENDING or QUEUED, processing is STITCHING, PROCESSING or SUMMARIZING
         sort_by: Sort field (created_at, meeting_date, title, file_size, status)
         sort_order: asc or desc (default: desc)
-        date_from: Filter from date (ISO format, 1900 to 2100; else 400)
-        date_to: Filter to date (ISO format, 1900 to 2100; else 400)
+        date_from: Filter from date (ISO format, 1800 to 2100; else 400)
+        date_to: Filter to date (ISO format, 1800 to 2100; else 400)
         tag_id: Filter by tag ID
         q: Search query (title, participants)
         inbox: Filter by inbox status (true/false)
@@ -1910,7 +1910,7 @@ def list_recordings():
     # Aware values are converted to the naive-UTC storage convention; a bare
     # date_to includes that whole day (#412 B8).
     from src.utils.dates import to_utc_naive
-    # A value that is not an ISO 8601 date or date-time from 1900 to 2100 is
+    # A value that is not an ISO 8601 date or date-time from 1800 to 2100 is
     # refused, as updated_since is, not dropped (#631).
     date_column = Recording.meeting_date if date_field == 'meeting_date' else Recording.created_at
     bounds = {}

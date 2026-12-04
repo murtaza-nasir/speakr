@@ -3,7 +3,7 @@
 Before, the web route (/api/recordings, the date:, date_from: and date_to:
 tokens of q) and API v1 (/api/v1/recordings, date_from and date_to) dropped
 a date they could not read and returned the whole list. Now a value that is
-not a day (or, for date:, a preset, month or year) from 1900 to 2100 answers
+not a day (or, for date:, a preset, month or year) from 1800 to 2100 answers
 400 invalid_parameter, as a bad folder_id or updated_since does.
 
 SHARED-DB: every assertion is scoped to the user the test made.
@@ -59,7 +59,7 @@ def _web(client, q):
 
 @pytest.mark.parametrize('q', [
     'date_from:9999-99-99', 'date_to:0000-00-00', 'date:2026-13-40', 'date_from:not-a-date',
-    'date_from:2026-02-30', 'date_to:1899-12-31', 'date_from:2101-01-01', 'date:9999',
+    'date_from:2026-02-30', 'date_to:1799-12-31', 'date_from:2101-01-01', 'date:9999',
     'date:2026-13', 'date:3000-01', 'date:sometime', 'notes date_to:2026-1-1',
 ])
 def test_the_web_route_refuses_an_invalid_date(owner, q):
@@ -105,7 +105,7 @@ def test_a_word_that_ends_in_date_is_text_not_a_filter(owner):
 
 @pytest.mark.parametrize('params', [
     {'date_from': '9999-99-99'}, {'date_to': '0000-00-00'}, {'date_from': 'not-a-date'},
-    {'date_from': '2026-02-30'}, {'date_to': '2101-01-01'}, {'date_from': '1899-12-31T23:00:00Z'},
+    {'date_from': '2026-02-30'}, {'date_to': '2101-01-01'}, {'date_from': '1799-12-31T23:00:00Z'},
 ])
 def test_api_v1_refuses_an_invalid_date(owner, params):
     resp = _client(owner).get('/api/v1/recordings', query_string=params)
@@ -133,6 +133,6 @@ def test_api_v1_still_filters_by_a_valid_date(owner):
 
 def test_filter_day():
     assert filter_day('2026-10-31').isoformat() == '2026-10-31'
-    assert filter_day('1900-01-01') and filter_day('2100-12-31')
-    for value in ('9999-99-99', '2026-02-30', '1899-12-31', '2101-01-01', '2026-1-1', '', None, 20261031):
+    assert filter_day('1800-01-01') and filter_day('2100-12-31')
+    for value in ('9999-99-99', '2026-02-30', '1799-12-31', '2101-01-01', '2026-1-1', '', None, 20261031):
         assert filter_day(value) is None

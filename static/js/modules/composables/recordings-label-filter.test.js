@@ -258,7 +258,7 @@ describe('date range filter (#631)', () => {
             filterDateRange: ref({ start: '2026-10-01', end: '20255-01-01' })
         });
         expect(composable.buildSearchQuery()).toBe('date_from:2026-10-01');
-        state.filterDateRange.value = { start: '1899-12-31', end: '2026-10-31' };
+        state.filterDateRange.value = { start: '1799-12-31', end: '2026-10-31' };
         expect(composable.buildSearchQuery()).toBe('date_to:2026-10-31');
         state.filterDateRange.value = { start: '9999-99-99', end: '' };
         expect(composable.buildSearchQuery()).toBe('');

@@ -1495,7 +1495,7 @@ def get_recordings_paginated():
             def _next_month(d):
                 return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
 
-            # A date that is not a day, month or year from 1900 to 2100 is
+            # A date that is not a day, month or year from 1800 to 2100 is
             # refused, as a bad folder id is, not dropped (#631).
             def _bad_date(field):
                 key = 'invalid_date_preset' if field == 'date' else 'invalid_date_filter'
@@ -1542,7 +1542,7 @@ def get_recordings_paginated():
                     return _bad_date('date')
 
             # Apply date range filters (date_to includes that whole day)
-            # (Checked above: each value is a day from 1900 to 2100.)
+            # (Checked above: each value is a day from 1800 to 2100.)
             if date_from_filters:
                 stmt = stmt.where(_days(filter_day(date_from_filters[0])))
 

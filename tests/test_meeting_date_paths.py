@@ -41,11 +41,15 @@ VALID = [
     ("2026-03-10T09:15:00Z", datetime(2026, 3, 10, 9, 15)),
     ("2026-03-10T09:15:00", datetime(2026, 3, 10, 9, 15)),
     ("2026-03-10T09:15:00.123456", datetime(2026, 3, 10, 9, 15, 0, 123456)),
+    # The ends of the range (src/utils/dates.py, DATE_MIN and DATE_MAX).
+    ("1800-01-01", datetime(1800, 1, 1, 12, 0)),
+    ("1850-06-01T08:00:00Z", datetime(1850, 6, 1, 8, 0)),
+    ("2100-12-31T23:59:59Z", datetime(2100, 12, 31, 23, 59, 59)),
 ]
 INVALID = ["not a date", "2026-02-30", "2026-03-10T25:00", "10/03/2026"]
-OUT_OF_RANGE = ["1899-12-31", "2101-01-01T00:00:00Z", "0001-01-01T00:00:00+05:00",
+OUT_OF_RANGE = ["1799-12-31", "2101-01-01T00:00:00Z", "0001-01-01T00:00:00+05:00",
                 "9999-12-31T23:00:00-05:00"]
-EMPTY = ["", "   "]
+EMPTY = ["", "   ", "\t\n"]
 
 PATCH_PATHS = ["web_save", "v1_patch"]
 UPLOAD_PATHS = ["/upload", "/api/v1/recordings/upload"]
@@ -122,7 +126,7 @@ def test_an_edit_stores_the_parsed_date(owner, path, text, expected):
 
 @pytest.mark.parametrize("path", PATCH_PATHS)
 @pytest.mark.parametrize("value", [None] + EMPTY)
-def test_an_empty_edit_clears_the_date(owner, path, value):
+def test_an_empty_or_blank_edit_clears_the_date(owner, path, value):
     rec = _recording(owner)
     resp = _edit(path, owner, rec.id, value)
     assert resp.status_code == 200, resp.get_data(as_text=True)
