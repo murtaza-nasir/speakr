@@ -289,7 +289,7 @@ def _listed_by_route(people, who, url, key):
         r = c.get(url, headers={"Authorization": f"Bearer {people['tokens'][who]}"})
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     body = r.get_json()
-    items = body if isinstance(body, list) else body[key]
+    items = body if key is None else body[key]
     return {item["id"] for item in items}
 
 
@@ -307,7 +307,7 @@ def test_every_list_shows_the_recording_to_the_same_people(people, rec, who, pat
 
 @pytest.mark.parametrize("who", PEOPLE)
 def test_shared_with_me_lists_it_for_every_recipient(people, rec, who):
-    got = rec["id"] in _listed_by_route(people, who, "/api/recordings/shared-with-me", "recordings")
+    got = rec["id"] in _listed_by_route(people, who, "/api/recordings/shared-with-me", None)
     assert got == (who in LISTED - {"owner"})
 
 
@@ -321,17 +321,51 @@ def test_inquire_and_search_scope_follow_the_lists(people, rec, who):
         assert (rec["id"] in listed) == (who in LISTED)
 
 
-def test_a_shared_recording_that_is_processing_is_listed_only_for_its_owner(people, rec):
-    """Lists show a shared recording once it is completed; it still opens by id."""
+# (status, transcript, listed for recipients): hidden only while the
+# recording has no transcript and its status is in TRANSCRIPT_NOT_READY_STATUSES
+LIST_STATES = [
+    ("COMPLETED", "We discussed the budget.", True),
+    ("QUEUED", None, False),
+    ("PROCESSING", None, False),
+    ("STITCHING", None, False),
+    ("PROCESSING", "An earlier transcript.", True),     # processing again
+    ("QUEUED", "An earlier transcript.", True),
+    ("SUMMARIZING", "We discussed the budget.", True),
+    ("FAILED", None, True),
+]
+
+
+def _listed_everywhere(people, who, rec_id):
+    """{list path: whether rec_id is in it} for one person."""
+    from src.services.inquire_agent import resolve_allowed_recording_ids
+    got = {
+        "web_list": rec_id in _listed_by_route(people, who, "/api/recordings?per_page=100", "recordings"),
+        "v1_list_all": rec_id in _listed_by_route(people, who, "/api/v1/recordings?scope=all&per_page=100",
+                                                  "recordings"),
+    }
+    if who != "owner":
+        got["shared_with_me"] = rec_id in _listed_by_route(people, who, "/api/recordings/shared-with-me", None)
+    with app.app_context():
+        got["accessible_ids"] = rec_id in access.get_accessible_recording_ids(people[who])
+        got["inquire_scope"] = rec_id in resolve_allowed_recording_ids(people[who], {})
+    return got
+
+
+@pytest.mark.parametrize("status,transcript,listed", LIST_STATES,
+                         ids=[f"{s}-{'transcript' if t else 'none'}" for s, t, _l in LIST_STATES])
+def test_every_list_path_hides_a_shared_recording_only_until_it_has_a_transcript(people, rec, status,
+                                                                                 transcript, listed):
     with app.app_context():
         r = db.session.get(Recording, rec["id"])
-        r.status = "PROCESSING"
+        r.status, r.transcription = status, transcript
         db.session.commit()
     for who in PEOPLE:
-        assert (rec["id"] in _listed_by_route(people, who, "/api/recordings?per_page=100", "recordings")) \
-            == (who == "owner"), who
-    status, _ = _call(people, rec, "viewer", "get", "/api/recordings/{id}", None)
-    assert status == 200
+        want = who == "owner" or (who in LISTED and listed)
+        got = _listed_everywhere(people, who, rec["id"])
+        assert got == {path: want for path in got}, (who, got)
+    # Hidden from the lists, it still opens by id
+    status_code, _ = _call(people, rec, "viewer", "get", "/api/recordings/{id}", None)
+    assert status_code == 200
 
 
 def test_webhooks_and_the_change_feed_reach_the_recipients(people, rec):
@@ -380,3 +414,66 @@ def test_with_internal_sharing_off_only_the_owner_sees_it(people, rec):
         for who in PEOPLE:
             status, _ = _call(people, rec, who, "get", "/api/recordings/{id}", None)
             assert _outcome(status) == (OK if who == "owner" else HIDDEN), who
+
+
+# --- notes: the requesting user's own, never the owner's -------------------------------
+
+def _search_v1(people, who, q, scope="all"):
+    with app.test_client() as c:
+        r = c.get(f"/api/v1/search?q={q}&scope={scope}&fields=notes",
+                  headers={"Authorization": f"Bearer {people['tokens'][who]}"})
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    return r.get_json()["results"]
+
+
+def _set_personal_notes(people, rec, who, text):
+    status, _ = _call(people, rec, who, "post", "/save", {"id": "{id}", "notes": text})
+    assert status == 200
+
+
+@pytest.mark.parametrize("who", sorted(LISTED - {"owner"}))
+def test_a_recipient_never_finds_a_word_of_the_owners_notes(people, rec, who):
+    """API v1 keyword search and Ambrose's text search, notes field."""
+    from src.services.inquire_tools import ToolContext, tool_search_text
+    assert _search_v1(people, who, "Owner") == []
+    with app.app_context():
+        ctx = ToolContext(people[who], {}, {rec["id"]}, {"summaries": True, "notes": True})
+        result = tool_search_text(ctx, {"query": "Owner", "fields": ["notes"]})
+    assert not [h for h in result.get("results", []) if h.get("recording_id") == rec["id"]], result
+    # The owner finds the word in their own notes
+    assert {h["recording_id"] for h in _search_v1(people, "owner", "Owner")} == {rec["id"]}
+
+
+def test_a_recipient_finds_a_word_of_their_own_notes(people, rec):
+    from src.services.inquire_tools import ToolContext, tool_search_text
+    _set_personal_notes(people, rec, "viewer", "Viewer remembers the forecast")
+    assert {h["recording_id"] for h in _search_v1(people, "viewer", "forecast")} == {rec["id"]}
+    assert _search_v1(people, "owner", "forecast") == []
+    with app.app_context():
+        ctx = ToolContext(people["viewer"], {}, {rec["id"]}, {"summaries": True, "notes": True})
+        result = tool_search_text(ctx, {"query": "forecast", "fields": ["notes"]})
+    hits = [h for h in result.get("results", []) if h.get("recording_id") == rec["id"]]
+    assert hits and all("Owner" not in (h.get("snippet") or "") for h in hits), result
+
+
+def test_ambrose_reports_the_recipients_own_notes(people, rec):
+    """get_notes, the metadata and the recording list say what the asking user wrote."""
+    from src.services.inquire_tools import (ToolContext, tool_get_notes, tool_get_recording_metadata,
+                                            tool_list_recordings)
+
+    def ask(who):
+        with app.app_context():
+            ctx = ToolContext(people[who], {}, {rec["id"]}, {"summaries": True, "notes": True})
+            listed = [r for r in tool_list_recordings(ctx, {})["recordings"] if r["recording_id"] == rec["id"]]
+            return (tool_get_notes(ctx, {"recording_id": rec["id"]}),
+                    tool_get_recording_metadata(ctx, {"recording_id": rec["id"]}), listed[0])
+
+    notes, meta, listed = ask("viewer")
+    assert "error" in notes and "notes" not in notes            # no notes of the viewer yet
+    assert meta["has_notes"] is False and listed["has_notes"] is False
+    _set_personal_notes(people, rec, "viewer", "Viewer notes")
+    notes, meta, listed = ask("viewer")
+    assert notes["notes"] == "Viewer notes"
+    assert meta["has_notes"] is True and listed["has_notes"] is True
+    notes, meta, _listed = ask("owner")
+    assert notes["notes"] == "Owner notes" and meta["has_notes"] is True
