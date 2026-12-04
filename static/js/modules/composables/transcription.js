@@ -119,49 +119,6 @@ export function useTranscription(state, utils) {
         }
     };
 
-    // =========================================
-    // Save Summary
-    // =========================================
-
-    const saveSummary = async (summary) => {
-        if (!selectedRecording.value) return;
-
-        try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const payload = {
-                id: selectedRecording.value.id,
-                title: selectedRecording.value.title,
-                participants: selectedRecording.value.participants,
-                notes: selectedRecording.value.notes,
-                summary: summary,
-                meeting_date: selectedRecording.value.meeting_date
-            };
-            const response = await fetch('/save', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify(payload)
-            });
-
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || t('errors.updateSummaryFailed'));
-
-            // Update recording
-            selectedRecording.value.summary = summary;
-
-            const index = recordings.value.findIndex(r => r.id === selectedRecording.value.id);
-            if (index !== -1) {
-                recordings.value[index].summary = summary;
-            }
-
-            showToast(t('messages.summarySaved'), 'fa-check-circle');
-        } catch (error) {
-            setGlobalError(t('errors.saveSummaryFailedDetail', { error: error.message }));
-        }
-    };
-
     return {
         // Text editor
         openTranscriptionEditor,
@@ -170,7 +127,6 @@ export function useTranscription(state, utils) {
         saveTranscription,
 
         // Save
-        saveTranscriptionContent,
-        saveSummary
+        saveTranscriptionContent
     };
 }

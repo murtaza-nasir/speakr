@@ -56,7 +56,7 @@ describe('the edit recording modal stays removed', () => {
         ...walk(join(ROOT, 'templates'), ['.html']),
     ];
 
-    it.each(['showEditModal', 'openEditModal', 'saveEdit', 'cancelEdit', 'openEditTagsModal'])(
+    it.each(['showEditModal', 'openEditModal', 'saveEdit', 'cancelEdit', 'openEditTagsModal', 'saveSummary', 'saveNotes'])(
         'no source file names %s',
         (name) => {
             const pattern = new RegExp(`\\b${name}\\b`);
