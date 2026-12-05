@@ -12,8 +12,7 @@ from werkzeug.exceptions import HTTPException
 
 from src.services.recording_access import has_recording_access
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import Recording, Speaker
 from src.utils.ffmpeg_utils import extract_audio_segment, FFmpegError, FFmpegNotFoundError
 from src.utils.ffprobe import get_codec_info, FFProbeError
 from src.utils.search import LIKE_ESCAPE, contains_pattern

@@ -9,8 +9,7 @@ from flask import Blueprint, jsonify
 from flask_login import login_required, current_user
 
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import TranscriptTemplate
 from src.utils.localization import api_error, translate
 from src.utils.request_body import bool_field, json_object_body
 

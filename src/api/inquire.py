@@ -13,8 +13,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 
 from src.database import db
-from src.models import *
-from src.utils import *
+from src.models import (Folder, GroupMembership, InquireSession, Recording,
+                        SystemSetting, Tag)
 from src.utils.localization import translate, api_error
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from src.utils.error_text import log_failure, user_error_text
