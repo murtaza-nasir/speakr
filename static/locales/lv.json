@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "Rādīt rindas “{{queue}}” uzdevumus",
-      "running": "Darbojas: {{running}} no {{workers}} procesiem",
+      "running": "Aizņemti procesi: {{running}} no {{workers}}",
       "waiting": "Gaida: {{count}}",
       "oldest": "vecākais {{time}}",
       "stuck": "Iestrēguši: {{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "Nr. {{position}} rindā, gaida {{time}}",
     "waitingFor": "Gaida {{time}}",
     "duration": {
+      "underSecond": "< 1 s",
       "seconds": "{{count}} s",
       "minutes": "{{count}} min",
       "hours": "{{count}} h",

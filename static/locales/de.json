@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "Aufträge der Warteschlange {{queue}} anzeigen",
-      "running": "Laufend: {{running}} von {{workers}} Workern",
+      "running": "Worker belegt: {{running}} von {{workers}}",
       "waiting": "Wartend: {{count}}",
       "oldest": "älteste {{time}}",
       "stuck": "Hängend: {{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "Nr. {{position}} in der Warteschlange, wartet seit {{time}}",
     "waitingFor": "Wartet seit {{time}}",
     "duration": {
+      "underSecond": "< 1 s",
       "seconds": "{{count}} s",
       "minutes": "{{count}} Min.",
       "hours": "{{count}} Std.",

@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "Show the jobs of the queue {{queue}}",
-      "running": "Running: {{running}} of {{workers}} workers",
+      "running": "Workers in use: {{running}} of {{workers}}",
       "waiting": "Waiting: {{count}}",
       "oldest": "oldest {{time}}",
       "stuck": "Stuck: {{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "#{{position}} in the queue, waiting {{time}}",
     "waitingFor": "Waiting {{time}}",
     "duration": {
+      "underSecond": "< 1 s",
       "seconds": "{{count}} s",
       "minutes": "{{count}} min",
       "hours": "{{count}} h",

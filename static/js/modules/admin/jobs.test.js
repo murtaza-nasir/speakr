@@ -51,6 +51,7 @@ describe('labels', () => {
 
 describe('times', () => {
     it('writes a duration in the largest units that fit', () => {
+        expect(formatDuration(0.3, english)).toBe('< 1 s');
         expect(formatDuration(42, english)).toBe('42 s');
         expect(formatDuration(59.6, english)).toBe('1 min');
         expect(formatDuration(12 * 60 + 5, english)).toBe('12 min');
@@ -58,7 +59,7 @@ describe('times', () => {
         expect(formatDuration(3900, english)).toBe('1 h 5 min');
         expect(formatDuration(49 * 3600, english)).toBe('2 d 1 h');
         expect(formatDuration(48 * 3600, english)).toBe('2 d');
-        expect(formatDuration(-5, english)).toBe('0 s');
+        expect(formatDuration(-5, english)).toBe('< 1 s');
     });
 
     it('reads server instants with and without the Z marker', () => {
@@ -99,6 +100,8 @@ describe('the progress column', () => {
         expect(progressInfo({ state: 'running', stage: 'transcribing', progress: { fraction: 0.42 } }, english, now).percent).toBe(42);
         expect(progressInfo({ state: 'running', stage: 'summarizing', progress: null }, english, now))
             .toEqual({ text: 'Summarizing', percent: null });
+        expect(progressInfo({ state: 'running', stage: 'transcribing', stage_detail: 'transcribing' }, english, now).text)
+            .toBe('Transcribing');
     });
 
     it('shows the place and the wait of a waiting job', () => {

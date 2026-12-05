@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "显示队列“{{queue}}”中的任务",
-      "running": "运行中：{{running}} / {{workers}} 个工作进程",
+      "running": "工作进程占用：{{running}} / {{workers}}",
       "waiting": "等待中：{{count}}",
       "oldest": "最久 {{time}}",
       "stuck": "卡住：{{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "队列中第 {{position}} 位，已等待 {{time}}",
     "waitingFor": "已等待 {{time}}",
     "duration": {
+      "underSecond": "< 1 秒",
       "seconds": "{{count}} 秒",
       "minutes": "{{count}} 分钟",
       "hours": "{{count}} 小时",

@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "Afficher les tâches de la file {{queue}}",
-      "running": "En cours : {{running}} sur {{workers}} processus",
+      "running": "Processus occupés : {{running}} sur {{workers}}",
       "waiting": "En attente : {{count}}",
       "oldest": "la plus ancienne {{time}}",
       "stuck": "Bloquées : {{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "N° {{position}} dans la file, en attente depuis {{time}}",
     "waitingFor": "En attente depuis {{time}}",
     "duration": {
+      "underSecond": "< 1 s",
       "seconds": "{{count}} s",
       "minutes": "{{count}} min",
       "hours": "{{count}} h",

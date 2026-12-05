@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "Mostrar as tarefas da fila {{queue}}",
-      "running": "Em execução: {{running}} de {{workers}} processos",
+      "running": "Processos em uso: {{running}} de {{workers}}",
       "waiting": "Aguardando: {{count}}",
       "oldest": "a mais antiga {{time}}",
       "stuck": "Travadas: {{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "N.º {{position}} na fila, aguardando há {{time}}",
     "waitingFor": "Aguardando há {{time}}",
     "duration": {
+      "underSecond": "< 1 s",
       "seconds": "{{count}} s",
       "minutes": "{{count}} min",
       "hours": "{{count}} h",

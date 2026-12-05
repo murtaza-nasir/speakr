@@ -960,7 +960,7 @@
     },
     "overview": {
       "filterQueue": "Показать задачи очереди «{{queue}}»",
-      "running": "Выполняются: {{running}} из {{workers}} обработчиков",
+      "running": "Обработчики заняты: {{running}} из {{workers}}",
       "waiting": "Ожидают: {{count}}",
       "oldest": "самая давняя {{time}}",
       "stuck": "Зависли: {{count}}",
@@ -1026,6 +1026,7 @@
     "inQueue": "№ {{position}} в очереди, ожидает {{time}}",
     "waitingFor": "Ожидает {{time}}",
     "duration": {
+      "underSecond": "< 1 с",
       "seconds": "{{count}} с",
       "minutes": "{{count}} мин",
       "hours": "{{count}} ч",

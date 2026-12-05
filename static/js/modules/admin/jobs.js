@@ -56,9 +56,10 @@ export const queueIcon = (queue) => QUEUE_ICONS[queue] || 'fa-layer-group';
 
 // ---- times ---------------------------------------------------------------------
 
-/** A duration as "45 s", "12 min", "1 h 5 min" or "2 d 3 h". */
+/** A duration as "< 1 s", "45 s", "12 min", "1 h 5 min" or "2 d 3 h". */
 export const formatDuration = (seconds, t) => {
     const s = Math.max(Math.round(Number(seconds) || 0), 0);
+    if (s < 1) return t('adminJobs.duration.underSecond');
     if (s < 60) return t('adminJobs.duration.seconds', { count: s });
     const minutes = Math.floor(s / 60);
     if (minutes < 60) return t('adminJobs.duration.minutes', { count: minutes });
@@ -116,7 +117,9 @@ export const isStuck = (job, elapsedSeconds = 0) => (job.state === 'running' || 
 export const progressInfo = (job, t, nowMs, elapsedSeconds = 0) => {
     if (job.state === 'running') {
         const stage = job.stage ? t(stageKey(job.stage)) : t('adminJobs.states.running');
-        const detail = job.stage_detail ? t(`adminJobs.stageDetails.${job.stage_detail}`) : '';
+        let detail = job.stage_detail ? t(`adminJobs.stageDetails.${job.stage_detail}`) : '';
+        // A detail that only repeats the stage ("Transcribing · transcribing") is left out.
+        if (detail.toLowerCase() === stage.toLowerCase()) detail = '';
         let percent = null;
         let parts = '';
         if (job.progress && job.progress.fraction != null) percent = Math.round(job.progress.fraction * 100);
