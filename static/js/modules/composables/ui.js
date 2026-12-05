@@ -9,6 +9,7 @@ import { filenameFromContentDisposition } from '../utils/content-disposition.js'
 import { confirmDialog } from '../utils/dialogs.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { audioAddress, holdPlayback, isAddressOf, replacedRevision, resumePlayback, revisionAfter } from '../utils/reload-players.js';
+import { loadEasyMDE } from '../utils/easymde-loader.js';
 
 /**
  * Decide whether the sidebar should start collapsed.
@@ -74,6 +75,13 @@ export function useUI(state, utils, processedTranscription) {
     } = state;
 
     const autoSaveDelay = 2000; // 2 seconds
+
+    // The editors now wait for the EasyMDE bundle before they mount, so two
+    // callers arriving while it loads must not both construct one editor on
+    // the same textarea.
+    let loadingSummaryEditor = false;
+    let loadingNotesEditor = false;
+    let loadingRecordingNotesEditor = false;
 
     const { showToast, nextTick, t } = utils;
     const { ref, computed, watch } = Vue;
@@ -580,7 +588,9 @@ export function useUI(state, utils, processedTranscription) {
         if (editingSummary.value) {
             tempSummaryContent.value = selectedRecording.value?.summary || '';
             nextTick(() => {
-                initializeSummaryMarkdownEditor();
+                initializeSummaryMarkdownEditor().catch((error) => {
+                    console.error('Failed to initialize summary markdown editor:', error);
+                });
             });
         }
     };
@@ -609,10 +619,17 @@ export function useUI(state, utils, processedTranscription) {
         await saveInlineEdit('summary');
     };
 
-    const initializeSummaryMarkdownEditor = () => {
+    const initializeSummaryMarkdownEditor = async () => {
         if (!summaryMarkdownEditor.value) return;
+        if (loadingSummaryEditor) return;
 
+        loadingSummaryEditor = true;
         try {
+            await loadEasyMDE();
+            // The edit session can end or the tab can switch while the bundle
+            // loads; only mount onto the textarea that is still there.
+            if (!summaryMarkdownEditor.value) return;
+
             summaryMarkdownEditorInstance.value = new EasyMDE({
                 onToggleFullScreen: syncEditorFullscreen,
                 element: summaryMarkdownEditor.value,
@@ -650,6 +667,8 @@ export function useUI(state, utils, processedTranscription) {
         } catch (error) {
             console.error('Failed to initialize summary markdown editor:', error);
             editingSummary.value = true;
+        } finally {
+            loadingSummaryEditor = false;
         }
     };
 
@@ -701,7 +720,9 @@ export function useUI(state, utils, processedTranscription) {
             tempNotesContent.value = selectedRecording.value?.notes || '';
             // Initialize markdown editor when entering edit mode
             nextTick(() => {
-                initializeMarkdownEditor();
+                initializeMarkdownEditor().catch((error) => {
+                    console.error('Failed to initialize markdown editor:', error);
+                });
             });
         }
     };
@@ -731,10 +752,17 @@ export function useUI(state, utils, processedTranscription) {
         await saveInlineEdit('notes');
     };
 
-    const initializeMarkdownEditor = () => {
+    const initializeMarkdownEditor = async () => {
         if (!notesMarkdownEditor.value) return;
+        if (loadingNotesEditor) return;
 
+        loadingNotesEditor = true;
         try {
+            await loadEasyMDE();
+            // The edit session can end or the tab can switch while the bundle
+            // loads; only mount onto the textarea that is still there.
+            if (!notesMarkdownEditor.value) return;
+
             markdownEditorInstance.value = new EasyMDE({
                 onToggleFullScreen: syncEditorFullscreen,
                 element: notesMarkdownEditor.value,
@@ -773,6 +801,8 @@ export function useUI(state, utils, processedTranscription) {
             console.error('Failed to initialize markdown editor:', error);
             // Fallback to regular textarea editing
             editingNotes.value = true;
+        } finally {
+            loadingNotesEditor = false;
         }
     };
 
@@ -2117,17 +2147,25 @@ export function useUI(state, utils, processedTranscription) {
     };
 
     // Initialize recording notes markdown editor
-    const initializeRecordingNotesEditor = () => {
+    const initializeRecordingNotesEditor = async () => {
         if (!recordingNotesEditor.value) return;
+        if (loadingRecordingNotesEditor) return;
 
-        // Destroy existing instance if any
-        if (recordingMarkdownEditorInstance.value) {
-            recordingMarkdownEditorInstance.value.toTextArea();
-            syncEditorFullscreen();
-            recordingMarkdownEditorInstance.value = null;
-        }
+        loadingRecordingNotesEditor = true;
 
         try {
+            // Destroy existing instance if any
+            if (recordingMarkdownEditorInstance.value) {
+                recordingMarkdownEditorInstance.value.toTextArea();
+                syncEditorFullscreen();
+                recordingMarkdownEditorInstance.value = null;
+            }
+
+            await loadEasyMDE();
+            // The view or the accordion section can change while the bundle
+            // loads; only mount onto the textarea that is still there.
+            if (!recordingNotesEditor.value) return;
+
             recordingMarkdownEditorInstance.value = new EasyMDE({
                 onToggleFullScreen: syncEditorFullscreen,
                 element: recordingNotesEditor.value,
@@ -2161,6 +2199,8 @@ export function useUI(state, utils, processedTranscription) {
             });
         } catch (error) {
             console.error('Failed to initialize recording notes markdown editor:', error);
+        } finally {
+            loadingRecordingNotesEditor = false;
         }
     };
 
