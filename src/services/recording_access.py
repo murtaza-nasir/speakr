@@ -73,9 +73,11 @@ SCOPES = ('own', 'shared', 'all')
 
 
 def sharing_enabled():
-    """Whether internal sharing is on (ENABLE_INTERNAL_SHARING, hot setting)."""
+    """Whether internal sharing is on (hot setting enable_internal_sharing)."""
+    # src.app serves the hot setting through system_settings.module_attributes;
+    # tests pin it there.
     from src import app as app_module
-    return bool(getattr(app_module, 'ENABLE_INTERNAL_SHARING', False))
+    return bool(app_module.ENABLE_INTERNAL_SHARING)
 
 
 def _user_id(user):
