@@ -6,6 +6,7 @@ from .embeddings import (basic_text_search_chunks, chunk_transcription,
                          deserialize_embedding, generate_embeddings,
                          get_accessible_recording_ids, get_embedding_model,
                          process_recording_chunks, semantic_search_chunks,
+                         semantic_search_chunks_many,
                          serialize_embedding)
 from .document import process_markdown_to_docx
 # chat_client is not imported: llm resolves it per call (module __getattr__),
