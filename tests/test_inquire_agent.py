@@ -5,8 +5,8 @@ and its tools, prompts and compaction modules.
 Covers: toolbox availability gating, filter scoping, notes ownership,
 transcript pagination, result truncation, history sanitization/compaction,
 and the agent loop itself (native tool-calling and prompted-JSON modes,
-duplicate-call guard, forced finals, budget errors, legacy fallback) using a
-scripted fake LLM. No network, no real LLM.
+duplicate-call guard, forced finals, budget errors, wall-clock deadline
+checks, legacy fallback) using a scripted fake LLM. No network, no real LLM.
 
 Run: docker exec speakr-dev python -m pytest tests/test_inquire_agent.py -q
 """
@@ -695,6 +695,109 @@ def test_loop_budget_exceeded_event(data):
     fake = FakeLLM([TokenBudgetExceeded('over budget', 101)])
     events = _run(data, fake)
     assert events[-1].get('budget_exceeded') is True
+
+
+def test_tool_call_is_skipped_once_the_deadline_has_passed(data, monkeypatch):
+    """The wall-clock budget is checked before the tool runs, not only at the
+    top of the next loop iteration: the call is not started, and the model
+    gets a machine-readable result saying so."""
+    os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'native'
+    budget = {'seconds': 120}
+    monkeypatch.setattr(ia, '_timeout_seconds', lambda: budget['seconds'])
+    args = json.dumps({'recording_id': data['r1'], 'limit': 5})
+
+    def stream_then_expire():
+        yield tool_chunk(0, 'c1', 'get_transcript', args)
+        budget['seconds'] = -1  # the budget is gone before the tool runs
+
+    fake = FakeLLM([
+        stream_then_expire(),
+        [text_chunk('Answer from the evidence already gathered. ' * 6)],
+    ])
+    events = _run(data, fake)
+
+    tool_msg = next(m for m in fake.calls[1]['messages'] if m.get('role') == 'tool')
+    assert '"timed_out": true' in tool_msg['content']
+    assert 'time budget exhausted' in tool_msg['content']
+    assert 'sentence number' not in tool_msg['content']  # the transcript was never read
+    steps = [e['agent_step'] for e in events if 'agent_step' in e]
+    assert steps[-1]['status'] == 'error'
+    assert fake.calls[1]['tools'] is None  # the late call no longer offers tools
+    joined = ''.join(e['delta'] for e in events if 'delta' in e)
+    assert 'Answer from the evidence already gathered.' in joined  # the forced final is not cut
+    assert events[-1].get('end_of_stream') is True
+
+
+def test_deadline_mid_stream_cuts_the_answer_and_closes_normally(data, monkeypatch):
+    """Chunks are checked as they arrive: the answer stops at the deadline,
+    says so, and still ends with the normal closing events."""
+    os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'native'
+    budget = {'seconds': 120}
+    monkeypatch.setattr(ia, '_timeout_seconds', lambda: budget['seconds'])
+
+    def stream_then_expire():
+        yield text_chunk('A partial answer long enough to stream live to the user. ' * 6)
+        budget['seconds'] = -1
+        yield text_chunk('THIS TEXT MUST NOT ARRIVE')
+
+    fake = FakeLLM([stream_then_expire()])
+    events = _run(data, fake)
+    deltas = [e['delta'] for e in events if 'delta' in e]
+    joined = ''.join(deltas)
+    assert 'A partial answer long enough to stream live' in joined
+    assert 'THIS TEXT MUST NOT ARRIVE' not in joined
+    assert deltas[-1] == ia._TIME_BUDGET_NOTICE
+    assert event_types(events)[-1] == 'end_of_stream'
+    assert len(fake.calls) == 1
+
+
+def test_prompt_mode_answers_once_without_tools_after_the_deadline(data, monkeypatch):
+    """Once the budget is spent, prompt mode makes one forced-final call that
+    answers from the evidence already gathered; no further tool runs."""
+    os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'prompt'
+    budget = {'seconds': 120}
+    monkeypatch.setattr(ia, '_timeout_seconds', lambda: budget['seconds'])
+    from src.services import inquire_tools
+    real_list = inquire_tools.tool_list_recordings
+
+    def list_then_expire(ctx, args):
+        result = real_list(ctx, args)
+        budget['seconds'] = -1  # the tool finished just as the budget ran out
+        return result
+
+    monkeypatch.setattr(inquire_tools, 'tool_list_recordings', list_then_expire)
+    fake = FakeLLM([
+        nonstream_response(json.dumps({'tool': 'list_recordings', 'arguments': {}})),
+        nonstream_response('The final answer.'),
+        nonstream_response('MUST NOT BE ASKED FOR'),
+    ])
+    events = _run(data, fake)
+    assert len(fake.calls) == 2
+    assert any('Step budget exhausted' in (m.get('content') or '') for m in fake.calls[1]['messages'])
+    deltas = [e['delta'] for e in events if 'delta' in e]
+    assert deltas == ['The final answer.']
+    assert events[-1].get('end_of_stream') is True
+
+
+def test_in_budget_turn_is_unchanged(data, monkeypatch):
+    """A turn inside the budget runs its tool and streams its answer exactly
+    as before, with no notice appended."""
+    os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'native'
+    monkeypatch.setattr(ia, '_timeout_seconds', lambda: 120)
+    args = json.dumps({'recording_id': data['r1'], 'limit': 5})
+    fake = FakeLLM([
+        [tool_chunk(0, 'c1', 'get_transcript', args)],
+        [text_chunk('The answer is ' * 30)],
+    ])
+    events = _run(data, fake)
+    steps = [e['agent_step'] for e in events if 'agent_step' in e]
+    assert steps[0]['status'] == 'running' and steps[1]['status'] == 'done'
+    summary = next(e['agent_summary'] for e in events if 'agent_summary' in e)
+    assert summary['steps'] == 1
+    assert 'delta' in event_types(events)
+    assert all(e.get('delta') != ia._TIME_BUDGET_NOTICE for e in events if 'delta' in e)
+    assert fake.calls[1]['tools'] is not None
+    assert events[-1].get('end_of_stream') is True
 
 
 def test_loop_fallback_to_legacy(data):
