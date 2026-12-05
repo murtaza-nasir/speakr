@@ -112,6 +112,31 @@ def public_transcript(transcription_str):
 
 # --- Public Sharing Routes ---
 
+# The translation namespaces the public share page reads, so a visitor with
+# only a link does not receive the other 90-odd namespaces of the catalogue.
+# Derived from the page and everything it loads: templates/share.html, its
+# includes (components/detail/_transcript-find.html, the transcript-turn slot
+# of every UI theme), static/js/share-page.js and the modules that script
+# imports (composables/transcript-view.js for noMatches, utils/toast.js for
+# toast.dismiss, and the pure helpers that translate nothing). Every key was
+# checked; the copy confirmations are passed from share-page.js to copy()
+# rather than written inline as t('messages.…'), which is why messages is
+# here. A new t('namespace.…') call on the page needs its namespace added.
+SHARE_PAGE_I18N_NAMESPACES = frozenset({
+    'buttons',
+    'findReplace',
+    'help',
+    'messages',
+    'notes',
+    'sharePage',
+    'speakerModal',
+    'summary',
+    'toast',
+    'tooltips',
+    'transcription',
+})
+
+
 def _audit_public_link(event, share):
     """An open or a play through a public link: one row per half hour, share
     and visitor. The public_id is the access secret and is never recorded."""
@@ -166,7 +191,8 @@ def view_shared_recording(public_id):
     # With READABLE_PUBLIC_LINKS the transcript is also in the page as plain
     # HTML (in <noscript>), for readers that do not run the page's script.
     return render_template('share.html', recording=recording_data,
-                           readable_mode=READABLE_PUBLIC_LINKS, user_language=request_language())
+                           readable_mode=READABLE_PUBLIC_LINKS, user_language=request_language(),
+                           i18n_namespaces=SHARE_PAGE_I18N_NAMESPACES)
 
 
 @shares_bp.route('/share/audio/<string:public_id>')

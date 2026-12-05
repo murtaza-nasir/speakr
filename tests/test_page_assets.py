@@ -25,6 +25,7 @@ from tests.support import LoginClient as _Client
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from src.api.shares import SHARE_PAGE_I18N_NAMESPACES
 from src.app import app, db
 from src.models import User
 from src.utils.i18n_bootstrap import i18n_bootstrap
@@ -208,6 +209,31 @@ def test_bootstrap_for_an_unknown_or_invalid_locale_is_english_only(locale):
         data = i18n_bootstrap(locale)
     assert data["locale"] == "en"
     assert list(data["translations"]) == ["en"]
+
+
+def test_bootstrap_namespaces_keep_only_the_named_entries():
+    """A view may embed a part of the catalogue; the nesting is unchanged."""
+    full = i18n_bootstrap("en")["translations"]["en"]
+    data = i18n_bootstrap("en", {"sharePage", "not_a_namespace"})
+    assert data["locale"] == "en" and list(data["translations"]) == ["en"]
+    assert set(data["translations"]["en"]) == {"sharePage"}
+    assert data["translations"]["en"]["sharePage"] == full["sharePage"]
+    assert "fallback" not in data
+
+
+def test_bootstrap_namespaces_limit_the_english_fallback_table(tmp_path, monkeypatch):
+    """A key the language lacks is filled in English only from the named namespaces."""
+    import json
+    from src.utils import i18n_bootstrap as module
+    (tmp_path / "en.json").write_text(json.dumps(
+        {"nav": {"account": "Account"}, "sharePage": {"subtitle": "Shared recording"}}), encoding="utf-8")
+    (tmp_path / "de.json").write_text(json.dumps({"nav": {"account": "Konto"}}), encoding="utf-8")
+    monkeypatch.setattr(module, "_LOCALES_DIR", str(tmp_path))
+    monkeypatch.setattr(module, "_cache", {})
+    monkeypatch.setattr(module, "_gap_cache", {})
+    data = module.i18n_bootstrap("de", {"sharePage", "not_a_namespace"})
+    assert data["translations"]["de"] == {}
+    assert data["fallback"] == {"sharePage": {"subtitle": "Shared recording"}}
 
 
 # --- Rendered pages -----------------------------------------------------------
@@ -491,12 +517,16 @@ def shared_recording():
         db.session.commit()
 
 
-def _bootstrap_locale(html):
+def _bootstrap_payload(html):
     import json
     m = re.search(r"window\.__I18N_BOOTSTRAP = (\{.*?\});</script>", html, re.S)
     assert m
     assert html.index("window.__I18N_BOOTSTRAP") < html.index("/static/js/i18n.js")
-    data = json.loads(m.group(1))
+    return json.loads(m.group(1))
+
+
+def _bootstrap_locale(html):
+    data = _bootstrap_payload(html)
     return data["locale"], set(data["translations"])
 
 
@@ -515,6 +545,54 @@ def test_public_share_page_uses_a_signed_in_viewers_language(german_client, shar
     response = german_client.get(f"/share/{shared_recording[2]}", headers={"Accept-Language": "fr"})
     assert response.status_code == 200
     assert _bootstrap_locale(response.get_data(as_text=True)) == ("de", {"de"})
+
+
+def test_public_share_page_embeds_only_the_namespaces_it_uses(shared_recording):
+    """A visitor with only a link does not get the whole app catalogue."""
+    response = app.test_client().get(f"/share/{shared_recording[2]}")
+    assert response.status_code == 200
+    data = _bootstrap_payload(response.get_data(as_text=True))
+    embedded = data["translations"]["en"]
+    assert set(embedded) == set(SHARE_PAGE_I18N_NAMESPACES)
+    assert "admin" not in embedded
+    assert "inquire" not in embedded
+
+
+def test_public_share_page_keeps_the_namespaces_and_keys_it_calls(shared_recording):
+    response = app.test_client().get(f"/share/{shared_recording[2]}")
+    embedded = _bootstrap_payload(response.get_data(as_text=True))["translations"]["en"]
+    for namespace, keys in {
+        "sharePage": ("subtitle", "follow", "builtWith", "pageTitle"),
+        "tooltips": ("play", "pause", "mute", "unmute", "playbackSpeed", "followPlayerDisabled"),
+        "buttons": ("copy", "close", "toggleTheme"),
+        "findReplace": ("find", "previous", "next", "noMatches"),
+        "messages": ("transcriptionCopied", "summaryCopied", "notesCopied"),
+        "toast": ("dismiss",),
+        "help": ("audioDeletedMessage",),
+        "notes": ("title",),
+        "summary": ("title",),
+        "transcription": ("title",),
+        "speakerModal": ("volume",),
+    }.items():
+        assert namespace in embedded, namespace
+        missing = [key for key in keys if key not in embedded[namespace]]
+        assert not missing, (namespace, missing)
+
+
+def test_a_namespace_missing_from_the_allowlist_does_not_break_the_share_page(shared_recording):
+    with patch("src.api.shares.SHARE_PAGE_I18N_NAMESPACES", SHARE_PAGE_I18N_NAMESPACES | {"not_a_namespace"}):
+        response = app.test_client().get(f"/share/{shared_recording[2]}")
+    assert response.status_code == 200
+    embedded = _bootstrap_payload(response.get_data(as_text=True))["translations"]["en"]
+    assert "not_a_namespace" not in embedded
+    assert set(embedded) == set(SHARE_PAGE_I18N_NAMESPACES)
+
+
+def test_pages_without_a_namespace_allowlist_embed_the_full_catalogue(german_client):
+    data = _bootstrap_payload(german_client.get("/account").get_data(as_text=True))
+    assert data == {"locale": "de", "translations": {"de": i18n_bootstrap("de")["translations"]["de"]},
+                    "fallback": {}}
+    assert len(data["translations"]["de"]) == len(i18n_bootstrap("en")["translations"]["en"])
 
 
 # --- Sign-in pages (server-side text) ----------------------------------------
