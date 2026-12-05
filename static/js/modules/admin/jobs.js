@@ -129,7 +129,7 @@ export const progressInfo = (job, t, nowMs, elapsedSeconds = 0) => {
     if (job.state === 'canceling') return { text: t('adminJobs.canceling'), percent: null };
     if (job.state === 'retrying') {
         const wait = secondsUntil(job.next_attempt_at, nowMs);
-        const attempt = (job.attempts || 0) + 1;
+        const attempt = attemptOf(job);
         return {
             text: wait ? t('adminJobs.nextAttemptIn', { attempt, time: formatDuration(wait, t) })
                 : t('adminJobs.nextAttemptDue', { attempt }),
@@ -145,6 +145,21 @@ export const progressInfo = (job, t, nowMs, elapsedSeconds = 0) => {
         };
     }
     return { text: '', percent: null };
+};
+
+/** The attempt a job is on, or ended with: one count for the row, the drawer
+ * and the timeline (admin_jobs.serialize). `attempts` is the number that failed. */
+export const attemptOf = (job) => (job.attempt != null ? job.attempt
+    : job.state === 'failed' ? Math.max(job.attempts || 0, 1) : (job.attempts || 0) + 1);
+
+/** The attempts line of the drawer. */
+export const retryPolicy = (job, t) => {
+    const attempt = attemptOf(job);
+    if (job.state === 'failed') {
+        if (job.error_kind !== 'temporary') return t('adminJobs.drawer.policyPermanent');
+        return tc(t, 'adminJobs.drawer.policyTemporary', attempt, { retries: attempt - 1 });
+    }
+    return attempt > 1 ? t('adminJobs.drawer.attemptsSoFar', { attempt, max: job.max_attempts }) : '';
 };
 
 /** The first line of an error, for the table. */
@@ -887,14 +902,7 @@ export function useAdminJobs(deps) {
     const jobsFirstLine = (job) => firstLine(job.error);
     const jobsDate = (iso) => (iso ? formatDate(iso) : '');
     const jobsNumber = (n) => formatNumber(n || 0);
-    const jobsRetryPolicy = (job) => {
-        if (job.state !== 'failed') {
-            return job.attempts ? t('adminJobs.drawer.attemptsSoFar', { count: job.attempts, max: job.max_attempts }) : '';
-        }
-        return job.error_kind === 'temporary'
-            ? tc(t, 'adminJobs.drawer.policyTemporary', job.attempts)
-            : t('adminJobs.drawer.policyPermanent');
-    };
+    const jobsRetryPolicy = (job) => retryPolicy(job, t);
     const jobsTimelineLabel = (step) => {
         if (step.event === 'attempts_failed') return t('adminJobs.timeline.attemptsFailed', { count: step.count });
         if (step.event === 'started' || step.event === 'next_attempt') return t(`adminJobs.timeline.${step.event}`, { attempt: step.attempt });

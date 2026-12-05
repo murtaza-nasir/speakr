@@ -269,11 +269,14 @@ def test_the_details_show_the_timeline_and_the_other_jobs_of_the_recording(mixed
     detail = _rows(client(admin).get(f"/admin/jobs/{ids['failed_temp']}"))['job']
     assert [step['event'] for step in detail['timeline']] == ['queued', 'attempts_failed', 'failed']
     assert detail['timeline'][1]['count'] == MAX_RETRIES - 1
+    # One count: a temporary failure ends on attempt MAX_RETRIES, after MAX_RETRIES - 1 retries.
+    assert detail['attempt'] == MAX_RETRIES == detail['attempts']
     assert detail['error_kind'] == 'temporary'
     others = {row['id'] for row in detail['other_jobs']}
     assert ids['canceling'] in others and ids['waiting_new'] in others and ids['failed_temp'] not in others
     retrying = _rows(client(admin).get(f"/admin/jobs/{ids['retrying']}"))['job']
     assert [step['event'] for step in retrying['timeline']] == ['queued', 'attempts_failed', 'next_attempt']
+    assert retrying['attempt'] == 2 and retrying['timeline'][2]['attempt'] == 2
     assert retrying['actions'] == {'retry': False, 'retry_now': True, 'cancel': True, 'delete': False}
     assert client(admin).get('/admin/jobs/987654321').status_code == 404
 
@@ -594,16 +597,18 @@ def _set(key, value):
     SystemSetting.set_setting(key, value, setting.description, setting.type)
 
 
-def test_failed_jobs_are_kept_for_the_setting_and_completed_ones_for_a_day():
+def test_failed_jobs_are_kept_for_the_setting_and_completed_ones_for_a_week():
     owner = user()
     rec = recording(owner, status='COMPLETED')
-    completed_old = job(rec, job_type='summarize', status='completed', completed_at=ago(hours=30))
+    completed_kept = job(rec, job_type='reprocess_summary', status='completed', completed_at=ago(hours=150))
+    completed_old = job(rec, job_type='summarize', status='completed', completed_at=ago(hours=170))
     failed_four_days = job(rec, job_type='trim', status='failed', completed_at=ago(hours=100))
     failed_eight_days = job(rec, job_type='index_chunks', status='failed', completed_at=ago(hours=200))
     assert system_settings.get('job_failed_retention_hours') == 168
     try:
         job_queue.cleanup_old_jobs()
         assert fresh(completed_old) is None
+        assert fresh(completed_kept) is not None
         assert fresh(failed_four_days) is not None
         assert fresh(failed_eight_days) is None
         _set('job_failed_retention_hours', '48')

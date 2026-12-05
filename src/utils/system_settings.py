@@ -176,7 +176,7 @@ SETTINGS = (
                'Days to keep changes-feed tombstones.',
                consumers=('src.services.recording_changes',)),
     HotSetting('job_failed_retention_hours', 'JOB_FAILED_RETENTION_HOURS', INTEGER, 168,
-               'Hours a failed processing job is kept for the job lists after it ended, so that an administrator can still look into it. Completed jobs are kept for 24 hours. 0 keeps failed jobs until they are cleared.',
+               'Hours a failed processing job is kept for the job lists after it ended, so that an administrator can still look into it. Completed jobs are kept for 7 days. 0 keeps failed jobs until they are cleared.',
                consumers=('src.services.job_queue',)),
     HotSetting('webhook_delivery_retention_days', 'WEBHOOK_DELIVERY_RETENTION_DAYS', INTEGER, 30,
                'Days to keep webhook delivery records (with their payloads) after they were created. 0 keeps them without limit.',

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
     buildHash, bulkMessage, clearFilters, confirmation, eligible, emptyFilters, filtersActive, firstLine,
     formatDuration, instantMs, isStuck, listParams, nextIndex, parseHash, perPageOf, progressInfo, queueStateClass,
-    refreshDelay, searchKind, secondsSince, secondsUntil, sheetFilterCount, shouldRefresh, stateClass, stateKey,
+    refreshDelay, retryPolicy, attemptOf, searchKind, secondsSince, secondsUntil, sheetFilterCount, shouldRefresh, stateClass, stateKey,
     tabMarks, tc, timeSeconds, workerSlots, STATES,
 } from './jobs.js';
 
@@ -116,6 +116,28 @@ describe('the progress column', () => {
 
     it('says nothing for an ended job', () => {
         expect(progressInfo({ state: 'completed' }, english, now)).toEqual({ text: '', percent: null });
+    });
+});
+
+describe('the attempts', () => {
+    it('counts the attempts one way in the drawer, the timeline and the row', () => {
+        // A temporary failure after the third attempt (retry_count 3): two retries
+        const failed = { state: 'failed', error_kind: 'temporary', attempts: 3, attempt: 3, max_attempts: 3 };
+        expect(attemptOf(failed)).toBe(3);
+        expect(retryPolicy(failed, english)).toBe('Temporary error, failed after 3 attempts (automatic retries: 2)');
+        expect(retryPolicy({ ...failed, attempts: 1, attempt: 1 }, english))
+            .toBe('Temporary error, failed after 1 attempt (no automatic retry)');
+        expect(retryPolicy({ ...failed, error_kind: 'permanent', attempts: 1, attempt: 1 }, english))
+            .toBe('Permanent error, not retried');
+        // Waiting for its next attempt after one failure: attempt 2, in the row and the drawer
+        const retrying = { state: 'retrying', attempts: 1, attempt: 2, max_attempts: 3,
+            next_attempt_at: '2026-12-01T10:00:40Z' };
+        expect(retryPolicy(retrying, english)).toBe('Attempt 2 of 3');
+        expect(progressInfo(retrying, english, Date.UTC(2026, 11, 1, 10)).text).toBe('Attempt 2, next in 40 s');
+        expect(retryPolicy({ state: 'running', attempts: 0, attempt: 1, max_attempts: 3 }, english)).toBe('');
+        // Without the server's count: the same rule
+        expect(attemptOf({ state: 'failed', attempts: 3 })).toBe(3);
+        expect(attemptOf({ state: 'running', attempts: 2 })).toBe(3);
     });
 });
 

@@ -43,6 +43,8 @@ def retry_delay_seconds(retry_count):
         return RETRY_MAX_DELAY_SECONDS
     return min(RETRY_BASE_DELAY_SECONDS * 2 ** exponent, RETRY_MAX_DELAY_SECONDS)
 POLL_INTERVAL = 1.0  # seconds between checking for new jobs
+# Hours a completed job row is kept after it ended (the daily cleanup).
+COMPLETED_JOB_RETENTION_HOURS = 7 * 24
 
 # Job type categories.
 #
@@ -1437,10 +1439,11 @@ class FairJobQueue:
                 ProcessingJob.status.in_(['queued', 'processing'])
             ).first()
 
-    def cleanup_old_jobs(self, max_age_hours: int = 24, failed_max_age_hours: Optional[int] = None):
+    def cleanup_old_jobs(self, max_age_hours: int = COMPLETED_JOB_RETENTION_HOURS,
+                         failed_max_age_hours: Optional[int] = None):
         """Remove ended jobs past their retention, and jobs of deleted recordings.
 
-        A completed job goes max_age_hours after it ended (24 by default). A
+        A completed job goes max_age_hours after it ended (7 days by default). A
         failed job is kept for failed_max_age_hours, by default the hot
         setting job_failed_retention_hours (168), so that an administrator
         can still look into it on the Jobs tab; 0 keeps failed jobs until

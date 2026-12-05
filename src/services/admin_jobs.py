@@ -323,7 +323,10 @@ def serialize(job, username, position=None, now=None):
         'progress': job.progress(),
         'progress_kind': job.progress_kind_or_default(),
         'position': position if queued else None,
+        # retry_count: the attempts that failed. A failed job's last attempt
+        # is one of them; any other job is on (or past) attempt retry_count + 1.
         'attempts': job.retry_count or 0,
+        'attempt': max(job.retry_count or 0, 1) if job.status == 'failed' else (job.retry_count or 0) + 1,
         'max_attempts': max_attempts(),
         'next_attempt_at': utc_iso(job.retry_after_at) if queued else None,
         'cancel_requested_at': utc_iso(job.cancel_requested_at) if running else None,
@@ -456,15 +459,15 @@ def timeline(row):
     """The steps of a job, oldest first: queued, the attempts that failed
     before this one, started, the next attempt, the cancel, the end."""
     steps = [{'event': 'queued', 'at': row['created_at']}]
-    attempts = row['attempts']
     ended = row['status'] in ('completed', 'failed')
-    earlier = attempts - 1 if row['status'] == 'failed' else attempts
+    # One count: the attempt the job is on, or ended with (serialize).
+    earlier = row['attempt'] - 1
     if earlier > 0:
         steps.append({'event': 'attempts_failed', 'count': earlier, 'at': None})
     if row['started_at']:
-        steps.append({'event': 'started', 'at': row['started_at'], 'attempt': earlier + 1})
+        steps.append({'event': 'started', 'at': row['started_at'], 'attempt': row['attempt']})
     if row['next_attempt_at']:
-        steps.append({'event': 'next_attempt', 'at': row['next_attempt_at'], 'attempt': attempts + 1})
+        steps.append({'event': 'next_attempt', 'at': row['next_attempt_at'], 'attempt': row['attempt']})
     if row['cancel_requested_at']:
         steps.append({'event': 'cancel_requested', 'at': row['cancel_requested_at']})
     if ended and row['completed_at']:

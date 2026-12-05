@@ -187,15 +187,16 @@ class Stub:
             return
         job_id = int(route.request.url.rsplit("/", 1)[1])
         row = dict(next(row for row in self.jobs if row["id"] == job_id))
+        # The rule of admin_jobs.serialize and timeline: the attempt the job is on or ended with.
+        attempt = max(row["attempts"], 1) if row["status"] == "failed" else row["attempts"] + 1
+        row["attempt"] = attempt
         timeline = [{"event": "queued", "at": row["created_at"]}]
-        if row["attempts"] and row["status"] != "failed":
-            timeline.append({"event": "attempts_failed", "count": row["attempts"], "at": None})
-        if row["status"] == "failed" and row["attempts"] > 1:
-            timeline.append({"event": "attempts_failed", "count": row["attempts"] - 1, "at": None})
+        if attempt > 1:
+            timeline.append({"event": "attempts_failed", "count": attempt - 1, "at": None})
         if row["started_at"]:
-            timeline.append({"event": "started", "at": row["started_at"], "attempt": row["attempts"] + 1})
+            timeline.append({"event": "started", "at": row["started_at"], "attempt": attempt})
         if row["next_attempt_at"]:
-            timeline.append({"event": "next_attempt", "at": row["next_attempt_at"], "attempt": row["attempts"] + 1})
+            timeline.append({"event": "next_attempt", "at": row["next_attempt_at"], "attempt": attempt})
         if row["completed_at"]:
             timeline.append({"event": row["status"], "at": row["completed_at"]})
         row["timeline"] = timeline
@@ -391,7 +392,8 @@ def test_a_row_opens_its_details_by_click_and_by_keyboard(stubbed):
     page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline')", timeout=WAIT)
     text = drawer.inner_text()
     assert "Job #4171" in text and "s.novak" in text and "#1262" in text
-    assert "Temporary error, failed after 3 automatic attempts" in text
+    assert "Temporary error, failed after 3 attempts (automatic retries: 2)" in text
+    assert "Attempt 3 started" in text and "Earlier attempts failed: 2" in text
     assert "HTTP 503" in text and en("adminJobs.drawer.otherJobs").lower() in text.lower()
     assert drawer.locator('[data-jobs-drawer-action="retry"]').is_visible()
     assert drawer.locator('[data-jobs-drawer-action="delete"]').is_visible()

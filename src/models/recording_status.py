@@ -138,5 +138,5 @@ a type may be in one of these per recording (ux_processing_job_active_type)."""
 
 ENDED_JOB_STATES = ('completed', 'failed')
 """A job has ended. Its row is kept for the job lists until it is cleared or
-removed by the daily cleanup (completed after 24 hours, failed after
+removed by the daily cleanup (completed after 7 days, failed after
 job_failed_retention_hours)."""

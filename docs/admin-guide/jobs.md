@@ -6,7 +6,7 @@ The tab is shown to full administrators only. Group administrators do not see it
 
 ## Queue overview
 
-Four totals are shown at the top of the tab: jobs running now, jobs waiting, jobs that failed in the last 24 hours and jobs that completed in the last 24 hours. The list is filtered by a click on a total.
+Four totals are shown at the top of the tab: jobs running now, jobs waiting, and the jobs that failed and that completed in the last 24 hours. Older ended jobs are still listed, under the period "All kept". The list is filtered by a click on a total.
 
 Below the totals, each queue has a card:
 
@@ -46,7 +46,7 @@ The number of jobs in each state, under the other filters, is shown on the statu
 | Failed | Jobs that ended with an error. |
 | Completed | Jobs that ended without an error. |
 
-The other filters are the queue, the job type, the user (type part of a username and pick the account), the period (the last hour, the last 24 hours or every job that is kept) and a search box for a job or a recording. In the search box, job 123 is found with `#123` or `job 123`, the jobs of recording 456 with `rec 456`, and either with a number alone. Waiting and running jobs are always included in a period, however long ago they were queued.
+The other filters are the queue, the job type, the user (type part of a username and pick the account), the period (the last hour, the last 24 hours, or every job that is kept: seven days of completed jobs and the failed jobs of `job_failed_retention_hours`) and a search box for a job or a recording. In the search box, job 123 is found with `#123` or `job 123`, the jobs of recording 456 with `rec 456`, and either with a number alone. Waiting and running jobs are always included in a period, however long ago they were queued.
 
 The filters are kept in the address of the page, so a filtered view can be reloaded or sent to another administrator. On a phone, the filters other than the status chips are opened with the **Filters** button.
 
@@ -76,7 +76,7 @@ The details of a job are opened by a click on its row, on the right (at the bott
 
 - The owner, with a link to the account in User management, and the recording number.
 - The queue, the progress, the time and, for a running job, the time after which it counts as stuck.
-- The attempts and their outcome, for example "Temporary error, failed after 3 automatic attempts" or "Permanent error, not retried".
+- The attempts and their outcome, for example "Temporary error, failed after 3 attempts (automatic retries: 2)" or "Permanent error, not retried". The same count is used in the timeline and the list.
 - The error message, at most 500 characters, with a button that copies it.
 - The timeline: when the job was queued, the attempts that failed before, when the current attempt started, when the next attempt is due, when a cancel was asked for, and when the job ended.
 - The other jobs of the same recording, each of which can be opened in turn.
@@ -110,7 +110,7 @@ An administrator gains no access to a recording through this tab.
 
 ## How long jobs are kept
 
-Completed jobs are kept for 24 hours after they end. Failed jobs are kept for `job_failed_retention_hours` hours, 168 (seven days) by default, so a failure of Monday can still be looked into on Wednesday. `0` keeps failed jobs until they are cleared. The setting is changed in **System settings** or with `JOB_FAILED_RETENTION_HOURS` in `.env`; the cleanup is run once a day.
+Completed jobs are kept for seven days after they end. Failed jobs are kept for `job_failed_retention_hours` hours, 168 (seven days) by default, so a failure of Monday can still be looked into on Wednesday. `0` keeps failed jobs until they are cleared. The setting is changed in **System settings** or with `JOB_FAILED_RETENTION_HOURS` in `.env`; the cleanup is run once a day.
 
 ## Audit log
 

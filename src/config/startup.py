@@ -151,7 +151,7 @@ def run_daily_maintenance(app):
         from src.services.ownerless_cleanup import run_ownerless_cleanup
         run_ownerless_cleanup()
 
-    # Completed job rows past 24 hours, failed ones past
+    # Completed job rows past 7 days, failed ones past
     # job_failed_retention_hours (a week by default), and jobs of deleted
     # recordings (#625).
     try:

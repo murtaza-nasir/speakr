@@ -431,7 +431,7 @@ Speakr uses separate job queues for transcription and summarization to prevent s
 
 In each queue, users take turns: every user with a waiting job gets one job started before anyone gets a second, whatever order the files were uploaded in.
 
-**job_failed_retention_hours** (`JOB_FAILED_RETENTION_HOURS`): Hours a failed job is kept for the [Jobs](jobs.md) tab after it ended. Default: `168` (seven days). Completed jobs are kept for 24 hours. With `0`, failed jobs are kept until they are cleared. The cleanup is run once a day. The value can be changed on the settings page while Speakr runs.
+**job_failed_retention_hours** (`JOB_FAILED_RETENTION_HOURS`): Hours a failed job is kept for the [Jobs](jobs.md) tab after it ended. Default: `168` (seven days). Completed jobs are kept for seven days. With `0`, failed jobs are kept until they are cleared. The cleanup is run once a day. The value can be changed on the settings page while Speakr runs.
 
 The queues, their workers and every waiting, running or failed job can be watched on the [Jobs](jobs.md) tab of the admin page.
 
