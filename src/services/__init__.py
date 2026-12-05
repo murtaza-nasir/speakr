@@ -18,6 +18,7 @@ __all__ = [
     'process_recording_chunks',
     'basic_text_search_chunks',
     'semantic_search_chunks',
+    'semantic_search_chunks_many',
     # LLM services
     'is_gpt5_model',
     'is_using_openai_api',

@@ -127,7 +127,7 @@ def _ask(world, body, answer, router=None):
             patch.dict(os.environ, {"ENABLE_INQUIRE_AGENT": "false"}), \
             patch("src.services.llm_config.is_configured", return_value=True), \
             patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-            patch("src.api.inquire.semantic_search_chunks", return_value=[]), \
+            patch("src.api.inquire.semantic_search_chunks_many", return_value=[]), \
             patch("src.api.inquire.call_chat_completion", side_effect=_by_operation(router, answer)):
         resp = _web(world).post("/api/inquire/chat", json=body)
         text = resp.get_data(as_text=True)

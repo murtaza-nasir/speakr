@@ -41,8 +41,8 @@ def _ask_for_full_transcript(client, user_id, tag_id, requested_id, chunk_id):
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
             patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.semantic_search_chunks',
-                  side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.9)]), \
+            patch('src.api.inquire.semantic_search_chunks_many',
+                  side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
             patch('src.api.inquire.call_chat_completion', side_effect=completion), \
             patch('src.api.inquire.get_chat_config', return_value={'model_name': 'm'}):
         resp = client.post('/api/inquire/chat', json={
