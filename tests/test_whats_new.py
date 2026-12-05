@@ -10,6 +10,7 @@ SHARED-DB: the test users are removed afterwards.
 import os
 import secrets
 import sys
+from functools import partial
 
 import pytest
 
@@ -18,6 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db
 from src.config.version import release_key
 from src.models import SystemSetting, User
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -45,11 +48,7 @@ def setting_restored():
         SystemSetting.set_setting("show_whats_new", "true" if old else "false", setting_type="boolean")
 
 
-def _client(uid):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-    return client
+_client = partial(login_client, app, fresh=False)
 
 
 @pytest.mark.parametrize("version, key", [

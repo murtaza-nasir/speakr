@@ -13,9 +13,6 @@ import uuid
 from datetime import datetime, timedelta
 from unittest.mock import patch, MagicMock
 
-import pytest
-from flask import g
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -25,19 +22,9 @@ from src.models.processing_job import ProcessingJob
 from src.models.speaker_snippet import SpeakerSnippet
 from src.utils.token_auth import hash_token
 
+from tests.support import LoginClient as _Client
+
 app.config["WTF_CSRF_ENABLED"] = False
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
-
-
-@pytest.fixture
-def ctx():
-    with app.app_context():
-        yield
 
 
 def _user():

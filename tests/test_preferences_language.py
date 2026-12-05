@@ -14,13 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import User
-from tests.request_body_support import code_of, make_world, send
-
-
-@pytest.fixture
-def world():
-    with make_world() as ids:
-        yield ids
+from tests.request_body_support import code_of, send
 
 
 def _saved_language(world):

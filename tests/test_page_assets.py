@@ -19,8 +19,8 @@ import uuid
 from unittest.mock import patch
 
 import pytest
-from flask import g
-from flask.testing import FlaskClient
+
+from tests.support import LoginClient as _Client
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -211,11 +211,6 @@ def test_bootstrap_for_an_unknown_or_invalid_locale_is_english_only(locale):
 
 
 # --- Rendered pages -----------------------------------------------------------
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop("_login_user", None)
-        return super().open(*args, **kwargs)
 
 
 @contextlib.contextmanager

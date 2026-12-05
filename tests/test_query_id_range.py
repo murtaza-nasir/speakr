@@ -12,20 +12,13 @@ are removed afterwards.
 import os
 import sys
 
-import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.utils.request_body import DB_INT_MAX
-from tests.request_body_support import make_world, send
+from tests.request_body_support import send
 
 HUGE = 2 ** 63 + 1
-
-
-@pytest.fixture
-def world():
-    with make_world() as ids:
-        yield ids
 
 
 def _paths(world):

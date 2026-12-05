@@ -14,6 +14,7 @@ import os
 import sys
 import uuid
 from contextlib import contextmanager
+from functools import partial
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -25,6 +26,8 @@ from src.app import app, db
 from src.config.prompts import DEFAULT_TITLE_PROMPT
 from src.models import User, Recording, Tag, Folder, RecordingTag, SystemSetting
 
+from tests.support import login_client
+
 app.config["WTF_CSRF_ENABLED"] = False
 
 TRANSCRIPT = json.dumps([
@@ -33,10 +36,6 @@ TRANSCRIPT = json.dumps([
 ])
 
 
-@pytest.fixture
-def ctx():
-    with app.app_context():
-        yield
 
 
 @contextmanager
@@ -83,12 +82,7 @@ def _folder(user, title_prompt=None):
     return folder
 
 
-def _client(user):
-    c = app.test_client()
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    return c
+_client = partial(login_client, app)
 
 
 # ----------------------------------------------------------------- precedence

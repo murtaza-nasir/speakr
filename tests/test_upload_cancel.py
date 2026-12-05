@@ -16,6 +16,7 @@ import sys
 import threading
 import uuid
 from datetime import datetime, timedelta
+from functools import partial
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -26,6 +27,8 @@ from src.app import app, db
 from src.models import ClientUpload, ProcessingJob, Recording, User
 from src.services import upload_cancel
 from src.services.storage import get_storage_service
+
+from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
@@ -55,17 +58,7 @@ def user():
         db.session.commit()
 
 
-def _client(uid):
-    # The tests hold one app context, and flask-login keeps the user of the
-    # last request on it: a request as someone else starts without it.
-    from flask import g, has_app_context
-    if has_app_context():
-        g.pop('_login_user', None)
-    client = app.test_client()
-    with client.session_transaction() as s:
-        s['_user_id'] = str(uid)
-        s['_fresh'] = True
-    return client
+_client = partial(login_client, app, clear="pop")
 
 
 def _upload_id():

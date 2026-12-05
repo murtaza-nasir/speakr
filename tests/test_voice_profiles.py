@@ -16,18 +16,19 @@ import os
 import sys
 import uuid
 from datetime import datetime, timedelta
+from functools import partial
 from unittest.mock import patch
 
 import numpy as np
 import pytest
-from flask import g
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import User, Recording, Speaker, SpeakerVoiceSample, VoiceEmbeddingSpace, SystemSetting
 from src.services import voice_profiles as vp
+
+from tests.support import LoginClient as _Client, login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 RNG = np.random.default_rng(7)
@@ -45,12 +46,6 @@ def person(dim=DIM):
 
 def near(base, noise=0.15):
     return unit(base + noise * RNG.normal(size=base.shape[0]) / np.sqrt(base.shape[0]) * 4)
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
 
 
 @pytest.fixture
@@ -99,12 +94,7 @@ def _recording(user, embeddings, seconds=None, space=None, names=None):
     return rec
 
 
-def _client(user):
-    c = _Client(app, app.response_class)
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    return c
+_client = partial(login_client, app, client_class=_Client)
 
 
 def _save_names(user, rec, mapping):

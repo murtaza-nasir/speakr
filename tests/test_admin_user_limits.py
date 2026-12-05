@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from src.app import app, db
 from src.models import User
-from tests.test_cov_admin import admin_client, admin_user, ctx, normal_user  # noqa: F401  (fixtures)
+from tests.test_cov_admin import admin_client, admin_user, normal_user  # noqa: F401  (fixtures)
 
 BAD = ["abc", "1.5", -1, True, [], {}, -2.5, "-3"]
 FIELDS = {"monthly_token_budget": "invalid_token_budget",

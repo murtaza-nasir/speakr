@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import uuid
+from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -20,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import User, Recording, Speaker
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -43,12 +46,7 @@ def _recording(user, segments, embeddings=None):
     return rec
 
 
-def _client(user):
-    c = app.test_client()
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    return c
+_client = partial(login_client, app)
 
 
 SEGMENTS = [
@@ -58,10 +56,6 @@ SEGMENTS = [
 ]
 
 
-@pytest.fixture
-def ctx():
-    with app.app_context():
-        yield
 
 
 def test_update_speakers_reuses_the_saved_spelling(ctx):

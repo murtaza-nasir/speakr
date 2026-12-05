@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import ExportTemplate, InitialPromptTemplate, NamingTemplate, TranscriptTemplate
-from tests.request_body_support import code_of, make_world, send
+from tests.request_body_support import code_of, send
 
 FAMILIES = [
     ("/api/naming-templates", NamingTemplate),
@@ -24,12 +24,6 @@ FAMILIES = [
     ("/api/initial-prompt-templates", InitialPromptTemplate),
     ("/api/transcript-templates", TranscriptTemplate),
 ]
-
-
-@pytest.fixture
-def world():
-    with make_world() as ids:
-        yield ids
 
 
 def _count(world, model):

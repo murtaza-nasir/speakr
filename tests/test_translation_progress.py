@@ -12,6 +12,8 @@ from src.models import User, Recording, ProcessingJob
 from src.api import auth as auth_mod
 from src.services import transcription_translation as tt
 
+from tests.support import login as _login
+
 GOOD_PW = "Sup3rSecret!"
 
 
@@ -78,12 +80,6 @@ def _echo_llm(calls, drop_first=False):
         return json.dumps(out, ensure_ascii=False)
 
     return fake
-
-
-def _login(client, user):
-    with client.session_transaction() as s:
-        s['_user_id'] = str(user.id)
-        s['_fresh'] = True
 
 
 def _job_progress(job_id):

@@ -26,6 +26,8 @@ from src.models import APIToken, Group, GroupMembership, User  # noqa: E402
 from src.services import last_active  # noqa: E402
 from src.utils.token_auth import hash_token  # noqa: E402
 
+from tests.support import login_clearing as _login
+
 app.config['WTF_CSRF_ENABLED'] = False
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,18 +69,6 @@ def _user(accounts, prefix, **extra):
     db.session.commit()
     accounts.append(user.id)
     return user
-
-
-def _login(client, user):
-    from flask import g
-    with client.session_transaction() as sess:
-        sess.clear()
-        sess['_user_id'] = str(user.id)
-        sess['_fresh'] = True
-    try:
-        g.pop('_login_user', None)
-    except RuntimeError:
-        pass
 
 
 def _client_for(user):
