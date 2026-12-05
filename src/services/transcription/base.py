@@ -86,6 +86,23 @@ class ProbeResult:
 # A probe must be cheap; the provider gets ten seconds to answer.
 PROBE_TIMEOUT_SECONDS = 10.0
 
+# Time allowed to send a request body that holds a whole audio file (#795).
+UPLOAD_WRITE_TIMEOUT_SECONDS = 1800.0
+
+
+def upload_timeout(write: float = UPLOAD_WRITE_TIMEOUT_SECONDS, *, default: float = 60.0,
+                   **limits: Optional[float]) -> httpx.Timeout:
+    """The httpx timeout of a client that sends a whole audio file.
+
+    httpcore writes a request body over TLS in one ``send()`` call, and the
+    socket timeout applies to that whole call. The write timeout therefore
+    limits the total upload time, not a stall between chunks, and a short
+    one fails every file that takes longer to send (#795). The write timeout
+    is ``write``; connect, read and pool are ``default`` unless ``limits``
+    names them.
+    """
+    return httpx.Timeout(default, write=write, **limits)
+
 
 def probe_result_from_response(response: httpx.Response) -> ProbeResult:
     """Turn an OpenAI-style ``/models`` response into a ProbeResult."""

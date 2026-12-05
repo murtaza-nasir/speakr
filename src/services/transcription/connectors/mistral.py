@@ -23,6 +23,7 @@ from ..base import (
     ProbeResult,
     probe_failure,
     probe_result_from_response,
+    upload_timeout,
 )
 from ..exceptions import TranscriptionError, ConfigurationError, ProviderError
 from src.utils.error_body import summarize_error_body
@@ -80,7 +81,8 @@ class MistralTranscriptionConnector(BaseTranscriptionConnector):
                 'Authorization': f'Bearer {self.api_key}',
                 'User-Agent': 'Speakr/1.0 (https://github.com/murtaza-nasir/speakr)',
             },
-            timeout=httpx.Timeout(60.0, read=1800.0, write=300.0),
+            # The whole recording goes out in one request body (#795).
+            timeout=upload_timeout(read=1800.0),
             verify=True,
         )
 
