@@ -12,7 +12,7 @@ Below the totals, each queue has a card:
 
 | Queue | Jobs |
 |---|---|
-| Transcription | Transcription, reprocessed transcription, live recording stitch, merge |
+| Transcription | Transcription, reprocessed transcription, live recording stitch, assembly of an upload sent in parts, merge |
 | Summary and translation | Summary, reprocessed summary, translation |
 | Search index | Search index updates for Ask Ambrose |
 | Conversion and trim | Conversion of an upload, trim of a recording |

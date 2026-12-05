@@ -58,7 +58,9 @@ INQUIRE_AGENT_TIMEOUT_SECONDS=120
 INQUIRE_CONTEXT_BUDGET_TOKENS=24000
 ```
 
-The limits apply to the agent on the Ask page and in the recording chat. Other limits:
+The limits apply to the agent on the Ask page and in the recording chat. When the time per answer is reached, no further searches are made, and the answer is written from the evidence found up to then.
+
+Other limits:
 
 - Recording chats are kept in the browser tab, up to 20 recordings per user, and are never sent to the server for storage. Conversations on the Ask page are not stored either.
 - A user's token budget applies to every answer (see [User Management](user-management.md)).

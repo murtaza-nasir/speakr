@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.11-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.12-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,14 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.11.11)
+## Latest Release (v0.11.12)
+
+- Full administrators have a new Jobs tab with the background jobs of every account, where jobs can be filtered, retried, canceled and removed.
+- Failed and completed jobs are kept for seven days, and the period for failed jobs can be changed with `job_failed_retention_hours`.
+- A large upload sent in parts is assembled in the background after the last part is received.
+- The recording list and Ambrose search on the Ask page are faster in large libraries.
+
+### v0.11.11
 
 - Latvian is available as an interface language.
 - Hotwords are sent to AssemblyAI in the format that its new default model accepts, and long uploads to AssemblyAI no longer time out after 60 seconds.
@@ -251,14 +258,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - A downloaded recording ends in the extension of the stored format, and non-ASCII characters in download names are kept.
 - When a script is added to each page by a proxy, such as Cloudflare Web Analytics, the sign-in page is no longer reloaded repeatedly.
 
-### v0.11.9
 
-- Microsoft Entra ID can be used for the System OAuth connection from Open WebUI to Speakr.
-- A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted.
-- `APP_BASE_URL` is required for password-reset and verification emails, and several security and reliability issues were fixed.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.11) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.12) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
