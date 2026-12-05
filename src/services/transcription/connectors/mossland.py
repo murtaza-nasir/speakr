@@ -15,6 +15,7 @@ from ..base import (
     BaseTranscriptionConnector, ConnectorSpecifications, TranscriptionCapability,
     TranscriptionRequest, TranscriptionResponse, TranscriptionSegment,
     PROBE_TIMEOUT_SECONDS, ProbeResult, probe_failure, probe_result_from_response,
+    upload_timeout,
 )
 from ..exceptions import ConfigurationError, ProviderError, TranscriptionError
 from src.utils.error_body import summarize_error_body
@@ -85,8 +86,9 @@ class MosslandTranscriptionConnector(BaseTranscriptionConnector):
             )
 
     def _client(self) -> httpx.Client:
-        timeout = httpx.Timeout(
-            connect=120.0, read=self.stream_read_timeout, write=300.0, pool=120.0
+        # The whole recording goes out in one request body (#795).
+        timeout = upload_timeout(
+            connect=120.0, read=self.stream_read_timeout, pool=120.0
         )
         return httpx.Client(
             base_url=self.base_url, timeout=timeout,

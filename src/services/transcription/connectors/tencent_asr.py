@@ -15,7 +15,8 @@ from uuid import uuid4
 import httpx
 
 from ..base import (BaseTranscriptionConnector, ConnectorSpecifications,
-                    TranscriptionCapability, TranscriptionResponse, TranscriptionSegment)
+                    TranscriptionCapability, TranscriptionResponse, TranscriptionSegment,
+                    upload_timeout)
 from ..exceptions import ConfigurationError, ProviderError, TranscriptionError
 
 logger = logging.getLogger(__name__)
@@ -187,7 +188,8 @@ class TencentASRConnector(BaseTranscriptionConnector):
     def transcribe(self, request):
         params = self._parameters(request)
         saved = request.provider_task or {}
-        with httpx.Client(timeout=httpx.Timeout(60, connect=15), follow_redirects=False) as client:
+        # A file up to INLINE_LIMIT goes out base64-encoded in the request body (#795).
+        with httpx.Client(timeout=upload_timeout(connect=15.0), follow_redirects=False) as client:
             task_id = saved.get('task_id')
             if saved.get('submitting') and not task_id:
                 # A retry of a job whose submission had no clear outcome:

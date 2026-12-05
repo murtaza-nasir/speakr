@@ -27,6 +27,7 @@ from ..base import (
     ProbeResult,
     probe_failure,
     probe_result_from_response,
+    upload_timeout,
 )
 from ..exceptions import TranscriptionError, ConfigurationError, ProviderError
 from src.utils.error_body import summarize_error_body
@@ -84,7 +85,8 @@ class VibeVoiceTranscriptionConnector(BaseTranscriptionConnector):
         self.client = httpx.Client(
             base_url=self.base_url,
             headers=headers,
-            timeout=httpx.Timeout(60.0, read=3600.0, write=300.0),
+            # The audio goes out base64-encoded in one request body (#795).
+            timeout=upload_timeout(read=3600.0),
             verify=True,
         )
 
