@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from functools import partial
 from unittest import mock
 
 import pytest
@@ -37,6 +38,8 @@ from src.models import SystemSetting, User  # noqa: E402
 from src.config import ui_themes  # noqa: E402
 from src.api import auth as auth_mod  # noqa: E402
 from src.auth import sso  # noqa: E402
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -130,12 +133,7 @@ def _user(cleanup, null_player=False, **fields):
         return u.id
 
 
-def _client(uid):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-        sess["_fresh"] = True
-    return client
+_client = partial(login_client, app)
 
 
 def _defaults(html):

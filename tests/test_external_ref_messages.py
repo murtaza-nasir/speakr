@@ -18,15 +18,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db
 from src.models import User
 from src.services import external_refs as xr
-from tests.request_body_support import make_world, send
+from tests.request_body_support import send
 
 EVENT = {"system": "crm", "kind": "event", "ref": "42"}
-
-
-@pytest.fixture
-def world():
-    with make_world() as ids:
-        yield ids
 
 
 def _language(world, code):

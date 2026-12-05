@@ -17,8 +17,6 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
-from flask import g, has_app_context
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -28,17 +26,12 @@ from src.models import (APIToken, Event, InternalShare, Recording, RecordingTag,
 from src.services import recording_changes as rc
 from src.utils.token_auth import hash_token
 
+from tests.support import LoginClient as _Client
+
 app.config["WTF_CSRF_ENABLED"] = False
 PAST = datetime(2020, 1, 1, 12, 0, 0)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEGMENTS = [{"speaker": "SPEAKER_00", "sentence": "Launch moves to Q3.", "start_time": 0.0, "end_time": 2.0}]
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        if has_app_context():
-            g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
 
 
 @pytest.fixture

@@ -12,11 +12,10 @@ import os
 import secrets
 import sys
 from datetime import date, datetime, timedelta
+from functools import partial
 from unittest.mock import patch
 
 import pytest
-from flask import g, has_app_context
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -24,12 +23,7 @@ from src.app import app, db
 from src.models import Recording, TokenUsage, TranscriptionUsage, User
 from src.models.processing_job import ProcessingJob
 
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        if has_app_context():
-            g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
+from tests.support import LoginClient as _Client, login_client
 
 
 def _last_month(today):
@@ -56,11 +50,10 @@ def world():
         db.session.commit()
 
 
-def _client(uid):
-    c = _Client(app, app.response_class, use_cookies=True)
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-    return c
+_client = partial(
+    login_client, app, client_class=_Client,
+    client_kwargs={"use_cookies": True}, fresh=False,
+)
 
 
 def test_this_month_is_the_calendar_month(world):

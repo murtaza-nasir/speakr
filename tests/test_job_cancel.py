@@ -17,6 +17,7 @@ import sys
 import time
 import uuid
 from datetime import datetime
+from functools import partial
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -33,6 +34,7 @@ from src.services.transcription.base import TranscriptionRequest, TranscriptionR
 from src.utils.error_formatting import is_transcription_error
 import src.tasks.processing as proc
 from tests.test_asr_async_jobs import BASE, FakeWhisperX, _connector
+from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
@@ -141,17 +143,7 @@ def _job(recording, job_type='transcribe', status='queued', **fields):
     return _Ids(job)
 
 
-def _client(user_id):
-    # The tests hold one app context, and flask-login keeps the user of the
-    # last request on it: a request as someone else starts without it.
-    from flask import g, has_app_context
-    if has_app_context():
-        g.pop('_login_user', None)
-    client = app.test_client()
-    with client.session_transaction() as s:
-        s['_user_id'] = str(user_id)
-        s['_fresh'] = True
-    return client
+_client = partial(login_client, app, clear="pop")
 
 
 def _cancel(user_id, job_id):

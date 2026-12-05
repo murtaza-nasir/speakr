@@ -16,8 +16,6 @@ import uuid
 
 import httpx
 import pytest
-from flask import g
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -26,14 +24,10 @@ from src.app import app, db
 from src.models import AuditEvent, SystemSetting, User
 from src.services import llm_config
 
+from tests.support import LoginClient as _Client
+
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
 
 
 def _client(user):

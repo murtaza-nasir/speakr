@@ -39,12 +39,13 @@ import uuid
 import wave
 from contextlib import contextmanager
 from datetime import datetime
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from flask import g
-from flask.testing import FlaskClient
+
+from tests.support import LoginClient as _Client, login_client
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -117,12 +118,6 @@ def test_the_example_names_no_transcription_model():
 
 # --------------------------------------------------------------- set-up
 
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop("_login_user", None)
-        return super().open(*args, **kwargs)
-
-
 @contextmanager
 def documented_speakr(service, admin_default=None, embeddings=None):
     """Speakr on the example's ASR settings, pointed at a fake service."""
@@ -192,12 +187,7 @@ def _user(admin=False):
     return u
 
 
-def _client(user):
-    c = _Client(app, app.response_class)
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    return c
+_client = partial(login_client, app, client_class=_Client)
 
 
 def _wav_bytes(seconds=4, freq=330):

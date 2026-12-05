@@ -18,17 +18,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db
 from src.models import Recording, User
 from src.utils.request_body import parse_flag
-from tests.request_body_support import code_of, make_world, send
+from tests.request_body_support import code_of, send
 
 FALSE_VALUES = [False, "false", "False", " FALSE ", 0, "0"]
 TRUE_VALUES = [True, "true", "TRUE", 1, "1"]
 BAD_VALUES = [None, 2, -1, "yes", "", [], {}, 1.0]
-
-
-@pytest.fixture
-def world():
-    with make_world() as ids:
-        yield ids
 
 
 @pytest.mark.parametrize("value", FALSE_VALUES)

@@ -6,6 +6,8 @@ from src.app import app, db
 from src.models import User, Recording, ProcessingJob
 from src.api import auth as auth_mod
 
+from tests.support import login as _login
+
 GOOD_PW = "Sup3rSecret!"
 
 
@@ -55,12 +57,6 @@ def _mk_recording(user, transcription="Hello world this is a test transcript", *
     db.session.add(r)
     db.session.commit()
     return r
-
-
-def _login(client, user):
-    with client.session_transaction() as s:
-        s['_user_id'] = str(user.id)
-        s['_fresh'] = True
 
 
 def test_view_access_denied(cleanup_users):

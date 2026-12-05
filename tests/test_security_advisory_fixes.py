@@ -18,6 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db, bcrypt
 from src.models import User
 
+from tests.support import login as _login
+
 app.config['WTF_CSRF_ENABLED'] = False
 
 
@@ -27,13 +29,6 @@ def _mk_user():
     db.session.add(u)
     db.session.commit()
     return u
-
-
-def _login(client, user_id):
-    with client.session_transaction() as sess:
-        sess['_user_id'] = str(user_id)
-        sess['_fresh'] = True
-
 
 # =========================================================================
 # GHSA-w4q5-3526-j82j — SSO verified-email default

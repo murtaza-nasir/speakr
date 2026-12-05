@@ -5,7 +5,7 @@ call without its app argument went unnoticed."""
 import pytest
 
 import src.file_monitor as file_monitor
-from tests.test_cov_admin import admin_client, admin_user, ctx  # noqa: F401  (fixtures)
+from tests.test_cov_admin import admin_client, admin_user  # noqa: F401  (fixtures)
 
 
 @pytest.fixture(autouse=True)

@@ -9,11 +9,10 @@ import ast
 import os
 import sys
 import uuid
+from functools import partial
 from unittest.mock import patch, MagicMock
 
 import pytest
-from flask import g
-from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -21,14 +20,10 @@ from src.app import app, db
 from src.models import User, SystemSetting
 from src.services import llm_settings as ls
 
+from tests.support import LoginClient as _Client, login_client
+
 app.config["WTF_CSRF_ENABLED"] = False
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-class _Client(FlaskClient):
-    def open(self, *args, **kwargs):
-        g.pop('_login_user', None)
-        return super().open(*args, **kwargs)
 
 
 @pytest.fixture
@@ -150,12 +145,7 @@ def test_incognito_title_and_summary_use_the_resolved_values(ctx):
 
 # ---------------------------------------------------------------- admin API
 
-def _client(user):
-    c = _Client(app, app.response_class)
-    with c.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    return c
+_client = partial(login_client, app, client_class=_Client)
 
 
 @pytest.fixture

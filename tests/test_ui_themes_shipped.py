@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+from functools import partial
 
 import pytest
 
@@ -17,6 +18,8 @@ from src.app import app, db
 from src.config import ui_themes
 from src.config.ui_themes import STATIC_DIR
 from src.models import User
+
+from tests.support import login_client
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -37,11 +40,7 @@ def user():
         db.session.commit()
 
 
-def _client(uid):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-    return client
+_client = partial(login_client, app, fresh=False)
 
 
 def test_all_six_themes_are_offered():
