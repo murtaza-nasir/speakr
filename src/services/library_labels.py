@@ -20,7 +20,7 @@ every path is one name.
 
 
 from src.database import db
-from src.models import Folder, GroupMembership, InternalShare, Recording, RecordingTag, Tag
+from src.models import Folder, GroupMembership, Recording, RecordingTag, Tag
 
 PATH_SEPARATOR = ' / '
 
@@ -65,9 +65,8 @@ class LibraryLabels:
 
         share_folder = {}
         if foreign:
-            share_folder = {rid: folder for rid, folder in db.session.query(
-                InternalShare.recording_id, InternalShare.source_folder_id).filter(
-                InternalShare.shared_with_user_id == user_id, InternalShare.recording_id.in_(foreign))}
+            from src.services.recording_access import shares_of
+            share_folder = {rid: share.source_folder_id for rid, share in shares_of(user_id, foreign).items()}
         from src.services.folder_assign import folders_enabled
         folders_on = folders_enabled()
         for rid, owner, folder_id in rows:
@@ -213,9 +212,8 @@ def filter_label_names(user_id, recording_ids, tag_ids, folder_ids):
         foreign = [rid for rid, owner, _f in rows if owner != user_id]
         share_folder = {}
         if foreign:
-            share_folder = dict(db.session.query(InternalShare.recording_id, InternalShare.source_folder_id)
-                                .filter(InternalShare.shared_with_user_id == user_id,
-                                        InternalShare.recording_id.in_(foreign)))
+            from src.services.recording_access import shares_of
+            share_folder = {rid: share.source_folder_id for rid, share in shares_of(user_id, foreign).items()}
         visible = {folder for rid, owner, folder in rows
                    if owner == user_id or share_folder.get(rid) == folder}
         if visible:

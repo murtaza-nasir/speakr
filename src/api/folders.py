@@ -12,6 +12,7 @@ from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 
+from src.services.recording_access import has_recording_access
 from src.database import db
 from src.models import *
 from src.utils.localization import api_error, skipped_entry
@@ -27,7 +28,6 @@ folders_bp = Blueprint('folders', __name__)
 # Configuration from environment
 
 # Global helpers (will be injected from app)
-has_recording_access = None
 bcrypt = None
 csrf = None
 limiter = None
@@ -35,8 +35,7 @@ limiter = None
 
 def init_folders_helpers(**kwargs):
     """Initialize helper functions and extensions from app."""
-    global has_recording_access, bcrypt, csrf, limiter
-    has_recording_access = kwargs.get('has_recording_access')
+    global bcrypt, csrf, limiter
     bcrypt = kwargs.get('bcrypt')
     csrf = kwargs.get('csrf')
     limiter = kwargs.get('limiter')
@@ -348,7 +347,7 @@ def update_folder(folder_id):
         # str() lets a group id sent as "3" match 3.
         if str(new_group_id or '') != str(folder.group_id or ''):
             # Admin of the new group, with edit access to other users' recordings in the folder
-            error_key = regroup_error(folder, new_group_id, current_user, has_recording_access)
+            error_key = regroup_error(folder, new_group_id, current_user)
             if error_key:
                 return jsonify(api_error(error_key)), 403
             # Children stay in the old scope, so a folder with children keeps
@@ -648,15 +647,10 @@ def assign_recording_folder(recording_id):
 
     # Check access to recording (require edit permission). A recording the
     # caller cannot see answers like a missing id.
-    if has_recording_access:
-        if not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_modify_denied')), 403
-    else:
-        # Fallback: only owner can assign folder
-        if recording.user_id != current_user.id:
-            return jsonify(api_error('recording_modify_denied')), 403
+    if not has_recording_access(recording, current_user):
+        return jsonify(api_error('recording_not_found')), 404
+    if not has_recording_access(recording, current_user, require_edit=True):
+        return jsonify(api_error('recording_modify_denied')), 403
 
     data, body_error = json_object_body()
     if body_error:
@@ -706,15 +700,10 @@ def remove_recording_folder(recording_id):
 
     # Check access to recording (require edit permission). A recording the
     # caller cannot see answers like a missing id.
-    if has_recording_access:
-        if not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_modify_denied')), 403
-    else:
-        # Fallback: only owner can remove folder
-        if recording.user_id != current_user.id:
-            return jsonify(api_error('recording_modify_denied')), 403
+    if not has_recording_access(recording, current_user):
+        return jsonify(api_error('recording_not_found')), 404
+    if not has_recording_access(recording, current_user, require_edit=True):
+        return jsonify(api_error('recording_modify_denied')), 403
 
     # Leaving a group folder ends the shares it made (#582)
     assign_folder(recording, None)
@@ -765,19 +754,14 @@ def bulk_assign_folder():
     skipped = []
     for rec_id in recording_ids:
         recording = db.session.get(Recording, rec_id)
-        if not recording or (has_recording_access and not has_recording_access(recording, current_user)):
+        if not recording or not has_recording_access(recording, current_user):
             skipped.append(skipped_entry(rec_id, 'recording_not_found'))
             continue
 
         # Check access (require edit permission)
-        if has_recording_access:
-            if not has_recording_access(recording, current_user, require_edit=True):
-                skipped.append(skipped_entry(rec_id, 'permission_denied'))
-                continue
-        else:
-            if recording.user_id != current_user.id:
-                skipped.append(skipped_entry(rec_id, 'permission_denied'))
-                continue
+        if not has_recording_access(recording, current_user, require_edit=True):
+            skipped.append(skipped_entry(rec_id, 'permission_denied'))
+            continue
 
         # Another user's recording: refuse the whole move before changing any
         if folder is not None:

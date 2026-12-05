@@ -18,6 +18,7 @@ The recipient's SharedRecordingState is kept, as a manual revoke keeps it,
 so personal notes survive; a later share reuses the row (#571).
 """
 
+from src.services.recording_access import EDIT, can
 from src.database import db
 
 AUTO_SOURCES = ('group_tag', 'group_folder')
@@ -166,7 +167,7 @@ def regroup_name_error(tag, new_group_id, name):
     return 'group_tag_name_exists_for_group' if clash is not None else None
 
 
-def regroup_error(source, new_group_id, user, has_recording_access):
+def regroup_error(source, new_group_id, user):
     """Why user may not move a tag or folder into group new_group_id, as an error key, or None.
 
     Only an admin of the new group may make a tag or folder part of it. A tag
@@ -188,14 +189,12 @@ def regroup_error(source, new_group_id, user, has_recording_access):
     if is_tag:
         from src.services.tag_sharing import group_tag_apply_error
         for association in source.recording_associations:
-            error_key = group_tag_apply_error(association.recording, new_group_id, user, has_recording_access)
+            error_key = group_tag_apply_error(association.recording, new_group_id, user)
             if error_key:
                 return error_key
         return None
     for recording in source.recordings:
-        if recording.user_id == user.id:
-            continue
-        if has_recording_access is None or not has_recording_access(recording, user, require_edit=True):
+        if not can(user, recording, EDIT):
             return 'recording_modify_denied'
     return None
 

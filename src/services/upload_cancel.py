@@ -35,6 +35,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, insert, or_, update
 from sqlalchemy.exc import IntegrityError
 
+from src.services.recording_access import is_owner
 from src.database import db
 from src.models import ClientUpload, Recording
 
@@ -107,7 +108,7 @@ def _stored_recording(row, user_id):
     if row is None or not row.recording_id:
         return None
     recording = db.session.get(Recording, row.recording_id)
-    if (recording is None or recording.user_id != user_id
+    if (recording is None or not is_owner(recording, user_id)
             or recording.created_at != row.recording_created_at):
         return None
     return recording

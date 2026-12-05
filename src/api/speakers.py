@@ -10,6 +10,7 @@ from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_login import login_required, current_user
 from werkzeug.exceptions import HTTPException
 
+from src.services.recording_access import has_recording_access
 from src.database import db
 from src.models import *
 from src.utils import *
@@ -27,15 +28,13 @@ from src.utils.request_body import json_object_body, str_field
 speakers_bp = Blueprint('speakers', __name__)
 
 # Global helpers (will be injected from app)
-has_recording_access = None
 bcrypt = None
 csrf = None
 limiter = None
 
 def init_speakers_helpers(**kwargs):
     """Initialize helper functions and extensions from app."""
-    global has_recording_access, bcrypt, csrf, limiter
-    has_recording_access = kwargs.get('has_recording_access')
+    global bcrypt, csrf, limiter
     bcrypt = kwargs.get('bcrypt')
     csrf = kwargs.get('csrf')
     limiter = kwargs.get('limiter')

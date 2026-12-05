@@ -8,6 +8,8 @@ import os
 import json
 import re
 from datetime import date, datetime, timedelta
+from src.services import recording_access
+from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, not_owned_condition, owned_condition
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
 from src.services import audit
@@ -104,8 +106,6 @@ def reindex_recording_chunks_async(recording_id):
 
 
 # Global helpers (will be injected from app)
-has_recording_access = None
-editable_recording_ids = None
 get_user_recording_status = None
 set_user_recording_status = None
 enrich_recording_dict_with_user_status = None
@@ -116,9 +116,7 @@ chunking_service = None
 
 def init_recordings_helpers(**kwargs):
     """Initialize helper functions and extensions from app."""
-    global has_recording_access, editable_recording_ids, get_user_recording_status, set_user_recording_status, enrich_recording_dict_with_user_status, bcrypt, csrf, limiter, chunking_service
-    has_recording_access = kwargs.get('has_recording_access')
-    editable_recording_ids = kwargs.get('editable_recording_ids')
+    global get_user_recording_status, set_user_recording_status, enrich_recording_dict_with_user_status, bcrypt, csrf, limiter, chunking_service
     get_user_recording_status = kwargs.get('get_user_recording_status')
     set_user_recording_status = kwargs.get('set_user_recording_status')
     enrich_recording_dict_with_user_status = kwargs.get('enrich_recording_dict_with_user_status')
@@ -346,7 +344,10 @@ def download_notes_word(recording_id):
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
 
-        if not recording.notes:
+        # The owner's notes for the owner, a recipient's own personal notes
+        # otherwise, as in the detail view and API v1 (mailr spec Q2)
+        notes = recording.get_user_notes(current_user)
+        if not notes:
             return jsonify(api_error('no_notes')), 400
 
         # Title and metadata
@@ -364,7 +365,7 @@ def download_notes_word(recording_id):
         add_document_header(doc, f'Notes: {recording.title or "Untitled Recording"}', metadata)
 
         # Process markdown content using the helper function
-        process_markdown_to_docx(doc, recording.notes, link_base_url())
+        process_markdown_to_docx(doc, notes, link_base_url())
 
         # Create safe filename
         safe_title = re.sub(r'[<>:"/\\|?*]', '', recording.title or 'Untitled')
@@ -398,7 +399,7 @@ def export_existing_recordings():
     try:
         # Candidate recordings: owned by the user and holding exportable content.
         recordings = Recording.query.filter(
-            Recording.user_id == current_user.id,
+            owned_condition(current_user),
             Recording.status == 'COMPLETED'
         ).filter(
             (Recording.transcription.isnot(None)) | (Recording.summary.isnot(None))
@@ -504,7 +505,7 @@ def merge_recordings_endpoint():
         from src.services.storage_quota import check_room, StorageQuotaExceeded
         merged_bytes = db.session.query(db.func.coalesce(db.func.sum(Recording.file_size), 0)).filter(
             Recording.id.in_([int(i) for i in recording_ids if str(i).isdigit()]),
-            Recording.user_id == current_user.id, Recording.audio_deleted_at.is_(None)).scalar() or 0
+            owned_condition(current_user), Recording.audio_deleted_at.is_(None)).scalar() or 0
         try:
             check_room(current_user, int(merged_bytes))
         except StorageQuotaExceeded as quota_error:
@@ -582,9 +583,12 @@ def trim_recording_status(recording_id):
     """How the newest trim of a recording went: queued, processing, completed or failed."""
     from src.services.recording_trim import ERROR_CODES, trim_state
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user, require_edit=True):
+    # A recording the user sees but may not edit answers 403, as the trim itself does
+    recording, refused = recording_access.find(recording_id, current_user, recording_access.EDIT)
+    if refused == recording_access.NOT_FOUND:
         return jsonify(api_error('recording_not_found')), 404
+    if refused:
+        return jsonify(api_error('recording_edit_denied')), 403
     state = trim_state(recording_id)
     if state.get('state') == 'failed':
         code = (state.get('error') or '').strip()
@@ -1303,7 +1307,7 @@ def get_recordings():
 
         # Filter recordings by the current user
         from src.services.recording_list import RecordingListBatch, full_load_options
-        stmt = select(Recording).where(Recording.user_id == current_user.id).order_by(Recording.created_at.desc())
+        stmt = select(Recording).where(owned_condition(current_user)).order_by(Recording.created_at.desc())
         recordings = db.session.execute(stmt.options(*full_load_options())).scalars().all()
         # Pre-batch the duplicate-info groupings so we don't run a
         # per-row query inside each recording's to_dict() call.
@@ -1386,7 +1390,7 @@ def get_recordings_paginated():
         # Apply shared filter (AND with other filters)
         if show_shared:
             # Only show recordings shared with current user (not owned by them)
-            stmt = stmt.where(Recording.user_id != current_user.id)
+            stmt = stmt.where(not_owned_condition(current_user))
 
         # Apply starred filter (AND with other filters)
         # For starred/inbox we need to consider both owned recordings and shared recordings
@@ -1402,7 +1406,7 @@ def get_recordings_paginated():
             ).scalar_subquery()
             stmt = stmt.where(
                 db.or_(
-                    db.and_(Recording.user_id == current_user.id, Recording.is_highlighted == True),
+                    db.and_(owned_condition(current_user), Recording.is_highlighted == True),
                     Recording.id.in_(starred_subq)
                 )
             )
@@ -1420,7 +1424,7 @@ def get_recordings_paginated():
             ).scalar_subquery()
             stmt = stmt.where(
                 db.or_(
-                    db.and_(Recording.user_id == current_user.id, Recording.is_inbox == True),
+                    db.and_(owned_condition(current_user), Recording.is_inbox == True),
                     Recording.id.in_(inbox_subq)
                 )
             )
@@ -1602,7 +1606,7 @@ def get_recordings_paginated():
                     transcript_contains(Recording.transcription, text_query),
                     # Search owner's notes for owned recordings
                     db.and_(
-                        Recording.user_id == current_user.id,
+                        owned_condition(current_user),
                         text_contains(Recording.notes, text_query)
                     )
                 ]
@@ -1651,13 +1655,7 @@ def get_recordings_paginated():
         # Batch-load this viewer's shares for the page so serialization can resolve
         # the #314 share-reason tag/folder without an N+1 query.
         page_rec_ids = [r.id for r in recordings]
-        share_map = {}
-        if page_rec_ids:
-            for s in InternalShare.query.filter(
-                InternalShare.recording_id.in_(page_rec_ids),
-                InternalShare.shared_with_user_id == current_user.id
-            ).all():
-                share_map[s.recording_id] = s
+        share_map = recording_access.shares_of(current_user, page_rec_ids)
 
         # What the rows need beyond their own columns, read once for the page
         # rather than per row (D#483)
@@ -1672,8 +1670,8 @@ def get_recordings_paginated():
             rec_dict = recording.to_list_dict(viewer_user=current_user, share_map=share_map, batch=batch)
 
             # Add sharing metadata
-            is_owner = recording.user_id == current_user.id
-            rec_dict['is_owner'] = is_owner
+            owns = is_owner(recording, current_user)
+            rec_dict['is_owner'] = owns
 
             # Get per-user status (owner uses Recording fields, recipients use SharedRecordingState)
             user_inbox, user_highlighted = batch.user_status(recording)
@@ -1688,7 +1686,7 @@ def get_recordings_paginated():
             rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False,
                                                     allowed=may_delete) is None
 
-            if not is_owner:
+            if not owns:
                 # This is a shared recording - get owner info and share permissions
                 owner = batch.owners.get(recording.user_id)
                 rec_dict['owner_username'] = _owner_username_for_recipient(owner)
@@ -1777,7 +1775,7 @@ def save_metadata():
 
         # Handle notes separately - no edit permission required (user-specific)
         if 'notes' in data:
-            if recording.user_id == current_user.id:
+            if is_owner(recording, current_user):
                 # Owner saves to Recording.notes
                 # Stored as written: notes and summaries are Markdown, and the
                 # HTML cleaner would turn "> quote" into "&gt; quote". They are
@@ -1849,7 +1847,7 @@ def save_metadata():
 
         # The notes of a recipient are personal notes, not an edit of the recording.
         audit.edited(recording, [f for f in edit_fields if requires_edit and f in data]
-                     + (['notes'] if 'notes' in data and recording.user_id == current_user.id else []))
+                     + (['notes'] if 'notes' in data and is_owner(recording, current_user) else []))
         db.session.commit()
 
         # Re-export the recording if auto-export is enabled and editable fields were changed
@@ -2843,7 +2841,7 @@ def get_inbox_recordings():
     from sqlalchemy import select
     try:
         stmt = select(Recording).where(
-            Recording.user_id == current_user.id,
+            owned_condition(current_user),
             Recording.is_inbox == True,
             Recording.status.in_(IN_PROGRESS_STATUSES)
         ).order_by(Recording.created_at.desc())
@@ -2872,7 +2870,7 @@ def get_archived_recordings():
     try:
         # Find recordings owned by current user where audio_deleted_at is not null
         stmt = select(Recording).where(
-            Recording.user_id == current_user.id,
+            owned_condition(current_user),
             Recording.audio_deleted_at.is_not(None)
         ).order_by(Recording.audio_deleted_at.desc())
 
@@ -2905,31 +2903,16 @@ def _owner_username_for_recipient(owner):
 def get_recording_detail(recording_id):
     """Get full details for a specific recording including markdown HTML."""
     try:
-        recording = db.session.get(Recording, recording_id)
-
-        if not recording:
-            return jsonify(api_error('recording_not_found')), 404
-
-        # Check ownership or shared access
-        has_access = recording.user_id == current_user.id
-
-        # Check if recording has been shared with current user (if internal sharing is enabled)
-        if not has_access and _self.ENABLE_INTERNAL_SHARING:
-            share = InternalShare.query.filter_by(
-                recording_id=recording_id,
-                shared_with_user_id=current_user.id
-            ).first()
-            has_access = share is not None
-
-        if not has_access:
+        recording, refused = recording_access.find(recording_id, current_user, recording_access.VIEW)
+        if refused:
             return jsonify(api_error('recording_not_found')), 404
 
         # Return full detail with HTML conversion
         rec_dict = recording.to_dict(include_html=True, viewer_user=current_user)
 
         # Add sharing metadata
-        is_owner = recording.user_id == current_user.id
-        rec_dict['is_owner'] = is_owner
+        owns = is_owner(recording, current_user)
+        rec_dict['is_owner'] = owns
 
         # Add edit permission info (uses has_recording_access which checks group admin status)
         rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)
@@ -2939,7 +2922,7 @@ def get_recording_detail(recording_id):
         rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False) is None
 
         # Add sharing-related fields
-        if not is_owner:
+        if not owns:
             # This is a shared recording - get owner info and share permissions
             owner = db.session.get(User, recording.user_id)
             rec_dict['owner_username'] = _owner_username_for_recipient(owner)
@@ -2949,10 +2932,7 @@ def get_recording_detail(recording_id):
             rec_dict['public_share_count'] = 0
 
             # Get share permissions
-            share = InternalShare.query.filter_by(
-                recording_id=recording.id,
-                shared_with_user_id=current_user.id
-            ).first()
+            share = recording_access.share_of(recording, current_user)
 
             if share:
                 rec_dict['share_info'] = {
@@ -3346,22 +3326,10 @@ def _playable_recording(recording_id):
     The one access rule of the audio routes: the owner, or a user the
     recording is shared with while internal sharing is on.
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not recording.audio_path:
+    recording, refused = recording_access.find(recording_id, current_user, recording_access.VIEW)
+    if refused or not recording.audio_path:
         return None
-
-    # Check if the recording belongs to the current user or has been shared with them
-    has_access = recording.user_id == current_user.id
-
-    # Check if recording has been shared with current user (if internal sharing is enabled)
-    if not has_access and _self.ENABLE_INTERNAL_SHARING:
-        share = InternalShare.query.filter_by(
-            recording_id=recording_id,
-            shared_with_user_id=current_user.id
-        ).first()
-        has_access = share is not None
-
-    return recording if has_access else None
+    return recording
 
 
 @recordings_bp.route('/audio/<int:recording_id>/peaks')
@@ -3656,7 +3624,7 @@ def add_tag_to_recording(recording_id):
         # tag, with view access; a group tag needs a member who owns the
         # recording or administers the group, with edit access (#578, #579).
         from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
-        error_key = tag_apply_error(current_user, recording, tag, has_recording_access)
+        error_key = tag_apply_error(current_user, recording, tag)
         if error_key:
             return jsonify(api_error(error_key)), 403
 
@@ -3706,7 +3674,7 @@ def remove_tag_from_recording(recording_id, tag_id):
         # recording's owner.
         from src.services.tag_apply import detach_tags, tag_remove_error
         tag = db.session.get(Tag, tag_id)
-        error_key = tag_remove_error(current_user, recording, tag, has_recording_access)
+        error_key = tag_remove_error(current_user, recording, tag)
         if error_key == 'tag_not_found':
             return jsonify(api_error('tag_not_on_recording')), 404
         if error_key:
@@ -3907,7 +3875,7 @@ def bulk_update_tags():
         def refused(recording, rule):
             if not recording or not has_recording_access(recording, current_user):
                 return 'recording_not_found'
-            return rule(current_user, recording, tag, has_recording_access)
+            return rule(current_user, recording, tag)
 
         if action == 'add':
             # A personal tag needs view access; a group tag edit access, and
@@ -4130,12 +4098,11 @@ def bulk_toggle():
 def toggle_deletion_exempt(recording_id):
     """Toggle the deletion_exempt flag for a recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not (current_user.is_admin or has_recording_access(recording, current_user)):
+        # The owner's alone; a site admin has no bypass (recording_access)
+        recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
+        if refused == recording_access.NOT_FOUND:
             return jsonify(api_error('recording_not_found')), 404
-
-        # Check ownership
-        if recording.user_id != current_user.id and not current_user.is_admin:
+        if refused:
             return jsonify(api_error('permission_denied')), 403
 
         # Toggle the flag
@@ -4162,7 +4129,7 @@ def process_recording_chunks_endpoint(recording_id):
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
 
-        if recording.user_id != current_user.id:
+        if not is_owner(recording, current_user):
             return jsonify(api_error('permission_denied')), 403
 
         success = process_recording_chunks(recording_id)

@@ -217,11 +217,11 @@ def test_tools_refuse_out_of_scope(data):
 
 def test_notes_never_on_foreign_recordings(data):
     with app.app_context():
-        # Even if a foreign recording somehow lands in scope (e.g. shared),
-        # notes remain owner-only.
+        # On a foreign recording in scope (e.g. shared) the tool reads the
+        # user's own personal notes, never the owner's; here there are none.
         ctx = ia.ToolContext(data['owner'], {}, {data['r3']}, {'summaries': True, 'notes': True})
         res = ia.tool_get_notes(ctx, {'recording_id': data['r3']})
-        assert 'error' in res and 'own recordings' in res['error']
+        assert 'error' in res and 'notes' not in res
 
 
 # ---------------------------------------------------------------------------

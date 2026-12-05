@@ -129,15 +129,13 @@ def _remove_auto_process_folder(tag, user):
         return False, str(e)
 
 # Global helpers (will be injected from app)
-has_recording_access = None
 bcrypt = None
 csrf = None
 limiter = None
 
 def init_tags_helpers(**kwargs):
     """Initialize helper functions and extensions from app."""
-    global has_recording_access, bcrypt, csrf, limiter
-    has_recording_access = kwargs.get('has_recording_access')
+    global bcrypt, csrf, limiter
     bcrypt = kwargs.get('bcrypt')
     csrf = kwargs.get('csrf')
     limiter = kwargs.get('limiter')
@@ -379,7 +377,7 @@ def update_tag(tag_id):
             name_error = regroup_name_error(tag, new_group_id, tag.name)
             if name_error:
                 return jsonify(api_error(name_error)), 400
-            error_key = regroup_error(tag, new_group_id, current_user, has_recording_access)
+            error_key = regroup_error(tag, new_group_id, current_user)
             if error_key:
                 return jsonify(api_error(error_key)), 403
             tag.group_id = new_group_id

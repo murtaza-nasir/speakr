@@ -367,7 +367,7 @@ def test_only_the_owner_and_users_with_edit_permission_may_trim(world):
     with _internal_sharing(), patch.object(job_queue, 'enqueue', return_value=5):
         assert _post(client_for(world['stranger']), rec.id, body).status_code == 404
         assert _post(client_for(world['viewer']), rec.id, body).status_code == 403
-        assert client_for(world['viewer']).get(f'/api/recordings/{rec.id}/trim').status_code == 404
+        assert client_for(world['viewer']).get(f'/api/recordings/{rec.id}/trim').status_code == 403   # sees it, may not edit it (recording_access)
         assert _post(client_for(world['editor']), rec.id, body).status_code == 202
 
 

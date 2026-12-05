@@ -13,6 +13,7 @@ wherever it is applied.
 
 from flask import current_app
 
+from src.services.recording_access import EDIT, can, is_owner
 from src.database import db
 
 
@@ -54,7 +55,7 @@ def share_targets(recording, tag, require_completed=True, sharing_enabled=None):
     return [m for m in members if m.user_id != recording.user_id and m.user_id not in already]
 
 
-def group_tag_apply_error(recording, group_id, user, has_recording_access):
+def group_tag_apply_error(recording, group_id, user):
     """Why user may not put a tag of group group_id on recording, as an error key, or None.
 
     The rule of the single-tag route: a member of the group, the recording's
@@ -67,9 +68,9 @@ def group_tag_apply_error(recording, group_id, user, has_recording_access):
     membership = GroupMembership.query.filter_by(group_id=group_id, user_id=user.id).first()
     if not membership:
         return 'tag_access_denied'
-    if recording.user_id != user.id and membership.role != 'admin':
+    if not is_owner(recording, user) and membership.role != 'admin':
         return 'group_tag_apply_restricted'
-    if not has_recording_access(recording, user, require_edit=True):
+    if not can(user, recording, EDIT):
         return 'group_tag_apply_denied'
     return None
 

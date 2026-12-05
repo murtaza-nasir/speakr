@@ -12,23 +12,11 @@ from flask import current_app
 from src.database import db
 from src.utils.log_filters import loggable_error, loggable_locator
 
-# Who may delete a recording, for every route that deletes one: the web
-# interface (single and bulk) and API v1 (single and batch).
-#
-# - The owner may delete their own recording while the users_can_delete
-#   setting is on; admins are not bound by the setting.
-# - Through API v1 an admin may delete any recording, also one they cannot
-#   see in the app. The web interface stays owner-only: an admin with a
-#   recording shared to them must not delete it from under its owner there.
-# - A recording without an owner is nobody's (#581): only an admin through
-#   the API may delete it.
-#
-# The routes keep their own error codes; delete_refusal() says which rule
-# refused.
-NOT_OWNER = 'not_owner'
-NOT_ALLOWED = 'not_allowed'
-# Most recordings one bulk or batch delete may name
-MAX_BATCH_DELETE = 100
+# Who may delete a recording is decided by src/services/recording_access.py
+# (delete_refusal, deletable_recording); the names stay importable from here.
+from src.services.recording_access import (  # noqa: E402,F401
+    NOT_ALLOWED, NOT_OWNER, deletable_recording, delete_refusal, may_delete_recordings)
+
 
 
 def users_can_delete():
@@ -41,39 +29,8 @@ def users_can_delete():
     return bool(system_settings.get('users_can_delete'))
 
 
-def may_delete_recordings(user):
-    """Whether user may delete their own recordings at all (the setting)."""
-    return bool(user.is_admin) or users_can_delete()
-
-
-def deletable_recording(recording_id, user, *, via_api):
-    """The recording a delete route may look at, or None (the route's 404).
-
-    Through the API an admin finds any recording; everyone else finds the
-    recordings they have access to.
-    """
-    from src.app import has_recording_access
-    from src.models import Recording
-    recording = db.session.get(Recording, recording_id)
-    if recording is None:
-        return None
-    if via_api and user.is_admin:
-        return recording
-    return recording if has_recording_access(recording, user) else None
-
-
-def delete_refusal(user, recording, *, via_api, allowed=None):
-    """None when user may delete recording, else NOT_OWNER or NOT_ALLOWED.
-
-    allowed: may_delete_recordings(user), when the caller has it already (a
-    list of recordings reads the setting once).
-    """
-    is_owner = recording.user_id is not None and recording.user_id == user.id
-    if not is_owner and not (via_api and user.is_admin):
-        return NOT_OWNER
-    if not (may_delete_recordings(user) if allowed is None else allowed):
-        return NOT_ALLOWED
-    return None
+# Most recordings one bulk or batch delete may name
+MAX_BATCH_DELETE = 100
 
 
 def delete_recording_completely(recording, storage=None, strict_media=False, reason='deleted',

@@ -14,6 +14,8 @@ from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
+from src.services import recording_access
+from src.services.recording_access import has_recording_access, is_owner
 from src.database import db
 from src.models import Recording, Share, InternalShare, SharedRecordingState, User, Folder
 from src.services import audit
@@ -34,14 +36,11 @@ READABLE_PUBLIC_LINKS = os.environ.get('READABLE_PUBLIC_LINKS', 'false').lower()
 # Create blueprint
 shares_bp = Blueprint('shares', __name__)
 
-# Import has_recording_access from app context
-has_recording_access = None
 limiter = None
 
-def init_shares_helpers(_has_recording_access, _limiter=None):
+def init_shares_helpers(_limiter=None):
     """Initialize helper functions from app."""
-    global has_recording_access, limiter
-    has_recording_access = _has_recording_access
+    global limiter
     limiter = _limiter
 
 
@@ -211,9 +210,13 @@ def get_shared_audio(public_id):
 @login_required
 def get_existing_share(recording_id):
     """Check if a share already exists for this recording."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or recording.user_id != current_user.id:
+    # Public links are the owner's: a recording the user cannot see answers
+    # 404, one the user sees through a share 403 (recording_access)
+    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
+    if refused == recording_access.NOT_FOUND:
         return jsonify(api_error('recording_not_found_or_no_view')), 404
+    if refused:
+        return jsonify(api_error('recording_share_denied')), 403
 
     existing_share = Share.query.filter_by(
         recording_id=recording.id,
@@ -251,9 +254,11 @@ def create_share(recording_id):
     if not link_is_https():
         return jsonify(api_error('sharing_https_required')), 403
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or recording.user_id != current_user.id:
+    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
+    if refused == recording_access.NOT_FOUND:
         return jsonify(api_error('recording_not_found_or_no_share')), 404
+    if refused:
+        return jsonify(api_error('recording_share_denied')), 403
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -322,8 +327,8 @@ def get_shares_overview():
             return {'type': 'group_folder', 'name': folder.name if folder else None}
         return {'type': 'manual', 'name': None}
 
-    def _internal(*criteria):
-        shares = (InternalShare.query.filter(*criteria)
+    def _internal(query):
+        shares = (query
                   .options(selectinload(InternalShare.recording).load_only(
                                Recording.id, Recording.user_id, Recording.title, Recording.original_filename,
                                Recording.status),
@@ -344,22 +349,21 @@ def get_shares_overview():
                     .order_by(Share.created_at.desc(), Share.id.desc()).all()]
     shared_by_me, shared_with_me = [], []
     if _self.ENABLE_INTERNAL_SHARING:
-        received = _internal(InternalShare.shared_with_user_id == current_user.id)
+        received = _internal(recording_access.received_shares_query(current_user))
         # What the user may grant on each recording, for changing a share's
         # permissions in place (D#517): everything on their own recordings,
         # their own flags on a recording shared with them.
         # Without re-share permission they can no longer grant anything.
-        held = {s.recording_id: {'can_edit': bool(s.can_edit and s.can_reshare), 'can_reshare': bool(s.can_reshare)}
-                for s in received}
+        held = {s.recording_id: recording_access.grantable_from_share(s) for s in received}
         by_recording = {}
-        for share in _internal(InternalShare.owner_id == current_user.id):
+        for share in _internal(InternalShare.query.filter(InternalShare.owner_id == current_user.id)):
             recording = share.recording
             if recording is None:
                 continue
             entry = by_recording.setdefault(recording.id, {
                 'recording_id': recording.id,
                 'recording_title': recording.title or recording.original_filename or f'#{recording.id}',
-                'grantable': ({'can_edit': True, 'can_reshare': True} if recording.user_id == current_user.id
+                'grantable': ({'can_edit': True, 'can_reshare': True} if is_owner(recording, current_user)
                               else held.get(recording.id, {'can_edit': False, 'can_reshare': False})),
                 'recipients': [],
             })
@@ -568,8 +572,8 @@ def _share_with_many(recording_id, data):
     if not has_recording_access(recording, current_user, require_reshare=True):
         return jsonify(api_error('recording_share_denied')), 403
 
-    is_valid, error_code = InternalShare.validate_reshare_permissions(recording, current_user, flags)
-    if not is_valid:
+    error_code = recording_access.reshare_refusal(recording, current_user, flags)
+    if error_code:
         return jsonify(api_error(error_code)), 403
 
     from src.services import user_lookup
@@ -599,7 +603,7 @@ def _share_with_many(recording_id, data):
         # about an account the search would not show.
         if user_id is None or user_id not in found:
             status = 'not_found'
-        elif user_id == recording.user_id:
+        elif is_owner(recording, user_id):
             status = 'share_with_owner'
         elif user_id == current_user.id:
             status = 'share_with_self'
@@ -701,7 +705,7 @@ def share_recording_internal(recording_id):
             return jsonify(api_error('target_user_not_found')), 404
 
         # Prevent sharing back to owner (circular share)
-        if shared_with_user_id == recording.user_id:
+        if is_owner(recording, shared_with_user_id):
             return jsonify(api_error('share_with_owner')), 400
 
         # Prevent sharing with self
@@ -719,11 +723,8 @@ def share_recording_internal(recording_id):
 
         # PERMISSION VALIDATION: Validate that current user can grant the requested permissions
         requested_permissions = {'can_edit': can_edit, 'can_reshare': can_reshare}
-        is_valid, error_code = InternalShare.validate_reshare_permissions(
-            recording, current_user, requested_permissions
-        )
-
-        if not is_valid:
+        error_code = recording_access.reshare_refusal(recording, current_user, requested_permissions)
+        if error_code:
             return jsonify(api_error(error_code)), 403
 
         share = _add_manual_share(recording_id, shared_with_user_id, can_edit, can_reshare)
@@ -840,8 +841,8 @@ def update_internal_share(share_id):
         if raised:
             if not has_recording_access(recording, current_user, require_reshare=True):
                 return jsonify(api_error('recording_share_denied')), 403
-            is_valid, error_code = InternalShare.validate_reshare_permissions(recording, current_user, raised)
-            if not is_valid:
+            error_code = recording_access.reshare_refusal(recording, current_user, raised)
+            if error_code:
                 return jsonify(api_error(error_code)), 403
 
         share.can_edit = new['can_edit']
@@ -912,11 +913,11 @@ def get_shared_with_me():
         # recordings and owners, and the rows' lookups read once (D#483)
         from sqlalchemy.orm import selectinload
         from src.services.recording_list import RecordingListBatch, list_load_options
-        shares = InternalShare.query.filter_by(shared_with_user_id=current_user.id).options(
+        shares = recording_access.received_shares_query(current_user).options(
             selectinload(InternalShare.recording).options(*list_load_options()),
             selectinload(InternalShare.owner),
         ).all()
-        listed = [s for s in shares if s.recording and s.recording.status == 'COMPLETED']
+        listed = [s for s in shares if recording_access.shared_recording_listed(s.recording)]
         batch = RecordingListBatch([s.recording for s in listed], current_user,
                                    {s.recording_id: s for s in listed})
 

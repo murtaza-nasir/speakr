@@ -40,15 +40,13 @@ INQUIRE_SEARCH_MAX_TOP_K = 50
 INQUIRE_SESSION_NAME_MAX_CHARS = 200
 
 # Global helpers (will be injected from app)
-has_recording_access = None
 bcrypt = None
 csrf = None
 limiter = None
 
 def init_inquire_helpers(**kwargs):
     """Initialize helper functions and extensions from app."""
-    global has_recording_access, bcrypt, csrf, limiter
-    has_recording_access = kwargs.get('has_recording_access')
+    global bcrypt, csrf, limiter
     bcrypt = kwargs.get('bcrypt')
     csrf = kwargs.get('csrf')
     limiter = kwargs.get('limiter')
@@ -774,11 +772,14 @@ Order your response with notes from the most recent meetings first. Always use p
                                 yield create_status_response('fetching', f'Retrieving full transcript for recording {recording_id}...')
                                 
                                 with app.app_context():
-                                    # Only a recording of the filtered scope, as in search (#742)
+                                    # Only a recording of the filtered scope, as in search (#742).
+                                    # The scope holds the recordings the user may see
+                                    # (recording_access), shared ones included, as for
+                                    # Ambrose's get_transcript.
                                     from src.services.inquire_agent import resolve_allowed_recording_ids
                                     in_scope = recording_id in resolve_allowed_recording_ids(user_id, scope_filters)
                                     recording = db.session.get(Recording, recording_id) if in_scope else None
-                                    if recording and recording.user_id == user_id and recording.transcription:
+                                    if recording and recording.transcription:
                                         # Apply transcript length limit
                                         if transcript_limit == -1:
                                             full_transcript = recording.transcription

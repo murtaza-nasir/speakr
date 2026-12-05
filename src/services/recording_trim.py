@@ -383,10 +383,10 @@ def _requester_may_edit(recording, params):
     """Whether the user who asked for the trim may still edit the recording
     (#751). An edit share can be revoked while the trim waits in the queue or
     runs; the job then changes nothing. A job without the user is the owner's."""
-    from src.app import has_recording_access
+    from src.services.recording_access import EDIT, can
     from src.models import User
     user = db.session.get(User, params.get('user_id') or recording.user_id)
-    return user is not None and has_recording_access(recording, user, require_edit=True)
+    return user is not None and can(user, recording, EDIT)
 
 
 def run_trim_job(recording, params):

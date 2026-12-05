@@ -202,99 +202,8 @@ limiter = Limiter(
 # Utility functions (JSON parsing, markdown, datetime, security) have been extracted
 # to src/utils/ and imported at the top of this file
 
-def has_recording_access(recording, user, require_edit=False, require_reshare=False):
-    """
-    Check if a user has access to a recording.
-
-    Args:
-        recording: Recording object to check access for
-        user: User object (typically current_user)
-        require_edit: If True, check for edit permission (default: False for view-only)
-        require_reshare: If True, check for reshare permission (default: False)
-
-    Returns:
-        Boolean indicating if user has the required access level
-    """
-    # Owner always has full access
-    if recording.user_id == user.id:
-        return True
-
-    # If internal sharing is not enabled, only owner has access
-    if not _self.ENABLE_INTERNAL_SHARING:
-        return False
-
-    # Check for shared access
-    share = InternalShare.query.filter_by(
-        recording_id=recording.id,
-        shared_with_user_id=user.id
-    ).first()
-
-    if not share:
-        return False
-
-    # If edit permission is required, check for it
-    if require_edit:
-        # First check if share directly grants edit permission
-        if share.can_edit:
-            pass  # Has direct edit permission
-        else:
-            # Check if user is a group admin for any group tag on this recording
-            # This grants edit permission even if share.can_edit is False
-            is_group_admin_for_recording = db.session.query(GroupMembership).join(
-                Tag, Tag.group_id == GroupMembership.group_id
-            ).join(
-                RecordingTag, RecordingTag.tag_id == Tag.id
-            ).filter(
-                RecordingTag.recording_id == recording.id,
-                GroupMembership.user_id == user.id,
-                GroupMembership.role == 'admin',
-                Tag.group_id.isnot(None),
-                db.or_(Tag.auto_share_on_apply == True, Tag.share_with_group_lead == True)
-            ).first()
-
-            if not is_group_admin_for_recording:
-                return False
-
-    # If reshare permission is required, check for it
-    if require_reshare and not share.can_reshare:
-        return False
-
-    # User has at least view access
-    return True
-
-
-def editable_recording_ids(recordings, user, share_map):
-    """has_recording_access(..., require_edit=True) for a page of recordings.
-
-    share_map is {recording_id: InternalShare} of the user's shares for these
-    recordings. Returns the ids the user may edit, with one query in all for
-    the group-admin rule instead of one per row (D#483).
-    """
-    editable = {r.id for r in recordings if r.user_id == user.id}
-    if not _self.ENABLE_INTERNAL_SHARING:
-        return editable
-    needs_admin = []
-    for recording in recordings:
-        share = share_map.get(recording.id)
-        if recording.id in editable or not share:
-            continue
-        if share.can_edit:
-            editable.add(recording.id)
-        else:
-            needs_admin.append(recording.id)
-    if needs_admin:
-        editable.update(rid for (rid,) in db.session.query(RecordingTag.recording_id).join(
-            Tag, RecordingTag.tag_id == Tag.id
-        ).join(
-            GroupMembership, Tag.group_id == GroupMembership.group_id
-        ).filter(
-            RecordingTag.recording_id.in_(needs_admin),
-            GroupMembership.user_id == user.id,
-            GroupMembership.role == 'admin',
-            Tag.group_id.isnot(None),
-            db.or_(Tag.auto_share_on_apply == True, Tag.share_with_group_lead == True)
-        ).distinct())
-    return editable
+# Who may do what with a recording: src/services/recording_access.py
+from src.services.recording_access import editable_recording_ids, has_recording_access, is_owner  # noqa: E402,F401
 
 
 def get_user_recording_status(recording, user):
@@ -312,7 +221,7 @@ def get_user_recording_status(recording, user):
         Tuple of (is_inbox, is_highlighted)
     """
     # Owner uses the Recording model's global fields
-    if recording.user_id == user.id:
+    if is_owner(recording, user):
         return (recording.is_inbox, recording.is_highlighted)
 
     # Shared recipient uses SharedRecordingState
@@ -346,7 +255,7 @@ def set_user_recording_status(recording, user, is_inbox=None, is_highlighted=Non
         Tuple of (is_inbox, is_highlighted) after update
     """
     # Owner updates the Recording model's global fields
-    if recording.user_id == user.id:
+    if is_owner(recording, user):
         if is_inbox is not None:
             recording.is_inbox = is_inbox
         if is_highlighted is not None:
@@ -1311,20 +1220,18 @@ chunking_service, version = initialize_config(app)
 # Initialize blueprint helpers (inject extensions and utility functions)
 init_auth_extensions(bcrypt, csrf, limiter)
 init_tokens_helpers(bcrypt, csrf, limiter)
-init_shares_helpers(has_recording_access, limiter)
-from src.services import audit as _audit_log
-_audit_log.init_access_check(has_recording_access)
-init_recordings_helpers(has_recording_access=has_recording_access, editable_recording_ids=editable_recording_ids, get_user_recording_status=get_user_recording_status, set_user_recording_status=set_user_recording_status, enrich_recording_dict_with_user_status=enrich_recording_dict_with_user_status, bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)
-init_tags_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_folders_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_groups_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_admin_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_speakers_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_inquire_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_templates_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_events_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter)
-init_system_helpers(has_recording_access=has_recording_access, bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)
-init_api_v1_helpers(has_recording_access=has_recording_access, get_user_recording_status=get_user_recording_status, set_user_recording_status=set_user_recording_status, enrich_recording_dict_with_user_status=enrich_recording_dict_with_user_status, bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)
+init_shares_helpers(limiter)
+init_recordings_helpers(get_user_recording_status=get_user_recording_status, set_user_recording_status=set_user_recording_status, enrich_recording_dict_with_user_status=enrich_recording_dict_with_user_status, bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)
+init_tags_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_folders_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_groups_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_admin_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_speakers_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_inquire_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_templates_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_events_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_system_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)
+init_api_v1_helpers(get_user_recording_status=get_user_recording_status, set_user_recording_status=set_user_recording_status, enrich_recording_dict_with_user_status=enrich_recording_dict_with_user_status, bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)
 
 # Register blueprints
 app.register_blueprint(auth_bp)

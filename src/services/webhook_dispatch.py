@@ -727,15 +727,15 @@ def _shared_targets(session, event_type, data):
     rid = data.get('recording_id') if isinstance(data, dict) else None
     if not event_type.startswith('recording.') or not rid:
         return []
-    from src import app as app_module
-    if not app_module.ENABLE_INTERNAL_SHARING:
+    from src.models import Recording
+    from src.services.recording_access import recipient_ids, sharing_enabled
+    if not sharing_enabled():
         return []
-    from src.models import InternalShare, Recording
+    # Recipients' webhooks hear of a recording once it is completed (spec W6)
     recording = session.get(Recording, rid)
     if recording is None or recording.status != 'COMPLETED':
         return []
-    recipients = [uid for (uid,) in session.query(InternalShare.shared_with_user_id)
-                  .filter(InternalShare.recording_id == rid)]
+    recipients = recipient_ids(rid, session)
     if not recipients:
         return []
     hooks = (session.query(Webhook)
