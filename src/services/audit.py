@@ -130,6 +130,12 @@ EVENTS = {
     'admin.asr_model.imported': ('admin', frozenset({'model', 'fields'})),
     'admin.asr_default.changed': ('admin', frozenset({'old', 'new'})),
     'admin.inquire.processed': ('admin', frozenset({'processed', 'failed', 'total', 'force'})),
+    # A job of another account, or any job through the Jobs tab
+    # (src/services/job_actions.py). The kind is the job type.
+    'admin.job.retried': ('admin', frozenset({'job_id', 'kind', 'action', 'reason'})),
+    'admin.job.canceled': ('admin', frozenset({'job_id', 'kind', 'result', 'reason'})),
+    'admin.job.deleted': ('admin', frozenset({'job_id', 'kind', 'recording_deleted', 'reason'})),
+    'admin.jobs.cleared': ('admin', frozenset({'status', 'count', 'filters', 'action', 'temporary_only'})),
     'group.created': ('admin', _NONE),
     'group.changed': ('admin', frozenset({'fields'})),
     'group.deleted': ('admin', _NONE),

@@ -22,8 +22,14 @@ describe('what a dialog shows', () => {
     it('takes the message alone, with OK and Cancel', () => {
         expect(dialogSpec('confirm', 'Rename the files?')).toEqual({
             kind: 'confirm', title: '', message: 'Rename the files?', confirmLabel: 'OK', cancelLabel: 'Cancel',
-            alternateLabel: '', danger: false, value: '', placeholder: '', content: null, size: 'sm',
+            alternateLabel: '', warning: '', danger: false, value: '', placeholder: '', content: null, size: 'sm',
         });
+    });
+
+    it('adds a warning to a confirmation only', () => {
+        expect(dialogSpec('confirm', { message: 'Delete?', warning: 'The recording goes too.' }).warning).toBe('The recording goes too.');
+        expect(dialogSpec('alert', { message: 'x', warning: 'y' }).warning).toBe('');
+        expect(dialogSpec('prompt', { message: 'x', warning: 'y' }).warning).toBe('');
     });
 
     it('shows an element in a wider panel in a message dialog only', () => {

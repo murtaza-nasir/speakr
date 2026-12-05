@@ -31,6 +31,7 @@ static/js/global-header.js
 static/js/inquire-modules.js
 static/js/share-page.js
 static/js/modules/admin/asr-models.js
+static/js/modules/admin/jobs.js
 "
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

@@ -13,6 +13,13 @@ class ProcessingJob(db.Model):
     """Database model for tracking background processing jobs."""
 
     __tablename__ = 'processing_job'
+    # For the Jobs tab of the admin page (src/services/admin_jobs.py): the
+    # counts by state and queue, and the "since" and "last 24 hours" filters
+    # on the end time. Startup migration 0012 adds both to existing databases.
+    __table_args__ = (
+        db.Index('ix_processing_job_status_type', 'status', 'job_type'),
+        db.Index('ix_processing_job_completed_at', 'completed_at'),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)

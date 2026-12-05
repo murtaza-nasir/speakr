@@ -121,3 +121,22 @@ INITIAL_STATUSES = ('STITCHING',) + WAITING_STATUSES
 An upload waits as PENDING until its first job is queued, a joined upload
 and a merge are QUEUED with their merge job, and a live session is
 STITCHING until its stitch job has assembled the audio."""
+
+
+# --- Processing jobs ------------------------------------------------------------
+#
+# ``ProcessingJob.status`` is one of JOB_STATES, in lower case. These are not
+# recording statuses, and the name ends in _STATES so that the recording sets
+# above stay the only *_STATUSES. static/js/modules/utils/recording-status.js
+# mirrors them as well.
+
+JOB_STATES = ('queued', 'processing', 'completed', 'failed')
+
+ACTIVE_JOB_STATES = ('queued', 'processing')
+"""A job waits for a worker or runs: it may be canceled, and only one job of
+a type may be in one of these per recording (ux_processing_job_active_type)."""
+
+ENDED_JOB_STATES = ('completed', 'failed')
+"""A job has ended. Its row is kept for the job lists until it is cleared or
+removed by the daily cleanup (completed after 24 hours, failed after
+job_failed_retention_hours)."""

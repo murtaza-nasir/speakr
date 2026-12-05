@@ -25,6 +25,13 @@ Welcome to the Speakr Admin Guide! As an administrator, you control the heart of
     <p>Monitor system health, track usage patterns, and identify potential issues before they affect users.</p>
     <a href="statistics" class="card-link">View Statistics →</a>
   </div>
+
+  <div class="guide-card">
+    <div class="card-icon">🧾</div>
+    <h3>Jobs</h3>
+    <p>See whether the queues are moving, find the job of a user, and retry, cancel or clear jobs.</p>
+    <a href="jobs" class="card-link">View Jobs →</a>
+  </div>
   
   <div class="guide-card">
     <div class="card-icon">🔧</div>

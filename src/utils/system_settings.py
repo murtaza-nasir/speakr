@@ -175,6 +175,9 @@ SETTINGS = (
     HotSetting('recording_tombstone_days', 'RECORDING_TOMBSTONE_DAYS', INTEGER, 90,
                'Days to keep changes-feed tombstones.',
                consumers=('src.services.recording_changes',)),
+    HotSetting('job_failed_retention_hours', 'JOB_FAILED_RETENTION_HOURS', INTEGER, 168,
+               'Hours a failed processing job is kept for the job lists after it ended, so that an administrator can still look into it. Completed jobs are kept for 24 hours. 0 keeps failed jobs until they are cleared.',
+               consumers=('src.services.job_queue',)),
     HotSetting('webhook_delivery_retention_days', 'WEBHOOK_DELIVERY_RETENTION_DAYS', INTEGER, 30,
                'Days to keep webhook delivery records (with their payloads) after they were created. 0 keeps them without limit.',
                consumers=('src.services.webhook_dispatch',)),
@@ -315,6 +318,7 @@ SETTINGS = (
                'Maximum time in seconds to wait for ASR transcription to complete. Without a saved value, ASR_TIMEOUT from .env applies, else the timeout of the ASR model, else 1800 seconds (30 minutes).',
                env_aliases=('asr_timeout_seconds',),
                consumers=(
+                   'src.services.admin_jobs',
                    'src.services.transcription.connectors.alibaba_funasr',
                    'src.services.transcription.connectors.asr_endpoint',
                    'src.services.transcription.connectors.audiocpp',

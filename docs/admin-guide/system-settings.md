@@ -338,6 +338,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `help_center_url` | `HELP_CENTER_URL` |
 | `incognito_mode_default` | `INCOGNITO_MODE_DEFAULT` |
 | `incognito_temp_max_age_hours` | `INCOGNITO_TEMP_MAX_AGE_HOURS` |
+| `job_failed_retention_hours` | `JOB_FAILED_RETENTION_HOURS` |
 | `llm_connect_timeout` | `LLM_CONNECT_TIMEOUT` |
 | `llm_max_retries` | `LLM_MAX_RETRIES` |
 | `llm_request_timeout` | `LLM_REQUEST_TIMEOUT` |
@@ -429,6 +430,10 @@ Speakr uses separate job queues for transcription and summarization to prevent s
 **TRANSCRIPT_UNICODE_REWRITE_DELAY_SECONDS**: Seconds after startup before that rewrite starts. Default: `30`.
 
 In each queue, users take turns: every user with a waiting job gets one job started before anyone gets a second, whatever order the files were uploaded in.
+
+**job_failed_retention_hours** (`JOB_FAILED_RETENTION_HOURS`): Hours a failed job is kept for the [Jobs](jobs.md) tab after it ended. Default: `168` (seven days). Completed jobs are kept for 24 hours. With `0`, failed jobs are kept until they are cleared. The cleanup is run once a day. The value can be changed on the settings page while Speakr runs.
+
+The queues, their workers and every waiting, running or failed job can be watched on the [Jobs](jobs.md) tab of the admin page.
 
 Jobs are persisted to the database and survive application restarts. If Speakr restarts while jobs are processing, they automatically resume from where they left off.
 

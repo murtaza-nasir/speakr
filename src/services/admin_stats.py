@@ -3,7 +3,8 @@
 One read for the whole tab: headline numbers for a range of days with the
 range before it for comparison, recordings per day by source, processing
 time and failure rate, model usage per day by operation, cost per model,
-twelve months of cost, the latest failed recordings and one row per user.
+twelve months of cost and one row per user. The failed jobs are listed on
+the Jobs tab (src/services/admin_jobs.py), by id and without titles.
 
 Days are UTC calendar days, like the usage tables they read.
 """
@@ -189,17 +190,6 @@ def build_overview(days=30, today=None):
         row['cost'] += float(cost or 0)
     model_rows = sorted(models.values(), key=lambda r: (-r['cost'], -r['tokens'], -r['minutes'], r['model']))
 
-    # ---- latest failed recordings
-    # Named by id: the recordings belong to other users, so no title and no
-    # file name is returned to the administrator.
-    failed_recent = [
-        {'id': r.id, 'username': username,
-         'created_at': r.created_at.isoformat() + 'Z' if r.created_at else None,
-         'error': (r.error_message or '')[:300]}
-        for r, username in db.session.query(Recording, User.username).join(User, User.id == Recording.user_id)
-        .filter(Recording.status == 'FAILED').order_by(Recording.created_at.desc()).limit(5)
-    ]
-
     # ---- one row per user
     rec_by_user = {uid: (int(n or 0), int(size or 0), last) for uid, n, size, last in db.session.query(
         Recording.user_id, db.func.count(Recording.id),
@@ -255,6 +245,5 @@ def build_overview(days=30, today=None):
             'embeddings_local': embeddings_are_local(),
             'models_local': os.environ.get('MODELS_ARE_LOCAL', 'false').lower() == 'true',
         },
-        'failed_recent': failed_recent,
         'users': users,
     }

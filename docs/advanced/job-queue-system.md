@@ -237,7 +237,7 @@ The result depends on the state of the job:
 | Ended between the request and the cancel | Nothing is canceled; the row stays in the list. | `409`, `job_already_finished` |
 | Unknown id, or a second request for a removed job | | `404`, `job_not_found` |
 
-The request is accepted from the owner of the job. An administrator can cancel a waiting or running job of another user; every other request for a job of another user is answered with `403`.
+The request is accepted from the owner of the job and from a full administrator; any other request for a job of another user is answered with `403`. The same rule applies to retry. The rule and the outcomes are defined once, in `src/services/job_actions.py`, for these routes and for the [Jobs tab](../admin-guide/jobs.md) of the admin page.
 
 #### Clear Completed Jobs
 `POST /api/recordings/jobs/clear-completed`
@@ -569,11 +569,11 @@ if add_column_if_not_exists(engine, 'processing_job', 'is_new_upload', 'BOOLEAN 
 | `/api/recordings/jobs/<id>` | DELETE | Cancel a waiting or running job; remove a finished job (and the recording of a failed new upload) |
 | `/api/recordings/jobs/clear-completed` | POST | Clear all completed jobs |
 | `/api/recordings/jobs/clear-failed` | POST | Clear all failed jobs; the recordings are kept |
+| `/admin/jobs` and below | GET, POST, DELETE | The jobs of every account, for full administrators (see [Jobs](../admin-guide/jobs.md#api)) |
 | `/upload/cancel` | POST | Discard what an aborted upload has left on the server |
 
 ## Future Improvements
 
 1. **WebSocket Support**: Replace polling with WebSocket for real-time updates
 2. **Job Priority**: Add priority levels for urgent jobs
-3. **Batch Operations**: Support batch retry/delete operations
-4. **Distributed Workers**: Support for multiple worker processes/servers
+3. **Distributed Workers**: Support for multiple worker processes/servers

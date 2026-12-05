@@ -154,3 +154,21 @@ def test_the_page_guard_finds_a_literal_set():
     assert _LITERAL_LIST.search("selectattr('status', 'in', ['PENDING', 'PROCESSING'])")
     assert _STATUS_PAIR.search("r.status === 'COMPLETED' || r.status === 'FAILED'")
     assert not _LITERAL_LIST.search("['completed', 'COMPLETED'].includes(s)")
+
+
+# The states of a processing job: lower case, *_JOB_STATES, mirrored the same way.
+_JS_JOB_SET = re.compile(r"export const (\w*JOB_STATES) = Object\.freeze\(\[([^\]]*)\]\);")
+
+
+def test_the_job_states_relate_as_documented():
+    assert set(rs.ACTIVE_JOB_STATES) | set(rs.ENDED_JOB_STATES) == set(rs.JOB_STATES)
+    assert not set(rs.ACTIVE_JOB_STATES) & set(rs.ENDED_JOB_STATES)
+    assert not set(rs.JOB_STATES) & NAMES
+
+
+def test_the_page_module_mirrors_the_job_states():
+    with open(os.path.join(ROOT, JS_OWNER), encoding="utf-8") as fh:
+        text = fh.read()
+    js = {name: tuple(re.findall(r"'(\w+)'", body)) for name, body in _JS_JOB_SET.findall(text)}
+    server = {name: getattr(rs, name) for name in dir(rs) if name.endswith("JOB_STATES")}
+    assert js == server

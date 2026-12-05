@@ -370,7 +370,8 @@ def test_another_user_gets_403_and_a_missing_job_404():
     assert _cancel(recording.user_id, 987654321).status_code == 404
 
 
-def test_an_administrator_may_cancel_an_active_job_but_not_remove_a_finished_one():
+def test_an_administrator_may_cancel_an_active_job_and_remove_a_finished_one():
+    """The rule of src/services/job_actions.py: the owner, or a full administrator."""
     recording = _recording()
     running = _job(recording, status='processing')
     done = _job(_recording(db.session.get(User, recording.user_id), status='COMPLETED'),
@@ -380,8 +381,8 @@ def test_an_administrator_may_cancel_an_active_job_but_not_remove_a_finished_one
     try:
         assert _cancel(admin_id, running.id).status_code == 202
         assert _fresh(ProcessingJob, running.id).cancel_requested_at is not None
-        assert _cancel(admin_id, done.id).status_code == 403
-        assert _exists(done.id) is not None
+        assert _cancel(admin_id, done.id).status_code == 200
+        assert _exists(done.id) is None
     finally:
         # SHARED-DB: other files count the administrators.
         db.session.rollback()

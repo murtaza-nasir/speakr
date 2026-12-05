@@ -159,6 +159,15 @@
                                 :class="{ 'is-active': activeTab === 'stats' }">
                             <i class="fas fa-chart-bar"></i><span>${t('adminDashboard.systemStatistics')}</span>
                         </button>
+                        <button v-if="!isTeamAdminOnly" @click="activeTab = 'jobs'"
+                                class="tab" data-jobs-tab
+                                :class="{ 'is-active': activeTab === 'jobs' }">
+                            <i class="fas fa-layer-group"></i><span>${t('adminJobs.tab')}</span>
+                            <span v-if="jobsTabMarks.failed" class="jobs-tab-badge" data-jobs-tab-failed
+                                  :title="jobsTabFailedLabel" :aria-label="jobsTabFailedLabel" v-text="jobsTabMarks.failed > 99 ? '99+' : jobsTabMarks.failed"></span>
+                            <span v-if="jobsTabMarks.stalled" class="jobs-tab-dot" data-jobs-tab-stalled
+                                  :title="t('adminJobs.tabStalled')" role="img" :aria-label="t('adminJobs.tabStalled')"></span>
+                        </button>
                         <button v-if="!isTeamAdminOnly" @click="activeTab = 'settings'"
                                 class="tab"
                                 :class="{ 'is-active': activeTab === 'settings' }">
@@ -406,22 +415,18 @@
                                         </div>
                                     </template>
                                 </dl>
-                                <p class="mt-3 text-sm text-[var(--text-secondary)]">
-                                    <i class="fas fa-layer-group mr-1 text-[var(--text-muted)]"></i>
-                                    <span v-text="t('adminDashboard.jobQueue', { queued: stats.jobs.queued, running: stats.jobs.running })"></span>
-                                    <span v-if="stats.jobs.failed_7d" class="ml-2 text-[var(--text-danger-strong)]"
-                                          v-text="t('adminDashboard.jobsFailed7d', { count: stats.jobs.failed_7d })"></span>
-                                </p>
-                                <div v-if="overview && overview.failed_recent.length" class="mt-3 border-t border-[var(--border-primary)] pt-3">
-                                    <p class="text-xs font-medium text-[var(--text-muted)] mb-1.5">${t('adminDashboard.statsPage.latestFailures')}</p>
-                                    <ul class="space-y-1.5">
-                                        <li v-for="f in overview.failed_recent" :key="f.id" class="text-xs min-w-0" :title="f.error">
-                                            <p class="text-[var(--text-primary)] truncate" v-text="'#' + f.id"></p>
-                                            <p class="text-[var(--text-muted)] truncate">
-                                                <span v-text="f.username"></span> · <span v-text="formatDate(f.created_at)"></span><span v-if="f.error"> · </span><span v-text="f.error"></span>
-                                            </p>
-                                        </li>
-                                    </ul>
+                                <!-- The job queue; the jobs themselves are on the Jobs tab, by id and without titles -->
+                                <div class="mt-3 border-t border-[var(--border-primary)] pt-3" data-stats-jobs>
+                                    <p class="text-xs font-medium text-[var(--text-muted)] mb-1.5">${t('adminJobs.stats.title')}</p>
+                                    <p class="text-sm flex flex-wrap gap-x-3 gap-y-1">
+                                        <button type="button" class="jobs-link" @click="jobsShowWaiting" v-text="t('adminJobs.stats.waiting', { count: stats.jobs.queued })"></button>
+                                        <button type="button" class="jobs-link" @click="jobsShowRunning" v-text="t('adminJobs.stats.running', { count: stats.jobs.running })"></button>
+                                        <button v-if="stats.jobs.failed_7d" type="button" class="jobs-link jobs-danger-text" @click="jobsShowFailures"
+                                                v-text="t('adminDashboard.jobsFailed7d', { count: stats.jobs.failed_7d })"></button>
+                                    </p>
+                                    <button type="button" class="btn btn--sm btn--ghost mt-2" @click="jobsShowFailures" data-stats-failed-jobs>
+                                        <i class="fas fa-list mr-2" aria-hidden="true"></i>${t('adminJobs.stats.viewFailed')}
+                                    </button>
                                 </div>
                             </div>
 
@@ -590,6 +595,454 @@
                     <p class="text-xs text-[var(--text-muted)]">${t('adminDashboard.statsPage.usersNote')}</p>
                   </div><!-- /.tab-scroll -->
                   <div class="tab-footer"></div>
+                </div>
+
+                <!-- Jobs Tab: the background jobs of every account. The server
+                     filters, counts, orders and pages them (GET /admin/jobs,
+                     src/services/admin_jobs.py); the logic of the page is in
+                     static/js/modules/admin/jobs.js. -->
+                <div class="tab-content" :class="{ hidden: activeTab !== 'jobs' }" v-if="!isTeamAdminOnly" data-admin-jobs>
+                  <div class="tab-scroll jobs-tab">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <h3 class="text-lg font-medium text-[var(--text-secondary)]">${t('adminJobs.title')}</h3>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs text-[var(--text-muted)] jobs-updated" aria-live="off" v-text="jobsUpdatedLabel" data-jobs-updated></span>
+                            <button type="button" class="toggle" :class="{ 'is-active': jobsAutoRefresh }" @click="jobsToggleAuto"
+                                    role="switch" :aria-checked="jobsAutoRefresh ? 'true' : 'false'" data-jobs-auto>
+                                <i class="fas" :class="jobsAutoRefresh ? 'fa-pause' : 'fa-play'" aria-hidden="true"></i>
+                                <span>${t('adminJobs.autoRefresh')}</span>
+                            </button>
+                            <button type="button" class="btn btn--sm btn--ghost" @click="jobsRefresh" :disabled="jobsLoading" data-jobs-refresh>
+                                <i class="fas fa-sync-alt mr-2" :class="{ 'fa-spin': jobsLoading }" aria-hidden="true"></i>${t('buttons.refresh')}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- A failed refresh keeps the last answer on the page -->
+                    <div v-if="jobsRefreshError" class="banner banner--danger w-full mb-4" role="alert" data-jobs-error-banner>
+                        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                        <span class="flex-1">${ jobsLoaded ? t('adminJobs.refreshFailed') : t('adminJobs.loadFailed') }</span>
+                        <button type="button" class="btn btn--sm btn--ghost" @click="jobsRefresh">${t('common.retry')}</button>
+                    </div>
+
+                    <!-- Totals and one card per queue -->
+                    <div class="jobs-totals mb-3" data-jobs-totals>
+                        <button type="button" class="jobs-total" @click="jobsShowRunning">
+                            <span class="jobs-total__label">${t('adminJobs.totals.running')}</span>
+                            <span class="jobs-total__value" v-text="jobsNumber(jobsTotals.running)"></span>
+                        </button>
+                        <button type="button" class="jobs-total" @click="jobsShowWaiting">
+                            <span class="jobs-total__label">${t('adminJobs.totals.waiting')}</span>
+                            <span class="jobs-total__value" v-text="jobsNumber(jobsTotals.waiting)"></span>
+                        </button>
+                        <button type="button" class="jobs-total" :class="{ 'jobs-total--danger': jobsTotals.failed_24h }" @click="jobsShowFailures">
+                            <span class="jobs-total__label">${t('adminJobs.totals.failed')}</span>
+                            <span class="jobs-total__value" v-text="jobsNumber(jobsTotals.failed_24h)"></span>
+                        </button>
+                        <div class="jobs-total jobs-total--static">
+                            <span class="jobs-total__label">${t('adminJobs.totals.completed')}</span>
+                            <span class="jobs-total__value" v-text="jobsNumber(jobsTotals.completed_24h)"></span>
+                        </div>
+                    </div>
+                    <div class="jobs-queues mb-5" data-jobs-overview>
+                        <template v-if="jobsOverview">
+                            <div v-for="card in jobsOverview.queues" :key="card.name" class="jobs-queue"
+                                 :class="{ 'is-selected': jobsFilters.queue === card.name }" :data-jobs-queue="card.name">
+                                <button type="button" class="jobs-queue__main" @click="jobsFilterQueueCard(card.name)"
+                                        :aria-pressed="jobsFilters.queue === card.name ? 'true' : 'false'"
+                                        :aria-label="t('adminJobs.overview.filterQueue', { queue: jobsQueueLabel(card.name) })">
+                                    <span class="jobs-queue__head">
+                                        <span class="jobs-queue__name"><i class="fas" :class="jobsQueueIcon(card.name)" aria-hidden="true"></i><span v-text="jobsQueueLabel(card.name)"></span></span>
+                                        <span :class="jobsQueueStateClass(card)" v-text="jobsQueueStateLabel(card)"></span>
+                                    </span>
+                                    <span class="jobs-slots" aria-hidden="true">
+                                        <span v-for="(slot, i) in jobsSlots(card)" :key="i" class="jobs-slot" :class="'jobs-slot--' + slot"></span>
+                                    </span>
+                                    <span class="jobs-queue__line" v-text="t('adminJobs.overview.running', { running: card.running, workers: card.workers })"></span>
+                                    <span class="jobs-queue__line">
+                                        <span v-text="t('adminJobs.overview.waiting', { count: card.waiting })"></span><span v-if="jobsOldest(card)" class="text-[var(--text-muted)]"> · <span v-text="jobsOldest(card)"></span></span>
+                                    </span>
+                                    <span v-if="card.stuck" class="jobs-queue__line jobs-queue__warn" v-text="t('adminJobs.overview.stuck', { count: card.stuck })"></span>
+                                </button>
+                                <button type="button" class="jobs-queue__failed" :class="{ 'has-failures': card.failed_24h }" @click="jobsFilterQueueFailures(card.name)"
+                                        :disabled="!card.failed_24h" v-text="t('adminJobs.overview.failed24h', { count: card.failed_24h })"></button>
+                            </div>
+                        </template>
+                        <template v-else>
+                            <div v-for="name in jobsQueueNames" :key="name" class="jobs-queue jobs-skeleton" aria-hidden="true">
+                                <span class="jobs-skeleton__bar w-2/3"></span><span class="jobs-skeleton__bar w-1/2"></span><span class="jobs-skeleton__bar w-3/4"></span>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Filters: the status chips, then the rest (in a sheet on a phone) -->
+                    <div class="jobs-chips mb-3" role="radiogroup" :aria-label="t('adminJobs.filters.status')" data-jobs-chips>
+                        <button v-for="chip in jobsChips" :key="chip.value || 'all'" type="button" role="radio"
+                                class="jobs-chip" :class="{ 'is-active': jobsFilters.status === chip.value }"
+                                :aria-checked="jobsFilters.status === chip.value ? 'true' : 'false'"
+                                @click="jobsSetStatus(chip.value)" :data-jobs-chip="chip.value || 'all'">
+                            <span v-text="t(chip.key)"></span><span class="jobs-chip__count" v-text="jobsNumber(chip.count)"></span>
+                        </button>
+                        <button type="button" class="jobs-chip jobs-filters-button" @click="jobsSheetOpen = true" data-jobs-filters-button>
+                            <i class="fas fa-sliders-h" aria-hidden="true"></i><span>${t('adminJobs.filters.more')}</span><span v-if="jobsSheetCount" class="jobs-chip__count" v-text="jobsSheetCount"></span>
+                        </button>
+                    </div>
+                    <div class="jobs-filter-overlay" :class="{ 'is-open': jobsSheetOpen }" @click.self="jobsSheetOpen = false">
+                    <div class="jobs-filters mb-4" :role="jobsIsPhone ? 'dialog' : null" :aria-modal="jobsIsPhone ? 'true' : null"
+                         :aria-label="jobsIsPhone ? t('adminJobs.filters.more') : null" data-jobs-filters>
+                        <div class="jobs-filters__sheet-head">
+                            <h4 class="text-base font-semibold">${t('adminJobs.filters.more')}</h4>
+                            <button type="button" class="modal-close" @click="jobsSheetOpen = false" :aria-label="t('common.close')"><i class="fas fa-times" aria-hidden="true"></i></button>
+                        </div>
+                        <label class="jobs-field">
+                            <span>${t('adminJobs.filters.queue')}</span>
+                            <select :value="jobsFilters.queue" @change="jobsSetQueue($event.target.value)" class="jobs-input" data-jobs-filter="queue">
+                                <option value="">${t('adminJobs.filters.allQueues')}</option>
+                                <option v-for="name in jobsQueueNames" :key="name" :value="name" v-text="jobsQueueLabel(name)"></option>
+                            </select>
+                        </label>
+                        <label class="jobs-field">
+                            <span>${t('adminJobs.filters.jobType')}</span>
+                            <select :value="jobsFilters.job_type" @change="jobsSetJobType($event.target.value)" class="jobs-input" data-jobs-filter="job_type">
+                                <option value="">${t('adminJobs.filters.allTypes')}</option>
+                                <option v-for="option in jobsTypeOptions" :key="option.value" :value="option.value" v-text="jobsTypeLabel(option.value)"></option>
+                            </select>
+                        </label>
+                        <label class="jobs-field jobs-field--user">
+                            <span>${t('adminJobs.filters.user')}</span>
+                            <span class="relative block">
+                                <input type="search" v-model="jobsUserInput" @input="jobsOnUserInput" @keydown="jobsUserKeydown"
+                                       :placeholder="t('adminJobs.filters.userPlaceholder')" class="jobs-input" autocomplete="off"
+                                       role="combobox" :aria-expanded="jobsUserSuggestions.length ? 'true' : 'false'" aria-controls="jobs-user-options" data-jobs-filter="user">
+                                <span v-if="jobsUserSuggestions.length" id="jobs-user-options" class="jobs-suggest" role="listbox">
+                                    <button v-for="user in jobsUserSuggestions" :key="user.id" type="button" role="option" class="jobs-suggest__item"
+                                            @click="jobsSetUser(user)" @mousedown.prevent>
+                                        <span v-text="user.username"></span><span class="text-[var(--text-muted)]"> #<span v-text="user.id"></span></span>
+                                    </button>
+                                </span>
+                            </span>
+                        </label>
+                        <label class="jobs-field">
+                            <span>${t('adminJobs.filters.since')}</span>
+                            <select :value="jobsFilters.since" @change="jobsSetSince($event.target.value)" class="jobs-input" data-jobs-filter="since">
+                                <option v-for="value in jobsSinceChoices" :key="value" :value="value" v-text="t('adminJobs.since.' + value)"></option>
+                            </select>
+                        </label>
+                        <label class="jobs-field jobs-field--search">
+                            <span>${t('adminJobs.filters.search')}</span>
+                            <input type="search" v-model="jobsSearchInput" @input="jobsOnSearchInput" @keydown.enter.prevent="jobsOnSearchInput"
+                                   :placeholder="t('adminJobs.filters.searchPlaceholder')" class="jobs-input" autocomplete="off"
+                                   :aria-invalid="jobsSearchKind === 'invalid' ? 'true' : 'false'" aria-describedby="jobs-search-help" data-jobs-filter="q">
+                            <span id="jobs-search-help" class="jobs-field__help" :class="{ 'is-error': jobsSearchKind === 'invalid' }"
+                                  v-text="jobsSearchKind === 'invalid' ? t('adminJobs.filters.searchInvalid') : t('adminJobs.filters.searchHelp')"></span>
+                        </label>
+                        <div class="jobs-filters__end">
+                            <button v-if="jobsHasFilters" type="button" @click="jobsClearFilters" class="btn btn--sm btn--ghost" data-jobs-clear-filters>
+                                <i class="fas fa-times mr-2" aria-hidden="true"></i>${t('adminJobs.filters.clear')}
+                            </button>
+                            <button type="button" class="btn btn--sm btn--primary jobs-filters__done" @click="jobsSheetOpen = false">${t('common.done')}</button>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- Clear and retry everything the filters select, not only this page -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <p class="text-sm text-[var(--text-muted)]" v-text="jobsRange" data-jobs-range></p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button v-if="jobsOffersRetryTemporary" type="button" class="btn btn--sm btn--ghost" @click="jobsRetryTemporary" :disabled="!!jobsBusy.clear" data-jobs-retry-temporary>
+                                <i class="fas fa-redo mr-2" aria-hidden="true"></i><span v-text="t('adminJobs.clear.retryTemporaryButton', { count: jobsNumber(jobsCounts.temporary_failed) })"></span>
+                            </button>
+                            <button v-if="jobsOffersCompleted" type="button" class="btn btn--sm btn--ghost" @click="jobsClearCompleted" :disabled="!!jobsBusy.clear" data-jobs-clear-completed>
+                                <i class="fas fa-broom mr-2" aria-hidden="true"></i><span v-text="t('adminJobs.clear.completedButton', { count: jobsNumber(jobsCounts.completed) })"></span>
+                            </button>
+                            <button v-if="jobsOffersFailed" type="button" class="btn btn--sm btn--ghost jobs-danger-text" @click="jobsClearFailed" :disabled="!!jobsBusy.clear" data-jobs-clear-failed>
+                                <i class="fas fa-trash-alt mr-2" aria-hidden="true"></i><span v-text="t('adminJobs.clear.failedButton', { count: jobsNumber(jobsCounts.failed) })"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- The list: a table on a wide screen, cards on a phone -->
+                    <div v-if="!jobsIsPhone" class="overflow-x-auto jobs-table-wrap" :class="{ 'is-refreshing': jobsLoading && jobsLoaded }">
+                        <table class="min-w-full divide-y divide-[var(--border-primary)] jobs-table" :aria-busy="jobsLoading ? 'true' : 'false'"
+                               :aria-label="t('adminJobs.title')" data-jobs-table>
+                            <thead class="bg-[var(--bg-tertiary)]">
+                                <tr>
+                                    <th scope="col" class="jobs-th jobs-th--check">
+                                        <input type="checkbox" class="jobs-check" :checked="jobsAllSelected" :indeterminate.prop="jobsSomeSelected"
+                                               @change="jobsToggleAll" :disabled="!jobsList.length" :aria-label="t('adminJobs.selectAll')" data-jobs-select-all>
+                                    </th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.status')}</th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.job')}</th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.owner')}</th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.recording')}</th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.progress')}</th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.time')}</th>
+                                    <th scope="col" class="jobs-th">${t('adminJobs.columns.error')}</th>
+                                    <th scope="col" class="jobs-th jobs-th--actions"><span class="sr-only">${t('adminDashboard.actions')}</span></th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-[var(--bg-secondary)] divide-y divide-[var(--border-primary)]">
+                                <template v-if="!jobsLoaded && jobsLoading">
+                                    <tr v-for="n in 6" :key="'s' + n" class="jobs-skeleton-row" aria-hidden="true">
+                                        <td v-for="c in 9" :key="c" class="jobs-td"><span class="jobs-skeleton__bar"></span></td>
+                                    </tr>
+                                </template>
+                                <tr v-for="(job, index) in jobsList" :key="job.id" class="jobs-row" tabindex="0"
+                                    :class="{ 'is-selected': jobsIsSelected(job), 'is-open': jobsDrawer && jobsDrawer.id === job.id }"
+                                    @click="jobsOpenJob(job, $event)" @keydown="jobsRowKeydown($event, job, index)"
+                                    :aria-label="t('adminJobs.rowLabel', { id: job.id, type: jobsTypeLabel(job.job_type), state: jobsStateLabel(job) })"
+                                    :data-jobs-row="job.id" :data-state="job.state">
+                                    <td class="jobs-td jobs-td--check">
+                                        <input type="checkbox" class="jobs-check" :checked="jobsIsSelected(job)" @change="jobsToggleSelect(job)"
+                                               :aria-label="t('adminJobs.selectJob', { id: job.id })">
+                                    </td>
+                                    <td class="jobs-td">
+                                        <span :class="jobsStateClass(job)"><i class="fas" :class="jobsStateIcon(job)" aria-hidden="true"></i><span v-text="jobsStateLabel(job)"></span></span>
+                                    </td>
+                                    <td class="jobs-td">
+                                        <span class="font-medium text-[var(--text-primary)]" v-text="jobsTypeLabel(job.job_type)"></span>
+                                        <span v-if="job.is_new_upload" class="jobs-tag">${t('adminJobs.newUpload')}</span>
+                                        <span class="block text-xs text-[var(--text-muted)]">#<span v-text="job.id"></span></span>
+                                    </td>
+                                    <td class="jobs-td">
+                                        <button type="button" class="jobs-link" @click="jobsFilterByOwner(job)" :title="t('adminJobs.filterByOwner', { user: job.username })" v-text="job.username"></button>
+                                    </td>
+                                    <td class="jobs-td">
+                                        <button type="button" class="jobs-link jobs-mono" @click="jobsCopy(job.recording_id, t('adminJobs.recordingId'))"
+                                                :title="t('adminJobs.copyRecordingId')">#<span v-text="job.recording_id"></span></button>
+                                    </td>
+                                    <td class="jobs-td jobs-td--progress">
+                                        <span class="jobs-progress__text" v-text="jobsProgress(job).text"></span>
+                                        <span v-if="jobsProgress(job).percent != null" class="jobs-bar" role="progressbar" :aria-valuenow="jobsProgress(job).percent" aria-valuemin="0" aria-valuemax="100">
+                                            <span class="jobs-bar__fill" :style="{ width: jobsProgress(job).percent + '%' }"></span>
+                                        </span>
+                                    </td>
+                                    <td class="jobs-td whitespace-nowrap">
+                                        <span :class="{ 'jobs-stuck': jobsIsStuck(job) }" :title="jobsTimeTitle(job)" v-text="jobsTime(job)"></span>
+                                        <i v-if="jobsIsStuck(job)" class="fas fa-exclamation-triangle ml-1 jobs-stuck" :title="t('adminJobs.stuckHint', { time: jobsTime(job) })" :aria-label="t('adminJobs.stuck')"></i>
+                                    </td>
+                                    <td class="jobs-td jobs-td--error">
+                                        <template v-if="job.error_kind">
+                                            <span class="jobs-kind" :class="'jobs-kind--' + job.error_kind" v-text="jobsErrorKind(job)"></span>
+                                            <span class="jobs-error-line" :title="job.error" v-text="jobsFirstLine(job)"></span>
+                                        </template>
+                                    </td>
+                                    <td class="jobs-td jobs-td--actions">
+                                        <div class="jobs-actions">
+                                            <button v-if="job.actions.retry" type="button" class="btn btn--icon btn--sm btn--ghost" @click="jobsAct(job, 'retry')"
+                                                    :disabled="!!jobsBusy[job.id]" :title="t('adminJobs.actions.retry')" :aria-label="t('adminJobs.actions.retryJob', { id: job.id })" data-jobs-action="retry">
+                                                <i class="fas fa-redo" aria-hidden="true"></i>
+                                            </button>
+                                            <button v-if="job.actions.retry_now" type="button" class="btn btn--icon btn--sm btn--ghost" @click="jobsAct(job, 'retry_now')"
+                                                    :disabled="!!jobsBusy[job.id]" :title="t('adminJobs.actions.retry_now')" :aria-label="t('adminJobs.actions.retryNowJob', { id: job.id })" data-jobs-action="retry_now">
+                                                <i class="fas fa-forward" aria-hidden="true"></i>
+                                            </button>
+                                            <button v-if="job.actions.cancel" type="button" class="btn btn--icon btn--sm btn--ghost" @click="jobsAct(job, 'cancel')"
+                                                    :disabled="!!jobsBusy[job.id]" :title="t('adminJobs.actions.cancel')" :aria-label="t('adminJobs.actions.cancelJob', { id: job.id })" data-jobs-action="cancel">
+                                                <i class="fas fa-ban" aria-hidden="true"></i>
+                                            </button>
+                                            <button v-if="job.actions.delete" type="button" class="btn btn--icon btn--sm btn--ghost jobs-danger-text" @click="jobsAct(job, 'delete')"
+                                                    :disabled="!!jobsBusy[job.id]" :title="t('adminJobs.actions.delete')" :aria-label="t('adminJobs.actions.deleteJob', { id: job.id })" data-jobs-action="delete">
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                            </button>
+                                            <span class="relative" data-jobs-menu>
+                                                <button type="button" class="btn btn--icon btn--sm btn--ghost" @click="jobsToggleMenu(job)"
+                                                        :aria-expanded="jobsMenuFor === job.id ? 'true' : 'false'" aria-haspopup="menu"
+                                                        :title="t('adminJobs.moreActions')" :aria-label="t('adminJobs.moreActionsFor', { id: job.id })">
+                                                    <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+                                                </button>
+                                                <span v-if="jobsMenuFor === job.id" class="jobs-menu" role="menu">
+                                                    <button type="button" role="menuitem" class="jobs-menu__item" @click="jobsOpenJob(job)"><i class="fas fa-info-circle" aria-hidden="true"></i>${t('adminJobs.menu.details')}</button>
+                                                    <button type="button" role="menuitem" class="jobs-menu__item" @click="jobsFilterByOwner(job); jobsMenuFor = null"><i class="fas fa-user" aria-hidden="true"></i>${t('adminJobs.menu.ownerJobs')}</button>
+                                                    <button type="button" role="menuitem" class="jobs-menu__item" @click="jobsCopy(job.id, t('adminJobs.jobId'))"><i class="fas fa-copy" aria-hidden="true"></i>${t('adminJobs.menu.copyJobId')}</button>
+                                                    <button type="button" role="menuitem" class="jobs-menu__item" @click="jobsCopy(job.recording_id, t('adminJobs.recordingId'))"><i class="fas fa-copy" aria-hidden="true"></i>${t('adminJobs.menu.copyRecordingId')}</button>
+                                                </span>
+                                            </span>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr v-if="jobsLoaded && !jobsList.length">
+                                    <td colspan="9" class="px-4 py-2" data-jobs-empty>
+                                        <div class="empty">
+                                            <span class="empty__icon"><i class="fas" :class="jobsHasFilters ? 'fa-filter' : 'fa-mug-hot'" aria-hidden="true"></i></span>
+                                            <p class="empty__title" v-text="jobsEmptyText"></p>
+                                            <button v-if="jobsHasFilters" type="button" class="btn btn--sm btn--ghost" @click="jobsClearFilters">${t('adminJobs.filters.clear')}</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Phone: cards with the same fields -->
+                    <div v-else class="jobs-cards" :aria-busy="jobsLoading ? 'true' : 'false'" data-jobs-cards>
+                        <template v-if="!jobsLoaded && jobsLoading">
+                            <div v-for="n in 4" :key="'s' + n" class="jobs-card jobs-skeleton" aria-hidden="true">
+                                <span class="jobs-skeleton__bar w-1/3"></span><span class="jobs-skeleton__bar w-2/3"></span><span class="jobs-skeleton__bar w-1/2"></span>
+                            </div>
+                        </template>
+                        <div v-for="(job, index) in jobsList" :key="job.id" class="jobs-card jobs-row" tabindex="0"
+                             :class="{ 'is-selected': jobsIsSelected(job) }"
+                             @click="jobsOpenJob(job, $event)" @keydown="jobsRowKeydown($event, job, index)"
+                             :aria-label="t('adminJobs.rowLabel', { id: job.id, type: jobsTypeLabel(job.job_type), state: jobsStateLabel(job) })"
+                             :data-jobs-row="job.id" :data-state="job.state">
+                            <div class="jobs-card__head">
+                                <input type="checkbox" class="jobs-check" :checked="jobsIsSelected(job)" @change="jobsToggleSelect(job)" :aria-label="t('adminJobs.selectJob', { id: job.id })">
+                                <span :class="jobsStateClass(job)"><i class="fas" :class="jobsStateIcon(job)" aria-hidden="true"></i><span v-text="jobsStateLabel(job)"></span></span>
+                                <span class="jobs-card__time" :class="{ 'jobs-stuck': jobsIsStuck(job) }" v-text="jobsTime(job)"></span>
+                            </div>
+                            <p class="jobs-card__title">
+                                <span v-text="jobsTypeLabel(job.job_type)"></span>
+                                <span v-if="job.is_new_upload" class="jobs-tag">${t('adminJobs.newUpload')}</span>
+                            </p>
+                            <p class="jobs-card__meta">
+                                #<span v-text="job.id"></span> · <button type="button" class="jobs-link" @click="jobsFilterByOwner(job)" v-text="job.username"></button>
+                                · ${t('adminJobs.recordingShort')} #<span v-text="job.recording_id"></span>
+                            </p>
+                            <p v-if="jobsProgress(job).text" class="jobs-card__meta" v-text="jobsProgress(job).text"></p>
+                            <span v-if="jobsProgress(job).percent != null" class="jobs-bar" role="progressbar" :aria-valuenow="jobsProgress(job).percent" aria-valuemin="0" aria-valuemax="100">
+                                <span class="jobs-bar__fill" :style="{ width: jobsProgress(job).percent + '%' }"></span>
+                            </span>
+                            <p v-if="job.error_kind" class="jobs-card__error">
+                                <span class="jobs-kind" :class="'jobs-kind--' + job.error_kind" v-text="jobsErrorKind(job)"></span>
+                                <span v-text="jobsFirstLine(job)"></span>
+                            </p>
+                            <div class="jobs-card__actions">
+                                <button v-if="job.actions.retry" type="button" class="btn btn--sm btn--ghost" @click="jobsAct(job, 'retry')" :disabled="!!jobsBusy[job.id]" data-jobs-action="retry"><i class="fas fa-redo mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.retry')}</button>
+                                <button v-if="job.actions.retry_now" type="button" class="btn btn--sm btn--ghost" @click="jobsAct(job, 'retry_now')" :disabled="!!jobsBusy[job.id]" data-jobs-action="retry_now"><i class="fas fa-forward mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.retry_now')}</button>
+                                <button v-if="job.actions.cancel" type="button" class="btn btn--sm btn--ghost" @click="jobsAct(job, 'cancel')" :disabled="!!jobsBusy[job.id]" data-jobs-action="cancel"><i class="fas fa-ban mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.cancel')}</button>
+                                <button v-if="job.actions.delete" type="button" class="btn btn--sm btn--ghost jobs-danger-text" @click="jobsAct(job, 'delete')" :disabled="!!jobsBusy[job.id]" data-jobs-action="delete"><i class="fas fa-trash-alt mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.delete')}</button>
+                            </div>
+                        </div>
+                        <div v-if="jobsLoaded && !jobsList.length" class="empty" data-jobs-empty>
+                            <span class="empty__icon"><i class="fas" :class="jobsHasFilters ? 'fa-filter' : 'fa-mug-hot'" aria-hidden="true"></i></span>
+                            <p class="empty__title" v-text="jobsEmptyText"></p>
+                            <button v-if="jobsHasFilters" type="button" class="btn btn--sm btn--ghost" @click="jobsClearFilters">${t('adminJobs.filters.clear')}</button>
+                        </div>
+                    </div>
+
+                    <!-- The bulk bar: the selected jobs of this page -->
+                    <div v-if="jobsSelected.length" class="jobs-bulk" role="toolbar" :aria-label="t('adminJobs.bulk.label')" data-jobs-bulk>
+                        <span class="jobs-bulk__count" v-text="t('adminJobs.bulk.selected', { count: jobsSelected.length })"></span>
+                        <button type="button" class="btn btn--sm btn--ghost" @click="jobsBulk('retry')" :disabled="!jobsBulkCounts.retry || !!jobsBusy.bulk" data-jobs-bulk-action="retry">
+                            <i class="fas fa-redo mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.retry')}<span v-if="jobsBulkCounts.retry" class="jobs-bulk__n" v-text="jobsBulkCounts.retry"></span>
+                        </button>
+                        <button v-if="jobsBulkCounts.retry_now" type="button" class="btn btn--sm btn--ghost" @click="jobsBulk('retry_now')" :disabled="!!jobsBusy.bulk" data-jobs-bulk-action="retry_now">
+                            <i class="fas fa-forward mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.retry_now')}<span class="jobs-bulk__n" v-text="jobsBulkCounts.retry_now"></span>
+                        </button>
+                        <button type="button" class="btn btn--sm btn--ghost" @click="jobsBulk('cancel')" :disabled="!jobsBulkCounts.cancel || !!jobsBusy.bulk" data-jobs-bulk-action="cancel">
+                            <i class="fas fa-ban mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.cancel')}<span v-if="jobsBulkCounts.cancel" class="jobs-bulk__n" v-text="jobsBulkCounts.cancel"></span>
+                        </button>
+                        <button type="button" class="btn btn--sm btn--ghost jobs-danger-text" @click="jobsBulk('delete')" :disabled="!jobsBulkCounts.delete || !!jobsBusy.bulk" data-jobs-bulk-action="delete">
+                            <i class="fas fa-trash-alt mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.delete')}<span v-if="jobsBulkCounts.delete" class="jobs-bulk__n" v-text="jobsBulkCounts.delete"></span>
+                        </button>
+                        <button type="button" class="btn btn--icon btn--sm btn--ghost" @click="jobsClearSelection" :title="t('adminJobs.bulk.clear')" :aria-label="t('adminJobs.bulk.clear')">
+                            <i class="fas fa-times" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <!-- Paging -->
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3" data-jobs-paging>
+                        <label class="flex items-center gap-2 text-sm text-[var(--text-muted)] whitespace-nowrap">
+                            <span>${t('adminJobs.perPage')}</span>
+                            <select :value="jobsPerPage" @change="jobsSetPerPage($event.target.value)" class="jobs-input jobs-input--sm" data-jobs-page-size>
+                                <option v-for="size in jobsPerPageChoices" :key="size" :value="size" v-text="size"></option>
+                            </select>
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm text-[var(--text-muted)]">${ jobsPagination.page } / ${ jobsPagination.pages }</span>
+                            <button @click="jobsGoPage(1)" :aria-label="t('adminJobs.paging.first')" :title="t('adminJobs.paging.first')" :disabled="!jobsPagination.has_prev" class="btn btn--sm btn--ghost"><i class="fas fa-angle-double-left" aria-hidden="true"></i></button>
+                            <button @click="jobsGoPage(jobsPagination.page - 1)" :aria-label="t('adminJobs.paging.previous')" :title="t('adminJobs.paging.previous')" :disabled="!jobsPagination.has_prev" class="btn btn--sm btn--ghost" data-jobs-prev><i class="fas fa-angle-left" aria-hidden="true"></i></button>
+                            <button @click="jobsGoPage(jobsPagination.page + 1)" :aria-label="t('adminJobs.paging.next')" :title="t('adminJobs.paging.next')" :disabled="!jobsPagination.has_next" class="btn btn--sm btn--ghost" data-jobs-next><i class="fas fa-angle-right" aria-hidden="true"></i></button>
+                            <button @click="jobsGoPage(jobsPagination.pages)" :aria-label="t('adminJobs.paging.last')" :title="t('adminJobs.paging.last')" :disabled="!jobsPagination.has_next" class="btn btn--sm btn--ghost"><i class="fas fa-angle-double-right" aria-hidden="true"></i></button>
+                        </div>
+                    </div>
+                    <p class="sr-only" role="status" v-text="jobsAnnouncement"></p>
+
+                  </div><!-- /.tab-scroll -->
+                  <div class="tab-footer"></div>
+
+                  <!-- Details of one job: a panel on the right, a sheet on a phone -->
+                  <div v-if="jobsDrawer" class="jobs-drawer-overlay" @click.self="jobsCloseDrawer">
+                    <aside class="jobs-drawer" role="dialog" aria-modal="true" aria-labelledby="jobs-drawer-title" data-jobs-drawer>
+                        <header class="jobs-drawer__head">
+                            <div class="min-w-0">
+                                <h4 id="jobs-drawer-title" class="jobs-drawer__title">
+                                    <span v-text="t('adminJobs.drawer.title', { id: jobsDrawer.id })"></span>
+                                </h4>
+                                <p class="text-sm text-[var(--text-muted)] truncate" v-text="jobsTypeLabel(jobsDrawer.job_type)"></p>
+                            </div>
+                            <span v-if="jobsDrawer.state" :class="jobsStateClass(jobsDrawer)"><i class="fas" :class="jobsStateIcon(jobsDrawer)" aria-hidden="true"></i><span v-text="jobsStateLabel(jobsDrawer)"></span></span>
+                            <button type="button" class="modal-close" @click="jobsCloseDrawer" :aria-label="t('common.close')" data-jobs-drawer-close><i class="fas fa-times" aria-hidden="true"></i></button>
+                        </header>
+                        <div class="jobs-drawer__body">
+                            <div v-if="jobsDrawer.gone" class="banner banner--info w-full mb-3">${t('adminJobs.drawer.gone')}</div>
+                            <div v-if="jobsDrawerError" class="banner banner--danger w-full mb-3">${t('adminJobs.drawer.loadFailed')}</div>
+                            <div v-if="jobsDrawerLoading && !jobsDrawer.created_at" class="py-6 text-center text-[var(--text-muted)]"><span class="spinner" aria-hidden="true"></span></div>
+                            <template v-if="jobsDrawer.created_at">
+                                <dl class="jobs-dl">
+                                    <dt>${t('adminJobs.columns.owner')}</dt>
+                                    <dd><button type="button" class="jobs-link" @click="jobsOpenOwner(jobsDrawer)" :title="t('adminJobs.drawer.openUser')" v-text="jobsDrawer.username"></button> <span class="text-[var(--text-muted)]">#<span v-text="jobsDrawer.user_id"></span></span></dd>
+                                    <dt>${t('adminJobs.columns.recording')}</dt>
+                                    <dd><button type="button" class="jobs-link jobs-mono" @click="jobsCopy(jobsDrawer.recording_id, t('adminJobs.recordingId'))" :title="t('adminJobs.copyRecordingId')">#<span v-text="jobsDrawer.recording_id"></span> <i class="fas fa-copy text-xs" aria-hidden="true"></i></button>
+                                        <span v-if="jobsDrawer.is_new_upload" class="jobs-tag">${t('adminJobs.newUpload')}</span></dd>
+                                    <dt>${t('adminJobs.drawer.queue')}</dt>
+                                    <dd v-text="jobsQueueLabel(jobsDrawer.queue)"></dd>
+                                    <template v-if="jobsProgress(jobsDrawer).text">
+                                        <dt>${t('adminJobs.columns.progress')}</dt>
+                                        <dd>
+                                            <span v-text="jobsProgress(jobsDrawer).text"></span>
+                                            <span v-if="jobsProgress(jobsDrawer).percent != null" class="jobs-bar mt-1" role="progressbar" :aria-valuenow="jobsProgress(jobsDrawer).percent" aria-valuemin="0" aria-valuemax="100"><span class="jobs-bar__fill" :style="{ width: jobsProgress(jobsDrawer).percent + '%' }"></span></span>
+                                        </dd>
+                                    </template>
+                                    <dt>${t('adminJobs.drawer.time')}</dt>
+                                    <dd><span :class="{ 'jobs-stuck': jobsIsStuck(jobsDrawer) }" v-text="jobsTimeTitle(jobsDrawer) + ': ' + jobsTime(jobsDrawer)"></span>
+                                        <span v-if="jobsIsStuck(jobsDrawer)" class="block text-xs jobs-stuck" v-text="t('adminJobs.drawer.stuckAfter', { time: jobsStuckAfter(jobsDrawer) })"></span></dd>
+                                    <dt>${t('adminJobs.drawer.attempts')}</dt>
+                                    <dd v-text="jobsRetryPolicy(jobsDrawer) || t('adminJobs.drawer.firstAttempt')"></dd>
+                                </dl>
+
+                                <section v-if="jobsDrawer.error" class="jobs-drawer__section">
+                                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                                        <h5 class="jobs-drawer__heading">${t('adminJobs.columns.error')} <span class="jobs-kind ml-1" :class="'jobs-kind--' + jobsDrawer.error_kind" v-text="jobsErrorKind(jobsDrawer)"></span></h5>
+                                        <button type="button" class="btn btn--sm btn--ghost" @click="jobsCopy(jobsDrawer.error, t('adminJobs.columns.error'))" data-jobs-copy-error>
+                                            <i class="fas fa-copy mr-1.5" aria-hidden="true"></i>${t('adminJobs.drawer.copy')}
+                                        </button>
+                                    </div>
+                                    <pre class="jobs-error" v-text="jobsDrawer.error"></pre>
+                                </section>
+
+                                <section class="jobs-drawer__section">
+                                    <h5 class="jobs-drawer__heading">${t('adminJobs.drawer.timeline')}</h5>
+                                    <ol class="jobs-timeline">
+                                        <li v-for="(step, i) in (jobsDrawer.timeline || [])" :key="i" class="jobs-timeline__step" :class="'jobs-timeline__step--' + step.event">
+                                            <span class="jobs-timeline__label" v-text="jobsTimelineLabel(step)"></span>
+                                            <time v-if="step.at" class="jobs-timeline__time" :datetime="step.at" v-text="jobsDate(step.at)"></time>
+                                        </li>
+                                    </ol>
+                                </section>
+
+                                <section v-if="jobsDrawer.other_jobs && jobsDrawer.other_jobs.length" class="jobs-drawer__section">
+                                    <h5 class="jobs-drawer__heading">${t('adminJobs.drawer.otherJobs')}</h5>
+                                    <ul class="jobs-others">
+                                        <li v-for="other in jobsDrawer.other_jobs" :key="other.id">
+                                            <button type="button" class="jobs-others__item" @click="jobsOpenOther(other)">
+                                                <span :class="jobsStateClass(other)"><span v-text="jobsStateLabel(other)"></span></span>
+                                                <span class="truncate" v-text="jobsTypeLabel(other.job_type)"></span>
+                                                <span class="ml-auto text-xs text-[var(--text-muted)]">#<span v-text="other.id"></span></span>
+                                            </button>
+                                        </li>
+                                    </ul>
+                                </section>
+                            </template>
+                        </div>
+                        <footer v-if="jobsDrawer.actions && (jobsDrawer.actions.retry || jobsDrawer.actions.retry_now || jobsDrawer.actions.cancel || jobsDrawer.actions.delete)" class="jobs-drawer__foot">
+                            <button v-if="jobsDrawer.actions.retry" type="button" class="btn btn--sm btn--primary" @click="jobsAct(jobsDrawer, 'retry')" :disabled="!!jobsBusy[jobsDrawer.id]" data-jobs-drawer-action="retry"><i class="fas fa-redo mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.retry')}</button>
+                            <button v-if="jobsDrawer.actions.retry_now" type="button" class="btn btn--sm btn--primary" @click="jobsAct(jobsDrawer, 'retry_now')" :disabled="!!jobsBusy[jobsDrawer.id]" data-jobs-drawer-action="retry_now"><i class="fas fa-forward mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.retry_now')}</button>
+                            <button v-if="jobsDrawer.actions.cancel" type="button" class="btn btn--sm btn--ghost" @click="jobsAct(jobsDrawer, 'cancel')" :disabled="!!jobsBusy[jobsDrawer.id]" data-jobs-drawer-action="cancel"><i class="fas fa-ban mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.cancel')}</button>
+                            <button v-if="jobsDrawer.actions.delete" type="button" class="btn btn--sm btn--danger" @click="jobsAct(jobsDrawer, 'delete')" :disabled="!!jobsBusy[jobsDrawer.id]" data-jobs-drawer-action="delete"><i class="fas fa-trash-alt mr-1.5" aria-hidden="true"></i>${t('adminJobs.actions.delete')}</button>
+                        </footer>
+                    </aside>
+                  </div>
                 </div>
 
                 <!-- System Settings Tab -->
@@ -1145,6 +1598,12 @@
                             </span>
                             <span v-else-if="setting.key === 'asr_timeout_seconds'" class="text-[var(--text-primary)]">
                                 ${ Number(setting.value).toLocaleString(uiLocale()) } ${t('adminDashboard.seconds')}
+                            </span>
+                            <span v-else-if="setting.key === 'job_failed_retention_hours' && setting.value === '0'" class="text-[var(--text-info-strong)]">
+                                <i class="fas fa-infinity mr-1"></i> ${t('adminDashboard.noLimit')}
+                            </span>
+                            <span v-else-if="setting.key === 'job_failed_retention_hours' && setting.value" class="text-[var(--text-primary)]">
+                                ${ Number(setting.value).toLocaleString(uiLocale()) } ${t('adminDashboard.hoursUnit')}
                             </span>
                                             <span v-else-if="isPermissionModeSetting(setting.key)" class="text-[var(--text-primary)]">${ permissionModeLabel(setting.value) }</span>
                                             <span v-else-if="setting.key === 'user_search_scope'" class="text-[var(--text-primary)]">${ userSearchScopeLabel(setting.value) }</span>
@@ -2776,6 +3235,8 @@ Summarization Instructions:
         </div>
     </div>
 
+    {% include 'modals/toast-container.html' %}
+
     <script type="module">
         // Pure schema, label and payload helpers for the Transcription models
         // panel. Loaded as a module so static/js tests can import the same file.
@@ -2786,7 +3247,9 @@ Summarization Instructions:
         const { createApp, ref, computed, onMounted, watch, nextTick } = Vue
         
         // Initialize i18n before Vue app creation
-        initializeI18n().then(() => {
+        // The Jobs tab (static/js/modules/admin/jobs.js) is a module; the page
+        // is built once it and the translations are loaded.
+        Promise.all([initializeI18n(), import("{{ js_module_url('modules/admin/jobs.js') }}")]).then(([, AdminJobs]) => {
             // Get the i18n instance to properly bind the t function
             const i18nInstance = window.i18n;
             
@@ -4789,6 +5252,7 @@ Summarization Instructions:
                         'max_file_size_mb': 'adminDashboard.settings.maxFileSizeDesc',
                         'max_audio_only_video_size_mb': 'adminDashboard.settings.maxAudioOnlyVideoSizeDesc',
                         'asr_timeout_seconds': 'adminDashboard.settings.asrTimeoutDesc',
+                        'job_failed_retention_hours': 'adminDashboard.settings.jobFailedRetentionHoursDesc',
                         'login_max_failed_attempts': 'adminDashboard.settings.loginMaxFailedAttemptsDesc',
                         'login_lockout_minutes': 'adminDashboard.settings.loginLockoutMinutesDesc',
                         'admin_default_summary_prompt': 'adminDashboard.settings.defaultSummaryPromptDesc',
@@ -6157,6 +6621,18 @@ Summarization Instructions:
                     activeTab.value = 'audit';
                 };
 
+                // The Jobs tab. A group administrator has none.
+                const jobsTab = AdminJobs.useAdminJobs({
+                    ref, computed, watch, nextTick, activeTab,
+                    t: (key, params) => i18nInstance ? i18nInstance.t(key, params) : key,
+                    enabled: !isTeamAdminOnly.value,
+                    formatDate, formatNumber,
+                    openUser: (username) => {
+                        userSearchQuery.value = username;
+                        activeTab.value = 'users';
+                    },
+                });
+
                 // Watch for tab changes to reload data
                 watch(activeTab, async (newTab) => {
                     // Only allow full admins to load admin-specific data
@@ -6198,6 +6674,7 @@ Summarization Instructions:
                     // State
                     isTeamAdminOnly,
                     activeTab,
+                    ...jobsTab,
                     users,
                     stats,
                     voiceEmbedding, voiceEmbeddingBusy, checkVoiceEmbedding, rebaselineVoiceEmbedding,
@@ -6478,7 +6955,7 @@ Summarization Instructions:
                 window.AppLoader.hide();
             }
         });
-        }); // End of initializeI18n().then()
+        }); // End of Promise.all([initializeI18n(), ...]).then()
     </script>
 </body>
 </html>

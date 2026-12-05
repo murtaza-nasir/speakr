@@ -151,11 +151,12 @@ def run_daily_maintenance(app):
         from src.services.ownerless_cleanup import run_ownerless_cleanup
         run_ownerless_cleanup()
 
-    # Finished job rows past a week, and jobs of deleted recordings (#625).
-    # A week, because the admin overview counts the failed jobs of the last 7 days.
+    # Completed job rows past 24 hours, failed ones past
+    # job_failed_retention_hours (a week by default), and jobs of deleted
+    # recordings (#625).
     try:
         from src.services.job_queue import job_queue
-        job_queue.cleanup_old_jobs(max_age_hours=7 * 24)
+        job_queue.cleanup_old_jobs()
     except Exception as e:
         app.logger.error(f"Error while cleaning up old jobs: {type(e).__name__}")
 

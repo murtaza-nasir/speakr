@@ -189,27 +189,42 @@ ADMIN_AUDITED = {
     'admin.admin_delete_user': {'admin.user.deleted', 'recording.deleted'},
     'recordings.bulk_delete_recordings': {'recording.deleted'},
     'api_v1.batch_delete_recordings': {'recording.deleted'},
-    'recordings.delete_job': {'recording.job.canceled'},
+    'recordings.delete_job': {'recording.job.canceled', 'admin.job.canceled', 'admin.job.deleted'},
+    'recordings.retry_failed_job': {'admin.job.retried'},
+    'admin.admin_job_retry': {'admin.job.retried'},
+    'admin.admin_job_retry_now': {'admin.job.retried'},
+    'admin.admin_job_cancel': {'recording.job.canceled', 'admin.job.canceled'},
+    'admin.admin_job_delete': {'recording.job.canceled', 'admin.job.canceled', 'admin.job.deleted'},
+    'admin.admin_jobs_bulk': {'recording.job.canceled', 'admin.job.retried', 'admin.job.canceled', 'admin.job.deleted'},
+    'admin.admin_jobs_clear': {'admin.jobs.cleared', 'admin.job.retried'},
 }
 
 ADMIN_NOT_AUDITED = {
     'admin.admin_get_users': 'number and size of the recordings per account, no id or title',
     'admin.admin_update_user': 'number and size of the recordings of the account (admin.user.changed is recorded)',
     'admin.admin_get_stats': 'counts and sizes of the instance and per account, no id or title',
-    'admin.admin_get_stats_overview': 'counts per day and account; the five latest failed recordings by id, '
-                                      'account, time and stored error text, no title or file name',
+    'admin.admin_get_stats_overview': 'counts per day and account, no id or title',
+    'admin.admin_jobs_list': 'the jobs of every account by id, owner and type; no title, file name or content',
+    'admin.admin_jobs_overview': 'counts per queue, no id or title',
+    'admin.admin_job_details': 'one job by id, owner and type; no title, file name or content',
     'admin.get_auto_deletion_stats': 'counts of the retention rules, no id or title',
     'admin.admin_inquire_status': 'counts of the search index, no id or title',
     'api_v1.get_stats': 'counts; with scope=all the totals of the instance, no id or title',
     'recordings.get_recordings_paginated': 'the own list; the admin right only sets can_delete on own recordings',
+    'recordings.clear_completed_jobs': 'removes the completed jobs of the signed-in account only',
+    'recordings.clear_failed_jobs': 'removes the failed jobs of the signed-in account only',
 }
 
 _RECORDING_DATA = re.compile(r'\bRecording\b|TranscriptChunk|ProcessingJob|\.recordings\b|process_recording_chunks|'
-                             r'process_auto_deletion|delete_recording_completely|build_overview')
+                             r'process_auto_deletion|delete_recording_completely|build_overview|'
+                             r'\bjob_actions\b|\badmin_jobs\b')
 # is_admin in the view, or a helper that gives administrators more rights:
 # the delete rule of recording_deletion (an admin deletes any recording
 # through API v1, and is not bound by users_can_delete).
-_ADMIN_GATE = re.compile(r'is_admin|admin_required|delete_refusal|deletable_recording|may_delete_recordings')
+# The rule of job_actions lets a full administrator act on the job of any
+# account, so a route that calls it is entered with more rights as well.
+_ADMIN_GATE = re.compile(r'is_admin|admin_required|delete_refusal|deletable_recording|may_delete_recordings|'
+                         r'\bjob_actions\b')
 # A title, a file name or text of a recording, read from a row.
 _RECORDING_CONTENT = re.compile(
     r'\b(recording|rec|r)\.(title|original_filename|transcription|summary|notes|participants|audio_path)\b')
