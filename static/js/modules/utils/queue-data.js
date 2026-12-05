@@ -25,6 +25,7 @@ export function parseServerInstant(value) {
 const DEFAULT_STAGES = {
     convert: 'converting',
     stitch: 'assembling',
+    ingest_upload: 'assembling',
     merge: 'joining',
     transcribe: 'transcribing',
     reprocess_transcription: 'transcribing',

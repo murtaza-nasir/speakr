@@ -3530,6 +3530,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     // "Processing". A FAILED stitch IS terminal (no transcribe
                     // follows), so only skip the completed case.
                     if (job.job_type === 'stitch' && job.job_status === 'completed') continue;
+                    // A sliced upload's deferred ingest is the same kind of step:
+                    // its transcribe job follows, so its completion is not the
+                    // recording's.
+                    if (job.job_type === 'ingest_upload' && job.job_status === 'completed') continue;
                     // A 'merge' job's completion means the concat finished: the
                     // merged recording now exists and (with delete_originals) the
                     // source recordings are gone, but a transcribe still follows.

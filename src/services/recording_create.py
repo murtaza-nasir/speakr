@@ -92,6 +92,38 @@ def new_recording(owner_id, *, source, status, original_filename, meeting_date, 
     return recording
 
 
+def fill_recording(recording, *, original_filename, meeting_date, title=None,
+                   mime_type=None, file_size=None, audio_duration_seconds=None, notes=None,
+                   participants=None, prompt_variables=None, keep_audio_only=False,
+                   file_hash=None, upload_trim_start=None, upload_trim_end=None):
+    """Write the fields of new_recording onto a placeholder made by it earlier.
+
+    A deferred sliced upload answers with a STITCHING placeholder before its
+    file is read; the ingest job then fills that row with exactly what
+    new_recording would have built for a single-shot upload (status PENDING).
+    """
+    if not original_filename:
+        raise ValueError("a recording needs a file name for its placeholder title")
+    recording.audio_path = None
+    recording.original_filename = original_filename
+    recording.title = resolve_upload_title(title, original_filename)
+    recording.title_source = upload_title_source(title)
+    # PENDING until enqueue_ingestion_jobs queues its first job, as an upload.
+    recording.status = 'PENDING'
+    recording.meeting_date = meeting_date
+    recording.mime_type = mime_type
+    recording.file_size = file_size
+    recording.audio_duration_seconds = audio_duration_seconds
+    recording.notes = notes
+    recording.participants = participants
+    recording.prompt_variables = prompt_variables
+    recording.keep_audio_only = bool(keep_audio_only)
+    recording.file_hash = file_hash
+    recording.upload_trim_start = upload_trim_start
+    recording.upload_trim_end = upload_trim_end
+    return recording
+
+
 def announce_created(recording):
     """Send recording.created for a new recording, once it is committed.
 

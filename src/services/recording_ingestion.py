@@ -76,7 +76,7 @@ from src.models import (
     Folder, GroupMembership, ProcessingJob, Recording, SystemSetting, Tag,
 )
 from src.models.recording_status import WAITING_STATUSES
-from src.services.recording_create import announce_created, new_recording
+from src.services.recording_create import announce_created, new_recording, fill_recording
 from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
@@ -192,6 +192,26 @@ def hash_received_file(filepath):
     except Exception as e:
         current_app.logger.warning(f"Could not compute file hash: {loggable_error(e)}")
         return None
+
+
+def upload_recorded_in_app(owner, form):
+    """Whether this upload proves an in-app recording, using up its session.
+
+    A recording made in the browser was checked against the storage quota
+    when it started, so its upload is accepted whatever its size. Only a
+    signed-in browser can say so, never an API token, and only with the
+    recorder session opened at the start. This is the single decision,
+    evaluated where the request's authentication is available: a job that
+    ingests the file later cannot tell a session request from a token one
+    (``current_api_token`` is None outside a request), so the request hands
+    the answer down instead of recomputing it.
+    """
+    from src.services.storage_quota import recorder_session_reserves
+    from src.utils.token_auth import current_api_token
+    form = form or {}
+    return (str(form.get('from_recorder', '')).lower() == 'true'
+            and current_api_token() is None
+            and recorder_session_reserves(owner, form.get('recording_session_id'), use=True))
 
 
 def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_status):
@@ -881,7 +901,7 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
                     user_title, final_file_size, meeting_date, mime_type, audio_duration_seconds,
                     notes, selected_folder, selected_tags, processing_source, file_hash,
                     prompt_variables, effective_audio_only, prepare,
-                    upload_trim_start=None, upload_trim_end=None):
+                    upload_trim_start=None, upload_trim_end=None, existing_recording=None):
     """Create the recording, store the staged file and commit both.
 
     Unless the upload was recorded in this browser, the owner's quota is
@@ -891,6 +911,13 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
     the tags and folder shares are added before the one commit. An
     IntegrityError from the commit propagates to the caller's handler
     (:func:`handle_unique_conflict`).
+
+    ``existing_recording`` fills a placeholder row instead of creating one.
+    A deferred ingest (a sliced upload answered before its file is read)
+    needs a recording id in the response, so it creates the row up front and
+    this step fills it in with exactly the fields a single-shot upload would
+    have written. Duplicate detection, the quota reservation, tags, folder
+    shares and the commit are the same either way.
     """
     from src.services.storage_quota import StorageQuotaExceeded
 
@@ -908,9 +935,7 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
             return StoredRecording(None, quota_error.response())
 
     # PENDING until enqueue_ingestion_jobs queues its first job.
-    recording = new_recording(
-        owner.id,
-        source=processing_source,
+    fields = dict(
         status='PENDING',
         original_filename=original_filename,
         title=user_title,
@@ -929,6 +954,13 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
         # the user explicitly toggled it or when VIDEO_RETENTION is off.
         keep_audio_only=effective_audio_only,
     )
+    if existing_recording is None:
+        recording = new_recording(owner.id, source=processing_source, **fields)
+    else:
+        # A deferred sliced upload fills the placeholder its request created
+        # with new_recording; the title rule is the factory's.
+        recording = existing_recording
+        fill_recording(recording, **{k: v for k, v in fields.items() if k != 'status'})
     if selected_folder:
         # The folder and its shares (#515)
         from src.services.folder_assign import assign_folder
@@ -1097,15 +1129,19 @@ def ingest(
     on_conflict=None,
     source=None,
     enforce_upload_limits=True,
+    existing_recording=None,
+    recorded_in_app=None,
 ):
     """Run an upload through every step above; ``ingest_uploaded_recording`` is its facade.
 
     Takes the facade's arguments and returns its answer (see its docstring).
-    The outer error handling stays here, around every step: a
-    RequestEntityTooLarge is answered with the limit that fired, an
-    IntegrityError by :func:`handle_unique_conflict`, and any other error
-    with the 500 unexpected_error_upload answer, each after removing the
-    staging copy in ``filepath``.
+    ``existing_recording`` fills that placeholder row instead of creating
+    one, and ``recorded_in_app`` carries the quota exemption decided by the
+    request that answered before the ingest. The outer error handling stays
+    here, around every step: a RequestEntityTooLarge is answered with the
+    limit that fired, an IntegrityError by :func:`handle_unique_conflict`,
+    and any other error with the 500 unexpected_error_upload answer, each
+    after removing the staging copy in ``filepath``.
     """
     # Read from src.api.recordings at call time: its routes use USE_ASR_ENDPOINT
     # and get_storage_service too, init sets chunking_service, and the join
@@ -1139,6 +1175,12 @@ def ingest(
                 response_data = already.to_dict(viewer_user=owner)
                 response_data['idempotent_replay'] = True
                 return jsonify(response_data), success_status
+            if existing_recording is not None:
+                # A join part has no recording of its own until the group is
+                # complete, so it cannot fill a placeholder created up front.
+                # The sliced-upload endpoint keeps join parts on its
+                # synchronous path for this reason.
+                raise ValueError('a join part cannot fill an existing recording')
 
         # A retry of an upload whose answer was lost gets the recording the
         # first request stored (#626): nothing is staged, stored or queued.
@@ -1189,13 +1231,14 @@ def ingest(
         # when it started and is not refused at the end, so it is never lost.
         # Only a signed-in browser can say so, never an API token, and only
         # with the recorder session opened at the start, which this upload
-        # uses up (#744). Without one the upload gets the normal check.
-        from src.services.storage_quota import check_room, recorder_session_reserves, StorageQuotaExceeded
-        from src.utils.token_auth import current_api_token
-        recorded_in_app = (str(form.get('from_recorder', '')).lower() == 'true'
-                           and current_api_token() is None
-                           and recorder_session_reserves(owner, form.get('recording_session_id'), use=True))
+        # uses up. Without one the upload gets the normal check. A
+        # deferred ingest receives the answer the request already worked out,
+        # because outside that request the token check and the session use
+        # cannot be repeated as they were.
+        if recorded_in_app is None:
+            recorded_in_app = upload_recorded_in_app(owner, form)
         if not recorded_in_app:
+            from src.services.storage_quota import check_room, StorageQuotaExceeded
             try:
                 check_room(owner, original_file_size)
             except StorageQuotaExceeded as quota_error:
@@ -1435,7 +1478,11 @@ def ingest(
         # the title of this very recording already uses it. Only for the
         # uploader's own recordings, never for an owner uploaded on behalf of.
         client_timezone = form.get('client_timezone')
-        if client_timezone and current_user.is_authenticated and owner.id == current_user.id:
+        # A deferred ingest runs in a job, without the request that carried
+        # this form, so there is no current user to compare against.
+        from flask import has_request_context
+        if (client_timezone and has_request_context()
+                and current_user.is_authenticated and owner.id == current_user.id):
             from src.utils.timezones import record_browser_timezone
             if record_browser_timezone(owner, client_timezone):
                 db.session.commit()
@@ -1599,6 +1646,7 @@ def ingest(
             prepare=prepare,
             upload_trim_start=(trim_params or {}).get('trim_start'),
             upload_trim_end=(trim_params or {}).get('trim_end'),
+            existing_recording=existing_recording,
         )
         if stored.error_response is not None:
             return stored.error_response

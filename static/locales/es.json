@@ -990,6 +990,7 @@
       "transcribe": "Transcripción",
       "reprocess_transcription": "Reprocesar transcripción",
       "stitch": "Unir grabación en directo",
+      "ingest_upload": "Unir subida por partes",
       "merge": "Combinar",
       "summarize": "Resumen",
       "reprocess_summary": "Reprocesar resumen",

@@ -990,6 +990,7 @@
       "transcribe": "Transcription",
       "reprocess_transcription": "Reprocess transcription",
       "stitch": "Stitch live recording",
+      "ingest_upload": "Ingest sliced upload",
       "merge": "Merge",
       "summarize": "Summary",
       "reprocess_summary": "Reprocess summary",

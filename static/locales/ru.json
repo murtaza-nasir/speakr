@@ -990,6 +990,7 @@
       "transcribe": "Транскрипция",
       "reprocess_transcription": "Повторная транскрипция",
       "stitch": "Сборка живой записи",
+      "ingest_upload": "Сборка загрузки по частям",
       "merge": "Объединение",
       "summarize": "Резюме",
       "reprocess_summary": "Повторное резюме",

@@ -990,6 +990,7 @@
       "transcribe": "Transcription",
       "reprocess_transcription": "Retraitement de la transcription",
       "stitch": "Assemblage de l’enregistrement direct",
+      "ingest_upload": "Assemblage du téléversement par parties",
       "merge": "Fusion",
       "summarize": "Résumé",
       "reprocess_summary": "Retraitement du résumé",

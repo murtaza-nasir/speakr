@@ -990,6 +990,7 @@
       "transcribe": "转写",
       "reprocess_transcription": "重新转写",
       "stitch": "拼接实时录音",
+      "ingest_upload": "拼接分片上传",
       "merge": "合并",
       "summarize": "摘要",
       "reprocess_summary": "重新生成摘要",

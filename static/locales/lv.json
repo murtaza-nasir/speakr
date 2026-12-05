@@ -990,6 +990,7 @@
       "transcribe": "Transkripcija",
       "reprocess_transcription": "Transkripcijas atkārtota apstrāde",
       "stitch": "Tiešraides ieraksta salikšana",
+      "ingest_upload": "Pa daļām augšupielādētā faila salikšana",
       "merge": "Apvienošana",
       "summarize": "Kopsavilkums",
       "reprocess_summary": "Kopsavilkuma atkārtota apstrāde",

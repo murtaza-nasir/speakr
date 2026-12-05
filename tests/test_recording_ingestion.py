@@ -1099,7 +1099,8 @@ def test_facade_hands_every_argument_to_ingest():
     from src.api import recordings
     args = dict(owner=object(), uploaded_file=object(), form={"a": "b"}, original_filename="x.wav",
                 processing_source="api_v1", success_status=201, reuse_duplicate=True,
-                prepare=object(), on_conflict=object(), source=object(), enforce_upload_limits=False)
+                prepare=object(), on_conflict=object(), source=object(), enforce_upload_limits=False,
+                existing_recording=object(), recorded_in_app=True)
     with patch("src.api.recordings.ingest", return_value=("answer", 299)) as run:
         assert recordings.ingest_uploaded_recording(**args) == ("answer", 299)
         run.assert_called_once_with(**args)
@@ -1108,7 +1109,8 @@ def test_facade_hands_every_argument_to_ingest():
         run.assert_called_once_with(owner=args["owner"], uploaded_file=None, form={},
                                     original_filename=None, processing_source="upload",
                                     success_status=202, reuse_duplicate=False, prepare=None,
-                                    on_conflict=None, source=None, enforce_upload_limits=True)
+                                    on_conflict=None, source=None, enforce_upload_limits=True,
+                                    existing_recording=None, recorded_in_app=None)
 
 
 def _ingest_upload(tmp_path, filename="talk.wav", **kwargs):

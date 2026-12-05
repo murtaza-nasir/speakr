@@ -112,13 +112,14 @@ class ProcessingJob(db.Model):
         }
 
     # Job types a cancel is refused for: the audio of the recording does not
-    # exist until the job has assembled it.
-    NOT_CANCELABLE = ('stitch', 'merge')
+    # exist until the job has assembled or ingested it.
+    NOT_CANCELABLE = ('stitch', 'merge', 'ingest_upload')
 
     # The step a running job of each type is in when its worker reported none.
     _DEFAULT_STAGES = {
         'convert': 'converting',
         'stitch': 'assembling',
+        'ingest_upload': 'assembling',
         'merge': 'joining',
         'transcribe': 'transcribing',
         'reprocess_transcription': 'transcribing',
