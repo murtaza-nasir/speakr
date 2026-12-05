@@ -132,8 +132,11 @@ def test_every_enforcement_point_uses_the_owner():
     with open(os.path.join(ROOT, "src", "services", "llm.py"), encoding="utf-8") as fh:
         llm = ast.parse(fh.read())
     entry_points = {"call_llm_completion", "call_chat_completion", "call_translation_completion"}
+    # The three entry points share one completion path, which enforces the budget.
     enforced = {f.name for f in ast.walk(llm) if isinstance(f, ast.FunctionDef) and _calls(f, {"enforce_budget"})}
-    assert enforced == entry_points
+    assert enforced == {"_run_completion"}
+    routed = {f.name for f in ast.walk(llm) if isinstance(f, ast.FunctionDef) and _calls(f, {"_run_completion"})}
+    assert routed == entry_points
     with open(os.path.join(ROOT, "src", "tasks", "processing.py"), encoding="utf-8") as fh:
         proc = ast.parse(fh.read())
     enforced = {f.name for f in ast.walk(proc) if isinstance(f, ast.FunctionDef) and _calls(f, {"enforce_budget"})}
