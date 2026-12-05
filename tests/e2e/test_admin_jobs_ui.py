@@ -331,7 +331,7 @@ def test_the_overview_and_the_states(stubbed):
     assert en("adminJobs.queueStates.stalled") in index_card.inner_text()
     assert "oldest 12 min" in index_card.inner_text()
     transcription = page.locator(f'{TAB} [data-jobs-queue="transcription"]').inner_text()
-    assert "Running: 2 of 2 workers" in transcription and "Stuck: 1" in transcription
+    assert "Workers in use: 2 of 2" in transcription and "Stuck: 1" in transcription
     rows = stubbed.rows()
     assert [row["state"] for row in rows] == ["running", "running", "canceling", "waiting", "retrying", "waiting",
                                               "failed", "failed", "completed", "completed", "completed"]
