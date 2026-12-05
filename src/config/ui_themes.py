@@ -16,6 +16,8 @@ import logging
 import os
 from dataclasses import dataclass
 
+from src.utils import system_settings
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_THEME = 'default'
@@ -30,8 +32,8 @@ DEFAULT_COLOR_SCHEME = 'blue'
 # (default_ui_theme, default_color_scheme) or in .env (DEFAULT_UI_THEME,
 # DEFAULT_COLOR_SCHEME). Accounts that already exist keep their saved values;
 # NULL still means DEFAULT_THEME and DEFAULT_COLOR_SCHEME.
-NEW_USER_THEME = 'cards'
-NEW_USER_COLOR_SCHEME = 'emerald'
+NEW_USER_THEME = system_settings.setting('default_ui_theme').default
+NEW_USER_COLOR_SCHEME = system_settings.setting('default_color_scheme').default
 
 # Where the audio player of a recording's page sits for new accounts
 # (User.audio_player_position). Set in System Settings
@@ -39,7 +41,7 @@ NEW_USER_COLOR_SCHEME = 'emerald'
 # Accounts that already exist keep their saved value; NULL still means bottom.
 AUDIO_PLAYER_POSITIONS = ('top', 'bottom')
 DEFAULT_AUDIO_PLAYER_POSITION = 'bottom'
-NEW_USER_AUDIO_PLAYER_POSITION = 'top'
+NEW_USER_AUDIO_PLAYER_POSITION = system_settings.setting('default_audio_player_position').default
 
 # The named places in the markup a theme may replace. Each has a default
 # partial in templates/themes/default/<slot>.html; a theme folder
@@ -140,48 +142,35 @@ def _warn_once(name, value, fallback):
         logger.warning(f"{name}={value!r} is not a valid value; {fallback!r} is used instead")
 
 
-def _setting(key, env_var, default):
-    """The System Settings value of ``key``, else ``env_var``, else ``default``."""
-    from src.utils.system_settings import env_fallback
-    value = env_fallback(env_var, default)
-    try:
-        from flask import has_app_context
-        if has_app_context():
-            from src.models import SystemSetting
-            saved = SystemSetting.get_setting(key, None)
-            if isinstance(saved, str) and saved.strip():
-                value = saved
-    except Exception:
-        pass
-    return value.strip().lower() if isinstance(value, str) else value
+def _resolve(key, valid, invalid):
+    """The value of ``key`` for new accounts: the saved value, else .env
+    (else the declared default), skipping one that ``valid`` refuses with a
+    warning. ``invalid``, the standard look, when none is valid."""
+    name = system_settings.setting(key).env
+    for value in (system_settings.saved_value(key), system_settings.env_value(key)):
+        value = value.strip().lower() if isinstance(value, str) else value
+        if not value:
+            continue
+        if valid(value):
+            return value
+        _warn_once(name, value, invalid)
+    return invalid
 
 
 def new_user_theme():
     """The UI theme for new accounts: an available theme id."""
-    value = _setting('default_ui_theme', 'DEFAULT_UI_THEME', NEW_USER_THEME)
-    if is_available(value):
-        return value
-    _warn_once('DEFAULT_UI_THEME', value, DEFAULT_THEME)
-    return DEFAULT_THEME
+    return _resolve('default_ui_theme', is_available, DEFAULT_THEME)
 
 
 def new_user_color_scheme():
     """The color scheme for new accounts: one of COLOR_SCHEMES."""
-    value = _setting('default_color_scheme', 'DEFAULT_COLOR_SCHEME', NEW_USER_COLOR_SCHEME)
-    if value in COLOR_SCHEMES:
-        return value
-    _warn_once('DEFAULT_COLOR_SCHEME', value, DEFAULT_COLOR_SCHEME)
-    return DEFAULT_COLOR_SCHEME
+    return _resolve('default_color_scheme', lambda value: value in COLOR_SCHEMES, DEFAULT_COLOR_SCHEME)
 
 
 def new_user_audio_player_position():
     """The audio player position for new accounts: 'top' or 'bottom'."""
-    value = _setting('default_audio_player_position', 'DEFAULT_AUDIO_PLAYER_POSITION',
-                     NEW_USER_AUDIO_PLAYER_POSITION)
-    if value in AUDIO_PLAYER_POSITIONS:
-        return value
-    _warn_once('DEFAULT_AUDIO_PLAYER_POSITION', value, DEFAULT_AUDIO_PLAYER_POSITION)
-    return DEFAULT_AUDIO_PLAYER_POSITION
+    return _resolve('default_audio_player_position', lambda value: value in AUDIO_PLAYER_POSITIONS,
+                    DEFAULT_AUDIO_PLAYER_POSITION)
 
 
 def apply_new_user_defaults(user):

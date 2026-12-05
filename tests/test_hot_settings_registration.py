@@ -1,10 +1,13 @@
-"""Every module with hot-applied System Settings registers them through
-apply_hot_settings, and each mapped name resolves on every read.
+"""Every module that reads hot settings as attributes registers them with
+system_settings.module_attributes, and each name resolves on every read.
 
-A module lists its settings in ``_SYSTEM_SETTING_MAP`` and registers them with
-``_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)``.
+A module names the settings it reads by their .env variable::
+
+    _self, __getattr__ = module_attributes(__name__, 'ENABLE_INTERNAL_SHARING')
+
 ``_self.NAME`` then reads System Settings inside an app context and the
-``.env`` value otherwise, with no value cached in the module.
+``.env`` value otherwise, with no value cached in the module. The key, the
+variable and the default come from src/utils/system_settings.py.
 """
 
 import importlib
@@ -19,20 +22,21 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.models import SystemSetting
-from src.utils.system_settings import apply_hot_settings, env_fallback
+from src.utils import system_settings
+from src.utils.system_settings import module_attributes
 
-REGISTRATION = "_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)"
 
-
-def _modules_with_a_setting_map():
+def _modules_with_attributes():
     names = []
     for path in sorted((ROOT / "src").rglob("*.py")):
-        if "_SYSTEM_SETTING_MAP = {" in path.read_text(encoding="utf-8"):
+        if path.name == "system_settings.py":
+            continue
+        if "= module_attributes(" in path.read_text(encoding="utf-8"):
             names.append(".".join(path.relative_to(ROOT).with_suffix("").parts))
     return names
 
 
-MODULES = _modules_with_a_setting_map()
+MODULES = _modules_with_attributes()
 
 
 def _env_value_unlike(default):
@@ -44,36 +48,40 @@ def _env_value_unlike(default):
     return "hot-setting-test-value"
 
 
-def test_the_setting_maps_are_found():
+def _names(module):
+    return dict(module.__getattr__.hot_names)
+
+
+def test_the_modules_are_found():
     assert len(MODULES) >= 20
     assert "src.app" in MODULES and "src.tasks.processing" in MODULES
 
 
 @pytest.mark.parametrize("module_name", MODULES)
-def test_the_module_registers_its_map_with_the_helper(module_name):
-    path = ROOT.joinpath(*module_name.split(".")).with_suffix(".py")
-    source = path.read_text(encoding="utf-8")
-    assert source.count(REGISTRATION) == 1
-    assert "make_module_getattr" not in source
+def test_the_module_registers_through_the_owner(module_name):
+    module = importlib.import_module(module_name)
+    assert module._self is module
+    assert module.__getattr__.__qualname__ == "module_attributes.<locals>.__getattr__"
+    for name, key in _names(module).items():
+        assert system_settings.setting(key).env == name
 
 
 @pytest.mark.parametrize("module_name", MODULES)
-def test_each_mapped_name_resolves_from_env_on_every_read(module_name, monkeypatch):
+def test_each_name_resolves_from_env_on_every_read(module_name, monkeypatch):
     module = importlib.import_module(module_name)
-    assert module._self is module
-    assert module.__getattr__.__qualname__ == "make_module_getattr.<locals>.__getattr__"
-
-    for name, (_key, env_var, default) in module._SYSTEM_SETTING_MAP.items():
+    for name, key in _names(module).items():
+        s = system_settings.setting(key)
         # A real module attribute of the same name would hide the setting.
         assert name not in vars(module), name
+        if s.choices:
+            continue  # an unlisted value is not a value; covered by the owner tests
 
-        monkeypatch.delenv(env_var, raising=False)
-        assert getattr(module._self, name) == default, name
+        monkeypatch.delenv(s.env, raising=False)
+        assert getattr(module._self, name) == s.default, name
 
-        raw = _env_value_unlike(default)
-        monkeypatch.setenv(env_var, raw)
-        expected = env_fallback(env_var, default)
-        assert expected != default, name
+        monkeypatch.setenv(s.env, _env_value_unlike(s.default))
+        expected = system_settings.env_value(key)
+        assert expected != s.default, name
         assert getattr(module._self, name) == expected, name
 
     with pytest.raises(AttributeError):
@@ -81,26 +89,33 @@ def test_each_mapped_name_resolves_from_env_on_every_read(module_name, monkeypat
 
 
 @pytest.mark.parametrize("module_name", MODULES)
-def test_each_mapped_name_reads_system_settings_in_an_app_context(module_name, monkeypatch):
+def test_each_name_reads_system_settings_in_an_app_context(module_name, monkeypatch):
     module = importlib.import_module(module_name)
     calls = []
 
     def fake_get_setting(key, default_value=None):
-        calls.append((key, default_value))
-        return ("from-system-settings", key)
+        calls.append(key)
+        s = system_settings.setting(key)
+        return {"boolean": "true", "integer": "41", "float": "4.5"}.get(s.type, s.choices[0] if s.choices else "saved")
 
     monkeypatch.setattr(SystemSetting, "get_setting", staticmethod(fake_get_setting))
     with Flask("hot-settings-test").app_context():
-        for name, (key, env_var, default) in module._SYSTEM_SETTING_MAP.items():
-            monkeypatch.delenv(env_var, raising=False)
-            assert getattr(module._self, name) == ("from-system-settings", key), name
-            # The .env value is passed as the fallback for an unset row.
-            assert calls[-1] == (key, default), name
+        for name, key in _names(module).items():
+            monkeypatch.delenv(system_settings.setting(key).env, raising=False)
+            value = getattr(module._self, name)
+            assert calls[-1] == key, name
+            assert value == system_settings.parse_saved(system_settings.setting(key), fake_get_setting(key)), name
 
 
-def test_the_helper_returns_the_module_and_a_getattr():
-    mapping = {"HOT_TEST_FLAG": ("hot_test_flag", "SPEAKR_HOT_TEST_FLAG", False)}
-    module, getattr_fn = apply_hot_settings(__name__, mapping)
+def test_an_unknown_name_is_refused_at_registration():
+    with pytest.raises(KeyError):
+        module_attributes(__name__, "NOT_A_HOT_SETTING")
+
+
+def test_the_helper_returns_the_module_and_a_getattr(monkeypatch):
+    module, getattr_fn = module_attributes(__name__, "ENABLE_PUBLIC_SHARING")
     assert module is sys.modules[__name__]
-    os.environ.pop("SPEAKR_HOT_TEST_FLAG", None)
-    assert getattr_fn("HOT_TEST_FLAG") is False
+    monkeypatch.delenv("ENABLE_PUBLIC_SHARING", raising=False)
+    assert getattr_fn("ENABLE_PUBLIC_SHARING") is True
+    monkeypatch.setenv("ENABLE_PUBLIC_SHARING", "false")
+    assert getattr_fn("ENABLE_PUBLIC_SHARING") is False

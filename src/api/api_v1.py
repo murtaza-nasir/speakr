@@ -1576,8 +1576,8 @@ def get_capabilities():
     """Feature discovery for API clients; read this instead of the version string."""
     from src.config.version import get_version
     features = dict(CAPABILITY_FEATURES)
-    from src.models import SystemSetting
-    features['internal_sharing'] = bool(SystemSetting.get_setting('enable_internal_sharing', os.environ.get('ENABLE_INTERNAL_SHARING', 'false').lower() == 'true'))
+    from src.utils import system_settings
+    features['internal_sharing'] = bool(system_settings.get('enable_internal_sharing'))
     from src.services.public_shares import public_sharing_enabled, user_can_share_publicly
     features['public_sharing'] = public_sharing_enabled()
     features['can_share_publicly'] = user_can_share_publicly(current_user, features['public_sharing'])

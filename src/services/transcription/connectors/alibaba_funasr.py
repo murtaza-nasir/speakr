@@ -111,15 +111,11 @@ class AlibabaFunASRConnector(BaseTranscriptionConnector):
 
     @property
     def timeout(self):
-        """Get timeout with env-var override, falling back to config default."""
-        env_timeout = os.environ.get('ASR_TIMEOUT')
-        if env_timeout:
-            try:
-                return int(env_timeout)
-            except (ValueError, TypeError):
-                pass
-
-        return self._config_timeout
+        """The asr_timeout_seconds setting (saved, else ASR_TIMEOUT in .env),
+        else the timeout of the connector's configuration."""
+        from src.utils import system_settings
+        value = system_settings.explicit('asr_timeout_seconds')
+        return self._config_timeout if value is None else value
 
     def _poll_task_result(self, task_id: str, headers: Dict[str, str]) -> Dict[str, Any]:
         """

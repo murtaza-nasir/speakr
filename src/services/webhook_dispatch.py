@@ -129,30 +129,16 @@ def _global_enabled() -> bool:
     return os.environ.get('WEBHOOK_GLOBAL_ENABLED', 'true').lower() != 'false'
 
 
-def _env_backed(key):
-    """An env-backed system setting (System Settings first, then .env)."""
-    from src.models import SystemSetting
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS[key][:2]
-    fallback = env_fallback(env_var, default)
-    try:
-        value = SystemSetting.get_setting(key, fallback)
-    except Exception:
-        return fallback
-    return fallback if value is None else value
-
-
 def delivery_retention_days() -> int:
     """webhook_delivery_retention_days; 0 (or less) keeps delivery records without limit."""
-    try:
-        return max(0, int(_env_backed('webhook_delivery_retention_days')))
-    except (TypeError, ValueError):
-        return 30
+    from src.utils import system_settings
+    return max(0, system_settings.get('webhook_delivery_retention_days'))
 
 
 def omit_titles() -> bool:
     """webhook_omit_titles: leave the title and the original filename out of payloads."""
-    return bool(_env_backed('webhook_omit_titles'))
+    from src.utils import system_settings
+    return bool(system_settings.get('webhook_omit_titles'))
 
 
 # The payload fields that name a recording in the words of its owner.
@@ -742,7 +728,7 @@ def _shared_targets(session, event_type, data):
     if not event_type.startswith('recording.') or not rid:
         return []
     from src import app as app_module
-    if not getattr(app_module, 'ENABLE_INTERNAL_SHARING', False):
+    if not app_module.ENABLE_INTERNAL_SHARING:
         return []
     from src.models import InternalShare, Recording
     recording = session.get(Recording, rid)

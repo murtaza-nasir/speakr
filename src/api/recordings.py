@@ -4180,12 +4180,12 @@ def process_recording_chunks_endpoint(recording_id):
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "ENABLE_AUTO_DELETION": ("enable_auto_deletion", "ENABLE_AUTO_DELETION", False),
-    "DELETION_MODE": ("deletion_mode", "DELETION_MODE", "full_recording"),
-    "ENABLE_INTERNAL_SHARING": ("enable_internal_sharing", "ENABLE_INTERNAL_SHARING", False),
-    "ENABLE_INCOGNITO_MODE": ("enable_incognito_mode", "ENABLE_INCOGNITO_MODE", False),
-    "SHOW_USERNAMES_IN_UI": ("show_usernames_in_ui", "SHOW_USERNAMES_IN_UI", False),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(
+    __name__,
+    'ENABLE_AUTO_DELETION',
+    'DELETION_MODE',
+    'ENABLE_INTERNAL_SHARING',
+    'ENABLE_INCOGNITO_MODE',
+    'SHOW_USERNAMES_IN_UI',
+)

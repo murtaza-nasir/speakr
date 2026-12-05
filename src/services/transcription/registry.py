@@ -208,33 +208,13 @@ class ConnectorRegistry:
             logger.error(f"Failed to initialize connector '{connector_name}': {e}")
             raise ConfigurationError(f"Failed to initialize connector '{connector_name}': {e}") from e
 
-    def _get_asr_timeout(self) -> int:
-        """
-        Get ASR timeout with fallback chain: ENV -> Admin UI -> default.
-
-        Priority:
-        1. ASR_TIMEOUT environment variable
-        2. asr_timeout_seconds environment variable (legacy)
-        3. SystemSetting from Admin UI (database)
-        4. Default: 1800 seconds (30 minutes)
-        """
-        # Check environment variables first
-        env_timeout = os.environ.get('ASR_TIMEOUT') or os.environ.get('asr_timeout_seconds')
-        if env_timeout:
-            return int(env_timeout)
-
-        # Fall back to Admin UI setting (SystemSetting in database)
-        try:
-            from src.models import SystemSetting
-            db_timeout = SystemSetting.get_setting('asr_timeout_seconds', None)
-            if db_timeout is not None:
-                return int(db_timeout)
-        except Exception as e:
-            # May fail if no app context or during initialization
-            logger.debug(f"Could not read ASR timeout from database: {e}")
-
-        # Default: 30 minutes
-        return 1800
+    @staticmethod
+    def _env_asr_timeout() -> int:
+        """The connector's own timeout: ASR_TIMEOUT from .env, else 1800 s.
+        A connector reads the asr_timeout_seconds System Setting on every
+        request, and a saved value wins over this one."""
+        from src.utils import system_settings
+        return system_settings.env_value('asr_timeout_seconds')
 
     @staticmethod
     def _is_openai_transcribe_model(model: str) -> bool:
@@ -267,7 +247,7 @@ class ConnectorRegistry:
             return {
                 'base_url': base_url,
                 'api_key': os.environ.get('ASR_API_KEY', ''),
-                'timeout': self._get_asr_timeout(),
+                'timeout': self._env_asr_timeout(),
                 'diarize': os.environ.get('ASR_DIARIZE', 'true').lower() == 'true',
                 'return_speaker_embeddings': os.environ.get('ASR_RETURN_SPEAKER_EMBEDDINGS', 'false').lower() == 'true'
             }
@@ -332,7 +312,7 @@ class ConnectorRegistry:
             api_key = os.environ.get('ASR_API_KEY', '')
             model = os.environ.get('ASR_MODEL', 'fun-asr') or 'fun-asr'
 
-            timeout = int(os.environ.get('ASR_TIMEOUT') or '1800')
+            timeout = self._env_asr_timeout()
             diarize = (os.environ.get('ASR_DIARIZE') or 'false').lower() == 'true'
             lang_str = os.environ.get('ASR_LANGUAGE_HINTS') or 'zh,en'
             language_hints = [l.strip() for l in lang_str.split(',') if l.strip()]
@@ -410,7 +390,7 @@ class ConnectorRegistry:
             api_key = os.environ.get('TRANSCRIPTION_API_KEY', '')
             model = os.environ.get('TRANSCRIPTION_MODEL', '')
             diarize = (os.environ.get('ASR_DIARIZE') or 'false').lower() == 'true'
-            timeout = int(os.environ.get('ASR_TIMEOUT') or '1800')
+            timeout = self._env_asr_timeout()
 
             return {
                 'base_url': base_url,
@@ -427,10 +407,7 @@ class ConnectorRegistry:
             base_url = os.environ.get('TRANSCRIPTION_BASE_URL', 'http://127.0.0.1:8080')
             if base_url:
                 base_url = base_url.split('#')[0].strip()
-            try:
-                timeout = int(os.environ.get('ASR_TIMEOUT') or '1800')
-            except ValueError:
-                timeout = 1800
+            timeout = self._env_asr_timeout()
             try:
                 max_duration = int(os.environ.get('AUDIOCPP_MAX_DURATION_SECONDS') or '0')
             except ValueError:

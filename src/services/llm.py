@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 from src.services.budget import TokenBudgetExceeded  # noqa: F401
 
 from src.services import budget, llm_config
+from src.utils import system_settings
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
 
@@ -125,13 +126,10 @@ _ROLE_ATTRIBUTES = {
     'TRANSLATION_GPT5_REASONING_EFFORT': ('translation', 'gpt5_reasoning_effort'),
     'TRANSLATION_GPT5_VERBOSITY': ('translation', 'gpt5_verbosity'),
 }
-_RUNTIME_ATTRIBUTES = {
-    'LLM_REQUEST_TIMEOUT': 'request_timeout',
-    'LLM_MAX_RETRIES': 'max_retries',
-    'LLM_CONNECT_TIMEOUT': 'connect_timeout',
-    'LLM_WRITE_TIMEOUT': 'write_timeout',
-    'ENABLE_STREAM_OPTIONS': 'enable_stream_options',
-}
+# The .env name of each runtime setting -> its field of RuntimeSettings.
+_RUNTIME_ATTRIBUTES = {system_settings.setting(key).env: name
+                       for name, key in llm_config.RUNTIME_SETTINGS.items()}
+_STREAM_OPTIONS = system_settings.setting('enable_stream_options').env
 _CLIENT_ATTRIBUTES = {'client': 'text', 'chat_client': 'chat', 'translation_client': 'translation'}
 # Every name __getattr__ computes. An attribute of that name set on the module
 # shadows the live value until it is deleted again: pytest's monkeypatch
@@ -357,7 +355,7 @@ def call_llm_completion(messages, temperature=0.7, response_format=None, stream=
 
         # Add stream_options to get usage in final chunk for streaming
         # Some LLM servers don't support this OpenAI-specific option
-        if stream and _cfg('ENABLE_STREAM_OPTIONS'):
+        if stream and _cfg(_STREAM_OPTIONS):
             completion_args["stream_options"] = {"include_usage": True}
 
         if using_gpt5:
@@ -502,7 +500,7 @@ def call_chat_completion(messages, temperature=0.7, response_format=None, stream
 
         # Add stream_options to get usage in final chunk for streaming
         # Some LLM servers don't support this OpenAI-specific option
-        if stream and _cfg('ENABLE_STREAM_OPTIONS'):
+        if stream and _cfg(_STREAM_OPTIONS):
             completion_args["stream_options"] = {"include_usage": True}
 
         if using_gpt5:
@@ -631,7 +629,7 @@ def call_translation_completion(messages, temperature=0.7, response_format=None,
 
         # Add stream_options to get usage in final chunk for streaming
         # Some LLM servers don't support this OpenAI-specific option
-        if stream and _cfg('ENABLE_STREAM_OPTIONS'):
+        if stream and _cfg(_STREAM_OPTIONS):
             completion_args["stream_options"] = {"include_usage": True}
 
         if using_gpt5:

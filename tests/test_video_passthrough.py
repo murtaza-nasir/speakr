@@ -100,18 +100,18 @@ class TestPassthroughConfig(unittest.TestCase):
                     self.assertEqual(match.group(1), 'false',
                                      f"Default should be 'false' in {rel_path}")
 
-    def test_canonical_definition_in_app_config(self):
-        self.assertIn(
-            '"VIDEO_PASSTHROUGH_ASR": ("video_passthrough_asr", "VIDEO_PASSTHROUGH_ASR", False),',
-            APP_CONFIG
-        )
+    def test_canonical_definition_in_the_owner(self):
+        from src.utils import system_settings
+        s = system_settings.setting('video_passthrough_asr')
+        self.assertEqual((s.env, s.type, s.default), ('VIDEO_PASSTHROUGH_ASR', 'boolean', False))
+        self.assertIn("'VIDEO_PASSTHROUGH_ASR'", APP_CONFIG)
 
     def test_documented_in_env_example(self):
         self.assertIn('VIDEO_PASSTHROUGH_ASR', ENV_EXAMPLE)
 
     def test_processing_reads_hot_applied_setting(self):
         self.assertIn('_self.VIDEO_PASSTHROUGH_ASR', PROCESSING)
-        self.assertIn('_SYSTEM_SETTING_MAP', PROCESSING)
+        self.assertIn('module_attributes(', PROCESSING)
 
 
 # ===========================================================================

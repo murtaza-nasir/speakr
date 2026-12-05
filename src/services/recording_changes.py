@@ -256,7 +256,7 @@ def prune_tombstones(now=None):
     """Remove tombstones older than RECORDING_TOMBSTONE_DAYS. Returns the count."""
     from src.models import RecordingTombstone, SystemSetting
     now = now or datetime.utcnow()
-    horizon = now - timedelta(days=_self.TOMBSTONE_DAYS)
+    horizon = now - timedelta(days=_self.RECORDING_TOMBSTONE_DAYS)
     removed = RecordingTombstone.query.filter(RecordingTombstone.deleted_at < horizon).delete(
         synchronize_session=False)
     db.session.commit()
@@ -424,8 +424,5 @@ def conditional(request, etag, build):
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
-from src.utils.system_settings import apply_hot_settings
-_SYSTEM_SETTING_MAP = {
-    "TOMBSTONE_DAYS": ('recording_tombstone_days', 'RECORDING_TOMBSTONE_DAYS', 90),
-}
-_self, __getattr__ = apply_hot_settings(__name__, _SYSTEM_SETTING_MAP)
+from src.utils.system_settings import module_attributes
+_self, __getattr__ = module_attributes(__name__, 'RECORDING_TOMBSTONE_DAYS')

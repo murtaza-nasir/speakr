@@ -7,8 +7,6 @@ shared-with-me list. With internal sharing off, shared is empty and all
 equals own.
 """
 
-import os
-
 from sqlalchemy import and_, case, func, or_
 
 from src.database import db
@@ -18,12 +16,12 @@ SCOPES = ('own', 'shared', 'all')
 
 def sharing_enabled():
     from src import app as app_module
-    return bool(getattr(app_module, 'ENABLE_INTERNAL_SHARING', False))
+    return bool(app_module.ENABLE_INTERNAL_SHARING)
 
 
 def _show_usernames():
-    from src.models import SystemSetting
-    return bool(SystemSetting.get_setting('show_usernames_in_ui', os.environ.get('SHOW_USERNAMES_IN_UI', 'false').lower() == 'true'))
+    from src.utils import system_settings
+    return bool(system_settings.get('show_usernames_in_ui'))
 
 
 def scope_condition(user_id, scope):

@@ -190,26 +190,15 @@ def registration_enabled() -> bool:
     the page never advertises a route that refuses (#479). Read per request:
     the environment can change under the test suite.
     """
-    try:
-        from src.models import SystemSetting
-        row = SystemSetting.query.filter_by(key='allow_registration').first()
-        if row is not None and row.value is not None:
-            return row.value.strip().lower() == 'true'
-    except Exception:
-        pass
-    return os.environ.get('ALLOW_REGISTRATION', 'true').strip().lower() == 'true'
+    from src.utils import system_settings
+    return bool(system_settings.get('allow_registration'))
 
 
 def registration_allowed_domains() -> list:
     """The domains in REGISTRATION_ALLOWED_DOMAINS, lowercased; empty when unset."""
-    try:
-        from src.models import SystemSetting
-        domains_env = SystemSetting.get_setting('registration_allowed_domains', os.environ.get('REGISTRATION_ALLOWED_DOMAINS', ''))
-    except Exception:
-        domains_env = os.environ.get('REGISTRATION_ALLOWED_DOMAINS', '')
-    if domains_env is None:
-        domains_env = ''
-    return [d.strip().lower() for d in domains_env.split(',') if d.strip()]
+    from src.utils import system_settings
+    domains = system_settings.get('registration_allowed_domains') or ''
+    return [d.strip().lower() for d in domains.split(',') if d.strip()]
 
 
 def is_registration_domain_allowed(email: str) -> bool:
@@ -1126,8 +1115,9 @@ def account():
 
     USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
     USE_NEW_TRANSCRIPTION_ARCHITECTURE = os.environ.get('USE_NEW_TRANSCRIPTION_ARCHITECTURE', 'true').lower() == 'true'
-    ENABLE_AUTO_DELETION = bool(SystemSetting.get_setting('enable_auto_deletion', os.environ.get('ENABLE_AUTO_DELETION', 'false').lower() == 'true'))
-    ENABLE_INTERNAL_SHARING = bool(SystemSetting.get_setting('enable_internal_sharing', os.environ.get('ENABLE_INTERNAL_SHARING', 'false').lower() == 'true'))
+    from src.utils import system_settings
+    ENABLE_AUTO_DELETION = bool(system_settings.get('enable_auto_deletion'))
+    ENABLE_INTERNAL_SHARING = bool(system_settings.get('enable_internal_sharing'))
     ASR_RETURN_SPEAKER_EMBEDDINGS = os.environ.get('ASR_RETURN_SPEAKER_EMBEDDINGS', 'false').lower() == 'true'
     ENABLE_AUTO_EXPORT = os.environ.get('ENABLE_AUTO_EXPORT', 'false').lower() == 'true'
 

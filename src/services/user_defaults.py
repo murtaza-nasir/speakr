@@ -27,11 +27,11 @@ accounts, so all rows are counted.
 """
 
 import logging
-import os
 
 from sqlalchemy import and_, event, false, inspect, not_, or_
 
 from src.config import ui_themes
+from src.utils import system_settings
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +48,6 @@ class UserDefault:
     """
 
     key = None
-    env = None                  # .env variable, or None
-    builtin = None              # value without a setting and without .env
     column = None               # attribute of User
     setting_type = 'string'
     null_value = None           # the value that NULL in the column means
@@ -73,20 +71,38 @@ class UserDefault:
     def error_params(self):
         return {'setting': self.key, 'allowed': ', '.join(self.choices() or ())}
 
+    @property
+    def env(self):
+        """The .env variable of the setting (src/utils/system_settings.py), or None."""
+        return system_settings.setting(self.key).env if system_settings.is_hot(self.key) else None
+
+    @property
+    def builtin(self):
+        """The value without a saved setting and without .env, as stored text:
+        the declared default (a key that is not a hot setting sets its own)."""
+        if system_settings.is_hot(self.key):
+            return system_settings.as_text(self.key, system_settings.setting(self.key).default)
+        return None
+
     def fallback(self):
-        """The value without a saved setting: .env, else the built-in value."""
-        raw = os.environ.get(self.env) if self.env else None
-        if raw is not None and raw.strip():
-            try:
-                return self.clean(raw)
-            except ValueError:
-                ui_themes._warn_once(self.env, raw, self.builtin)
-        return self.builtin
+        """The value without a saved setting: .env, else the declared default."""
+        default = self.builtin
+        if not system_settings.is_hot(self.key):
+            return default
+        value = system_settings.env_value(self.key)
+        try:
+            return self.clean(value)
+        except ValueError:
+            ui_themes._warn_once(self.env, value, default)
+        return default
 
     def current(self):
         """The default in effect."""
-        from src.models import SystemSetting
-        saved = SystemSetting.get_setting(self.key, None)
+        if system_settings.is_hot(self.key):
+            saved = system_settings.saved_value(self.key)
+        else:
+            from src.models import SystemSetting
+            saved = SystemSetting.get_setting(self.key, None)
         if saved is not None and str(saved).strip():
             try:
                 return self.clean(saved)
@@ -117,8 +133,8 @@ class UserDefault:
 
 
 class _Choice(UserDefault):
-    def __init__(self, key, env, builtin, column, choices, null_value=None, error_code=None):
-        self.key, self.env, self.builtin, self.column = key, env, builtin, column
+    def __init__(self, key, column, choices, null_value=None, error_code=None):
+        self.key, self.column = key, column
         self._choices, self.null_value = choices, null_value
         if error_code:
             self.error_code = error_code
@@ -142,16 +158,15 @@ class _Look(_Choice):
         return self._resolve()
 
     def fallback(self):
-        from src.utils.system_settings import env_fallback
-        value = str(env_fallback(self.env, self.builtin)).strip().lower()
+        value = str(system_settings.env_value(self.key)).strip().lower()
         return value if value in self.choices() else self._invalid
 
 
 class _Flag(UserDefault):
     setting_type = 'boolean'
 
-    def __init__(self, key, env, builtin, column, null_value):
-        self.key, self.env, self.builtin, self.column = key, env, builtin, column
+    def __init__(self, key, column, null_value):
+        self.key, self.column = key, column
         self.null_value = null_value
 
     def choices(self):
@@ -182,7 +197,7 @@ class _TranscriptionLanguage(UserDefault):
     """'auto' (the service detects the language, NULL on the account) or a
     code of the shared ASR list."""
 
-    key, env, builtin = 'default_transcription_language', 'DEFAULT_TRANSCRIPTION_LANGUAGE', AUTO
+    key = 'default_transcription_language'
     column = 'transcription_language'
 
     def clean(self, raw):
@@ -203,7 +218,7 @@ class _OutputLanguage(UserDefault):
     """'auto' (the model decides, NULL on the account) or a language name of
     OUTPUT_LANGUAGES."""
 
-    key, env, builtin = 'default_output_language', 'DEFAULT_OUTPUT_LANGUAGE', AUTO
+    key = 'default_output_language'
     column = 'output_language'
 
     def choices(self):
@@ -304,30 +319,27 @@ def _interface_languages():
 
 
 DEFAULTS = (
-    _Look('default_ui_theme', 'DEFAULT_UI_THEME', ui_themes.NEW_USER_THEME, 'ui_theme',
+    _Look('default_ui_theme', 'ui_theme',
           lambda: [theme.id for theme in ui_themes.available_themes()],
           null_value=ui_themes.DEFAULT_THEME, error_code='invalid_default_ui_theme',
           resolve=ui_themes.new_user_theme, invalid=ui_themes.DEFAULT_THEME, params='themes'),
-    _Look('default_color_scheme', 'DEFAULT_COLOR_SCHEME', ui_themes.NEW_USER_COLOR_SCHEME, 'theme_color_scheme',
+    _Look('default_color_scheme', 'theme_color_scheme',
           ui_themes.COLOR_SCHEMES,
           null_value=ui_themes.DEFAULT_COLOR_SCHEME, error_code='invalid_default_color_scheme',
           resolve=ui_themes.new_user_color_scheme, invalid=ui_themes.DEFAULT_COLOR_SCHEME, params='schemes'),
-    _Look('default_audio_player_position', 'DEFAULT_AUDIO_PLAYER_POSITION',
-          ui_themes.NEW_USER_AUDIO_PLAYER_POSITION, 'audio_player_position',
+    _Look('default_audio_player_position', 'audio_player_position',
           ui_themes.AUDIO_PLAYER_POSITIONS,
           null_value=ui_themes.DEFAULT_AUDIO_PLAYER_POSITION, error_code='invalid_default_audio_player_position',
           resolve=ui_themes.new_user_audio_player_position, invalid=ui_themes.DEFAULT_AUDIO_PLAYER_POSITION,
           params='positions'),
-    _InterfaceLanguage('default_ui_language', 'DEFAULT_UI_LANGUAGE', 'en', 'ui_language',
-                       _interface_languages, null_value='en'),
+    _InterfaceLanguage('default_ui_language', 'ui_language', _interface_languages, null_value='en'),
     _TranscriptionLanguage(),
     _OutputLanguage(),
-    _TimezoneMode('default_timezone_mode', 'DEFAULT_TIMEZONE_MODE', AUTO, 'timezone_mode', (AUTO, 'fixed')),
+    _TimezoneMode('default_timezone_mode', 'timezone_mode', (AUTO, 'fixed')),
     _Timezone(),
-    _Flag('default_auto_summarization', 'DEFAULT_AUTO_SUMMARIZATION', 'true', 'auto_summarization', 'true'),
-    _Flag('default_auto_speaker_labelling', 'DEFAULT_AUTO_SPEAKER_LABELLING', 'false',
-          'auto_speaker_labelling', 'false'),
-    _Flag('default_extract_events', 'DEFAULT_EXTRACT_EVENTS', 'false', 'extract_events', 'false'),
+    _Flag('default_auto_summarization', 'auto_summarization', 'true'),
+    _Flag('default_auto_speaker_labelling', 'auto_speaker_labelling', 'false'),
+    _Flag('default_extract_events', 'extract_events', 'false'),
 )
 _BY_KEY = {default.key: default for default in DEFAULTS}
 KEYS = tuple(_BY_KEY)
@@ -424,7 +436,7 @@ def describe():
             'setting_type': default.setting_type,
             'choices': default.choices(),
             'options': default.options(),
-            'source': 'env' if default.env and (row is None or row.value is None) else 'setting',
+            'source': 'env' if default.env and system_settings.saved_value(default.key) is None else 'setting',
             'description': row.description if row is not None else None,
         })
     return result

@@ -198,7 +198,7 @@ def test_the_env_value_applies_to_every_answer_while_no_value_is_saved(world, mo
         SystemSetting.query.filter_by(key=KEY).delete()
         db.session.commit()
     c = _owner_client(world)
-    for raw, expected in (('false', False), (' TRUE ', True), ('1', False)):
+    for raw, expected in (('false', False), (' TRUE ', True), ('1', True), ('', False)):
         monkeypatch.setenv('ENABLE_PUBLIC_SHARING', raw)
         answers = _public_answers(c)
         assert answers == (expected,) * 5, (raw, answers)

@@ -1131,15 +1131,6 @@ def _run_migrations(app, engine):
             )
             app.logger.info("Initialized default max_audio_only_video_size_mb setting")
         
-        if not SystemSetting.query.filter_by(key='asr_timeout_seconds').first():
-            SystemSetting.set_setting(
-                key='asr_timeout_seconds',
-                value='1800',
-                description='Maximum time in seconds to wait for ASR transcription to complete. Default is 1800 seconds (30 minutes).',
-                setting_type='integer'
-            )
-            app.logger.info("Initialized default asr_timeout_seconds setting")
-        
         if not SystemSetting.query.filter_by(key='admin_default_summary_prompt').first():
             from src.config.prompts import DEFAULT_SUMMARY_PROMPT
             SystemSetting.set_setting(
@@ -1286,11 +1277,9 @@ def _run_migrations(app, engine):
         # Settings that can be changed in System Settings and fall back to
         # .env. The rows have no value, so the .env value applies until an
         # admin saves one (#567).
-        from src.utils.system_settings import ENV_BACKED_SETTINGS
-        for _key, (_env, _default, _type, _desc) in ENV_BACKED_SETTINGS.items():
-            if not SystemSetting.query.filter_by(key=_key).first():
-                SystemSetting.set_setting(key=_key, value=None, description=_desc, setting_type=_type)
-                app.logger.info(f"Initialized {_key} setting")
+        from src.utils import system_settings
+        system_settings.clear_seeded_values(app.logger)
+        system_settings.seed_rows(app.logger)
 
     with _migration_section(app, failures, "embedding identifier tracking"):
         # Track the embedding identifier (provider + model) in system_setting

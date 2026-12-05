@@ -135,7 +135,7 @@ def unfreeze_hot_settings():
     """Remove module attributes that shadow a hot-applied setting.
 
     ENABLE_INTERNAL_SHARING, ENABLE_PUBLIC_SHARING and the like are read
-    through a module-level __getattr__ (apply_hot_settings), so a saved
+    through a module-level __getattr__ (module_attributes), so a saved
     setting applies at once. A test that sets such a name on the module and
     restores it with setattr leaves an ordinary attribute behind, and the
     saved setting is then ignored for the rest of the process. A test that
@@ -143,7 +143,8 @@ def unfreeze_hot_settings():
     """
     import sys
     for module in list(sys.modules.values()):
-        names = getattr(module, "__dict__", {}).get("_SYSTEM_SETTING_MAP")
-        if isinstance(names, dict) and "__getattr__" in module.__dict__:
+        getattr_fn = getattr(module, "__dict__", {}).get("__getattr__")
+        names = getattr(getattr_fn, "hot_names", None)
+        if names:
             for name in names:
                 module.__dict__.pop(name, None)

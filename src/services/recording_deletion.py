@@ -37,13 +37,8 @@ def users_can_delete():
     The one place it is read. Outside an app context (the startup log) the
     environment decides.
     """
-    from flask import has_app_context
-    from src.utils.system_settings import env_fallback
-    fallback = env_fallback('USERS_CAN_DELETE', True)
-    if not has_app_context():
-        return bool(fallback)
-    from src.models import SystemSetting
-    return bool(SystemSetting.get_setting('users_can_delete', fallback))
+    from src.utils import system_settings
+    return bool(system_settings.get('users_can_delete'))
 
 
 def may_delete_recordings(user):

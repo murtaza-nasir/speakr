@@ -125,11 +125,11 @@ def restore_settings():
 
 
 @pytest.mark.parametrize('raw, expected', [
-    ('true', True), ('TRUE', True), (' True ', True),
-    ('1', False), ('yes', False), ('on', False), ('false', False),
+    ('true', True), ('TRUE', True), (' True ', True), ('1', True), ('yes', True), ('YES', True),
+    ('on', False), ('false', False), ('0', False), ('', False),
 ])
-def test_env_booleans_are_true_only(unsaved_setting, monkeypatch, raw, expected):
-    # Same rule as before #567: ENABLE_PUBLIC_SHARING=1 meant off.
+def test_env_booleans_read_like_saved_values(unsaved_setting, monkeypatch, raw, expected):
+    # The words of a saved switch (system_settings.parse_bool); blank is off.
     monkeypatch.setenv(ENV, raw)
     assert _read() is expected
 

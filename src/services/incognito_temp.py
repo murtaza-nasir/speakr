@@ -89,22 +89,8 @@ def dir_for_stream(stream):
 
 
 def max_age_seconds():
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS['incognito_temp_max_age_hours'][:2]
-    fallback = env_fallback(env_var, default)
-    try:
-        from flask import has_app_context
-        if has_app_context():
-            from src.models import SystemSetting
-            value = SystemSetting.get_setting('incognito_temp_max_age_hours', fallback)
-            fallback = fallback if value is None else value
-    except Exception:
-        pass
-    try:
-        hours = float(fallback)
-    except (TypeError, ValueError):
-        hours = float(default)
-    return max(hours, 0.0) * 3600
+    from src.utils import system_settings
+    return max(system_settings.get('incognito_temp_max_age_hours'), 0) * 3600.0
 
 
 def _newest_change(path):

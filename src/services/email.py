@@ -32,18 +32,15 @@ PASSWORD_RESET_EXPIRY = 1 * 60 * 60  # 1 hour in seconds
 
 
 
-def _sys_setting_bool(key, env, default):
-    try:
-        from src.models import SystemSetting
-        return bool(SystemSetting.get_setting(key, os.environ.get(env, str(default).lower()).lower() == 'true'))
-    except Exception:
-        return os.environ.get(env, str(default).lower()).lower() == 'true'
+def _sys_setting_bool(key):
+    from src.utils import system_settings
+    return bool(system_settings.get(key))
 
 def get_email_config():
     """Get email configuration from environment variables."""
     return {
-        'enabled': _sys_setting_bool('enable_email_verification', 'ENABLE_EMAIL_VERIFICATION', False),
-        'required': _sys_setting_bool('require_email_verification', 'REQUIRE_EMAIL_VERIFICATION', False),
+        'enabled': _sys_setting_bool('enable_email_verification'),
+        'required': _sys_setting_bool('require_email_verification'),
         'smtp_host': os.environ.get('SMTP_HOST', ''),
         'smtp_port': int(os.environ.get('SMTP_PORT', '587')),
         'smtp_username': os.environ.get('SMTP_USERNAME', ''),

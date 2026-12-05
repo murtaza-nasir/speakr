@@ -73,6 +73,14 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
         if self.return_embeddings:
             self.CAPABILITIES = self.CAPABILITIES | {TranscriptionCapability.SPEAKER_EMBEDDINGS}
 
+    @property
+    def timeout(self):
+        """The asr_timeout_seconds setting (saved, else ASR_TIMEOUT in .env),
+        else the timeout of the connector's configuration. Read per request."""
+        from src.utils import system_settings
+        value = system_settings.explicit('asr_timeout_seconds')
+        return self._config_timeout if value is None else value
+
     def _validate_config(self) -> None:
         if not self.config.get('base_url'):
             raise ConfigurationError(
@@ -125,7 +133,7 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
                 headers['Authorization'] = f'Bearer {self.api_key}'
 
             timeout = httpx.Timeout(
-                None, connect=30.0, read=float(self._config_timeout), write=float(self._config_timeout)
+                None, connect=30.0, read=float(self.timeout), write=float(self.timeout)
             )
 
             logger.info(f"OpenASR transcription: model={model}, diarize={should_diarize}")
@@ -151,8 +159,8 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
             ) from e
 
         except httpx.TimeoutException as e:
-            logger.error(f"OpenASR request timed out after {self._config_timeout}s")
-            raise TranscriptionError(f"OpenASR request timed out after {self._config_timeout}s") from e
+            logger.error(f"OpenASR request timed out after {self.timeout}s")
+            raise TranscriptionError(f"OpenASR request timed out after {self.timeout}s") from e
 
         except Exception as e:
             error_msg = str(e)

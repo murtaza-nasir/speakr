@@ -223,15 +223,8 @@ def _warn_query_token(api_token):
 
 def query_tokens_enabled():
     """api_query_tokens_enabled (API_QUERY_TOKENS_ENABLED); off unless turned on (#688)."""
-    from src.models import SystemSetting
-    from src.utils.system_settings import ENV_BACKED_SETTINGS, env_fallback
-    env_var, default = ENV_BACKED_SETTINGS['api_query_tokens_enabled'][:2]
-    fallback = env_fallback(env_var, default)
-    try:
-        value = SystemSetting.get_setting('api_query_tokens_enabled', fallback)
-    except Exception:
-        return bool(fallback)
-    return bool(fallback if value is None else value)
+    from src.utils import system_settings
+    return bool(system_settings.get('api_query_tokens_enabled'))
 
 
 def query_token_disabled():
