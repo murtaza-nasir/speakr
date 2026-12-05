@@ -179,6 +179,10 @@ class Recording(db.Model):
     # Folder relationship (one-to-many: a recording belongs to at most one folder)
     folder_id = db.Column(db.Integer, db.ForeignKey('folder.id', ondelete='SET NULL'), nullable=True, index=True)
 
+    # The recording list reads one user's recordings newest first, and the
+    # count filters them by user alone.
+    __table_args__ = (db.Index('ix_recording_user_created', 'user_id', 'created_at'),)
+
     # Relationships
     folder = db.relationship('Folder', back_populates='recordings')
     tag_associations = db.relationship('RecordingTag', back_populates='recording', cascade='all, delete-orphan', order_by='RecordingTag.order')

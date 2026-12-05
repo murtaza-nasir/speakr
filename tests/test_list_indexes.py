@@ -18,6 +18,7 @@ INDEXES = [
     ('internal_share', 'ix_internal_share_owner_id', ['owner_id']),
     ('shared_recording_state', 'ix_shared_recording_state_user_id', ['user_id']),
     ('recording_tags', 'ix_recording_tags_tag_id', ['tag_id']),
+    ('recording', 'ix_recording_user_created', ['user_id', 'created_at']),
     ('recording', 'ix_recording_status', ['status']),
 ]
 
@@ -30,6 +31,9 @@ QUERIES = {
     'ix_shared_recording_state_user_id':
         'SELECT recording_id FROM shared_recording_state WHERE user_id = 1 AND is_highlighted = 1',
     'ix_recording_tags_tag_id': 'SELECT tag_id, count(*) FROM recording_tags WHERE tag_id IN (1, 2) GROUP BY tag_id',
+    # The web list page, newest first
+    'ix_recording_user_created':
+        'SELECT id FROM recording WHERE user_id = 1 ORDER BY created_at DESC LIMIT 25',
     # Admin dashboard status counts (#507)
     'ix_recording_status': "SELECT count(*) FROM recording WHERE status = 'COMPLETED'",
 }

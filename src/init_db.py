@@ -418,6 +418,8 @@ def _run_migrations(app, engine):
         add_column('recording', 'updated_at', 'DATETIME')
         create_index_if_not_exists(engine, 'ix_recording_updated_at', 'recording', 'updated_at')
         create_index_if_not_exists(engine, 'ix_recording_user_updated', 'recording', 'user_id, updated_at')
+        # The web list reads and counts one user's recordings newest first.
+        create_index_if_not_exists(engine, 'ix_recording_user_created', 'recording', 'user_id, created_at')
         # Admin status counts filter on status alone (#507). Without an index
         # each count scanned the table, transcripts included.
         create_index_if_not_exists(engine, 'ix_recording_status', 'recording', 'status')

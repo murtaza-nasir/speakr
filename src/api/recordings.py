@@ -9,7 +9,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
-from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, not_owned_condition, owned_condition
+from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
 from src.services import audit
@@ -68,7 +68,8 @@ from src.services.recording_filters import (
     needs_summary_condition,
     needs_speakers_condition,
 )
-from src.services.recording_scope import get_accessible_recording_ids
+# get_accessible_recording_ids stays importable from here (tests/test_accessible_recording_ids.py).
+from src.services.recording_scope import get_accessible_recording_ids  # noqa: F401
 from src.utils.localization import api_error, format_number, skipped_entry, translate
 from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
@@ -1334,24 +1335,9 @@ def get_recordings_paginated():
         folder_filter = request.args.get('folder', '').strip()  # folder_id or 'none' for no folder
         status_filter = request.args.get('status', '').strip().upper()  # e.g. 'COMPLETED' (used by the merge picker)
 
-        # Get all accessible recording IDs (own + shared)
-        accessible_recording_ids = get_accessible_recording_ids(current_user.id)
-
-        if not accessible_recording_ids:
-            return jsonify({
-                'recordings': [],
-                'pagination': {
-                    'page': page,
-                    'per_page': per_page,
-                    'total': 0,
-                    'total_pages': 0,
-                    'has_next': False,
-                    'has_prev': False
-                }
-            })
-
-        # Build base query to include accessible recordings
-        stmt = select(Recording).where(Recording.id.in_(accessible_recording_ids))
+        # The recordings listed for the user (recording_access.listed_condition),
+        # as a condition: no bound parameter per accessible recording.
+        stmt = select(Recording).where(listed_condition(current_user.id, 'all'))
 
         # Apply status filter (AND with other filters). Used by the merge picker
         # to request only mergeable (COMPLETED) recordings server-side.
