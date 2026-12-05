@@ -228,7 +228,11 @@ def test_settings_post_file_size_recomputes_ceiling(admin_client):
 # ---------------------------------------------------------------------------
 
 def test_list_users_includes_admin(admin_client, admin_user):
-    resp = admin_client.get('/admin/users?per_page=100')
+    # Search for the user instead of reading the first page: the list is
+    # ordered by id by default, so on a database that already holds more
+    # users than one page the newly created admin is further down.
+    resp = admin_client.get(
+        '/admin/users', query_string={'search': admin_user.username})
     assert resp.status_code == 200
     data = resp.get_json()['users']
     assert any(u['id'] == admin_user.id for u in data)

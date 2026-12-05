@@ -152,7 +152,8 @@ def test_inquire_query_is_not_logged_at_info(world, log):
     def search(*args, **kwargs):
         chunk = (db.session.query(TranscriptChunk).options(joinedload(TranscriptChunk.recording))
                  .filter_by(id=world.chunk).first())
-        return [(chunk, 0.8)]
+        queries = args[1]
+        return [[(chunk, 0.8)] for _ in queries]
 
     def llm(messages, **kwargs):
         if kwargs.get("operation_type") == "query_routing":
@@ -169,7 +170,7 @@ def test_inquire_query_is_not_logged_at_info(world, log):
         with patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
              patch("src.services.llm_config.is_configured", return_value=True), \
              patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-             patch("src.api.inquire.semantic_search_chunks", side_effect=search), \
+             patch("src.api.inquire.semantic_search_chunks_many", side_effect=search), \
              patch("src.api.inquire.call_chat_completion",
                    side_effect=lambda messages, **kwargs: (
                        llm(messages, **kwargs)

@@ -702,7 +702,7 @@ def test_chat_direct_path(client):
                    "data: " + json.dumps({'delta': 'Here is a formatted answer.'}) + "\n\n",
                    "data: " + json.dumps({'end_of_stream': True}) + "\n\n",
                ])) as pst, \
-         patch('src.api.inquire.semantic_search_chunks') as search:
+         patch('src.api.inquire.semantic_search_chunks_many') as search:
         resp = client.post('/api/inquire/chat', json={'message': 'format this'})
         assert resp.status_code == 200
         events = _sse_events(resp)
@@ -733,8 +733,8 @@ def test_chat_rag_path_with_results(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.8)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.8)]]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["Alice ", "proposed ", "a timeline."])))):
         resp = client.post('/api/inquire/chat', json={'message': 'what did Alice say?'})
@@ -758,7 +758,7 @@ def test_chat_rag_no_results(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', return_value=[]), \
+         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["No relevant info found."])))):
         resp = client.post('/api/inquire/chat', json={'message': 'anything?'})
@@ -783,8 +783,8 @@ def test_chat_router_failure_falls_back_to_rag(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.7)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["answer"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
@@ -808,13 +808,13 @@ def test_chat_enrichment_failure_uses_original_query(client):
 
     def search_side_effect(*a, **k):
         search_calls['n'] += 1
-        return [_get_chunk_pair(chunk_id, 0.6)]
+        return [[_get_chunk_pair(chunk_id, 0.6)]]
 
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search_side_effect), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_side_effect), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["ok"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
@@ -845,8 +845,8 @@ def test_chat_thinking_tags_split_out(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.7)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(streamed)))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
@@ -877,8 +877,8 @@ def test_chat_full_transcript_request(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.7)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=first_stream))), \
          patch('src.api.inquire.process_streaming_with_thinking',
@@ -912,8 +912,8 @@ def test_chat_full_transcript_request_wrong_owner(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(my_chunk, 0.7)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(my_chunk, 0.7)]]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=first_stream))):
         resp = client.post('/api/inquire/chat', json={'message': 'show it'})
@@ -937,7 +937,7 @@ def test_chat_generation_error_emits_error_event(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', return_value=[]), \
+         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=RuntimeError("kaboom")))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
@@ -960,7 +960,7 @@ def test_chat_token_budget_exceeded(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', return_value=[]), \
+         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=TokenBudgetExceeded("over budget")))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
@@ -1012,15 +1012,15 @@ def test_chat_rag_dedups_repeated_chunks(client):
     chunk_id = _make_chunk(user_id, rec_id, content=marker, chunk_index=0)
 
     def search_se(uid, query, filters, top_k):
-        # Same chunk id returned twice within a single search result.
-        return [_get_chunk_pair(chunk_id, 0.8), _get_chunk_pair(chunk_id, 0.8)]
+        # Same chunk id returned twice within a single query's results.
+        return [[_get_chunk_pair(chunk_id, 0.8), _get_chunk_pair(chunk_id, 0.8)]]
 
     captured = {}
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search_se), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json={'message': 'tell me about the topic'})
@@ -1045,14 +1045,14 @@ def test_chat_rag_sorts_by_similarity_desc(client):
 
     def search_se(uid, query, filters, top_k):
         # Returned low-first so input order differs from the sorted order.
-        return [_get_chunk_pair(low_id, 0.1), _get_chunk_pair(high_id, 0.9)]
+        return [[_get_chunk_pair(low_id, 0.1), _get_chunk_pair(high_id, 0.9)]]
 
     captured = {}
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search_se), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat',
@@ -1095,17 +1095,17 @@ def test_chat_rag_speaker_postfilter(client):
             # Speaker-filtered re-search: Alice chunks, with alice1 duplicated to
             # also exercise the 458 dedup guard. Two distinct ids -> len >= 2 so the
             # downstream "<2 results" broader re-search is skipped.
-            return [_get_chunk_pair(alice1_id, 0.95),
-                    _get_chunk_pair(alice1_id, 0.95),
-                    _get_chunk_pair(alice2_id, 0.85)]
-        return [_get_chunk_pair(other_id, 0.5)]
+            return [[_get_chunk_pair(alice1_id, 0.95),
+                     _get_chunk_pair(alice1_id, 0.95),
+                     _get_chunk_pair(alice2_id, 0.85)]]
+        return [[_get_chunk_pair(other_id, 0.5)]]
 
     captured = {}
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search_se), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json={'message': 'what did Alice say?'})
@@ -1132,15 +1132,15 @@ def test_chat_rag_uses_enriched_terms(client):
 
     queries_seen = []
 
-    def search_se(uid, query, filters, top_k):
-        queries_seen.append(query)
-        return [_get_chunk_pair(chunk_id, 0.7)]
+    def search_se(uid, queries, filters, top_k):
+        queries_seen.extend(queries)
+        return [[_get_chunk_pair(chunk_id, 0.7)] for _ in queries]
 
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search_se), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('["alphaterm"]')), MagicMock(return_value=_stream_chunks(["answer"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'orig query'})
@@ -1148,6 +1148,60 @@ def test_chat_rag_uses_enriched_terms(client):
         _sse_events(resp)
     assert 'orig query' in queries_seen   # original query always searched
     assert 'alphaterm' in queries_seen    # enriched term also searched
+
+
+def test_deduped_search_queries_drops_blanks_and_case_duplicates():
+    from src.api.inquire import _deduped_search_queries
+
+    # A blank term and a term repeating the question are dropped.
+    assert _deduped_search_queries('Budget', ['  ', 'budget ', 'Budget Deadline']) == [
+        'Budget', 'Budget Deadline']
+    # A repeat among the enriched terms goes too.
+    assert _deduped_search_queries(
+        'Budget', ['budget deadline', 'BUDGET DEADLINE', 'extra', 'never']) == [
+        'Budget', 'budget deadline', 'extra']
+    # The original list was capped at three enriched terms; the cap stays.
+    assert _deduped_search_queries('Budget', ['a', 'b', 'c', 'd']) == ['Budget', 'a', 'b', 'c']
+
+
+def test_chat_searches_each_distinct_term_once(client):
+    """Repeated or blank enrichment terms are dropped before the batched search."""
+    user_id = _make_user()
+    calls = []
+
+    def search_se(uid, queries, filters, top_k):
+        calls.append(list(queries))
+        return [[] for _ in queries]
+
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.api.inquire.call_chat_completion',
+               side_effect=_by_operation(
+                   MagicMock(side_effect=_rag_router_then('["deadline", "budget", "DEADLINE"]')),
+                   MagicMock(return_value=_stream_chunks(["answer"])))):
+        resp = client.post('/api/inquire/chat', json={'message': 'budget'})
+        assert resp.status_code == 200
+        _sse_events(resp)
+    # One batched call with the question and one distinct enriched term.
+    assert calls == [['budget', 'deadline']]
+
+
+def test_chat_batched_keyword_search_sends_one_notice(client):
+    """Every query of a keyword fallback reports the same reason; the notice is sent once."""
+    user_id = _make_user()
+    rec_id = _make_recording(user_id, title="Planning Call")
+    chunk_id = _make_chunk(user_id, rec_id, content="The timeline moves to May.")
+    prompts = []
+    events = _rag_chat(
+        client, user_id,
+        lambda *a, **k: [_keyword_results(chunk_id), _keyword_results(chunk_id)],
+        prompts)
+    notices = [e for e in events if e.get('search_mode')]
+    assert notices == [{'search_mode': 'keyword', 'degraded_reason': 'embedding_api_unavailable'}]
+    assert prompts and '(keyword match: 0.500)' in prompts[0]
 
 
 def test_chat_direct_path_passes_stream_true(client):
@@ -1164,7 +1218,7 @@ def test_chat_direct_path_passes_stream_true(client):
          patch('src.api.inquire.call_chat_completion', router), \
          patch('src.api.inquire.process_streaming_with_thinking',
                return_value=iter(["data: " + json.dumps({'end_of_stream': True}) + "\n\n"])), \
-         patch('src.api.inquire.semantic_search_chunks') as search:
+         patch('src.api.inquire.semantic_search_chunks_many') as search:
         resp = client.post('/api/inquire/chat', json={'message': 'format this'})
         assert resp.status_code == 200
         _sse_events(resp)
@@ -1193,8 +1247,8 @@ def test_chat_empty_router_falls_back_to_rag(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.7)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
          patch('src.api.inquire.process_streaming_with_thinking') as pst, \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_se), MagicMock(return_value=_stream_chunks(["rag answer"])))):
@@ -1273,19 +1327,19 @@ def test_chat_rag_present_speaker_not_auto_filtered(client):
 
     search_filters = []
 
-    def search_se(uid, query, filters, top_k):
+    def search_se(uid, queries, filters, top_k):
         # Record the filters of every search so we can assert no speaker re-search.
         search_filters.append(dict(filters) if filters else {})
         # Alice is already present in the initial results (two distinct chunks so
         # len >= 2 skips the downstream "<2 results" broader re-search).
-        return [_get_chunk_pair(a1_id, 0.9), _get_chunk_pair(a2_id, 0.8)]
+        return [[_get_chunk_pair(a1_id, 0.9), _get_chunk_pair(a2_id, 0.8)] for _ in queries]
 
     captured = {}
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search_se), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json={'message': 'what did Alice say?'})
@@ -1338,8 +1392,8 @@ def test_chat_thinking_tags_split_across_chunks(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks',
-               side_effect=lambda *a, **k: [_get_chunk_pair(chunk_id, 0.7)]), \
+         patch('src.api.inquire.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(streamed)))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
@@ -1404,7 +1458,7 @@ def _rag_chat(client, user_id, search, prompts):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks', side_effect=search), \
+         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search), \
          patch('src.api.inquire.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=answer))):
         resp = client.post('/api/inquire/chat', json={'message': 'what was planned?'})
@@ -1417,7 +1471,7 @@ def test_chat_says_when_the_context_came_from_a_keyword_search(client):
     rec_id = _make_recording(user_id, title="Planning Call")
     chunk_id = _make_chunk(user_id, rec_id, content="The timeline moves to May.")
     prompts = []
-    events = _rag_chat(client, user_id, lambda *a, **k: _keyword_results(chunk_id), prompts)
+    events = _rag_chat(client, user_id, lambda *a, **k: [_keyword_results(chunk_id)], prompts)
     notices = [e for e in events if e.get('search_mode')]
     assert notices == [{'search_mode': 'keyword', 'degraded_reason': 'embedding_api_unavailable'}]
     assert prompts and '(keyword match: 0.500)' in prompts[0]
@@ -1429,6 +1483,6 @@ def test_chat_with_a_semantic_search_sends_no_keyword_notice(client):
     rec_id = _make_recording(user_id, title="Planning Call")
     chunk_id = _make_chunk(user_id, rec_id, content="The timeline moves to May.")
     prompts = []
-    events = _rag_chat(client, user_id, lambda *a, **k: [_get_chunk_pair(chunk_id, 0.8)], prompts)
+    events = _rag_chat(client, user_id, lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.8)]], prompts)
     assert not [e for e in events if 'search_mode' in e]
     assert prompts and '(similarity: 0.800)' in prompts[0]

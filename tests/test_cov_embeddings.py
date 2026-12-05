@@ -1167,6 +1167,157 @@ def test_basic_combined_filters_no_duplicate_join(api_emb):
 
 
 # ---------------------------------------------------------------------------
+# semantic_search_chunks_many: one embedding call, one chunk scan
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def _count_chunk_selects():
+    """Collect the SELECT statements that read the chunk table inside the block."""
+    statements = []
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        text = statement.lower()
+        # The table is `transcript_chunk` in both SQLite and PostgreSQL.
+        if text.lstrip().startswith("select") and "transcript_chunk" in text:
+            statements.append(statement)
+
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, "before_cursor_execute", _before)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", _before)
+
+
+def _merged_pairs(batches):
+    """The caller's merge: query order, first score per chunk, then descending."""
+    merged = []
+    seen = set()
+    for batch in batches:
+        for chunk, score in batch:
+            if chunk.id in seen:
+                continue
+            seen.add(chunk.id)
+            merged.append((chunk.id, score))
+    merged.sort(key=lambda pair: pair[1], reverse=True)
+    return merged
+
+
+def test_semantic_many_embeds_every_query_in_one_api_call(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["alpha text", "beta text"])
+        queries = ["alpha", "beta", "gamma"]
+        vectors = [
+            np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+            np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32),
+            np.array([0.0, 0.0, 1.0, 0.0], dtype=np.float32),
+        ]
+        with patch.object(api_emb, "_api_embed", return_value=vectors) as embed:
+            batches = api_emb.semantic_search_chunks_many(user.id, queries, top_k=5)
+    embed.assert_called_once()
+    assert embed.call_args.args[0] == queries
+    assert embed.call_args.kwargs["user_id"] == user.id
+    assert embed.call_args.kwargs["input_type"] == "query"
+    assert len(batches) == len(queries)
+
+
+def test_semantic_many_encodes_every_query_in_one_local_call(api_emb):
+    fake_model = MagicMock()
+    fake_model.encode.return_value = [
+        np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+        np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32),
+    ]
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["alpha", "beta"])
+        with patch.object(api_emb, "USE_API_EMBEDDINGS", False), \
+                patch.object(api_emb, "get_embedding_model", return_value=fake_model):
+            batches = api_emb.semantic_search_chunks_many(user.id, ["alpha", "beta"], top_k=5)
+    fake_model.encode.assert_called_once()
+    assert fake_model.encode.call_args.args[0] == ["alpha", "beta"]
+    assert len(batches) == 2
+
+
+def test_semantic_many_scans_the_chunk_table_once(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["one", "two", "three"])
+        vectors = [np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)] * 4
+        with patch.object(api_emb, "_api_embed", return_value=vectors):
+            with _count_chunk_selects() as statements:
+                batches = api_emb.semantic_search_chunks_many(
+                    user.id, ["one", "two", "three", "four"], top_k=2)
+        assert len(statements) == 1
+        assert [len(batch) for batch in batches] == [2, 2, 2, 2]
+
+
+def test_semantic_many_merges_like_per_query_searches(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        vectors = [
+            np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+            np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32),
+            np.array([0.0, 0.0, 1.0, 0.0], dtype=np.float32),
+            np.array([0.2, 0.3, 0.4, 0.5], dtype=np.float32),
+            np.array([0.5, 0.5, 0.1, 0.2], dtype=np.float32),
+        ]
+        for i, v in enumerate(vectors):
+            db.session.add(TranscriptChunk(
+                recording_id=rec.id, user_id=user.id, chunk_index=i,
+                content=f"chunk {i}", embedding=api_emb.serialize_embedding(v)))
+        db.session.commit()
+
+        queries = ["first", "second", "third"]
+        query_vectors = [
+            np.array([1.0, 0.1, 0.0, 0.0], dtype=np.float32),
+            np.array([0.1, 1.0, 0.1, 0.0], dtype=np.float32),
+            np.array([0.0, 0.1, 1.0, 0.1], dtype=np.float32),
+        ]
+
+        def embed_one(texts, **kwargs):
+            return [query_vectors[queries.index(texts[0])]]
+
+        per_query = []
+        with patch.object(api_emb, "_api_embed", side_effect=embed_one):
+            for query in queries:
+                per_query.append(api_emb.semantic_search_chunks(user.id, query, top_k=3))
+        with patch.object(api_emb, "_api_embed", return_value=query_vectors):
+            batches = api_emb.semantic_search_chunks_many(user.id, queries, top_k=3)
+
+    expected = _merged_pairs(per_query)
+    actual = _merged_pairs(batches)
+    assert [chunk_id for chunk_id, _ in actual] == [chunk_id for chunk_id, _ in expected]
+    assert [score for _, score in actual] == pytest.approx([score for _, score in expected])
+
+
+def test_semantic_many_keyword_fallback_keeps_the_keyword_mode(local_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        db.session.add(TranscriptChunk(recording_id=rec.id, user_id=user.id, chunk_index=0,
+                                       content="searchable keyword content"))
+        db.session.commit()
+        batches = local_emb.semantic_search_chunks_many(
+            user.id, ["keyword", "nothing"], top_k=5)
+        assert len(batches) == 2
+        assert local_emb.search_mode_of(batches[0]) == ("keyword", "embeddings_unavailable")
+        assert local_emb.search_mode_of(batches[1]) == ("keyword", "embeddings_unavailable")
+        assert batches[0] and batches[0][0][0].content == "searchable keyword content"
+        assert batches[1] == []
+
+
+def test_semantic_many_empty_query_list_returns_empty(api_emb):
+    with app.app_context():
+        assert api_emb.semantic_search_chunks_many(1, []) == []
+
+
+# ---------------------------------------------------------------------------
 # Keyword fallback is reported (#723)
 # ---------------------------------------------------------------------------
 
