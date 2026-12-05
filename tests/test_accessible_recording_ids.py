@@ -7,9 +7,10 @@ tests compare it with the deleted body, which read the internal sharing
 setting through the module of each copy, for manual, group tag and group
 folder shares, and with internal sharing on and off in System Settings.
 
-A shared recording is not listed while it has no transcript yet and its
-status is in TRANSCRIPT_NOT_READY_STATUSES; once it holds a transcript it
-stays listed, also while it is processing again. Every list path follows
+A shared recording is not listed before its first transcript: while its
+status is in TRANSCRIPT_NOT_READY_STATUSES, it holds no transcript and it
+never completed; after that it stays listed, also while it is processed
+again. Every list path follows
 this rule (recording_access.listed_condition, decision of the access
 refactor).
 
@@ -40,13 +41,14 @@ def _deleted_copy(module, user_id):
     own_recordings = db.session.query(Recording.id).filter_by(user_id=user_id).all()
     accessible_ids.update([r.id for r in own_recordings])
     if module._self.ENABLE_INTERNAL_SHARING:
-        # Since the access refactor: not while the recording has no transcript yet
+        # Since the access refactor: not before its first transcript
         shared_recordings = db.session.query(InternalShare.recording_id, Recording.status,
-                                             Recording.transcription).join(
+                                             Recording.transcription, Recording.completed_at).join(
             Recording, Recording.id == InternalShare.recording_id
         ).filter(InternalShare.shared_with_user_id == user_id).all()
         accessible_ids.update([r.recording_id for r in shared_recordings
-                               if r.status not in TRANSCRIPT_NOT_READY_STATUSES or r.transcription])
+                               if r.status not in TRANSCRIPT_NOT_READY_STATUSES or r.transcription
+                               or r.completed_at is not None])
     return list(accessible_ids)
 
 

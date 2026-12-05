@@ -321,17 +321,21 @@ def test_inquire_and_search_scope_follow_the_lists(people, rec, who):
         assert (rec["id"] in listed) == (who in LISTED)
 
 
-# (status, transcript, listed for recipients): hidden only while the
-# recording has no transcript and its status is in TRANSCRIPT_NOT_READY_STATUSES
+# (status, transcript, completed earlier, listed for recipients): hidden
+# only before its first transcript (status in TRANSCRIPT_NOT_READY_STATUSES,
+# no transcript, never completed)
 LIST_STATES = [
-    ("COMPLETED", "We discussed the budget.", True),
-    ("QUEUED", None, False),
-    ("PROCESSING", None, False),
-    ("STITCHING", None, False),
-    ("PROCESSING", "An earlier transcript.", True),     # processing again
-    ("QUEUED", "An earlier transcript.", True),
-    ("SUMMARIZING", "We discussed the budget.", True),
-    ("FAILED", None, True),
+    ("COMPLETED", "We discussed the budget.", True, True),
+    ("QUEUED", None, False, False),
+    ("PROCESSING", None, False, False),
+    ("STITCHING", None, False, False),
+    ("PROCESSING", "An earlier transcript.", False, True),
+    ("QUEUED", "An earlier transcript.", False, True),
+    # a transcription reprocess of a recording that completed earlier stays listed
+    ("QUEUED", None, True, True),
+    ("PROCESSING", None, True, True),
+    ("SUMMARIZING", "We discussed the budget.", True, True),
+    ("FAILED", None, False, True),
 ]
 
 
@@ -351,13 +355,15 @@ def _listed_everywhere(people, who, rec_id):
     return got
 
 
-@pytest.mark.parametrize("status,transcript,listed", LIST_STATES,
-                         ids=[f"{s}-{'transcript' if t else 'none'}" for s, t, _l in LIST_STATES])
-def test_every_list_path_hides_a_shared_recording_only_until_it_has_a_transcript(people, rec, status,
-                                                                                 transcript, listed):
+@pytest.mark.parametrize("status,transcript,completed,listed", LIST_STATES,
+                         ids=[f"{s}-{'transcript' if t else 'none'}{'-completed' if c else ''}"
+                              for s, t, c, _l in LIST_STATES])
+def test_every_list_path_hides_a_shared_recording_only_before_its_first_transcript(people, rec, status,
+                                                                                   transcript, completed, listed):
     with app.app_context():
         r = db.session.get(Recording, rec["id"])
         r.status, r.transcription = status, transcript
+        r.completed_at = datetime(2026, 11, 30, 9, 0) if completed else None
         db.session.commit()
     for who in PEOPLE:
         want = who == "owner" or (who in LISTED and listed)

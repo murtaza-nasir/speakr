@@ -44,9 +44,10 @@ Lists: a recording appears in a user's lists, Shared with me and the
 search and Inquire scope when the user owns it, or it is shared with the
 user and has a transcript, or its run is past the transcription
 (listed_condition, shared_recording_listed). A shared recording is hidden
-from recipients only while its status is in TRANSCRIPT_NOT_READY_STATUSES
-and it holds no transcript, so a summary or title run keeps it listed. It
-can still be opened by id.
+from recipients only before its first transcript: while its status is in
+TRANSCRIPT_NOT_READY_STATUSES, it holds no transcript and it never
+completed (completed_at). Any reprocess, a transcription one too, keeps it
+listed. It can still be opened by id.
 """
 
 from src.database import db
@@ -348,7 +349,8 @@ def _listed_shared_condition():
     from src.models import Recording
     from src.models.recording_status import TRANSCRIPT_NOT_READY_STATUSES
     has_transcript = and_(Recording.transcription.isnot(None), func.length(Recording.transcription) > 0)
-    return or_(Recording.status.notin_(TRANSCRIPT_NOT_READY_STATUSES), Recording.status.is_(None), has_transcript)
+    return or_(Recording.status.notin_(TRANSCRIPT_NOT_READY_STATUSES), Recording.status.is_(None), has_transcript,
+               Recording.completed_at.isnot(None))
 
 
 def listed_condition(user, scope='all'):
@@ -388,12 +390,13 @@ def received_shares_query(user):
 
 def shared_recording_listed(recording):
     """Whether a recording shared with someone appears in their lists
-    (listed_condition): unless it has no transcript yet while its status is
-    in TRANSCRIPT_NOT_READY_STATUSES."""
+    (listed_condition): unless its status is in TRANSCRIPT_NOT_READY_STATUSES
+    and it never had a transcript (none now, never completed)."""
     from src.models.recording_status import TRANSCRIPT_NOT_READY_STATUSES
     if recording is None:
         return False
-    return recording.status not in TRANSCRIPT_NOT_READY_STATUSES or bool(recording.transcription)
+    return (recording.status not in TRANSCRIPT_NOT_READY_STATUSES or bool(recording.transcription)
+            or recording.completed_at is not None)
 
 
 def recipient_ids(recording_id, session=None, *, any_setting=False):
