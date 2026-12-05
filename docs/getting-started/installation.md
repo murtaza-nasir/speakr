@@ -269,7 +269,11 @@ TRANSCRIPTION_CONNECTOR=assemblyai
 TRANSCRIPTION_API_KEY=your-assemblyai-api-key
 ```
 
-The AssemblyAI endpoint is fixed, so the shared `TRANSCRIPTION_BASE_URL` and `TRANSCRIPTION_MODEL` are intentionally ignored for this connector (a leftover value from another connector will not misroute requests). To pin a speech model, set `ASSEMBLYAI_SPEECH_MODEL` (for example `universal-3-pro`); omit it to use your account default. Speaker diarization and hotwords come from each user's settings (hotwords map to AssemblyAI's word boost). Configure the text generation model as described above for summaries and chat features.
+The AssemblyAI endpoint is fixed, so the shared `TRANSCRIPTION_BASE_URL` and `TRANSCRIPTION_MODEL` are intentionally ignored for this connector (a leftover value from another connector will not misroute requests). To pin a speech model, set `ASSEMBLYAI_SPEECH_MODEL` (for example `assemblyai-stt-3-7` or `universal-3-5-pro`); omit it to use your account default, which is `assemblyai-stt-3-7` from 8 December 2026. A comma-separated list becomes an ordered fallback list. Speaker diarization and hotwords come from each user's settings. Hotwords are sent as AssemblyAI key terms (`keyterms_prompt`): up to 1,000 terms, or 200 on `universal-2` and older models. Terms past the limit are dropped, and the log records a warning.
+
+Speakr sends `disfluencies: false` by default, so filler words, repetitions and false starts stay out of the transcript on every model. `assemblyai-stt-3-7` keeps them otherwise. Set `ASSEMBLYAI_REMOVE_DISFLUENCIES=false` to leave the parameter out and use the model's default.
+
+The audio file goes to AssemblyAI in a single upload. `ASSEMBLYAI_UPLOAD_TIMEOUT` sets the total time the upload may take, in seconds (default 1800). Raise it for very large files on a slow connection. Configure the text generation model as described above for summaries and chat features.
 
 If polling times out or Speakr restarts while AssemblyAI is working on a recording, the job is retried automatically and the same transcript is polled again; the audio is not uploaded and billed a second time. Reprocessing a recording submits it again.
 

@@ -12,9 +12,12 @@ Config (from env via the registry):
 - base_url: TRANSCRIPTION_BASE_URL           (default https://api.assemblyai.com)
 - model:    ASSEMBLYAI_SPEECH_MODEL          (optional; one or comma-separated AssemblyAI models
             -> `speech_models`; foreign/blank values fall back to the account default)
+- remove_disfluencies: ASSEMBLYAI_REMOVE_DISFLUENCIES (default on; sends `disfluencies: false`)
+- upload_timeout: ASSEMBLYAI_UPLOAD_TIMEOUT  (seconds allowed to send the audio file; default 1800)
 """
 
 import io
+import math
 import time
 import logging
 from typing import Dict, Any, Set, Optional, List
@@ -29,11 +32,14 @@ from ..base import (
     TranscriptionSegment,
     ConnectorSpecifications,
     PROBE_TIMEOUT_SECONDS,
+    UPLOAD_WRITE_TIMEOUT_SECONDS,
     ProbeResult,
     probe_failure,
+    upload_timeout,
 )
 from ..exceptions import TranscriptionError, ConfigurationError, ProviderError
 from src.utils.error_body import summarize_error_body
+from src.utils.system_settings import parse_bool
 
 from src.utils.error_text import log_failure
 logger = logging.getLogger(__name__)
@@ -48,11 +54,11 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
         TranscriptionCapability.LANGUAGE_DETECTION,
         TranscriptionCapability.LANGUAGE_SELECTION,
         TranscriptionCapability.SPEAKER_COUNT_CONTROL,  # speaker_options min/max
-        TranscriptionCapability.HOTWORDS,               # word_boost
+        TranscriptionCapability.HOTWORDS,               # keyterms_prompt
     }
     PROVIDER_NAME = "assemblyai"
     DISPLAY_NAME = "AssemblyAI"
-    DESCRIPTION = "AssemblyAI's asynchronous transcription API, with diarization and word boosting."
+    DESCRIPTION = "AssemblyAI's asynchronous transcription API, with diarization and key term prompting."
     SUPPORTS_TASK_RESUME = True
 
     # AssemblyAI's own speech models. The transcription-model that reaches a
@@ -61,7 +67,23 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
     # 'large-v3' or OpenAI 'gpt-4o-transcribe-diarize'). Sending one of those to
     # AssemblyAI is a hard error, so we only forward models AssemblyAI knows and
     # otherwise fall back to the account default.
-    KNOWN_MODELS = frozenset({'universal-3-pro', 'universal-2', 'universal', 'nano', 'best', 'slam-1'})
+    KNOWN_MODELS = frozenset({
+        'assemblyai-stt-3-7', 'universal-3-5-pro', 'universal-3-pro',
+        'universal-2', 'universal', 'nano', 'best', 'slam-1',
+    })
+
+    # Hotwords go out as `keyterms_prompt` (#794). AssemblyAI takes up to 1,000
+    # terms on its current models and 200 on Universal-2. The other known
+    # models are older, so they get the lower limit. A request without a model
+    # uses the account default, which is assemblyai-stt-3-7 from 8 Dec 2026.
+    KEYTERMS_LIMITS = {
+        'assemblyai-stt-3-7': 1000,
+        'universal-3-5-pro': 1000,
+        'universal-3-pro': 1000,
+        'slam-1': 1000,
+    }
+    KEYTERMS_LIMIT_OTHER = 200
+    KEYTERMS_LIMIT_DEFAULT = 1000
 
     # AssemblyAI ingests long files in a single async job (10h / up to 2.2GB on
     # upload), so the app must not chunk for this connector.
@@ -80,8 +102,11 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
         # ceiling is generous. Both are overridable via config for tuning/tests.
         self.poll_interval = float(config.get('poll_interval', 3.0))
         self.poll_timeout = float(config.get('poll_timeout', 3600.0))  # 1 hour
-        # `boost_param` strength for word_boost (low | default | high).
-        self.boost_param = (config.get('boost_param') or 'default').strip()
+        # On: send `disfluencies: false`, so filler words stay out of the
+        # transcript on every model (assemblyai-stt-3-7 keeps them by default).
+        self.remove_disfluencies = parse_bool(config.get('remove_disfluencies', True))
+        # Seconds allowed to send the audio file in one request body (#795).
+        self.upload_timeout = _positive_seconds(config.get('upload_timeout'), UPLOAD_WRITE_TIMEOUT_SECONDS)
         super().__init__(config)
 
     def _validate_config(self) -> None:
@@ -95,7 +120,8 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
         return {"authorization": self.api_key}
 
     def _client(self) -> httpx.Client:
-        return httpx.Client(base_url=self.base_url, headers=self._headers(), timeout=60.0)
+        return httpx.Client(base_url=self.base_url, headers=self._headers(),
+                            timeout=upload_timeout(self.upload_timeout))
 
     def _upload(self, client: httpx.Client, audio_bytes: bytes) -> str:
         resp = client.post("/v2/upload", content=audio_bytes,
@@ -137,12 +163,8 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
                 if opts:
                     payload["speaker_options"] = opts
 
-        # Hotwords -> word_boost (comma-separated string to list).
-        if request.hotwords:
-            words = [w.strip() for w in request.hotwords.split(',') if w.strip()]
-            if words:
-                payload["word_boost"] = words
-                payload["boost_param"] = self.boost_param
+        if self.remove_disfluencies:
+            payload["disfluencies"] = False
 
         # Optional model selection (account default when blank). AssemblyAI
         # deprecated the singular `speech_model` in favour of `speech_models`
@@ -158,7 +180,26 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
             elif candidates:
                 logger.info("AssemblyAI: ignoring non-AssemblyAI model(s) %s; using account default", candidates)
 
+        # Hotwords -> keyterms_prompt (comma-separated string to list, in the
+        # order they were resolved). assemblyai-stt-3-7 rejects word_boost.
+        if request.hotwords:
+            terms = [w.strip() for w in request.hotwords.split(',') if w.strip()]
+            if terms:
+                limit = self._keyterms_limit(payload.get("speech_models"))
+                if len(terms) > limit:
+                    logger.warning(
+                        "AssemblyAI: %d hotwords exceed the limit of %d for this model; "
+                        "sending the first %d", len(terms), limit, limit)
+                    terms = terms[:limit]
+                payload["keyterms_prompt"] = terms
+
         return payload
+
+    def _keyterms_limit(self, models: Optional[List[str]]) -> int:
+        """The most key terms every model in the fallback list accepts."""
+        if not models:
+            return self.KEYTERMS_LIMIT_DEFAULT
+        return min(self.KEYTERMS_LIMITS.get(m.lower(), self.KEYTERMS_LIMIT_OTHER) for m in models)
 
     def _poll(self, client: httpx.Client, transcript_id: str) -> Dict[str, Any]:
         deadline = time.monotonic() + self.poll_timeout
@@ -310,10 +351,21 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
                                   "description": "Seconds between status polls"},
                 "poll_timeout": {"type": "number", "default": 3600.0,
                                  "description": "Polling timeout in seconds"},
-                "boost_param": {"type": "string", "default": "default",
-                                "description": "Boost strength for word_boost (low/default/high)"},
+                "remove_disfluencies": {"type": "boolean", "default": True,
+                                        "description": "Send disfluencies: false (filler words left out)"},
+                "upload_timeout": {"type": "number", "default": UPLOAD_WRITE_TIMEOUT_SECONDS,
+                                   "description": "Seconds allowed to upload the audio file"},
             },
         }
+
+
+def _positive_seconds(value: Any, default: float) -> float:
+    """A positive number of seconds, else the default."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return default
+    return seconds if math.isfinite(seconds) and seconds > 0 else default
 
 
 def _ms_to_s(ms: Optional[int]) -> Optional[float]:

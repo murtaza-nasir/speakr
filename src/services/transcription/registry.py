@@ -381,6 +381,12 @@ class ConnectorRegistry:
                 # AssemblyAI would reject). Account default when blank; a
                 # comma-separated list becomes an ordered speech_models fallback.
                 'model': os.environ.get('ASSEMBLYAI_SPEECH_MODEL', ''),
+                # On by default: filler words stay out of the transcript, as
+                # they did before assemblyai-stt-3-7 became the default (#794).
+                'remove_disfluencies': os.environ.get('ASSEMBLYAI_REMOVE_DISFLUENCIES', 'true'),
+                # Seconds allowed to send the audio file (#795). The connector
+                # uses 1800 when this is blank or not a positive number.
+                'upload_timeout': os.environ.get('ASSEMBLYAI_UPLOAD_TIMEOUT', ''),
             }
 
         elif connector_name == 'openasr':
