@@ -62,6 +62,8 @@ META = {
         "static/dist/share-page-GGGG7777.js": {"entryPoint": "static/js/share-page.js", "imports": []},
         "static/dist/modules/admin/asr-models-HHHH8888.js": {
             "entryPoint": "static/js/modules/admin/asr-models.js", "imports": []},
+        "static/dist/modules/admin/jobs-JJJJ9999.js": {
+            "entryPoint": "static/js/modules/admin/jobs.js", "imports": []},
     },
 }
 
@@ -69,7 +71,8 @@ META = {
 PAGES = {
     "/": [("app.modular.js", "dist/app.modular-AAAA1111.js")],
     "/admin": [("global-header.js", "dist/global-header-EEEE5555.js"),
-               ("modules/admin/asr-models.js", "dist/modules/admin/asr-models-HHHH8888.js")],
+               ("modules/admin/asr-models.js", "dist/modules/admin/asr-models-HHHH8888.js"),
+               ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js")],
     "/account": [("global-header.js", "dist/global-header-EEEE5555.js")],
     "/inquire": [("inquire-modules.js", "dist/inquire-modules-FFFF6666.js")],
     "share": [("share-page.js", "dist/share-page-GGGG7777.js")],

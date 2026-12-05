@@ -4,8 +4,10 @@
  * Vue app and the standalone pages (account, admin, group management, share,
  * inquire) use the same one: it sets
  *
- *   window.confirmDialog({ title?, message, confirmLabel?, cancelLabel?, danger?, alternateLabel? })
+ *   window.confirmDialog({ title?, message, warning?, confirmLabel?, cancelLabel?, danger?, alternateLabel? })
  *       -> Promise<boolean>         true when confirmed
+ *       A warning is a second paragraph in the danger color, for what
+ *       the action takes with it (the recording of a failed upload).
  *       With alternateLabel, a second answer is offered on a button between
  *       Cancel and the confirming one, and the promise is 'alternate' for it.
  *   window.alertDialog({ title?, message, confirmLabel?, content?, size? })
@@ -66,6 +68,7 @@
             confirmLabel: text(given.confirmLabel) || t('common.ok', 'OK'),
             cancelLabel: type === 'alert' ? '' : (text(given.cancelLabel) || t('common.cancel', 'Cancel')),
             alternateLabel: type === 'confirm' ? text(given.alternateLabel) : '',
+            warning: type === 'confirm' ? text(given.warning) : '',
             danger: type === 'confirm' && !!given.danger,
             value: type === 'prompt' ? text(given.value) : '',
             placeholder: type === 'prompt' ? text(given.placeholder) : '',
@@ -146,6 +149,13 @@
         body.appendChild(message);
         // An element in place of the message is too long to be read out as the description
         if (!spec.content || !spec.title) panel.setAttribute(spec.title ? 'aria-describedby' : 'aria-labelledby', message.id);
+        if (spec.warning) {
+            const warning = el('p', 'app-dialog__warning', spec.warning);
+            warning.id = `${id}-warning`;
+            warning.setAttribute('data-app-dialog-warning', '');
+            body.appendChild(warning);
+            if (spec.title) panel.setAttribute('aria-describedby', `${message.id} ${warning.id}`);
+        }
         let input = null;
         if (spec.kind === 'prompt') {
             input = el('input', 'field app-dialog__input');

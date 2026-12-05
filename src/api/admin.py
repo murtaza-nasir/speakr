@@ -18,7 +18,7 @@ from src.models.recording_status import RUNNING_STATUSES, WAITING_STATUSES
 from src.utils import *
 from src.utils.route_errors import internal_error
 from src.utils.localization import translate, api_error
-from src.utils.request_body import (DB_INT_MAX, flag_fields, id_args_error, int_args_error, is_int,
+from src.utils.request_body import (DB_INT_MAX, bool_field, flag_fields, id_args_error, int_args_error, is_int,
                                     json_object_body)
 from src.utils.search import contains_pattern, LIKE_ESCAPE
 from src.services.retention import (is_recording_exempt_from_deletion, get_retention_days_for_recording,
@@ -1080,6 +1080,195 @@ def admin_get_stats_overview():
         return jsonify(api_error('unauthorized')), 403
     from src.services.admin_stats import build_overview
     return jsonify(build_overview(request.args.get('days', 30, type=int)))
+
+
+# --- Jobs tab ---
+#
+# The background jobs of every account, for full administrators. The list,
+# the overview and their rules: src/services/admin_jobs.py. The actions and
+# who may take them: src/services/job_actions.py, shared with the owner's
+# routes in src/api/recordings.py.
+
+def _job_action_answer(outcome):
+    """The answer to an action on one job: the job as a row of the list
+    (None when it is gone), or the api_error of a refusal."""
+    from src.services import admin_jobs
+    if not outcome.ok:
+        return jsonify(api_error(outcome.error)), outcome.status
+    return jsonify({
+        'success': True,
+        'result': outcome.result,
+        'recording_deleted': outcome.recording_deleted,
+        'message': outcome.message,
+        'job': admin_jobs.job_row(outcome.job_id),
+    }), outcome.status
+
+
+def _bulk_answer(result):
+    from src.utils.localization import skipped_entry
+    return jsonify({
+        'success': True,
+        'action': result.action,
+        'done': result.done,
+        'skipped': [skipped_entry(job_id, code) for job_id, code in result.skipped],
+    })
+
+
+@admin_bp.route('/admin/jobs', methods=['GET'])
+@login_required
+def admin_jobs_list():
+    """One page of the jobs of every account, filtered, counted and ordered
+    in SQL. Query: status, queue, job_type, user_id, q, since, page,
+    per_page (at most 100). Unknown values are ignored."""
+    if not current_user.is_admin:
+        return jsonify(api_error('unauthorized')), 403
+    from src.services import admin_jobs
+    filters = admin_jobs.parse_filters(request.args)
+    return jsonify(admin_jobs.list_page(filters, request.args.get('page', 1),
+                                        request.args.get('per_page', admin_jobs.DEFAULT_PER_PAGE)))
+
+
+@admin_bp.route('/admin/jobs/overview', methods=['GET'])
+@login_required
+def admin_jobs_overview():
+    """One card per queue: running, waiting, the oldest wait, the failures
+    of the last 24 hours and the state of the queue."""
+    if not current_user.is_admin:
+        return jsonify(api_error('unauthorized')), 403
+    from src.services import admin_jobs
+    return jsonify(admin_jobs.overview())
+
+
+@admin_bp.route('/admin/jobs/<int:job_id>', methods=['GET'])
+@login_required
+def admin_job_details(job_id):
+    """One job with its timeline and the other jobs of its recording."""
+    if not current_user.is_admin:
+        return jsonify(api_error('unauthorized')), 403
+    from src.services import admin_jobs
+    found = admin_jobs.details(job_id)
+    if found is None:
+        return jsonify(api_error('job_not_found')), 404
+    return jsonify({'job': found})
+
+
+def _job_action(action, job_id):
+    if not current_user.is_admin:
+        return jsonify(api_error('unauthorized')), 403
+    try:
+        return _job_action_answer(action(job_id, current_user, admin=True))
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Admin job action on job {job_id} failed: {describe_error(e)}", exc_info=True)
+        return jsonify(api_error('unexpected_error')), 500
+
+
+@admin_bp.route('/admin/jobs/<int:job_id>/retry', methods=['POST'])
+@login_required
+@audit.emits('admin.job.retried')
+def admin_job_retry(job_id):
+    """Queue a failed job again, as its owner's Retry does."""
+    from src.services import job_actions
+    return _job_action(job_actions.retry, job_id)
+
+
+@admin_bp.route('/admin/jobs/<int:job_id>/retry-now', methods=['POST'])
+@login_required
+@audit.emits('admin.job.retried')
+def admin_job_retry_now(job_id):
+    """Let a job that waits for its next attempt start at the next free worker."""
+    from src.services import job_actions
+    return _job_action(job_actions.retry_now, job_id)
+
+
+@admin_bp.route('/admin/jobs/<int:job_id>/cancel', methods=['POST'])
+@login_required
+@audit.emits('recording.job.canceled', 'admin.job.canceled')
+def admin_job_cancel(job_id):
+    """Cancel a waiting or running job."""
+    from src.services import job_actions
+    return _job_action(job_actions.cancel, job_id)
+
+
+@admin_bp.route('/admin/jobs/<int:job_id>', methods=['DELETE'])
+@login_required
+@audit.emits('recording.job.canceled', 'admin.job.canceled', 'admin.job.deleted')
+def admin_job_delete(job_id):
+    """As DELETE on the owner's route: a waiting or running job is canceled,
+    an ended one removed (a failed new upload with its recording)."""
+    from src.services import job_actions
+    return _job_action(job_actions.cancel_or_delete, job_id)
+
+
+@admin_bp.route('/admin/jobs/bulk', methods=['POST'])
+@login_required
+@audit.emits('recording.job.canceled', 'admin.job.retried', 'admin.job.canceled', 'admin.job.deleted')
+def admin_jobs_bulk():
+    """One action on up to 100 jobs: {"action": retry | retry_now | cancel |
+    delete, "ids": [...]}. Each job by the rules of one job; the answer lists
+    the jobs done and the jobs skipped with the reason."""
+    if not current_user.is_admin:
+        return jsonify(api_error('unauthorized')), 403
+    from src.services import job_actions
+    from src.utils.request_body import is_int_list
+    data, error = json_object_body()
+    if error:
+        return error
+    action = data.get('action')
+    if action not in job_actions.BULK_ACTIONS:
+        return jsonify(api_error('job_bulk_action_invalid')), 400
+    ids = data.get('ids')
+    if not is_int_list(ids) or not ids or len(ids) > job_actions.BULK_LIMIT:
+        return jsonify(api_error('job_bulk_ids_invalid', limit=job_actions.BULK_LIMIT)), 400
+    try:
+        return _bulk_answer(job_actions.bulk(action, ids, current_user, admin=True))
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Admin bulk job action failed: {describe_error(e)}", exc_info=True)
+        return jsonify(api_error('unexpected_error')), 500
+
+
+@admin_bp.route('/admin/jobs/clear', methods=['POST'])
+@login_required
+@audit.emits('admin.jobs.cleared', 'admin.job.retried')
+def admin_jobs_clear():
+    """The completed or failed jobs of the filtered list, all at once:
+    {"status": completed | failed, "filters": {queue, job_type, user_id, q,
+    since}}. With "action": "retry" (status failed) each one is retried
+    instead, and "temporary_only": true limits that to the failures after a
+    temporary error."""
+    if not current_user.is_admin:
+        return jsonify(api_error('unauthorized')), 403
+    from src.services import admin_jobs, job_actions
+    from dataclasses import replace
+    data, error = json_object_body()
+    if error:
+        return error
+    status = data.get('status')
+    action = data.get('action', 'clear')
+    if status not in job_actions.CLEARABLE or action not in ('clear', 'retry') \
+            or (action == 'retry' and status != 'failed'):
+        return jsonify(api_error('job_clear_status_invalid')), 400
+    temporary_only, flag_error = bool_field(data, 'temporary_only', False, 'invalid_boolean_flag')
+    if flag_error:
+        return flag_error
+    raw = data.get('filters')
+    filters = admin_jobs.parse_filters(raw if isinstance(raw, dict) else {})
+    filters = replace(filters, status=status)
+    condition = admin_jobs.condition(filters)
+    if temporary_only and action == 'retry':
+        condition = db.and_(condition, ProcessingJob.retry_count >= admin_jobs.max_attempts())
+    used = [name for name in filters.used() if name != 'status']
+    try:
+        if action == 'retry':
+            return _bulk_answer(job_actions.retry_matching(current_user, condition, admin=True, filters=used,
+                                                           temporary_only=temporary_only))
+        count = job_actions.clear(current_user, status, condition, admin=True, filters=used)
+        return jsonify({'success': True, 'count': count})
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Admin clear of {status} jobs failed: {describe_error(e)}", exc_info=True)
+        return jsonify(api_error('unexpected_error')), 500
 
 
 # --- Token Usage Stats ---

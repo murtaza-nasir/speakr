@@ -264,7 +264,7 @@ def test_daily_run_cleans_up_old_jobs(monkeypatch):
     calls = []
     monkeypatch.setattr(startup, 'scheduled_deletion_due', lambda: False)
     monkeypatch.setattr(ownerless_cleanup, 'run_ownerless_cleanup', lambda: None)
-    monkeypatch.setattr(job_queue, 'cleanup_old_jobs', lambda max_age_hours: calls.append(max_age_hours))
+    monkeypatch.setattr(job_queue, 'cleanup_old_jobs', lambda **kwargs: calls.append(kwargs))
     startup.run_daily_maintenance(app)
-    # A week: the admin overview counts the failed jobs of the last 7 days.
-    assert calls == [7 * 24]
+    # The defaults: completed after 24 hours, failed after job_failed_retention_hours.
+    assert calls == [{}]

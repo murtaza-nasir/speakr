@@ -223,6 +223,14 @@ def _add_folder_group_name_index(engine, app):
             'ON folder (name, group_id) WHERE group_id IS NOT NULL'))
 
 
+def _add_processing_job_admin_indexes(engine, app):
+    """The indexes of the admin Jobs tab (ProcessingJob.__table_args__)."""
+    for name, columns in (('ix_processing_job_status_type', 'status, job_type'),
+                          ('ix_processing_job_completed_at', 'completed_at')):
+        if create_index_if_not_exists(engine, name, 'processing_job', columns):
+            app.logger.info(f"Created index {name} on processing_job")
+
+
 def initialize_database(app):
     """
     Initialize database schema and run migrations.
@@ -1498,6 +1506,15 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Plaintext account token cleanup skipped, retried next start: {e}")
+
+        # The Jobs tab of the admin page counts and filters processing jobs
+        # by state, queue and end time.
+        try:
+            run_once(engine, '0012_processing_job_admin_indexes',
+                     lambda eng: _add_processing_job_admin_indexes(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Processing job indexes skipped, retried next start: {e}")
 
     with _migration_section(app, failures, "inquire mode chunk backfill"):
         # Process existing recordings for inquire mode (chunk and embed them)

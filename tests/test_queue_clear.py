@@ -161,7 +161,7 @@ def test_removing_a_failed_new_upload_row_deletes_its_recording_as_before():
     job_id = _job(me, recording_id, 'failed', is_new_upload=True)
     sibling = _job(me, recording_id, 'completed', job_type='convert')
     storage = MagicMock()
-    with patch('src.api.recordings.get_storage_service', return_value=storage):
+    with patch('src.services.job_actions.get_storage_service', return_value=storage):
         assert _client(me).delete(f'/api/recordings/jobs/{job_id}').status_code == 200
     storage.delete.assert_called_once_with('local://w.wav', missing_ok=True)
     assert _status(job_id) is None and _status(sibling) is None

@@ -1092,20 +1092,6 @@ def regenerate_title(recording_id):
         return internal_error(e)
 
 
-def _cancel_remote_asr_jobs(jobs):
-    """Best-effort cancel of the WhisperX ASR jobs saved on these processing jobs.
-
-    The saved task of a job is cleared once the service confirms the cancel.
-    """
-    try:
-        from src.services.transcription.provider_tasks import release_remote_task
-        for job in jobs:
-            if job.provider_task:
-                release_remote_task(job)
-    except Exception as e:
-        current_app.logger.warning(f"Cancelling ASR service jobs failed: {e}")
-
-
 @recordings_bp.route('/recording/<int:recording_id>/reset_status', methods=['POST'])
 @login_required
 def reset_status(recording_id):
@@ -1132,13 +1118,8 @@ def reset_status(recording_id):
             # A job still waiting in the queue would claim the recording
             # later and overwrite the reset. A running job cannot be stopped
             # from here; it finishes on its own and sets a final status.
-            # A queued job may hold an ASR service job from an earlier
-            # attempt; that job is cancelled on the service.
-            _cancel_remote_asr_jobs(ProcessingJob.query.filter_by(
-                recording_id=recording.id, status='queued').all())
-            ProcessingJob.query.filter_by(recording_id=recording.id, status='queued').update(
-                {'status': 'failed', 'error_message': 'Cancelled by manual reset.'},
-                synchronize_session=False)
+            from src.services import job_actions
+            job_actions.retire_waiting_jobs(recording.id)
             db.session.commit()
             current_app.logger.info(f"Manually reset status for recording {recording_id} to FAILED.")
 
@@ -3123,63 +3104,30 @@ def get_job_queue_status():
         return jsonify(api_error('unexpected_error')), 500
 
 
+def _job_action_error(outcome):
+    return jsonify(api_error(outcome.error)), outcome.status
+
+
 @recordings_bp.route('/api/recordings/jobs/<int:job_id>/retry', methods=['POST'])
 @login_required
+@audit.emits('admin.job.retried')
 def retry_failed_job(job_id):
-    """Retry a failed job."""
+    """Retry a failed job (src/services/job_actions.py)."""
+    from src.services import job_actions
     try:
-        from src.models import ProcessingJob
-
-        job = db.session.get(ProcessingJob, job_id)
-        if not job:
-            return jsonify(api_error('job_not_found')), 404
-
-        if job.user_id != current_user.id:
-            return jsonify(api_error('access_denied')), 403
-
-        if job.status != 'failed':
-            return jsonify(api_error('job_retry_failed_only')), 400
-
-        # Only one job of a type may be queued or running per recording
-        # (ux_processing_job_active_type), so a newer one blocks the retry.
-        active = ProcessingJob.query.filter(
-            ProcessingJob.recording_id == job.recording_id,
-            ProcessingJob.job_type == job.job_type,
-            ProcessingJob.status.in_(['queued', 'processing']),
-        ).first()
-        if active:
-            return jsonify(api_error('recording_already_processing')), 409
-
-        # Reset job for retry
-        job.status = 'queued'
-        job.error_message = None
-        job.retry_count = 0
-        job.started_at = None
-        job.completed_at = None
-        job.progress_done = None
-        job.progress_total = None
-        job.progress_kind = None
-        job.stage = None
-        job.stage_detail = None
-        job.cancel_requested_at = None
-        db.session.commit()
-
-        current_app.logger.info(f"Job {job_id} queued for retry by user {current_user.id}")
-        return jsonify({'success': True, 'message': translate('server.apiMessage.jobQueuedForRetry')})
-
-    except IntegrityError:
-        # A job of the same type was queued between the check and the commit.
-        db.session.rollback()
-        return jsonify(api_error('recording_already_processing')), 409
+        outcome = job_actions.retry(job_id, current_user)
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Error retrying job {job_id}: {e}", exc_info=True)
         return jsonify(api_error('unexpected_error')), 500
+    if not outcome.ok:
+        return _job_action_error(outcome)
+    return jsonify({'success': True, 'message': outcome.message})
 
 
 @recordings_bp.route('/api/recordings/jobs/<int:job_id>', methods=['DELETE'])
 @login_required
-@audit.emits('recording.job.canceled')
+@audit.emits('recording.job.canceled', 'admin.job.canceled', 'admin.job.deleted')
 def delete_job(job_id):
     """Cancel a waiting or running job, or remove a finished one from the list.
 
@@ -3196,95 +3144,37 @@ def delete_job(job_id):
       its audio are deleted with it, as before (200).
 
     A stitch or merge job that waits or runs is not canceled (409,
-    job_not_cancelable). The owner of the job may do all of this; an
-    administrator may cancel another user's waiting or running job.
-    The recording after a cancel: src/services/job_cancel.py.
+    job_not_cancelable). The owner of the job or a full administrator may
+    do all of this (src/services/job_actions.py). The recording after a
+    cancel: src/services/job_cancel.py.
     """
+    from src.services import job_actions
     try:
-        from src.models import ProcessingJob
-
-        job = db.session.get(ProcessingJob, job_id)
-        if not job:
-            return jsonify(api_error('job_not_found')), 404
-
-        active = job.status in ('queued', 'processing')
-        if job.user_id != current_user.id and not (active and current_user.is_admin):
-            return jsonify(api_error('access_denied')), 403
-
-        if active:
-            from src.services.job_cancel import cancel_job, NotCancelable
-            try:
-                outcome = cancel_job(job_id)
-            except NotCancelable:
-                return jsonify(api_error('job_not_cancelable')), 409
-            if outcome == 'removed':
-                current_app.logger.info(f"Job {job_id} canceled by user {current_user.id}")
-                return jsonify({'success': True, 'canceled': True, 'cancel_requested': False,
-                                'message': translate('server.apiMessage.jobCanceled')})
-            if outcome == 'cancel_requested':
-                current_app.logger.info(f"Cancel of job {job_id} requested by user {current_user.id}")
-                return jsonify({'success': True, 'canceled': False, 'cancel_requested': True,
-                                'message': translate('server.apiMessage.jobCancelRequested')}), 202
-            if outcome == 'gone':
-                return jsonify(api_error('job_not_found')), 404
-            # The job ended while the cancel was on its way: nothing was
-            # canceled, and the row stays for the list of finished jobs.
-            return jsonify(api_error('job_already_finished')), 409
-
-        # A transcription still running on the WhisperX ASR service is
-        # cancelled there, and a finished one has its stored transcript removed.
-        _cancel_remote_asr_jobs([job])
-
-        # If it's a failed new upload, also delete the recording
-        if job.status == 'failed' and job.is_new_upload:
-            recording = db.session.get(Recording, job.recording_id)
-            if recording:
-                # Delete audio file
-                if recording.audio_path:
-                    try:
-                        get_storage_service().delete(recording.audio_path, missing_ok=True)
-                    except Exception as e:
-                        current_app.logger.error(f"Error deleting audio file of recording {recording.id}: "
-                                                 f"{loggable_error(e, recording.audio_path)}")
-                # Delete ALL processing jobs for this recording first
-                ProcessingJob.query.filter_by(recording_id=recording.id).delete()
-                # The session of a failed browser recording holds its title and notes.
-                from src.services.recording_deletion import forget_recording_sessions
-                forget_recording_sessions(recording.id)
-                db.session.delete(recording)
-            else:
-                db.session.delete(job)
-        else:
-            # Just delete this job
-            db.session.delete(job)
-        db.session.commit()
-
-        current_app.logger.info(f"Job {job_id} deleted by user {current_user.id}")
-        return jsonify({'success': True, 'message': translate('server.apiMessage.jobDeleted')})
-
+        outcome = job_actions.cancel_or_delete(job_id, current_user)
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Error deleting job {job_id}: {e}", exc_info=True)
         return jsonify(api_error('unexpected_error')), 500
+    if not outcome.ok:
+        return _job_action_error(outcome)
+    if outcome.result == 'deleted':
+        return jsonify({'success': True, 'message': outcome.message})
+    canceled = outcome.result == 'removed'
+    return jsonify({'success': True, 'canceled': canceled, 'cancel_requested': not canceled,
+                    'message': outcome.message}), outcome.status
 
 
 @recordings_bp.route('/api/recordings/jobs/clear-completed', methods=['POST'])
 @login_required
 def clear_completed_jobs():
     """Clear all completed jobs for the current user."""
+    from src.models import ProcessingJob
+    from src.services import job_actions
     try:
-        from src.models import ProcessingJob
-
-        deleted = ProcessingJob.query.filter(
-            ProcessingJob.user_id == current_user.id,
-            ProcessingJob.status == 'completed'
-        ).delete(synchronize_session=False)
-
-        db.session.commit()
-        current_app.logger.info(f"Cleared {deleted} completed jobs for user {current_user.id}")
+        deleted = job_actions.clear(current_user, 'completed', ProcessingJob.user_id == current_user.id)
         return jsonify({'success': True, 'deleted': deleted})
-
     except Exception as e:
+        db.session.rollback()
         current_app.logger.error(f"Error clearing completed jobs: {e}", exc_info=True)
         return jsonify(api_error('unexpected_error')), 500
 
@@ -3298,22 +3188,11 @@ def clear_failed_jobs():
     each can be reprocessed or deleted; DELETE on one failed job of a new
     upload is the call that deletes its recording as well.
     """
+    from src.models import ProcessingJob
+    from src.services import job_actions
     try:
-        from src.models import ProcessingJob
-
-        failed = ProcessingJob.query.filter(
-            ProcessingJob.user_id == current_user.id,
-            ProcessingJob.status == 'failed'
-        )
-        # An ASR service job that could not be removed when its processing
-        # job failed gets one more attempt before the row goes.
-        _cancel_remote_asr_jobs(failed.filter(ProcessingJob.provider_task.isnot(None)).all())
-        deleted = failed.delete(synchronize_session=False)
-
-        db.session.commit()
-        current_app.logger.info(f"Cleared {deleted} failed jobs for user {current_user.id}")
+        deleted = job_actions.clear(current_user, 'failed', ProcessingJob.user_id == current_user.id)
         return jsonify({'success': True, 'deleted': deleted})
-
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Error clearing failed jobs: {e}", exc_info=True)

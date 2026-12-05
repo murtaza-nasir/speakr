@@ -1193,7 +1193,7 @@ def test_cleanup_of_old_jobs_tries_the_remote_job_once_more(audio, remote):
         job = db.session.get(ProcessingJob, job_id)
         job.completed_at = datetime.utcnow() - timedelta(hours=48)
         db.session.commit()
-    job_queue.cleanup_old_jobs(max_age_hours=24)
+    job_queue.cleanup_old_jobs(max_age_hours=24, failed_max_age_hours=24)
     with app.app_context():
         assert db.session.get(ProcessingJob, job_id) is None
     assert 'job0037' in remote.cancelled

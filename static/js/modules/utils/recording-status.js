@@ -33,3 +33,15 @@ export const isSettledStatus = (status) => SETTLED_STATUSES.includes(status);
 
 // Stuck or failed: the reset action is offered.
 export const isResettableStatus = (status) => RESETTABLE_STATUSES.includes(status);
+
+// The states of a processing job (ProcessingJob.status), lower case. Copies of
+// the *_JOB_STATES of src/models/recording_status.py, checked by the same test.
+export const JOB_STATES = Object.freeze(['queued', 'processing', 'completed', 'failed']);
+export const ACTIVE_JOB_STATES = Object.freeze(['queued', 'processing']);
+export const ENDED_JOB_STATES = Object.freeze(['completed', 'failed']);
+
+// A job waits for a worker or runs: it may be canceled.
+export const isActiveJobState = (state) => ACTIVE_JOB_STATES.includes(state);
+
+// A job has ended (completed or failed).
+export const isEndedJobState = (state) => ENDED_JOB_STATES.includes(state);

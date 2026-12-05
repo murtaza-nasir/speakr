@@ -536,7 +536,8 @@
       "ssoApiSubjectClaimDesc": "Claim d'un jeton d'accès SSO qui désigne l'utilisateur : sub (par défaut) ou oid. Avec oid, un jeton dont le sub ne correspond à aucun compte est associé par ses claims tid et oid, enregistrés lors de la dernière connexion SSO à Speakr. Utilisez oid pour Microsoft Entra ID.",
       "ssoApiExchangeClientsDesc": "ID de clients OIDC séparés par des virgules dont les jetons d'accès peuvent être échangés contre des jetons d'API. Chacun doit aussi figurer dans sso_api_allowed_clients. Vide signifie qu'aucun échange n'est autorisé. N'ajoutez que des applications qui synchronisent en arrière-plan, jamais un serveur d'outils comme Open WebUI.",
       "permissionCreateGroupsDesc": "Qui peut créer des groupes. La personne qui crée un groupe en devient l'administrateur.",
-      "userSearchScopeDesc": "Qui les utilisateurs peuvent trouver lors d’un partage."
+      "userSearchScopeDesc": "Qui les utilisateurs peuvent trouver lors d’un partage.",
+      "jobFailedRetentionHoursDesc": "Heures pendant lesquelles une tâche de traitement en échec reste dans l’onglet Tâches après sa fin. Les tâches terminées sont conservées 24 heures. 0 conserve les tâches en échec jusqu’à ce qu’elles soient retirées."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -643,7 +644,6 @@
     "summarizingRecordings": "Résumé en cours",
     "audioRemovedRecordings": "Audio supprimé",
     "archivedRecordings": "Archivés",
-    "jobQueue": "File d'attente : {{queued}} en attente, {{running}} en cours",
     "jobsFailed7d": "{{count}} en échec ces 7 derniers jours",
     "statsPage": {
       "lastDays": "{{count}} jours",
@@ -654,7 +654,6 @@
       "failureRate": "Échecs",
       "failedOf": "{{failed}} sur {{total}} ({{pct}} %)",
       "health": "État",
-      "latestFailures": "Derniers enregistrements en échec",
       "usageAndCost": "Utilisation et coût",
       "llmTokensPerDay": "Tokens du modèle de langage par jour, par tâche",
       "minutesPerDay": "Audio transcrit par jour (minutes)",
@@ -939,7 +938,264 @@
       "max_duration_seconds": "Audio le plus long par requête (secondes)"
     },
     "copyAsModel": "Copier comme modèle",
-    "serverDefault": "Valeur par défaut du serveur"
+    "serverDefault": "Valeur par défaut du serveur",
+    "hoursUnit": "heures"
+  },
+  "adminJobs": {
+    "tab": "Tâches",
+    "title": "Tâches",
+    "tabFailed": "1 tâche en échec au cours des dernières 24 heures",
+    "tabFailedPlural": "{{count}} tâches en échec au cours des dernières 24 heures",
+    "tabStalled": "Une file est bloquée",
+    "autoRefresh": "Actualisation automatique",
+    "updatedNow": "Mis à jour à l’instant",
+    "updatedAgo": "Mis à jour il y a {{time}}",
+    "refreshFailed": "La liste n’a pas pu être actualisée. Elle montre les tâches de la dernière actualisation réussie.",
+    "loadFailed": "Les tâches n’ont pas pu être chargées.",
+    "totals": {
+      "running": "En cours",
+      "waiting": "En attente",
+      "failed": "En échec (24 h)",
+      "completed": "Terminées (24 h)"
+    },
+    "overview": {
+      "filterQueue": "Afficher les tâches de la file {{queue}}",
+      "running": "En cours : {{running}} sur {{workers}} processus",
+      "waiting": "En attente : {{count}}",
+      "oldest": "la plus ancienne {{time}}",
+      "stuck": "Bloquées : {{count}}",
+      "failed24h": "En échec sur 24 h : {{count}}"
+    },
+    "queues": {
+      "transcription": "Transcription",
+      "summary": "Résumé et traduction",
+      "index": "Index de recherche",
+      "convert": "Conversion et découpe"
+    },
+    "queueStates": {
+      "idle": "Inactive",
+      "working": "Active",
+      "backlog": "Retard",
+      "stalled": "Bloquée"
+    },
+    "states": {
+      "running": "En cours",
+      "canceling": "Annulation",
+      "waiting": "En attente",
+      "retrying": "Nouvel essai",
+      "failed": "En échec",
+      "completed": "Terminée"
+    },
+    "types": {
+      "transcribe": "Transcription",
+      "reprocess_transcription": "Retraitement de la transcription",
+      "stitch": "Assemblage de l’enregistrement direct",
+      "merge": "Fusion",
+      "summarize": "Résumé",
+      "reprocess_summary": "Retraitement du résumé",
+      "translate_transcription": "Traduction",
+      "index_chunks": "Index de recherche",
+      "convert": "Conversion",
+      "trim": "Découpe"
+    },
+    "stages": {
+      "converting": "Conversion",
+      "assembling": "Assemblage",
+      "joining": "Fusion",
+      "transcribing": "Transcription",
+      "summarizing": "Résumé",
+      "translating": "Traduction",
+      "indexing": "Indexation",
+      "trimming": "Découpe",
+      "titling": "Titre",
+      "checking": "Vérification",
+      "processing": "Traitement"
+    },
+    "stageDetails": {
+      "waiting": "en attente du service",
+      "preparing": "préparation",
+      "transcribing": "transcription",
+      "aligning": "alignement",
+      "diarizing": "identification des locuteurs"
+    },
+    "partsOf": "{{done}} sur {{total}}",
+    "canceling": "Annulation au prochain point sûr",
+    "nextAttemptIn": "Tentative {{attempt}}, prochaine dans {{time}}",
+    "nextAttemptDue": "La tentative {{attempt}} est due",
+    "inQueue": "N° {{position}} dans la file, en attente depuis {{time}}",
+    "waitingFor": "En attente depuis {{time}}",
+    "duration": {
+      "seconds": "{{count}} s",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "days": "{{count}} j",
+      "daysHours": "{{d}} j {{h}} h"
+    },
+    "filters": {
+      "status": "Statut",
+      "all": "Toutes",
+      "more": "Filtres",
+      "queue": "File",
+      "allQueues": "Toutes les files",
+      "jobType": "Type de tâche",
+      "allTypes": "Tous les types",
+      "user": "Utilisateur",
+      "userPlaceholder": "Nom d’utilisateur",
+      "since": "Depuis",
+      "search": "Tâche ou enregistrement",
+      "searchPlaceholder": "#123 ou rec 456",
+      "searchHelp": "#123 pour une tâche, rec 456 pour un enregistrement",
+      "searchInvalid": "Saisissez #123 pour une tâche ou rec 456 pour un enregistrement",
+      "clear": "Effacer les filtres"
+    },
+    "since": {
+      "1h": "Dernière heure",
+      "24h": "Dernières 24 heures",
+      "all": "Toutes celles conservées"
+    },
+    "clear": {
+      "retryTemporaryButton": "Relancer les échecs temporaires ({{count}})",
+      "completedButton": "Retirer les terminées ({{count}})",
+      "failedButton": "Retirer les échecs ({{count}})",
+      "completedTitle": "Retirer les tâches terminées ?",
+      "failedTitle": "Retirer les tâches en échec ?",
+      "retry_temporaryTitle": "Relancer les échecs temporaires ?",
+      "completedAll": "Les tâches terminées de tous les utilisateurs ({{count}}) sont retirées de la liste. Les enregistrements ne changent pas.",
+      "completedFiltered": "Les tâches terminées qui correspondent aux filtres ({{count}}) sont retirées de la liste. Les enregistrements ne changent pas.",
+      "failedAll": "Les tâches en échec de tous les utilisateurs ({{count}}) sont retirées de la liste. Les enregistrements sont conservés avec leur statut d’échec.",
+      "failedFiltered": "Les tâches en échec qui correspondent aux filtres ({{count}}) sont retirées de la liste. Les enregistrements sont conservés avec leur statut d’échec.",
+      "retry_temporaryAll": "Les tâches de tous les utilisateurs en échec après une erreur temporaire ({{count}}) sont remises en file.",
+      "retry_temporaryFiltered": "Les tâches qui correspondent aux filtres et ont échoué après une erreur temporaire ({{count}}) sont remises en file.",
+      "completedConfirm": "Retirer {{count}}",
+      "failedConfirm": "Retirer {{count}}",
+      "retry_temporaryConfirm": "Relancer {{count}}",
+      "cleared": "Tâches retirées : {{count}}"
+    },
+    "range": "{{first}} à {{last}} sur {{total}}",
+    "perPage": "Par page",
+    "selectAll": "Sélectionner toutes les tâches de cette page",
+    "selectJob": "Sélectionner la tâche #{{id}}",
+    "rowLabel": "Tâche #{{id}}, {{type}}, {{state}}",
+    "columns": {
+      "status": "Statut",
+      "job": "Tâche",
+      "owner": "Propriétaire",
+      "recording": "Enregistrement",
+      "progress": "Progression",
+      "time": "Durée",
+      "error": "Erreur"
+    },
+    "time": {
+      "running": "Durée d’exécution",
+      "waiting": "Temps d’attente",
+      "total": "Durée totale"
+    },
+    "stuck": "Bloquée",
+    "stuckHint": "En cours depuis {{time}}, plus longtemps que prévu",
+    "errorKinds": {
+      "temporary": "Temporaire",
+      "permanent": "Permanente"
+    },
+    "newUpload": "nouvel envoi",
+    "recordingShort": "enr.",
+    "filterByOwner": "Afficher les tâches de {{user}}",
+    "recordingId": "Identifiant de l’enregistrement",
+    "jobId": "Identifiant de la tâche",
+    "copyRecordingId": "Copier l’identifiant de l’enregistrement",
+    "copied": "{{what}} copié",
+    "copyFailed": "Le texte n’a pas pu être copié",
+    "moreActions": "Autres actions",
+    "moreActionsFor": "Autres actions pour la tâche #{{id}}",
+    "menu": {
+      "details": "Détails",
+      "ownerJobs": "Tâches de cet utilisateur",
+      "copyJobId": "Copier l’identifiant de la tâche",
+      "copyRecordingId": "Copier l’identifiant de l’enregistrement"
+    },
+    "actions": {
+      "retry": "Relancer",
+      "retry_now": "Relancer maintenant",
+      "cancel": "Annuler",
+      "delete": "Supprimer",
+      "retryJob": "Relancer la tâche #{{id}}",
+      "retryNowJob": "Relancer la tâche #{{id}} maintenant",
+      "cancelJob": "Annuler la tâche #{{id}}",
+      "deleteJob": "Supprimer la tâche #{{id}}"
+    },
+    "done": "Terminé",
+    "actionFailed": "L’action a échoué. Réessayez.",
+    "bulk": {
+      "label": "Actions pour les tâches sélectionnées",
+      "selected": "{{count}} sélectionnées",
+      "clear": "Effacer la sélection",
+      "done": {
+        "retry": "Relancées : {{count}}.",
+        "retry_now": "Confiées au prochain processus libre : {{count}}.",
+        "cancel": "Annulées : {{count}}.",
+        "delete": "Supprimées : {{count}}."
+      },
+      "skipped": "Ignorées : {{count}}.",
+      "skippedWhy": "Ignorées : {{count}} ({{reasons}})."
+    },
+    "confirm": {
+      "keep": "Conserver",
+      "cancelTitle": "Annuler cette tâche ?",
+      "cancelTitlePlural": "Annuler {{count}} tâches ?",
+      "cancelWaiting": "La tâche quitte la file et son enregistrement est remis dans l’état où il était avant la mise en file.",
+      "cancelWaitingPlural": "Les tâches quittent la file et leurs enregistrements sont remis dans l’état où ils étaient avant la mise en file.",
+      "cancelRunning": "Une tâche en cours s’arrête à son prochain point sûr et affiche Annulation jusque-là. Une tâche en attente quitte la file aussitôt.",
+      "cancelRunningPlural": "Les tâches en cours s’arrêtent à leur prochain point sûr et affichent Annulation jusque-là. Les tâches en attente quittent la file aussitôt.",
+      "deleteTitle": "Supprimer cette tâche ?",
+      "deleteTitlePlural": "Supprimer {{count}} tâches ?",
+      "deleteMessage": "La tâche est retirée de la liste.",
+      "deleteMessagePlural": "Les tâches sont retirées de la liste.",
+      "deleteUploads": "Cette tâche est l’envoi échoué d’un nouvel enregistrement. L’enregistrement et son audio sont supprimés avec elle, définitivement.",
+      "deleteUploadsPlural": "{{count}} de ces tâches sont des envois échoués de nouveaux enregistrements. Ces enregistrements et leur audio sont supprimés avec elles, définitivement."
+    },
+    "empty": {
+      "filtered": "Aucune tâche ne correspond à ces filtres",
+      "none": "Les files sont vides."
+    },
+    "drawer": {
+      "title": "Tâche #{{id}}",
+      "gone": "Cette tâche n’est plus dans la liste.",
+      "loadFailed": "Les détails n’ont pas pu être chargés.",
+      "openUser": "Ouvrir dans la gestion des utilisateurs",
+      "queue": "File",
+      "time": "Durée",
+      "stuckAfter": "Une tâche de cette file est considérée comme bloquée après {{time}}.",
+      "attempts": "Tentatives",
+      "firstAttempt": "Première tentative",
+      "attemptsSoFar": "Tentative {{attempt}} sur {{max}}",
+      "policyTemporary": "Erreur temporaire, échec après 1 tentative (aucune relance automatique)",
+      "policyTemporaryPlural": "Erreur temporaire, échec après {{count}} tentatives (relances automatiques : {{retries}})",
+      "policyPermanent": "Erreur permanente, non relancée",
+      "copy": "Copier",
+      "timeline": "Chronologie",
+      "otherJobs": "Autres tâches de cet enregistrement"
+    },
+    "timeline": {
+      "queued": "Mise en file",
+      "attemptsFailed": "Tentatives précédentes échouées : {{count}}",
+      "started": "Tentative {{attempt}} démarrée",
+      "next_attempt": "Tentative {{attempt}} prévue",
+      "cancel_requested": "Annulation demandée",
+      "completed": "Terminée",
+      "failed": "En échec"
+    },
+    "stats": {
+      "title": "File des tâches",
+      "waiting": "{{count}} en attente",
+      "running": "{{count}} en cours",
+      "viewFailed": "Voir les tâches en échec"
+    },
+    "paging": {
+      "first": "Première page des tâches",
+      "previous": "Page précédente des tâches",
+      "next": "Page suivante des tâches",
+      "last": "Dernière page des tâches"
+    }
   },
   "apiTokens": {
     "activeTokens": "Jetons actifs",
@@ -4081,7 +4337,12 @@
       "trim_needs_times": "Chaque segment doit avoir un temps de début et de fin.",
       "trim_busy": "L'enregistrement est en cours de traitement. Réessayez une fois terminé.",
       "trim_failed": "L'enregistrement n'a pas pu être rogné.",
-      "trim_store_failed": "L'audio rogné n'a pas pu être enregistré."
+      "trim_store_failed": "L'audio rogné n'a pas pu être enregistré.",
+      "job_not_retrying": "Cette tâche n’attend pas sa prochaine tentative",
+      "job_still_active": "Annulez la tâche avant de la supprimer",
+      "job_bulk_action_invalid": "Action inconnue. Utilisez retry, retry_now, cancel ou delete.",
+      "job_bulk_ids_invalid": "Envoyez une liste de 1 à {{limit}} identifiants de tâches",
+      "job_clear_status_invalid": "Seules les tâches terminées ou en échec peuvent être retirées, et seules les tâches en échec relancées"
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
@@ -4128,7 +4389,8 @@
       "voiceProfileCleared": "Profil vocal effacé pour {{name}}",
       "translationQueued": "Traduction en file d'attente",
       "translationAlreadyRunning": "Cet enregistrement est déjà en cours de traduction.",
-      "translationSameLanguage": "La transcription est déjà en {{target}}."
+      "translationSameLanguage": "La transcription est déjà en {{target}}.",
+      "jobRetryNow": "La tâche démarre sur le prochain processus libre"
     },
     "form": {
       "required": "Ce champ est obligatoire.",

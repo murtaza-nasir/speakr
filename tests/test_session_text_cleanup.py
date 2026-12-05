@@ -162,7 +162,7 @@ def test_dismissing_the_failed_job_of_a_browser_recording_deletes_its_session(us
     db.session.add(job)
     db.session.commit()
     rec_id = rec.id
-    with patch("src.api.recordings._cancel_remote_asr_jobs"):
+    with patch("src.services.job_actions.release_provider_tasks"):
         response = _client(user).delete(f"/api/recordings/jobs/{job.id}")
     assert response.status_code == 200, response.data
     db.session.expire_all()

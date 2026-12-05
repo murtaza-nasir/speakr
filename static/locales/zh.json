@@ -536,7 +536,8 @@
       "ssoApiSubjectClaimDesc": "SSO 访问令牌中标识用户的声明：sub（默认）或 oid。设为 oid 时，sub 不匹配任何账户的令牌将按其 tid 和 oid 声明匹配，这两个值在最近一次通过 SSO 登录 Speakr 时保存。Microsoft Entra ID 请使用 oid。",
       "ssoApiExchangeClientsDesc": "以逗号分隔的 OIDC 客户端 ID，其访问令牌可换取 API 令牌。每个 ID 也必须在 sso_api_allowed_clients 中。留空表示不允许任何换取。只添加在后台同步的应用，切勿添加 Open WebUI 等工具服务器。",
       "permissionCreateGroupsDesc": "谁可以创建群组。创建者成为该群组的管理员。",
-      "userSearchScopeDesc": "用户在分享时可以找到哪些人。"
+      "userSearchScopeDesc": "用户在分享时可以找到哪些人。",
+      "jobFailedRetentionHoursDesc": "处理任务失败后在“任务”标签页中保留的小时数。已完成的任务保留 24 小时。0 表示失败的任务一直保留，直到被清除。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -643,7 +644,6 @@
     "summarizingRecordings": "摘要中",
     "audioRemovedRecordings": "音频已删除",
     "archivedRecordings": "已归档",
-    "jobQueue": "任务队列：{{queued}} 个等待，{{running}} 个运行中",
     "jobsFailed7d": "最近 7 天 {{count}} 个失败",
     "statsPage": {
       "lastDays": "{{count}} 天",
@@ -654,7 +654,6 @@
       "failureRate": "失败",
       "failedOf": "{{total}} 个中 {{failed}} 个（{{pct}}%）",
       "health": "运行状况",
-      "latestFailures": "最近失败的录音",
       "usageAndCost": "用量与费用",
       "llmTokensPerDay": "每日语言模型令牌（按任务）",
       "minutesPerDay": "每日转录音频（分钟）",
@@ -939,7 +938,264 @@
       "max_duration_seconds": "单次请求最长音频（秒）"
     },
     "copyAsModel": "复制为模型",
-    "serverDefault": "服务器默认"
+    "serverDefault": "服务器默认",
+    "hoursUnit": "小时"
+  },
+  "adminJobs": {
+    "tab": "任务",
+    "title": "任务",
+    "tabFailed": "过去 24 小时内有 1 个任务失败",
+    "tabFailedPlural": "过去 24 小时内有 {{count}} 个任务失败",
+    "tabStalled": "有队列停滞",
+    "autoRefresh": "自动刷新",
+    "updatedNow": "刚刚更新",
+    "updatedAgo": "{{time}}前更新",
+    "refreshFailed": "无法刷新列表。当前显示的是上次成功刷新时的任务。",
+    "loadFailed": "无法加载任务。",
+    "totals": {
+      "running": "运行中",
+      "waiting": "等待中",
+      "failed": "失败（24 小时）",
+      "completed": "已完成（24 小时）"
+    },
+    "overview": {
+      "filterQueue": "显示队列“{{queue}}”中的任务",
+      "running": "运行中：{{running}} / {{workers}} 个工作进程",
+      "waiting": "等待中：{{count}}",
+      "oldest": "最久 {{time}}",
+      "stuck": "卡住：{{count}}",
+      "failed24h": "24 小时内失败：{{count}}"
+    },
+    "queues": {
+      "transcription": "转写",
+      "summary": "摘要与翻译",
+      "index": "搜索索引",
+      "convert": "转换与裁剪"
+    },
+    "queueStates": {
+      "idle": "空闲",
+      "working": "工作中",
+      "backlog": "积压",
+      "stalled": "停滞"
+    },
+    "states": {
+      "running": "运行中",
+      "canceling": "正在取消",
+      "waiting": "等待中",
+      "retrying": "重试中",
+      "failed": "失败",
+      "completed": "已完成"
+    },
+    "types": {
+      "transcribe": "转写",
+      "reprocess_transcription": "重新转写",
+      "stitch": "拼接实时录音",
+      "merge": "合并",
+      "summarize": "摘要",
+      "reprocess_summary": "重新生成摘要",
+      "translate_transcription": "翻译",
+      "index_chunks": "搜索索引",
+      "convert": "转换",
+      "trim": "裁剪"
+    },
+    "stages": {
+      "converting": "正在转换",
+      "assembling": "正在拼接",
+      "joining": "正在合并",
+      "transcribing": "正在转写",
+      "summarizing": "正在生成摘要",
+      "translating": "正在翻译",
+      "indexing": "正在建立索引",
+      "trimming": "正在裁剪",
+      "titling": "正在生成标题",
+      "checking": "正在检查",
+      "processing": "正在处理"
+    },
+    "stageDetails": {
+      "waiting": "等待服务",
+      "preparing": "准备中",
+      "transcribing": "转写中",
+      "aligning": "对齐中",
+      "diarizing": "识别说话人"
+    },
+    "partsOf": "{{done}} / {{total}}",
+    "canceling": "将在下一个安全点取消",
+    "nextAttemptIn": "第 {{attempt}} 次尝试，{{time}}后开始",
+    "nextAttemptDue": "第 {{attempt}} 次尝试即将开始",
+    "inQueue": "队列中第 {{position}} 位，已等待 {{time}}",
+    "waitingFor": "已等待 {{time}}",
+    "duration": {
+      "seconds": "{{count}} 秒",
+      "minutes": "{{count}} 分钟",
+      "hours": "{{count}} 小时",
+      "hoursMinutes": "{{h}} 小时 {{m}} 分钟",
+      "days": "{{count}} 天",
+      "daysHours": "{{d}} 天 {{h}} 小时"
+    },
+    "filters": {
+      "status": "状态",
+      "all": "全部",
+      "more": "筛选",
+      "queue": "队列",
+      "allQueues": "所有队列",
+      "jobType": "任务类型",
+      "allTypes": "所有类型",
+      "user": "用户",
+      "userPlaceholder": "用户名",
+      "since": "时间范围",
+      "search": "任务或录音",
+      "searchPlaceholder": "#123 或 rec 456",
+      "searchHelp": "#123 表示任务，rec 456 表示录音",
+      "searchInvalid": "请输入 #123 查找任务，或输入 rec 456 查找录音",
+      "clear": "清除筛选"
+    },
+    "since": {
+      "1h": "最近 1 小时",
+      "24h": "最近 24 小时",
+      "all": "全部保留的"
+    },
+    "clear": {
+      "retryTemporaryButton": "重试临时失败（{{count}}）",
+      "completedButton": "清除已完成（{{count}}）",
+      "failedButton": "清除失败项（{{count}}）",
+      "completedTitle": "清除已完成的任务？",
+      "failedTitle": "清除失败的任务？",
+      "retry_temporaryTitle": "重试临时失败的任务？",
+      "completedAll": "所有用户已完成的任务（{{count}}）将从列表中清除。录音不会改变。",
+      "completedFiltered": "符合筛选条件的已完成任务（{{count}}）将从列表中清除。录音不会改变。",
+      "failedAll": "所有用户失败的任务（{{count}}）将从列表中清除。录音会保留，状态仍为失败。",
+      "failedFiltered": "符合筛选条件的失败任务（{{count}}）将从列表中清除。录音会保留，状态仍为失败。",
+      "retry_temporaryAll": "所有用户因临时错误而失败的任务（{{count}}）将重新排队。",
+      "retry_temporaryFiltered": "符合筛选条件且因临时错误而失败的任务（{{count}}）将重新排队。",
+      "completedConfirm": "清除 {{count}} 个",
+      "failedConfirm": "清除 {{count}} 个",
+      "retry_temporaryConfirm": "重试 {{count}} 个",
+      "cleared": "已清除任务：{{count}}"
+    },
+    "range": "第 {{first}}–{{last}} 项，共 {{total}} 项",
+    "perPage": "每页",
+    "selectAll": "选择本页的所有任务",
+    "selectJob": "选择任务 #{{id}}",
+    "rowLabel": "任务 #{{id}}，{{type}}，{{state}}",
+    "columns": {
+      "status": "状态",
+      "job": "任务",
+      "owner": "所有者",
+      "recording": "录音",
+      "progress": "进度",
+      "time": "时间",
+      "error": "错误"
+    },
+    "time": {
+      "running": "运行时间",
+      "waiting": "等待时间",
+      "total": "总时间"
+    },
+    "stuck": "卡住",
+    "stuckHint": "已运行 {{time}}，超出预期",
+    "errorKinds": {
+      "temporary": "临时",
+      "permanent": "永久"
+    },
+    "newUpload": "新上传",
+    "recordingShort": "录音",
+    "filterByOwner": "显示 {{user}} 的任务",
+    "recordingId": "录音 ID",
+    "jobId": "任务 ID",
+    "copyRecordingId": "复制录音 ID",
+    "copied": "已复制{{what}}",
+    "copyFailed": "无法复制文本",
+    "moreActions": "更多操作",
+    "moreActionsFor": "任务 #{{id}} 的更多操作",
+    "menu": {
+      "details": "详情",
+      "ownerJobs": "此用户的任务",
+      "copyJobId": "复制任务 ID",
+      "copyRecordingId": "复制录音 ID"
+    },
+    "actions": {
+      "retry": "重试",
+      "retry_now": "立即重试",
+      "cancel": "取消",
+      "delete": "删除",
+      "retryJob": "重试任务 #{{id}}",
+      "retryNowJob": "立即重试任务 #{{id}}",
+      "cancelJob": "取消任务 #{{id}}",
+      "deleteJob": "删除任务 #{{id}}"
+    },
+    "done": "完成",
+    "actionFailed": "操作失败，请重试。",
+    "bulk": {
+      "label": "所选任务的操作",
+      "selected": "已选择 {{count}} 个",
+      "clear": "清除选择",
+      "done": {
+        "retry": "已重试 {{count}} 个。",
+        "retry_now": "已交给下一个空闲工作进程：{{count}} 个。",
+        "cancel": "已取消 {{count}} 个。",
+        "delete": "已删除 {{count}} 个。"
+      },
+      "skipped": "已跳过 {{count}} 个。",
+      "skippedWhy": "已跳过 {{count}} 个：{{reasons}}。"
+    },
+    "confirm": {
+      "keep": "保留",
+      "cancelTitle": "取消此任务？",
+      "cancelTitlePlural": "取消 {{count}} 个任务？",
+      "cancelWaiting": "任务将离开队列，其录音恢复到排队前的状态。",
+      "cancelWaitingPlural": "这些任务将离开队列，其录音恢复到排队前的状态。",
+      "cancelRunning": "运行中的任务会在下一个安全点停止，在此之前显示“正在取消”。等待中的任务会立即离开队列。",
+      "cancelRunningPlural": "运行中的任务会在下一个安全点停止，在此之前显示“正在取消”。等待中的任务会立即离开队列。",
+      "deleteTitle": "删除此任务？",
+      "deleteTitlePlural": "删除 {{count}} 个任务？",
+      "deleteMessage": "该任务将从列表中删除。",
+      "deleteMessagePlural": "这些任务将从列表中删除。",
+      "deleteUploads": "此任务是一个新录音的失败上传。录音及其音频将随之永久删除。",
+      "deleteUploadsPlural": "其中 {{count}} 个任务是新录音的失败上传。这些录音及其音频将随之永久删除。"
+    },
+    "empty": {
+      "filtered": "没有符合这些筛选条件的任务",
+      "none": "队列为空。"
+    },
+    "drawer": {
+      "title": "任务 #{{id}}",
+      "gone": "此任务已不在列表中。",
+      "loadFailed": "无法加载详情。",
+      "openUser": "在用户管理中打开",
+      "queue": "队列",
+      "time": "时间",
+      "stuckAfter": "此队列中的任务运行超过 {{time}} 即视为卡住。",
+      "attempts": "尝试",
+      "firstAttempt": "第一次尝试",
+      "attemptsSoFar": "第 {{attempt}} 次尝试（共 {{max}} 次）",
+      "policyTemporary": "临时错误，尝试 1 次后失败（未自动重试）",
+      "policyTemporaryPlural": "临时错误，尝试 {{count}} 次后失败（自动重试 {{retries}} 次）",
+      "policyPermanent": "永久错误，未重试",
+      "copy": "复制",
+      "timeline": "时间线",
+      "otherJobs": "此录音的其他任务"
+    },
+    "timeline": {
+      "queued": "已排队",
+      "attemptsFailed": "之前失败的尝试：{{count}}",
+      "started": "第 {{attempt}} 次尝试已开始",
+      "next_attempt": "第 {{attempt}} 次尝试预定时间",
+      "cancel_requested": "已请求取消",
+      "completed": "已完成",
+      "failed": "失败"
+    },
+    "stats": {
+      "title": "任务队列",
+      "waiting": "{{count}} 个等待中",
+      "running": "{{count}} 个运行中",
+      "viewFailed": "查看失败的任务"
+    },
+    "paging": {
+      "first": "任务第一页",
+      "previous": "任务上一页",
+      "next": "任务下一页",
+      "last": "任务最后一页"
+    }
   },
   "apiTokens": {
     "activeTokens": "活跃令牌",
@@ -4081,7 +4337,12 @@
       "trim_needs_times": "每个片段都需要开始和结束时间。",
       "trim_busy": "录音正在处理中。处理完成后请重试。",
       "trim_failed": "无法裁剪录音。",
-      "trim_store_failed": "无法保存裁剪后的音频。"
+      "trim_store_failed": "无法保存裁剪后的音频。",
+      "job_not_retrying": "此任务未在等待下一次尝试",
+      "job_still_active": "请先取消任务，再删除",
+      "job_bulk_action_invalid": "未知操作。请使用 retry、retry_now、cancel 或 delete。",
+      "job_bulk_ids_invalid": "请发送包含 1 到 {{limit}} 个任务 ID 的列表",
+      "job_clear_status_invalid": "只能清除已完成或失败的任务，且只能重试失败的任务"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -4128,7 +4389,8 @@
       "voiceProfileCleared": "已清除 {{name}} 的声纹档案",
       "translationQueued": "翻译已加入队列",
       "translationAlreadyRunning": "这条录音已在翻译中。",
-      "translationSameLanguage": "转录内容已经是{{target}}。"
+      "translationSameLanguage": "转录内容已经是{{target}}。",
+      "jobRetryNow": "任务将在下一个空闲工作进程上开始"
     },
     "form": {
       "required": "此字段为必填项。",

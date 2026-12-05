@@ -536,7 +536,8 @@
       "ssoApiSubjectClaimDesc": "Claim de un token de acceso SSO que identifica al usuario: sub (predeterminado) u oid. Con oid, un token cuyo sub no coincide con ninguna cuenta se asocia por sus claims tid y oid, guardados en el último inicio de sesión SSO en Speakr. Use oid para Microsoft Entra ID.",
       "ssoApiExchangeClientsDesc": "ID de cliente OIDC separados por comas cuyos tokens de acceso pueden canjearse por tokens de API. Cada uno debe figurar también en sso_api_allowed_clients. Vacío significa que no se permite ningún canje. Añada solo aplicaciones que sincronizan en segundo plano, nunca un servidor de herramientas como Open WebUI.",
       "permissionCreateGroupsDesc": "Quién puede crear grupos. Quien crea un grupo pasa a ser su administrador.",
-      "userSearchScopeDesc": "A quién pueden encontrar los usuarios al compartir."
+      "userSearchScopeDesc": "A quién pueden encontrar los usuarios al compartir.",
+      "jobFailedRetentionHoursDesc": "Horas que una tarea de procesamiento fallida permanece en la pestaña Tareas después de terminar. Las tareas completadas se conservan 24 horas. 0 conserva las tareas fallidas hasta que se quitan."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",
@@ -643,7 +644,6 @@
     "summarizingRecordings": "Resumiendo",
     "audioRemovedRecordings": "Audio eliminado",
     "archivedRecordings": "Archivadas",
-    "jobQueue": "Cola de trabajos: {{queued}} en espera, {{running}} en curso",
     "jobsFailed7d": "{{count}} fallidos en los últimos 7 días",
     "statsPage": {
       "lastDays": "{{count}} días",
@@ -654,7 +654,6 @@
       "failureRate": "Fallidas",
       "failedOf": "{{failed}} de {{total}} ({{pct}} %)",
       "health": "Estado",
-      "latestFailures": "Últimas grabaciones fallidas",
       "usageAndCost": "Uso y coste",
       "llmTokensPerDay": "Tokens del modelo de lenguaje por día, por tarea",
       "minutesPerDay": "Audio transcrito por día (minutos)",
@@ -939,7 +938,264 @@
       "max_duration_seconds": "Audio más largo por solicitud (segundos)"
     },
     "copyAsModel": "Copiar como modelo",
-    "serverDefault": "Predeterminado del servidor"
+    "serverDefault": "Predeterminado del servidor",
+    "hoursUnit": "horas"
+  },
+  "adminJobs": {
+    "tab": "Tareas",
+    "title": "Tareas",
+    "tabFailed": "1 tarea falló en las últimas 24 horas",
+    "tabFailedPlural": "{{count}} tareas fallaron en las últimas 24 horas",
+    "tabStalled": "Una cola está detenida",
+    "autoRefresh": "Actualización automática",
+    "updatedNow": "Actualizado ahora",
+    "updatedAgo": "Actualizado hace {{time}}",
+    "refreshFailed": "No se pudo actualizar la lista. Muestra las tareas de la última actualización correcta.",
+    "loadFailed": "No se pudieron cargar las tareas.",
+    "totals": {
+      "running": "En curso",
+      "waiting": "En espera",
+      "failed": "Fallidas (24 h)",
+      "completed": "Completadas (24 h)"
+    },
+    "overview": {
+      "filterQueue": "Mostrar las tareas de la cola {{queue}}",
+      "running": "En curso: {{running}} de {{workers}} procesos",
+      "waiting": "En espera: {{count}}",
+      "oldest": "la más antigua {{time}}",
+      "stuck": "Atascadas: {{count}}",
+      "failed24h": "Fallidas en 24 h: {{count}}"
+    },
+    "queues": {
+      "transcription": "Transcripción",
+      "summary": "Resumen y traducción",
+      "index": "Índice de búsqueda",
+      "convert": "Conversión y recorte"
+    },
+    "queueStates": {
+      "idle": "Inactiva",
+      "working": "Trabajando",
+      "backlog": "Acumulación",
+      "stalled": "Detenida"
+    },
+    "states": {
+      "running": "En curso",
+      "canceling": "Cancelando",
+      "waiting": "En espera",
+      "retrying": "Reintentando",
+      "failed": "Fallida",
+      "completed": "Completada"
+    },
+    "types": {
+      "transcribe": "Transcripción",
+      "reprocess_transcription": "Reprocesar transcripción",
+      "stitch": "Unir grabación en directo",
+      "merge": "Combinar",
+      "summarize": "Resumen",
+      "reprocess_summary": "Reprocesar resumen",
+      "translate_transcription": "Traducción",
+      "index_chunks": "Índice de búsqueda",
+      "convert": "Conversión",
+      "trim": "Recorte"
+    },
+    "stages": {
+      "converting": "Convirtiendo",
+      "assembling": "Uniendo",
+      "joining": "Combinando",
+      "transcribing": "Transcribiendo",
+      "summarizing": "Resumiendo",
+      "translating": "Traduciendo",
+      "indexing": "Indexando",
+      "trimming": "Recortando",
+      "titling": "Titulando",
+      "checking": "Comprobando",
+      "processing": "Procesando"
+    },
+    "stageDetails": {
+      "waiting": "esperando al servicio",
+      "preparing": "preparando",
+      "transcribing": "transcribiendo",
+      "aligning": "alineando",
+      "diarizing": "identificando hablantes"
+    },
+    "partsOf": "{{done}} de {{total}}",
+    "canceling": "Se cancela en el próximo punto seguro",
+    "nextAttemptIn": "Intento {{attempt}}, el próximo en {{time}}",
+    "nextAttemptDue": "El intento {{attempt}} está pendiente",
+    "inQueue": "N.º {{position}} en la cola, en espera desde hace {{time}}",
+    "waitingFor": "En espera desde hace {{time}}",
+    "duration": {
+      "seconds": "{{count}} s",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "days": "{{count}} d",
+      "daysHours": "{{d}} d {{h}} h"
+    },
+    "filters": {
+      "status": "Estado",
+      "all": "Todas",
+      "more": "Filtros",
+      "queue": "Cola",
+      "allQueues": "Todas las colas",
+      "jobType": "Tipo de tarea",
+      "allTypes": "Todos los tipos",
+      "user": "Usuario",
+      "userPlaceholder": "Nombre de usuario",
+      "since": "Desde",
+      "search": "Tarea o grabación",
+      "searchPlaceholder": "#123 o rec 456",
+      "searchHelp": "#123 para una tarea, rec 456 para una grabación",
+      "searchInvalid": "Escriba #123 para una tarea o rec 456 para una grabación",
+      "clear": "Borrar filtros"
+    },
+    "since": {
+      "1h": "Última hora",
+      "24h": "Últimas 24 horas",
+      "all": "Todas las guardadas"
+    },
+    "clear": {
+      "retryTemporaryButton": "Reintentar fallos temporales ({{count}})",
+      "completedButton": "Quitar completadas ({{count}})",
+      "failedButton": "Quitar fallidas ({{count}})",
+      "completedTitle": "¿Quitar las tareas completadas?",
+      "failedTitle": "¿Quitar las tareas fallidas?",
+      "retry_temporaryTitle": "¿Reintentar los fallos temporales?",
+      "completedAll": "Las tareas completadas de todos los usuarios ({{count}}) se quitan de la lista. Las grabaciones no cambian.",
+      "completedFiltered": "Las tareas completadas que coinciden con los filtros ({{count}}) se quitan de la lista. Las grabaciones no cambian.",
+      "failedAll": "Las tareas fallidas de todos los usuarios ({{count}}) se quitan de la lista. Las grabaciones se conservan con su estado de error.",
+      "failedFiltered": "Las tareas fallidas que coinciden con los filtros ({{count}}) se quitan de la lista. Las grabaciones se conservan con su estado de error.",
+      "retry_temporaryAll": "Las tareas de todos los usuarios que fallaron por un error temporal ({{count}}) vuelven a la cola.",
+      "retry_temporaryFiltered": "Las tareas que coinciden con los filtros y fallaron por un error temporal ({{count}}) vuelven a la cola.",
+      "completedConfirm": "Quitar {{count}}",
+      "failedConfirm": "Quitar {{count}}",
+      "retry_temporaryConfirm": "Reintentar {{count}}",
+      "cleared": "Tareas quitadas: {{count}}"
+    },
+    "range": "{{first}} a {{last}} de {{total}}",
+    "perPage": "Por página",
+    "selectAll": "Seleccionar todas las tareas de esta página",
+    "selectJob": "Seleccionar la tarea #{{id}}",
+    "rowLabel": "Tarea #{{id}}, {{type}}, {{state}}",
+    "columns": {
+      "status": "Estado",
+      "job": "Tarea",
+      "owner": "Propietario",
+      "recording": "Grabación",
+      "progress": "Progreso",
+      "time": "Tiempo",
+      "error": "Error"
+    },
+    "time": {
+      "running": "Tiempo en curso",
+      "waiting": "Tiempo de espera",
+      "total": "Tiempo total"
+    },
+    "stuck": "Atascada",
+    "stuckHint": "En curso desde hace {{time}}, más de lo esperado",
+    "errorKinds": {
+      "temporary": "Temporal",
+      "permanent": "Permanente"
+    },
+    "newUpload": "nueva subida",
+    "recordingShort": "grab.",
+    "filterByOwner": "Mostrar las tareas de {{user}}",
+    "recordingId": "ID de la grabación",
+    "jobId": "ID de la tarea",
+    "copyRecordingId": "Copiar el ID de la grabación",
+    "copied": "{{what}} copiado",
+    "copyFailed": "No se pudo copiar el texto",
+    "moreActions": "Más acciones",
+    "moreActionsFor": "Más acciones para la tarea #{{id}}",
+    "menu": {
+      "details": "Detalles",
+      "ownerJobs": "Tareas de este usuario",
+      "copyJobId": "Copiar ID de la tarea",
+      "copyRecordingId": "Copiar ID de la grabación"
+    },
+    "actions": {
+      "retry": "Reintentar",
+      "retry_now": "Reintentar ahora",
+      "cancel": "Cancelar",
+      "delete": "Eliminar",
+      "retryJob": "Reintentar la tarea #{{id}}",
+      "retryNowJob": "Reintentar ahora la tarea #{{id}}",
+      "cancelJob": "Cancelar la tarea #{{id}}",
+      "deleteJob": "Eliminar la tarea #{{id}}"
+    },
+    "done": "Hecho",
+    "actionFailed": "La acción falló. Inténtelo de nuevo.",
+    "bulk": {
+      "label": "Acciones para las tareas seleccionadas",
+      "selected": "{{count}} seleccionadas",
+      "clear": "Borrar la selección",
+      "done": {
+        "retry": "Reintentadas: {{count}}.",
+        "retry_now": "Enviadas al próximo proceso libre: {{count}}.",
+        "cancel": "Canceladas: {{count}}.",
+        "delete": "Eliminadas: {{count}}."
+      },
+      "skipped": "Omitidas: {{count}}.",
+      "skippedWhy": "Omitidas: {{count}} ({{reasons}})."
+    },
+    "confirm": {
+      "keep": "Conservar",
+      "cancelTitle": "¿Cancelar esta tarea?",
+      "cancelTitlePlural": "¿Cancelar {{count}} tareas?",
+      "cancelWaiting": "La tarea sale de la cola y su grabación vuelve a quedar como estaba antes de encolarla.",
+      "cancelWaitingPlural": "Las tareas salen de la cola y sus grabaciones vuelven a quedar como estaban antes de encolarlas.",
+      "cancelRunning": "Una tarea en curso se detiene en su próximo punto seguro y hasta entonces muestra Cancelando. Una tarea en espera sale de la cola de inmediato.",
+      "cancelRunningPlural": "Las tareas en curso se detienen en su próximo punto seguro y hasta entonces muestran Cancelando. Las tareas en espera salen de la cola de inmediato.",
+      "deleteTitle": "¿Eliminar esta tarea?",
+      "deleteTitlePlural": "¿Eliminar {{count}} tareas?",
+      "deleteMessage": "La tarea se quita de la lista.",
+      "deleteMessagePlural": "Las tareas se quitan de la lista.",
+      "deleteUploads": "Esta tarea es la subida fallida de una grabación nueva. La grabación y su audio se eliminan con ella de forma definitiva.",
+      "deleteUploadsPlural": "{{count}} de estas tareas son subidas fallidas de grabaciones nuevas. Esas grabaciones y su audio se eliminan con ellas de forma definitiva."
+    },
+    "empty": {
+      "filtered": "Ninguna tarea coincide con estos filtros",
+      "none": "Las colas están vacías."
+    },
+    "drawer": {
+      "title": "Tarea #{{id}}",
+      "gone": "Esta tarea ya no está en la lista.",
+      "loadFailed": "No se pudieron cargar los detalles.",
+      "openUser": "Abrir en Gestión de usuarios",
+      "queue": "Cola",
+      "time": "Tiempo",
+      "stuckAfter": "Una tarea de esta cola se considera atascada después de {{time}}.",
+      "attempts": "Intentos",
+      "firstAttempt": "Primer intento",
+      "attemptsSoFar": "Intento {{attempt}} de {{max}}",
+      "policyTemporary": "Error temporal, falló después de 1 intento (sin reintento automático)",
+      "policyTemporaryPlural": "Error temporal, falló después de {{count}} intentos (reintentos automáticos: {{retries}})",
+      "policyPermanent": "Error permanente, no se reintentó",
+      "copy": "Copiar",
+      "timeline": "Cronología",
+      "otherJobs": "Otras tareas de esta grabación"
+    },
+    "timeline": {
+      "queued": "En cola",
+      "attemptsFailed": "Intentos anteriores fallidos: {{count}}",
+      "started": "Intento {{attempt}} iniciado",
+      "next_attempt": "Intento {{attempt}} previsto",
+      "cancel_requested": "Cancelación solicitada",
+      "completed": "Completada",
+      "failed": "Fallida"
+    },
+    "stats": {
+      "title": "Cola de tareas",
+      "waiting": "{{count}} en espera",
+      "running": "{{count}} en curso",
+      "viewFailed": "Ver tareas fallidas"
+    },
+    "paging": {
+      "first": "Primera página de tareas",
+      "previous": "Página anterior de tareas",
+      "next": "Página siguiente de tareas",
+      "last": "Última página de tareas"
+    }
   },
   "apiTokens": {
     "activeTokens": "Tokens activos",
@@ -4081,7 +4337,12 @@
       "trim_needs_times": "Cada segmento necesita una hora de inicio y de fin.",
       "trim_busy": "La grabación se está procesando. Inténtalo de nuevo cuando termine.",
       "trim_failed": "No se pudo recortar la grabación.",
-      "trim_store_failed": "No se pudo guardar el audio recortado."
+      "trim_store_failed": "No se pudo guardar el audio recortado.",
+      "job_not_retrying": "Esta tarea no está esperando su próximo intento",
+      "job_still_active": "Cancele la tarea antes de eliminarla",
+      "job_bulk_action_invalid": "Acción desconocida. Use retry, retry_now, cancel o delete.",
+      "job_bulk_ids_invalid": "Envíe una lista de 1 a {{limit}} ID de tareas",
+      "job_clear_status_invalid": "Solo se pueden quitar tareas completadas o fallidas, y solo se pueden reintentar las fallidas"
     },
     "apiMessage": {
       "accountUpdated": "Datos de la cuenta actualizados",
@@ -4128,7 +4389,8 @@
       "voiceProfileCleared": "Perfil de voz borrado para {{name}}",
       "translationQueued": "Traducción en cola",
       "translationAlreadyRunning": "Esta grabación ya se está traduciendo.",
-      "translationSameLanguage": "La transcripción ya está en {{target}}."
+      "translationSameLanguage": "La transcripción ya está en {{target}}.",
+      "jobRetryNow": "La tarea empieza en el próximo proceso libre"
     },
     "form": {
       "required": "Este campo es obligatorio.",

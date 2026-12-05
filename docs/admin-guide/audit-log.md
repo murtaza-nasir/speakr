@@ -104,6 +104,10 @@ Rows with `imported` in the details were copied from the table `share_audit_log`
 | `admin.asr_model.created`, `admin.asr_model.changed`, `admin.asr_model.deleted`, `admin.asr_model.imported` | An entry of the "Transcription models" section was added, changed, deleted or imported from the environment | `model`: the id of the entry. For created and changed: `fields`, the names of the changed fields. The label, the credentials and the connector configuration are never stored. |
 | `admin.asr_default.changed` | The default transcription model was changed | `old`, `new`: the id of the previous and the new default. An empty value means the environment. |
 | `admin.retention.run` | Automatic deletion was started by hand | Counts |
+| `admin.job.retried` | An administrator retried a job of the [Jobs](jobs.md) tab, or a job of another account, or let a job skip the wait before its next attempt | `job_id`, `kind` (the job type), `action` (`retry` or `retry_now`); for a refused action `reason` |
+| `admin.job.canceled` | An administrator canceled a waiting or running job | `job_id`, `kind`, `result` (`removed` or `cancel_requested`); for a refused action `reason` |
+| `admin.job.deleted` | An administrator deleted an ended job | `job_id`, `kind`, `recording_deleted` (the recording of a failed new upload went with it); for a refused action `reason` |
+| `admin.jobs.cleared` | An administrator cleared the completed or failed jobs of a selection on the Jobs tab, or retried its failures | `status`, `count`, `filters` (the names of the filters in use), `action` (`clear` or `retry`), `temporary_only` |
 | `admin.inquire.processed` | An administrator started the processing of recordings for Ask Ambrose on the admin page. The recordings of all accounts are processed. | `processed`, `failed`, `total`, `force` |
 | `group.created`, `group.changed`, `group.deleted` | A group was created, changed or deleted | `fields` |
 | `group.member.added`, `group.member.role_changed`, `group.member.removed` | A member was added to a group, changed in role, or removed | `role`, `old_role` |

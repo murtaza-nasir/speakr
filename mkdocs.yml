@@ -167,6 +167,7 @@ nav:
     - User Management: admin-guide/user-management.md
     - Group Management: admin-guide/group-management.md
     - System Statistics: admin-guide/statistics.md
+    - Jobs: admin-guide/jobs.md
     - System Settings: admin-guide/system-settings.md
     - Default Prompts: admin-guide/prompts.md
     - Model Configuration: admin-guide/model-configuration.md

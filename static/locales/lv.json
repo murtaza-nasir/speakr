@@ -536,7 +536,8 @@
       "ssoApiSubjectClaimDesc": "SSO piekļuves tokena prasība, kas nosaka lietotāju: sub (noklusējums) vai oid. Ar oid tokenu, kura sub neatbilst nevienam kontam, sasaista ar kontu pēc tā tid un oid prasībām, kas saglabātas pēdējās SSO pierakstīšanās laikā Speakr. Microsoft Entra ID gadījumā izmantojiet oid.",
       "ssoApiExchangeClientsDesc": "Ar komatiem atdalīti OIDC klientu ID, kuru piekļuves tokenus drīkst apmainīt pret API tokeniem. Katram no tiem jābūt arī sso_api_allowed_clients. Tukšs lauks nozīmē, ka apmaiņa nav atļauta. Pievienojiet tikai lietotnes, kas sinhronizējas fonā, nekad rīku serveri, piemēram, Open WebUI.",
       "permissionCreateGroupsDesc": "Kas var izveidot grupas. Grupas izveidotājs kļūst par grupas administratoru.",
-      "userSearchScopeDesc": "Kurus lietotājus var atrast, kopīgojot."
+      "userSearchScopeDesc": "Kurus lietotājus var atrast, kopīgojot.",
+      "jobFailedRetentionHoursDesc": "Stundas, cik ilgi neizdevies apstrādes uzdevums pēc beigām paliek cilnē “Uzdevumi”. Pabeigtie uzdevumi tiek glabāti 24 stundas. 0 glabā neizdevušos uzdevumus, līdz tie tiek notīrīti."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -643,7 +644,6 @@
     "summarizingRecordings": "Kopsavilkumu veidošanā",
     "audioRemovedRecordings": "Audio dzēsts",
     "archivedRecordings": "Arhivēti",
-    "jobQueue": "Uzdevumu rinda: gaida {{queued}}, izpildās {{running}}",
     "jobsFailed7d": "Neizdevušies uzdevumi pēdējās 7 dienās: {{count}}",
     "statsPage": {
       "lastDays": "{{count}} d.",
@@ -654,7 +654,6 @@
       "failureRate": "Neizdevušies",
       "failedOf": "{{failed}} no {{total}} ({{pct}}%)",
       "health": "Stāvoklis",
-      "latestFailures": "Pēdējie neizdevušies ieraksti",
       "usageAndCost": "Patēriņš un izmaksas",
       "llmTokensPerDay": "Valodas modeļa tekstvienības dienā pēc veida",
       "minutesPerDay": "Transkribētais audio dienā (minūtes)",
@@ -939,7 +938,264 @@
       "max_duration_seconds": "Maksimālais audio ilgums vienā pieprasījumā (sekundes)"
     },
     "copyAsModel": "Kopēt kā modeli",
-    "serverDefault": "Servera noklusējums"
+    "serverDefault": "Servera noklusējums",
+    "hoursUnit": "stundas"
+  },
+  "adminJobs": {
+    "tab": "Uzdevumi",
+    "title": "Uzdevumi",
+    "tabFailed": "Pēdējās 24 stundās neizdevās 1 uzdevums",
+    "tabFailedPlural": "Pēdējās 24 stundās neizdevās uzdevumi: {{count}}",
+    "tabStalled": "Rinda ir apstājusies",
+    "autoRefresh": "Automātiska atjaunināšana",
+    "updatedNow": "Atjaunināts tikko",
+    "updatedAgo": "Atjaunināts pirms {{time}}",
+    "refreshFailed": "Sarakstu neizdevās atjaunināt. Tas rāda pēdējās veiksmīgās atjaunināšanas uzdevumus.",
+    "loadFailed": "Uzdevumus neizdevās ielādēt.",
+    "totals": {
+      "running": "Darbojas",
+      "waiting": "Gaida",
+      "failed": "Neizdevās (24 h)",
+      "completed": "Pabeigti (24 h)"
+    },
+    "overview": {
+      "filterQueue": "Rādīt rindas “{{queue}}” uzdevumus",
+      "running": "Darbojas: {{running}} no {{workers}} procesiem",
+      "waiting": "Gaida: {{count}}",
+      "oldest": "vecākais {{time}}",
+      "stuck": "Iestrēguši: {{count}}",
+      "failed24h": "Neizdevās 24 h laikā: {{count}}"
+    },
+    "queues": {
+      "transcription": "Transkripcija",
+      "summary": "Kopsavilkums un tulkojums",
+      "index": "Meklēšanas indekss",
+      "convert": "Konvertēšana un apgriešana"
+    },
+    "queueStates": {
+      "idle": "Dīkstāvē",
+      "working": "Strādā",
+      "backlog": "Uzkrājums",
+      "stalled": "Apstājusies"
+    },
+    "states": {
+      "running": "Darbojas",
+      "canceling": "Tiek atcelts",
+      "waiting": "Gaida",
+      "retrying": "Atkārto",
+      "failed": "Neizdevās",
+      "completed": "Pabeigts"
+    },
+    "types": {
+      "transcribe": "Transkripcija",
+      "reprocess_transcription": "Transkripcijas atkārtota apstrāde",
+      "stitch": "Tiešraides ieraksta salikšana",
+      "merge": "Apvienošana",
+      "summarize": "Kopsavilkums",
+      "reprocess_summary": "Kopsavilkuma atkārtota apstrāde",
+      "translate_transcription": "Tulkojums",
+      "index_chunks": "Meklēšanas indekss",
+      "convert": "Konvertēšana",
+      "trim": "Apgriešana"
+    },
+    "stages": {
+      "converting": "Konvertē",
+      "assembling": "Saliek",
+      "joining": "Apvieno",
+      "transcribing": "Transkribē",
+      "summarizing": "Veido kopsavilkumu",
+      "translating": "Tulko",
+      "indexing": "Indeksē",
+      "trimming": "Apgriež",
+      "titling": "Veido nosaukumu",
+      "checking": "Pārbauda",
+      "processing": "Apstrādā"
+    },
+    "stageDetails": {
+      "waiting": "gaida pakalpojumu",
+      "preparing": "sagatavo",
+      "transcribing": "transkribē",
+      "aligning": "saskaņo",
+      "diarizing": "runātāju identificēšana"
+    },
+    "partsOf": "{{done}} no {{total}}",
+    "canceling": "Tiks atcelts nākamajā drošajā punktā",
+    "nextAttemptIn": "{{attempt}}. mēģinājums, nākamais pēc {{time}}",
+    "nextAttemptDue": "{{attempt}}. mēģinājums ir gaidāms",
+    "inQueue": "Nr. {{position}} rindā, gaida {{time}}",
+    "waitingFor": "Gaida {{time}}",
+    "duration": {
+      "seconds": "{{count}} s",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "days": "{{count}} d",
+      "daysHours": "{{d}} d {{h}} h"
+    },
+    "filters": {
+      "status": "Statuss",
+      "all": "Visi",
+      "more": "Filtri",
+      "queue": "Rinda",
+      "allQueues": "Visas rindas",
+      "jobType": "Uzdevuma veids",
+      "allTypes": "Visi veidi",
+      "user": "Lietotājs",
+      "userPlaceholder": "Lietotājvārds",
+      "since": "Kopš",
+      "search": "Uzdevums vai ieraksts",
+      "searchPlaceholder": "#123 vai rec 456",
+      "searchHelp": "#123 uzdevumam, rec 456 ierakstam",
+      "searchInvalid": "Ievadiet #123 uzdevumam vai rec 456 ierakstam",
+      "clear": "Notīrīt filtrus"
+    },
+    "since": {
+      "1h": "Pēdējā stunda",
+      "24h": "Pēdējās 24 stundas",
+      "all": "Visi saglabātie"
+    },
+    "clear": {
+      "retryTemporaryButton": "Atkārtot īslaicīgās kļūmes ({{count}})",
+      "completedButton": "Notīrīt pabeigtos ({{count}})",
+      "failedButton": "Notīrīt neizdevušos ({{count}})",
+      "completedTitle": "Notīrīt pabeigtos uzdevumus?",
+      "failedTitle": "Notīrīt neizdevušos uzdevumus?",
+      "retry_temporaryTitle": "Atkārtot īslaicīgās kļūmes?",
+      "completedAll": "Visu lietotāju pabeigtie uzdevumi ({{count}}) tiek noņemti no saraksta. Ieraksti netiek mainīti.",
+      "completedFiltered": "Filtriem atbilstošie pabeigtie uzdevumi ({{count}}) tiek noņemti no saraksta. Ieraksti netiek mainīti.",
+      "failedAll": "Visu lietotāju neizdevušies uzdevumi ({{count}}) tiek noņemti no saraksta. Ieraksti tiek saglabāti ar kļūdas statusu.",
+      "failedFiltered": "Filtriem atbilstošie neizdevušies uzdevumi ({{count}}) tiek noņemti no saraksta. Ieraksti tiek saglabāti ar kļūdas statusu.",
+      "retry_temporaryAll": "Visu lietotāju uzdevumi, kas neizdevās īslaicīgas kļūdas dēļ ({{count}}), tiek atkal ievietoti rindā.",
+      "retry_temporaryFiltered": "Filtriem atbilstošie uzdevumi, kas neizdevās īslaicīgas kļūdas dēļ ({{count}}), tiek atkal ievietoti rindā.",
+      "completedConfirm": "Notīrīt {{count}}",
+      "failedConfirm": "Notīrīt {{count}}",
+      "retry_temporaryConfirm": "Atkārtot {{count}}",
+      "cleared": "Notīrīti uzdevumi: {{count}}"
+    },
+    "range": "{{first}}–{{last}} no {{total}}",
+    "perPage": "Lapā",
+    "selectAll": "Atlasīt visus šīs lapas uzdevumus",
+    "selectJob": "Atlasīt uzdevumu #{{id}}",
+    "rowLabel": "Uzdevums #{{id}}, {{type}}, {{state}}",
+    "columns": {
+      "status": "Statuss",
+      "job": "Uzdevums",
+      "owner": "Īpašnieks",
+      "recording": "Ieraksts",
+      "progress": "Gaita",
+      "time": "Laiks",
+      "error": "Kļūda"
+    },
+    "time": {
+      "running": "Darbības laiks",
+      "waiting": "Gaidīšanas laiks",
+      "total": "Kopējais laiks"
+    },
+    "stuck": "Iestrēdzis",
+    "stuckHint": "Darbojas {{time}}, ilgāk nekā gaidīts",
+    "errorKinds": {
+      "temporary": "Īslaicīga",
+      "permanent": "Pastāvīga"
+    },
+    "newUpload": "jauna augšupielāde",
+    "recordingShort": "iera.",
+    "filterByOwner": "Rādīt lietotāja {{user}} uzdevumus",
+    "recordingId": "Ieraksta ID",
+    "jobId": "Uzdevuma ID",
+    "copyRecordingId": "Kopēt ieraksta ID",
+    "copied": "Nokopēts: {{what}}",
+    "copyFailed": "Tekstu neizdevās nokopēt",
+    "moreActions": "Citas darbības",
+    "moreActionsFor": "Citas darbības uzdevumam #{{id}}",
+    "menu": {
+      "details": "Informācija",
+      "ownerJobs": "Šī lietotāja uzdevumi",
+      "copyJobId": "Kopēt uzdevuma ID",
+      "copyRecordingId": "Kopēt ieraksta ID"
+    },
+    "actions": {
+      "retry": "Atkārtot",
+      "retry_now": "Atkārtot tagad",
+      "cancel": "Atcelt",
+      "delete": "Dzēst",
+      "retryJob": "Atkārtot uzdevumu #{{id}}",
+      "retryNowJob": "Atkārtot uzdevumu #{{id}} tagad",
+      "cancelJob": "Atcelt uzdevumu #{{id}}",
+      "deleteJob": "Dzēst uzdevumu #{{id}}"
+    },
+    "done": "Gatavs",
+    "actionFailed": "Darbība neizdevās. Mēģiniet vēlreiz.",
+    "bulk": {
+      "label": "Darbības ar atlasītajiem uzdevumiem",
+      "selected": "Atlasīti: {{count}}",
+      "clear": "Notīrīt atlasi",
+      "done": {
+        "retry": "Atkārtoti: {{count}}.",
+        "retry_now": "Nodoti nākamajam brīvajam procesam: {{count}}.",
+        "cancel": "Atcelti: {{count}}.",
+        "delete": "Dzēsti: {{count}}."
+      },
+      "skipped": "Izlaisti: {{count}}.",
+      "skippedWhy": "Izlaisti: {{count}} ({{reasons}})."
+    },
+    "confirm": {
+      "keep": "Paturēt",
+      "cancelTitle": "Atcelt šo uzdevumu?",
+      "cancelTitlePlural": "Atcelt uzdevumus ({{count}})?",
+      "cancelWaiting": "Uzdevums tiek izņemts no rindas, un tā ieraksts tiek atjaunots tādā stāvoklī, kāds tas bija pirms ievietošanas rindā.",
+      "cancelWaitingPlural": "Uzdevumi tiek izņemti no rindas, un to ieraksti tiek atjaunoti tādā stāvoklī, kāds tie bija pirms ievietošanas rindā.",
+      "cancelRunning": "Darbojošs uzdevums apstājas nākamajā drošajā punktā un līdz tam rāda “Tiek atcelts”. Gaidošs uzdevums tūlīt tiek izņemts no rindas.",
+      "cancelRunningPlural": "Darbojošies uzdevumi apstājas nākamajā drošajā punktā un līdz tam rāda “Tiek atcelts”. Gaidoši uzdevumi tūlīt tiek izņemti no rindas.",
+      "deleteTitle": "Dzēst šo uzdevumu?",
+      "deleteTitlePlural": "Dzēst uzdevumus ({{count}})?",
+      "deleteMessage": "Uzdevums tiek noņemts no saraksta.",
+      "deleteMessagePlural": "Uzdevumi tiek noņemti no saraksta.",
+      "deleteUploads": "Šis uzdevums ir neizdevusies jauna ieraksta augšupielāde. Ieraksts un tā audio tiek neatgriezeniski dzēsti kopā ar to.",
+      "deleteUploadsPlural": "No šiem uzdevumiem {{count}} ir neizdevušās jaunu ierakstu augšupielādes. Šie ieraksti un to audio tiek neatgriezeniski dzēsti kopā ar tiem."
+    },
+    "empty": {
+      "filtered": "Nav uzdevumu, kas atbilst šiem filtriem",
+      "none": "Rindas ir tukšas."
+    },
+    "drawer": {
+      "title": "Uzdevums #{{id}}",
+      "gone": "Šī uzdevuma vairs nav sarakstā.",
+      "loadFailed": "Informāciju neizdevās ielādēt.",
+      "openUser": "Atvērt lietotāju pārvaldībā",
+      "queue": "Rinda",
+      "time": "Laiks",
+      "stuckAfter": "Šīs rindas uzdevums tiek uzskatīts par iestrēgušu pēc {{time}}.",
+      "attempts": "Mēģinājumi",
+      "firstAttempt": "Pirmais mēģinājums",
+      "attemptsSoFar": "{{attempt}}. mēģinājums no {{max}}",
+      "policyTemporary": "Īslaicīga kļūda, neizdevās pēc 1 mēģinājuma (bez automātiskas atkārtošanas)",
+      "policyTemporaryPlural": "Īslaicīga kļūda, neizdevās pēc mēģinājumiem: {{count}} (automātiskas atkārtošanas: {{retries}})",
+      "policyPermanent": "Pastāvīga kļūda, netika atkārtots",
+      "copy": "Kopēt",
+      "timeline": "Laika grafiks",
+      "otherJobs": "Citi šī ieraksta uzdevumi"
+    },
+    "timeline": {
+      "queued": "Ievietots rindā",
+      "attemptsFailed": "Iepriekšējie neizdevušies mēģinājumi: {{count}}",
+      "started": "{{attempt}}. mēģinājums sākts",
+      "next_attempt": "{{attempt}}. mēģinājums paredzēts",
+      "cancel_requested": "Pieprasīta atcelšana",
+      "completed": "Pabeigts",
+      "failed": "Neizdevās"
+    },
+    "stats": {
+      "title": "Uzdevumu rinda",
+      "waiting": "Gaida: {{count}}",
+      "running": "Darbojas: {{count}}",
+      "viewFailed": "Skatīt neizdevušos uzdevumus"
+    },
+    "paging": {
+      "first": "Pirmā uzdevumu lapa",
+      "previous": "Iepriekšējā uzdevumu lapa",
+      "next": "Nākamā uzdevumu lapa",
+      "last": "Pēdējā uzdevumu lapa"
+    }
   },
   "apiTokens": {
     "activeTokens": "Aktīvie tokeni",
@@ -4081,7 +4337,12 @@
       "trim_needs_times": "Katram segmentam nepieciešams sākuma un beigu laiks.",
       "trim_busy": "Ieraksts tiek apstrādāts. Mēģiniet vēlreiz, kad apstrāde būs pabeigta.",
       "trim_failed": "Ierakstu neizdevās apgriezt.",
-      "trim_store_failed": "Apgriezto audio neizdevās saglabāt."
+      "trim_store_failed": "Apgriezto audio neizdevās saglabāt.",
+      "job_not_retrying": "Šis uzdevums negaida nākamo mēģinājumu",
+      "job_still_active": "Pirms dzēšanas atceliet uzdevumu",
+      "job_bulk_action_invalid": "Nezināma darbība. Izmantojiet retry, retry_now, cancel vai delete.",
+      "job_bulk_ids_invalid": "Nosūtiet sarakstu ar 1 līdz {{limit}} uzdevumu ID",
+      "job_clear_status_invalid": "Notīrīt var tikai pabeigtus vai neizdevušos uzdevumus, un atkārtot var tikai neizdevušos"
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",
@@ -4128,7 +4389,8 @@
       "voiceProfileCleared": "Balss profils notīrīts: {{name}}",
       "translationQueued": "Tulkošana ievietota rindā",
       "translationAlreadyRunning": "Šis ieraksts jau tiek tulkots.",
-      "translationSameLanguage": "Transkripcija jau ir valodā: {{target}}."
+      "translationSameLanguage": "Transkripcija jau ir valodā: {{target}}.",
+      "jobRetryNow": "Uzdevums sāksies nākamajā brīvajā apstrādes procesā"
     },
     "form": {
       "required": "Šis lauks ir obligāts.",

@@ -536,7 +536,8 @@
       "ssoApiSubjectClaimDesc": "Claim eines SSO-Zugriffstokens, der den Benutzer bezeichnet: sub (Standard) oder oid. Mit oid wird ein Token, dessen sub zu keinem Konto passt, über seine Claims tid und oid zugeordnet, wie sie bei der letzten SSO-Anmeldung in Speakr gespeichert wurden. oid für Microsoft Entra ID verwenden.",
       "ssoApiExchangeClientsDesc": "Kommagetrennte OIDC-Client-IDs, deren Zugriffstoken gegen API-Token getauscht werden dürfen. Jede muss auch in sso_api_allowed_clients stehen. Leer bedeutet, dass kein Tausch erlaubt ist. Tragen Sie nur Apps ein, die im Hintergrund synchronisieren, nie einen Tool-Server wie Open WebUI.",
       "permissionCreateGroupsDesc": "Wer Gruppen erstellen kann. Wer eine Gruppe erstellt, wird ihr Administrator.",
-      "userSearchScopeDesc": "Wen Benutzer beim Freigeben finden können."
+      "userSearchScopeDesc": "Wen Benutzer beim Freigeben finden können.",
+      "jobFailedRetentionHoursDesc": "Stunden, die ein fehlgeschlagener Verarbeitungsauftrag nach seinem Ende auf dem Tab „Aufträge“ bleibt. Abgeschlossene Aufträge bleiben 24 Stunden. 0 behält fehlgeschlagene Aufträge, bis sie entfernt werden."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -643,7 +644,6 @@
     "summarizingRecordings": "Wird zusammengefasst",
     "audioRemovedRecordings": "Audio gelöscht",
     "archivedRecordings": "Archiviert",
-    "jobQueue": "Warteschlange: {{queued}} wartend, {{running}} laufend",
     "jobsFailed7d": "{{count}} in den letzten 7 Tagen fehlgeschlagen",
     "statsPage": {
       "lastDays": "{{count}} Tage",
@@ -654,7 +654,6 @@
       "failureRate": "Fehlgeschlagen",
       "failedOf": "{{failed}} von {{total}} ({{pct}} %)",
       "health": "Zustand",
-      "latestFailures": "Zuletzt fehlgeschlagene Aufnahmen",
       "usageAndCost": "Nutzung und Kosten",
       "llmTokensPerDay": "Sprachmodell-Tokens pro Tag, nach Aufgabe",
       "minutesPerDay": "Transkribiertes Audio pro Tag (Minuten)",
@@ -939,7 +938,264 @@
       "max_duration_seconds": "Längstes Audio pro Anfrage (Sekunden)"
     },
     "copyAsModel": "Als Modell kopieren",
-    "serverDefault": "Server-Standard"
+    "serverDefault": "Server-Standard",
+    "hoursUnit": "Stunden"
+  },
+  "adminJobs": {
+    "tab": "Aufträge",
+    "title": "Aufträge",
+    "tabFailed": "1 Auftrag in den letzten 24 Stunden fehlgeschlagen",
+    "tabFailedPlural": "{{count}} Aufträge in den letzten 24 Stunden fehlgeschlagen",
+    "tabStalled": "Eine Warteschlange stockt",
+    "autoRefresh": "Automatisch aktualisieren",
+    "updatedNow": "Gerade aktualisiert",
+    "updatedAgo": "Vor {{time}} aktualisiert",
+    "refreshFailed": "Die Liste konnte nicht aktualisiert werden. Sie zeigt die Aufträge der letzten erfolgreichen Aktualisierung.",
+    "loadFailed": "Die Aufträge konnten nicht geladen werden.",
+    "totals": {
+      "running": "Laufend",
+      "waiting": "Wartend",
+      "failed": "Fehlgeschlagen (24 h)",
+      "completed": "Abgeschlossen (24 h)"
+    },
+    "overview": {
+      "filterQueue": "Aufträge der Warteschlange {{queue}} anzeigen",
+      "running": "Laufend: {{running}} von {{workers}} Workern",
+      "waiting": "Wartend: {{count}}",
+      "oldest": "älteste {{time}}",
+      "stuck": "Hängend: {{count}}",
+      "failed24h": "In 24 h fehlgeschlagen: {{count}}"
+    },
+    "queues": {
+      "transcription": "Transkription",
+      "summary": "Zusammenfassung und Übersetzung",
+      "index": "Suchindex",
+      "convert": "Konvertierung und Zuschnitt"
+    },
+    "queueStates": {
+      "idle": "Leerlauf",
+      "working": "Arbeitet",
+      "backlog": "Rückstau",
+      "stalled": "Stockt"
+    },
+    "states": {
+      "running": "Läuft",
+      "canceling": "Wird abgebrochen",
+      "waiting": "Wartet",
+      "retrying": "Neuer Versuch",
+      "failed": "Fehlgeschlagen",
+      "completed": "Abgeschlossen"
+    },
+    "types": {
+      "transcribe": "Transkription",
+      "reprocess_transcription": "Transkription neu verarbeiten",
+      "stitch": "Live-Aufnahme zusammenfügen",
+      "merge": "Zusammenführen",
+      "summarize": "Zusammenfassung",
+      "reprocess_summary": "Zusammenfassung neu verarbeiten",
+      "translate_transcription": "Übersetzung",
+      "index_chunks": "Suchindex",
+      "convert": "Konvertierung",
+      "trim": "Zuschnitt"
+    },
+    "stages": {
+      "converting": "Konvertiert",
+      "assembling": "Wird zusammengefügt",
+      "joining": "Wird verbunden",
+      "transcribing": "Transkribiert",
+      "summarizing": "Fasst zusammen",
+      "translating": "Übersetzt",
+      "indexing": "Indexiert",
+      "trimming": "Schneidet zu",
+      "titling": "Erstellt Titel",
+      "checking": "Prüft",
+      "processing": "Verarbeitet"
+    },
+    "stageDetails": {
+      "waiting": "wartet auf den Dienst",
+      "preparing": "bereitet vor",
+      "transcribing": "transkribiert",
+      "aligning": "gleicht ab",
+      "diarizing": "Sprechererkennung"
+    },
+    "partsOf": "{{done}} von {{total}}",
+    "canceling": "Wird am nächsten sicheren Punkt abgebrochen",
+    "nextAttemptIn": "Versuch {{attempt}}, nächster in {{time}}",
+    "nextAttemptDue": "Versuch {{attempt}} ist fällig",
+    "inQueue": "Nr. {{position}} in der Warteschlange, wartet seit {{time}}",
+    "waitingFor": "Wartet seit {{time}}",
+    "duration": {
+      "seconds": "{{count}} s",
+      "minutes": "{{count}} Min.",
+      "hours": "{{count}} Std.",
+      "hoursMinutes": "{{h}} Std. {{m}} Min.",
+      "days": "{{count}} T.",
+      "daysHours": "{{d}} T. {{h}} Std."
+    },
+    "filters": {
+      "status": "Status",
+      "all": "Alle",
+      "more": "Filter",
+      "queue": "Warteschlange",
+      "allQueues": "Alle Warteschlangen",
+      "jobType": "Auftragsart",
+      "allTypes": "Alle Auftragsarten",
+      "user": "Benutzer",
+      "userPlaceholder": "Benutzername",
+      "since": "Seit",
+      "search": "Auftrag oder Aufnahme",
+      "searchPlaceholder": "#123 oder rec 456",
+      "searchHelp": "#123 für einen Auftrag, rec 456 für eine Aufnahme",
+      "searchInvalid": "Geben Sie #123 für einen Auftrag oder rec 456 für eine Aufnahme ein",
+      "clear": "Filter zurücksetzen"
+    },
+    "since": {
+      "1h": "Letzte Stunde",
+      "24h": "Letzte 24 Stunden",
+      "all": "Alle gespeicherten"
+    },
+    "clear": {
+      "retryTemporaryButton": "Vorübergehende Fehler wiederholen ({{count}})",
+      "completedButton": "Abgeschlossene entfernen ({{count}})",
+      "failedButton": "Fehlgeschlagene entfernen ({{count}})",
+      "completedTitle": "Abgeschlossene Aufträge entfernen?",
+      "failedTitle": "Fehlgeschlagene Aufträge entfernen?",
+      "retry_temporaryTitle": "Vorübergehende Fehler wiederholen?",
+      "completedAll": "Die abgeschlossenen Aufträge aller Benutzer ({{count}}) werden aus der Liste entfernt. Die Aufnahmen bleiben unverändert.",
+      "completedFiltered": "Die abgeschlossenen Aufträge, die den Filtern entsprechen ({{count}}), werden aus der Liste entfernt. Die Aufnahmen bleiben unverändert.",
+      "failedAll": "Die fehlgeschlagenen Aufträge aller Benutzer ({{count}}) werden aus der Liste entfernt. Die Aufnahmen bleiben mit ihrem Fehlerstatus erhalten.",
+      "failedFiltered": "Die fehlgeschlagenen Aufträge, die den Filtern entsprechen ({{count}}), werden aus der Liste entfernt. Die Aufnahmen bleiben mit ihrem Fehlerstatus erhalten.",
+      "retry_temporaryAll": "Die Aufträge aller Benutzer, die nach einem vorübergehenden Fehler fehlgeschlagen sind ({{count}}), werden erneut eingereiht.",
+      "retry_temporaryFiltered": "Die Aufträge, die den Filtern entsprechen und nach einem vorübergehenden Fehler fehlgeschlagen sind ({{count}}), werden erneut eingereiht.",
+      "completedConfirm": "{{count}} entfernen",
+      "failedConfirm": "{{count}} entfernen",
+      "retry_temporaryConfirm": "{{count}} wiederholen",
+      "cleared": "Entfernte Aufträge: {{count}}"
+    },
+    "range": "{{first}} bis {{last}} von {{total}}",
+    "perPage": "Pro Seite",
+    "selectAll": "Alle Aufträge dieser Seite auswählen",
+    "selectJob": "Auftrag #{{id}} auswählen",
+    "rowLabel": "Auftrag #{{id}}, {{type}}, {{state}}",
+    "columns": {
+      "status": "Status",
+      "job": "Auftrag",
+      "owner": "Besitzer",
+      "recording": "Aufnahme",
+      "progress": "Fortschritt",
+      "time": "Zeit",
+      "error": "Fehler"
+    },
+    "time": {
+      "running": "Laufzeit",
+      "waiting": "Wartezeit",
+      "total": "Gesamtzeit"
+    },
+    "stuck": "Hängt",
+    "stuckHint": "Läuft seit {{time}}, länger als erwartet",
+    "errorKinds": {
+      "temporary": "Vorübergehend",
+      "permanent": "Dauerhaft"
+    },
+    "newUpload": "neuer Upload",
+    "recordingShort": "Aufn.",
+    "filterByOwner": "Aufträge von {{user}} anzeigen",
+    "recordingId": "Aufnahme-ID",
+    "jobId": "Auftrags-ID",
+    "copyRecordingId": "Aufnahme-ID kopieren",
+    "copied": "{{what}} kopiert",
+    "copyFailed": "Der Text konnte nicht kopiert werden",
+    "moreActions": "Weitere Aktionen",
+    "moreActionsFor": "Weitere Aktionen für Auftrag #{{id}}",
+    "menu": {
+      "details": "Details",
+      "ownerJobs": "Aufträge dieses Benutzers",
+      "copyJobId": "Auftrags-ID kopieren",
+      "copyRecordingId": "Aufnahme-ID kopieren"
+    },
+    "actions": {
+      "retry": "Wiederholen",
+      "retry_now": "Jetzt wiederholen",
+      "cancel": "Abbrechen",
+      "delete": "Löschen",
+      "retryJob": "Auftrag #{{id}} wiederholen",
+      "retryNowJob": "Auftrag #{{id}} jetzt wiederholen",
+      "cancelJob": "Auftrag #{{id}} abbrechen",
+      "deleteJob": "Auftrag #{{id}} löschen"
+    },
+    "done": "Erledigt",
+    "actionFailed": "Die Aktion ist fehlgeschlagen. Versuchen Sie es erneut.",
+    "bulk": {
+      "label": "Aktionen für die ausgewählten Aufträge",
+      "selected": "{{count}} ausgewählt",
+      "clear": "Auswahl aufheben",
+      "done": {
+        "retry": "Wiederholt: {{count}}.",
+        "retry_now": "An den nächsten freien Worker übergeben: {{count}}.",
+        "cancel": "Abgebrochen: {{count}}.",
+        "delete": "Gelöscht: {{count}}."
+      },
+      "skipped": "Übersprungen: {{count}}.",
+      "skippedWhy": "Übersprungen: {{count}} ({{reasons}})."
+    },
+    "confirm": {
+      "keep": "Behalten",
+      "cancelTitle": "Diesen Auftrag abbrechen?",
+      "cancelTitlePlural": "{{count}} Aufträge abbrechen?",
+      "cancelWaiting": "Der Auftrag verlässt die Warteschlange, und seine Aufnahme wird so wiederhergestellt, wie sie vor dem Einreihen war.",
+      "cancelWaitingPlural": "Die Aufträge verlassen die Warteschlange, und ihre Aufnahmen werden so wiederhergestellt, wie sie vor dem Einreihen waren.",
+      "cancelRunning": "Ein laufender Auftrag stoppt am nächsten sicheren Punkt und zeigt bis dahin „Wird abgebrochen“. Ein wartender Auftrag verlässt die Warteschlange sofort.",
+      "cancelRunningPlural": "Laufende Aufträge stoppen am nächsten sicheren Punkt und zeigen bis dahin „Wird abgebrochen“. Wartende Aufträge verlassen die Warteschlange sofort.",
+      "deleteTitle": "Diesen Auftrag löschen?",
+      "deleteTitlePlural": "{{count}} Aufträge löschen?",
+      "deleteMessage": "Der Auftrag wird aus der Liste entfernt.",
+      "deleteMessagePlural": "Die Aufträge werden aus der Liste entfernt.",
+      "deleteUploads": "Dieser Auftrag ist der fehlgeschlagene Upload einer neuen Aufnahme. Die Aufnahme und ihr Audio werden mit ihm endgültig gelöscht.",
+      "deleteUploadsPlural": "{{count}} dieser Aufträge sind fehlgeschlagene Uploads neuer Aufnahmen. Diese Aufnahmen und ihr Audio werden mit ihnen endgültig gelöscht."
+    },
+    "empty": {
+      "filtered": "Keine Aufträge entsprechen diesen Filtern",
+      "none": "Die Warteschlangen sind leer."
+    },
+    "drawer": {
+      "title": "Auftrag #{{id}}",
+      "gone": "Dieser Auftrag ist nicht mehr in der Liste.",
+      "loadFailed": "Die Details konnten nicht geladen werden.",
+      "openUser": "In der Benutzerverwaltung öffnen",
+      "queue": "Warteschlange",
+      "time": "Zeit",
+      "stuckAfter": "Ein Auftrag dieser Warteschlange gilt nach {{time}} als hängend.",
+      "attempts": "Versuche",
+      "firstAttempt": "Erster Versuch",
+      "attemptsSoFar": "Versuch {{attempt}} von {{max}}",
+      "policyTemporary": "Vorübergehender Fehler, nach 1 Versuch fehlgeschlagen (keine automatische Wiederholung)",
+      "policyTemporaryPlural": "Vorübergehender Fehler, nach {{count}} Versuchen fehlgeschlagen (automatische Wiederholungen: {{retries}})",
+      "policyPermanent": "Dauerhafter Fehler, nicht wiederholt",
+      "copy": "Kopieren",
+      "timeline": "Verlauf",
+      "otherJobs": "Andere Aufträge dieser Aufnahme"
+    },
+    "timeline": {
+      "queued": "Eingereiht",
+      "attemptsFailed": "Frühere Versuche fehlgeschlagen: {{count}}",
+      "started": "Versuch {{attempt}} gestartet",
+      "next_attempt": "Versuch {{attempt}} fällig",
+      "cancel_requested": "Abbruch angefordert",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen"
+    },
+    "stats": {
+      "title": "Auftragswarteschlange",
+      "waiting": "{{count}} wartend",
+      "running": "{{count}} laufend",
+      "viewFailed": "Fehlgeschlagene Aufträge anzeigen"
+    },
+    "paging": {
+      "first": "Erste Seite der Aufträge",
+      "previous": "Vorherige Seite der Aufträge",
+      "next": "Nächste Seite der Aufträge",
+      "last": "Letzte Seite der Aufträge"
+    }
   },
   "apiTokens": {
     "activeTokens": "Aktive Token",
@@ -4081,7 +4337,12 @@
       "trim_needs_times": "Jedes Segment braucht eine Anfangs- und eine Endzeit.",
       "trim_busy": "Die Aufnahme wird gerade verarbeitet. Versuchen Sie es danach erneut.",
       "trim_failed": "Die Aufnahme konnte nicht gekürzt werden.",
-      "trim_store_failed": "Der gekürzte Ton konnte nicht gespeichert werden."
+      "trim_store_failed": "Der gekürzte Ton konnte nicht gespeichert werden.",
+      "job_not_retrying": "Dieser Auftrag wartet nicht auf seinen nächsten Versuch",
+      "job_still_active": "Brechen Sie den Auftrag ab, bevor Sie ihn löschen",
+      "job_bulk_action_invalid": "Unbekannte Aktion. Verwenden Sie retry, retry_now, cancel oder delete.",
+      "job_bulk_ids_invalid": "Senden Sie eine Liste mit 1 bis {{limit}} Auftrags-IDs",
+      "job_clear_status_invalid": "Nur abgeschlossene oder fehlgeschlagene Aufträge können entfernt und nur fehlgeschlagene wiederholt werden"
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -4128,7 +4389,8 @@
       "voiceProfileCleared": "Stimmprofil für {{name}} gelöscht",
       "translationQueued": "Übersetzung in Warteschlange",
       "translationAlreadyRunning": "Diese Aufnahme wird bereits übersetzt.",
-      "translationSameLanguage": "Das Transkript ist bereits auf {{target}}."
+      "translationSameLanguage": "Das Transkript ist bereits auf {{target}}.",
+      "jobRetryNow": "Der Auftrag startet beim nächsten freien Worker"
     },
     "form": {
       "required": "Dieses Feld ist erforderlich.",

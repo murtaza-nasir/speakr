@@ -536,7 +536,8 @@
       "ssoApiSubjectClaimDesc": "Claim of an SSO access token that names the user: sub (the default) or oid. With oid, a token whose sub matches no account is matched by its tid and oid claims, as stored at the last SSO sign-in to Speakr. Use oid for Microsoft Entra ID.",
       "ssoApiExchangeClientsDesc": "Comma-separated OIDC client IDs whose access tokens may be exchanged for API tokens. Each must also be in sso_api_allowed_clients. Empty means that no exchange is allowed. Add only apps that sync in the background, never a tool server such as Open WebUI.",
       "permissionCreateGroupsDesc": "Who can create groups. A creator becomes the group's admin.",
-      "userSearchScopeDesc": "Who users can find when sharing."
+      "userSearchScopeDesc": "Who users can find when sharing.",
+      "jobFailedRetentionHoursDesc": "Hours a failed processing job stays on the Jobs tab after it ended. Completed jobs are kept for 24 hours. 0 keeps failed jobs until they are cleared."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
@@ -643,7 +644,6 @@
     "summarizingRecordings": "Summarizing",
     "audioRemovedRecordings": "Audio deleted",
     "archivedRecordings": "Archived",
-    "jobQueue": "Job queue: {{queued}} waiting, {{running}} running",
     "jobsFailed7d": "{{count}} failed in the last 7 days",
     "statsPage": {
       "lastDays": "{{count}} days",
@@ -654,7 +654,6 @@
       "failureRate": "Failed",
       "failedOf": "{{failed}} of {{total}} ({{pct}}%)",
       "health": "Health",
-      "latestFailures": "Latest failed recordings",
       "usageAndCost": "Usage and cost",
       "llmTokensPerDay": "Language model tokens per day, by task",
       "minutesPerDay": "Audio transcribed per day (minutes)",
@@ -939,7 +938,264 @@
       "max_duration_seconds": "Longest audio per request (seconds)"
     },
     "copyAsModel": "Copy as a model",
-    "serverDefault": "Server default"
+    "serverDefault": "Server default",
+    "hoursUnit": "hours"
+  },
+  "adminJobs": {
+    "tab": "Jobs",
+    "title": "Jobs",
+    "tabFailed": "1 job failed in the last 24 hours",
+    "tabFailedPlural": "{{count}} jobs failed in the last 24 hours",
+    "tabStalled": "A queue is stalled",
+    "autoRefresh": "Auto-refresh",
+    "updatedNow": "Updated just now",
+    "updatedAgo": "Updated {{time}} ago",
+    "refreshFailed": "The list could not be refreshed. It shows the jobs of the last successful refresh.",
+    "loadFailed": "The jobs could not be loaded.",
+    "totals": {
+      "running": "Running",
+      "waiting": "Waiting",
+      "failed": "Failed (24 h)",
+      "completed": "Completed (24 h)"
+    },
+    "overview": {
+      "filterQueue": "Show the jobs of the queue {{queue}}",
+      "running": "Running: {{running}} of {{workers}} workers",
+      "waiting": "Waiting: {{count}}",
+      "oldest": "oldest {{time}}",
+      "stuck": "Stuck: {{count}}",
+      "failed24h": "Failed in 24 h: {{count}}"
+    },
+    "queues": {
+      "transcription": "Transcription",
+      "summary": "Summary and translation",
+      "index": "Search index",
+      "convert": "Conversion and trim"
+    },
+    "queueStates": {
+      "idle": "Idle",
+      "working": "Working",
+      "backlog": "Backlog",
+      "stalled": "Stalled"
+    },
+    "states": {
+      "running": "Running",
+      "canceling": "Canceling",
+      "waiting": "Waiting",
+      "retrying": "Retrying",
+      "failed": "Failed",
+      "completed": "Completed"
+    },
+    "types": {
+      "transcribe": "Transcription",
+      "reprocess_transcription": "Reprocess transcription",
+      "stitch": "Stitch live recording",
+      "merge": "Merge",
+      "summarize": "Summary",
+      "reprocess_summary": "Reprocess summary",
+      "translate_transcription": "Translation",
+      "index_chunks": "Search index",
+      "convert": "Conversion",
+      "trim": "Trim"
+    },
+    "stages": {
+      "converting": "Converting",
+      "assembling": "Assembling",
+      "joining": "Joining",
+      "transcribing": "Transcribing",
+      "summarizing": "Summarizing",
+      "translating": "Translating",
+      "indexing": "Indexing",
+      "trimming": "Trimming",
+      "titling": "Titling",
+      "checking": "Checking",
+      "processing": "Processing"
+    },
+    "stageDetails": {
+      "waiting": "waiting on the service",
+      "preparing": "preparing",
+      "transcribing": "transcribing",
+      "aligning": "aligning",
+      "diarizing": "identifying speakers"
+    },
+    "partsOf": "{{done}} of {{total}}",
+    "canceling": "Canceling at the next safe point",
+    "nextAttemptIn": "Attempt {{attempt}}, next in {{time}}",
+    "nextAttemptDue": "Attempt {{attempt}} is due",
+    "inQueue": "#{{position}} in the queue, waiting {{time}}",
+    "waitingFor": "Waiting {{time}}",
+    "duration": {
+      "seconds": "{{count}} s",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "days": "{{count}} d",
+      "daysHours": "{{d}} d {{h}} h"
+    },
+    "filters": {
+      "status": "Status",
+      "all": "All",
+      "more": "Filters",
+      "queue": "Queue",
+      "allQueues": "All queues",
+      "jobType": "Job type",
+      "allTypes": "All job types",
+      "user": "User",
+      "userPlaceholder": "Username",
+      "since": "Since",
+      "search": "Job or recording",
+      "searchPlaceholder": "#123 or rec 456",
+      "searchHelp": "#123 for a job, rec 456 for a recording",
+      "searchInvalid": "Enter #123 for a job or rec 456 for a recording",
+      "clear": "Clear filters"
+    },
+    "since": {
+      "1h": "Last hour",
+      "24h": "Last 24 hours",
+      "all": "All kept"
+    },
+    "clear": {
+      "retryTemporaryButton": "Retry temporary failures ({{count}})",
+      "completedButton": "Clear completed ({{count}})",
+      "failedButton": "Clear failed ({{count}})",
+      "completedTitle": "Clear completed jobs?",
+      "failedTitle": "Clear failed jobs?",
+      "retry_temporaryTitle": "Retry temporary failures?",
+      "completedAll": "The completed jobs of all users ({{count}}) are removed from the list. The recordings are not changed.",
+      "completedFiltered": "The completed jobs that match the filters ({{count}}) are removed from the list. The recordings are not changed.",
+      "failedAll": "The failed jobs of all users ({{count}}) are removed from the list. The recordings are kept with their failed status.",
+      "failedFiltered": "The failed jobs that match the filters ({{count}}) are removed from the list. The recordings are kept with their failed status.",
+      "retry_temporaryAll": "The jobs of all users that failed after a temporary error ({{count}}) are queued again.",
+      "retry_temporaryFiltered": "The jobs that match the filters and failed after a temporary error ({{count}}) are queued again.",
+      "completedConfirm": "Clear {{count}}",
+      "failedConfirm": "Clear {{count}}",
+      "retry_temporaryConfirm": "Retry {{count}}",
+      "cleared": "Jobs cleared: {{count}}"
+    },
+    "range": "{{first}} to {{last}} of {{total}}",
+    "perPage": "Per page",
+    "selectAll": "Select all jobs on this page",
+    "selectJob": "Select job #{{id}}",
+    "rowLabel": "Job #{{id}}, {{type}}, {{state}}",
+    "columns": {
+      "status": "Status",
+      "job": "Job",
+      "owner": "Owner",
+      "recording": "Recording",
+      "progress": "Progress",
+      "time": "Time",
+      "error": "Error"
+    },
+    "time": {
+      "running": "Running time",
+      "waiting": "Time waiting",
+      "total": "Total time"
+    },
+    "stuck": "Stuck",
+    "stuckHint": "Running for {{time}}, longer than expected",
+    "errorKinds": {
+      "temporary": "Temporary",
+      "permanent": "Permanent"
+    },
+    "newUpload": "new upload",
+    "recordingShort": "rec",
+    "filterByOwner": "Show the jobs of {{user}}",
+    "recordingId": "Recording ID",
+    "jobId": "Job ID",
+    "copyRecordingId": "Copy the recording ID",
+    "copied": "{{what}} copied",
+    "copyFailed": "The text could not be copied",
+    "moreActions": "More actions",
+    "moreActionsFor": "More actions for job #{{id}}",
+    "menu": {
+      "details": "Details",
+      "ownerJobs": "Jobs of this user",
+      "copyJobId": "Copy job ID",
+      "copyRecordingId": "Copy recording ID"
+    },
+    "actions": {
+      "retry": "Retry",
+      "retry_now": "Retry now",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "retryJob": "Retry job #{{id}}",
+      "retryNowJob": "Retry job #{{id}} now",
+      "cancelJob": "Cancel job #{{id}}",
+      "deleteJob": "Delete job #{{id}}"
+    },
+    "done": "Done",
+    "actionFailed": "The action failed. Try again.",
+    "bulk": {
+      "label": "Actions for the selected jobs",
+      "selected": "{{count}} selected",
+      "clear": "Clear the selection",
+      "done": {
+        "retry": "Retried {{count}}.",
+        "retry_now": "Released to the next free worker: {{count}}.",
+        "cancel": "Canceled {{count}}.",
+        "delete": "Deleted {{count}}."
+      },
+      "skipped": "Skipped {{count}}.",
+      "skippedWhy": "Skipped {{count}}: {{reasons}}."
+    },
+    "confirm": {
+      "keep": "Keep",
+      "cancelTitle": "Cancel this job?",
+      "cancelTitlePlural": "Cancel {{count}} jobs?",
+      "cancelWaiting": "The job leaves the queue, and its recording is put back as it was before the job was queued.",
+      "cancelWaitingPlural": "The jobs leave the queue, and their recordings are put back as they were before the jobs were queued.",
+      "cancelRunning": "A running job stops at its next safe point and shows Canceling until then. A waiting job leaves the queue at once.",
+      "cancelRunningPlural": "Running jobs stop at their next safe point and show Canceling until then. Waiting jobs leave the queue at once.",
+      "deleteTitle": "Delete this job?",
+      "deleteTitlePlural": "Delete {{count}} jobs?",
+      "deleteMessage": "The job is removed from the list.",
+      "deleteMessagePlural": "The jobs are removed from the list.",
+      "deleteUploads": "This job is the failed upload of a new recording. The recording and its audio are deleted with it, for good.",
+      "deleteUploadsPlural": "{{count}} of these jobs are failed uploads of new recordings. Those recordings and their audio are deleted with them, for good."
+    },
+    "empty": {
+      "filtered": "No jobs match these filters",
+      "none": "The queues are empty."
+    },
+    "drawer": {
+      "title": "Job #{{id}}",
+      "gone": "This job is no longer in the list.",
+      "loadFailed": "The details could not be loaded.",
+      "openUser": "Open in User management",
+      "queue": "Queue",
+      "time": "Time",
+      "stuckAfter": "A job of this queue counts as stuck after {{time}}.",
+      "attempts": "Attempts",
+      "firstAttempt": "First attempt",
+      "attemptsSoFar": "Attempt {{attempt}} of {{max}}",
+      "policyTemporary": "Temporary error, failed after 1 attempt (no automatic retry)",
+      "policyTemporaryPlural": "Temporary error, failed after {{count}} attempts (automatic retries: {{retries}})",
+      "policyPermanent": "Permanent error, not retried",
+      "copy": "Copy",
+      "timeline": "Timeline",
+      "otherJobs": "Other jobs of this recording"
+    },
+    "timeline": {
+      "queued": "Queued",
+      "attemptsFailed": "Earlier attempts failed: {{count}}",
+      "started": "Attempt {{attempt}} started",
+      "next_attempt": "Attempt {{attempt}} due",
+      "cancel_requested": "Cancel requested",
+      "completed": "Completed",
+      "failed": "Failed"
+    },
+    "stats": {
+      "title": "Job queue",
+      "waiting": "{{count}} waiting",
+      "running": "{{count}} running",
+      "viewFailed": "View failed jobs"
+    },
+    "paging": {
+      "first": "First page of jobs",
+      "previous": "Previous page of jobs",
+      "next": "Next page of jobs",
+      "last": "Last page of jobs"
+    }
   },
   "apiTokens": {
     "activeTokens": "Active tokens",
@@ -4081,7 +4337,12 @@
       "trim_needs_times": "Every segment needs a start and an end time.",
       "trim_busy": "The recording is being processed. Try again when it is done.",
       "trim_failed": "The recording could not be trimmed.",
-      "trim_store_failed": "The trimmed audio could not be stored."
+      "trim_store_failed": "The trimmed audio could not be stored.",
+      "job_not_retrying": "This job is not waiting for its next attempt",
+      "job_still_active": "Cancel the job before deleting it",
+      "job_bulk_action_invalid": "Unknown action. Use retry, retry_now, cancel or delete.",
+      "job_bulk_ids_invalid": "Send a list of 1 to {{limit}} job IDs",
+      "job_clear_status_invalid": "Only completed or failed jobs can be cleared, and only failed jobs can be retried"
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
@@ -4128,7 +4389,8 @@
       "voiceProfileCleared": "Voice profile cleared for {{name}}",
       "translationQueued": "Translation queued",
       "translationAlreadyRunning": "This recording is already being translated.",
-      "translationSameLanguage": "The transcript is already in {{target}}."
+      "translationSameLanguage": "The transcript is already in {{target}}.",
+      "jobRetryNow": "The job starts at the next free worker"
     },
     "form": {
       "required": "This field is required.",
