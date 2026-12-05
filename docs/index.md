@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.11.10: Kept spans of copies, download extensions, Cloudflare reload fix"
-    Each entry in the copies dialog shows the kept span and length of that copy. A downloaded recording ends in the extension of the stored format. When a script is added to each page by a proxy, the sign-in page is no longer reloaded repeatedly.
+!!! success "Latest Release: v0.11.11: AssemblyAI model change, Latvian, private notes for share recipients"
+    Latvian is available as an interface language. Hotwords are sent to AssemblyAI in the format that its new default model accepts. Share recipients no longer see the owner's private notes. Switches in `.env` that are set to `1` or `yes` are now on, as those set to `true` are.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.10) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.11) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.11.11 - AssemblyAI model change, Latvian, private notes for share recipients"
+    - Latvian is available as an interface language.
+    - Hotwords are sent to AssemblyAI in the format that its new default model accepts, and long uploads to AssemblyAI no longer time out after 60 seconds.
+    - Share recipients no longer see the owner's private notes in the notes download, in API search or in Ambrose.
+    - Switches in `.env` that are set to `1` or `yes` are now on, as those set to `true` are.
+
 !!! info "Version 0.11.10 - Kept spans of copies, download extensions, Cloudflare reload fix"
     - Each entry in the copies dialog shows the kept span and length of that copy, and copies with the same audio are marked.
     - A downloaded recording ends in the extension of the stored format, and non-ASCII characters in download names are kept.
@@ -137,11 +143,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Microsoft Entra ID can be used for the System OAuth connection from Open WebUI to Speakr.
     - A recording that exceeds the storage quota is kept in the browser and uploaded again after other recordings are deleted.
     - `APP_BASE_URL` is required for password-reset and verification emails, and several security and reliability issues were fixed.
-
-!!! info "Version 0.11.8 - Faster page loads, video seeking, audio.cpp API key"
-    - Pages load faster, and long videos from OBS and phones start and seek without delay.
-    - An optional API key can be set for the audio.cpp connector.
-    - A temporary server error during startup no longer leaves the app on Loading.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
