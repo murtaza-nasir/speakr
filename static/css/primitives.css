@@ -2781,6 +2781,18 @@ select.field.option-folder-select { padding-left: 2rem !important; }
     flex: 0 0 auto;
     padding: 0 var(--sp-5);
 }
+/* Three tabs on a phone: closer together, and the bar scrolls sideways
+   rather than the dialog when a translation is long. */
+@media (max-width: 480px) {
+    .upload-tabs {
+        gap: 0;
+        padding: 0 var(--sp-3);
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .upload-tabs::-webkit-scrollbar { display: none; }
+    .upload-tabs > .tab { padding-inline: var(--sp-2); }
+}
 .upload-options {
     display: flex;
     flex-direction: column;
@@ -2921,6 +2933,27 @@ select.field.option-folder-select { padding-left: 2rem !important; }
     color: var(--text-muted);
 }
 .btn .record-dot { font-size: 8px !important; }
+/* Record a meeting (composables/meeting-bot.js): the same rows as the Record
+   tab, and the platform the link belongs to beside the label of the link. */
+.meeting-panel__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+}
+.meeting-platform {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: 1px var(--sp-2);
+    border-radius: 999px;
+    background: var(--bg-accent);
+    color: var(--text-accent);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.meeting-panel .record-hint > i { flex: none; }
+.meeting-panel .banner { margin: 0; }
 
 /* ---- Bulk actions (selection mode) ---------------------------------------
    A vertical bar that floats to the right of the sidebar: the count, then

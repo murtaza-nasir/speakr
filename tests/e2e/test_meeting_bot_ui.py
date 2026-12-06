@@ -1,0 +1,589 @@
+"""Browser test of the meeting bot in the interface (#796).
+
+The server tests cover the routes, the permission, the limits and the
+providers; this test covers the pages, with the answers of the server
+replaced in the browser (page.route) by a fake meeting bot service:
+
+- the "Record a meeting" tab of the New recording dialog: shown only when
+  the config says the feature is on, the platform of a typed link, the rule
+  of the bot name (empty, recorder word, the characters of Teams), the chat
+  notice where the platform supports it, the refusals of the server in
+  words, and what Start sends;
+- the meeting card in the queue panel: the states, the elapsed time, Leave
+  meeting with its confirmation, the link to the new recording, and the
+  polling (every 5 s while a bot is active, paused while the tab is hidden);
+- the phone layout (the form is a sheet) and the dark theme;
+- the Meeting bot section of the account page, and on the admin page the
+  permission toggle and Test connection.
+
+Each step fails on a JavaScript error, a same-origin response of 400 or
+higher that the step does not expect, and template text left in the page
+(tests/e2e/browser_checks.py). It runs only with SPEAKR_BROWSER_SMOKE=1
+against a running Speakr at SPEAKR_BASE_URL. With SPEAKR_E2E_SHOTS set,
+screenshots are saved in that directory. The file puts the account's look
+back when it ends.
+"""
+
+import json
+import os
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
+                                reason="browser test; set SPEAKR_BROWSER_SMOKE=1 with Speakr running")
+
+playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
+
+from browser_checks import PageProblems, check_common, en, login, open_page  # noqa: E402
+from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
+
+BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
+_example = read_example()
+ADMIN_EMAIL = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
+ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
+SHOTS = os.environ.get("SPEAKR_E2E_SHOTS")
+
+PHONE = {"width": 390, "height": 844}
+DESKTOP = {"width": 1440, "height": 900}
+WAIT = 15000
+FORM = "[data-meeting-form]"
+CARD = "[data-queue-panel] [data-meeting-card]"
+ZOOM_LINK = "https://us02web.zoom.us/j/81234567890?pwd=abcDEF123"
+TEAMS_LINK = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0"
+WEBEX_LINK = "https://acme.webex.com/meet/ana"
+
+
+def _iso(seconds_ago):
+    moment = datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+
+
+def stub_config(enabled=True):
+    return {"enabled": enabled, "provider": "attendee" if enabled else None,
+            "platforms": ["teams", "zoom", "google_meet", "webex"], "default_name": "Speakr recorder",
+            "notice_supported": {"teams": True, "zoom": True, "google_meet": True, "webex": False},
+            "max_minutes": 180}
+
+
+class FakeService:
+    """The /api/meeting-bots answers of a fake provider, kept in memory."""
+
+    def __init__(self, page, enabled=True):
+        self.page = page
+        self.config = stub_config(enabled)
+        self.bots = []
+        self.posts = []
+        self.leaves = []
+        self.lists = 0
+        self.refuse = None  # (status, code) for the next POST /api/meeting-bots
+        page.route(re.compile(r"/api/meeting-bots/config$"), lambda route: route.fulfill(
+            status=200, content_type="application/json", body=json.dumps(self.config)))
+        page.route(re.compile(r"/api/meeting-bots/detect$"), self._detect)
+        page.route(re.compile(r"/api/meeting-bots/\d+/leave$"), self._leave)
+        page.route(re.compile(r"/api/meeting-bots$"), self._bots)
+
+    def _json(self, route, status, body):
+        route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+
+    def _detect(self, route):
+        url = json.loads(route.request.post_data or "{}").get("url", "")
+        for host, platform in (("zoom.us", "zoom"), ("teams.microsoft.com", "teams"),
+                               ("meet.google.com", "google_meet"), ("webex.com", "webex")):
+            if host in url:
+                return self._json(route, 200, {"platform": platform})
+        if url.startswith("https://"):
+            return self._json(route, 400, {"error": "Unsupported host", "code": "unsupported_host"})
+        return self._json(route, 400, {"error": "Invalid URL", "code": "invalid_url"})
+
+    def _bots(self, route):
+        if route.request.method == "GET":
+            self.lists += 1
+            return self._json(route, 200, {"bots": self.bots})
+        body = json.loads(route.request.post_data or "{}")
+        self.posts.append(body)
+        if self.refuse:
+            status, code = self.refuse
+            self.refuse = None
+            return self._json(route, status, {"error": f"Refused: {code}", "code": code})
+        bot = self.bot(len(self.posts) + 40, "joining", title=body.get("title") or None,
+                       platform="zoom" if "zoom" in body["url"] else "teams")
+        self.bots.insert(0, bot)
+        return self._json(route, 201, {"bot": bot})
+
+    def _leave(self, route):
+        bot_id = int(route.request.url.rstrip("/").split("/")[-2])
+        self.leaves.append(bot_id)
+        bot = self.find(bot_id)
+        bot["state"] = "leaving"
+        return self._json(route, 200, {"bot": bot})
+
+    def bot(self, bot_id, state, **extra):
+        bot = {"id": bot_id, "platform": "zoom", "title": None, "bot_name": "Speakr recorder", "state": state,
+               "failure_reason": None, "created_at": _iso(120), "recording_started_at": None, "ended_at": None,
+               "recording_id": None}
+        bot.update(extra)
+        return bot
+
+    def find(self, bot_id):
+        return next(bot for bot in self.bots if bot["id"] == bot_id)
+
+
+class Session:
+    """The seeded admin in one browser context."""
+
+    def __init__(self, browser, viewport=DESKTOP, enabled=True):
+        self.context = browser.new_context(viewport=viewport, locale="en-US", service_workers="block")
+        self.page = self.context.new_page()
+        self.problems = PageProblems(self.page, BASE)
+        login(self.page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
+        self.service = FakeService(self.page, enabled=enabled)
+        self.problems.reset()
+
+    def csrf(self):
+        return self.page.locator("meta[name=csrf-token]").get_attribute("content")
+
+    def api(self, method, path, data=None):
+        headers = {"X-CSRFToken": self.csrf(), "Content-Type": "application/json"}
+        return self.page.request.fetch(f"{BASE}{path}", method=method, headers=headers,
+                                       data=json.dumps(data) if data is not None else None)
+
+    def open(self, path="/"):
+        open_page(self.page, self.problems, BASE, path, settle_ms=1500)
+
+    def open_dialog(self):
+        page = self.page
+        if self.page.viewport_size["width"] < 768:
+            page.locator("[data-phone-new]").click()
+        else:
+            page.locator("#app > header").get_by_role("button", name=en("nav.newRecording")).first.click()
+        page.locator(".upload-dialog").wait_for(state="visible", timeout=WAIT)
+
+    def open_meeting_tab(self):
+        self.open_dialog()
+        self.page.locator("[data-meeting-tab]").click()
+        self.page.locator(FORM).wait_for(state="visible", timeout=WAIT)
+
+    def type_link(self, link):
+        field = self.page.locator(f"{FORM} [data-meeting-url]")
+        field.fill(link)
+        self.page.wait_for_function(
+            "() => !document.querySelector('[data-meeting-url-hint] .fa-spinner')", timeout=WAIT)
+
+    def platform(self):
+        chip = self.page.locator(f"{FORM} [data-meeting-platform]")
+        return chip.inner_text().strip() if chip.count() else None
+
+    def name_error(self):
+        error = self.page.locator(f"{FORM} [data-meeting-name-error]")
+        return error.inner_text().strip() if error.count() else None
+
+    def check(self, step):
+        check_common(self.page, self.problems, f"meeting bot ({step})")
+
+    def no_sideways_scroll(self, step):
+        wide = self.page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert wide <= 1, f"{step}: the page scrolls sideways by {wide}px"
+
+    def shot(self, name):
+        if SHOTS:
+            os.makedirs(SHOTS, exist_ok=True)
+            self.page.wait_for_timeout(350)
+            self.page.screenshot(path=os.path.join(SHOTS, f"meeting-bot-{name}.png"))
+
+    def close(self):
+        self.context.close()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright_api.sync_playwright() as playwright:
+        instance = playwright.chromium.launch()
+        yield instance
+        instance.close()
+
+
+@pytest.fixture(scope="module")
+def look(browser):
+    """The account's theme and mode as this file found them, put back when it ends."""
+    session = Session(browser)
+    session.open()
+    saved = session.page.evaluate(
+        "() => [document.documentElement.dataset.uiTheme || 'default', document.documentElement.classList.contains('dark')]")
+    session.api("POST", "/api/user/preferences", {"ui_theme": "default", "dark_mode": False})
+    session.close()
+    yield saved
+    session = Session(browser)
+    session.open()
+    session.api("POST", "/api/user/preferences", {"ui_theme": saved[0], "dark_mode": saved[1]})
+    session.close()
+
+
+@pytest.fixture
+def session(browser, look):
+    current = Session(browser)
+    yield current
+    current.close()
+
+
+# ---- the form -------------------------------------------------------------------
+
+def test_without_the_feature_there_is_no_meeting_tab(browser, look):
+    current = Session(browser, enabled=False)
+    try:
+        current.open()
+        current.open_dialog()
+        assert current.page.locator("[data-meeting-tab]").count() == 0
+        assert current.page.locator(FORM).count() == 0
+        # No list is asked for without the feature
+        assert current.service.lists == 0
+        current.check("feature off")
+    finally:
+        current.close()
+
+
+def test_the_form_detects_the_platform_and_checks_the_name(session):
+    page = session.page
+    session.open()
+    session.open_meeting_tab()
+    tab = page.locator("[data-meeting-tab]")
+    assert tab.inner_text().strip() == en("meetingBot.tab")
+    assert tab.get_attribute("aria-selected") == "true"
+    name = page.locator(f"{FORM} [data-meeting-name]")
+    assert name.input_value() == "Speakr recorder"
+    hint = page.locator(f"{FORM} [data-meeting-url-hint]").inner_text()
+    assert "Microsoft Teams, Zoom, Google Meet, Webex" in hint
+
+    # A Zoom link: the platform, and the notice Zoom supports, on by default
+    session.type_link(ZOOM_LINK)
+    assert session.platform() == "Zoom"
+    notice = page.locator(f"{FORM} [data-meeting-notice] input[type=checkbox]")
+    assert notice.is_checked()
+    assert en("meetingBot.noticePreview").split("{{name}}")[0] in page.locator(f"{FORM} [data-meeting-notice]").inner_text()
+
+    # Webex: the provider cannot post the notice there
+    session.type_link(WEBEX_LINK)
+    assert session.platform() == "Webex"
+    assert page.locator(f"{FORM} [data-meeting-notice]").count() == 0
+
+    # A host the service does not know, and text that is no link
+    session.problems.expect(400, "/api/meeting-bots/detect")
+    session.type_link("https://example.com/room/1")
+    assert session.platform() is None
+    assert page.locator(f"{FORM} [data-meeting-url-error]").inner_text().strip() == en("meetingBot.errors.unsupported_host")
+    assert page.locator(f"{FORM} [data-meeting-url]").get_attribute("aria-invalid") == "true"
+    session.type_link("not a link")
+    assert page.locator(f"{FORM} [data-meeting-url-error]").inner_text().strip() == en("meetingBot.errors.invalid_url")
+
+    # The name: empty, without a recorder word, and the characters of Teams
+    session.type_link(TEAMS_LINK)
+    assert session.platform() == "Microsoft Teams"
+    name.fill("")
+    assert session.name_error() == en("meetingBot.name.empty")
+    name.fill("Ana")
+    assert session.name_error() == en("meetingBot.name.recorderWord")
+    name.fill("Ana (recorder)")
+    assert session.name_error() == en("meetingBot.name.teamsCharacters")
+    assert name.get_attribute("aria-invalid") == "true"
+    name.fill("Ana's recorder")
+    assert session.name_error() is None
+    # A name in another language passes
+    name.fill("Speakr-Aufnahme")
+    assert session.name_error() is None
+
+    # Start with a name refused sends nothing
+    name.fill("Ana")
+    page.locator("[data-meeting-start]").click()
+    page.wait_for_timeout(300)
+    assert session.service.posts == []
+    session.shot("01-form")
+    session.check("form")
+
+
+def test_start_sends_the_form_and_the_card_follows_the_bot(session):
+    page = session.page
+    service = session.service
+    session.open()
+    session.open_meeting_tab()
+    session.type_link(ZOOM_LINK)
+    page.locator(f"{FORM} [data-meeting-title]").fill("Budget review")
+    page.locator(f"{FORM} [data-meeting-notice] input[type=checkbox]").uncheck()
+    # Enter in a field sends the form
+    page.locator(f"{FORM} [data-meeting-name]").press("Enter")
+    page.locator(".upload-dialog").wait_for(state="detached", timeout=WAIT)
+    assert service.posts == [{"url": ZOOM_LINK, "bot_name": "Speakr recorder", "notice": False,
+                              "title": "Budget review", "tag_ids": [], "folder_id": None}]
+
+    card = page.locator(CARD).first
+    card.wait_for(state="visible", timeout=WAIT)
+    assert card.locator(".queue-row__title").inner_text().strip() == "Budget review"
+    assert card.locator("[data-meeting-state-label]").inner_text().strip() == en("meetingBot.state.joining")
+    assert "Zoom" in card.locator("[data-meeting-platform-label]").inner_text()
+    assert card.locator("[data-meeting-leave]").is_visible()
+    summary = page.locator("[data-queue-part='meetings']")
+    assert summary.count() == 0 or summary.first.inner_text().strip() == en("meetingBot.queueCount").replace("{{count}}", "1")
+
+    # The poll brings the next states
+    bot = service.bots[0]
+    bot["state"] = "waiting_room"
+    page.wait_for_function("""(label) => [...document.querySelectorAll('[data-queue-panel] [data-meeting-state-label]')]
+        .some(el => el.textContent.trim() === label)""", arg=en("meetingBot.state.waiting_room"), timeout=WAIT)
+    bot.update(state="recording", recording_started_at=_iso(65))
+    page.wait_for_function("""() => {
+        const el = document.querySelector('[data-queue-panel] [data-meeting-elapsed]');
+        return el && /^1:0\\d$/.test(el.textContent.trim());
+    }""", timeout=WAIT)
+    assert card.get_attribute("data-tone") == "proc"
+    session.shot("02-card-recording")
+    session.check("card")
+
+
+def test_refusals_are_shown_in_words(session):
+    page = session.page
+    session.open()
+    session.open_meeting_tab()
+    session.type_link(ZOOM_LINK)
+    for status, code in ((409, "limit_user"), (403, "not_allowed"), (507, "quota"), (502, "provider_error")):
+        session.service.refuse = (status, code)
+        session.problems.expect(status, "/api/meeting-bots")
+        page.locator("[data-meeting-start]").click()
+        error = page.locator(f"{FORM} [data-meeting-error]")
+        error.wait_for(state="visible", timeout=WAIT)
+        assert error.inner_text().strip() == en(f"meetingBot.errors.{code}"), code
+        assert error.get_attribute("role") == "alert"
+    # The dialog stays open with what was typed
+    assert page.locator(f"{FORM} [data-meeting-url]").input_value() == ZOOM_LINK
+    assert session.problems.unseen() == []
+    session.check("refusals")
+
+
+def test_leave_is_confirmed_and_the_ended_card_opens_the_recording(session):
+    page = session.page
+    service = session.service
+    service.bots = [service.bot(7, "recording", title="Weekly sync", recording_started_at=_iso(30))]
+    session.open()
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]").first.click()
+    card = page.locator(f'{CARD}[data-meeting-card="7"]')
+    card.wait_for(state="visible", timeout=WAIT)
+
+    # Stay: nothing is sent
+    card.locator("[data-meeting-leave]").click()
+    page.locator("[data-app-dialog]").wait_for(state="visible", timeout=WAIT)
+    assert "Weekly sync" in page.locator("[data-app-dialog]").inner_text()
+    page.locator("[data-app-dialog] [data-app-dialog-cancel]").click()
+    page.wait_for_timeout(300)
+    assert service.leaves == []
+
+    # Leave meeting
+    card.locator("[data-meeting-leave]").click()
+    page.locator("[data-app-dialog] [data-app-dialog-confirm]").click()
+    page.wait_for_function("""() => {
+        const card = document.querySelector('[data-queue-panel] [data-meeting-card="7"]');
+        return card && card.dataset.meetingState === 'leaving';
+    }""", timeout=WAIT)
+    assert service.leaves == [7]
+    assert card.locator("[data-meeting-leave]").count() == 0
+
+    # Done: the card links to the new recording and can be removed
+    service.find(7).update(state="done", ended_at=_iso(0), recording_id=987654)
+    card.locator("[data-meeting-open]").wait_for(state="visible", timeout=WAIT)
+    assert card.locator("[data-meeting-open]").inner_text().strip() == en("meetingBot.openRecording")
+    assert card.get_attribute("data-tone") == "ok"
+    session.shot("03-card-done")
+    card.locator("[data-meeting-remove]").click()
+    card.wait_for(state="detached", timeout=WAIT)
+    session.check("leave")
+
+
+def test_a_failed_bot_says_why(session):
+    page = session.page
+    service = session.service
+    service.bots = [service.bot(8, "failed", title="Client call", failure_reason="not_admitted", ended_at=_iso(60))]
+    session.open()
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]").first.click()
+    card = page.locator(f'{CARD}[data-meeting-card="8"]')
+    card.wait_for(state="visible", timeout=WAIT)
+    assert card.locator("[data-meeting-reason]").inner_text().strip() == en("meetingBot.failure.notAdmitted")
+    assert card.get_attribute("data-tone") == "error"
+    # An old ended bot of the history is not on the panel
+    assert page.locator(CARD).count() == 1
+    session.check("failed")
+
+
+def test_polling_runs_only_while_a_bot_is_active_and_the_tab_is_in_front(session):
+    page = session.page
+    service = session.service
+    service.bots = [service.bot(9, "recording", recording_started_at=_iso(10))]
+    session.open()
+    page.wait_for_timeout(5600)
+    assert service.lists >= 2, service.lists
+
+    # A hidden tab asks nothing; back in front it asks at once
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    hidden_at = service.lists
+    page.wait_for_timeout(6000)
+    assert service.lists == hidden_at
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_timeout(500)
+    assert service.lists == hidden_at + 1
+
+    # Once no bot is active, the list is no longer asked for
+    service.find(9).update(state="done", ended_at=_iso(0), recording_id=None)
+    page.wait_for_timeout(5600)
+    settled = service.lists
+    page.wait_for_timeout(6000)
+    assert service.lists == settled
+    session.check("polling")
+
+
+# ---- phone and dark ---------------------------------------------------------------
+
+def test_the_form_is_a_sheet_on_a_phone(browser, look):
+    current = Session(browser, viewport=PHONE)
+    try:
+        page = current.page
+        current.open()
+        current.open_meeting_tab()
+        current.type_link(TEAMS_LINK)
+        panel = page.locator(".upload-dialog").bounding_box()
+        assert abs(panel["y"] + panel["height"] - PHONE["height"]) <= 2, panel
+        assert panel["width"] >= PHONE["width"] - 2, panel
+        tabs = page.locator(".upload-tabs").bounding_box()
+        assert tabs["x"] >= 0 and tabs["x"] + tabs["width"] <= PHONE["width"] + 1
+        current.no_sideways_scroll("phone sheet")
+        page.locator("[data-meeting-start]").scroll_into_view_if_needed()
+        assert page.locator("[data-meeting-start]").is_visible()
+        current.shot("04-phone")
+        current.check("phone")
+    finally:
+        current.close()
+
+
+def test_the_dark_theme(session):
+    page = session.page
+    try:
+        session.open()
+        assert session.api("POST", "/api/user/preferences", {"dark_mode": True}).ok
+        page.evaluate("() => localStorage.setItem('darkMode', 'true')")
+        session.open()
+        assert "dark" in (page.locator("html").get_attribute("class") or "").split()
+        session.open_meeting_tab()
+        session.type_link(ZOOM_LINK)
+        contrast = page.evaluate("""(selector) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d', {willReadFrequently: true});
+            const rgba = (color) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+                                      return [...ctx.getImageData(0, 0, 1, 1).data]; };
+            const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map(v => { v /= 255;
+                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+                return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+            const ratio = (el) => {
+                let node = el, bg = [0, 0, 0, 0];
+                while (node && bg[3] < 255) { bg = rgba(getComputedStyle(node).backgroundColor); node = node.parentElement; }
+                const a = lum(rgba(getComputedStyle(el).color)), b = lum(bg);
+                return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            };
+            return [...document.querySelectorAll(selector)].map(ratio);
+        }""", f"{FORM} .option-label, {FORM} [data-meeting-platform], {FORM} [data-meeting-name]")
+        assert contrast and min(contrast) >= 4.5, f"contrast in the dark theme: {contrast}"
+        session.shot("05-dark")
+        session.check("dark")
+    finally:
+        session.api("POST", "/api/user/preferences", {"dark_mode": False})
+        page.evaluate("() => localStorage.removeItem('darkMode')")
+
+
+# ---- account and admin ------------------------------------------------------------
+
+def test_the_account_section(session):
+    page = session.page
+    session.open("/account")
+    page.locator("#tab-preferences").click()
+    section = page.locator("[data-meeting-bot-prefs]")
+    section.wait_for(state="visible", timeout=WAIT)
+    assert section.evaluate("el => el.disabled") is False
+    assert en("preferences.meetingBotSection").lower() in section.inner_text().lower()
+    field = page.locator("#meeting_bot_name")
+    assert field.get_attribute("placeholder") == "Speakr recorder"
+    field.fill("Ana")
+    error = page.locator("#meetingBotNameError")
+    assert error.is_visible() and error.inner_text().strip() == en("meetingBot.name.recorderWord")
+    assert field.evaluate("el => el.validity.valid") is False
+    # Empty means the administrator's name
+    field.fill("")
+    assert not error.is_visible()
+    assert field.evaluate("el => el.validity.valid") is True
+    session.shot("06-account")
+    session.check("account")
+
+
+def test_the_account_section_is_hidden_without_the_feature(browser, look):
+    current = Session(browser, enabled=False)
+    try:
+        current.open("/account")
+        section = current.page.locator("[data-meeting-bot-prefs]")
+        assert not section.is_visible()
+        assert section.evaluate("el => el.disabled") is True
+        current.check("account off")
+    finally:
+        current.close()
+
+
+def test_admin_permission_and_test_connection(session):
+    page = session.page
+    puts = []
+    tests = []
+
+    def put_user(route):
+        if route.request.method != "PUT":
+            return route.fallback()
+        puts.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"success": True}))
+
+    def test_route(route):
+        tests.append(route.request.method)
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"success": True, "message": "Connected to Attendee"}))
+
+    page.route(re.compile(r"/admin/users/\d+$"), put_user)
+    page.route(re.compile(r"/admin/meeting-bots/test$"), test_route)
+    session.open("/admin")
+
+    # User management: the permission in the edit dialog, sent with the user
+    page.locator(".user-row button[title]").first.click()
+    toggle = page.locator("[data-meeting-bot-permission]")
+    toggle.wait_for(state="visible", timeout=WAIT)
+    assert en("adminDashboard.meetingBot.canUse") in toggle.inner_text()
+    checkbox = page.locator("[data-meeting-bot-permission-toggle]")
+    was = checkbox.is_checked()
+    toggle.locator("label").click()
+    page.get_by_role("button", name=en("adminDashboard.updateUser")).click()
+    page.wait_for_timeout(500)
+    assert puts and puts[-1]["can_use_meeting_bot"] is (not was)
+
+    # System settings: the service and Test connection
+    page.get_by_role("button", name=en("adminDashboard.systemSettings")).first.click()
+    panel = page.locator("[data-meeting-bot-admin]")
+    panel.wait_for(state="visible", timeout=WAIT)
+    assert "attendee" in panel.locator("[data-meeting-bot-provider]").inner_text()
+    panel.locator("[data-meeting-bot-test]").click()
+    result = panel.locator("[data-meeting-bot-test-result]")
+    result.wait_for(state="visible", timeout=WAIT)
+    assert result.inner_text().strip() == "Connected to Attendee"
+    assert tests == ["POST"]
+    session.shot("07-admin")
+    session.check("admin")

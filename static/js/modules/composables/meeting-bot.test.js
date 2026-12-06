@@ -1,0 +1,297 @@
+/**
+ * The meeting bot composable against the API of the server (#796): what the form sends, the refusals in
+ * words, the cards, Leave meeting, and when the list is polled. It runs with
+ * a minimal Vue, a fake fetch that plays the server and a fake document.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+import { useMeetingBot } from './meeting-bot.js';
+
+const ref = (value) => ({ value });
+globalThis.Vue = {
+    ref,
+    reactive: (object) => object,
+    computed: (fn) => ({ get value() { return fn(); } }),
+    watch: () => {},
+};
+
+const listeners = {};
+globalThis.document = {
+    visibilityState: 'visible',
+    addEventListener: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); },
+};
+const setVisibility = (state) => {
+    document.visibilityState = state;
+    for (const fn of listeners.visibilitychange || []) fn();
+};
+const store = new Map();
+globalThis.sessionStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+};
+
+const CONFIG = {
+    enabled: true, provider: 'vexa', platforms: ['teams', 'zoom', 'google_meet'], default_name: 'Speakr recorder',
+    notice_supported: { google_meet: true, teams: false, zoom: false }, max_minutes: 180,
+};
+const bot = (id, state, extra = {}) => ({
+    id, platform: 'zoom', title: null, bot_name: 'Speakr recorder', state, failure_reason: null,
+    created_at: '2026-12-05T10:00:00Z', recording_started_at: null, ended_at: null, recording_id: null, ...extra,
+});
+
+let server;
+const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
+
+function makeServer() {
+    return {
+        config: { ...CONFIG },
+        bots: [],
+        calls: [],
+        refuse: null,
+        async fetch(url, options = {}) {
+            const method = options.method || 'GET';
+            const body = options.body ? JSON.parse(options.body) : null;
+            this.calls.push({ url, method, body });
+            if (url === '/api/meeting-bots/config') return json(200, this.config);
+            if (url === '/api/meeting-bots/detect') {
+                if (body.url.includes('zoom.us')) return json(200, { platform: 'zoom' });
+                if (body.url.includes('meet.google.com')) return json(200, { platform: 'google_meet' });
+                return json(400, { error: 'Unsupported', code: 'unsupported_host' });
+            }
+            if (url === '/api/meeting-bots' && method === 'GET') return json(200, { bots: this.bots });
+            if (url === '/api/meeting-bots' && method === 'POST') {
+                if (this.refuse) return json(409, { error: 'Server words', code: this.refuse });
+                const created = bot(5, 'joining', { title: body.title || null });
+                this.bots = [created, ...this.bots];
+                return json(201, { bot: created });
+            }
+            const leave = url.match(/^\/api\/meeting-bots\/(\d+)\/leave$/);
+            if (leave && method === 'POST') {
+                const found = this.bots.find(b => b.id === Number(leave[1]));
+                found.state = 'leaving';
+                return json(200, { bot: { ...found } });
+            }
+            return json(404, {});
+        },
+        count(url, method = 'GET') {
+            return this.calls.filter(c => c.url === url && c.method === method).length;
+        },
+    };
+}
+
+function setup(overrides = {}) {
+    const deps = {
+        t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
+        tc: (key, count) => `${key}:${count}`,
+        showToast: vi.fn(),
+        csrfToken: ref('token'),
+        currentUserName: ref('Ana'),
+        selectedTagIds: ref([3, 1]),
+        selectedFolderId: ref(7),
+        uploadDialogTab: ref('meeting'),
+        closeUploadView: vi.fn(),
+        parseServerInstant: Date.parse,
+        openRecording: vi.fn(async () => {}),
+        onRecordingCreated: vi.fn(),
+        revealQueue: vi.fn(),
+        ...overrides,
+    };
+    return { deps, bot: useMeetingBot(deps) };
+}
+
+const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    server = makeServer();
+    globalThis.fetch = vi.fn((url, options) => server.fetch(url, options));
+    globalThis.window = { confirmDialog: vi.fn(async () => true) };
+    document.visibilityState = 'visible';
+    for (const key of Object.keys(listeners)) delete listeners[key];
+    store.clear();
+});
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe('the config', () => {
+    it('offers nothing and asks for no list when the feature is off', async () => {
+        server.config = { enabled: false };
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(mb.meetingBotEnabled.value).toBe(false);
+        expect(server.count('/api/meeting-bots')).toBe(0);
+        expect(deps.uploadDialogTab.value).toBe('upload');
+    });
+
+    it('treats a missing route as off', async () => {
+        globalThis.fetch = vi.fn(async () => json(404, {}));
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(mb.meetingBotEnabled.value).toBe(false);
+    });
+
+    it('fills the bot name from the config and asks for the list once', async () => {
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(mb.meetingForm.botName).toBe('Speakr recorder');
+        expect(mb.meetingForm.notice).toBe(true);
+        expect(server.count('/api/meeting-bots')).toBe(1);
+    });
+});
+
+describe('the form', () => {
+    it('detects the platform after a pause in typing, and only the latest answer counts', async () => {
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.meetingForm.url = 'https://example.com/x';
+        mb.onMeetingUrlInput();
+        mb.meetingForm.url = 'https://meet.google.com/abc-defg-hij';
+        mb.onMeetingUrlInput();
+        expect(mb.meetingForm.detecting).toBe(true);
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        expect(server.count('/api/meeting-bots/detect', 'POST')).toBe(1);
+        expect(mb.meetingForm.platform).toBe('google_meet');
+        expect(mb.meetingPlatformName.value).toBe('Google Meet');
+        expect(mb.meetingNoticeShown.value).toBe(true);
+        expect(mb.canStartMeeting.value).toBe(true);
+    });
+
+    it('says why a link is refused', async () => {
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.meetingForm.url = 'https://example.com/x';
+        mb.onMeetingUrlInput();
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        expect(mb.meetingForm.platform).toBeNull();
+        expect(mb.meetingForm.detectError).toBe('meetingBot.errors.unsupported_host');
+        expect(mb.canStartMeeting.value).toBe(false);
+    });
+
+    it('sends the form as the contract has it, closes the dialog and polls', async () => {
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.meetingForm.url = ' https://us02web.zoom.us/j/1?pwd=x ';
+        mb.onMeetingUrlPaste();
+        await vi.advanceTimersByTimeAsync(0);
+        await flush();
+        mb.meetingForm.title = 'Budget review';
+        await mb.startMeetingBot();
+        const post = server.calls.find(c => c.url === '/api/meeting-bots' && c.method === 'POST');
+        // Zoom has no notice with this provider: false is sent whatever the box says
+        expect(post.body).toEqual({ url: 'https://us02web.zoom.us/j/1?pwd=x', bot_name: 'Speakr recorder', notice: false,
+            title: 'Budget review', tag_ids: [3, 1], folder_id: 7 });
+        expect(deps.closeUploadView).toHaveBeenCalled();
+        expect(deps.revealQueue).toHaveBeenCalled();
+        expect(mb.meetingForm.url).toBe('');
+        expect(mb.meetingCards.value.map(c => c.id)).toEqual([5]);
+        const lists = server.count('/api/meeting-bots');
+        await vi.advanceTimersByTimeAsync(5000);
+        await flush();
+        expect(server.count('/api/meeting-bots')).toBe(lists + 1);
+    });
+
+    it('sends nothing with a name refused, and shows the rule', async () => {
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.meetingForm.url = 'https://us02web.zoom.us/j/1';
+        mb.onMeetingUrlPaste();
+        await vi.advanceTimersByTimeAsync(0);
+        await flush();
+        mb.meetingForm.botName = 'Ana';
+        expect(mb.meetingNameMessage.value).toBe('');
+        await mb.startMeetingBot();
+        expect(server.count('/api/meeting-bots', 'POST')).toBe(0);
+        expect(mb.meetingNameMessage.value).toContain('meetingBot.name.recorderWord');
+        mb.meetingForm.botName = '';
+        expect(mb.meetingNameMessage.value).toContain('meetingBot.name.empty');
+    });
+
+    it('words a refusal by its code, and keeps the words of the server for another code', async () => {
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.meetingForm.url = 'https://us02web.zoom.us/j/1';
+        mb.onMeetingUrlPaste();
+        await vi.advanceTimersByTimeAsync(0);
+        await flush();
+        server.refuse = 'limit_instance';
+        await mb.startMeetingBot();
+        expect(mb.meetingForm.error).toBe('meetingBot.errors.limit_instance');
+        server.refuse = 'something_new';
+        await mb.startMeetingBot();
+        expect(mb.meetingForm.error).toBe('Server words');
+    });
+});
+
+describe('the cards and the polling', () => {
+    it('polls every 5 s while a bot is active, and stops when none is', async () => {
+        server.bots = [bot(1, 'recording', { recording_started_at: '2026-12-05T10:00:00Z' })];
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(mb.activeMeetingCount.value).toBe(1);
+        expect(mb.meetingQueuePart.value).toMatchObject({ key: 'meetings', count: 1, text: 'meetingBot.queueCount:1' });
+        const card = mb.meetingCards.value[0];
+        expect(card.view).toMatchObject({ platform: 'Zoom', tone: 'proc', canLeave: true, canOpen: false,
+            since: Date.parse('2026-12-05T10:00:00Z') });
+        await vi.advanceTimersByTimeAsync(5000);
+        await flush();
+        expect(server.count('/api/meeting-bots')).toBe(2);
+
+        server.bots = [bot(1, 'done', { recording_id: 44, ended_at: new Date().toISOString() })];
+        await vi.advanceTimersByTimeAsync(5000);
+        await flush();
+        expect(deps.onRecordingCreated).toHaveBeenCalledTimes(1);
+        expect(deps.showToast).toHaveBeenCalled();
+        const ended = mb.meetingCards.value[0];
+        expect(ended.view).toMatchObject({ canOpen: true, canLeave: false, ended: true, tone: 'ok' });
+        const lists = server.count('/api/meeting-bots');
+        await vi.advanceTimersByTimeAsync(20000);
+        await flush();
+        expect(server.count('/api/meeting-bots')).toBe(lists);
+
+        await mb.openMeetingRecording(ended);
+        expect(deps.openRecording).toHaveBeenCalledWith(44);
+        mb.dismissMeetingCard(ended);
+        expect(mb.meetingCards.value).toEqual([]);
+        expect(JSON.parse(store.get('speakr.meetingBotDismissed'))).toEqual([1]);
+    });
+
+    it('pauses while the tab is hidden and asks at once when it is back', async () => {
+        server.bots = [bot(1, 'joining')];
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        setVisibility('hidden');
+        await vi.advanceTimersByTimeAsync(20000);
+        await flush();
+        expect(server.count('/api/meeting-bots')).toBe(1);
+        setVisibility('visible');
+        await flush();
+        expect(server.count('/api/meeting-bots')).toBe(2);
+    });
+
+    it('asks before the bot leaves, and sends nothing when the user stays', async () => {
+        server.bots = [bot(2, 'waiting_room', { title: 'Weekly sync' })];
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        window.confirmDialog = vi.fn(async () => false);
+        await mb.leaveMeetingBot(mb.meetingCards.value[0]);
+        expect(server.count('/api/meeting-bots/2/leave', 'POST')).toBe(0);
+        window.confirmDialog = vi.fn(async () => true);
+        await mb.leaveMeetingBot(mb.meetingCards.value[0]);
+        expect(window.confirmDialog.mock.calls[0][0]).toMatchObject({ danger: true, confirmLabel: 'meetingBot.leave' });
+        expect(server.count('/api/meeting-bots/2/leave', 'POST')).toBe(1);
+        expect(mb.meetingCards.value[0].state).toBe('leaving');
+        expect(mb.meetingCards.value[0].view.canLeave).toBe(false);
+    });
+
+    it('says why a bot failed', async () => {
+        server.bots = [bot(3, 'failed', { failure_reason: 'removed', ended_at: new Date().toISOString() })];
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(mb.meetingCards.value[0].view).toMatchObject({ reason: 'meetingBot.failure.removed', tone: 'error' });
+        expect(mb.meetingQueuePart.value).toBeNull();
+    });
+});

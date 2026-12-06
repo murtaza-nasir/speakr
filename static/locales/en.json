@@ -537,7 +537,11 @@
       "ssoApiExchangeClientsDesc": "Comma-separated OIDC client IDs whose access tokens may be exchanged for API tokens. Each must also be in sso_api_allowed_clients. Empty means that no exchange is allowed. Add only apps that sync in the background, never a tool server such as Open WebUI.",
       "permissionCreateGroupsDesc": "Who can create groups. A creator becomes the group's admin.",
       "userSearchScopeDesc": "Who users can find when sharing.",
-      "jobFailedRetentionHoursDesc": "Hours a failed processing job stays on the Jobs tab after it ended. Completed jobs are kept for 24 hours. 0 keeps failed jobs until they are cleared."
+      "jobFailedRetentionHoursDesc": "Hours a failed processing job stays on the Jobs tab after it ended. Completed jobs are kept for 24 hours. 0 keeps failed jobs until they are cleared.",
+      "meetingBotMaxMinutesDesc": "The bot leaves a meeting after this many minutes.",
+      "meetingBotMaxConcurrentDesc": "Bots in meetings at the same time on this server. Each user can have one at a time.",
+      "meetingBotDefaultNameDesc": "The bot name the form starts with. It must include a word such as \"recorder\".",
+      "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
@@ -939,7 +943,18 @@
     },
     "copyAsModel": "Copy as a model",
     "serverDefault": "Server default",
-    "hoursUnit": "hours"
+    "hoursUnit": "hours",
+    "meetingBot": {
+      "title": "Meeting bot",
+      "description": "A bot joins Teams, Zoom, Google Meet and Webex meetings and records them for a user. The service, its address and its key are set in the environment.",
+      "provider": "Service: {{provider}}",
+      "notConfigured": "No meeting bot service is set up. Set MEETING_BOT_PROVIDER, MEETING_BOT_API_URL and MEETING_BOT_API_KEY in the environment.",
+      "testConnection": "Test connection",
+      "testOk": "Connected to the meeting bot service.",
+      "testFailed": "The meeting bot service did not answer.",
+      "canUse": "Can record meetings with the bot",
+      "canUseHelp": "Off by default. Each bot uses server resources and records other people."
+    }
   },
   "adminJobs": {
     "tab": "Jobs",
@@ -2898,7 +2913,12 @@
     "translation": "Translation",
     "assistantSection": "Assistant",
     "assistantName": "Assistant's name",
-    "assistantNameHelp": "The name you see in the recording chat and on the library page. Leave it empty to use Ambrose."
+    "assistantNameHelp": "The name you see in the recording chat and on the library page. Leave it empty to use Ambrose.",
+    "meetingBotSection": "Meeting bot",
+    "meetingBotName": "Default bot name",
+    "meetingBotNameHelp": "The name the form starts with when you record a meeting. It must include a word such as \"recorder\". Empty means the name your administrator set.",
+    "meetingBotNotice": "Post a notice in the meeting chat",
+    "meetingBotNoticeHelp": "Where the platform allows it, the bot writes in the chat that it records the meeting for you. On by default."
   },
   "preview": {
     "placeholderLegend": "Placeholder legend:",
@@ -4861,6 +4881,75 @@
     "stoppedSize": "The recording reached the maximum size of {{limit}}. It was stopped and saved.",
     "stoppedStorage": "This browser is running out of storage. The recording was stopped and saved.",
     "noStorage": "This browser has too little storage left to record."
+  },
+  "meetingBot": {
+    "tab": "Record a meeting",
+    "link": "Meeting link",
+    "linkPlaceholder": "Paste the link to the meeting",
+    "detecting": "Checking the link…",
+    "supported": "Supported: {{platforms}}",
+    "urlRequired": "Paste the link to the meeting.",
+    "botName": "Bot name",
+    "botNameHelp": "The name people see in the meeting. It must include a word such as \"recorder\".",
+    "name": {
+      "empty": "Enter a name for the bot.",
+      "tooLong": "Use at most {{max}} characters.",
+      "recorderWord": "Include a word such as \"recorder\" so people know the bot records the meeting.",
+      "teamsCharacters": "Teams accepts only letters, digits, spaces and - ' . _ @ in a name."
+    },
+    "notice": "Post a notice in the meeting chat",
+    "noticePreview": "Speakr is recording this meeting for {{name}}.",
+    "title": "Title",
+    "titlePlaceholder": "Optional",
+    "consent": "Recording laws and the policies of the meeting apply. The meeting may hold the bot in the lobby or refuse it.",
+    "start": "Start",
+    "started": "The bot is joining the meeting.",
+    "doneToast": "{{title}} is in your recordings.",
+    "failedToast": "The bot could not record {{title}}.",
+    "groupTitle": "Meetings",
+    "queueCount": "{{count}} meeting",
+    "queueCountPlural": "{{count}} meetings",
+    "elapsed": "Recording time",
+    "leave": "Leave meeting",
+    "openRecording": "Open recording",
+    "untitled": "{{platform}} meeting",
+    "leaveConfirm": {
+      "title": "Leave the meeting?",
+      "message": "The bot leaves {{title}}. The audio recorded so far is kept.",
+      "stay": "Stay"
+    },
+    "state": {
+      "joining": "Joining",
+      "waiting_room": "Waiting to be admitted",
+      "recording": "Recording",
+      "leaving": "Leaving",
+      "processing": "Processing",
+      "done": "Done",
+      "failed": "Failed",
+      "unknown": "Unknown state"
+    },
+    "failure": {
+      "notAdmitted": "Not admitted to the meeting",
+      "removed": "Removed from the meeting",
+      "linkInvalid": "The link is not valid",
+      "blocked": "Blocked by the meeting's policy",
+      "serviceError": "Error of the meeting bot service",
+      "other": "The bot stopped with an error"
+    },
+    "errors": {
+      "not_allowed": "Your account cannot record meetings with the bot. Ask your administrator.",
+      "not_configured": "No meeting bot service is set up.",
+      "limit_user": "You already have a bot in a meeting. Wait until it leaves.",
+      "limit_instance": "All meeting bots of this server are in use. Try again later.",
+      "quota": "Your storage is full. Delete recordings to make room.",
+      "budget": "Your monthly transcription budget is used up.",
+      "invalid_name": "The server did not accept the bot name.",
+      "invalid_url": "This is not a meeting link.",
+      "unsupported_host": "Links of this service are not supported.",
+      "provider_error": "The meeting bot service did not answer. Try again later.",
+      "generic": "The bot could not be started.",
+      "network": "No connection to the server."
+    }
   },
   "recorderWords": "recorder, recording, notetaker, note taker, note-taker"
 }

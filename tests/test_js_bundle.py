@@ -65,6 +65,8 @@ META = {
             "entryPoint": "static/js/modules/admin/asr-models.js", "imports": []},
         "static/dist/modules/admin/jobs-JJJJ9999.js": {
             "entryPoint": "static/js/modules/admin/jobs.js", "imports": []},
+        "static/dist/modules/utils/meeting-bot-KKKK0000.js": {
+            "entryPoint": "static/js/modules/utils/meeting-bot.js", "imports": []},
     },
 }
 
@@ -74,7 +76,8 @@ PAGES = {
     "/admin": [("global-header.js", "dist/global-header-EEEE5555.js"),
                ("modules/admin/asr-models.js", "dist/modules/admin/asr-models-HHHH8888.js"),
                ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js")],
-    "/account": [("global-header.js", "dist/global-header-EEEE5555.js")],
+    "/account": [("global-header.js", "dist/global-header-EEEE5555.js"),
+                 ("modules/utils/meeting-bot.js", "dist/modules/utils/meeting-bot-KKKK0000.js")],
     "/inquire": [("inquire-modules.js", "dist/inquire-modules-FFFF6666.js")],
     "share": [("share-page.js", "dist/share-page-GGGG7777.js")],
 }

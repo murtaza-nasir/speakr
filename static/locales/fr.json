@@ -537,7 +537,11 @@
       "ssoApiExchangeClientsDesc": "ID de clients OIDC séparés par des virgules dont les jetons d'accès peuvent être échangés contre des jetons d'API. Chacun doit aussi figurer dans sso_api_allowed_clients. Vide signifie qu'aucun échange n'est autorisé. N'ajoutez que des applications qui synchronisent en arrière-plan, jamais un serveur d'outils comme Open WebUI.",
       "permissionCreateGroupsDesc": "Qui peut créer des groupes. La personne qui crée un groupe en devient l'administrateur.",
       "userSearchScopeDesc": "Qui les utilisateurs peuvent trouver lors d’un partage.",
-      "jobFailedRetentionHoursDesc": "Heures pendant lesquelles une tâche de traitement en échec reste dans l’onglet Tâches après sa fin. Les tâches terminées sont conservées 24 heures. 0 conserve les tâches en échec jusqu’à ce qu’elles soient retirées."
+      "jobFailedRetentionHoursDesc": "Heures pendant lesquelles une tâche de traitement en échec reste dans l’onglet Tâches après sa fin. Les tâches terminées sont conservées 24 heures. 0 conserve les tâches en échec jusqu’à ce qu’elles soient retirées.",
+      "meetingBotMaxMinutesDesc": "Le bot quitte une réunion après ce nombre de minutes.",
+      "meetingBotMaxConcurrentDesc": "Bots en réunion en même temps sur ce serveur. Chaque utilisateur peut en avoir un à la fois.",
+      "meetingBotDefaultNameDesc": "Le nom du bot proposé par le formulaire. Il doit contenir un mot comme « enregistreur ».",
+      "meetingBotImageDesc": "Afficher l'image de Speakr comme image de caméra du bot, là où le service le permet."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -939,7 +943,18 @@
     },
     "copyAsModel": "Copier comme modèle",
     "serverDefault": "Valeur par défaut du serveur",
-    "hoursUnit": "heures"
+    "hoursUnit": "heures",
+    "meetingBot": {
+      "title": "Bot de réunion",
+      "description": "Un bot rejoint les réunions Teams, Zoom, Google Meet et Webex et les enregistre pour un utilisateur. Le service, son adresse et sa clé sont définis dans l'environnement.",
+      "provider": "Service : {{provider}}",
+      "notConfigured": "Aucun service de bots de réunion n'est configuré. Définissez MEETING_BOT_PROVIDER, MEETING_BOT_API_URL et MEETING_BOT_API_KEY dans l'environnement.",
+      "testConnection": "Tester la connexion",
+      "testOk": "Connecté au service de bots de réunion.",
+      "testFailed": "Le service de bots de réunion n'a pas répondu.",
+      "canUse": "Peut enregistrer des réunions avec le bot",
+      "canUseHelp": "Désactivé par défaut. Chaque bot utilise des ressources du serveur et enregistre d'autres personnes."
+    }
   },
   "adminJobs": {
     "tab": "Tâches",
@@ -2898,7 +2913,12 @@
     "translation": "Traduction",
     "assistantSection": "Assistant",
     "assistantName": "Nom de l'assistant",
-    "assistantNameHelp": "Le nom affiché dans le chat de l'enregistrement et sur la page de la bibliothèque. Laissez vide pour utiliser Ambrose."
+    "assistantNameHelp": "Le nom affiché dans le chat de l'enregistrement et sur la page de la bibliothèque. Laissez vide pour utiliser Ambrose.",
+    "meetingBotSection": "Bot de réunion",
+    "meetingBotName": "Nom du bot par défaut",
+    "meetingBotNameHelp": "Le nom proposé par le formulaire quand vous enregistrez une réunion. Il doit contenir un mot comme « enregistreur ». Vide signifie le nom fixé par votre administrateur.",
+    "meetingBotNotice": "Publier un avis dans le chat de la réunion",
+    "meetingBotNoticeHelp": "Là où la plateforme le permet, le bot écrit dans le chat qu'il enregistre la réunion pour vous. Activé par défaut."
   },
   "preview": {
     "placeholderLegend": "Légende des espaces réservés :",
@@ -4861,6 +4881,75 @@
     "stoppedSize": "L’enregistrement a atteint la taille maximale de {{limit}}. Il a été arrêté et sauvegardé.",
     "stoppedStorage": "Ce navigateur manque d’espace de stockage. L’enregistrement a été arrêté et sauvegardé.",
     "noStorage": "Ce navigateur n’a plus assez d’espace de stockage pour enregistrer."
+  },
+  "meetingBot": {
+    "tab": "Enregistrer une réunion",
+    "link": "Lien de la réunion",
+    "linkPlaceholder": "Collez le lien de la réunion",
+    "detecting": "Vérification du lien…",
+    "supported": "Pris en charge : {{platforms}}",
+    "urlRequired": "Collez le lien de la réunion.",
+    "botName": "Nom du bot",
+    "botNameHelp": "Le nom que voient les participants. Il doit contenir un mot comme « enregistreur ».",
+    "name": {
+      "empty": "Saisissez un nom pour le bot.",
+      "tooLong": "Utilisez au plus {{max}} caractères.",
+      "recorderWord": "Ajoutez un mot comme « enregistreur » pour que chacun sache que le bot enregistre la réunion.",
+      "teamsCharacters": "Teams n'accepte dans un nom que des lettres, des chiffres, des espaces et - ' . _ @."
+    },
+    "notice": "Publier un avis dans le chat de la réunion",
+    "noticePreview": "Speakr enregistre cette réunion pour {{name}}.",
+    "title": "Titre",
+    "titlePlaceholder": "Facultatif",
+    "consent": "Les lois sur l'enregistrement et les règles de la réunion s'appliquent. La réunion peut garder le bot en salle d'attente ou le refuser.",
+    "start": "Démarrer",
+    "started": "Le bot rejoint la réunion.",
+    "doneToast": "{{title}} est dans vos enregistrements.",
+    "failedToast": "Le bot n'a pas pu enregistrer {{title}}.",
+    "groupTitle": "Réunions",
+    "queueCount": "{{count}} réunion",
+    "queueCountPlural": "{{count}} réunions",
+    "elapsed": "Durée d'enregistrement",
+    "leave": "Quitter la réunion",
+    "openRecording": "Ouvrir l'enregistrement",
+    "untitled": "Réunion {{platform}}",
+    "leaveConfirm": {
+      "title": "Quitter la réunion ?",
+      "message": "Le bot quitte {{title}}. L'audio enregistré jusqu'ici est conservé.",
+      "stay": "Rester"
+    },
+    "state": {
+      "joining": "Connexion",
+      "waiting_room": "En attente d'admission",
+      "recording": "Enregistrement",
+      "leaving": "Départ",
+      "processing": "Traitement",
+      "done": "Terminé",
+      "failed": "Échec",
+      "unknown": "État inconnu"
+    },
+    "failure": {
+      "notAdmitted": "Non admis dans la réunion",
+      "removed": "Retiré de la réunion",
+      "linkInvalid": "Le lien n'est pas valide",
+      "blocked": "Bloqué par les règles de la réunion",
+      "serviceError": "Erreur du service de bots de réunion",
+      "other": "Le bot s'est arrêté sur une erreur"
+    },
+    "errors": {
+      "not_allowed": "Votre compte ne peut pas enregistrer de réunions avec le bot. Contactez votre administrateur.",
+      "not_configured": "Aucun service de bots de réunion n'est configuré.",
+      "limit_user": "Vous avez déjà un bot dans une réunion. Attendez qu'il la quitte.",
+      "limit_instance": "Tous les bots de réunion de ce serveur sont occupés. Réessayez plus tard.",
+      "quota": "Votre espace de stockage est plein. Supprimez des enregistrements pour libérer de la place.",
+      "budget": "Votre budget mensuel de transcription est épuisé.",
+      "invalid_name": "Le serveur n'a pas accepté le nom du bot.",
+      "invalid_url": "Ce n'est pas un lien de réunion.",
+      "unsupported_host": "Les liens de ce service ne sont pas pris en charge.",
+      "provider_error": "Le service de bots de réunion n'a pas répondu. Réessayez plus tard.",
+      "generic": "Le bot n'a pas pu démarrer.",
+      "network": "Pas de connexion au serveur."
+    }
   },
   "recorderWords": "enregistreur, enregistrement, enregistre"
 }

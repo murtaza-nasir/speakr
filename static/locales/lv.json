@@ -537,7 +537,11 @@
       "ssoApiExchangeClientsDesc": "Ar komatiem atdalīti OIDC klientu ID, kuru piekļuves tokenus drīkst apmainīt pret API tokeniem. Katram no tiem jābūt arī sso_api_allowed_clients. Tukšs lauks nozīmē, ka apmaiņa nav atļauta. Pievienojiet tikai lietotnes, kas sinhronizējas fonā, nekad rīku serveri, piemēram, Open WebUI.",
       "permissionCreateGroupsDesc": "Kas var izveidot grupas. Grupas izveidotājs kļūst par grupas administratoru.",
       "userSearchScopeDesc": "Kurus lietotājus var atrast, kopīgojot.",
-      "jobFailedRetentionHoursDesc": "Stundas, cik ilgi neizdevies apstrādes uzdevums pēc beigām paliek cilnē “Uzdevumi”. Pabeigtie uzdevumi tiek glabāti 24 stundas. 0 glabā neizdevušos uzdevumus, līdz tie tiek notīrīti."
+      "jobFailedRetentionHoursDesc": "Stundas, cik ilgi neizdevies apstrādes uzdevums pēc beigām paliek cilnē “Uzdevumi”. Pabeigtie uzdevumi tiek glabāti 24 stundas. 0 glabā neizdevušos uzdevumus, līdz tie tiek notīrīti.",
+      "meetingBotMaxMinutesDesc": "Robots pamet sapulci pēc šī minūšu skaita.",
+      "meetingBotMaxConcurrentDesc": "Vienlaikus sapulcēs esošie roboti šajā serverī. Katram lietotājam var būt viens vienlaikus.",
+      "meetingBotDefaultNameDesc": "Robota nosaukums, ar kuru sākas veidlapa. Tajā jābūt vārdam, piemēram, „ieraksts”.",
+      "meetingBotImageDesc": "Rādīt Speakr attēlu kā robota kameras attēlu, kur pakalpojums to atbalsta."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -939,7 +943,18 @@
     },
     "copyAsModel": "Kopēt kā modeli",
     "serverDefault": "Servera noklusējums",
-    "hoursUnit": "stundas"
+    "hoursUnit": "stundas",
+    "meetingBot": {
+      "title": "Sapulču robots",
+      "description": "Robots pievienojas Teams, Zoom, Google Meet un Webex sapulcēm un ieraksta tās lietotājam. Pakalpojums, tā adrese un atslēga ir iestatīti vidē.",
+      "provider": "Pakalpojums: {{provider}}",
+      "notConfigured": "Nav iestatīts neviens sapulču robotu pakalpojums. Iestatiet MEETING_BOT_PROVIDER, MEETING_BOT_API_URL un MEETING_BOT_API_KEY vidē.",
+      "testConnection": "Pārbaudīt savienojumu",
+      "testOk": "Savienojums ar sapulču robotu pakalpojumu izveidots.",
+      "testFailed": "Sapulču robotu pakalpojums neatbildēja.",
+      "canUse": "Var ierakstīt sapulces ar robotu",
+      "canUseHelp": "Pēc noklusējuma izslēgts. Katrs robots izmanto servera resursus un ieraksta citus cilvēkus."
+    }
   },
   "adminJobs": {
     "tab": "Uzdevumi",
@@ -2898,7 +2913,12 @@
     "translation": "Tulkojums",
     "assistantSection": "Asistents",
     "assistantName": "Asistenta vārds",
-    "assistantNameHelp": "Vārds, ko redzat ieraksta tērzēšanā un bibliotēkas lapā. Atstājiet tukšu, lai izmantotu vārdu Ambrose."
+    "assistantNameHelp": "Vārds, ko redzat ieraksta tērzēšanā un bibliotēkas lapā. Atstājiet tukšu, lai izmantotu vārdu Ambrose.",
+    "meetingBotSection": "Sapulču robots",
+    "meetingBotName": "Noklusējuma robota nosaukums",
+    "meetingBotNameHelp": "Vārds, ar kuru sākas veidlapa, ierakstot sapulci. Tajā jābūt vārdam, piemēram, „ieraksts”. Tukšs nozīmē administratora iestatīto vārdu.",
+    "meetingBotNotice": "Publicēt paziņojumu sapulces tērzēšanā",
+    "meetingBotNoticeHelp": "Kur platforma to atļauj, robots tērzēšanā raksta, ka ieraksta sapulci jums. Pēc noklusējuma ieslēgts."
   },
   "preview": {
     "placeholderLegend": "Vietturu skaidrojums:",
@@ -4861,6 +4881,75 @@
     "stoppedSize": "Ieraksts sasniedza maksimālo izmēru: {{limit}}. Tas tika apturēts un saglabāts.",
     "stoppedStorage": "Šai pārlūkprogrammai beidzas krātuve. Ieraksts tika apturēts un saglabāts.",
     "noStorage": "Šai pārlūkprogrammai ir palicis pārāk maz krātuves, lai ierakstītu."
+  },
+  "meetingBot": {
+    "tab": "Ierakstīt sapulci",
+    "link": "Sapulces saite",
+    "linkPlaceholder": "Ielīmējiet sapulces saiti",
+    "detecting": "Saite tiek pārbaudīta…",
+    "supported": "Atbalstītās: {{platforms}}",
+    "urlRequired": "Ielīmējiet sapulces saiti.",
+    "botName": "Robota nosaukums",
+    "botNameHelp": "Vārds, ko dalībnieki redz sapulcē. Tajā jābūt vārdam, piemēram, „ieraksts”.",
+    "name": {
+      "empty": "Ievadiet robota nosaukumu.",
+      "tooLong": "Izmantojiet ne vairāk kā {{max}} rakstzīmes.",
+      "recorderWord": "Iekļaujiet vārdu, piemēram, „ieraksts”, lai visi zinātu, ka robots ieraksta sapulci.",
+      "teamsCharacters": "Teams nosaukumā pieņem tikai burtus, ciparus, atstarpes un - ' . _ @."
+    },
+    "notice": "Publicēt paziņojumu sapulces tērzēšanā",
+    "noticePreview": "Speakr ieraksta šo sapulci lietotājam {{name}}.",
+    "title": "Nosaukums",
+    "titlePlaceholder": "Nav obligāts",
+    "consent": "Ir spēkā likumi par ierakstīšanu un sapulces noteikumi. Sapulce var paturēt robotu uzgaidāmajā telpā vai to noraidīt.",
+    "start": "Sākt",
+    "started": "Robots pievienojas sapulcei.",
+    "doneToast": "{{title}} ir jūsu ierakstos.",
+    "failedToast": "Robots nevarēja ierakstīt {{title}}.",
+    "groupTitle": "Sapulces",
+    "queueCount": "{{count}} sapulce",
+    "queueCountPlural": "{{count}} sapulces",
+    "elapsed": "Ieraksta ilgums",
+    "leave": "Pamest sapulci",
+    "openRecording": "Atvērt ierakstu",
+    "untitled": "{{platform}} sapulce",
+    "leaveConfirm": {
+      "title": "Pamest sapulci?",
+      "message": "Robots pamet {{title}}. Līdz šim ierakstītais audio tiek saglabāts.",
+      "stay": "Palikt"
+    },
+    "state": {
+      "joining": "Pievienojas",
+      "waiting_room": "Gaida uzņemšanu",
+      "recording": "Ieraksta",
+      "leaving": "Pamet sapulci",
+      "processing": "Apstrādā",
+      "done": "Gatavs",
+      "failed": "Neizdevās",
+      "unknown": "Nezināms stāvoklis"
+    },
+    "failure": {
+      "notAdmitted": "Netika uzņemts sapulcē",
+      "removed": "Izņemts no sapulces",
+      "linkInvalid": "Saite nav derīga",
+      "blocked": "Bloķēts ar sapulces noteikumiem",
+      "serviceError": "Sapulču robotu pakalpojuma kļūda",
+      "other": "Robots apstājās ar kļūdu"
+    },
+    "errors": {
+      "not_allowed": "Jūsu konts nevar ierakstīt sapulces ar robotu. Sazinieties ar administratoru.",
+      "not_configured": "Nav iestatīts neviens sapulču robotu pakalpojums.",
+      "limit_user": "Jums jau ir robots sapulcē. Pagaidiet, līdz tas to pamet.",
+      "limit_instance": "Visi šī servera sapulču roboti ir aizņemti. Mēģiniet vēlāk.",
+      "quota": "Jūsu krātuve ir pilna. Izdzēsiet ierakstus, lai atbrīvotu vietu.",
+      "budget": "Jūsu ikmēneša transkripcijas budžets ir izlietots.",
+      "invalid_name": "Serveris nepieņēma robota nosaukumu.",
+      "invalid_url": "Šī nav sapulces saite.",
+      "unsupported_host": "Šī pakalpojuma saites netiek atbalstītas.",
+      "provider_error": "Sapulču robotu pakalpojums neatbildēja. Mēģiniet vēlāk.",
+      "generic": "Robotu neizdevās palaist.",
+      "network": "Nav savienojuma ar serveri."
+    }
   },
   "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta"
 }

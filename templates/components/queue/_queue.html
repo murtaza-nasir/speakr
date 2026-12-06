@@ -11,7 +11,8 @@
                               the Desk theme), 'strip' (phones).
     queue_panel(variant)      the panel with its header: 'dock' or 'float'.
     queue_rows()              the groups and rows alone (the phone sheet has
-                              its own heading).
+                              its own heading). The meeting bots come first,
+                              as the group "Meetings" (meeting_rows()).
 
     One structure for every UI theme. Vue delimiters are ${ }. -#}
 
@@ -34,7 +35,53 @@
 </button>
 {%- endmacro %}
 
+{#- One card per meeting bot (composables/meeting-bot.js): the platform, the
+    title, the state in words, the time since the recording started, and
+    Leave meeting; once the recording exists, Open recording. The elapsed
+    time is written by the clock of the queue (data-queue-since). -#}
+{% macro meeting_rows() -%}
+<div v-if="meetingCards.length > 0" class="queue-group" data-queue-group="meetings">
+    <div class="queue-group__head">
+        <span class="queue-group__name" v-text="t('meetingBot.groupTitle')"></span>
+        <span class="queue-group__count" v-text="meetingCards.length"></span>
+    </div>
+    <div v-for="card in meetingCards" :key="'meeting-' + card.id" class="queue-row meeting-card"
+         :class="{ 'is-link': card.view.canOpen }"
+         :data-meeting-card="card.id" :data-meeting-state="card.state" :data-tone="card.view.tone"
+         @click="card.view.canOpen ? openMeetingRecording(card) : null">
+        <span class="queue-row__mark" aria-hidden="true"><i :class="card.view.icon"></i></span>
+        <div class="queue-row__main">
+            <div class="queue-row__title" dir="auto" :title="card.view.title" v-text="card.view.title"></div>
+            <div class="queue-row__line">
+                <span class="queue-row__stage" data-meeting-state-label v-text="card.view.stateLabel"></span>
+                <span class="queue-row__detail" data-meeting-platform-label> · ${ card.view.platform }</span>
+                <span v-if="card.view.since" class="queue-row__num" data-queue-elapsed data-meeting-elapsed
+                      :data-queue-since="card.view.since" :title="t('meetingBot.elapsed')"></span>
+            </div>
+            <div v-if="card.view.reason" class="queue-row__line">
+                <span class="queue-row__reason meeting-card__reason" dir="auto" data-meeting-reason v-text="card.view.reason"></span>
+            </div>
+        </div>
+        <div class="queue-row__actions">
+            <button v-if="card.view.canLeave" type="button" class="queue-tbtn" data-meeting-leave
+                    :disabled="card.view.leaving"
+                    @click.stop="leaveMeetingBot(card)"
+                    :aria-label="t('meetingBot.leave') + ': ' + card.view.title" v-text="t('meetingBot.leave')"></button>
+            <button v-if="card.view.canOpen" type="button" class="queue-tbtn" data-meeting-open
+                    @click.stop="openMeetingRecording(card)"
+                    :aria-label="t('meetingBot.openRecording') + ': ' + card.view.title" v-text="t('meetingBot.openRecording')"></button>
+            <button v-if="card.view.ended" type="button" class="queue-ibtn" data-meeting-remove
+                    @click.stop="dismissMeetingCard(card)"
+                    :title="t('progressQueue.remove')" :aria-label="t('progressQueue.remove') + ': ' + card.view.title">
+                <i class="fas fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</div>
+{%- endmacro %}
+
 {% macro queue_rows() -%}
+{{ meeting_rows() }}
 <template v-for="group in queueGroupList" :key="group.name">
     <div v-if="group.items.length > 0" class="queue-group" :data-queue-group="group.name">
         <div class="queue-group__head" :class="{ 'is-error': group.name === 'failed' }">
@@ -114,7 +161,7 @@
         </div>
     </div>
 </template>
-<div v-if="unifiedProgressItems.length === 0" class="queue-empty" data-queue-empty>
+<div v-if="unifiedProgressItems.length === 0 && meetingCards.length === 0" class="queue-empty" data-queue-empty>
     <i class="fas fa-inbox" aria-hidden="true"></i>
     <strong v-text="t('progressQueue.empty')"></strong>
     <span v-text="t('progressQueue.emptyHint')"></span>

@@ -1518,6 +1518,38 @@
                     </div>
 
                     
+                    <!-- Meeting bot (#796): the
+                         service, its address and its key are environment
+                         settings; this panel names the service and tests it
+                         (POST /admin/meeting-bots/test, a read-only call to
+                         the service). The hot settings meeting_bot_* are rows
+                         of the settings list below. -->
+                    <div v-if="meetingBotPanelShown" id="meeting-bot" data-meeting-bot-admin
+                         class="mb-6 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg overflow-hidden">
+                        <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                            <div class="min-w-0 flex-1">
+                                <h4 class="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                                    <i class="fas fa-people-arrows text-[var(--text-accent)]" aria-hidden="true"></i>
+                                    <span>${ t('adminDashboard.meetingBot.title') }</span>
+                                </h4>
+                                <p class="text-xs text-[var(--text-muted)] mt-0.5">${ t('adminDashboard.meetingBot.description') }</p>
+                                <p v-if="meetingBotProvider" class="text-xs text-[var(--text-secondary)] mt-1" data-meeting-bot-provider>${ t('adminDashboard.meetingBot.provider', { provider: meetingBotProvider }) }</p>
+                                <p v-else class="text-xs text-[var(--text-muted)] mt-1" data-meeting-bot-unconfigured>${ t('adminDashboard.meetingBot.notConfigured') }</p>
+                            </div>
+                            <button type="button" @click="testMeetingBotConnection" data-meeting-bot-test
+                                    :disabled="!meetingBotProvider || meetingBotTesting"
+                                    class="btn btn--ghost btn--sm flex-shrink-0 whitespace-nowrap">
+                                <i :class="meetingBotTesting ? 'fas fa-spinner fa-spin' : 'fas fa-plug'" aria-hidden="true"></i>
+                                <span>${ t('adminDashboard.meetingBot.testConnection') }</span>
+                            </button>
+                        </div>
+                        <div v-if="meetingBotTestResult" class="banner mx-4 mb-3" role="status" data-meeting-bot-test-result
+                             :class="meetingBotTestResult.ok ? 'banner--success' : 'banner--danger'">
+                            <i :class="meetingBotTestResult.ok ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle'" aria-hidden="true"></i>
+                            <span>${ meetingBotTestResult.message }</span>
+                        </div>
+                    </div>
+
                     <!-- User defaults (#584): the settings that new accounts
                          start with, each with the control of the Account
                          page. A changed default is saved at once; when
@@ -1595,6 +1627,9 @@
                             </span>
                             <span v-else-if="setting.key === 'max_file_size_mb'" class="text-[var(--text-primary)]">
                                 ${ Number(setting.value).toLocaleString(uiLocale()) } ${t('adminDashboard.megabytes')}
+                            </span>
+                            <span v-else-if="setting.key === 'meeting_bot_max_minutes' && setting.value" class="text-[var(--text-primary)]">
+                                ${ Number(setting.value).toLocaleString(uiLocale()) } ${t('adminDashboard.minutes')}
                             </span>
                             <span v-else-if="setting.key === 'asr_timeout_seconds'" class="text-[var(--text-primary)]">
                                 ${ Number(setting.value).toLocaleString(uiLocale()) } ${t('adminDashboard.seconds')}
@@ -2593,6 +2628,17 @@ Summarization Instructions:
                             <span class="ml-3 text-sm text-[var(--text-secondary)]">${t('adminDashboard.canCreateGroups')}</span>
                         </label>
                         <p class="text-xs text-[var(--text-muted)] mt-1">${t('adminDashboard.canCreateGroupsHelp')}</p>
+                    </div>
+                    <!-- Meeting bot permission (can_use_meeting_bot), off by default
+                         (#796). Offered once a meeting bot
+                         service is set up, or while the user has it. -->
+                    <div v-if="meetingBotProvider || editingUser.can_use_meeting_bot" class="mb-4" data-meeting-bot-permission>
+                        <label class="flex items-center cursor-pointer">
+                            <input v-model="editingUser.can_use_meeting_bot" type="checkbox" class="sr-only peer" data-meeting-bot-permission-toggle>
+                            <div class="relative w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--text-accent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--border-focus)]"></div>
+                            <span class="ml-3 text-sm text-[var(--text-secondary)]">${t('adminDashboard.meetingBot.canUse')}</span>
+                        </label>
+                        <p class="text-xs text-[var(--text-muted)] mt-1">${t('adminDashboard.meetingBot.canUseHelp')}</p>
                     </div>
                     <div class="mb-4">
                         <label class="block text-sm font-medium text-[var(--text-secondary)] mb-1">${t('adminDashboard.monthlyTokenBudget')}</label>
@@ -4793,6 +4839,41 @@ Summarization Instructions:
                     }
                 };
                 
+                // Meeting bot: the service named by GET /api/meeting-bots/config
+                // (empty when none is set up) and the result of Test connection.
+                const meetingBotProvider = ref('');
+                const meetingBotTesting = ref(false);
+                const meetingBotTestResult = ref(null);
+                const meetingBotPanelShown = computed(() => !!meetingBotProvider.value
+                    || (settings.value || []).some(setting => String(setting.key).startsWith('meeting_bot_')));
+                const loadMeetingBotConfig = async () => {
+                    try {
+                        const response = await fetch('/api/meeting-bots/config', { headers: { Accept: 'application/json' } });
+                        if (!response.ok) return;
+                        const data = await response.json();
+                        meetingBotProvider.value = data.provider || '';
+                    } catch (error) { /* the panel says that no service is set up */ }
+                };
+                const testMeetingBotConnection = async () => {
+                    meetingBotTesting.value = true;
+                    meetingBotTestResult.value = null;
+                    try {
+                        const csrfToken = document.querySelector('meta[name=csrf-token]')?.getAttribute('content');
+                        const headers = { 'Content-Type': 'application/json' };
+                        if (csrfToken) headers['X-CSRFToken'] = csrfToken;
+                        const response = await fetch('/admin/meeting-bots/test', { method: 'POST', headers, body: '{}' });
+                        const data = await response.json().catch(() => ({}));
+                        if (!response.ok || data.success === false) {
+                            throw new Error(data.error || t('adminDashboard.meetingBot.testFailed'));
+                        }
+                        meetingBotTestResult.value = { ok: true, message: data.message || t('adminDashboard.meetingBot.testOk') };
+                    } catch (error) {
+                        meetingBotTestResult.value = { ok: false, message: error.message || t('adminDashboard.meetingBot.testFailed') };
+                    } finally {
+                        meetingBotTesting.value = false;
+                    }
+                };
+
                 const loadSettings = async () => {
                     isLoadingSettings.value = true;
                     try {
@@ -4822,7 +4903,11 @@ Summarization Instructions:
                             'disable_auto_summarization',
                             'disable_auto_translation',
                             'enable_folders',
-                            'show_whats_new'
+                            'show_whats_new',
+                            'meeting_bot_default_name',
+                            'meeting_bot_max_minutes',
+                            'meeting_bot_max_concurrent',
+                            'meeting_bot_image'
                         ];
                         data.sort((a, b) => {
                             const ai = settingOrder.indexOf(a.key);
@@ -5268,7 +5353,11 @@ Summarization Instructions:
                         'sso_api_client_scopes': 'adminDashboard.settings.ssoApiClientScopesDesc',
                         'sso_api_subject_claim': 'adminDashboard.settings.ssoApiSubjectClaimDesc',
                         'permission_create_groups': 'adminDashboard.settings.permissionCreateGroupsDesc',
-                        'user_search_scope': 'adminDashboard.settings.userSearchScopeDesc'
+                        'user_search_scope': 'adminDashboard.settings.userSearchScopeDesc',
+                        'meeting_bot_max_minutes': 'adminDashboard.settings.meetingBotMaxMinutesDesc',
+                        'meeting_bot_max_concurrent': 'adminDashboard.settings.meetingBotMaxConcurrentDesc',
+                        'meeting_bot_default_name': 'adminDashboard.settings.meetingBotDefaultNameDesc',
+                        'meeting_bot_image': 'adminDashboard.settings.meetingBotImageDesc'
                     };
                     
                     const key = descriptionKeys[setting.key];
@@ -5357,6 +5446,11 @@ Summarization Instructions:
                             monthly_transcription_budget: transcriptionBudgetSeconds,
                             storage_quota_mb: editingUser.value.storage_quota_mb || null
                         };
+
+                        // The meeting bot permission, where the toggle is offered
+                        if (meetingBotProvider.value || 'can_use_meeting_bot' in editingUser.value) {
+                            payload.can_use_meeting_bot = !!editingUser.value.can_use_meeting_bot;
+                        }
 
                         // Only include password if it was changed
                         if (editingUser.value.password) {
@@ -6413,6 +6507,7 @@ Summarization Instructions:
                         }
                         loadDefaultPrompt();
                         loadAsrConfig();
+                        loadMeetingBotConfig();
 
                         if (inquireModeEnabled.value) {
                             loadInquireStatus();
@@ -6674,6 +6769,8 @@ Summarization Instructions:
                     // State
                     isTeamAdminOnly,
                     activeTab,
+                    meetingBotProvider, meetingBotTesting, meetingBotTestResult, meetingBotPanelShown,
+                    testMeetingBotConnection,
                     ...jobsTab,
                     users,
                     stats,
