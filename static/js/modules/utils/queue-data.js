@@ -34,6 +34,7 @@ const DEFAULT_STAGES = {
     translate_transcription: 'translating',
     index_chunks: 'indexing',
     trim: 'trimming',
+    meeting_bot_fetch: 'downloading',
 };
 
 /**

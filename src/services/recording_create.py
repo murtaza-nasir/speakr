@@ -3,7 +3,7 @@
 Every path that creates a recording calls new_recording: an upload through
 the ingestion pipeline (POST /upload, the share target, API v1 uploads, the
 voice recorder upload, sliced uploads and the file monitor), a joined
-upload, a merge and a live-session finalize. Each path once built its own
+upload, a merge, a live-session finalize and a meeting bot's audio. Each path once built its own
 Recording with its own defaults, and they drifted: the live-session
 placeholder had its own title rule, a joined upload lost the source of the
 upload, and a merge did not mark its audio-only output as audio only.
@@ -51,6 +51,7 @@ SOURCES = frozenset({
     'auto_process',         # the file monitor
     'merge',                # a merge of recordings
     'recording_session',    # a live recording session
+    'meeting_bot',          # a meeting bot's audio (src/services/meeting_bots/)
 })
 
 

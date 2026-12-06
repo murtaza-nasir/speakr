@@ -139,6 +139,11 @@ os.environ["DISABLE_TRANSCRIPT_UNICODE_REWRITE"] = "true"
 # webhook. The interval is read once when the thread starts, so a day keeps
 # the thread asleep for the whole run.
 os.environ["WEBHOOK_DISPATCHER_INTERVAL_SECONDS"] = "86400"
+# No meeting-bot service: the tests that need one set a fake adapter, and the
+# poller thread sleeps through the run, as the dispatcher above.
+for _var in ("MEETING_BOT_PROVIDER", "MEETING_BOT_API_URL", "MEETING_BOT_API_KEY", "MEETING_BOT_WEBHOOK_SECRET"):
+    os.environ[_var] = ""
+os.environ["MEETING_BOT_POLL_INTERVAL_SECONDS"] = "86400"
 # NB: do NOT force WEBHOOK_GLOBAL_ENABLED=false here — the webhook suite needs
 # delivery enabled (it mocks the actual HTTP POST), so leave the default (true).
 

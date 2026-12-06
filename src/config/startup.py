@@ -34,6 +34,7 @@ SESSION_CLEANUP_OWNER_LOCK = 'speakr.session_cleanup_owner'
 WEBHOOK_DISPATCHER_OWNER_LOCK = 'speakr.webhook_dispatcher_owner'
 VOICE_EMBEDDING_CHECK_OWNER_LOCK = 'speakr.voice_embedding_check_owner'
 TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK = 'speakr.transcript_unicode_rewrite_owner'
+MEETING_BOT_POLLER_OWNER_LOCK = 'speakr.meeting_bot_poller_owner'
 
 # Every lock name this module elects on. The test suite asserts that each
 # background starter in run_startup_tasks() goes through one of these.
@@ -45,6 +46,7 @@ SINGLE_INSTANCE_LOCKS = (
     WEBHOOK_DISPATCHER_OWNER_LOCK,
     VOICE_EMBEDDING_CHECK_OWNER_LOCK,
     TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK,
+    MEETING_BOT_POLLER_OWNER_LOCK,
 )
 
 
@@ -405,6 +407,31 @@ def initialize_transcript_unicode_rewrite(app):
     threading.Thread(target=_run, daemon=True, name="TranscriptUnicodeRewrite").start()
 
 
+def initialize_meeting_bot_poller(app):
+    """Poll the meeting bots that have not ended, on a background thread.
+
+    Every MEETING_BOT_POLL_INTERVAL_SECONDS (default 30): the state of each
+    bot, for installs the provider's webhooks cannot reach, the time limit,
+    the fetch of ready audio, and the removal of bots ended more than seven
+    days ago (src/services/meeting_bots/service.py, poll_once). Without a
+    bot that has not ended, a pass is one query.
+    """
+    from src.services.meeting_bots.service import poll_interval_seconds
+    interval = poll_interval_seconds()
+
+    def _loop():
+        from src.services.meeting_bots.service import poll_once
+        while True:
+            time.sleep(interval)
+            try:
+                with app.app_context():
+                    poll_once()
+            except Exception as e:
+                app.logger.error(f"Meeting bot poll failed: {type(e).__name__}")
+
+    threading.Thread(target=_loop, daemon=True, name="MeetingBotPoller").start()
+
+
 def run_startup_tasks(app):
     """Run all startup tasks that need to happen after app creation."""
     from src.models import SystemSetting
@@ -480,6 +507,12 @@ def run_startup_tasks(app):
         start_single_instance(
             app, TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK,
             lambda: initialize_transcript_unicode_rewrite(app), 'transcript Unicode rewrite')
+
+        # Polls the meeting bots. Several pollers would read the same bots
+        # and race to make one leave.
+        start_single_instance(
+            app, MEETING_BOT_POLLER_OWNER_LOCK,
+            lambda: initialize_meeting_bot_poller(app), 'meeting bot poller')
 
         # Not elected: this only creates a directory and logs. No thread, no
         # sweep, nothing to duplicate. If it ever grows a background task it

@@ -964,7 +964,8 @@
       "waiting": "Wartend: {{count}}",
       "oldest": "älteste {{time}}",
       "stuck": "Hängend: {{count}}",
-      "failed24h": "In 24 h fehlgeschlagen: {{count}}"
+      "failed24h": "In 24 h fehlgeschlagen: {{count}}",
+      "meetingBots": "Meeting-Bots: {{count}}"
     },
     "queues": {
       "transcription": "Transkription",
@@ -997,7 +998,8 @@
       "translate_transcription": "Übersetzung",
       "index_chunks": "Suchindex",
       "convert": "Konvertierung",
-      "trim": "Zuschnitt"
+      "trim": "Zuschnitt",
+      "meeting_bot_fetch": "Download der Besprechungsaufnahme"
     },
     "stages": {
       "converting": "Konvertiert",
@@ -1010,7 +1012,8 @@
       "trimming": "Schneidet zu",
       "titling": "Erstellt Titel",
       "checking": "Prüft",
-      "processing": "Verarbeitet"
+      "processing": "Verarbeitet",
+      "downloading": "Herunterladen"
     },
     "stageDetails": {
       "waiting": "wartet auf den Dienst",
@@ -2945,7 +2948,8 @@
       "titling": "Titel",
       "indexing": "Indexierung",
       "checking": "Prüfung",
-      "trimming": "Kürzen"
+      "trimming": "Kürzen",
+      "downloading": "Herunterladen"
     },
     "queuedFor": {
       "conversion": "Platz {{position}} für Konvertierung",
@@ -4344,7 +4348,20 @@
       "job_still_active": "Brechen Sie den Auftrag ab, bevor Sie ihn löschen",
       "job_bulk_action_invalid": "Unbekannte Aktion. Verwenden Sie retry, retry_now, cancel oder delete.",
       "job_bulk_ids_invalid": "Senden Sie eine Liste mit 1 bis {{limit}} Auftrags-IDs",
-      "job_clear_status_invalid": "Nur abgeschlossene oder fehlgeschlagene Aufträge können entfernt und nur fehlgeschlagene wiederholt werden"
+      "job_clear_status_invalid": "Nur abgeschlossene oder fehlgeschlagene Aufträge können entfernt und nur fehlgeschlagene wiederholt werden",
+      "not_allowed": "Ihr Konto darf keinen Meeting-Bot senden. Wenden Sie sich an einen Administrator.",
+      "not_configured": "Meeting-Bots sind auf diesem Server nicht eingerichtet.",
+      "limit_user": "Sie haben bereits einen Meeting-Bot in einer Besprechung. Warten Sie, bis er sie verlassen hat.",
+      "limit_instance": "Alle Meeting-Bots dieses Servers sind in Besprechungen. Versuchen Sie es später erneut.",
+      "quota": "Ihr Speicher ist voll. Geben Sie Speicher frei, bevor Sie eine Besprechung aufzeichnen.",
+      "budget": "Ihr Transkriptionsbudget für diesen Monat ist aufgebraucht.",
+      "invalid_name": "Der Bot-Name muss ein Wort wie „Aufnahme“ enthalten. In Teams darf er nur Buchstaben, Ziffern, Leerzeichen und - ' . _ @ enthalten.",
+      "invalid_url": "Dies ist kein Besprechungslink.",
+      "unsupported_host": "Nur Links von Teams, Zoom, Google Meet und Webex können aufgezeichnet werden.",
+      "provider_error": "Der Meeting-Bot-Dienst hat nicht wie erwartet geantwortet. Versuchen Sie es später erneut.",
+      "meeting_bot_not_found": "Meeting-Bot nicht gefunden",
+      "invalid_notice": "Die Einstellung für den Chat-Hinweis muss true oder false sein.",
+      "invalid_signature": "Die Webhook-Signatur ist ungültig."
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -4392,7 +4409,8 @@
       "translationQueued": "Übersetzung in Warteschlange",
       "translationAlreadyRunning": "Diese Aufnahme wird bereits übersetzt.",
       "translationSameLanguage": "Das Transkript ist bereits auf {{target}}.",
-      "jobRetryNow": "Der Auftrag startet beim nächsten freien Worker"
+      "jobRetryNow": "Der Auftrag startet beim nächsten freien Worker",
+      "meetingBotConnectionOk": "{{provider}} hat geantwortet. Die Verbindung funktioniert."
     },
     "form": {
       "required": "Dieses Feld ist erforderlich.",
@@ -4481,6 +4499,9 @@
     "loadingOverlay": {
       "stalled": "Das Laden der Seite dauert länger als üblich.",
       "reload": "Neu laden"
+    },
+    "meetingBot": {
+      "notice": "Speakr zeichnet diese Besprechung für {{name}} auf."
     }
   },
   "sharePage": {
@@ -4840,5 +4861,6 @@
     "stoppedSize": "Die Aufnahme hat die maximale Größe von {{limit}} erreicht. Sie wurde beendet und gespeichert.",
     "stoppedStorage": "Der Speicher dieses Browsers ist fast voll. Die Aufnahme wurde beendet und gespeichert.",
     "noStorage": "Dieser Browser hat zu wenig freien Speicher für eine Aufnahme."
-  }
+  },
+  "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll"
 }

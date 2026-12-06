@@ -64,8 +64,11 @@ SUMMARY_JOBS = ['summarize', 'reprocess_summary', 'translate_transcription']
 INDEX_JOBS = ['index_chunks']
 # Converting an upload after the upload is answered (#543). FFmpeg uses
 # several cores, so this queue has its own, small pool of workers.
-# A trim (#660) is an ffmpeg cut as well.
-CONVERT_JOBS = ['convert', 'trim']
+# A trim (#660) is an ffmpeg cut as well. The download of a meeting bot's
+# audio (src/services/meeting_bots/service.py) runs here too: it is local file
+# work before the transcription, and must start at once because a provider's
+# download link expires.
+CONVERT_JOBS = ['convert', 'trim', 'meeting_bot_fetch']
 
 QUEUES = {'transcription': TRANSCRIPTION_JOBS, 'summary': SUMMARY_JOBS, 'index': INDEX_JOBS,
           'convert': CONVERT_JOBS}
@@ -86,6 +89,7 @@ JOB_RUNNERS = {
     'index_chunks': '_run_index_chunks',
     'convert': '_run_convert',
     'trim': '_run_trim',
+    'meeting_bot_fetch': '_run_meeting_bot_fetch',
 }
 
 # The summary that follows a transcript runs as a 'summarize' job with these
@@ -664,8 +668,9 @@ class FairJobQueue:
                     self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at)
                     return
 
+                from src.services.meeting_bots.service import MeetingBotTargetMismatch
                 if isinstance(e, (StitchTargetMismatch, SlicedUploadTargetMismatch,
-                                  SlicedUploadIngestDeferred)):
+                                  SlicedUploadIngestDeferred, MeetingBotTargetMismatch)):
                     # The same session and recording would mismatch again, or
                     # another copy of the upload still holds its claim, so no
                     # retry now; the recording and session rows are left as
@@ -1172,6 +1177,17 @@ class FairJobQueue:
 
         return run_trim_job(recording, params or {})
 
+    def _run_meeting_bot_fetch(self, job, recording, params, job_type=None):
+        """Download a meeting bot's audio into its placeholder (convert worker pool).
+
+        A failure the provider will not change (permanent) is not retried;
+        the queue then marks the placeholder FAILED, and the next poll marks
+        the bot failed.
+        """
+        from src.services.meeting_bots.service import run_fetch
+
+        run_fetch(recording, params or {})
+
     # Builds in a row for one job while the transcript keeps changing.
     MAX_INDEX_PASSES = 10
 
@@ -1270,7 +1286,7 @@ class FairJobQueue:
                     if is_background(job_type):
                         # Leave recording status untouched.
                         pass
-                    elif job_type == 'ingest_upload':
+                    elif job_type in ('ingest_upload', 'meeting_bot_fetch'):
                         # Keep the placeholder in STITCHING until the job
                         # itself fills it, so a retry can tell an ingest no
                         # worker has run from one that already committed.
@@ -1699,9 +1715,9 @@ class FairJobQueue:
                 logger.info(f"Sent completion email for recording {recording_id} to user {owner.id}")
 
     def _emit_failure_email(self, job_type: str, recording_id: int, error: str):
-        # A failed conversion (#543), merge (#592) or deferred sliced-upload
-        # ingest means the transcript will never come.
-        if job_type not in self._EMAIL_JOB_TYPES + ('convert', 'merge', 'ingest_upload'):
+        # A failed conversion (#543), merge (#592), deferred sliced-upload
+        # ingest or meeting audio download means the transcript will never come.
+        if job_type not in self._EMAIL_JOB_TYPES + ('convert', 'merge', 'ingest_upload', 'meeting_bot_fetch'):
             return
         with self._app_context():
             from src.services.email import send_transcription_failed_email

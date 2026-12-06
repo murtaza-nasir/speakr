@@ -113,7 +113,7 @@ class ProcessingJob(db.Model):
 
     # Job types a cancel is refused for: the audio of the recording does not
     # exist until the job has assembled or ingested it.
-    NOT_CANCELABLE = ('stitch', 'merge', 'ingest_upload')
+    NOT_CANCELABLE = ('stitch', 'merge', 'ingest_upload', 'meeting_bot_fetch')
 
     # The step a running job of each type is in when its worker reported none.
     _DEFAULT_STAGES = {
@@ -128,6 +128,7 @@ class ProcessingJob(db.Model):
         'translate_transcription': 'translating',
         'index_chunks': 'indexing',
         'trim': 'trimming',
+        'meeting_bot_fetch': 'downloading',
     }
 
     def job_stage(self):
@@ -136,7 +137,8 @@ class ProcessingJob(db.Model):
         queued, completed and failed for a job in that status. For a running
         job: the step its worker reported (titling,
         summarizing), else the step of its type (converting, assembling,
-        joining, transcribing, summarizing, translating, indexing, trimming).
+        joining, transcribing, summarizing, translating, indexing, trimming,
+        downloading).
         """
         if self.status != 'processing':
             return self.status

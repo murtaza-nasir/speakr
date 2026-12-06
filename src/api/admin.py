@@ -340,6 +340,7 @@ def admin_get_users():
             'email': user.email,
             'is_admin': user.is_admin,
             'can_share_publicly': user.can_share_publicly,
+            'can_use_meeting_bot': bool(user.can_use_meeting_bot),
             'recordings_count': recordings_count,
             'storage_used': storage_used,
             'storage_quota_mb': user.storage_quota_mb,
@@ -479,7 +480,8 @@ def admin_update_user(user_id):
     account_error = _account_fields_error(data)
     if account_error:
         return account_error
-    flags, flag_error = flag_fields(data, ('is_admin', 'can_share_publicly', 'create_groups_granted'))
+    flags, flag_error = flag_fields(data, ('is_admin', 'can_share_publicly', 'create_groups_granted',
+                                           'can_use_meeting_bot'))
     if flag_error:
         return flag_error
     budgets, bad_budget = _budget_fields(data)
@@ -491,7 +493,7 @@ def admin_update_user(user_id):
         except (TypeError, ValueError):
             return jsonify(api_error('invalid_storage_quota')), 400
 
-    audited_fields = ('username', 'email', 'can_share_publicly', 'monthly_token_budget',
+    audited_fields = ('username', 'email', 'can_share_publicly', 'can_use_meeting_bot', 'monthly_token_budget',
                       'monthly_transcription_budget', 'storage_quota_mb')
     before = {name: getattr(user, name) for name in audited_fields}
     before['create_groups_granted'] = user_has_grant(CREATE_GROUPS, user.id)
@@ -537,6 +539,9 @@ def admin_update_user(user_id):
 
     if 'can_share_publicly' in data:
         user.can_share_publicly = flags['can_share_publicly']
+
+    if 'can_use_meeting_bot' in data:
+        user.can_use_meeting_bot = flags['can_use_meeting_bot']
 
     if 'create_groups_granted' in data:
         set_user_grant(CREATE_GROUPS, user.id, flags['create_groups_granted'])
@@ -585,6 +590,7 @@ def admin_update_user(user_id):
         'email': user.email,
         'is_admin': user.is_admin,
         'can_share_publicly': user.can_share_publicly,
+        'can_use_meeting_bot': bool(user.can_use_meeting_bot),
         'create_groups_granted': user_has_grant(CREATE_GROUPS, user.id),
         'recordings_count': recordings_count,
         'storage_used': storage_used,
@@ -1137,7 +1143,14 @@ def admin_jobs_overview():
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
     from src.services import admin_jobs
-    return jsonify(admin_jobs.overview())
+    answer = admin_jobs.overview()
+    # Bots in meetings now, on the "Meeting bots" line of the Conversion and
+    # trim card: their audio is downloaded by that queue.
+    from src.services.meeting_bots.service import active_bot_count
+    for card in answer['queues']:
+        if card['name'] == 'convert':
+            card['meeting_bots'] = active_bot_count()
+    return jsonify(answer)
 
 
 @admin_bp.route('/admin/jobs/<int:job_id>', methods=['GET'])

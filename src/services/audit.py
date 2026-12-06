@@ -100,6 +100,11 @@ EVENTS = {
     'recording.reprocessed': ('change', frozenset({'kind'})),
     'recording.job.canceled': ('change', frozenset({'kind'})),
     'recording.trimmed': ('change', frozenset({'start', 'end', 'removed_segments'})),
+    # A meeting bot sent, told to leave, or failed (src/services/meeting_bots/).
+    # Never the meeting URL or the provider's handle of the bot.
+    'meeting_bot.created': ('change', frozenset({'bot_id', 'platform', 'provider'})),
+    'meeting_bot.left': ('change', frozenset({'bot_id', 'platform'})),
+    'meeting_bot.failed': ('change', frozenset({'bot_id', 'platform', 'reason'})),
     # Sharing
     'share.internal.created': ('share', frozenset({'share_id', 'can_edit', 'can_reshare', 'imported'})),
     'share.internal.changed': ('share', frozenset({

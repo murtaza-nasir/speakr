@@ -964,7 +964,8 @@
       "waiting": "En attente : {{count}}",
       "oldest": "la plus ancienne {{time}}",
       "stuck": "Bloquées : {{count}}",
-      "failed24h": "En échec sur 24 h : {{count}}"
+      "failed24h": "En échec sur 24 h : {{count}}",
+      "meetingBots": "Bots de réunion : {{count}}"
     },
     "queues": {
       "transcription": "Transcription",
@@ -997,7 +998,8 @@
       "translate_transcription": "Traduction",
       "index_chunks": "Index de recherche",
       "convert": "Conversion",
-      "trim": "Découpe"
+      "trim": "Découpe",
+      "meeting_bot_fetch": "Téléchargement de l’audio de la réunion"
     },
     "stages": {
       "converting": "Conversion",
@@ -1010,7 +1012,8 @@
       "trimming": "Découpe",
       "titling": "Titre",
       "checking": "Vérification",
-      "processing": "Traitement"
+      "processing": "Traitement",
+      "downloading": "Téléchargement"
     },
     "stageDetails": {
       "waiting": "en attente du service",
@@ -2945,7 +2948,8 @@
       "titling": "Titre",
       "indexing": "Indexation",
       "checking": "Vérification",
-      "trimming": "Rognage"
+      "trimming": "Rognage",
+      "downloading": "Téléchargement"
     },
     "queuedFor": {
       "conversion": "N° {{position}} en file pour la conversion",
@@ -4344,7 +4348,20 @@
       "job_still_active": "Annulez la tâche avant de la supprimer",
       "job_bulk_action_invalid": "Action inconnue. Utilisez retry, retry_now, cancel ou delete.",
       "job_bulk_ids_invalid": "Envoyez une liste de 1 à {{limit}} identifiants de tâches",
-      "job_clear_status_invalid": "Seules les tâches terminées ou en échec peuvent être retirées, et seules les tâches en échec relancées"
+      "job_clear_status_invalid": "Seules les tâches terminées ou en échec peuvent être retirées, et seules les tâches en échec relancées",
+      "not_allowed": "Votre compte ne peut pas envoyer de bot de réunion. Contactez un administrateur.",
+      "not_configured": "Les bots de réunion ne sont pas configurés sur ce serveur.",
+      "limit_user": "Vous avez déjà un bot de réunion dans une réunion. Attendez qu’il en soit sorti.",
+      "limit_instance": "Tous les bots de réunion de ce serveur sont en réunion. Réessayez plus tard.",
+      "quota": "Votre espace de stockage est plein. Libérez de l’espace avant d’enregistrer une réunion.",
+      "budget": "Votre budget de transcription de ce mois est épuisé.",
+      "invalid_name": "Le nom du bot doit contenir un mot comme « enregistrement ». Dans Teams, il ne peut contenir que des lettres, des chiffres, des espaces et - ' . _ @.",
+      "invalid_url": "Ce n’est pas un lien de réunion.",
+      "unsupported_host": "Seuls les liens Teams, Zoom, Google Meet et Webex peuvent être enregistrés.",
+      "provider_error": "Le service de bots de réunion n’a pas répondu comme prévu. Réessayez plus tard.",
+      "meeting_bot_not_found": "Bot de réunion introuvable",
+      "invalid_notice": "Le réglage de l’avis dans le chat doit être true ou false.",
+      "invalid_signature": "La signature du webhook n’est pas valide."
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
@@ -4392,7 +4409,8 @@
       "translationQueued": "Traduction en file d'attente",
       "translationAlreadyRunning": "Cet enregistrement est déjà en cours de traduction.",
       "translationSameLanguage": "La transcription est déjà en {{target}}.",
-      "jobRetryNow": "La tâche démarre sur le prochain processus libre"
+      "jobRetryNow": "La tâche démarre sur le prochain processus libre",
+      "meetingBotConnectionOk": "{{provider}} a répondu. La connexion fonctionne."
     },
     "form": {
       "required": "Ce champ est obligatoire.",
@@ -4481,6 +4499,9 @@
     "loadingOverlay": {
       "stalled": "Le chargement de la page prend plus de temps que d'habitude.",
       "reload": "Recharger"
+    },
+    "meetingBot": {
+      "notice": "Speakr enregistre cette réunion pour {{name}}."
     }
   },
   "sharePage": {
@@ -4840,5 +4861,6 @@
     "stoppedSize": "L’enregistrement a atteint la taille maximale de {{limit}}. Il a été arrêté et sauvegardé.",
     "stoppedStorage": "Ce navigateur manque d’espace de stockage. L’enregistrement a été arrêté et sauvegardé.",
     "noStorage": "Ce navigateur n’a plus assez d’espace de stockage pour enregistrer."
-  }
+  },
+  "recorderWords": "enregistreur, enregistrement, enregistre"
 }
