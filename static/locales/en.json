@@ -4380,6 +4380,7 @@
       "unsupported_host": "Only Teams, Zoom, Google Meet and Webex links can be recorded.",
       "provider_error": "The meeting-bot service did not respond as expected. Try again later.",
       "meeting_bot_not_found": "Meeting bot not found",
+      "meeting_notes_closed": "The notes of this meeting are in its recording now.",
       "invalid_notice": "The chat notice setting must be true or false.",
       "invalid_signature": "The webhook signature is not valid."
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "Recording time",
     "leave": "Leave meeting",
     "openRecording": "Open recording",
+    "view": {
+      "open": "Open the meeting view",
+      "back": "Back",
+      "live": "Recording",
+      "joiningHint": "The bot is joining the meeting.",
+      "waitingHint": "Admit “{{name}}” in the meeting to start the recording.",
+      "leavingHint": "The bot is leaving the meeting.",
+      "processingHint": "The meeting has ended. The recording is being processed.",
+      "doneHint": "The recording is ready.",
+      "notesSaving": "Saving…",
+      "notesSaved": "Saved",
+      "notesError": "The notes could not be saved. They are saved with your next change.",
+      "notesClosed": "The notes are in the recording."
+    },
     "untitled": "{{platform}} meeting",
     "leaveConfirm": {
       "title": "Leave the meeting?",

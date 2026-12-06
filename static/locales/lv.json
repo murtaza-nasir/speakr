@@ -4380,6 +4380,7 @@
       "unsupported_host": "Var ierakstīt tikai Teams, Zoom, Google Meet un Webex saites.",
       "provider_error": "Sapulču robotu pakalpojums neatbildēja, kā gaidīts. Mēģiniet vēlāk.",
       "meeting_bot_not_found": "Sapulču robots nav atrasts",
+      "meeting_notes_closed": "Šīs sapulces piezīmes tagad ir tās ierakstā.",
       "invalid_notice": "Tērzēšanas paziņojuma iestatījumam jābūt true vai false.",
       "invalid_signature": "Webhook paraksts nav derīgs."
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "Ieraksta ilgums",
     "leave": "Pamest sapulci",
     "openRecording": "Atvērt ierakstu",
+    "view": {
+      "open": "Atvērt sapulces skatu",
+      "back": "Atpakaļ",
+      "live": "Ieraksta",
+      "joiningHint": "Robots pievienojas sapulcei.",
+      "waitingHint": "Ielaidiet „{{name}}” sapulcē, lai sāktu ierakstu.",
+      "leavingHint": "Robots atstāj sapulci.",
+      "processingHint": "Sapulce ir beigusies. Ieraksts tiek apstrādāts.",
+      "doneHint": "Ieraksts ir gatavs.",
+      "notesSaving": "Saglabā…",
+      "notesSaved": "Saglabāts",
+      "notesError": "Piezīmes neizdevās saglabāt. Tās tiks saglabātas ar nākamo izmaiņu.",
+      "notesClosed": "Piezīmes ir ierakstā."
+    },
     "untitled": "{{platform}} sapulce",
     "leaveConfirm": {
       "title": "Pamest sapulci?",

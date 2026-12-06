@@ -75,6 +75,19 @@ def leave_meeting(bot_id):
     return jsonify({'bot': bot.to_dict()})
 
 
+@meeting_bots_bp.route('/api/meeting-bots/<int:bot_id>/notes', methods=['PUT'])
+@login_required
+def save_meeting_notes(bot_id):
+    data, body_error = json_object_body()
+    if body_error:
+        return body_error
+    try:
+        bot = service.save_notes(current_user, bot_id, data.get('notes'))
+    except MeetingBotRefused as e:
+        return _refused(e)
+    return jsonify({'bot': bot.to_dict()})
+
+
 @meeting_bots_bp.route('/api/meeting-bots/preferences', methods=['PUT'])
 @login_required
 def save_meeting_bot_preferences():

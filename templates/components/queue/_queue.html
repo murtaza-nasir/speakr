@@ -46,10 +46,9 @@
         <span class="queue-group__name" v-text="t('meetingBot.groupTitle')"></span>
         <span class="queue-group__count" v-text="liveMeetingCards.length"></span>
     </div>
-    <div v-for="card in liveMeetingCards" :key="'meeting-' + card.id" class="queue-row meeting-card"
-         :class="{ 'is-link': card.view.canOpen }"
+    <div v-for="card in liveMeetingCards" :key="'meeting-' + card.id" class="queue-row meeting-card is-link"
          :data-meeting-card="card.id" :data-meeting-state="card.state" :data-tone="card.view.tone"
-         @click="card.view.canOpen ? openMeetingRecording(card) : null">
+         :title="t('meetingBot.view.open')" @click="openMeetingView(card)">
         <span class="queue-row__mark" aria-hidden="true"><i :class="card.view.icon"></i></span>
         <div class="queue-row__main">
             <div class="queue-row__title" dir="auto" :title="card.view.title" v-text="card.view.title"></div>

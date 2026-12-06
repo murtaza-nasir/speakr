@@ -12,6 +12,9 @@ replaced in the browser (page.route) by a fake meeting bot service:
 - the meeting card in the queue panel: the states, the elapsed time, Leave
   meeting with its confirmation, the link to the new recording, and the
   polling (every 5 s while a bot is active, paused while the tab is hidden);
+- the meeting view: opened by Start and by a live card, the state, the live
+  dot and the time since the recording started, the notes saved as they are
+  typed, Back, Leave meeting and Open recording;
 - the phone layout (the form is a sheet) and the dark theme;
 - the Meeting bot section of the account page, and on the admin page the
   permission toggle and Test connection.
@@ -80,12 +83,14 @@ class FakeService:
         self.bots = []
         self.posts = []
         self.leaves = []
+        self.notes = {}
         self.lists = 0
         self.refuse = None  # (status, code) for the next POST /api/meeting-bots
         page.route(re.compile(r"/api/meeting-bots/config$"), lambda route: route.fulfill(
             status=200, content_type="application/json", body=json.dumps(self.config)))
         page.route(re.compile(r"/api/meeting-bots/detect$"), self._detect)
         page.route(re.compile(r"/api/meeting-bots/\d+/leave$"), self._leave)
+        page.route(re.compile(r"/api/meeting-bots/\d+/notes$"), self._notes)
         page.route(re.compile(r"/api/meeting-bots$"), self._bots)
 
     def _json(self, route, status, body):
@@ -123,10 +128,18 @@ class FakeService:
         bot["state"] = "leaving"
         return self._json(route, 200, {"bot": bot})
 
+    def _notes(self, route):
+        bot_id = int(route.request.url.rstrip("/").split("/")[-2])
+        text = json.loads(route.request.post_data or "{}").get("notes")
+        self.notes[bot_id] = text
+        bot = self.find(bot_id)
+        bot["notes"] = text
+        return self._json(route, 200, {"bot": bot})
+
     def bot(self, bot_id, state, **extra):
         bot = {"id": bot_id, "platform": "zoom", "title": None, "bot_name": "Speakr recorder", "state": state,
                "failure_reason": None, "created_at": _iso(120), "recording_started_at": None, "ended_at": None,
-               "recording_id": None}
+               "recording_id": None, "notes": ""}
         bot.update(extra)
         return bot
 
@@ -319,6 +332,14 @@ def test_start_sends_the_form_and_the_card_follows_the_bot(session):
     assert service.posts == [{"url": ZOOM_LINK, "bot_name": "Speakr recorder", "notice": False,
                               "title": "Budget review", "tag_ids": [], "folder_id": None}]
 
+    # Start opens the meeting view of the new bot
+    view = page.locator("[data-meeting-view]")
+    view.wait_for(state="visible", timeout=WAIT)
+    assert view.locator("[data-meeting-view-title]").inner_text().strip() == "Budget review"
+    assert view.locator("[data-meeting-view-hint]").inner_text().strip() == en("meetingBot.view.joiningHint")
+
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]:visible").first.click()
     card = page.locator(CARD).first
     card.wait_for(state="visible", timeout=WAIT)
     assert card.locator(".queue-row__title").inner_text().strip() == "Budget review"
@@ -590,3 +611,74 @@ def test_admin_permission_and_test_connection(session):
     assert tests == ["POST"]
     session.shot("07-admin")
     session.check("admin")
+
+
+def test_the_meeting_view_follows_the_bot_and_keeps_the_notes(session):
+    page = session.page
+    service = session.service
+    service.bots = [service.bot(9, "waiting_room", title="Design review")]
+    session.open()
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]:visible").first.click()
+    page.locator(f'{CARD}[data-meeting-card="9"]').click()
+    view = page.locator("[data-meeting-view]")
+    view.wait_for(state="visible", timeout=WAIT)
+    hint = en("meetingBot.view.waitingHint").replace("{{name}}", "Speakr recorder")
+    assert view.locator("[data-meeting-view-hint]").inner_text().strip() == hint
+
+    # Recording: the live dot and the time since the recording started
+    service.find(9).update(state="recording", recording_started_at=_iso(65))
+    page.wait_for_function("""() => {
+        const el = document.querySelector('[data-meeting-view-elapsed]');
+        return el && /^1:[0-5]\\d$/.test(el.textContent.trim());
+    }""", timeout=WAIT)
+    assert view.locator(".meeting-live-dot").is_visible()
+    assert view.locator("[data-meeting-view-leave]").is_visible()
+
+    # The notes are saved after a pause in typing
+    notes = view.locator("[data-meeting-notes]")
+    notes.fill("- decisions\n- owners")
+    page.wait_for_function(
+        "() => document.querySelector('[data-meeting-notes-state]')?.dataset.state === 'saved'", timeout=WAIT)
+    assert service.notes == {9: "- decisions\n- owners"}
+    session.shot("06-meeting-view")
+    session.check("meeting view")
+
+    # Back leaves the view; the card opens it again with the notes
+    view.locator("[data-meeting-view-back]").click()
+    view.wait_for(state="detached", timeout=WAIT)
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]:visible").first.click()
+    page.locator(f'{CARD}[data-meeting-card="9"]').click()
+    view.wait_for(state="visible", timeout=WAIT)
+    assert notes.input_value() == "- decisions\n- owners"
+
+    # Leave meeting from the view, then the recording opens from it
+    view.locator("[data-meeting-view-leave]").click()
+    page.locator("[data-app-dialog] [data-app-dialog-confirm]").click()
+    page.wait_for_function(
+        "() => document.querySelector('[data-meeting-view]')?.dataset.meetingState === 'leaving'", timeout=WAIT)
+    assert service.leaves == [9]
+    service.find(9).update(state="done", ended_at=_iso(0), recording_id=987655)
+    view.locator("[data-meeting-view-open]").wait_for(state="visible", timeout=WAIT)
+    assert view.locator("[data-meeting-notes]").get_attribute("readonly") is not None
+    session.check("meeting view ended")
+
+
+def test_the_meeting_view_on_a_phone(browser, look):
+    current = Session(browser, viewport=PHONE)
+    try:
+        page = current.page
+        current.service.bots = [current.service.bot(11, "recording", title="Client call",
+                                                    recording_started_at=_iso(30))]
+        current.open()
+        page.locator("[data-queue-indicator]:visible").first.click()
+        page.locator('[data-meeting-card="11"]:visible').first.click()
+        view = page.locator("[data-meeting-view]")
+        view.wait_for(state="visible", timeout=WAIT)
+        current.no_sideways_scroll("meeting view on a phone")
+        assert view.locator("[data-meeting-view-leave]").is_visible()
+        current.shot("07-meeting-view-phone")
+        current.check("meeting view on a phone")
+    finally:
+        current.close()

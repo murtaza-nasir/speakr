@@ -4380,6 +4380,7 @@
       "unsupported_host": "Nur Links von Teams, Zoom, Google Meet und Webex können aufgezeichnet werden.",
       "provider_error": "Der Meeting-Bot-Dienst hat nicht wie erwartet geantwortet. Versuchen Sie es später erneut.",
       "meeting_bot_not_found": "Meeting-Bot nicht gefunden",
+      "meeting_notes_closed": "Die Notizen dieser Besprechung sind jetzt in ihrer Aufnahme.",
       "invalid_notice": "Die Einstellung für den Chat-Hinweis muss true oder false sein.",
       "invalid_signature": "Die Webhook-Signatur ist ungültig."
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "Aufnahmedauer",
     "leave": "Meeting verlassen",
     "openRecording": "Aufnahme öffnen",
+    "view": {
+      "open": "Besprechungsansicht öffnen",
+      "back": "Zurück",
+      "live": "Aufnahme läuft",
+      "joiningHint": "Der Bot tritt der Besprechung bei.",
+      "waitingHint": "Lassen Sie „{{name}}“ in der Besprechung zu, um die Aufnahme zu starten.",
+      "leavingHint": "Der Bot verlässt die Besprechung.",
+      "processingHint": "Die Besprechung ist beendet. Die Aufnahme wird verarbeitet.",
+      "doneHint": "Die Aufnahme ist fertig.",
+      "notesSaving": "Wird gespeichert…",
+      "notesSaved": "Gespeichert",
+      "notesError": "Die Notizen konnten nicht gespeichert werden. Sie werden mit Ihrer nächsten Änderung gespeichert.",
+      "notesClosed": "Die Notizen sind in der Aufnahme."
+    },
     "untitled": "{{platform}}-Meeting",
     "leaveConfirm": {
       "title": "Meeting verlassen?",

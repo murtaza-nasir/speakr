@@ -2868,9 +2868,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                     fetchJobQueueStatus(true);
                     recordingsComposable.loadRecordings(1, false, searchQuery.value || '');
                 },
-                // The card of the new bot is shown on a computer; a phone keeps its strip
-                revealQueue: () => {
-                    if (!isPhoneLayout.value) progressPopupMinimized.value = false;
+                // The meeting view (templates/components/meeting-view.html)
+                showMeetingView: () => {
+                    if (isPhoneLayout.value && phoneSheet.value === 'queue') closePhoneSheet();
+                    currentView.value = 'meeting';
+                    if (isMobileScreen.value) isSidebarCollapsed.value = true;
+                },
+                hideMeetingView: () => {
+                    if (currentView.value === 'meeting') currentView.value = 'detail';
                 },
             });
             const { liveMeetingCards, endedMeetingCards, meetingQueuePart,
@@ -4523,9 +4528,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     uiComposable.destroyRecordingNotesEditor();
                 }
 
+                // The meeting view saves its notes when the page leaves it
+                if (oldView === 'meeting' && newView !== 'meeting') {
+                    meetingBotComposable.meetingViewClosed();
+                }
+
                 // Clear incognito data when navigating away from detail view
                 // This ensures incognito data doesn't linger when user goes to upload/recording view
-                if (oldView === 'detail' && newView !== 'detail') {
+                // (the meeting view is a look at a bot, so the incognito result stays)
+                if (oldView === 'detail' && newView !== 'detail' && newView !== 'meeting') {
                     if (uploadComposable.hasIncognitoRecording()) {
                         console.log('[Incognito] Clearing data on view change from detail');
                         sessionStorage.removeItem('speakr_incognito_recording');

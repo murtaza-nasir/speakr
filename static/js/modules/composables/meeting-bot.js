@@ -11,13 +11,22 @@
  *   GET  /api/meeting-bots          once at start, then every 5 s while a
  *                                   bot is active and the tab is in front
  *   POST /api/meeting-bots/<id>/leave
+ *   PUT  /api/meeting-bots/<id>/notes   the notes of the meeting view, saved
+ *                                   after a pause in typing; they become
+ *                                   the notes of the recording
+ *
+ * The meeting view (templates/components/meeting-view.html) shows one bot:
+ * its state, the time since the recording started, a notes field and Leave
+ * meeting. It opens when a bot is started and from a live card of the queue.
+ * The audio is captured by the meeting-bot service, so the view has no level
+ * meter: a recording bot shows a pulsing dot.
  *
  * The rules (names, states, polling, which cards show) are in
  * utils/meeting-bot.js.
  */
 
 import {
-    DETECT_DELAY_MS, NAME_MAX_LENGTH, POLL_MS, canLeave, cardsToShow, errorKey, failureKey, isActive,
+    DETECT_DELAY_MS, NAME_MAX_LENGTH, POLL_MS, canLeave, cardsToShow, elapsedSeconds, errorKey, failureKey, formatElapsed, isActive,
     nameProblem, nameProblemKey, newlyEnded, noticeSupported, platformIcon, platformKey, platformLabel,
     platformList, recordingSince, shouldPoll, stateKey, stateTone,
 } from '../utils/meeting-bot.js';
@@ -27,7 +36,7 @@ const DISMISSED_KEY = 'speakr.meetingBotDismissed';
 export function useMeetingBot({
     t, tc, showToast, csrfToken, currentUserName, selectedTagIds, selectedFolderId, uploadDialogTab,
     closeUploadView, parseServerInstant, openRecording = async () => {}, onRecordingCreated = () => {},
-    revealQueue = () => {},
+    showMeetingView = () => {}, hideMeetingView = () => {},
 }) {
     const { ref, reactive, computed, watch } = Vue;
 
@@ -186,7 +195,7 @@ export function useMeetingBot({
             form.attempted = false;
             closeUploadView();
             showToast(t('meetingBot.started'), 'fa-robot', undefined, 'success');
-            revealQueue();
+            openView(data.bot);
             schedulePoll();
         } catch (_) {
             form.error = t('meetingBot.errors.network');
@@ -250,9 +259,7 @@ export function useMeetingBot({
         }
     });
 
-    const cards = computed(() => cardsToShow(bots.value, {
-        nowMs: now.value, seen, dismissed: dismissed.value, parseInstant: parseServerInstant,
-    }).map((b) => {
+    const toCard = (b) => {
         const ended = !isActive(b);
         const platform = platformLabel(b.platform);
         return {
@@ -271,7 +278,10 @@ export function useMeetingBot({
                 ended,
             },
         };
-    }));
+    };
+    const cards = computed(() => cardsToShow(bots.value, {
+        nowMs: now.value, seen, dismissed: dismissed.value, parseInstant: parseServerInstant,
+    }).map(toCard));
     // A bot in a meeting has its card in the group "Meetings"; an ended bot is
     // a row of the queue (Recently finished or Failed, app.modular.js).
     const liveCards = computed(() => cards.value.filter(card => !card.view.ended));
@@ -334,6 +344,114 @@ export function useMeetingBot({
         await openRecording(card.recording_id);
     };
 
+    // ---- the meeting view ------------------------------------------------------
+
+    const NOTES_SAVE_DELAY_MS = 1000;
+    const viewId = ref(null);
+    const notes = ref('');
+    // saved, saving, error, or closed (the recording holds the notes)
+    const notesState = ref('saved');
+    const clock = ref(Date.now());
+    let clockTimer = null;
+    let notesTimer = null;
+    let savedNotes = '';
+
+    const viewCard = computed(() => {
+        const bot = viewId.value == null ? null : bots.value.find(b => b.id === viewId.value);
+        return bot ? toCard(bot) : null;
+    });
+    const viewElapsed = computed(() => {
+        const card = viewCard.value;
+        if (!card || card.state !== 'recording') return '';
+        const seconds = elapsedSeconds(card, clock.value, parseServerInstant);
+        return seconds === null ? '' : formatElapsed(seconds);
+    });
+    // The line under the state, in words
+    const viewHint = computed(() => {
+        const card = viewCard.value;
+        if (!card) return '';
+        switch (card.state) {
+        case 'joining': return t('meetingBot.view.joiningHint');
+        case 'waiting_room': return t('meetingBot.view.waitingHint', { name: card.bot_name });
+        case 'leaving': return t('meetingBot.view.leavingHint');
+        case 'processing': return t('meetingBot.view.processingHint');
+        case 'done': return t('meetingBot.view.doneHint');
+        case 'failed': return card.view.reason;
+        default: return '';
+        }
+    });
+    // The notes can change until the recording holds them
+    const notesClosed = computed(() => notesState.value === 'closed'
+        || (!!viewCard.value && viewCard.value.state === 'done'));
+
+    const storeMeetingNotes = async () => {
+        clearTimeout(notesTimer);
+        notesTimer = null;
+        const id = viewId.value;
+        const text = notes.value;
+        if (id == null || text === savedNotes || notesClosed.value) return;
+        notesState.value = 'saving';
+        try {
+            const response = await fetch(`/api/meeting-bots/${id}/notes`, {
+                method: 'PUT', headers: headers(), body: JSON.stringify({ notes: text }),
+            });
+            const data = await readJson(response);
+            if (response.ok && data.bot) {
+                savedNotes = text;
+                bots.value = bots.value.map(b => (b.id === data.bot.id ? data.bot : b));
+                if (viewId.value === id) notesState.value = notes.value === text ? 'saved' : 'saving';
+            } else if (data && data.code === 'meeting_notes_closed') {
+                notesState.value = 'closed';
+            } else {
+                notesState.value = 'error';
+            }
+        } catch (_) {
+            notesState.value = 'error';
+        }
+    };
+
+    watch(notes, (text) => {
+        if (viewId.value == null || text === savedNotes || notesClosed.value) return;
+        notesState.value = 'saving';
+        clearTimeout(notesTimer);
+        notesTimer = setTimeout(storeMeetingNotes, NOTES_SAVE_DELAY_MS);
+    });
+
+    const openView = (bot) => {
+        if (!bot) return;
+        if (viewId.value != null && viewId.value !== bot.id) storeMeetingNotes();
+        const current = bots.value.find(b => b.id === bot.id) || bot;
+        viewId.value = bot.id;
+        savedNotes = current.notes || '';
+        notes.value = savedNotes;
+        notesState.value = 'saved';
+        clock.value = Date.now();
+        clearInterval(clockTimer);
+        clockTimer = setInterval(() => { clock.value = Date.now(); }, 1000);
+        showMeetingView();
+    };
+
+    // Called when the page leaves the view (another view, a recording opened)
+    const viewClosed = () => {
+        if (viewId.value == null) return;
+        storeMeetingNotes();
+        clearInterval(clockTimer);
+        clockTimer = null;
+        viewId.value = null;
+    };
+
+    const closeView = () => {
+        viewClosed();
+        hideMeetingView();
+    };
+
+    const openViewRecording = async () => {
+        const card = viewCard.value;
+        if (!card || !card.recording_id) return;
+        viewClosed();
+        await openRecording(card.recording_id);
+    };
+
     // ---- start -------------------------------------------------------------
 
     const loadConfig = async () => {
@@ -381,6 +499,16 @@ export function useMeetingBot({
         startMeetingBot: start,
         leaveMeetingBot: leave,
         dismissMeetingCard: dismiss,
+        meetingViewCard: viewCard,
+        meetingViewElapsed: viewElapsed,
+        meetingViewHint: viewHint,
+        meetingNotes: notes,
+        meetingNotesState: notesState,
+        meetingNotesClosed: notesClosed,
+        openMeetingView: openView,
+        closeMeetingView: closeView,
+        meetingViewClosed: viewClosed,
+        openMeetingViewRecording: openViewRecording,
         dismissMeetingCardsWhere: dismissWhere,
         openMeetingRecording: open,
     };

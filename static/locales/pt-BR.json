@@ -4380,6 +4380,7 @@
       "unsupported_host": "Só é possível gravar links do Teams, Zoom, Google Meet e Webex.",
       "provider_error": "O serviço de bots de reuniões não respondeu como esperado. Tente novamente mais tarde.",
       "meeting_bot_not_found": "Bot de reuniões não encontrado",
+      "meeting_notes_closed": "As notas desta reunião agora estão na gravação dela.",
       "invalid_notice": "A configuração do aviso no chat deve ser true ou false.",
       "invalid_signature": "A assinatura do webhook não é válida."
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "Tempo de gravação",
     "leave": "Sair da reunião",
     "openRecording": "Abrir gravação",
+    "view": {
+      "open": "Abrir a visualização da reunião",
+      "back": "Voltar",
+      "live": "Gravando",
+      "joiningHint": "O bot está entrando na reunião.",
+      "waitingHint": "Admita “{{name}}” na reunião para iniciar a gravação.",
+      "leavingHint": "O bot está saindo da reunião.",
+      "processingHint": "A reunião terminou. A gravação está sendo processada.",
+      "doneHint": "A gravação está pronta.",
+      "notesSaving": "Salvando…",
+      "notesSaved": "Salvo",
+      "notesError": "Não foi possível salvar as notas. Elas serão salvas na sua próxima alteração.",
+      "notesClosed": "As notas estão na gravação."
+    },
     "untitled": "Reunião do {{platform}}",
     "leaveConfirm": {
       "title": "Sair da reunião?",

@@ -701,6 +701,10 @@ def _run_migrations(app, engine):
         # meeting_bot table with its indexes.
         run_once(engine, '0013_meeting_bot',
                  lambda eng: _add_meeting_bot_schema(eng, app), logger=app.logger)
+        # The notes written while a bot is in the meeting
+        run_once(engine, '0014_meeting_bot_notes',
+                 lambda eng: add_column_if_not_exists(eng, 'meeting_bot', 'notes', 'TEXT', logger=app.logger),
+                 logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

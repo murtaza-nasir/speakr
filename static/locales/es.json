@@ -4380,6 +4380,7 @@
       "unsupported_host": "Solo se pueden grabar enlaces de Teams, Zoom, Google Meet y Webex.",
       "provider_error": "El servicio de bots de reuniones no respondió como se esperaba. Inténtelo más tarde.",
       "meeting_bot_not_found": "Bot de reuniones no encontrado",
+      "meeting_notes_closed": "Las notas de esta reunión ya están en su grabación.",
       "invalid_notice": "La opción del aviso en el chat debe ser true o false.",
       "invalid_signature": "La firma del webhook no es válida."
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "Tiempo de grabación",
     "leave": "Salir de la reunión",
     "openRecording": "Abrir grabación",
+    "view": {
+      "open": "Abrir la vista de la reunión",
+      "back": "Volver",
+      "live": "Grabando",
+      "joiningHint": "El bot se está uniendo a la reunión.",
+      "waitingHint": "Admita a «{{name}}» en la reunión para iniciar la grabación.",
+      "leavingHint": "El bot está saliendo de la reunión.",
+      "processingHint": "La reunión ha terminado. La grabación se está procesando.",
+      "doneHint": "La grabación está lista.",
+      "notesSaving": "Guardando…",
+      "notesSaved": "Guardado",
+      "notesError": "No se pudieron guardar las notas. Se guardarán con su próximo cambio.",
+      "notesClosed": "Las notas están en la grabación."
+    },
     "untitled": "Reunión de {{platform}}",
     "leaveConfirm": {
       "title": "¿Salir de la reunión?",

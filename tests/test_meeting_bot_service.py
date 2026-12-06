@@ -32,6 +32,9 @@ from tests.meeting_bot_support import (
 )
 from tests.support import login_client
 
+# The routes are called without a CSRF token, as in the other API test modules.
+app.config['WTF_CSRF_ENABLED'] = False
+
 ATT = recorded('attendee')
 VEX = recorded('vexa')
 HANDLE = ATT['create']['id']
@@ -218,7 +221,7 @@ def test_send_list_and_leave(users, provider):
     assert created.status_code == 201
     bot = created.get_json()['bot']
     assert set(bot) == {'id', 'platform', 'title', 'bot_name', 'state', 'failure_reason', 'created_at',
-                        'recording_started_at', 'ended_at', 'recording_id'}
+                        'recording_started_at', 'ended_at', 'recording_id', 'notes'}
     assert (bot['platform'], bot['state'], bot['title'], bot['bot_name']) == \
         ('teams', 'joining', 'Weekly sync', 'Speakr recorder')
     body = provider.calls[0]['json']
@@ -371,6 +374,32 @@ def test_ready_audio_creates_one_recording_and_the_fetch_fills_it(users, provide
         assert Recording.query.filter_by(user_id=uid).count() == 1
     listed = _client(uid).get('/api/meeting-bots').get_json()['bots'][0]
     assert listed['state'] == 'done' and listed['recording_id'] == rec.id
+
+
+def test_notes_written_in_the_meeting_become_the_notes_of_the_recording(users, provider, mp3):
+    uid = users()
+    bot_id = _send(uid, title='Board meeting').get_json()['bot']['id']
+    saved = _client(uid).put(f'/api/meeting-bots/{bot_id}/notes', json={'notes': '- budget\n- hiring'})
+    assert saved.status_code == 200 and saved.get_json()['bot']['notes'] == '- budget\n- hiring'
+    # Another user cannot write them; a body without notes and a text too long are refused
+    assert _client(users()).put(f'/api/meeting-bots/{bot_id}/notes', json={'notes': 'x'}).status_code == 404
+    assert _client(uid).put(f'/api/meeting-bots/{bot_id}/notes', json={}).status_code == 400
+    too_long = _client(uid).put(f'/api/meeting-bots/{bot_id}/notes', json={'notes': 'x' * 100_001})
+    assert too_long.status_code == 400 and too_long.get_json()['code'] == 'field_too_long'
+
+    _post_attendee_webhook(ATT['webhook_recording'])
+    _ended(provider, mp3)
+    _post_attendee_webhook(ATT['webhook_ended'])
+    with app.app_context():
+        rec_id = _bot(bot_id).recording_id
+        # Until the audio is stored the notes can still change
+        assert _client(uid).put(f'/api/meeting-bots/{bot_id}/notes',
+                                json={'notes': '- budget\n- hiring\n- offsite'}).status_code == 200
+        assert _run_job(rec_id).status == 'completed'
+        assert db.session.get(Recording, rec_id).notes == '- budget\n- hiring\n- offsite'
+    # Once the recording holds them, the notes of the bot are closed
+    closed = _client(uid).put(f'/api/meeting-bots/{bot_id}/notes', json={'notes': 'late'})
+    assert closed.status_code == 409 and closed.get_json()['code'] == 'meeting_notes_closed'
 
 
 def test_the_default_title_is_a_placeholder_the_title_step_replaces(users, provider, mp3):

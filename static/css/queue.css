@@ -386,3 +386,22 @@
     .queue-bar--moving > i { animation: none; width: 100%; opacity: 0.45; }
     .queue-bar > i { transition: none; }
 }
+
+/* The meeting view (templates/components/meeting-view.html): a bot that
+   records shows a pulsing dot. The audio is captured by the meeting-bot
+   service, so there is no level meter. */
+.meeting-live-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #dc2626;
+    animation: meeting-live-pulse 1.6s ease-out infinite;
+}
+@keyframes meeting-live-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+    70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .meeting-live-dot { animation: none; }
+}

@@ -4380,6 +4380,7 @@
       "unsupported_host": "只能录制 Teams、Zoom、Google Meet 和 Webex 链接。",
       "provider_error": "会议机器人服务未按预期响应。请稍后再试。",
       "meeting_bot_not_found": "未找到会议机器人",
+      "meeting_notes_closed": "此会议的笔记现已在其录音中。",
       "invalid_notice": "聊天通知设置必须为 true 或 false。",
       "invalid_signature": "Webhook 签名无效。"
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "录制时长",
     "leave": "离开会议",
     "openRecording": "打开录音",
+    "view": {
+      "open": "打开会议视图",
+      "back": "返回",
+      "live": "正在录制",
+      "joiningHint": "机器人正在加入会议。",
+      "waitingHint": "在会议中准许“{{name}}”进入以开始录制。",
+      "leavingHint": "机器人正在离开会议。",
+      "processingHint": "会议已结束，正在处理录音。",
+      "doneHint": "录音已就绪。",
+      "notesSaving": "正在保存…",
+      "notesSaved": "已保存",
+      "notesError": "无法保存笔记。下次更改时将再次保存。",
+      "notesClosed": "笔记已在录音中。"
+    },
     "untitled": "{{platform}} 会议",
     "leaveConfirm": {
       "title": "离开会议？",

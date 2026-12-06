@@ -1,0 +1,81 @@
+<!-- Meeting View: one meeting bot at work (composables/meeting-bot.js).
+     The layout of the recording view: the state on top, the notes in the
+     middle, the actions pinned at the bottom. The audio is captured by the
+     meeting-bot service, so there is no level meter: a recording bot shows a
+     pulsing dot and the time since the recording started. -->
+<div v-if="currentView === 'meeting' && meetingViewCard" class="flex-1 flex flex-col p-2 md:p-8 bg-[var(--bg-primary)] min-h-0"
+     data-meeting-view :data-meeting-state="meetingViewCard.state">
+    <div class="flex-1 flex flex-col max-w-4xl w-full mx-auto bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-primary)] min-h-0 overflow-hidden">
+        <!-- Top: the meeting and its state -->
+        <div class="flex-shrink-0 p-3 md:p-6 text-center bg-[var(--bg-tertiary)] border-b border-[var(--border-primary)]">
+            <div class="flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+                <i :class="meetingViewCard.view.icon" aria-hidden="true"></i>
+                <span v-text="meetingViewCard.view.platform"></span>
+            </div>
+            <h2 class="mt-1 text-lg md:text-xl font-semibold text-[var(--text-primary)] break-words" dir="auto"
+                data-meeting-view-title v-text="meetingViewCard.view.title"></h2>
+
+            <div class="mt-3 md:mt-4" data-meeting-view-status>
+                <template v-if="meetingViewCard.state === 'recording'">
+                    <div class="flex items-center justify-center gap-2" role="status">
+                        <span class="meeting-live-dot" aria-hidden="true"></span>
+                        <span class="text-sm font-medium text-[var(--text-primary)]" v-text="t('meetingBot.view.live')"></span>
+                    </div>
+                    <div class="mt-1 text-xl md:text-2xl font-mono text-[var(--text-accent)]" data-meeting-view-elapsed
+                         :title="t('meetingBot.elapsed')" v-text="meetingViewElapsed"></div>
+                </template>
+                <template v-else>
+                    <div class="flex items-center justify-center gap-2" role="status">
+                        <i v-if="!meetingViewCard.view.ended" class="fas fa-spinner fa-spin text-[var(--text-muted)]" aria-hidden="true"></i>
+                        <i v-else-if="meetingViewCard.state === 'done'" class="fas fa-circle-check text-[var(--type-success-fg)]" aria-hidden="true"></i>
+                        <i v-else class="fas fa-circle-xmark text-[var(--text-danger)]" aria-hidden="true"></i>
+                        <span class="text-sm font-medium text-[var(--text-primary)]" data-meeting-view-state v-text="meetingViewCard.view.stateLabel"></span>
+                    </div>
+                    <p class="mt-1 text-xs md:text-sm text-[var(--text-muted)]" data-meeting-view-hint dir="auto"
+                       v-text="meetingViewHint"></p>
+                </template>
+            </div>
+        </div>
+
+        <!-- Middle: the notes -->
+        <div class="flex-1 min-h-0 flex flex-col p-2 md:p-3">
+            <div class="flex items-center justify-between mb-1.5 flex-shrink-0">
+                <label for="meetingNotes" class="block text-sm font-medium text-[var(--text-secondary)]">
+                    <i class="fas fa-pencil-alt mr-1" aria-hidden="true"></i><span v-text="t('recording.notesMarkdownLabel')"></span>
+                </label>
+                <span class="text-xs" data-meeting-notes-state :data-state="meetingNotesClosed ? 'closed' : meetingNotesState"
+                      :class="meetingNotesState === 'error' && !meetingNotesClosed ? 'text-[var(--text-danger)]' : 'text-[var(--text-muted)]'"
+                      aria-live="polite">
+                    <span v-if="meetingNotesClosed" v-text="t('meetingBot.view.notesClosed')"></span>
+                    <span v-else-if="meetingNotesState === 'saving'" v-text="t('meetingBot.view.notesSaving')"></span>
+                    <span v-else-if="meetingNotesState === 'error'" v-text="t('meetingBot.view.notesError')"></span>
+                    <span v-else-if="meetingNotes" v-text="t('meetingBot.view.notesSaved')"></span>
+                </span>
+            </div>
+            <textarea id="meetingNotes" v-model="meetingNotes" data-meeting-notes
+                      :readonly="meetingNotesClosed"
+                      class="flex-1 w-full bg-[var(--bg-input)] border border-[var(--border-secondary)] rounded-lg p-2 md:p-3 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)] resize-none"
+                      style="min-height: 150px;"
+                      :placeholder="t('form.notesPlaceholder')"></textarea>
+        </div>
+
+        <!-- Bottom: the actions -->
+        <div class="flex-shrink-0 p-3 md:p-6 bg-[var(--bg-tertiary)] border-t border-[var(--border-primary)]">
+            <div class="flex flex-wrap gap-3 justify-center">
+                <button type="button" @click="closeMeetingView" data-meeting-view-back
+                        class="px-5 md:px-6 py-2.5 md:py-3 bg-[var(--bg-button)] text-[var(--text-button)] rounded-lg hover:bg-[var(--bg-button-hover)] transition-colors text-sm md:text-base flex items-center">
+                    <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i><span v-text="t('meetingBot.view.back')"></span>
+                </button>
+                <button v-if="meetingViewCard.view.canLeave" type="button" @click="leaveMeetingBot(meetingViewCard)" data-meeting-view-leave
+                        :disabled="meetingViewCard.view.leaving"
+                        class="px-6 md:px-8 py-2.5 md:py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm md:text-base flex items-center disabled:opacity-60">
+                    <i class="fas fa-right-from-bracket mr-2" aria-hidden="true"></i><span v-text="t('meetingBot.leave')"></span>
+                </button>
+                <button v-if="meetingViewCard.view.canOpen" type="button" @click="openMeetingViewRecording" data-meeting-view-open
+                        class="px-6 md:px-8 py-2.5 md:py-3 bg-[var(--bg-accent)] text-white rounded-lg hover:opacity-90 transition-colors text-sm md:text-base flex items-center">
+                    <i class="fas fa-arrow-up-right-from-square mr-2" aria-hidden="true"></i><span v-text="t('meetingBot.openRecording')"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

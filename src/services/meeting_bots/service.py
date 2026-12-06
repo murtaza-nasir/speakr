@@ -359,6 +359,27 @@ def own_bot(user, bot_id):
     return bot
 
 
+# Characters of the notes of one meeting
+NOTES_MAX_LENGTH = 100_000
+
+
+def save_notes(user, bot_id, notes):
+    """Store the user's notes of a meeting; they go into the recording when it
+    is created. Refused once the recording holds them."""
+    bot = own_bot(user, bot_id)
+    if not isinstance(notes, str):
+        raise MeetingBotRefused('notes_field_required', 400)
+    if len(notes) > NOTES_MAX_LENGTH:
+        raise MeetingBotRefused('field_too_long', 400,
+                                body=api_error('field_too_long', field='notes', max=NOTES_MAX_LENGTH))
+    recording = db.session.get(Recording, bot.recording_id) if bot.recording_id else None
+    if recording is not None and recording.status != 'STITCHING':
+        raise MeetingBotRefused('meeting_notes_closed', 409)
+    bot.notes = notes
+    db.session.commit()
+    return bot
+
+
 def leave(user, bot_id):
     """Make the user's bot leave; the audio recorded up to then is kept."""
     bot = own_bot(user, bot_id)
@@ -559,6 +580,8 @@ def run_fetch(recording, params):
         path = part[:-len('.part')] + extension
         os.replace(part, path)
         form = {'title': bot.title or '', 'meeting_date': utc_iso(bot.recording_started_at) or ''}
+        if bot.notes:
+            form['notes'] = bot.notes
         for index, tag_id in enumerate(bot.tag_id_list()):
             form[f'tag_ids[{index}]'] = str(tag_id)
         if bot.folder_id:

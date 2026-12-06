@@ -58,6 +58,9 @@ class MeetingBot(db.Model):
     recording_started_at = db.Column(db.DateTime, nullable=True)
     ended_at = db.Column(db.DateTime, nullable=True)
     recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='SET NULL'), nullable=True)
+    # The user's notes, written while the bot is in the meeting; they become
+    # the notes of the recording (0014).
+    notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     # Deleting a user deletes the user's bots (the database cascade covers
@@ -85,6 +88,7 @@ class MeetingBot(db.Model):
             'recording_started_at': utc_iso(self.recording_started_at),
             'ended_at': utc_iso(self.ended_at),
             'recording_id': self.recording_id,
+            'notes': self.notes or '',
         }
 
     def __repr__(self):

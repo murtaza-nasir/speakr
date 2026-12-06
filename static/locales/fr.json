@@ -4380,6 +4380,7 @@
       "unsupported_host": "Seuls les liens Teams, Zoom, Google Meet et Webex peuvent être enregistrés.",
       "provider_error": "Le service de bots de réunion n’a pas répondu comme prévu. Réessayez plus tard.",
       "meeting_bot_not_found": "Bot de réunion introuvable",
+      "meeting_notes_closed": "Les notes de cette réunion sont maintenant dans son enregistrement.",
       "invalid_notice": "Le réglage de l’avis dans le chat doit être true ou false.",
       "invalid_signature": "La signature du webhook n’est pas valide."
     },
@@ -4912,6 +4913,20 @@
     "elapsed": "Durée d'enregistrement",
     "leave": "Quitter la réunion",
     "openRecording": "Ouvrir l'enregistrement",
+    "view": {
+      "open": "Ouvrir la vue de la réunion",
+      "back": "Retour",
+      "live": "Enregistrement",
+      "joiningHint": "Le bot rejoint la réunion.",
+      "waitingHint": "Admettez « {{name}} » dans la réunion pour démarrer l’enregistrement.",
+      "leavingHint": "Le bot quitte la réunion.",
+      "processingHint": "La réunion est terminée. L’enregistrement est en cours de traitement.",
+      "doneHint": "L’enregistrement est prêt.",
+      "notesSaving": "Enregistrement…",
+      "notesSaved": "Enregistré",
+      "notesError": "Les notes n’ont pas pu être enregistrées. Elles le seront à votre prochaine modification.",
+      "notesClosed": "Les notes sont dans l’enregistrement."
+    },
     "untitled": "Réunion {{platform}}",
     "leaveConfirm": {
       "title": "Quitter la réunion ?",

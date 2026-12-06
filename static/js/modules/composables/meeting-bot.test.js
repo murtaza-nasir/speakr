@@ -66,6 +66,13 @@ function makeServer() {
                 this.bots = [created, ...this.bots];
                 return json(201, { bot: created });
             }
+            const notes = url.match(/^\/api\/meeting-bots\/(\d+)\/notes$/);
+            if (notes && method === 'PUT') {
+                if (this.notesClosed) return json(409, { error: 'Closed', code: 'meeting_notes_closed' });
+                const found = this.bots.find(b => b.id === Number(notes[1]));
+                found.notes = body.notes;
+                return json(200, { bot: { ...found } });
+            }
             const leave = url.match(/^\/api\/meeting-bots\/(\d+)\/leave$/);
             if (leave && method === 'POST') {
                 const found = this.bots.find(b => b.id === Number(leave[1]));
@@ -94,7 +101,8 @@ function setup(overrides = {}) {
         parseServerInstant: Date.parse,
         openRecording: vi.fn(async () => {}),
         onRecordingCreated: vi.fn(),
-        revealQueue: vi.fn(),
+        showMeetingView: vi.fn(),
+        hideMeetingView: vi.fn(),
         ...overrides,
     };
     return { deps, bot: useMeetingBot(deps) };
@@ -185,7 +193,10 @@ describe('the form', () => {
         expect(post.body).toEqual({ url: 'https://us02web.zoom.us/j/1?pwd=x', bot_name: 'Speakr recorder', notice: false,
             title: 'Budget review', tag_ids: [3, 1], folder_id: 7 });
         expect(deps.closeUploadView).toHaveBeenCalled();
-        expect(deps.revealQueue).toHaveBeenCalled();
+        // The new bot opens in the meeting view
+        expect(deps.showMeetingView).toHaveBeenCalled();
+        expect(mb.meetingViewCard.value.id).toBe(5);
+        expect(mb.meetingViewHint.value).toBe('meetingBot.view.joiningHint');
         expect(mb.meetingForm.url).toBe('');
         expect(mb.meetingCards.value.map(c => c.id)).toEqual([5]);
         const lists = server.count('/api/meeting-bots');
@@ -312,5 +323,58 @@ describe('the cards and the polling', () => {
         await mb.loadMeetingBotConfig();
         expect(mb.meetingCards.value[0].view).toMatchObject({ reason: 'meetingBot.failure.removed', tone: 'error' });
         expect(mb.meetingQueuePart.value).toBeNull();
+    });
+});
+
+describe('the meeting view', () => {
+    it('shows the state and the time since the recording started, and saves the notes when it closes', async () => {
+        const started = new Date(Date.now() - 65_000).toISOString();
+        server.bots = [bot(1, 'recording', { recording_started_at: started, notes: '- agenda' })];
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.openMeetingView(mb.liveMeetingCards.value[0]);
+        expect(deps.showMeetingView).toHaveBeenCalled();
+        expect(mb.meetingViewCard.value.view.canLeave).toBe(true);
+        expect(mb.meetingNotes.value).toBe('- agenda');
+        expect(mb.meetingViewElapsed.value).toBe('1:05');
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(mb.meetingViewElapsed.value).toBe('1:07');
+
+        mb.meetingNotes.value = '- agenda\n- budget';
+        mb.closeMeetingView();
+        await flush();
+        const put = server.calls.find(c => c.url === '/api/meeting-bots/1/notes');
+        expect(put).toMatchObject({ method: 'PUT', body: { notes: '- agenda\n- budget' } });
+        expect(deps.hideMeetingView).toHaveBeenCalled();
+        expect(mb.meetingViewCard.value).toBeNull();
+    });
+
+    it('sends nothing when the notes did not change, and closes them once the recording holds them', async () => {
+        server.bots = [bot(2, 'waiting_room')];
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.openMeetingView(mb.liveMeetingCards.value[0]);
+        expect(mb.meetingViewHint.value).toBe('meetingBot.view.waitingHint {"name":"Speakr recorder"}');
+        mb.meetingViewClosed();
+        await flush();
+        expect(server.count('/api/meeting-bots/2/notes', 'PUT')).toBe(0);
+
+        mb.openMeetingView(mb.liveMeetingCards.value[0]);
+        server.notesClosed = true;
+        mb.meetingNotes.value = 'late';
+        mb.meetingViewClosed();
+        await flush();
+        expect(mb.meetingNotesState.value).toBe('closed');
+    });
+
+    it('opens the recording of a finished meeting', async () => {
+        server.bots = [bot(3, 'done', { recording_id: 44, ended_at: new Date().toISOString() })];
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.openMeetingView(server.bots[0]);
+        expect(mb.meetingNotesClosed.value).toBe(true);
+        expect(mb.meetingViewHint.value).toBe('meetingBot.view.doneHint');
+        await mb.openMeetingViewRecording();
+        expect(deps.openRecording).toHaveBeenCalledWith(44);
     });
 });
