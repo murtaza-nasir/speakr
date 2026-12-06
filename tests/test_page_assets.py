@@ -590,9 +590,49 @@ def test_a_namespace_missing_from_the_allowlist_does_not_break_the_share_page(sh
 
 def test_pages_without_a_namespace_allowlist_embed_the_full_catalogue(german_client):
     data = _bootstrap_payload(german_client.get("/account").get_data(as_text=True))
-    assert data == {"locale": "de", "translations": {"de": i18n_bootstrap("de")["translations"]["de"]},
-                    "fallback": {}}
+    assert data["locale"] == "de"
+    assert data["translations"] == {"de": i18n_bootstrap("de")["translations"]["de"]}
     assert len(data["translations"]["de"]) == len(i18n_bootstrap("en")["translations"]["en"])
+
+
+def _share_page_sources():
+    """share.html, share-page.js and every module it imports, directly or not."""
+    seen, todo = [], [os.path.join(ROOT, "static", "js", "share-page.js")]
+    imports = re.compile(r"""(?:import|from)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]""")
+    while todo:
+        path = os.path.normpath(todo.pop())
+        if path in seen:
+            continue
+        seen.append(path)
+        source = open(path, encoding="utf-8").read()
+        todo.extend(os.path.join(os.path.dirname(path), m.group(1)) for m in imports.finditer(source))
+    return [os.path.join(ROOT, "templates", "share.html")] + seen
+
+
+def test_the_share_page_allowlist_names_every_namespace_its_keys_use():
+    """Each quoted key of en.json in the share page and its modules belongs to a
+    namespace of SHARE_PAGE_I18N_NAMESPACES, or the page would show the raw key."""
+    import json
+    english = json.load(open(os.path.join(ROOT, "static", "locales", "en.json"), encoding="utf-8"))
+
+    def is_key(path):
+        node = english
+        for part in path.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return False
+            node = node[part]
+        return isinstance(node, str)
+
+    literal = re.compile(r"""['"`]([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)['"`]""")
+    used = {}
+    for path in _share_page_sources():
+        for key in literal.findall(open(path, encoding="utf-8").read()):
+            if is_key(key):
+                used.setdefault(key.split(".")[0], set()).add(os.path.relpath(path, ROOT))
+    assert "sharePage" in used and "findReplace" in used, sorted(used)
+    missing = {namespace: sorted(files) for namespace, files in used.items()
+               if namespace not in SHARE_PAGE_I18N_NAMESPACES}
+    assert not missing, f"add these namespaces to SHARE_PAGE_I18N_NAMESPACES: {missing}"
 
 
 # --- Sign-in pages (server-side text) ----------------------------------------

@@ -19,7 +19,7 @@ app.config['WTF_CSRF_ENABLED'] = False
 
 
 @pytest.fixture
-def library():
+def library(folders_on):
     """A user with folders A and B, a tag, and three recordings."""
     with app.app_context():
         s = uuid.uuid4().hex[:8]

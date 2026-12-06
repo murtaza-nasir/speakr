@@ -22,3 +22,21 @@ def ctx():
 
     with app.app_context():
         yield
+
+
+@pytest.fixture
+def folders_on():
+    """Folders turned on for one test, and the previous value restored after it.
+
+    The setting is off on a new database. A test that needs folders asks for
+    this fixture, so its result does not depend on the tests that ran before.
+    """
+    from src.app import app
+    from src.models import SystemSetting
+
+    with app.app_context():
+        previous = SystemSetting.get_setting("enable_folders", False)
+        SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
+    yield
+    with app.app_context():
+        SystemSetting.set_setting("enable_folders", "true" if previous else "false", setting_type="boolean")

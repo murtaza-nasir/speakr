@@ -26,7 +26,7 @@ from src.services.transcription_defaults import resolve_transcription_params
 
 
 @pytest.fixture
-def world():
+def world(folders_on):
     with app.app_context():
         s = uuid.uuid4().hex[:8]
         owner = User(username=f"own_{s}", email=f"own_{s}@local.test", password="x",
