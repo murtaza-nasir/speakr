@@ -25,7 +25,7 @@ from tests.test_cov_inquire import (  # noqa: E402,F401  (client is a fixture)
 
 
 @pytest.fixture
-def world():
+def world(folders_on):
     """Owner: r1 (tagged MINE_TAG, in MINE_FOLDER), r2 (tagged SIDE_TAG, in
     SIDE_FOLDER). Other user: r3 (tagged FOREIGN_TAG, in FOREIGN_FOLDER)."""
     with app.app_context():

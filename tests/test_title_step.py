@@ -31,7 +31,7 @@ TRANSCRIPT = "Speaker 1: We agreed to move the launch to next quarter and review
 
 
 @pytest.fixture
-def world():
+def world(folders_on):
     """A user with a recording, a tag, a folder and three naming templates."""
     with app.app_context():
         name = f"titlestep_{secrets.token_hex(4)}"
