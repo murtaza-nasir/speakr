@@ -389,7 +389,7 @@ def test_a_row_opens_its_details_by_click_and_by_keyboard(stubbed):
     page.locator(f'{ROWS}[data-jobs-row="4171"] td').nth(2).click()
     drawer = page.locator(DRAWER)
     drawer.wait_for(state="visible", timeout=WAIT)
-    page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline')", timeout=WAIT)
+    page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline__step')", timeout=WAIT)
     text = drawer.inner_text()
     assert "Job #4171" in text and "s.novak" in text and "#1262" in text
     assert "Temporary error, failed after 3 attempts (automatic retries: 2)" in text
@@ -412,7 +412,7 @@ def test_a_row_opens_its_details_by_click_and_by_keyboard(stubbed):
     page.locator(f"{DRAWER} [data-jobs-drawer-close]").click()
     page.locator(f'{ROWS}[data-jobs-row="4182"] td').nth(2).click()
     drawer.wait_for(state="visible", timeout=WAIT)
-    page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline')", timeout=WAIT)
+    page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline__step')", timeout=WAIT)
     assert "Attempt 1 started" in drawer.inner_text()
     stubbed.shot("03-drawer-running")
     page.keyboard.press("Escape")
@@ -530,7 +530,7 @@ def test_the_dark_theme(browser, look):
         session.shot("07-dark", full_page=True)
         page.locator(f'{ROWS}[data-jobs-row="4169"] td').nth(2).click()
         page.locator(DRAWER).wait_for(state="visible", timeout=WAIT)
-        page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline')", timeout=WAIT)
+        page.wait_for_function("() => document.querySelector('[data-jobs-drawer] .jobs-timeline__step')", timeout=WAIT)
         session.shot("07-dark-drawer")
         session.check("dark")
     finally:
