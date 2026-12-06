@@ -2873,7 +2873,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (!isPhoneLayout.value) progressPopupMinimized.value = false;
                 },
             });
-            const { meetingCards, meetingQueuePart } = meetingBotComposable;
+            const { liveMeetingCards, endedMeetingCards, meetingQueuePart,
+                dismissMeetingCardsWhere } = meetingBotComposable;
             // The tab shown: a remembered "Record a meeting" is Upload files
             // while the meeting bot is not offered.
             const newRecordingTab = computed(() => (uploadDialogTab.value === 'meeting'
@@ -3769,6 +3770,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         uploadQueue.value = uploadQueue.value.filter(item =>
                             !['completed', 'COMPLETED'].includes(item.status)
                         );
+                        dismissMeetingCardsWhere(bot => bot.state === 'done');
                         // Force fetch to update the job list (bypass debounce)
                         await fetchJobQueueStatus(true);
                     }
@@ -3790,6 +3792,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         uploadQueue.value = uploadQueue.value.filter(item =>
                             !['failed', 'FAILED'].includes(item.status)
                         );
+                        dismissMeetingCardsWhere(bot => bot.state === 'failed');
                         await fetchJobQueueStatus(true);
                         return true;
                     }
@@ -3982,6 +3985,41 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                 }
 
+                // 3. Ended meeting bots: a finished meeting is a finished row that
+                // opens its recording (unless the transcription job of that
+                // recording is a row already), a failed one is a failed row with
+                // the reason.
+                for (const card of endedMeetingCards.value) {
+                    if (card.state === 'done' && card.recording_id) {
+                        const key = `rec_${card.recording_id}`;
+                        if (items.has(key)) continue;
+                        items.set(key, {
+                            id: key,
+                            recordingId: card.recording_id,
+                            jobId: null,
+                            clientId: null,
+                            title: card.view.title,
+                            status: 'completed',
+                            completedAt: card.ended_at,
+                            meetingBotId: card.id,
+                            source: 'meeting'
+                        });
+                    } else if (card.state === 'failed') {
+                        items.set(`meeting_${card.id}`, {
+                            id: `meeting_${card.id}`,
+                            recordingId: null,
+                            jobId: null,
+                            clientId: null,
+                            title: card.view.title,
+                            status: 'failed',
+                            friendlyError: { title: card.view.reason, message: card.view.platform, isKnown: false },
+                            completedAt: card.ended_at,
+                            meetingBotId: card.id,
+                            source: 'meeting'
+                        });
+                    }
+                }
+
                 // Convert to array and sort: active first, then by status priority
                 const statusOrder = {
                     'uploading': 1,
@@ -4116,7 +4154,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Cancel/remove an item from the queue
             const removeProgressItem = async (item) => {
-                if (item.jobId && ['failed', 'completed'].includes(item.status)) {
+                // The meeting of a finished recording leaves the queue with its row
+                if (item.recordingId && ['failed', 'completed'].includes(item.status)) {
+                    dismissMeetingCardsWhere(bot => bot.recording_id === item.recordingId);
+                }
+                if (item.source === 'meeting') {
+                    dismissMeetingCardsWhere(bot => bot.id === item.meetingBotId);
+                } else if (item.jobId && ['failed', 'completed'].includes(item.status)) {
                     // Delete backend job
                     await deleteJob(item.jobId);
                 } else if (item.clientId && !item.jobId) {
@@ -4149,7 +4193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // The queue has rows
             const showProcessingPopup = computed(() => {
-                return unifiedProgressItems.value.length > 0 || meetingCards.value.length > 0;
+                return unifiedProgressItems.value.length > 0 || liveMeetingCards.value.length > 0;
             });
 
             // Where the queue is on the page (the indicator cannot be closed;
@@ -4268,7 +4312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (run && !queueClock) queueClock = setInterval(tickQueueClock, 1000);
                 if (!run && queueClock) { clearInterval(queueClock); queueClock = null; }
             };
-            watch([queuePanelOpen, queuePopupShown, queueGroupList, meetingCards], syncQueueClock, { flush: 'post' });
+            watch([queuePanelOpen, queuePopupShown, queueGroupList, liveMeetingCards], syncQueueClock, { flush: 'post' });
             document.addEventListener('visibilitychange', syncQueueClock);
 
             // Speaker computed properties

@@ -35,17 +35,18 @@
 </button>
 {%- endmacro %}
 
-{#- One card per meeting bot (composables/meeting-bot.js): the platform, the
-    title, the state in words, the time since the recording started, and
-    Leave meeting; once the recording exists, Open recording. The elapsed
-    time is written by the clock of the queue (data-queue-since). -#}
+{#- One card per meeting bot in a meeting (composables/meeting-bot.js): the
+    platform, the title, the state in words, the time since the recording
+    started, and Leave meeting. The elapsed time is written by the clock of
+    the queue (data-queue-since). An ended bot is a row of Recently finished
+    or Failed (unifiedProgressItems, data-meeting-row). -#}
 {% macro meeting_rows() -%}
-<div v-if="meetingCards.length > 0" class="queue-group" data-queue-group="meetings">
+<div v-if="liveMeetingCards.length > 0" class="queue-group" data-queue-group="meetings">
     <div class="queue-group__head">
         <span class="queue-group__name" v-text="t('meetingBot.groupTitle')"></span>
-        <span class="queue-group__count" v-text="meetingCards.length"></span>
+        <span class="queue-group__count" v-text="liveMeetingCards.length"></span>
     </div>
-    <div v-for="card in meetingCards" :key="'meeting-' + card.id" class="queue-row meeting-card"
+    <div v-for="card in liveMeetingCards" :key="'meeting-' + card.id" class="queue-row meeting-card"
          :class="{ 'is-link': card.view.canOpen }"
          :data-meeting-card="card.id" :data-meeting-state="card.state" :data-tone="card.view.tone"
          @click="card.view.canOpen ? openMeetingRecording(card) : null">
@@ -95,6 +96,7 @@
         <div v-for="item in group.items" :key="item.id" class="queue-row"
              :class="{ 'is-link': group.name === 'done' && item.view.canOpen, 'is-failed': group.name === 'failed' }"
              :data-queue-row="item.id" :data-queue-status="item.status" :data-queue-job="item.jobId || null" :data-tone="item.view.mark.tone"
+             :data-meeting-row="item.meetingBotId || null"
              @click="group.name === 'done' && item.view.canOpen ? openQueueRecording(item) : null">
             <span class="queue-row__mark" aria-hidden="true"><i class="fas" :class="item.view.mark.icon"></i></span>
             <div class="queue-row__main">
@@ -161,7 +163,7 @@
         </div>
     </div>
 </template>
-<div v-if="unifiedProgressItems.length === 0 && meetingCards.length === 0" class="queue-empty" data-queue-empty>
+<div v-if="unifiedProgressItems.length === 0 && liveMeetingCards.length === 0" class="queue-empty" data-queue-empty>
     <i class="fas fa-inbox" aria-hidden="true"></i>
     <strong v-text="t('progressQueue.empty')"></strong>
     <span v-text="t('progressQueue.emptyHint')"></span>

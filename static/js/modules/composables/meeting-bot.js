@@ -272,6 +272,10 @@ export function useMeetingBot({
             },
         };
     }));
+    // A bot in a meeting has its card in the group "Meetings"; an ended bot is
+    // a row of the queue (Recently finished or Failed, app.modular.js).
+    const liveCards = computed(() => cards.value.filter(card => !card.view.ended));
+    const endedCards = computed(() => cards.value.filter(card => card.view.ended));
     const activeCount = computed(() => bots.value.filter(isActive).length);
     const queuePart = computed(() => (activeCount.value
         ? { key: 'meetings', count: activeCount.value, tone: 'plain',
@@ -307,12 +311,22 @@ export function useMeetingBot({
         }
     };
 
-    const dismiss = (card) => {
-        if (!card || isActive(card)) return;
+    const dismissIds = (ids) => {
         const next = new Set(dismissed.value);
-        next.add(card.id);
+        for (const id of ids) next.add(id);
+        if (next.size === dismissed.value.size) return;
         dismissed.value = next;
         try { sessionStorage.setItem(DISMISSED_KEY, JSON.stringify([...next])); } catch (_) { /* no storage */ }
+    };
+
+    const dismiss = (card) => {
+        if (!card || isActive(card)) return;
+        dismissIds([card.id]);
+    };
+
+    // The ended bots that match, as Clear finished and Clear failed remove them
+    const dismissWhere = (match) => {
+        dismissIds(bots.value.filter(bot => !isActive(bot) && match(bot)).map(bot => bot.id));
     };
 
     const open = async (card) => {
@@ -355,6 +369,8 @@ export function useMeetingBot({
         meetingNameMaxLength: NAME_MAX_LENGTH,
         canStartMeeting: canStart,
         meetingCards: cards,
+        liveMeetingCards: liveCards,
+        endedMeetingCards: endedCards,
         activeMeetingCount: activeCount,
         meetingQueuePart: queuePart,
         loadMeetingBotConfig: loadConfig,
@@ -365,6 +381,7 @@ export function useMeetingBot({
         startMeetingBot: start,
         leaveMeetingBot: leave,
         dismissMeetingCard: dismiss,
+        dismissMeetingCardsWhere: dismissWhere,
         openMeetingRecording: open,
     };
 }

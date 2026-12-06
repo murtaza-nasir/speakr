@@ -390,14 +390,16 @@ def test_leave_is_confirmed_and_the_ended_card_opens_the_recording(session):
     assert service.leaves == [7]
     assert card.locator("[data-meeting-leave]").count() == 0
 
-    # Done: the card links to the new recording and can be removed
+    # Done: the card leaves the group Meetings, and the meeting is a row of
+    # Recently finished that opens the new recording and can be removed
     service.find(7).update(state="done", ended_at=_iso(0), recording_id=987654)
-    card.locator("[data-meeting-open]").wait_for(state="visible", timeout=WAIT)
-    assert card.locator("[data-meeting-open]").inner_text().strip() == en("meetingBot.openRecording")
-    assert card.get_attribute("data-tone") == "ok"
-    session.shot("03-card-done")
-    card.locator("[data-meeting-remove]").click()
     card.wait_for(state="detached", timeout=WAIT)
+    row = page.locator('[data-queue-panel] [data-queue-group="done"] [data-meeting-row="7"]')
+    row.wait_for(state="visible", timeout=WAIT)
+    assert row.locator("[data-queue-open]").count() == 1
+    session.shot("03-card-done")
+    row.locator("[data-queue-remove]").click()
+    row.wait_for(state="detached", timeout=WAIT)
     session.check("leave")
 
 
@@ -408,12 +410,13 @@ def test_a_failed_bot_says_why(session):
     session.open()
     if not page.locator("[data-queue-panel]").count():
         page.locator("[data-queue-indicator]:visible").first.click()
-    card = page.locator(f'{CARD}[data-meeting-card="8"]')
-    card.wait_for(state="visible", timeout=WAIT)
-    assert card.locator("[data-meeting-reason]").inner_text().strip() == en("meetingBot.failure.notAdmitted")
-    assert card.get_attribute("data-tone") == "error"
+    # A failed bot is a row of Failed with the reason, not a card of Meetings
+    row = page.locator('[data-queue-panel] [data-queue-group="failed"] [data-meeting-row="8"]')
+    row.wait_for(state="visible", timeout=WAIT)
+    assert row.locator("[data-queue-error]").inner_text().strip() == en("meetingBot.failure.notAdmitted")
+    assert page.locator(CARD).count() == 0
     # An old ended bot of the history is not on the panel
-    assert page.locator(CARD).count() == 1
+    assert page.locator("[data-queue-panel] [data-meeting-row]").count() == 1
     session.check("failed")
 
 

@@ -259,6 +259,25 @@ describe('the cards and the polling', () => {
         expect(JSON.parse(store.get('speakr.meetingBotDismissed'))).toEqual([1]);
     });
 
+    it('keeps the bots in a meeting apart from the ended ones, and clears ended ones by a rule', async () => {
+        const now = new Date().toISOString();
+        server.bots = [
+            bot(1, 'recording', { recording_started_at: now }),
+            bot(2, 'done', { recording_id: 44, ended_at: now }),
+            bot(3, 'failed', { failure_reason: 'join_failed', ended_at: now }),
+        ];
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(mb.liveMeetingCards.value.map(c => c.id)).toEqual([1]);
+        expect(mb.endedMeetingCards.value.map(c => c.id)).toEqual([2, 3]);
+        mb.dismissMeetingCardsWhere(b => b.state === 'done');
+        expect(mb.endedMeetingCards.value.map(c => c.id)).toEqual([3]);
+        // A bot in a meeting is never cleared
+        mb.dismissMeetingCardsWhere(() => true);
+        expect(mb.endedMeetingCards.value).toEqual([]);
+        expect(mb.liveMeetingCards.value.map(c => c.id)).toEqual([1]);
+    });
+
     it('pauses while the tab is hidden and asks at once when it is back', async () => {
         server.bots = [bot(1, 'joining')];
         const { bot: mb } = setup();
