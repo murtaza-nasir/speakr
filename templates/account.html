@@ -1201,6 +1201,35 @@
                                         <p class="text-xs text-[var(--text-light)] mt-1" data-i18n="preferences.filenameDateRegexHelp">Must contain named groups year, month and day; hour and minute are optional. Example: (?P&lt;year&gt;\d{4})-(?P&lt;month&gt;\d{2})-(?P&lt;day&gt;\d{2})</p>
                                     </div>
                                 </div>
+
+                                <!-- Meeting bot (#796): the
+                                     name the form of "Record a meeting" starts with and the
+                                     chat notice. Shown, and sent, only when GET
+                                     /api/meeting-bots/config says the feature is on for this
+                                     account; the script at the end of the page does that and
+                                     checks the name with the rule of utils/meeting-bot.js. -->
+                                <fieldset id="meetingBotPrefs" class="hidden border-0 p-0 m-0 min-w-0" disabled data-meeting-bot-prefs>
+                                    <input type="hidden" name="meeting_bot_shown" value="1">
+                                    <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide pt-4" data-i18n="preferences.meetingBotSection">Meeting bot</h3>
+                                    <div class="mt-4 space-y-4 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md">
+                                        <div>
+                                            <label for="meeting_bot_name" class="block text-sm font-medium text-[var(--text-muted)]" data-i18n="preferences.meetingBotName">Default bot name</label>
+                                            <input type="text" name="meeting_bot_name" id="meeting_bot_name" maxlength="100" autocomplete="off" spellcheck="false"
+                                                   value="{{ current_user.meeting_bot_name or '' }}" placeholder="Speakr recorder"
+                                                   aria-describedby="meetingBotNameHelp meetingBotNameError"
+                                                   class="mt-1 block w-full px-3 py-2 border border-[var(--border-secondary)] rounded-md shadow-sm focus:outline-none focus:ring-[var(--border-focus)] focus:border-[var(--border-focus)] sm:text-sm bg-[var(--bg-input)] text-[var(--text-primary)]">
+                                            <p id="meetingBotNameError" class="text-xs text-[var(--text-danger)] mt-1" role="alert" hidden></p>
+                                            <p id="meetingBotNameHelp" class="text-xs text-[var(--text-light)] mt-1" data-i18n="preferences.meetingBotNameHelp">The name the form starts with when you record a meeting. It must include a word such as "recorder". Empty means the name your administrator set.</p>
+                                        </div>
+                                        <label class="flex items-start gap-3 cursor-pointer">
+                                            <input type="checkbox" id="prefMeetingBotNotice" name="meeting_bot_notice" {% if current_user.meeting_bot_notice is not sameas false %}checked{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] rounded focus:ring-[var(--border-focus)] bg-[var(--bg-input)]">
+                                            <span class="flex-1">
+                                                <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="preferences.meetingBotNotice">Post a notice in the meeting chat</span>
+                                                <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.meetingBotNoticeHelp">Where the platform allows it, the bot writes in the chat that it records the meeting for you. On by default.</span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </fieldset>
                             </div>
 
                             <!-- Right column: Display + Editor toggles -->
@@ -8077,6 +8106,39 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
     </script>
 
     <!-- Webhooks tab logic (#275) -->
+    <script type="module">
+        // Meeting bot preferences (the fieldset #meetingBotPrefs): shown and
+        // sent only when the feature is on for this account. An empty name
+        // means the name the administrator set; any other name follows the
+        // rule the form of "Record a meeting" and the server apply.
+        import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from "{{ js_module_url('modules/utils/meeting-bot.js') }}";
+        const box = document.getElementById('meetingBotPrefs');
+        const input = document.getElementById('meeting_bot_name');
+        const error = document.getElementById('meetingBotNameError');
+        if (box && input && error) {
+            const translate = (key, params) => (window.i18n && window.i18n.t ? window.i18n.t(key, params) : key);
+            const check = () => {
+                const value = input.value.trim();
+                const problem = value ? nameProblem(value) : null;
+                const message = problem ? translate(nameProblemKey(problem), { max: NAME_MAX_LENGTH }) : '';
+                input.setCustomValidity(message);
+                input.setAttribute('aria-invalid', message ? 'true' : 'false');
+                error.textContent = message;
+                error.hidden = !message;
+            };
+            input.addEventListener('input', check);
+            fetch('/api/meeting-bots/config', { headers: { Accept: 'application/json' } })
+                .then((response) => (response.ok ? response.json() : null))
+                .then((config) => {
+                    if (!config || !config.enabled) return;
+                    if (config.default_name) input.placeholder = config.default_name;
+                    box.disabled = false;
+                    box.classList.remove('hidden');
+                    check();
+                })
+                .catch(() => { /* the section stays hidden */ });
+        }
+    </script>
     <script src="{{ url_for('static', filename='js/account-webhooks.js', v=app_version) }}"></script>
 
     <script>
