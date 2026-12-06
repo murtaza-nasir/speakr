@@ -2856,7 +2856,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             // the feature is on for this user.
             const meetingBotComposable = useMeetingBot({
                 t, tc, showToast, csrfToken, currentUserName, selectedTagIds, selectedFolderId, uploadDialogTab,
-                parseServerInstant,
+                // Milliseconds, as the queue reads them (the parseServerInstant of this file returns a Date)
+                parseServerInstant: parseQueueInstant,
                 closeUploadView: () => uiComposable.closeUploadView(),
                 openRecording: async (id) => {
                     if (isPhoneLayout.value && phoneSheet.value === 'queue') closePhoneSheet();

@@ -564,7 +564,7 @@ def test_admin_permission_and_test_connection(session):
     session.open("/admin")
 
     # User management: the permission in the edit dialog, sent with the user
-    page.locator(".user-row button[title]").first.click()
+    page.locator(f'.user-row button[title="{en("buttons.editUser")}"]').first.click()
     toggle = page.locator("[data-meeting-bot-permission]")
     toggle.wait_for(state="visible", timeout=WAIT)
     assert en("adminDashboard.meetingBot.canUse") in toggle.inner_text()
