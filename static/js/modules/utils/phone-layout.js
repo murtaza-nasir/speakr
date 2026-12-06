@@ -89,7 +89,7 @@ export function composerHeight(scrollHeight, { min = 44, max = 124 } = {}) {
 export function phoneListShown({ isPhone, sidebarCollapsed, view, hasRecording }) {
     if (!isPhone) return false;
     if (!sidebarCollapsed) return true;
-    if (view === 'recording') return false;
+    if (view === 'recording' || view === 'meeting') return false;
     return !(view === 'detail' && hasRecording);
 }
 

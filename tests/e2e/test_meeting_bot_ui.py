@@ -203,6 +203,29 @@ class Session:
         wide = self.page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
         assert wide <= 1, f"{step}: the page scrolls sideways by {wide}px"
 
+    def fills_main(self, step):
+        """The meeting view is the only surface in the main pane, fills it, and is on top."""
+        found = self.page.evaluate("""() => {
+            const main = document.querySelector('main');
+            const view = main.querySelector('[data-meeting-view]');
+            const others = [...main.children].filter(el => el !== view && el.getClientRects().length
+                && el.getBoundingClientRect().height > 0);
+            const m = main.getBoundingClientRect();
+            const v = view ? view.getBoundingClientRect() : null;
+            let covered = null;
+            if (v) {
+                const hit = document.elementFromPoint(v.left + v.width / 2, v.top + v.height / 2);
+                if (!hit || !view.contains(hit)) covered = hit ? hit.outerHTML.slice(0, 120) : 'nothing';
+            }
+            return {others: others.map(el => el.outerHTML.slice(0, 120)), covered,
+                    gapTop: v ? Math.round(v.top - m.top) : null,
+                    gapBottom: v ? Math.round(m.bottom - v.bottom) : null};
+        }""")
+        assert not found["others"], f"{step}: other surfaces share the main pane: {found['others']}"
+        assert not found["covered"], f"{step}: the meeting view is covered by {found['covered']}"
+        assert found["gapTop"] is not None and found["gapTop"] <= 2 and found["gapBottom"] <= 2, \
+            f"{step}: the meeting view does not fill the main pane ({found})"
+
     def shot(self, name):
         if SHOTS:
             os.makedirs(SHOTS, exist_ok=True)
@@ -642,6 +665,7 @@ def test_the_meeting_view_follows_the_bot_and_keeps_the_notes(session):
         "() => document.querySelector('[data-meeting-notes-state]')?.dataset.state === 'saved'", timeout=WAIT)
     assert service.notes == {9: "- decisions\n- owners"}
     session.shot("06-meeting-view")
+    session.fills_main("meeting view")
     session.check("meeting view")
 
     # Back leaves the view; the card opens it again with the notes
@@ -677,6 +701,7 @@ def test_the_meeting_view_on_a_phone(browser, look):
         view = page.locator("[data-meeting-view]")
         view.wait_for(state="visible", timeout=WAIT)
         current.no_sideways_scroll("meeting view on a phone")
+        current.fills_main("meeting view on a phone")
         assert view.locator("[data-meeting-view-leave]").is_visible()
         current.shot("07-meeting-view-phone")
         current.check("meeting view on a phone")

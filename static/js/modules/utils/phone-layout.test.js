@@ -115,5 +115,10 @@ describe('the list as a screen', () => {
         expect(phoneListShown({ ...base, view: 'recording', hasRecording: false })).toBe(false);
         expect(phoneListShown({ ...base, view: 'recording', sidebarCollapsed: false })).toBe(true);
     });
+
+    it('leaves the screen to the meeting view', () => {
+        expect(phoneListShown({ ...base, view: 'meeting', hasRecording: false })).toBe(false);
+        expect(phoneListShown({ ...base, view: 'meeting', sidebarCollapsed: false })).toBe(true);
+    });
 });
 
