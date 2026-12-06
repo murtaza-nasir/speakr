@@ -146,7 +146,7 @@ def test_every_enforcement_point_uses_the_owner():
 def test_every_usage_display_uses_the_owner():
     """The account page, the header meter, API v1 stats, the admin user list
     and dialog, the admin token and transcription statistics, the statistics
-    overview and the budget notices."""
+    overview, the budget notices and the check before a meeting bot is sent."""
     names = {"usage_summary", "usage_summaries", "site_usage", "budget_level"}
     callers = {rel for rel, tree in _others() if _calls(tree, names)}
     assert callers == {
@@ -156,6 +156,7 @@ def test_every_usage_display_uses_the_owner():
         os.path.join("src", "api", "admin.py"),
         os.path.join("src", "services", "admin_stats.py"),
         os.path.join("src", "services", "notice_conditions.py"),
+        os.path.join("src", "services", "meeting_bots", "service.py"),
     }
 
 

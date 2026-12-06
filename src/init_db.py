@@ -231,6 +231,24 @@ def _add_processing_job_admin_indexes(engine, app):
             app.logger.info(f"Created index {name} on processing_job")
 
 
+def _add_meeting_bot_schema(engine, app):
+    """The meeting_bot table and the user columns of meeting bots (0013).
+
+    create_all() builds the table on every start; it is created here too so
+    the migration stands on its own. The user columns are added one by one,
+    and the indexes of MeetingBot.__table_args__ follow.
+    """
+    from src.models.meeting_bot import MeetingBot
+    MeetingBot.__table__.create(engine, checkfirst=True)
+    add_column_if_not_exists(engine, 'user', 'can_use_meeting_bot', 'BOOLEAN DEFAULT 0', logger=app.logger)
+    add_column_if_not_exists(engine, 'user', 'meeting_bot_name', 'VARCHAR(100)', logger=app.logger)
+    add_column_if_not_exists(engine, 'user', 'meeting_bot_notice', 'BOOLEAN DEFAULT 1', logger=app.logger)
+    for name, columns in (('ix_meeting_bot_state', 'state'),
+                          ('ix_meeting_bot_user_created', 'user_id, created_at')):
+        if create_index_if_not_exists(engine, name, 'meeting_bot', columns):
+            app.logger.info(f"Created index {name} on meeting_bot")
+
+
 def initialize_database(app):
     """
     Initialize database schema and run migrations.
@@ -676,6 +694,13 @@ def _run_migrations(app, engine):
         # Configurable AI title instructions at every level (#400)
         for table in ('user', 'tag', 'folder'):
             add_column(table, 'title_prompt', 'TEXT')
+
+    with _migration_section(app, failures, "meeting bots"):
+        # Before anything reads a user: the user columns of meeting bots
+        # (can_use_meeting_bot, off for every existing account) and the
+        # meeting_bot table with its indexes.
+        run_once(engine, '0013_meeting_bot',
+                 lambda eng: _add_meeting_bot_schema(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

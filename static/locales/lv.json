@@ -964,7 +964,8 @@
       "waiting": "Gaida: {{count}}",
       "oldest": "vecākais {{time}}",
       "stuck": "Iestrēguši: {{count}}",
-      "failed24h": "Neizdevās 24 h laikā: {{count}}"
+      "failed24h": "Neizdevās 24 h laikā: {{count}}",
+      "meetingBots": "Sapulču roboti: {{count}}"
     },
     "queues": {
       "transcription": "Transkripcija",
@@ -997,7 +998,8 @@
       "translate_transcription": "Tulkojums",
       "index_chunks": "Meklēšanas indekss",
       "convert": "Konvertēšana",
-      "trim": "Apgriešana"
+      "trim": "Apgriešana",
+      "meeting_bot_fetch": "Sapulces audio lejupielāde"
     },
     "stages": {
       "converting": "Konvertē",
@@ -1010,7 +1012,8 @@
       "trimming": "Apgriež",
       "titling": "Veido nosaukumu",
       "checking": "Pārbauda",
-      "processing": "Apstrādā"
+      "processing": "Apstrādā",
+      "downloading": "Lejupielādē"
     },
     "stageDetails": {
       "waiting": "gaida pakalpojumu",
@@ -2945,7 +2948,8 @@
       "titling": "Nosaukuma piešķiršana",
       "indexing": "Indeksēšana",
       "checking": "Pārbaude",
-      "trimming": "Apgriešana"
+      "trimming": "Apgriešana",
+      "downloading": "Lejupielādē"
     },
     "queuedFor": {
       "conversion": "Rindā #{{position}} konvertēšanai",
@@ -4344,7 +4348,20 @@
       "job_still_active": "Pirms dzēšanas atceliet uzdevumu",
       "job_bulk_action_invalid": "Nezināma darbība. Izmantojiet retry, retry_now, cancel vai delete.",
       "job_bulk_ids_invalid": "Nosūtiet sarakstu ar 1 līdz {{limit}} uzdevumu ID",
-      "job_clear_status_invalid": "Notīrīt var tikai pabeigtus vai neizdevušos uzdevumus, un atkārtot var tikai neizdevušos"
+      "job_clear_status_invalid": "Notīrīt var tikai pabeigtus vai neizdevušos uzdevumus, un atkārtot var tikai neizdevušos",
+      "not_allowed": "Jūsu konts nevar sūtīt sapulču robotu. Vērsieties pie administratora.",
+      "not_configured": "Sapulču roboti šajā serverī nav iestatīti.",
+      "limit_user": "Jums jau ir sapulču robots kādā sapulcē. Pagaidiet, līdz tas to pamet.",
+      "limit_instance": "Visi šī servera sapulču roboti ir sapulcēs. Mēģiniet vēlāk.",
+      "quota": "Jūsu krātuve ir pilna. Atbrīvojiet vietu, pirms ierakstāt sapulci.",
+      "budget": "Jūsu šī mēneša transkripcijas budžets ir izlietots.",
+      "invalid_name": "Robota nosaukumā jābūt vārdam, piemēram, \"ieraksts\". Teams tajā drīkst būt tikai burti, cipari, atstarpes un - ' . _ @.",
+      "invalid_url": "Šī nav sapulces saite.",
+      "unsupported_host": "Var ierakstīt tikai Teams, Zoom, Google Meet un Webex saites.",
+      "provider_error": "Sapulču robotu pakalpojums neatbildēja, kā gaidīts. Mēģiniet vēlāk.",
+      "meeting_bot_not_found": "Sapulču robots nav atrasts",
+      "invalid_notice": "Tērzēšanas paziņojuma iestatījumam jābūt true vai false.",
+      "invalid_signature": "Webhook paraksts nav derīgs."
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",
@@ -4392,7 +4409,8 @@
       "translationQueued": "Tulkošana ievietota rindā",
       "translationAlreadyRunning": "Šis ieraksts jau tiek tulkots.",
       "translationSameLanguage": "Transkripcija jau ir valodā: {{target}}.",
-      "jobRetryNow": "Uzdevums sāksies nākamajā brīvajā apstrādes procesā"
+      "jobRetryNow": "Uzdevums sāksies nākamajā brīvajā apstrādes procesā",
+      "meetingBotConnectionOk": "{{provider}} atbildēja. Savienojums darbojas."
     },
     "form": {
       "required": "Šis lauks ir obligāts.",
@@ -4481,6 +4499,9 @@
     "loadingOverlay": {
       "stalled": "Lapas ielāde aizņem ilgāk nekā parasti.",
       "reload": "Atsvaidzināt"
+    },
+    "meetingBot": {
+      "notice": "Speakr ieraksta šo sapulci lietotājam {{name}}."
     }
   },
   "sharePage": {
@@ -4840,5 +4861,6 @@
     "stoppedSize": "Ieraksts sasniedza maksimālo izmēru: {{limit}}. Tas tika apturēts un saglabāts.",
     "stoppedStorage": "Šai pārlūkprogrammai beidzas krātuve. Ieraksts tika apturēts un saglabāts.",
     "noStorage": "Šai pārlūkprogrammai ir palicis pārāk maz krātuves, lai ierakstītu."
-  }
+  },
+  "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta"
 }

@@ -175,6 +175,7 @@ nav:
     - Vector Store: admin-guide/vector-store.md
     - Recording Sessions: admin-guide/recording-sessions.md
     - Webhooks: admin-guide/webhooks.md
+    - Meeting Bots: admin-guide/meeting-bots.md
     - Email Setup: admin-guide/email-setup.md
     - SSO Setup: admin-guide/sso-setup.md
     - WhisperX Setup: admin-guide/whisperx-setup.md

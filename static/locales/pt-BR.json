@@ -964,7 +964,8 @@
       "waiting": "Aguardando: {{count}}",
       "oldest": "a mais antiga {{time}}",
       "stuck": "Travadas: {{count}}",
-      "failed24h": "Com falha em 24 h: {{count}}"
+      "failed24h": "Com falha em 24 h: {{count}}",
+      "meetingBots": "Bots de reuniões: {{count}}"
     },
     "queues": {
       "transcription": "Transcrição",
@@ -997,7 +998,8 @@
       "translate_transcription": "Tradução",
       "index_chunks": "Índice de pesquisa",
       "convert": "Conversão",
-      "trim": "Corte"
+      "trim": "Corte",
+      "meeting_bot_fetch": "Download do áudio da reunião"
     },
     "stages": {
       "converting": "Convertendo",
@@ -1010,7 +1012,8 @@
       "trimming": "Cortando",
       "titling": "Gerando título",
       "checking": "Verificando",
-      "processing": "Processando"
+      "processing": "Processando",
+      "downloading": "Baixando"
     },
     "stageDetails": {
       "waiting": "aguardando o serviço",
@@ -2945,7 +2948,8 @@
       "titling": "Gerando título",
       "indexing": "Indexando",
       "checking": "Verificando",
-      "trimming": "Cortando"
+      "trimming": "Cortando",
+      "downloading": "Baixando"
     },
     "queuedFor": {
       "conversion": "Nº {{position}} na fila para conversão",
@@ -4344,7 +4348,20 @@
       "job_still_active": "Cancele a tarefa antes de excluí-la",
       "job_bulk_action_invalid": "Ação desconhecida. Use retry, retry_now, cancel ou delete.",
       "job_bulk_ids_invalid": "Envie uma lista de 1 a {{limit}} IDs de tarefas",
-      "job_clear_status_invalid": "Somente tarefas concluídas ou com falha podem ser removidas, e somente as com falha podem ser repetidas"
+      "job_clear_status_invalid": "Somente tarefas concluídas ou com falha podem ser removidas, e somente as com falha podem ser repetidas",
+      "not_allowed": "Sua conta não pode enviar um bot de reuniões. Fale com um administrador.",
+      "not_configured": "Os bots de reuniões não estão configurados neste servidor.",
+      "limit_user": "Você já tem um bot de reuniões em uma reunião. Aguarde até que ele saia.",
+      "limit_instance": "Todos os bots de reuniões deste servidor estão em reuniões. Tente novamente mais tarde.",
+      "quota": "Seu armazenamento está cheio. Libere espaço antes de gravar uma reunião.",
+      "budget": "Seu orçamento de transcrição deste mês foi esgotado.",
+      "invalid_name": "O nome do bot deve conter uma palavra como \"gravação\". No Teams, ele só pode conter letras, dígitos, espaços e - ' . _ @.",
+      "invalid_url": "Isto não é um link de reunião.",
+      "unsupported_host": "Só é possível gravar links do Teams, Zoom, Google Meet e Webex.",
+      "provider_error": "O serviço de bots de reuniões não respondeu como esperado. Tente novamente mais tarde.",
+      "meeting_bot_not_found": "Bot de reuniões não encontrado",
+      "invalid_notice": "A configuração do aviso no chat deve ser true ou false.",
+      "invalid_signature": "A assinatura do webhook não é válida."
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",
@@ -4392,7 +4409,8 @@
       "translationQueued": "Tradução na fila",
       "translationAlreadyRunning": "Esta gravação já está sendo traduzida.",
       "translationSameLanguage": "A transcrição já está em {{target}}.",
-      "jobRetryNow": "A tarefa começa no próximo processo livre"
+      "jobRetryNow": "A tarefa começa no próximo processo livre",
+      "meetingBotConnectionOk": "{{provider}} respondeu. A conexão funciona."
     },
     "form": {
       "required": "Este campo é obrigatório.",
@@ -4481,6 +4499,9 @@
     "loadingOverlay": {
       "stalled": "A página está demorando mais do que o normal para carregar.",
       "reload": "Recarregar"
+    },
+    "meetingBot": {
+      "notice": "O Speakr está gravando esta reunião para {{name}}."
     }
   },
   "sharePage": {
@@ -4840,5 +4861,6 @@
     "stoppedSize": "A gravação atingiu o tamanho máximo de {{limit}}. Ela foi parada e salva.",
     "stoppedStorage": "Este navegador está ficando sem armazenamento. A gravação foi parada e salva.",
     "noStorage": "Este navegador tem pouco armazenamento livre para gravar."
-  }
+  },
+  "recorderWords": "gravador, gravação, gravacao, gravando"
 }

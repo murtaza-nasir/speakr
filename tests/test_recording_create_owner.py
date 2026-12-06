@@ -62,6 +62,7 @@ def test_every_creation_site_uses_the_factory():
         os.path.join("src", "services", "upload_join.py"),
         os.path.join("src", "services", "recording_merge.py"),
         os.path.join("src", "api", "recording_sessions.py"),
+        os.path.join("src", "services", "meeting_bots", "service.py"),
     }
 
 

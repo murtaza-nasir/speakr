@@ -25,3 +25,12 @@ espeak-ng -v en-us -s 145 -p 45 -w /tmp/raw.wav "$TEXT"
 ffmpeg -i /tmp/raw.wav -ac 1 -ar 16000 -sample_fmt s16 \
   -af "loudnorm=I=-18:TP=-2:LRA=7,apad=pad_dur=0.3" -t 12 /out/voice_canary_v1.wav'
 ```
+
+## meeting_bot_picture.png
+
+The camera picture of a meeting bot: the Speakr logo on the theme background
+with the text "Recording for Speakr", 640x360. It is sent to the meeting-bot
+service as bytes when a bot is created (Attendee only; Vexa keeps the camera
+off), never as a public URL, which is why it is here and not under static/.
+See `src/services/meeting_bots/branding.py`. Regenerate it after the logo
+changes with `scripts/make_meeting_bot_picture.py`, which needs Pillow.

@@ -964,7 +964,8 @@
       "waiting": "等待中：{{count}}",
       "oldest": "最久 {{time}}",
       "stuck": "卡住：{{count}}",
-      "failed24h": "24 小时内失败：{{count}}"
+      "failed24h": "24 小时内失败：{{count}}",
+      "meetingBots": "会议机器人：{{count}}"
     },
     "queues": {
       "transcription": "转写",
@@ -997,7 +998,8 @@
       "translate_transcription": "翻译",
       "index_chunks": "搜索索引",
       "convert": "转换",
-      "trim": "裁剪"
+      "trim": "裁剪",
+      "meeting_bot_fetch": "会议音频下载"
     },
     "stages": {
       "converting": "正在转换",
@@ -1010,7 +1012,8 @@
       "trimming": "正在裁剪",
       "titling": "正在生成标题",
       "checking": "正在检查",
-      "processing": "正在处理"
+      "processing": "正在处理",
+      "downloading": "正在下载"
     },
     "stageDetails": {
       "waiting": "等待服务",
@@ -2945,7 +2948,8 @@
       "titling": "生成标题",
       "indexing": "索引中",
       "checking": "检查中",
-      "trimming": "裁剪中"
+      "trimming": "裁剪中",
+      "downloading": "正在下载"
     },
     "queuedFor": {
       "conversion": "排队第 {{position}} 位，等待转换",
@@ -4344,7 +4348,20 @@
       "job_still_active": "请先取消任务，再删除",
       "job_bulk_action_invalid": "未知操作。请使用 retry、retry_now、cancel 或 delete。",
       "job_bulk_ids_invalid": "请发送包含 1 到 {{limit}} 个任务 ID 的列表",
-      "job_clear_status_invalid": "只能清除已完成或失败的任务，且只能重试失败的任务"
+      "job_clear_status_invalid": "只能清除已完成或失败的任务，且只能重试失败的任务",
+      "not_allowed": "您的账户不能发送会议机器人。请联系管理员。",
+      "not_configured": "此服务器未设置会议机器人。",
+      "limit_user": "您已有一个会议机器人在会议中。请等待它离开。",
+      "limit_instance": "此服务器的所有会议机器人都在会议中。请稍后再试。",
+      "quota": "您的存储空间已满。录制会议前请释放空间。",
+      "budget": "您本月的转录预算已用完。",
+      "invalid_name": "机器人名称必须包含“录音”之类的词。在 Teams 中只能包含字母、数字、空格和 - ' . _ @。",
+      "invalid_url": "这不是会议链接。",
+      "unsupported_host": "只能录制 Teams、Zoom、Google Meet 和 Webex 链接。",
+      "provider_error": "会议机器人服务未按预期响应。请稍后再试。",
+      "meeting_bot_not_found": "未找到会议机器人",
+      "invalid_notice": "聊天通知设置必须为 true 或 false。",
+      "invalid_signature": "Webhook 签名无效。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -4392,7 +4409,8 @@
       "translationQueued": "翻译已加入队列",
       "translationAlreadyRunning": "这条录音已在翻译中。",
       "translationSameLanguage": "转录内容已经是{{target}}。",
-      "jobRetryNow": "任务将在下一个空闲工作进程上开始"
+      "jobRetryNow": "任务将在下一个空闲工作进程上开始",
+      "meetingBotConnectionOk": "{{provider}} 已响应。连接正常。"
     },
     "form": {
       "required": "此字段为必填项。",
@@ -4481,6 +4499,9 @@
     "loadingOverlay": {
       "stalled": "页面加载时间比平时长。",
       "reload": "重新加载"
+    },
+    "meetingBot": {
+      "notice": "Speakr 正在为 {{name}} 录制此会议。"
     }
   },
   "sharePage": {
@@ -4840,5 +4861,6 @@
     "stoppedSize": "录音已达到最大大小 {{limit}}，已停止并保存。",
     "stoppedStorage": "此浏览器的存储空间即将用尽，录音已停止并保存。",
     "noStorage": "此浏览器剩余存储空间不足，无法录音。"
-  }
+  },
+  "recorderWords": "录音, 录制, 记录"
 }

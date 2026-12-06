@@ -964,7 +964,8 @@
       "waiting": "Waiting: {{count}}",
       "oldest": "oldest {{time}}",
       "stuck": "Stuck: {{count}}",
-      "failed24h": "Failed in 24 h: {{count}}"
+      "failed24h": "Failed in 24 h: {{count}}",
+      "meetingBots": "Meeting bots: {{count}}"
     },
     "queues": {
       "transcription": "Transcription",
@@ -997,7 +998,8 @@
       "translate_transcription": "Translation",
       "index_chunks": "Search index",
       "convert": "Conversion",
-      "trim": "Trim"
+      "trim": "Trim",
+      "meeting_bot_fetch": "Meeting audio download"
     },
     "stages": {
       "converting": "Converting",
@@ -1010,7 +1012,8 @@
       "trimming": "Trimming",
       "titling": "Titling",
       "checking": "Checking",
-      "processing": "Processing"
+      "processing": "Processing",
+      "downloading": "Downloading"
     },
     "stageDetails": {
       "waiting": "waiting on the service",
@@ -2945,7 +2948,8 @@
       "titling": "Titling",
       "indexing": "Indexing",
       "checking": "Checking",
-      "trimming": "Trimming"
+      "trimming": "Trimming",
+      "downloading": "Downloading"
     },
     "queuedFor": {
       "conversion": "Queued #{{position}} for conversion",
@@ -4344,7 +4348,20 @@
       "job_still_active": "Cancel the job before deleting it",
       "job_bulk_action_invalid": "Unknown action. Use retry, retry_now, cancel or delete.",
       "job_bulk_ids_invalid": "Send a list of 1 to {{limit}} job IDs",
-      "job_clear_status_invalid": "Only completed or failed jobs can be cleared, and only failed jobs can be retried"
+      "job_clear_status_invalid": "Only completed or failed jobs can be cleared, and only failed jobs can be retried",
+      "not_allowed": "Your account may not send a meeting bot. Ask an administrator.",
+      "not_configured": "Meeting bots are not set up on this server.",
+      "limit_user": "You already have a meeting bot in a meeting. Wait until it has left.",
+      "limit_instance": "All meeting bots of this server are in meetings. Try again later.",
+      "quota": "Your storage is full. Free some space before you record a meeting.",
+      "budget": "Your transcription budget for this month is used up.",
+      "invalid_name": "The bot name must contain a word such as \"recorder\". In Teams it may contain only letters, digits, spaces and - ' . _ @.",
+      "invalid_url": "This is not a meeting link.",
+      "unsupported_host": "Only Teams, Zoom, Google Meet and Webex links can be recorded.",
+      "provider_error": "The meeting-bot service did not respond as expected. Try again later.",
+      "meeting_bot_not_found": "Meeting bot not found",
+      "invalid_notice": "The chat notice setting must be true or false.",
+      "invalid_signature": "The webhook signature is not valid."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
@@ -4392,7 +4409,8 @@
       "translationQueued": "Translation queued",
       "translationAlreadyRunning": "This recording is already being translated.",
       "translationSameLanguage": "The transcript is already in {{target}}.",
-      "jobRetryNow": "The job starts at the next free worker"
+      "jobRetryNow": "The job starts at the next free worker",
+      "meetingBotConnectionOk": "{{provider}} answered. The connection works."
     },
     "form": {
       "required": "This field is required.",
@@ -4481,6 +4499,9 @@
     "loadingOverlay": {
       "stalled": "The page is taking longer than usual to load.",
       "reload": "Reload"
+    },
+    "meetingBot": {
+      "notice": "Speakr is recording this meeting for {{name}}."
     }
   },
   "sharePage": {
@@ -4840,5 +4861,6 @@
     "stoppedSize": "The recording reached the maximum size of {{limit}}. It was stopped and saved.",
     "stoppedStorage": "This browser is running out of storage. The recording was stopped and saved.",
     "noStorage": "This browser has too little storage left to record."
-  }
+  },
+  "recorderWords": "recorder, recording, notetaker, note taker, note-taker"
 }

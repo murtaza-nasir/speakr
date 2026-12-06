@@ -1198,6 +1198,7 @@ import src.services.notice_conditions  # noqa: F401,E402
 from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
 from src.api.recording_sessions import recording_sessions_bp
 from src.api.webhooks import webhooks_bp
+from src.api.meeting_bots import meeting_bots_bp
 
 # Database initialization (extracted to src/init_db.py)
 from src.init_db import initialize_database
@@ -1267,6 +1268,12 @@ app.register_blueprint(recording_sessions_bp)
 # X-CSRFToken header for cookie-auth requests.
 app.register_blueprint(webhooks_bp)
 csrf.exempt(webhooks_bp)
+
+# Meeting bots: the SPA routes keep CSRF. The provider's webhook carries no
+# session and is checked by its signature instead, so only it is exempted.
+app.register_blueprint(meeting_bots_bp)
+from src.api.meeting_bots import meeting_bot_webhook as _meeting_bot_webhook_view
+csrf.exempt(_meeting_bot_webhook_view)
 
 # PWA Web Share Target (issue #285): the native share sheet cannot round-trip
 # a CSRF token, so the share-target endpoint is exempted. Authentication still

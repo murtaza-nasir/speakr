@@ -937,6 +937,20 @@ def account():
             # the administrator allows it globally. The account page hides the
             # checkbox otherwise, so an absent field must not clear a value the
             # user set while the feature was available.
+            # The meeting bot defaults: only when the section rendered (the
+            # user may send bots). An empty name means the instance default;
+            # a name outside the rule of the bot name is refused.
+            if 'meeting_bot_shown' in request.form:
+                from src.services.meeting_bots.service import MeetingBotRefused, set_preferences
+                try:
+                    set_preferences(current_user, request.form.get('meeting_bot_name') or '',
+                                    'meeting_bot_notice' in request.form)
+                except MeetingBotRefused:
+                    message = translate('server.apiError.invalid_name')
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json':
+                        return jsonify({'success': False, 'error': message, 'code': 'invalid_name'}), 400
+                    flash(message, 'error')
+                    return redirect(url_for('auth.account'))
             if 'auto_translation_shown' in request.form:
                 current_user.auto_translation = (
                     'auto_translation' in request.form

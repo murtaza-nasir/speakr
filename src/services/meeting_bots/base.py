@@ -1,0 +1,227 @@
+"""The adapter interface of meeting-bot providers.
+
+A provider is a self-hosted meeting-bot service run by the administrator
+(Attendee or Vexa). Each adapter turns the provider's API into the calls
+below and the provider's states into BotStatus, in the states users see
+(src/models/meeting_bot.py). The rest of Speakr never reads a provider's
+own state names, ids or URLs.
+
+A provider handle is the text an adapter needs to find its bot again. It is
+stored on the row and passed back to the adapter; it is never logged,
+returned by a route or sent in a webhook. Errors carry no URL, handle or
+response body in their message.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional
+
+from src.services.meeting_bots.platforms import detect_platform as _detect_platform
+
+# Seconds for one call to the provider's API.
+API_TIMEOUT = (10, 30)
+# Seconds between two reads of a recording download before it is given up.
+DOWNLOAD_TIMEOUT = (10, 120)
+# The largest recording that is downloaded: 4 GiB.
+MAX_DOWNLOAD_BYTES = 4 * 1024 ** 3
+
+
+class ProviderError(Exception):
+    """A call to the provider failed.
+
+    permanent marks a failure a retry cannot change (the provider refused the
+    request), status the HTTP status when there was one. The message is safe
+    to log: it never holds the URL, the handle or the provider's answer.
+    """
+
+    def __init__(self, message, *, permanent=False, status=None, reason=None):
+        super().__init__(message)
+        self.permanent = permanent
+        self.status = status
+        # A failure reason of FAILURE_REASONS when the refusal names one.
+        self.reason = reason
+
+
+class NotReady(ProviderError):
+    """The recording is not ready to download yet."""
+
+
+@dataclass
+class BotStatus:
+    """What the provider says about a bot, in Speakr's terms.
+
+    state: one of STATES (src/models/meeting_bot.py), or None when the
+    provider's state says nothing new. failure_reason: one of
+    FAILURE_REASONS for a failed bot. recording_ready: the audio can be
+    downloaded now.
+    """
+    state: Optional[str] = None
+    failure_reason: Optional[str] = None
+    recording_started_at: Optional[datetime] = None
+    recording_ready: bool = False
+
+
+@dataclass
+class CreatedBot:
+    """The answer to create_bot."""
+    handle: str
+    status: BotStatus
+
+
+class MeetingBotAdapter:
+    """The calls every provider adapter answers."""
+
+    name = ''
+    # The platforms the provider can join.
+    platforms = ()
+    # The platforms on which the provider posts a chat notice.
+    notice_platforms = ()
+    # Whether the notice goes with the request that creates the bot; else it
+    # is posted with post_notice once the bot is in the meeting.
+    notice_on_create = False
+    # Whether the provider shows a picture sent with the bot.
+    supports_image = False
+
+    def __init__(self, api_url, api_key, webhook_secret=None, callback_url=None, session=None):
+        import requests
+        self.api_url = (api_url or '').rstrip('/')
+        self.api_key = api_key or ''
+        self.webhook_secret = webhook_secret or ''
+        # The address of Speakr's webhook route for this provider, when the
+        # provider takes one per bot; None otherwise.
+        self.callback_url = callback_url
+        self.session = session or requests.Session()
+
+    def detect_platform(self, url):
+        """The platform of url (MeetingUrlError when refused). The provider's
+        own platforms are checked by the caller against self.platforms."""
+        return _detect_platform(url)
+
+    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None):
+        """Send a bot to the meeting; returns CreatedBot."""
+        raise NotImplementedError
+
+    def bot_state(self, handle):
+        """The bot's BotStatus, read from the provider."""
+        raise NotImplementedError
+
+    def leave(self, handle):
+        """Make the bot leave the meeting; the audio recorded so far is kept."""
+        raise NotImplementedError
+
+    def post_notice(self, handle, notice):
+        """Post the chat notice after the bot joined, where the provider needs it
+        sent separately. Returns True when posted."""
+        return False
+
+    def fetch_audio(self, handle, dest_path):
+        """Download the bot's audio to dest_path; returns the file extension
+        (with its dot). Raises NotReady while there is nothing to download."""
+        raise NotImplementedError
+
+    def verify_webhook(self, headers, body):
+        """Whether a webhook request (its headers and raw body) is signed with
+        the webhook secret. False without a secret."""
+        raise NotImplementedError
+
+    def parse_webhook(self, payload):
+        """(handle key, BotStatus) for a webhook payload about a bot, else None."""
+        raise NotImplementedError
+
+    def handle_key(self, handle):
+        """The text a webhook names the bot by, for a stored handle."""
+        return handle
+
+    def check_connection(self):
+        """A read-only call to the provider; raises ProviderError when it fails."""
+        raise NotImplementedError
+
+    # --- helpers --------------------------------------------------------------
+
+    def _url(self, path):
+        return f"{self.api_url}{path}"
+
+    def _call(self, method, path, *, json=None, params=None, expect=(200, 201)):
+        """One API call; the JSON answer, or ProviderError."""
+        import requests
+        try:
+            response = self.session.request(method, self._url(path), json=json, params=params,
+                                            headers=self._headers(), timeout=API_TIMEOUT,
+                                            allow_redirects=False)
+        except requests.RequestException as e:
+            raise ProviderError(f"{self.name} could not be reached ({type(e).__name__})")
+        if response.status_code not in expect:
+            raise self._error_for(response.status_code)
+        if response.status_code == 204 or not response.content:
+            return {}
+        try:
+            return response.json()
+        except ValueError:
+            raise ProviderError(f"{self.name} answered with something that is not JSON")
+
+    def _error_for(self, status):
+        if status in (401, 403):
+            return ProviderError(f"{self.name} refused the API key (HTTP {status})", permanent=True, status=status)
+        if status == 404:
+            return ProviderError(f"{self.name} does not know the bot (HTTP 404)", permanent=True, status=status)
+        if status in (400, 409, 422):
+            return ProviderError(f"{self.name} refused the request (HTTP {status})", permanent=True, status=status)
+        return ProviderError(f"{self.name} failed (HTTP {status})", status=status)
+
+    def _headers(self):
+        return {}
+
+    def _download(self, url, dest_path, headers=None):
+        """Stream url to dest_path. A short or oversized file raises ProviderError."""
+        import requests
+        try:
+            with self.session.get(url, headers=headers or {}, stream=True, timeout=DOWNLOAD_TIMEOUT) as response:
+                if response.status_code in (403, 404, 410):
+                    # An expired download link: a new one is asked for on the next attempt.
+                    raise ProviderError(f"{self.name} recording download was refused (HTTP {response.status_code})",
+                                        status=response.status_code)
+                if response.status_code != 200 and response.status_code != 206:
+                    raise ProviderError(f"{self.name} recording download failed (HTTP {response.status_code})",
+                                        status=response.status_code)
+                expected = response.headers.get('Content-Length')
+                written = 0
+                with open(dest_path, 'wb') as fh:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        if not chunk:
+                            continue
+                        written += len(chunk)
+                        if written > MAX_DOWNLOAD_BYTES:
+                            raise ProviderError(f"{self.name} recording is larger than the download limit",
+                                                permanent=True)
+                        fh.write(chunk)
+        except requests.RequestException as e:
+            raise ProviderError(f"{self.name} recording download broke off ({type(e).__name__})")
+        if expected is not None and expected.isdigit() and int(expected) != written:
+            raise ProviderError(f"{self.name} recording download is incomplete ({written} of {expected} bytes)")
+        if written == 0:
+            raise ProviderError(f"{self.name} recording is empty", permanent=True)
+        return written
+
+
+def parse_time(value):
+    """A provider's timestamp (ISO text, or milliseconds since the epoch) as naive UTC, or None."""
+    from datetime import timezone
+    if value is None or value == '':
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.fromtimestamp(value / 1000, tz=timezone.utc).replace(tzinfo=None)
+        except (OverflowError, OSError, ValueError):
+            return None
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text.endswith('Z'):
+        text = text[:-1] + '+00:00'
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
