@@ -368,7 +368,7 @@ def test_leave_is_confirmed_and_the_ended_card_opens_the_recording(session):
     service.bots = [service.bot(7, "recording", title="Weekly sync", recording_started_at=_iso(30))]
     session.open()
     if not page.locator("[data-queue-panel]").count():
-        page.locator("[data-queue-indicator]").first.click()
+        page.locator("[data-queue-indicator]:visible").first.click()
     card = page.locator(f'{CARD}[data-meeting-card="7"]')
     card.wait_for(state="visible", timeout=WAIT)
 
@@ -407,7 +407,7 @@ def test_a_failed_bot_says_why(session):
     service.bots = [service.bot(8, "failed", title="Client call", failure_reason="not_admitted", ended_at=_iso(60))]
     session.open()
     if not page.locator("[data-queue-panel]").count():
-        page.locator("[data-queue-indicator]").first.click()
+        page.locator("[data-queue-indicator]:visible").first.click()
     card = page.locator(f'{CARD}[data-meeting-card="8"]')
     card.wait_for(state="visible", timeout=WAIT)
     assert card.locator("[data-meeting-reason]").inner_text().strip() == en("meetingBot.failure.notAdmitted")

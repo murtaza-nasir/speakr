@@ -1533,7 +1533,7 @@
                                     <span>${ t('adminDashboard.meetingBot.title') }</span>
                                 </h4>
                                 <p class="text-xs text-[var(--text-muted)] mt-0.5">${ t('adminDashboard.meetingBot.description') }</p>
-                                <p v-if="meetingBotProvider" class="text-xs text-[var(--text-secondary)] mt-1" data-meeting-bot-provider>${ t('adminDashboard.meetingBot.provider', { provider: meetingBotProvider }) }</p>
+                                <p v-if="meetingBotProvider" class="text-xs text-[var(--text-secondary)] mt-1" data-meeting-bot-provider v-text="t('adminDashboard.meetingBot.provider', { provider: meetingBotProvider })"></p>
                                 <p v-else class="text-xs text-[var(--text-muted)] mt-1" data-meeting-bot-unconfigured>${ t('adminDashboard.meetingBot.notConfigured') }</p>
                             </div>
                             <button type="button" @click="testMeetingBotConnection" data-meeting-bot-test

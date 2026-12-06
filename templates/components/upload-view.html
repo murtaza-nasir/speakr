@@ -599,7 +599,7 @@
                         <i :class="meetingPlatformIcon" aria-hidden="true"></i><span v-text="meetingPlatformName"></span>
                     </span>
                 </div>
-                <input id="meeting-url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                <input id="meeting-url" @keydown.enter.prevent="startMeetingBot" type="url" inputmode="url" autocomplete="off" spellcheck="false"
                        class="field" data-meeting-url
                        v-model="meetingForm.url" @input="onMeetingUrlInput" @paste="onMeetingUrlPaste"
                        :placeholder="t('meetingBot.linkPlaceholder')"
@@ -619,7 +619,7 @@
 
             <div class="option-field">
                 <label class="option-label" for="meeting-bot-name" v-text="t('meetingBot.botName')"></label>
-                <input id="meeting-bot-name" type="text" autocomplete="off" spellcheck="false"
+                <input id="meeting-bot-name" @keydown.enter.prevent="startMeetingBot" type="text" autocomplete="off" spellcheck="false"
                        class="field" data-meeting-name :maxlength="meetingNameMaxLength"
                        v-model="meetingForm.botName" @input="onMeetingNameInput"
                        :aria-invalid="meetingNameMessage ? 'true' : 'false'"
@@ -642,7 +642,7 @@
 
             <div class="option-field">
                 <label class="option-label" for="meeting-title" v-text="t('meetingBot.title')"></label>
-                <input id="meeting-title" type="text" maxlength="200" autocomplete="off"
+                <input id="meeting-title" @keydown.enter.prevent="startMeetingBot" type="text" maxlength="200" autocomplete="off"
                        class="field" data-meeting-title v-model="meetingForm.title"
                        :placeholder="t('meetingBot.titlePlaceholder')">
             </div>
@@ -688,7 +688,6 @@
             <button v-else-if="newRecordingTab === 'meeting'" type="button" data-meeting-start
                     @click="startMeetingBot"
                     :disabled="meetingForm.submitting"
-                    :aria-disabled="canStartMeeting ? 'false' : 'true'"
                     :class="['btn btn--primary', { 'cursor-wait': meetingForm.submitting }]">
                 <i :class="meetingForm.submitting ? 'fas fa-spinner fa-spin' : 'fas fa-right-to-bracket'" aria-hidden="true"></i>
                 <span v-text="t('meetingBot.start')"></span>
