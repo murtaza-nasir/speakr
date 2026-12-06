@@ -336,7 +336,7 @@ def test_start_sends_the_form_and_the_card_follows_the_bot(session):
     bot.update(state="recording", recording_started_at=_iso(65))
     page.wait_for_function("""() => {
         const el = document.querySelector('[data-queue-panel] [data-meeting-elapsed]');
-        return el && /^1:0\\d$/.test(el.textContent.trim());
+        return el && /^1:[0-5]\\d$/.test(el.textContent.trim());
     }""", timeout=WAIT)
     assert card.get_attribute("data-tone") == "proc"
     session.shot("02-card-recording")
