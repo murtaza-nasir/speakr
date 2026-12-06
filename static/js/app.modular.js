@@ -993,7 +993,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             const currentPlayingSegmentIndex = ref(null);
             const followPlayerMode = ref(false);
-            const processingIndicatorMinimized = ref(false);
 
             // --- Translation view state ---
             const viewingTranslation = ref(false);
@@ -2121,7 +2120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Transcription
                 transcriptionViewMode, legendExpanded, highlightedSpeaker, showDownloadMenu, showSummaryDownloadMenu,
                 transcriptDownloadFormat, showUploadSplitMenu,
-                currentPlayingSegmentIndex, followPlayerMode, processingIndicatorMinimized,
+                currentPlayingSegmentIndex, followPlayerMode,
                 viewingTranslation, showTranslationModal, translationTargetLanguage,
                 openTranslationModal, translationLanguageLabel, translationLanguageOptions,
 
@@ -4112,6 +4111,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                     items: groups[name].map(item => ({ ...item, view: queueRowView(item, name) })),
                 }));
             });
+            // The row of the open recording while it waits or runs: the
+            // transcript pane shows its stage, number and bar
+            // (detail/_transcript-progress.html).
+            const transcriptProgress = computed(() => {
+                const id = selectedRecording.value ? selectedRecording.value.id : null;
+                if (!id) return null;
+                for (const group of queueGroupList.value) {
+                    if (group.name !== 'active' && group.name !== 'waiting') continue;
+                    const item = group.items.find(row => row.recordingId === id && row.jobType !== 'translate_transcription');
+                    if (item) return item.view;
+                }
+                return null;
+            });
             const queueSummary = computed(() => {
                 const groups = {};
                 for (const group of queueGroupList.value) groups[group.name] = group.items;
@@ -4294,13 +4306,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }, { immediate: true });
 
             // One clock for every elapsed time and "finished ... ago" in the
-            // panel. It writes the text into the rows itself, so a second
-            // that passes re-renders nothing, and it runs only while the
-            // panel is open and the tab is in front.
+            // panel and in the transcript at work. It writes the text into
+            // the page itself, so a second that passes re-renders nothing,
+            // and it runs only while one of them is shown and the tab is in
+            // front.
             let queueClock = null;
             const tickQueueClock = () => {
                 const now = Date.now();
-                for (const el of document.querySelectorAll('[data-queue-panel] [data-queue-since]')) {
+                for (const el of document.querySelectorAll('[data-queue-panel] [data-queue-since], [data-transcript-progress] [data-queue-since]')) {
                     const since = Number(el.dataset.queueSince);
                     const text = since > 0 ? formatElapsed((now - since) / 1000) : '';
                     if (el.textContent !== text) el.textContent = text;
@@ -4312,12 +4325,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
             const syncQueueClock = () => {
-                const run = queuePanelOpen.value && queuePopupShown.value && document.visibilityState === 'visible';
+                const shown = (queuePanelOpen.value && queuePopupShown.value) || !!transcriptProgress.value;
+                const run = shown && document.visibilityState === 'visible';
                 if (run) tickQueueClock();
                 if (run && !queueClock) queueClock = setInterval(tickQueueClock, 1000);
                 if (!run && queueClock) { clearInterval(queueClock); queueClock = null; }
             };
-            watch([queuePanelOpen, queuePopupShown, queueGroupList, liveMeetingCards], syncQueueClock, { flush: 'post' });
+            watch([queuePanelOpen, queuePopupShown, queueGroupList, liveMeetingCards, transcriptProgress], syncQueueClock, { flush: 'post' });
             document.addEventListener('visibilitychange', syncQueueClock);
 
             // Speaker computed properties
@@ -5394,6 +5408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 removeProgressItem,
                 retryProgressItem,
                 queueGroupList,
+                transcriptProgress,
                 queueSummary,
                 queueParts,
                 queuePillParts,

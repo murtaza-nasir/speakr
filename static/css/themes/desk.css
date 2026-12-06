@@ -711,7 +711,6 @@ html[data-ui-theme="desk"] #leftMainColumn .error-display-container,
 html[data-ui-theme="desk"] #leftMainColumn .flex-1.overflow-y-auto.relative > div.text-center { padding: var(--sp-4); }
 html[data-ui-theme="desk"] #leftMainColumn .speaker-legend { margin: var(--sp-2) var(--sp-3); }
 html[data-ui-theme="desk"] #leftMainColumn .transcription-with-speakers { padding: var(--sp-3); }
-html[data-ui-theme="desk"] #leftMainColumn .processing-indicator-floating { border-radius: var(--r-2); }
 html[data-ui-theme="desk"] #leftMainColumn .transcript-segment { border-radius: 0; padding: 5px var(--sp-3); }
 html[data-ui-theme="desk"] #leftMainColumn .transcript-segment.active-playing-segment {
     background-color: var(--row-selected);

@@ -1,0 +1,25 @@
+{# The transcription at work, on the desktop (phone=False) and on a phone
+   (phone=True). The busy state of the summary and translation tabs: a
+   spinner and a title. Under it, the stage, the real number or the elapsed
+   time and the bar of this recording's row in the processing queue
+   (transcriptProgress, app.modular.js), so the two always agree. #}
+<div v-if="isTranscribing(selectedRecording)" class="empty{{ ' ph-empty' if phone else '' }}" data-transcript-progress
+     role="status">
+    {% if phone %}<div class="ph-empty__mark"><div class="spinner spinner--lg"></div></div>{% else %}<div class="spinner spinner--lg"></div>{% endif %}
+    <div class="empty__title" v-text="t('help.processingTranscription')"></div>
+    <div v-if="transcriptProgress" class="mt-1 text-sm text-[var(--text-muted)]" data-transcript-stage>
+        <span v-text="transcriptProgress.stage"></span><span v-if="transcriptProgress.detail" v-text="' · ' + transcriptProgress.detail"></span><span
+            v-if="transcriptProgress.number" data-transcript-number v-text="' · ' + transcriptProgress.number"></span><template
+            v-else-if="transcriptProgress.since"> · <span :data-queue-since="transcriptProgress.since"
+            :title="t('progressQueue.elapsed')"></span></template>
+    </div>
+    <div v-if="transcriptProgress && (transcriptProgress.progress.kind === 'percent' || transcriptProgress.progress.kind === 'count')"
+         class="queue-bar mx-auto mt-3 w-48 max-w-full" data-transcript-bar="real"
+         role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="transcriptProgress.progress.percent"
+         :aria-label="transcriptProgress.stage">
+        <i :style="{ width: transcriptProgress.progress.percent + '%' }"></i>
+    </div>
+    <div v-else-if="transcriptProgress && transcriptProgress.progress.kind === 'moving'"
+         class="queue-bar queue-bar--moving mx-auto mt-3 w-48 max-w-full" data-transcript-bar="moving"
+         role="progressbar" :aria-label="transcriptProgress.stage"><i></i></div>
+</div>
