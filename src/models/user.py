@@ -32,6 +32,14 @@ class User(db.Model, UserMixin):
     sso_object_id = db.Column(db.String(255), unique=True, nullable=True)
     is_admin = db.Column(db.Boolean, default=False)
     can_share_publicly = db.Column(db.Boolean, default=True)  # Permission to create public share links
+    # Permission to send a meeting bot (src/services/meeting_bots/); off
+    # until an administrator turns it on. Migration 0013.
+    can_use_meeting_bot = db.Column(db.Boolean, default=False)
+    # The user's own default bot name and chat notice choice for meeting
+    # bots; an empty name means the instance default (meeting_bot_default_name).
+    # The notice is on unless the user turned it off. Migration 0013.
+    meeting_bot_name = db.Column(db.String(100), nullable=True)
+    meeting_bot_notice = db.Column(db.Boolean, default=True)
     recordings = db.relationship('Recording', backref='owner', lazy=True)
     transcription_language = db.Column(db.String(10), nullable=True)  # For ISO 639-1 codes
     output_language = db.Column(db.String(50), nullable=True)  # For full language names like "Spanish"

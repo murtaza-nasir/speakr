@@ -39,6 +39,7 @@ from .notification import (
     KIND_VOICE_EMBEDDING_CHANGED,
 )
 from .processing_job import ProcessingJob
+from .meeting_bot import MeetingBot
 from .recording_session import RecordingSession, RECORDING_SESSION_KINDS, RECORDING_SESSION_STATUSES
 from .upload_join import UploadJoinPart
 from .client_upload import ClientUpload
@@ -93,6 +94,7 @@ __all__ = [
     'NOTIFICATION_LEVELS',
     'KIND_VOICE_EMBEDDING_CHANGED',
     'ProcessingJob',
+    'MeetingBot',
     'RecordingSession',
     'UploadJoinPart',
     'ClientUpload',
