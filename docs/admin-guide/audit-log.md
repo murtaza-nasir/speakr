@@ -70,6 +70,9 @@ With media on S3 storage, a request is answered with a redirect to the storage. 
 | `recording.reprocessed` | A new transcription, summary, title or translation was started | `kind` |
 | `recording.job.canceled` | A waiting or running job of a recording was canceled | `kind` |
 | `recording.trimmed` | A trim of the audio and the transcript of a recording was started | `start` and `end` (seconds of the audio before the trim), `removed_segments` |
+| `meeting_bot.created` | A user sent a meeting bot to a meeting | `bot_id`, `platform`, `provider` |
+| `meeting_bot.left` | A user made a meeting bot leave its meeting | `bot_id`, `platform` |
+| `meeting_bot.failed` | A meeting bot ended without a recording, recorded with the actor `system` | `bot_id`, `platform`, `reason` |
 
 A deletion by a retention rule is recorded with the actor `system`.
 
