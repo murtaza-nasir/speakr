@@ -23,12 +23,15 @@
         <div class="empty">
             <div class="empty__icon"><i class="fas fa-file-alt"></i></div>
             <div class="empty__title" v-text="t('summary.noSummary')"></div>
-            <div v-if="processedTranscription.isError" class="banner banner--info" style="margin-top: var(--sp-2);">
+            <!-- A summary is made from the transcript: while the transcript is
+                 made, the tab says so and offers nothing to run -->
+            <div v-if="processedTranscription.isError || isTranscriptNotReady(selectedRecording)" class="banner banner--info"
+                 style="margin-top: var(--sp-2);" data-summary-waits>
                 <i class="fas fa-info-circle"></i>
                 <span v-text="t('summary.needsTranscription')"></span>
             </div>
-            <div class="flex items-center gap-2" style="margin-top: var(--sp-3);">
-                <button class="btn btn--primary"
+            <div v-if="!isTranscriptNotReady(selectedRecording)" class="flex items-center gap-2" style="margin-top: var(--sp-3);">
+                <button class="btn btn--primary" data-summary-generate
                         @click="generateSummary()"
                         :disabled="processedTranscription.isError">
                     <i class="fas fa-magic"></i>

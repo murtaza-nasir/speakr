@@ -1,5 +1,8 @@
 """Browser test: the transcript pane of a recording that is being transcribed.
 
+The summary tab says that a summary follows the transcript, with nothing to
+run until then.
+
 The pane shows the busy state of the summary and translation tabs (a spinner
 and a title) and, under it, what the row of the recording in the processing
 queue shows: the stage, the real number or the elapsed time, and the bar.
@@ -135,6 +138,15 @@ def test_a_running_transcription_shows_its_stage_and_elapsed_time(viewport):
         assert page.locator(".processing-indicator-floating").count() == 0
         _on_top(page, state, f"running {viewport['width']}")
         _shot(page, f"running-{viewport['width']}")
+
+        # The summary waits for the transcript: no Generate summary
+        if viewport["width"] < 600:
+            tab = re.compile(rf"^\s*{re.escape(en('summary.title'))}\s*$")
+            page.locator("button:visible").filter(has_text=tab).first.click()
+        page.get_by_text(en("summary.needsTranscription")).first.wait_for(state="visible", timeout=10000)
+        assert page.locator("[data-summary-generate]:visible").count() == 0
+        assert page.locator("[data-summary-edit]:visible").count() == 0
+        _shot(page, f"summary-waits-{viewport['width']}")
         check_common(page, problems, "transcript progress")
     finally:
         browser.close()

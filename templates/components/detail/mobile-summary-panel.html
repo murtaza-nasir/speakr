@@ -41,7 +41,8 @@
                     @click="openPhoneSheet('summary-download')" aria-haspopup="dialog" :title="t('buttons.downloadSummary')">
                 <i class="fas fa-download" aria-hidden="true"></i><span v-text="t('common.download')"></span>
             </button>
-            <button type="button" class="ph-tbtn" @click="toggleEditSummary" :title="t('buttons.editSummary')">
+            <button v-if="!isTranscriptNotReady(selectedRecording)" type="button" class="ph-tbtn" data-summary-edit
+                    @click="toggleEditSummary" :title="t('buttons.editSummary')">
                 <i class="fas fa-pen" aria-hidden="true"></i><span v-text="t('common.edit')"></span>
             </button>
             <span v-if="(selectedRecording.events && selectedRecording.events.length > 0) || hasRecordingStats" class="ph-acts__end" data-phone-also>
@@ -61,10 +62,10 @@
                 <div class="empty__title" v-text="t('help.generatingSummary')"></div>
             </div>
             {% call phone_empty('summary', "t('summary.noSummary')",
-                                "processedTranscription.isError ? t('summary.needsTranscription') : t('summary.emptyHint')",
+                                "(processedTranscription.isError || isTranscriptNotReady(selectedRecording)) ? t('summary.needsTranscription') : t('summary.emptyHint')",
                                 icon='fa-file-alt', attrs='v-else-if="!selectedRecording.summary"') %}
-                <div class="ph-empty__acts">
-                    <button class="btn btn--primary"
+                <div v-if="!isTranscriptNotReady(selectedRecording)" class="ph-empty__acts">
+                    <button class="btn btn--primary" data-summary-generate
                             @click="generateSummary()"
                             :disabled="processedTranscription.isError">
                         <i class="fas fa-magic"></i>
