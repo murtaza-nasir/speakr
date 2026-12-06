@@ -9,6 +9,7 @@ import { releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
 import { copySpanLabel } from './modules/utils/copy-span.js';
 import { isPipelineStatus, isSettledStatus } from './modules/utils/recording-status.js';
 import { useUpload } from './modules/composables/upload.js';
+import { useMeetingBot } from './modules/composables/meeting-bot.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
 import { useUiTheme } from './modules/composables/ui-theme.js';
@@ -2836,7 +2837,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return allowed.includes(v) ? v : fallback;
                 } catch (_) { return fallback; }
             };
-            const uploadDialogTab = ref(_stored('uploadDialogTab', ['upload', 'record'], 'upload'));
+            const uploadDialogTab = ref(_stored('uploadDialogTab', ['upload', 'record', 'meeting'], 'upload'));
             watch(uploadDialogTab, (v) => {
                 try { localStorage.setItem('uploadDialogTab', v); } catch (_) {}
             });
@@ -2848,6 +2849,34 @@ document.addEventListener('DOMContentLoaded', async () => {
             watch(() => uploadQueue.value.filter(item => item.status === 'queued').length, (n, old) => {
                 if (n > (old || 0)) uploadDialogTab.value = 'upload';
             });
+
+            // The meeting bot (composables/meeting-bot.js): the "Record a
+            // meeting" tab of this dialog and the meeting cards of the queue
+            // panel. Both exist only when GET /api/meeting-bots/config says
+            // the feature is on for this user.
+            const meetingBotComposable = useMeetingBot({
+                t, tc, showToast, csrfToken, currentUserName, selectedTagIds, selectedFolderId, uploadDialogTab,
+                parseServerInstant,
+                closeUploadView: () => uiComposable.closeUploadView(),
+                openRecording: async (id) => {
+                    if (isPhoneLayout.value && phoneSheet.value === 'queue') closePhoneSheet();
+                    await recordingsComposable.selectRecordingById(id);
+                },
+                // The new recording is in the list and its transcription in the queue
+                onRecordingCreated: () => {
+                    fetchJobQueueStatus(true);
+                    recordingsComposable.loadRecordings(1, false, searchQuery.value || '');
+                },
+                // The card of the new bot is shown on a computer; a phone keeps its strip
+                revealQueue: () => {
+                    if (!isPhoneLayout.value) progressPopupMinimized.value = false;
+                },
+            });
+            const { meetingCards, meetingQueuePart } = meetingBotComposable;
+            // The tab shown: a remembered "Record a meeting" is Upload files
+            // while the meeting bot is not offered.
+            const newRecordingTab = computed(() => (uploadDialogTab.value === 'meeting'
+                && !meetingBotComposable.meetingBotEnabled.value ? 'upload' : uploadDialogTab.value));
             // A typed date outside 1800-2100, or a day that does not exist, is
             // not sent (#631): the panel says so and does not count it.
             const dateRangeActive = computed(() => {
@@ -4042,18 +4071,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             const queueSummary = computed(() => {
                 const groups = {};
                 for (const group of queueGroupList.value) groups[group.name] = group.items;
-                return summarizeQueue(groups);
+                const summary = summarizeQueue(groups);
+                // A bot in a meeting keeps the queue busy
+                return meetingQueuePart.value ? { ...summary, state: 'busy' } : summary;
             });
-            // "2 processing · 1 queued · 1 failed"
-            const queueParts = computed(() => summaryParts(queueSummary.value).map(part => ({
-                ...part,
-                text: t(`progressQueue.count.${part.key}`, { count: part.count }),
-            })));
+            // "1 meeting · 2 processing · 1 queued · 1 failed"
+            const queueParts = computed(() => [
+                ...(meetingQueuePart.value ? [meetingQueuePart.value] : []),
+                ...summaryParts(queueSummary.value).map(part => ({
+                    ...part,
+                    text: t(`progressQueue.count.${part.key}`, { count: part.count }),
+                })),
+            ]);
             // The pill in the top bar has less room: "5 in queue · 1 failed"
             const queuePillParts = computed(() => {
                 const { processing, queued } = queueSummary.value;
                 if (!(processing + queued)) return queueParts.value;
                 return [
+                    ...queueParts.value.filter(part => part.key === 'meetings'),
                     { key: 'inQueue', count: processing + queued, tone: 'plain', text: t('progressQueue.count.inQueue', { count: processing + queued }) },
                     ...queueParts.value.filter(part => part.key === 'failed'),
                 ];
@@ -4113,7 +4148,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // The queue has rows
             const showProcessingPopup = computed(() => {
-                return unifiedProgressItems.value.length > 0;
+                return unifiedProgressItems.value.length > 0 || meetingCards.value.length > 0;
             });
 
             // Where the queue is on the page (the indicator cannot be closed;
@@ -4232,7 +4267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (run && !queueClock) queueClock = setInterval(tickQueueClock, 1000);
                 if (!run && queueClock) { clearInterval(queueClock); queueClock = null; }
             };
-            watch([queuePanelOpen, queuePopupShown, queueGroupList], syncQueueClock, { flush: 'post' });
+            watch([queuePanelOpen, queuePopupShown, queueGroupList, meetingCards], syncQueueClock, { flush: 'post' });
             document.addEventListener('visibilitychange', syncQueueClock);
 
             // Speaker computed properties
@@ -4618,6 +4653,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         translationTargetLanguage.value = defaultTranslationLanguage.value;
                     }
                 }
+                // The meeting bot: one request at start, and the list of bots when it is on
+                meetingBotComposable.loadMeetingBotConfig();
 
                 // Theme, sidebar, saved view settings and the phone layout's
                 // measurements before the first paint of the shell, then
@@ -5418,6 +5455,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...bulkSelectionComposable,
                 ...bulkOperationsComposable,
                 ...phoneLayoutComposable,
+                ...meetingBotComposable,
                 ...recordingRulesComposable,
                 ...listFiltersComposable,
                 ...shortcutsComposable,
@@ -5425,7 +5463,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Inline tag/folder creation (upload dialog)
                 createTagFromUploadSearch,
                 createFolderFromUpload,
-                uploadDialogTab, recordSource, showUploadTagMenu,
+                uploadDialogTab, newRecordingTab, recordSource, showUploadTagMenu,
                 dateRangeActive, dateRangeInvalid,
                 pickFirstUploadTag, onUploadFolderChange,
                 uploadTagMenuStyle, openUploadTagMenu, closeUploadTagMenu, pickUploadTag,

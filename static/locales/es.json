@@ -537,7 +537,11 @@
       "ssoApiExchangeClientsDesc": "ID de cliente OIDC separados por comas cuyos tokens de acceso pueden canjearse por tokens de API. Cada uno debe figurar también en sso_api_allowed_clients. Vacío significa que no se permite ningún canje. Añada solo aplicaciones que sincronizan en segundo plano, nunca un servidor de herramientas como Open WebUI.",
       "permissionCreateGroupsDesc": "Quién puede crear grupos. Quien crea un grupo pasa a ser su administrador.",
       "userSearchScopeDesc": "A quién pueden encontrar los usuarios al compartir.",
-      "jobFailedRetentionHoursDesc": "Horas que una tarea de procesamiento fallida permanece en la pestaña Tareas después de terminar. Las tareas completadas se conservan 24 horas. 0 conserva las tareas fallidas hasta que se quitan."
+      "jobFailedRetentionHoursDesc": "Horas que una tarea de procesamiento fallida permanece en la pestaña Tareas después de terminar. Las tareas completadas se conservan 24 horas. 0 conserva las tareas fallidas hasta que se quitan.",
+      "meetingBotMaxMinutesDesc": "El bot sale de una reunión tras estos minutos.",
+      "meetingBotMaxConcurrentDesc": "Bots en reuniones al mismo tiempo en este servidor. Cada usuario puede tener uno a la vez.",
+      "meetingBotDefaultNameDesc": "El nombre del bot con el que empieza el formulario. Debe incluir una palabra como «grabadora».",
+      "meetingBotImageDesc": "Mostrar la imagen de Speakr como imagen de cámara del bot, donde el servicio lo admita."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",
@@ -939,7 +943,18 @@
     },
     "copyAsModel": "Copiar como modelo",
     "serverDefault": "Predeterminado del servidor",
-    "hoursUnit": "horas"
+    "hoursUnit": "horas",
+    "meetingBot": {
+      "title": "Bot de reuniones",
+      "description": "Un bot se une a reuniones de Teams, Zoom, Google Meet y Webex y las graba para un usuario. El servicio, su dirección y su clave se definen en el entorno.",
+      "provider": "Servicio: {{provider}}",
+      "notConfigured": "No hay ningún servicio de bots de reunión configurado. Defina MEETING_BOT_PROVIDER, MEETING_BOT_API_URL y MEETING_BOT_API_KEY en el entorno.",
+      "testConnection": "Probar conexión",
+      "testOk": "Conectado al servicio de bots de reunión.",
+      "testFailed": "El servicio de bots de reunión no respondió.",
+      "canUse": "Puede grabar reuniones con el bot",
+      "canUseHelp": "Desactivado de forma predeterminada. Cada bot usa recursos del servidor y graba a otras personas."
+    }
   },
   "adminJobs": {
     "tab": "Tareas",
@@ -997,7 +1012,8 @@
       "translate_transcription": "Traducción",
       "index_chunks": "Índice de búsqueda",
       "convert": "Conversión",
-      "trim": "Recorte"
+      "trim": "Recorte",
+      "meeting_bot_fetch": "Descarga del audio de la reunión"
     },
     "stages": {
       "converting": "Convirtiendo",
@@ -2895,7 +2911,12 @@
     "translation": "Traducción",
     "assistantSection": "Asistente",
     "assistantName": "Nombre del asistente",
-    "assistantNameHelp": "El nombre que ve en el chat de la grabación y en la página de la biblioteca. Déjelo vacío para usar Ambrose."
+    "assistantNameHelp": "El nombre que ve en el chat de la grabación y en la página de la biblioteca. Déjelo vacío para usar Ambrose.",
+    "meetingBotSection": "Bot de reuniones",
+    "meetingBotName": "Nombre predeterminado del bot",
+    "meetingBotNameHelp": "El nombre con el que empieza el formulario al grabar una reunión. Debe incluir una palabra como «grabadora». Vacío significa el nombre que fijó su administrador.",
+    "meetingBotNotice": "Publicar un aviso en el chat de la reunión",
+    "meetingBotNoticeHelp": "Donde la plataforma lo permite, el bot escribe en el chat que graba la reunión para usted. Activado de forma predeterminada."
   },
   "preview": {
     "placeholderLegend": "Leyenda de marcadores:",
@@ -4840,5 +4861,74 @@
     "stoppedSize": "La grabación alcanzó el tamaño máximo de {{limit}}. Se detuvo y se guardó.",
     "stoppedStorage": "Este navegador se está quedando sin almacenamiento. La grabación se detuvo y se guardó.",
     "noStorage": "Este navegador tiene muy poco almacenamiento libre para grabar."
+  },
+  "meetingBot": {
+    "tab": "Grabar una reunión",
+    "link": "Enlace de la reunión",
+    "linkPlaceholder": "Pegue el enlace de la reunión",
+    "detecting": "Comprobando el enlace…",
+    "supported": "Compatibles: {{platforms}}",
+    "urlRequired": "Pegue el enlace de la reunión.",
+    "botName": "Nombre del bot",
+    "botNameHelp": "El nombre que ven los participantes. Debe incluir una palabra como «grabadora».",
+    "name": {
+      "empty": "Escriba un nombre para el bot.",
+      "tooLong": "Use como máximo {{max}} caracteres.",
+      "recorderWord": "Incluya una palabra como «grabadora» para que todos sepan que el bot graba la reunión.",
+      "teamsCharacters": "Teams solo acepta letras, dígitos, espacios y - ' . _ @ en un nombre."
+    },
+    "notice": "Publicar un aviso en el chat de la reunión",
+    "noticePreview": "Speakr está grabando esta reunión para {{name}}.",
+    "title": "Título",
+    "titlePlaceholder": "Opcional",
+    "consent": "Se aplican las leyes sobre grabaciones y las normas de la reunión. La reunión puede dejar al bot en la sala de espera o rechazarlo.",
+    "start": "Iniciar",
+    "started": "El bot se está uniendo a la reunión.",
+    "doneToast": "{{title}} está en sus grabaciones.",
+    "failedToast": "El bot no pudo grabar {{title}}.",
+    "groupTitle": "Reuniones",
+    "queueCount": "{{count}} reunión",
+    "queueCountPlural": "{{count}} reuniones",
+    "elapsed": "Tiempo de grabación",
+    "leave": "Salir de la reunión",
+    "openRecording": "Abrir grabación",
+    "untitled": "Reunión de {{platform}}",
+    "leaveConfirm": {
+      "title": "¿Salir de la reunión?",
+      "message": "El bot sale de {{title}}. El audio grabado hasta ahora se conserva.",
+      "stay": "Quedarse"
+    },
+    "state": {
+      "joining": "Uniéndose",
+      "waiting_room": "Esperando admisión",
+      "recording": "Grabando",
+      "leaving": "Saliendo",
+      "processing": "Procesando",
+      "done": "Listo",
+      "failed": "Error",
+      "unknown": "Estado desconocido"
+    },
+    "failure": {
+      "notAdmitted": "No se admitió en la reunión",
+      "removed": "Expulsado de la reunión",
+      "linkInvalid": "El enlace no es válido",
+      "blocked": "Bloqueado por las normas de la reunión",
+      "serviceError": "Error del servicio de bots de reunión",
+      "other": "El bot se detuvo con un error"
+    },
+    "errors": {
+      "not_allowed": "Su cuenta no puede grabar reuniones con el bot. Consulte a su administrador.",
+      "not_configured": "No hay ningún servicio de bots de reunión configurado.",
+      "limit_user": "Ya tiene un bot en una reunión. Espere a que salga.",
+      "limit_instance": "Todos los bots de reunión de este servidor están en uso. Inténtelo más tarde.",
+      "quota": "Su almacenamiento está lleno. Elimine grabaciones para liberar espacio.",
+      "budget": "Su presupuesto mensual de transcripción se ha agotado.",
+      "invalid_name": "El servidor no aceptó el nombre del bot.",
+      "invalid_url": "Esto no es un enlace de reunión.",
+      "unsupported_host": "Los enlaces de este servicio no son compatibles.",
+      "provider_error": "El servicio de bots de reunión no respondió. Inténtelo más tarde.",
+      "generic": "No se pudo iniciar el bot.",
+      "network": "Sin conexión con el servidor."
+    }
   }
 }

@@ -537,7 +537,11 @@
       "ssoApiExchangeClientsDesc": "以逗号分隔的 OIDC 客户端 ID，其访问令牌可换取 API 令牌。每个 ID 也必须在 sso_api_allowed_clients 中。留空表示不允许任何换取。只添加在后台同步的应用，切勿添加 Open WebUI 等工具服务器。",
       "permissionCreateGroupsDesc": "谁可以创建群组。创建者成为该群组的管理员。",
       "userSearchScopeDesc": "用户在分享时可以找到哪些人。",
-      "jobFailedRetentionHoursDesc": "处理任务失败后在“任务”标签页中保留的小时数。已完成的任务保留 24 小时。0 表示失败的任务一直保留，直到被清除。"
+      "jobFailedRetentionHoursDesc": "处理任务失败后在“任务”标签页中保留的小时数。已完成的任务保留 24 小时。0 表示失败的任务一直保留，直到被清除。",
+      "meetingBotMaxMinutesDesc": "机器人在会议中停留的最长分钟数，之后自动离开。",
+      "meetingBotMaxConcurrentDesc": "此服务器上可同时在会议中的机器人数量。每个用户同一时间只能有一个。",
+      "meetingBotDefaultNameDesc": "表单默认使用的机器人名称，必须包含“录音”等词。",
+      "meetingBotImageDesc": "在服务支持时，将 Speakr 图片作为机器人的摄像头画面。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -939,7 +943,18 @@
     },
     "copyAsModel": "复制为模型",
     "serverDefault": "服务器默认",
-    "hoursUnit": "小时"
+    "hoursUnit": "小时",
+    "meetingBot": {
+      "title": "会议机器人",
+      "description": "机器人会加入 Teams、Zoom、Google Meet 和 Webex 会议并为用户录制。服务、地址和密钥在环境变量中设置。",
+      "provider": "服务：{{provider}}",
+      "notConfigured": "尚未设置会议机器人服务。请在环境变量中设置 MEETING_BOT_PROVIDER、MEETING_BOT_API_URL 和 MEETING_BOT_API_KEY。",
+      "testConnection": "测试连接",
+      "testOk": "已连接到会议机器人服务。",
+      "testFailed": "会议机器人服务没有响应。",
+      "canUse": "可以使用机器人录制会议",
+      "canUseHelp": "默认关闭。每个机器人都会占用服务器资源并录制他人。"
+    }
   },
   "adminJobs": {
     "tab": "任务",
@@ -997,7 +1012,8 @@
       "translate_transcription": "翻译",
       "index_chunks": "搜索索引",
       "convert": "转换",
-      "trim": "裁剪"
+      "trim": "裁剪",
+      "meeting_bot_fetch": "会议音频下载"
     },
     "stages": {
       "converting": "正在转换",
@@ -2895,7 +2911,12 @@
     "translation": "翻译",
     "assistantSection": "助手",
     "assistantName": "助手名称",
-    "assistantNameHelp": "在录音聊天和录音库页面中显示的名称。留空则使用 Ambrose。"
+    "assistantNameHelp": "在录音聊天和录音库页面中显示的名称。留空则使用 Ambrose。",
+    "meetingBotSection": "会议机器人",
+    "meetingBotName": "默认机器人名称",
+    "meetingBotNameHelp": "录制会议时表单默认使用的名称，必须包含“录音”等词。留空则使用管理员设置的名称。",
+    "meetingBotNotice": "在会议聊天中发布通知",
+    "meetingBotNoticeHelp": "在平台允许的情况下，机器人会在聊天中说明正在为您录制会议。默认开启。"
   },
   "preview": {
     "placeholderLegend": "占位符图例：",
@@ -4840,5 +4861,74 @@
     "stoppedSize": "录音已达到最大大小 {{limit}}，已停止并保存。",
     "stoppedStorage": "此浏览器的存储空间即将用尽，录音已停止并保存。",
     "noStorage": "此浏览器剩余存储空间不足，无法录音。"
+  },
+  "meetingBot": {
+    "tab": "录制会议",
+    "link": "会议链接",
+    "linkPlaceholder": "粘贴会议链接",
+    "detecting": "正在检查链接…",
+    "supported": "支持：{{platforms}}",
+    "urlRequired": "请粘贴会议链接。",
+    "botName": "机器人名称",
+    "botNameHelp": "参会者在会议中看到的名称，必须包含“录音”等词。",
+    "name": {
+      "empty": "请输入机器人名称。",
+      "tooLong": "最多 {{max}} 个字符。",
+      "recorderWord": "请包含“录音”等词，让参会者知道机器人正在录制会议。",
+      "teamsCharacters": "Teams 的名称只能包含字母、数字、空格和 - ' . _ @。"
+    },
+    "notice": "在会议聊天中发布通知",
+    "noticePreview": "Speakr 正在为 {{name}} 录制此会议。",
+    "title": "标题",
+    "titlePlaceholder": "可选",
+    "consent": "录音相关法律和会议政策适用。会议可能会将机器人留在等候室或拒绝其加入。",
+    "start": "开始",
+    "started": "机器人正在加入会议。",
+    "doneToast": "{{title}} 已加入您的录音。",
+    "failedToast": "机器人未能录制 {{title}}。",
+    "groupTitle": "会议",
+    "queueCount": "{{count}} 个会议",
+    "queueCountPlural": "{{count}} 个会议",
+    "elapsed": "录制时长",
+    "leave": "离开会议",
+    "openRecording": "打开录音",
+    "untitled": "{{platform}} 会议",
+    "leaveConfirm": {
+      "title": "离开会议？",
+      "message": "机器人将离开 {{title}}。已录制的音频会保留。",
+      "stay": "留下"
+    },
+    "state": {
+      "joining": "正在加入",
+      "waiting_room": "等待准入",
+      "recording": "正在录制",
+      "leaving": "正在离开",
+      "processing": "正在处理",
+      "done": "已完成",
+      "failed": "失败",
+      "unknown": "未知状态"
+    },
+    "failure": {
+      "notAdmitted": "未被准许加入会议",
+      "removed": "已被移出会议",
+      "linkInvalid": "链接无效",
+      "blocked": "被会议政策阻止",
+      "serviceError": "会议机器人服务出错",
+      "other": "机器人因错误停止"
+    },
+    "errors": {
+      "not_allowed": "您的账户不能使用机器人录制会议。请联系管理员。",
+      "not_configured": "尚未设置会议机器人服务。",
+      "limit_user": "您已有一个机器人在会议中。请等待它离开。",
+      "limit_instance": "此服务器上的会议机器人都在使用中。请稍后再试。",
+      "quota": "您的存储空间已满。请删除录音以腾出空间。",
+      "budget": "您本月的转写额度已用完。",
+      "invalid_name": "服务器不接受该机器人名称。",
+      "invalid_url": "这不是会议链接。",
+      "unsupported_host": "不支持此服务的链接。",
+      "provider_error": "会议机器人服务没有响应。请稍后再试。",
+      "generic": "无法启动机器人。",
+      "network": "无法连接服务器。"
+    }
   }
 }

@@ -537,7 +537,11 @@
       "ssoApiExchangeClientsDesc": "Kommagetrennte OIDC-Client-IDs, deren Zugriffstoken gegen API-Token getauscht werden dürfen. Jede muss auch in sso_api_allowed_clients stehen. Leer bedeutet, dass kein Tausch erlaubt ist. Tragen Sie nur Apps ein, die im Hintergrund synchronisieren, nie einen Tool-Server wie Open WebUI.",
       "permissionCreateGroupsDesc": "Wer Gruppen erstellen kann. Wer eine Gruppe erstellt, wird ihr Administrator.",
       "userSearchScopeDesc": "Wen Benutzer beim Freigeben finden können.",
-      "jobFailedRetentionHoursDesc": "Stunden, die ein fehlgeschlagener Verarbeitungsauftrag nach seinem Ende auf dem Tab „Aufträge“ bleibt. Abgeschlossene Aufträge bleiben 24 Stunden. 0 behält fehlgeschlagene Aufträge, bis sie entfernt werden."
+      "jobFailedRetentionHoursDesc": "Stunden, die ein fehlgeschlagener Verarbeitungsauftrag nach seinem Ende auf dem Tab „Aufträge“ bleibt. Abgeschlossene Aufträge bleiben 24 Stunden. 0 behält fehlgeschlagene Aufträge, bis sie entfernt werden.",
+      "meetingBotMaxMinutesDesc": "Der Bot verlässt ein Meeting nach so vielen Minuten.",
+      "meetingBotMaxConcurrentDesc": "Gleichzeitig aktive Bots auf diesem Server. Jede Person kann einen zur gleichen Zeit haben.",
+      "meetingBotDefaultNameDesc": "Der Name des Bots, mit dem das Formular beginnt. Er muss ein Wort wie „Aufnahme“ enthalten.",
+      "meetingBotImageDesc": "Das Speakr-Bild als Kamerabild des Bots zeigen, wo der Dienst es unterstützt."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -939,7 +943,18 @@
     },
     "copyAsModel": "Als Modell kopieren",
     "serverDefault": "Server-Standard",
-    "hoursUnit": "Stunden"
+    "hoursUnit": "Stunden",
+    "meetingBot": {
+      "title": "Meeting-Bot",
+      "description": "Ein Bot tritt Teams-, Zoom-, Google-Meet- und Webex-Meetings bei und nimmt sie für eine Person auf. Dienst, Adresse und Schlüssel werden in der Umgebung festgelegt.",
+      "provider": "Dienst: {{provider}}",
+      "notConfigured": "Es ist kein Meeting-Bot-Dienst eingerichtet. Legen Sie MEETING_BOT_PROVIDER, MEETING_BOT_API_URL und MEETING_BOT_API_KEY in der Umgebung fest.",
+      "testConnection": "Verbindung testen",
+      "testOk": "Verbindung zum Meeting-Bot-Dienst hergestellt.",
+      "testFailed": "Der Meeting-Bot-Dienst hat nicht geantwortet.",
+      "canUse": "Darf Meetings mit dem Bot aufnehmen",
+      "canUseHelp": "Standardmäßig aus. Jeder Bot belegt Serverressourcen und nimmt andere Personen auf."
+    }
   },
   "adminJobs": {
     "tab": "Aufträge",
@@ -997,7 +1012,8 @@
       "translate_transcription": "Übersetzung",
       "index_chunks": "Suchindex",
       "convert": "Konvertierung",
-      "trim": "Zuschnitt"
+      "trim": "Zuschnitt",
+      "meeting_bot_fetch": "Download des Meeting-Tons"
     },
     "stages": {
       "converting": "Konvertiert",
@@ -2895,7 +2911,12 @@
     "translation": "Übersetzung",
     "assistantSection": "Assistent",
     "assistantName": "Name des Assistenten",
-    "assistantNameHelp": "Der Name, den Sie im Aufnahme-Chat und auf der Bibliotheksseite sehen. Leer lassen für Ambrose."
+    "assistantNameHelp": "Der Name, den Sie im Aufnahme-Chat und auf der Bibliotheksseite sehen. Leer lassen für Ambrose.",
+    "meetingBotSection": "Meeting-Bot",
+    "meetingBotName": "Standardname des Bots",
+    "meetingBotNameHelp": "Der Name, mit dem das Formular beim Aufnehmen eines Meetings beginnt. Er muss ein Wort wie „Aufnahme“ enthalten. Leer bedeutet den Namen, den Ihre Administration festgelegt hat.",
+    "meetingBotNotice": "Hinweis im Meeting-Chat posten",
+    "meetingBotNoticeHelp": "Wo die Plattform es erlaubt, schreibt der Bot in den Chat, dass er das Meeting für Sie aufnimmt. Standardmäßig an."
   },
   "preview": {
     "placeholderLegend": "Platzhalter-Legende:",
@@ -4840,5 +4861,74 @@
     "stoppedSize": "Die Aufnahme hat die maximale Größe von {{limit}} erreicht. Sie wurde beendet und gespeichert.",
     "stoppedStorage": "Der Speicher dieses Browsers ist fast voll. Die Aufnahme wurde beendet und gespeichert.",
     "noStorage": "Dieser Browser hat zu wenig freien Speicher für eine Aufnahme."
+  },
+  "meetingBot": {
+    "tab": "Meeting aufnehmen",
+    "link": "Meeting-Link",
+    "linkPlaceholder": "Link zum Meeting einfügen",
+    "detecting": "Link wird geprüft…",
+    "supported": "Unterstützt: {{platforms}}",
+    "urlRequired": "Fügen Sie den Link zum Meeting ein.",
+    "botName": "Name des Bots",
+    "botNameHelp": "Der Name, den die Teilnehmenden im Meeting sehen. Er muss ein Wort wie „Aufnahme“ enthalten.",
+    "name": {
+      "empty": "Geben Sie einen Namen für den Bot ein.",
+      "tooLong": "Verwenden Sie höchstens {{max}} Zeichen.",
+      "recorderWord": "Verwenden Sie ein Wort wie „Aufnahme“, damit alle sehen, dass der Bot das Meeting aufnimmt.",
+      "teamsCharacters": "Teams akzeptiert in einem Namen nur Buchstaben, Ziffern, Leerzeichen und - ' . _ @."
+    },
+    "notice": "Hinweis im Meeting-Chat posten",
+    "noticePreview": "Speakr nimmt dieses Meeting für {{name}} auf.",
+    "title": "Titel",
+    "titlePlaceholder": "Optional",
+    "consent": "Es gelten die Gesetze zu Aufnahmen und die Regeln des Meetings. Das Meeting kann den Bot im Wartebereich halten oder ablehnen.",
+    "start": "Starten",
+    "started": "Der Bot tritt dem Meeting bei.",
+    "doneToast": "{{title}} ist in Ihren Aufnahmen.",
+    "failedToast": "Der Bot konnte {{title}} nicht aufnehmen.",
+    "groupTitle": "Meetings",
+    "queueCount": "{{count}} Meeting",
+    "queueCountPlural": "{{count}} Meetings",
+    "elapsed": "Aufnahmedauer",
+    "leave": "Meeting verlassen",
+    "openRecording": "Aufnahme öffnen",
+    "untitled": "{{platform}}-Meeting",
+    "leaveConfirm": {
+      "title": "Meeting verlassen?",
+      "message": "Der Bot verlässt {{title}}. Der bisher aufgenommene Ton bleibt erhalten.",
+      "stay": "Bleiben"
+    },
+    "state": {
+      "joining": "Tritt bei",
+      "waiting_room": "Wartet auf Einlass",
+      "recording": "Nimmt auf",
+      "leaving": "Verlässt das Meeting",
+      "processing": "Wird verarbeitet",
+      "done": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "unknown": "Unbekannter Status"
+    },
+    "failure": {
+      "notAdmitted": "Nicht in das Meeting eingelassen",
+      "removed": "Aus dem Meeting entfernt",
+      "linkInvalid": "Der Link ist ungültig",
+      "blocked": "Durch die Regeln des Meetings blockiert",
+      "serviceError": "Fehler des Meeting-Bot-Dienstes",
+      "other": "Der Bot wurde mit einem Fehler beendet"
+    },
+    "errors": {
+      "not_allowed": "Ihr Konto kann keine Meetings mit dem Bot aufnehmen. Wenden Sie sich an Ihre Administration.",
+      "not_configured": "Es ist kein Meeting-Bot-Dienst eingerichtet.",
+      "limit_user": "Sie haben bereits einen Bot in einem Meeting. Warten Sie, bis er es verlässt.",
+      "limit_instance": "Alle Meeting-Bots dieses Servers sind im Einsatz. Versuchen Sie es später erneut.",
+      "quota": "Ihr Speicher ist voll. Löschen Sie Aufnahmen, um Platz zu schaffen.",
+      "budget": "Ihr monatliches Transkriptionsbudget ist aufgebraucht.",
+      "invalid_name": "Der Server hat den Namen des Bots nicht akzeptiert.",
+      "invalid_url": "Das ist kein Meeting-Link.",
+      "unsupported_host": "Links dieses Dienstes werden nicht unterstützt.",
+      "provider_error": "Der Meeting-Bot-Dienst hat nicht geantwortet. Versuchen Sie es später erneut.",
+      "generic": "Der Bot konnte nicht gestartet werden.",
+      "network": "Keine Verbindung zum Server."
+    }
   }
 }

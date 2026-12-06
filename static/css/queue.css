@@ -312,6 +312,8 @@
 .queue-row.is-failed .queue-row__title { grid-column: 2; grid-row: 1; min-width: 0; }
 .queue-row.is-failed > .queue-row__actions { grid-column: 3; grid-row: 1; }
 .queue-row.is-failed .queue-row__line--failed { grid-column: 2 / -1; grid-row: 2; }
+/* A meeting card (meeting_rows in _queue.html): the reason of a failed bot in the error color */
+.meeting-card__reason { color: var(--type-error-fg); }
 /* A recording refused for a full storage: the whole message, with its numbers (#744) */
 .queue-row__reason.is-full { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
 

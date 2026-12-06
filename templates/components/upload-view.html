@@ -4,10 +4,13 @@
      behind it (list or detail) is untouched. Backdrop-click and Esc both
      dismiss.
 
-     Two tabs share the panel: "Upload files" (drop zone, file queue,
-     options for the files) and "Record" (source, input device). The footer
+     The tabs share the panel: "Upload files" (drop zone, file queue,
+     options for the files), "Record" (source, input device) and, where the
+     meeting bot is on for the user, "Record a meeting" (link, bot name,
+     notice, title, tags and folder; composables/meeting-bot.js). The footer
      follows the tab, and the last-used tab is remembered (uploadDialogTab,
-     localStorage). -->
+     localStorage); newRecordingTab is the tab shown, which is Upload files
+     while the meeting tab is not offered. -->
 <div v-if="showUploadModal"
      @click.self="closeUploadView"
      @keydown.esc.stop="closeUploadView"
@@ -32,25 +35,33 @@
         </div>
         <div class="tabs upload-tabs" role="tablist">
             <button type="button" role="tab" id="upload-tab-upload" aria-controls="upload-panel-upload"
-                    :aria-selected="uploadDialogTab !== 'record' ? 'true' : 'false'"
-                    :class="['tab', { 'is-active': uploadDialogTab !== 'record' }]"
+                    :aria-selected="newRecordingTab === 'upload' ? 'true' : 'false'"
+                    :class="['tab', { 'is-active': newRecordingTab === 'upload' }]"
                     @click="uploadDialogTab = 'upload'">
                 <i class="fas fa-cloud-upload-alt"></i>
                 <span v-text="t('upload.tabUpload')"></span>
                 <span v-if="pendingQueueFiles.length > 0" class="tab__count" v-text="pendingQueueFiles.length"></span>
             </button>
             <button type="button" role="tab" id="upload-tab-record" aria-controls="upload-panel-record"
-                    :aria-selected="uploadDialogTab === 'record' ? 'true' : 'false'"
-                    :class="['tab', { 'is-active': uploadDialogTab === 'record' }]"
+                    :aria-selected="newRecordingTab === 'record' ? 'true' : 'false'"
+                    :class="['tab', { 'is-active': newRecordingTab === 'record' }]"
                     @click="uploadDialogTab = 'record'">
                 <i class="fas fa-microphone"></i>
                 <span v-text="t('upload.tabRecord')"></span>
+            </button>
+            <button v-if="meetingBotEnabled" type="button" role="tab" id="upload-tab-meeting" aria-controls="upload-panel-meeting"
+                    data-meeting-tab
+                    :aria-selected="newRecordingTab === 'meeting' ? 'true' : 'false'"
+                    :class="['tab', { 'is-active': newRecordingTab === 'meeting' }]"
+                    @click="uploadDialogTab = 'meeting'">
+                <i class="fas fa-people-arrows"></i>
+                <span v-text="t('meetingBot.tab')"></span>
             </button>
         </div>
         <!-- One panel per tab; the panel of the other tab is hidden and inert. -->
         <div class="modal-body upload-panels">
           <!-- ============ Tab: Upload files ============ -->
-          <div :class="['upload-panel', { 'is-inactive': uploadDialogTab === 'record' }]" :inert="uploadDialogTab === 'record'"
+          <div :class="['upload-panel', { 'is-inactive': newRecordingTab !== 'upload' }]" :inert="newRecordingTab !== 'upload'"
                id="upload-panel-upload" role="tabpanel" aria-labelledby="upload-tab-upload">
             <!-- File Upload Area -->
             <div @drop="handleDrop" @dragover="handleDragOver" @dragleave="handleDragLeave" @click="$refs.fileInput.click()"
@@ -415,7 +426,7 @@
           </div>
 
           <!-- ============ Tab: Record ============ -->
-          <div :class="['upload-panel record-panel', { 'is-inactive': uploadDialogTab !== 'record' }]" :inert="uploadDialogTab !== 'record'"
+          <div :class="['upload-panel record-panel', { 'is-inactive': newRecordingTab !== 'record' }]" :inert="newRecordingTab !== 'record'"
                id="upload-panel-record" role="tabpanel" aria-labelledby="upload-tab-record">
             <!-- Every row below is always rendered and only disabled where a
                  source does not use it, so the dialog keeps its height when
@@ -571,13 +582,88 @@
                 </div>
             </details>
           </div>
+
+          <!-- ============ Tab: Record a meeting ============ -->
+          <!-- A bot joins the meeting under the name below and records it
+               (#796). The link is checked as it is
+               typed (POST /api/meeting-bots/detect); the name follows the
+               rule of utils/meeting-bot.js, which the server checks too. -->
+          <div v-if="meetingBotEnabled"
+               :class="['upload-panel meeting-panel', { 'is-inactive': newRecordingTab !== 'meeting' }]" :inert="newRecordingTab !== 'meeting'"
+               id="upload-panel-meeting" role="tabpanel" aria-labelledby="upload-tab-meeting" data-meeting-form>
+            <form class="meeting-panel__form" novalidate @submit.prevent="startMeetingBot">
+            <div class="option-field">
+                <div class="option-label-row">
+                    <label class="option-label" for="meeting-url" v-text="t('meetingBot.link')"></label>
+                    <span v-if="meetingForm.platform" class="meeting-platform" data-meeting-platform>
+                        <i :class="meetingPlatformIcon" aria-hidden="true"></i><span v-text="meetingPlatformName"></span>
+                    </span>
+                </div>
+                <input id="meeting-url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                       class="field" data-meeting-url
+                       v-model="meetingForm.url" @input="onMeetingUrlInput" @paste="onMeetingUrlPaste"
+                       :placeholder="t('meetingBot.linkPlaceholder')"
+                       :aria-invalid="meetingForm.detectError ? 'true' : 'false'"
+                       aria-describedby="meeting-url-hint">
+                <p id="meeting-url-hint" class="record-hint" :class="{ 'record-hint--warn': meetingForm.detectError }"
+                   aria-live="polite" data-meeting-url-hint>
+                    <template v-if="meetingForm.detecting">
+                        <i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span v-text="t('meetingBot.detecting')"></span>
+                    </template>
+                    <template v-else-if="meetingForm.detectError">
+                        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i><span data-meeting-url-error v-text="meetingForm.detectError"></span>
+                    </template>
+                    <span v-else-if="meetingSupportedPlatforms" v-text="t('meetingBot.supported', { platforms: meetingSupportedPlatforms })"></span>
+                </p>
+            </div>
+
+            <div class="option-field">
+                <label class="option-label" for="meeting-bot-name" v-text="t('meetingBot.botName')"></label>
+                <input id="meeting-bot-name" type="text" autocomplete="off" spellcheck="false"
+                       class="field" data-meeting-name :maxlength="meetingNameMaxLength"
+                       v-model="meetingForm.botName" @input="onMeetingNameInput"
+                       :aria-invalid="meetingNameMessage ? 'true' : 'false'"
+                       aria-describedby="meeting-name-hint">
+                <p id="meeting-name-hint" class="record-hint" :class="{ 'record-hint--warn': meetingNameMessage }" aria-live="polite">
+                    <template v-if="meetingNameMessage">
+                        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i><span data-meeting-name-error v-text="meetingNameMessage"></span>
+                    </template>
+                    <span v-else v-text="t('meetingBot.botNameHelp')"></span>
+                </p>
+            </div>
+
+            <label v-if="meetingNoticeShown" class="record-check" data-meeting-notice>
+                <input type="checkbox" v-model="meetingForm.notice" class="checkbox">
+                <span>
+                    <strong v-text="t('meetingBot.notice')"></strong>
+                    <span class="record-check__help" v-text="meetingNoticePreview"></span>
+                </span>
+            </label>
+
+            <div class="option-field">
+                <label class="option-label" for="meeting-title" v-text="t('meetingBot.title')"></label>
+                <input id="meeting-title" type="text" maxlength="200" autocomplete="off"
+                       class="field" data-meeting-title v-model="meetingForm.title"
+                       :placeholder="t('meetingBot.titlePlaceholder')">
+            </div>
+
+            {% include 'components/shared/folder-tag-picker.html' %}
+
+            <p class="record-hint" data-meeting-consent>
+                <i class="fas fa-circle-info" aria-hidden="true"></i><span v-text="t('meetingBot.consent')"></span>
+            </p>
+            <div v-if="meetingForm.error" class="banner banner--danger" role="alert" data-meeting-error>
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i><span v-text="meetingForm.error"></span>
+            </div>
+            </form>
+          </div>
         </div>
 
         <!-- Sticky modal-footer: the primary action of the active tab is
              always visible without scrolling. Upload tab: Upload (and
              "Upload & add more" once files are queued), or the Incognito
              variant. Record tab: Start recording. -->
-        <p v-if="uploadDialogTab !== 'record' && enableIncognitoMode && incognitoMode && pendingQueueFiles.length > 1"
+        <p v-if="newRecordingTab === 'upload' && enableIncognitoMode && incognitoMode && pendingQueueFiles.length > 1"
            class="text-xs text-violet-600 dark:text-violet-400 text-center px-5 py-2 border-t"
            style="border-top-color: var(--border-primary);">
             <i class="fas fa-info-circle mr-1"></i>
@@ -590,12 +676,22 @@
 
             <!-- Record tab. While a microphone choice is pending (another
                  microphone became available), the same button confirms it. -->
-            <button v-if="uploadDialogTab === 'record'"
+            <button v-if="newRecordingTab === 'record'"
                     @click="pendingMicrophoneSelection ? confirmPendingMicrophoneSelection() : startRecording((canRecordSystemAudio ? recordSource : 'microphone'))"
                     :disabled="isPreparingRecording && !pendingMicrophoneSelection"
                     :class="['btn btn--primary', { 'cursor-wait': isPreparingRecording && !pendingMicrophoneSelection }]">
                 <i class="fas fa-circle record-dot"></i>
                 <span v-text="t('buttons.startRecording')"></span>
+            </button>
+
+            <!-- Record a meeting: the bot is sent with the form above -->
+            <button v-else-if="newRecordingTab === 'meeting'" type="button" data-meeting-start
+                    @click="startMeetingBot"
+                    :disabled="meetingForm.submitting"
+                    :aria-disabled="canStartMeeting ? 'false' : 'true'"
+                    :class="['btn btn--primary', { 'cursor-wait': meetingForm.submitting }]">
+                <i :class="meetingForm.submitting ? 'fas fa-spinner fa-spin' : 'fas fa-right-to-bracket'" aria-hidden="true"></i>
+                <span v-text="t('meetingBot.start')"></span>
             </button>
 
             <!-- Normal Upload Buttons (when not in incognito mode or feature disabled) -->
