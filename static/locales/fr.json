@@ -4933,6 +4933,7 @@
       "removed": "Retiré de la réunion",
       "linkInvalid": "Le lien n'est pas valide",
       "blocked": "Bloqué par les règles de la réunion",
+      "joinFailed": "Impossible de rejoindre la réunion",
       "serviceError": "Erreur du service de bots de réunion",
       "other": "Le bot s'est arrêté sur une erreur"
     },

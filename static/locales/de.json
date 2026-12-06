@@ -4933,6 +4933,7 @@
       "removed": "Aus dem Meeting entfernt",
       "linkInvalid": "Der Link ist ungültig",
       "blocked": "Durch die Regeln des Meetings blockiert",
+      "joinFailed": "Konnte der Besprechung nicht beitreten",
       "serviceError": "Fehler des Meeting-Bot-Dienstes",
       "other": "Der Bot wurde mit einem Fehler beendet"
     },

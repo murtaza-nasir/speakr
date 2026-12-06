@@ -4933,6 +4933,7 @@
       "removed": "Removido da reunião",
       "linkInvalid": "O link não é válido",
       "blocked": "Bloqueado pelas regras da reunião",
+      "joinFailed": "Não foi possível entrar na reunião",
       "serviceError": "Erro do serviço de bots de reunião",
       "other": "O bot parou com um erro"
     },

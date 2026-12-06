@@ -23,10 +23,10 @@ ACTIVE_STATES = ('joining', 'waiting_room', 'recording', 'leaving')
 LIVE_STATES = ACTIVE_STATES + ('processing',)
 ENDED_STATES = ('done', 'failed')
 # Why a bot failed: not admitted, removed, link invalid, blocked by the
-# meeting's policy, service error. max_duration is reserved: a bot that
-# reaches meeting_bot_max_minutes leaves and ends done, with its audio.
-FAILURE_REASONS = ('not_admitted', 'removed', 'invalid_url', 'blocked_by_policy', 'provider_error',
-                   'max_duration')
+# meeting's policy, could not join, service error. max_duration is
+# reserved: a bot that reaches meeting_bot_max_minutes leaves and ends done, with its audio.
+FAILURE_REASONS = ('not_admitted', 'removed', 'invalid_url', 'blocked_by_policy', 'join_failed',
+                   'provider_error', 'max_duration')
 # Days an ended bot stays in the history list.
 RETENTION_DAYS = 7
 

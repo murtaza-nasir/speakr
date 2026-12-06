@@ -4933,6 +4933,7 @@
       "removed": "Izņemts no sapulces",
       "linkInvalid": "Saite nav derīga",
       "blocked": "Bloķēts ar sapulces noteikumiem",
+      "joinFailed": "Neizdevās pievienoties sapulcei",
       "serviceError": "Sapulču robotu pakalpojuma kļūda",
       "other": "Robots apstājās ar kļūdu"
     },

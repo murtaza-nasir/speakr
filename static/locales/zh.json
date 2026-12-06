@@ -4933,6 +4933,7 @@
       "removed": "已被移出会议",
       "linkInvalid": "链接无效",
       "blocked": "被会议政策阻止",
+      "joinFailed": "无法加入会议",
       "serviceError": "会议机器人服务出错",
       "other": "机器人因错误停止"
     },

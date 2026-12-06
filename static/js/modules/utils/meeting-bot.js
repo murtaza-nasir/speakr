@@ -99,6 +99,8 @@ const FAILURE_KEYS = {
     blocked: 'blocked',
     blocked_by_policy: 'blocked',
     policy: 'blocked',
+    join_failed: 'joinFailed',
+    join_failure: 'joinFailed',
     service_error: 'serviceError',
     provider_error: 'serviceError',
     fetch_failed: 'serviceError',

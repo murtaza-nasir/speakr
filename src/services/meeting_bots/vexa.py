@@ -55,6 +55,7 @@ _REASONS = {
     'platform_join_refused': 'blocked_by_policy',
     'auth_session_missing': 'blocked_by_policy',
     'validation_error': 'invalid_url',
+    'join_failure': 'join_failed',
 }
 
 # Seconds a signed webhook may be old.

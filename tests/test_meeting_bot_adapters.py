@@ -292,6 +292,7 @@ def test_vexa_create_turns_transcription_off():
     ('awaiting', 'waiting_room', None),
     ('active', 'recording', None),
     ('rejected', 'failed', 'not_admitted'),
+    ('join_failed', 'failed', 'join_failed'),
 ])
 def test_vexa_states(answer, state, reason):
     adapter, _ = _vexa({('GET', '/meetings/4242'): VEX[answer]})

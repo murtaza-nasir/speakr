@@ -76,6 +76,7 @@ describe('states', () => {
         expect(failureKey('link_invalid')).toBe('meetingBot.failure.linkInvalid');
         expect(failureKey('invalid_url')).toBe('meetingBot.failure.linkInvalid');
         expect(failureKey('blocked_by_policy')).toBe('meetingBot.failure.blocked');
+        expect(failureKey('join_failed')).toBe('meetingBot.failure.joinFailed');
         expect(failureKey('service_error')).toBe('meetingBot.failure.serviceError');
         expect(failureKey('something_else')).toBe('meetingBot.failure.other');
         expect(failureKey(null)).toBe('meetingBot.failure.other');
