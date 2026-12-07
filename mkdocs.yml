@@ -148,6 +148,7 @@ nav:
     - user-guide/index.md
     - First Steps: user-guide/first-steps.md
     - Recording Audio: user-guide/recording.md
+    - Meeting Bots: user-guide/meeting-bots.md
     - Understanding Transcripts: user-guide/transcripts.md
     - Transcript Templates: user-guide/transcript-templates.md
     - Ambrose: user-guide/ambrose.md

@@ -24,6 +24,10 @@ An opt-in mode (`ENABLE_SERVER_RECORDING_CHUNKS`) streams in-app recording chunk
 
 When a recorder or phone splits a meeting into several files, the upload dialog can join them into one recording: choose **One recording** above the file list, check the order (by modified time and name, adjustable by dragging or with the arrows), and upload. Speakr joins the audio once every file has arrived and transcribes it a single time. See [Joining Several Files into One Recording](user-guide/recording.md#joining-several-files-into-one-recording).
 
+### Meeting Bots
+
+A bot joins a Teams, Zoom, Google Meet or Webex meeting under a name that says it records, records the audio and leaves. While it records, the meeting view shows its state and the recording time and keeps notes that become the notes of the recording. Afterwards the audio is a new recording, transcribed and summarized like an upload. The bots run on a self-hosted meeting-bot service (Vexa or Attendee), and an administrator allows them per user. See [Recording meetings with a bot](user-guide/meeting-bots.md) and the [admin setup](admin-guide/meeting-bots.md).
+
 ### Sliced File Uploads
 
 Uploads of files larger than 16 MB are sent as fixed-size slices through the same session endpoints and reassembled server-side, so a reverse proxy with a request-body limit below the file size (Cloudflare caps bodies at 100 MB on most plans) no longer blocks large uploads. This needs no configuration; see [Recording Sessions](admin-guide/recording-sessions.md#sliced-uploads-of-files-on-disk).

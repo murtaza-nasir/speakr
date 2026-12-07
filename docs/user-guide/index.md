@@ -25,6 +25,13 @@ Welcome to the Speakr User Guide! This documentation will help you master every 
     <p>Upload audio files or record directly in your browser with live note-taking capabilities.</p>
     <a href="recording" class="card-link">Start Recording →</a>
   </div>
+
+  <div class="guide-card">
+    <div class="card-icon">🤖</div>
+    <h3>Meeting Bots</h3>
+    <p>Send a bot to a Teams, Zoom, Google Meet or Webex meeting and take notes while it records.</p>
+    <a href="meeting-bots" class="card-link">Record a Meeting →</a>
+  </div>
   <div class="guide-card">
     <div class="card-icon">📝</div>
     <h3>Working with Transcripts</h3>
