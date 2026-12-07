@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.11.12: admin Jobs tab, background assembly of large uploads"
-    Full administrators have a new Jobs tab with the background jobs of every account, where jobs can be filtered, retried, canceled and removed. Failed and completed jobs are kept for seven days. A large upload sent in parts is assembled in the background, and the recording list and Ambrose search on the Ask page are faster in large libraries.
+!!! success "Latest Release: v0.12.0: meeting bots"
+    You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service is required; see [Meeting bots](admin-guide/meeting-bots.md) for the setup and [Recording meetings with a bot](user-guide/meeting-bots.md) for the use. The Transcript tab now shows the progress of a transcription.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.12) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.0) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.0 - meeting bots"
+    - You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service and a permission for each user are required; see the [admin guide](https://murtaza-nasir.github.io/speakr/admin-guide/meeting-bots/).
+    - While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
+    - While the transcript is made, the Generate summary button is hidden on the Summary tab.
+
 !!! info "Version 0.11.12 - admin Jobs tab, background assembly of large uploads"
     - Full administrators have a new Jobs tab with the background jobs of every account, where jobs can be filtered, retried, canceled and removed.
     - Failed and completed jobs are kept for seven days, and the period for failed jobs can be changed with `job_failed_retention_hours`.
@@ -139,11 +144,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Hotwords are sent to AssemblyAI in the format that its new default model accepts, and long uploads to AssemblyAI no longer time out after 60 seconds.
     - Share recipients no longer see the owner's private notes in the notes download, in API search or in Ambrose.
     - Switches in `.env` that are set to `1` or `yes` are now on, as those set to `true` are.
-
-!!! info "Version 0.11.10 - Kept spans of copies, download extensions, Cloudflare reload fix"
-    - Each entry in the copies dialog shows the kept span and length of that copy, and copies with the same audio are marked.
-    - A downloaded recording ends in the extension of the stored format, and non-ASCII characters in download names are kept.
-    - When a script is added to each page by a proxy, such as Cloudflare Web Analytics, the sign-in page is no longer reloaded repeatedly.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

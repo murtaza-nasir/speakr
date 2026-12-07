@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.11.12-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.0-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,13 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.11.12)
+## Latest Release (v0.12.0)
+
+- You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service and a permission for each user are required; see the [admin guide](https://murtaza-nasir.github.io/speakr/admin-guide/meeting-bots/).
+- While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
+- While the transcript is made, the Generate summary button is hidden on the Summary tab.
+
+### v0.11.12
 
 - Full administrators have a new Jobs tab with the background jobs of every account, where jobs can be filtered, retried, canceled and removed.
 - Failed and completed jobs are kept for seven days, and the period for failed jobs can be changed with `job_failed_retention_hours`.
@@ -252,14 +258,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - Share recipients no longer see the owner's private notes in the notes download, in API search or in Ambrose.
 - Switches in `.env` that are set to `1` or `yes` are now on, as those set to `true` are.
 
-### v0.11.10
 
-- Each entry in the copies dialog shows the kept span and length of that copy, and copies with the same audio are marked.
-- A downloaded recording ends in the extension of the stored format, and non-ASCII characters in download names are kept.
-- When a script is added to each page by a proxy, such as Cloudflare Web Analytics, the sign-in page is no longer reloaded repeatedly.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.11.12) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.0) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
