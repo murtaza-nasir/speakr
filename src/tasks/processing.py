@@ -923,7 +923,11 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
 
         # Add recording metadata to context
         if recording.meeting_date:
-            context_parts.append(f"Recording date: {to_local(recording.meeting_date, _zone).strftime('%B %d, %Y')}")
+            meeting_time = to_local(recording.meeting_date, _zone)
+            context_parts.append(f"Recording date: {meeting_time.strftime('%B %d, %Y')}")
+            context_parts.append(f"Recording time (local): {meeting_time.strftime('%Y-%m-%d %H:%M') + ' ' + _zone}")
+        if recording.participants:
+            context_parts.append(f"Recording participants: {recording.participants}")
         if recording.title:
             context_parts.append(f"Recording title: {recording.title}")
 
