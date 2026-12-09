@@ -667,7 +667,7 @@ The answer has a weak `ETag`; send it back in `If-None-Match` with the same quer
 
 Your own recordings have `"is_shared": false, "owner": null, "share": null`. `owner.username` and `owner.name` are `null` unless the administrator sets `SHOW_USERNAMES_IN_UI=true`. For a shared recording, `is_inbox`, `is_highlighted` and `is_archived` are your own values and `tags` are the tags you can see. With internal sharing turned off, `shared` is empty and `all` is the same as `own`.
 
-`updated_at` is the time of the last change a client can see: title, participants, notes, summary, transcript, status, dates, folder, flags, tags, events or sharing. It is present on every recording in API v1 and starts at `created_at`.
+`updated_at` is the time of the last change a client can see: title, participants, notes, summary, transcript, status, dates, folder, flags, tags, events or sharing. It is present on every recording in API v1 and starts at `created_at`. `created_at`, `meeting_date` and `completed_at` are UTC, without a zone suffix.
 
 ### External References
 
@@ -849,7 +849,7 @@ GET /api/v1/recordings/{id}
 ```
 
 !!! note "Field notes"
-    `audio_duration` is in seconds. The `*_duration_seconds` fields report how long each processing stage took. `events` is only populated when calendar-event extraction is enabled. `error_message` is non-null only when `status` is `FAILED`. `folder` / `folder_id` are populated when folders are enabled and the recording is assigned to one.
+    `audio_duration` is in seconds. The `*_duration_seconds` fields report how long each processing stage took. `events` is only populated when calendar-event extraction is enabled. `error_message` is non-null only when `status` is `FAILED`. `folder` / `folder_id` are populated when folders are enabled and the recording is assigned to one. `created_at`, `meeting_date` and `completed_at` are UTC, without a zone suffix.
 
 !!! note "Transcript Formatting"
     The `transcription` field is automatically formatted using your default transcript template. Configure templates in Account Settings → Transcript Templates.
