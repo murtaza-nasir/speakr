@@ -1286,7 +1286,7 @@ GET /api/v1/tags
 
 **Scope:** `read`
 
-Returns both personal tags and group tags you have access to. `?name=` returns only the tag with that name (any case), so a client can find a tag by name.
+Returns both personal tags and group tags you have access to. `?name=` returns only the tag with that name (any case), so a client can find a tag by name. `auto_share_on_apply` and `share_with_group_lead` take effect on group tags only, as on [Update Tag](#update-tag).
 
 **Response:**
 
@@ -1304,6 +1304,9 @@ Returns both personal tags and group tags you have access to. `?name=` returns o
       "default_min_speakers": 2,
       "default_max_speakers": 10,
       "protect_from_deletion": false,
+      "group_name": null,
+      "auto_share_on_apply": true,
+      "share_with_group_lead": true,
       "can_edit": true
     }
   ]

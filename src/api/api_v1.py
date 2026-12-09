@@ -2989,6 +2989,9 @@ def list_tags():
             'default_min_speakers': tag.default_min_speakers,
             'default_max_speakers': tag.default_max_speakers,
             'protect_from_deletion': tag.protect_from_deletion,
+            'group_name': None,
+            'auto_share_on_apply': tag.auto_share_on_apply,
+            'share_with_group_lead': tag.share_with_group_lead,
             'can_edit': True
         })
 
@@ -3007,6 +3010,9 @@ def list_tags():
             'default_min_speakers': tag.default_min_speakers,
             'default_max_speakers': tag.default_max_speakers,
             'protect_from_deletion': tag.protect_from_deletion,
+            'group_name': tag.group.name if tag.group else None,
+            'auto_share_on_apply': tag.auto_share_on_apply,
+            'share_with_group_lead': tag.share_with_group_lead,
             'can_edit': (user_role == 'admin')
         })
 
