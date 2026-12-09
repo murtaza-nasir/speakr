@@ -1563,7 +1563,8 @@ Assigns names to the diarization labels in a recording. Requires edit access.
 Each value in `speaker_map` is either a name or an object with `name` and
 `isMe`. A diarization label given as the name is accepted as text and does not
 create a saved speaker or voice sample. Set `regenerate_summary` to queue a new
-summary after the names change. On a recording that is processing or waiting
+summary after the names change; a scoped token then needs `process` as well,
+and without it gets `403` with nothing changed. On a recording that is processing or waiting
 to be processed, the names are saved and the summary is queued when the
 processing ends: `summary_queued` is `false` and `summary_deferred` says so
 (`error` and the code `summary_follow_up_deferred`). A summary that starts

@@ -586,7 +586,7 @@ OPENAPI_SPEC = {
                 "tags": ["Speakers"],
                 "summary": "Assign speaker names to transcription",
                 "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["speaker_map"], "properties": {"speaker_map": {"type": "object", "description": "Map of speaker labels to names. Values can be: string (name) or object {name, isMe}."}, "regenerate_summary": {"type": "boolean", "default": False}}}}}},
+                "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["speaker_map"], "properties": {"speaker_map": {"type": "object", "description": "Map of speaker labels to names. Values can be: string (name) or object {name, isMe}."}, "regenerate_summary": {"type": "boolean", "default": False, "description": "Queue a new summary. A scoped token also needs the process scope."}}}}}},
                 "responses": {"200": {"description": "Speakers assigned"}, "404": {"description": "Recording not found"}, "403": {"description": "Permission denied"}}
             }
         },
@@ -3928,6 +3928,14 @@ def assign_speakers(recording_id):
         if speaker_map_name_too_long(speaker_map):
             return jsonify({'error': translate('server.apiError.speaker_name_too_long', max=MAX_SPEAKER_NAME_LENGTH),
                             'code': 'invalid_parameter'}), 400
+
+        # A new summary uses model time, which needs the process scope, as on
+        # POST /recordings/<id>/summarize. Nothing has been changed yet.
+        if regenerate_summary:
+            from src.utils.token_auth import current_api_token, scope_error_response
+            token = current_api_token()
+            if token is not None and token.scope_set is not None and 'process' not in token.scope_set:
+                return scope_error_response({'process'}, token)
 
         # Same rename and follow-up steps as the web update_speakers (#412).
         from src.services.speaker_assignment import apply_speaker_names
