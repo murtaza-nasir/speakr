@@ -200,3 +200,13 @@ def test_find_a_tag_by_name(world):
         found = c.get(f"/api/v1/tags?name=followed UP {world['suffix']}", headers=_h(world, "write")).get_json()["tags"]
         none = c.get("/api/v1/tags?name=nothing-like-this", headers=_h(world, "write")).get_json()["tags"]
     assert [t["id"] for t in found] == [world["a"]] and none == []
+
+
+def test_the_tag_list_shows_the_auto_share_settings(world):
+    with app.test_client() as c:
+        c.put(f"/api/v1/tags/{world['team']}", json={"share_with_group_lead": False}, headers=_h(world, "share"))
+        tags = {t["id"]: t for t in c.get("/api/v1/tags", headers=_h(world, "write")).get_json()["tags"]}
+    team, personal = tags[world["team"]], tags[world["a"]]
+    assert team["group_name"] == f"team-{world['suffix']}"
+    assert team["auto_share_on_apply"] is True and team["share_with_group_lead"] is False
+    assert personal["group_name"] is None and "auto_share_on_apply" in personal
