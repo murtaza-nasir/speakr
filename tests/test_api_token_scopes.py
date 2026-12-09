@@ -481,3 +481,41 @@ def test_a_token_never_carries_over_to_the_next_request(world):
         with _Client(app, app.response_class) as c:   # drops Flask-Login's own g cache, as a new request does
             assert c.get("/api/v1/recordings", headers=_h(plain)).status_code == 200
             assert c.get("/api/v1/recordings").status_code == 401
+
+
+# ------------------------------------------------- scope inside a write route
+
+def _speaker_rec(world):
+    with app.app_context():
+        r = Recording(user_id=world["user"], title="Speakers", status="COMPLETED", original_filename="s.wav",
+                      transcription=json.dumps([{"speaker": "SPEAKER_00", "sentence": "Hi."}]))
+        db.session.add(r)
+        db.session.commit()
+        world["recs"].append(r.id)
+        return r.id
+
+
+def _assign(world, scopes, regenerate):
+    rid = _speaker_rec(world)
+    with patch("src.services.job_queue.job_queue") as jq, app.test_client() as c:
+        jq.enqueue.return_value = "job-1"
+        resp = c.put(f"/api/v1/recordings/{rid}/speakers/assign", headers=_h(world["token"](scopes)),
+                     json={"speaker_map": {"SPEAKER_00": "Alice"}, "regenerate_summary": regenerate})
+    with app.app_context():
+        participants = db.session.get(Recording, rid).participants
+    return resp, jq.enqueue.called, participants
+
+
+def test_assigning_speakers_with_a_new_summary_needs_process(world):
+    resp, enqueued, participants = _assign(world, ["read", "write"], True)
+    assert resp.status_code == 403
+    assert resp.get_json()["required_scopes"] == ["process"]
+    assert not enqueued and not participants
+
+
+@pytest.mark.parametrize("scopes,regenerate", [(["write"], False), (["write", "process"], True), (None, True)])
+def test_assigning_speakers_without_a_new_summary_needs_only_write(world, scopes, regenerate):
+    resp, enqueued, participants = _assign(world, scopes, regenerate)
+    assert resp.status_code == 200
+    assert resp.get_json()["summary_queued"] is regenerate and enqueued is regenerate
+    assert participants == "Alice"
