@@ -42,7 +42,7 @@
                 <span v-text="t('upload.tabUpload')"></span>
                 <span v-if="pendingQueueFiles.length > 0" class="tab__count" v-text="pendingQueueFiles.length"></span>
             </button>
-            <button type="button" role="tab" id="upload-tab-record" aria-controls="upload-panel-record"
+            <button v-if="!microphoneDisabled" type="button" role="tab" id="upload-tab-record" aria-controls="upload-panel-record"
                     :aria-selected="newRecordingTab === 'record' ? 'true' : 'false'"
                     :class="['tab', { 'is-active': newRecordingTab === 'record' }]"
                     @click="uploadDialogTab = 'record'">
@@ -426,7 +426,11 @@
           </div>
 
           <!-- ============ Tab: Record ============ -->
-          <div :class="['upload-panel record-panel', { 'is-inactive': newRecordingTab !== 'record' }]" :inert="newRecordingTab !== 'record'"
+          <!-- Hidden entirely when browser recording is disabled
+               (DISABLE_BROWSER_RECORDING): the tab is gone, so this panel
+               never renders and no recording control can be reached. -->
+          <div v-if="!microphoneDisabled"
+               :class="['upload-panel record-panel', { 'is-inactive': newRecordingTab !== 'record' }]" :inert="newRecordingTab !== 'record'"
                id="upload-panel-record" role="tabpanel" aria-labelledby="upload-tab-record">
             <!-- Every row below is always rendered and only disabled where a
                  source does not use it, so the dialog keeps its height when

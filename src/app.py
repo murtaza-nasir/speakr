@@ -457,6 +457,14 @@ app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=_remember_days)
 # origins. Override the whole policy via CONTENT_SECURITY_POLICY, or disable
 # the block with SECURITY_HEADERS_ENABLED=false.
 SECURITY_HEADERS_ENABLED = os.environ.get('SECURITY_HEADERS_ENABLED', 'true').lower() == 'true'
+# Disable browser microphone/recording in the frontend. When ON, the app
+# hides the "Record" tab, never calls getUserMedia/getDisplayMedia, and the
+# Permissions-Policy header denies the microphone for this origin.
+# The microphone is ENABLED by default; set this flag to true (and restart)
+# only when browser recording must be explicitly disabled.
+# Also read in src/api/recordings.py (index()) for the data-microphone-disabled
+# attribute on the frontend.
+DISABLE_BROWSER_RECORDING = os.environ.get('DISABLE_BROWSER_RECORDING', 'false').lower() == 'true'
 _DEFAULT_CSP = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
@@ -1345,11 +1353,19 @@ def add_security_headers(response):
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
-    # Deny sensors the app never uses; allow mic + screen capture (recording).
-    response.headers.setdefault(
-        'Permissions-Policy',
-        'geolocation=(), camera=(), microphone=(self), display-capture=(self), interest-cohort=()'
-    )
+    # Deny sensors the app never uses; allow mic + screen capture
+    # (recording) unless browser recording is disabled, in which case the
+    # microphone is denied for this origin too.
+    if DISABLE_BROWSER_RECORDING:
+        response.headers.setdefault(
+            'Permissions-Policy',
+            'geolocation=(), camera=(), microphone=(), display-capture=(), interest-cohort=()'
+        )
+    else:
+        response.headers.setdefault(
+            'Permissions-Policy',
+            'geolocation=(), camera=(), microphone=(self), display-capture=(self), interest-cohort=()'
+        )
     if CONTENT_SECURITY_POLICY:
         response.headers.setdefault('Content-Security-Policy', CONTENT_SECURITY_POLICY)
     # HSTS only over HTTPS (request.is_secure reflects X-Forwarded-Proto via ProxyFix).

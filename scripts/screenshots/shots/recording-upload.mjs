@@ -5,6 +5,14 @@
 // per-upload options group, multi-file queueing, the duplicate indicator,
 // reprocessing, the system-audio setup guide, and the input-device picker.
 //
+// NOTE (DISABLE_BROWSER_RECORDING): shots that rely on the browser
+// microphone — `recording-live-notes`, `recording-system-audio-guide` and
+// `recording-input-device-picker` — need the frontend recorder enabled.
+// The microphone is enabled by default, but if DISABLE_BROWSER_RECORDING=true
+// was set explicitly, the "Record" tab and its panels are hidden and these
+// shots fail. Run them against an instance without the flag (the browser
+// smoke-test instance pins it off via tests/e2e/smoke_env.py).
+//
 // Everything here is non-destructive: files are queued but never uploaded,
 // the reprocess modal is never confirmed, and the live recording used by
 // `recording-live-notes` has its server-side chunk session aborted (the

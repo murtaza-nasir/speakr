@@ -4,6 +4,7 @@ import {
     findExternalAudioInputCandidates,
     getAudioInputCandidateSignature,
     isVirtualAudioDeviceLabel,
+    microphoneDisabled,
     normalizeAudioInputDevices,
     shouldAutoOfferExternalAudioInput
 } from './platform.js';
@@ -116,5 +117,14 @@ describe('audio input device helpers', () => {
         expect(getAudioInputCandidateSignature(first)).toBe('a|b');
         expect(getAudioInputCandidateSignature(second)).toBe('a|b');
         expect(getAudioInputCandidateSignature([input('a', 'USB A')])).toBe('a');
+    });
+});
+
+describe('microphoneDisabled', () => {
+    it('returns false when #app element is absent (microphone enabled by default)', () => {
+        // The flag is opt-in: without a rendered data attribute the app must
+        // not block the microphone. In the node environment there is no
+        // document at all.
+        expect(microphoneDisabled()).toBe(false);
     });
 });

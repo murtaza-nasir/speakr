@@ -43,7 +43,23 @@ def test_hsts_only_over_https():
     assert 'Strict-Transport-Security' in _headers(secure=True)
 
 
-def test_permissions_policy_allows_mic_denies_geolocation():
+def test_permissions_policy_denies_geolocation():
     pp = _headers().get('Permissions-Policy', '')
-    assert 'microphone=(self)' in pp
     assert 'geolocation=()' in pp
+
+
+def test_permissions_policy_mic_follows_disable_browser_recording():
+    # DISABLE_BROWSER_RECORDING defaults to false (the microphone is enabled
+    # by default), so Permissions-Policy must allow the microphone unless
+    # the flag was explicitly set. The env var is read at import time, so
+    # check the module-level flag the same way the request-time flag is read.
+    import src.app as app_module
+    if not app_module.DISABLE_BROWSER_RECORDING:
+        # The default: no DISABLE_BROWSER_RECORDING in the environment.
+        assert app_module.DISABLE_BROWSER_RECORDING is False
+        pp = _headers().get('Permissions-Policy', '')
+        assert 'microphone=(self)' in pp
+        assert 'microphone=()' not in pp
+    else:
+        pp = _headers().get('Permissions-Policy', '')
+        assert 'microphone=()' in pp

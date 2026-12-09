@@ -70,10 +70,20 @@ async function main() {
     document.title = t('pageTitle');
     for (const el of document.querySelectorAll('[data-or-text]')) el.textContent = t(el.dataset.orText);
 
+    // Browser recording may be disabled by configuration
+    // (DISABLE_BROWSER_RECORDING). In that case the app never writes the
+    // offline-recorder context and never asks the service worker to prepare
+    // the recorder files, so this page is normally not served at all — but
+    // if it is (a stale cache of an earlier release), the recorder must not
+    // start either: the availability check is forced to "cannot record".
+    // The flag is written by the online app (see app.modular.js).
     const availability = Model.recorderAvailability(context, {
         mediaDevices: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
         mediaRecorder: typeof MediaRecorder !== 'undefined',
         indexedDB: typeof indexedDB !== 'undefined',
+        recordingDisabled: (() => {
+            try { return localStorage.getItem('speakr.microphoneDisabled') === 'true'; } catch (e) { return false; }
+        })(),
     });
 
     const status = $('or-status');

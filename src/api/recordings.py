@@ -1228,6 +1228,16 @@ def index(recording_id=None, label_name=None):
         'ENABLE_SERVER_RECORDING_CHUNKS', 'false'
     ).lower() == 'true'
 
+    # Disable browser microphone/recording in the frontend (see the same
+    # variable in src/app.py for the Permissions-Policy side). When ON, the
+    # data-microphone-disabled attribute hides the "Record" tab and the
+    # frontend never calls getUserMedia/getDisplayMedia. The microphone is
+    # enabled by default; set DISABLE_BROWSER_RECORDING=true and restart to
+    # disable it explicitly.
+    microphone_disabled = os.environ.get(
+        'DISABLE_BROWSER_RECORDING', 'false'
+    ).lower() == 'true'
+
     # Absolute hours ceiling on in-app recordings (Phase C of #287 c/d).
     # Replaces the legacy hard-stop-on-size behaviour for users with
     # server-side streaming enabled; size-based stop still applies as a
@@ -1272,6 +1282,7 @@ def index(recording_id=None, label_name=None):
                          default_translation_language=default_translation_language,
                          is_team_admin=is_team_admin,
                          server_recording_chunks_enabled=server_recording_chunks_enabled,
+                         microphone_disabled=microphone_disabled,
                          recording_max_hours=recording_max_hours,
                          # How long the offline recorder's note lasts after
                          # this load (REMEMBER_COOKIE_DAYS, #650).

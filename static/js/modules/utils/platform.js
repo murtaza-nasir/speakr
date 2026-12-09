@@ -36,6 +36,30 @@ const KNOWN_VIRTUAL_DEVICE_HINTS = [
     { match: /pulse.*monitor/i,     os: 'Linux',   name: 'PulseAudio Monitor' },
 ];
 
+/**
+ * Single frontend read point for the "microphone disabled" configuration
+ * flag. The backend (src/api/recordings.py) renders the flag into
+ * templates/index.html as data-microphone-disabled on the #app element;
+ * every recording-related code path (app.modular.js, the audio composable,
+ * the offline recorder bootstrap) must consult this helper instead of
+ * re-checking getUserMedia or the dataset on its own.
+ *
+ * The flag is opt-in: the microphone is ENABLED by default. To disable
+ * browser recording, set DISABLE_BROWSER_RECORDING=true in the environment
+ * (see config/env.example, section "14. Recording sessions") and restart
+ * the app.
+ *
+ * Fail-safe direction: absent data (no document, no #app element, no
+ * data attribute) means the app is running without the flag, i.e. the
+ * microphone is available — so the helper returns false, not true.
+ */
+export function microphoneDisabled() {
+    if (typeof document === 'undefined') return false;
+    const el = document.getElementById('app');
+    if (!el || !el.dataset) return false;
+    return (el.dataset.microphoneDisabled || '').toLowerCase() === 'true';
+}
+
 const EXTERNAL_INPUT_LABEL_HINT = /\b(?:usb|external|wireless|bluetooth|headset|receiver|webcam|camera|audio interface|audio codec)\b/i;
 const INTERNAL_INPUT_LABEL_HINT = /\b(?:built[- ]?in|internal|phone|handset|microphone array|bottom mic|top mic|front mic|rear mic)\b/i;
 const GENERIC_INPUT_LABEL = /^(?:default|communications|microphone(?:\s*\d+)?|earpiece|headset earpiece|speakerphone)$/i;

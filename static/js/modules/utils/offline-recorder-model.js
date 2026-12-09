@@ -106,14 +106,19 @@ export function formatSize(bytes, t) {
 
 /**
  * What the page offers, from the entry the app left (speakr.offlineRecorder,
- * read with parseOfflineContext of utils/pending-uploads.js) and the
- * browser's abilities.
+ * read with parseOfflineContext of utils/pending-uploads.js), the browser's
+ * abilities, and the DISABLE_BROWSER_RECORDING configuration flag
+ * (recordingDisabled).
  *   { canRecord: true }
  *   { canRecord: false, reason: 'notSignedIn' | 'incognito' | 'noMicrophone' }
+ * When recording is disabled by configuration, the recorder page never
+ * offers recording — the reason is 'noMicrophone' (the same note the page
+ * shows when the browser has no microphone).
  */
-export function recorderAvailability(context, { mediaDevices = true, mediaRecorder = true, indexedDB = true } = {}) {
+export function recorderAvailability(context, { mediaDevices = true, mediaRecorder = true, indexedDB = true, recordingDisabled = false } = {}) {
     if (!context) return { canRecord: false, reason: 'notSignedIn', context: null };
     if (context.incognitoDefault) return { canRecord: false, reason: 'incognito', context };
+    if (recordingDisabled) return { canRecord: false, reason: 'noMicrophone', context };
     if (!mediaDevices || !mediaRecorder || !indexedDB) return { canRecord: false, reason: 'noMicrophone', context };
     return { canRecord: true, reason: null, context };
 }

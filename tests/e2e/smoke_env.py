@@ -11,6 +11,11 @@ Changes to the example, and why:
 - DISABLE_VOICE_EMBEDDING_CHECK=true: no ASR service runs in this test, and
   the check would only log a warning about it.
 - ENABLE_INQUIRE_MODE=true: so the Inquire page is loaded as well.
+- DISABLE_BROWSER_RECORDING=false: the browser smoke tests exercise the
+  in-app recorder and the offline recorder, so the frontend microphone
+  must stay enabled. This is the production default too, but the override
+  pins it explicitly in case an example file or the environment ever sets
+  the flag.
 - SECRET_KEY: a fixed test value.
 - ADMIN_PASSWORD: the example leaves it empty, so that no install gets a
   shared password; the test sets one of its own.
@@ -25,6 +30,9 @@ EXAMPLE = os.path.join(ROOT, "config", "env.whisperx.example")
 OVERRIDES = {
     "DISABLE_VOICE_EMBEDDING_CHECK": "true",
     "ENABLE_INQUIRE_MODE": "true",
+    # The browser smoke tests exercise the in-app recorder and the offline
+    # recorder, so the frontend microphone must stay enabled.
+    "DISABLE_BROWSER_RECORDING": "false",
     "SECRET_KEY": "browser-smoke-test",
     "ADMIN_PASSWORD": "browser-smoke-test",
 }
