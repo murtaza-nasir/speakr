@@ -232,6 +232,7 @@ The settings in this section were added for deployments with regulated data. The
 | `webhook_omit_titles` | `WEBHOOK_OMIT_TITLES` | `false` | `true`: the recording title and the original file name are left out of webhook payloads. |
 | `auto_export_delete_with_recording` | `AUTO_EXPORT_DELETE_WITH_RECORDING` | `false` | `true`: the automatically exported file is deleted together with its recording. |
 | `incognito_temp_max_age_hours` | `INCOGNITO_TEMP_MAX_AGE_HOURS` | `6` | Hours after the last write at which a leftover temporary file of an incognito request is removed. |
+| `disable_browser_recording` | `DISABLE_BROWSER_RECORDING` | `false` | `true`: microphone-based recording in the browser is disabled. The "Record" tab of the new-recording dialog is hidden, the frontend never requests microphone or screen capture permission, and every response denies the microphone with `Permissions-Policy: microphone=()`. Uploads stay the only way to create recordings. |
 | `audit_log_enabled` | `AUDIT_LOG_ENABLED` | `true` | `false`: no event is recorded in the audit log, except changes of the audit log settings and the reading, export and pruning of the log. |
 | `audit_log_retention_days` | `AUDIT_LOG_RETENTION_DAYS` | `365` | Days after which a row of the audit log is removed. `0`: the rows are kept without limit. |
 | `audit_log_store_ip` | `AUDIT_LOG_STORE_IP` | `full` | `full`, `truncated` (the `/24` network of an IPv4 address, the `/48` network of an IPv6 address) or `off`. |
@@ -327,6 +328,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `default_ui_language` | `DEFAULT_UI_LANGUAGE` |
 | `default_ui_theme` | `DEFAULT_UI_THEME` |
 | `deletion_mode` | `DELETION_MODE` |
+| `disable_browser_recording` | `DISABLE_BROWSER_RECORDING` |
 | `enable_auto_deletion` | `ENABLE_AUTO_DELETION` |
 | `enable_email_verification` | `ENABLE_EMAIL_VERIFICATION` |
 | `enable_incognito_mode` | `ENABLE_INCOGNITO_MODE` |

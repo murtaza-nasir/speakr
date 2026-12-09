@@ -1229,14 +1229,13 @@ def index(recording_id=None, label_name=None):
     ).lower() == 'true'
 
     # Disable browser microphone/recording in the frontend (see the same
-    # variable in src/app.py for the Permissions-Policy side). When ON, the
+    # setting in src/app.py for the Permissions-Policy side). When ON, the
     # data-microphone-disabled attribute hides the "Record" tab and the
     # frontend never calls getUserMedia/getDisplayMedia. The microphone is
-    # enabled by default; set DISABLE_BROWSER_RECORDING=true and restart to
-    # disable it explicitly.
-    microphone_disabled = os.environ.get(
-        'DISABLE_BROWSER_RECORDING', 'false'
-    ).lower() == 'true'
+    # enabled by default; the hot setting disable_browser_recording
+    # (.env DISABLE_BROWSER_RECORDING) disables it explicitly, and a value
+    # saved in System Settings applies at the next read.
+    microphone_disabled = _self.DISABLE_BROWSER_RECORDING
 
     # Absolute hours ceiling on in-app recordings (Phase C of #287 c/d).
     # Replaces the legacy hard-stop-on-size behaviour for users with
@@ -4045,4 +4044,5 @@ _self, __getattr__ = module_attributes(
     'ENABLE_INTERNAL_SHARING',
     'ENABLE_INCOGNITO_MODE',
     'SHOW_USERNAMES_IN_UI',
+    'DISABLE_BROWSER_RECORDING',
 )

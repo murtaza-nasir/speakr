@@ -12,6 +12,7 @@ import pytest
 import src.app as app_module
 from src.app import app, db
 from src.models import SystemSetting, User
+from src.utils import system_settings
 from src.utils.system_settings import ENV_BACKED_SETTINGS
 
 app.config['WTF_CSRF_ENABLED'] = False
@@ -172,3 +173,73 @@ def test_clearing_other_settings_is_unchanged(admin_client):
     # Settings without an .env fallback still reject an empty boolean.
     resp = admin_client.post('/admin/settings', json={'key': 'enable_folders', 'value': '', 'setting_type': 'boolean'})
     assert resp.status_code == 400
+
+
+# --- disable_browser_recording: listed in /admin/settings and read live -----
+
+MICROPHONE_KEY = 'disable_browser_recording'
+MICROPHONE_ENV = 'DISABLE_BROWSER_RECORDING'
+
+
+@pytest.fixture
+def unsaved_microphone():
+    """The row as a fresh start creates it: no value."""
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key=MICROPHONE_KEY).first()
+        saved = (row.value, row.setting_type) if row else None
+        SystemSetting.set_setting(MICROPHONE_KEY, None, ENV_BACKED_SETTINGS[MICROPHONE_KEY][3], 'boolean')
+    yield
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key=MICROPHONE_KEY).first()
+        if saved is None:
+            db.session.delete(row)
+            db.session.commit()
+        else:
+            SystemSetting.set_setting(MICROPHONE_KEY, saved[0], None, saved[1])
+
+
+def test_microphone_setting_is_env_backed_and_defaults_to_off(unsaved_microphone, monkeypatch):
+    monkeypatch.delenv(MICROPHONE_ENV, raising=False)
+    s = system_settings.setting(MICROPHONE_KEY)
+    assert s.env == MICROPHONE_ENV
+    assert s.type == 'boolean'
+    assert s.default is False
+    assert system_settings.env_value(MICROPHONE_KEY) is False
+    assert system_settings.source(MICROPHONE_KEY) == 'default'
+
+
+def test_microphone_listing_follows_env_then_saved(unsaved_microphone, admin_client, monkeypatch):
+    monkeypatch.setenv(MICROPHONE_ENV, 'true')
+    row = next(r for r in admin_client.get('/admin/settings').get_json() if r['key'] == MICROPHONE_KEY)
+    assert row['value'] == 'true' and row['env_backed'] is True and row['source'] == 'env'
+
+    resp = admin_client.post('/admin/settings',
+                             json={'key': MICROPHONE_KEY, 'value': 'false', 'setting_type': 'boolean'})
+    assert resp.status_code == 200
+    row = next(r for r in admin_client.get('/admin/settings').get_json() if r['key'] == MICROPHONE_KEY)
+    assert row['value'] == 'false' and 'source' not in row
+
+    # Cleared: .env (true) applies again.
+    assert admin_client.post('/admin/settings',
+                             json={'key': MICROPHONE_KEY, 'value': '', 'setting_type': 'boolean'}).status_code == 200
+    row = next(r for r in admin_client.get('/admin/settings').get_json() if r['key'] == MICROPHONE_KEY)
+    assert row['value'] == 'true' and row['source'] == 'env'
+
+
+def test_microphone_flag_is_read_by_readers_at_request_time(unsaved_microphone, admin_client, monkeypatch):
+    # src/app.py and src/api/recordings.py read the flag through the registry,
+    # so a saved value applies without a restart.
+    import src.app as app_module
+    monkeypatch.setenv(MICROPHONE_ENV, 'false')
+    with app.app_context():
+        assert app_module.DISABLE_BROWSER_RECORDING is False
+    with app.app_context():
+        SystemSetting.set_setting(MICROPHONE_KEY, 'true', None, 'boolean')
+    with app.app_context():
+        assert app_module.DISABLE_BROWSER_RECORDING is True
+    resp = admin_client.get('/')
+    assert resp.status_code == 200
+    assert 'data-microphone-disabled="True"' in resp.get_data(as_text=True)
+    # And the Permissions-Policy header denies the microphone.
+    pp = resp.headers.get('Permissions-Policy', '')
+    assert 'microphone=()' in pp

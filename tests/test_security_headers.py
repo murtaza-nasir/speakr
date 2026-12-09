@@ -6,6 +6,7 @@ or CSP defense.
 
 import os
 import sys
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -49,10 +50,11 @@ def test_permissions_policy_denies_geolocation():
 
 
 def test_permissions_policy_mic_follows_disable_browser_recording():
-    # DISABLE_BROWSER_RECORDING defaults to false (the microphone is enabled
-    # by default), so Permissions-Policy must allow the microphone unless
-    # the flag was explicitly set. The env var is read at import time, so
-    # check the module-level flag the same way the request-time flag is read.
+    # disable_browser_recording (DISABLE_BROWSER_RECORDING in .env) defaults
+    # to false (the microphone is enabled by default), so Permissions-Policy
+    # must allow the microphone unless the flag was explicitly set. The flag
+    # is a hot setting read through src/utils/system_settings.py at every
+    # request, so check the module attribute the same way the header is read.
     import src.app as app_module
     if not app_module.DISABLE_BROWSER_RECORDING:
         # The default: no DISABLE_BROWSER_RECORDING in the environment.
@@ -63,3 +65,34 @@ def test_permissions_policy_mic_follows_disable_browser_recording():
     else:
         pp = _headers().get('Permissions-Policy', '')
         assert 'microphone=()' in pp
+
+
+def test_permissions_policy_mic_denied_when_the_hot_setting_is_saved(monkeypatch):
+    # A value saved in System Settings applies at the next read, without a
+    # restart: with the flag on, Permissions-Policy denies the microphone.
+    from src.app import app, db
+    from src.models import SystemSetting, User
+    from src.utils import system_settings
+
+    monkeypatch.delenv('DISABLE_BROWSER_RECORDING', raising=False)
+    with app.app_context():
+        suffix = uuid.uuid4().hex[:8]
+        admin = User(username=f'mic_{suffix}', email=f'mic_{suffix}@local.test', password='x', is_admin=True)
+        db.session.add(admin)
+        db.session.commit()
+        admin_id = admin.id
+    try:
+        with app.app_context():
+            SystemSetting.set_setting('disable_browser_recording', 'true', None, 'boolean')
+        client = app.test_client()
+        with client.session_transaction() as s:
+            s['_user_id'] = str(admin_id)
+            s['_fresh'] = True
+        pp = client.get('/login').headers.get('Permissions-Policy', '')
+        assert 'microphone=()' in pp
+        assert 'microphone=(self)' not in pp
+    finally:
+        with app.app_context():
+            system_settings.save('disable_browser_recording', None)
+            db.session.delete(db.session.get(User, admin_id))
+            db.session.commit()

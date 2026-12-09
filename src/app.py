@@ -75,6 +75,7 @@ _self, __getattr__ = module_attributes(
     'SHOW_USERNAMES_IN_UI',
     'ENABLE_PUBLIC_SHARING',
     'VIDEO_RETENTION',
+    'DISABLE_BROWSER_RECORDING',
 )
 
 # Early check for Inquire Mode configuration (needed for startup message)
@@ -460,11 +461,13 @@ SECURITY_HEADERS_ENABLED = os.environ.get('SECURITY_HEADERS_ENABLED', 'true').lo
 # Disable browser microphone/recording in the frontend. When ON, the app
 # hides the "Record" tab, never calls getUserMedia/getDisplayMedia, and the
 # Permissions-Policy header denies the microphone for this origin.
-# The microphone is ENABLED by default; set this flag to true (and restart)
-# only when browser recording must be explicitly disabled.
+# The microphone is ENABLED by default; set the flag to true only when
+# browser recording must be explicitly disabled.
+# Read through src/utils/system_settings.py (key disable_browser_recording,
+# .env DISABLE_BROWSER_RECORDING): it is a hot setting, so a value saved in
+# System Settings applies at the next read and .env applies until then.
 # Also read in src/api/recordings.py (index()) for the data-microphone-disabled
 # attribute on the frontend.
-DISABLE_BROWSER_RECORDING = os.environ.get('DISABLE_BROWSER_RECORDING', 'false').lower() == 'true'
 _DEFAULT_CSP = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
@@ -1356,7 +1359,7 @@ def add_security_headers(response):
     # Deny sensors the app never uses; allow mic + screen capture
     # (recording) unless browser recording is disabled, in which case the
     # microphone is denied for this origin too.
-    if DISABLE_BROWSER_RECORDING:
+    if _self.DISABLE_BROWSER_RECORDING:
         response.headers.setdefault(
             'Permissions-Policy',
             'geolocation=(), camera=(), microphone=(), display-capture=(), interest-cohort=()'
