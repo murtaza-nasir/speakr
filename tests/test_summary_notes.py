@@ -5,6 +5,7 @@ added to the summary prompt's context, in both prompt layouts, and no other
 user's notes are used.
 """
 
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -83,3 +84,40 @@ def test_account_form_saves_the_setting(recording):
     client.post("/account", data={"summary_prompt": "", "summary_notes_section": "1"})
     db.session.expire_all()
     assert db.session.get(User, user.id).summary_include_notes is False
+
+
+@pytest.mark.parametrize("prefix_cache", [False, True])
+def test_summary_receives_local_meeting_time_and_participants(recording, prefix_cache):
+    user, rec = recording
+    user.timezone = "America/Los_Angeles"
+    rec.meeting_date = datetime(2026, 1, 15, 18, 30)
+    rec.participants = "Alice, Bob"
+    db.session.commit()
+    with patch.object(processing, "PREFIX_CACHE_OPTIMIZED_PROMPTS", prefix_cache):
+        prompt = _summary_prompt(user, rec)
+    assert "Recording date: January 15, 2026" in prompt
+    assert "Recording time (local): 2026-01-15 10:30 America/Los_Angeles" in prompt
+    assert "Recording participants: Alice, Bob" in prompt
+
+
+def test_summary_omits_absent_meeting_context(recording):
+    user, rec = recording
+    rec.meeting_date = None
+    rec.participants = None
+    db.session.commit()
+    prompt = _summary_prompt(user, rec)
+    assert "Recording time (local):" not in prompt
+    assert "Recording participants:" not in prompt
+
+
+def test_summary_gives_no_time_for_a_date_without_one(recording):
+    from src.utils.dates import parse_meeting_date
+    user, rec = recording
+    user.timezone = "America/Los_Angeles"
+    rec.meeting_date = parse_meeting_date("2026-03-10")
+    rec.participants = "Alice\n- Bob"
+    db.session.commit()
+    prompt = _summary_prompt(user, rec)
+    assert "Recording date: March 10, 2026" in prompt
+    assert "Recording time (local):" not in prompt
+    assert "Recording participants: Alice - Bob" in prompt
