@@ -528,6 +528,7 @@
       "transcriptLengthLimitDesc": "Maximum number of characters to send from transcript to LLM for summarization and chat. Use -1 for no limit.",
       "maxAudioOnlyVideoSizeDesc": "Maximum file size (in MB) for video uploads in audio-only mode. Only the extracted audio is stored, so the upload itself can be larger than the regular file-size limit.",
       "disableAutoTranslationDesc": "When enabled, recordings are only transcribed and users must trigger translation manually. When disabled, each user can opt in to auto-translate new recordings after transcription.",
+      "disableBrowserRecordingDesc": "Disables microphone-based recording in the browser: the Record tab is hidden, the frontend never requests the microphone or screen capture, and Permissions-Policy denies the microphone.",
       "ssoApiTokensEnabledDesc": "When enabled, apps that sign users in through the same SSO provider as Speakr can call the API with the user's SSO access token, and exchange it for an API token. SSO must be configured, and at least one client must be allowed.",
       "ssoApiAllowedClientsDesc": "Comma-separated OIDC client IDs whose access tokens are accepted, matched against the aud or azp claim. Empty means that no access token is accepted.",
       "ssoApiScopesDesc": "Comma-separated scopes that a request with an SSO access token has. An exchanged token may have these scopes and no others. Default: read.",

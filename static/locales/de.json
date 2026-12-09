@@ -528,6 +528,7 @@
       "transcriptLengthLimitDesc": "Maximale Anzahl von Zeichen, die vom Transkript an das LLM für Zusammenfassung und Chat gesendet werden. Verwenden Sie -1 für kein Limit.",
       "maxAudioOnlyVideoSizeDesc": "Maximale Dateigröße (in MB) für Video-Uploads im Nur-Audio-Modus. Nur das extrahierte Audio wird gespeichert, daher kann der Upload selbst größer als das normale Limit sein.",
       "disableAutoTranslationDesc": "Wenn aktiviert, werden Aufnahmen nur transkribiert und Benutzer müssen die Übersetzung manuell auslösen. Wenn deaktiviert, kann jeder Benutzer neue Aufnahmen nach der Transkription automatisch übersetzen lassen.",
+      "disableBrowserRecordingDesc": "Deaktiviert die Aufnahme über das Mikrofon im Browser: Der Aufnahme-Tab ist ausgeblendet, das Frontend fordert weder Mikrofon noch Bildschirmcapture an, und Permissions-Policy verweigert das Mikrofon.",
       "ssoApiTokensEnabledDesc": "Wenn aktiviert, können Apps, die Benutzer über denselben SSO-Anbieter wie Speakr anmelden, die API mit dem SSO-Zugriffstoken des Benutzers aufrufen und es gegen ein API-Token tauschen. SSO muss eingerichtet und mindestens ein Client erlaubt sein.",
       "ssoApiAllowedClientsDesc": "Kommagetrennte OIDC-Client-IDs, deren Zugriffstoken akzeptiert werden, abgeglichen mit dem Claim aud oder azp. Leer bedeutet, dass kein Zugriffstoken akzeptiert wird.",
       "ssoApiScopesDesc": "Kommagetrennte Bereiche, die eine Anfrage mit einem SSO-Zugriffstoken hat. Ein getauschtes Token darf nur diese Bereiche haben. Standard: read.",

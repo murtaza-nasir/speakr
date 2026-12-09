@@ -27,6 +27,12 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCALE_DIR = os.path.join(REPO, 'static', 'locales')
+ADMIN_HTML = os.path.join(REPO, 'templates', 'admin.html')
+# getSettingDescription() in admin.html maps a setting key to its translation
+# key; a key mapped here must exist in every locale or the description falls
+# back to the raw English description stored in the registry.
+DESCRIPTION_KEYS_PATTERN = re.compile(
+    r"'([a-z][a-z0-9_]+)'\s*:\s*'(adminDashboard\.settings\.[A-Za-z0-9]+)'")
 
 # data-i18n="a.b", plus the -placeholder / -title / -aria-label variants.
 TEMPLATE_PATTERN = re.compile(r'data-i18n(?:-[a-z-]+)?="([^"]+)"')
@@ -100,6 +106,46 @@ def test_the_scanner_actually_finds_keys():
     referenced = _referenced_keys()
     assert len(referenced) > 200, (
         f'only {len(referenced)} keys found across templates and JS; the scanner is broken')
+
+
+def _admin_description_keys():
+    """The setting key -> translation key map getSettingDescription() in
+    admin.html builds. The values are string literals in the descriptionKeys
+    object, so the scanner reads them out of the template source."""
+    text = open(ADMIN_HTML, encoding='utf-8').read()
+    start = text.index('const descriptionKeys = {')
+    end = text.index('};', start)
+    block = text[start:end]
+    return dict(DESCRIPTION_KEYS_PATTERN.findall(block))
+
+
+def test_admin_description_keys_exist_in_every_locale():
+    """A translation key mapped in admin.html but absent from a locale renders
+    the raw key; the page then falls back to the English description from the
+    registry, which is what disable_browser_recording shipped with."""
+    english = _flatten(_load('en'))
+    mapped = _admin_description_keys()
+    assert len(mapped) > 15, f'only {len(mapped)} description keys found; the scanner is broken'
+
+    missing = sorted(key for key in mapped.values() if key not in english)
+    assert not missing, f'adminDashboard.settings keys absent from en.json: {missing}'
+
+    for lang in _languages():
+        if lang == 'en':
+            continue
+        other = _flatten(_load(lang))
+        absent = sorted(key for key in mapped.values() if key not in other)
+        assert not absent, f'{lang}.json is missing {len(absent)} description key(s): {absent[:15]}'
+
+
+def test_disable_browser_recording_description_is_translated():
+    """The one key that started this: without a mapping here the admin page
+    shows the English registry description in every locale."""
+    mapped = _admin_description_keys()
+    assert mapped.get('disable_browser_recording') == 'adminDashboard.settings.disableBrowserRecordingDesc'
+    for lang in _languages():
+        value = _load(lang)['adminDashboard']['settings'].get('disableBrowserRecordingDesc')
+        assert value and value.strip(), f'{lang}.json lacks disableBrowserRecordingDesc'
 
 
 def test_every_referenced_key_exists_in_english():
