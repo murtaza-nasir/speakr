@@ -148,6 +148,8 @@ def test_the_offline_recorder_files_are_static_files_served_without_a_session():
     assert "/static/offline-recorder.html" in files and "/static/js/offline-recorder.js" in files
     # The capture of the three sources, shared with the in-app recorder (#697).
     assert "/static/js/modules/utils/audio-capture.js" in files
+    # The input level and the silence warning (#706).
+    assert "/static/js/modules/utils/silence-monitor.js" in files
     assert len(files) == len(set(files)) >= 10
     client = app.test_client()
     for path in files:

@@ -3104,6 +3104,8 @@
     "hasContent": "(con contenido)",
     "keepAppVisible": "Mantenga esta aplicación visible",
     "keepAppVisibleHint": "La grabación se pausa si se minimiza o se bloquea la pantalla.",
+    "noSoundMicrophone": "No llega sonido del micrófono desde hace 10 segundos. Comprueba el dispositivo de entrada.",
+    "noSoundSystem": "No llega sonido del audio del sistema desde hace 10 segundos. Comprueba que la pestaña o ventana compartida reproduce audio.",
     "notesLabel": "Notas",
     "notesMarkdownLabel": "Notas (Markdown)",
     "uploadSettings": "Configuración de subida",
@@ -4881,7 +4883,9 @@
     "stoppedDuration": "La grabación alcanzó la duración máxima de {{limit}}. Se detuvo y se guardó.",
     "stoppedSize": "La grabación alcanzó el tamaño máximo de {{limit}}. Se detuvo y se guardó.",
     "stoppedStorage": "Este navegador se está quedando sin almacenamiento. La grabación se detuvo y se guardó.",
-    "noStorage": "Este navegador tiene muy poco almacenamiento libre para grabar."
+    "noStorage": "Este navegador tiene muy poco almacenamiento libre para grabar.",
+    "noSoundMicrophone": "No llega sonido del micrófono desde hace 10 segundos. Comprueba el dispositivo de entrada.",
+    "noSoundSystem": "No llega sonido del audio del sistema desde hace 10 segundos. Comprueba que la pestaña o ventana compartida reproduce audio."
   },
   "meetingBot": {
     "tab": "Grabar una reunión",

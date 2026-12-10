@@ -48,12 +48,13 @@ async function loadLocale(locale) {
 }
 
 async function main() {
-    const [Model, Pending, FailedUploads, RecordingDB, Capture] = await Promise.all([
+    const [Model, Pending, FailedUploads, RecordingDB, Capture, Silence] = await Promise.all([
         mod('modules/utils/offline-recorder-model.js'),
         mod('modules/utils/pending-uploads.js'),
         mod('modules/db/failed-uploads.js'),
         mod('modules/db/recording-persistence.js'),
         mod('modules/utils/audio-capture.js'),
+        mod('modules/utils/silence-monitor.js'),
     ]);
 
     let rawContext = null;
@@ -269,6 +270,130 @@ async function main() {
     $('or-source-hint').hidden = systemAvailable;
     showSource();
 
+    // ---- the input level and the silence warning (#706) -----------------------
+
+    // While recording, a bar per source shows its level, and a note shows
+    // under it once a source has picked up no sound for 10 s
+    // (utils/silence-monitor.js). The analysers only listen: the recorded
+    // stream is not changed. The AudioContext is the capture's where it has
+    // one (both sources), or the meter's own, closed with the meter.
+    const levelBox = $('or-level');
+    const silenceBox = $('or-silence');
+    let meter = null;
+
+    // A bar per source (before the live region of the notes), and its note
+    // in that region; built once, at the first recording.
+    const levelParts = {};
+    const partsOf = (source) => {
+        if (levelParts[source]) return levelParts[source];
+        const el = document.createElement('div');
+        el.className = 'or-level-row';
+        el.dataset.orLevel = source;
+        el.setAttribute('aria-hidden', 'true');
+        el.hidden = true;
+        const label = document.createElement('span');
+        label.className = 'or-level-label';
+        label.textContent = t(source === 'system' ? 'recording.systemAudio' : 'recording.microphone');
+        const track = document.createElement('span');
+        track.className = 'or-level-track';
+        const bar = document.createElement('span');
+        bar.className = 'or-level-bar';
+        track.append(bar);
+        el.append(label, track);
+        const note = document.createElement('p');
+        note.className = 'or-note or-note--warn';
+        note.dataset.orSilence = source;
+        note.textContent = t(source === 'system' ? 'noSoundSystem' : 'noSoundMicrophone');
+        note.hidden = true;
+        // The microphone's row and note before the system audio's.
+        const before = source === 'microphone' && levelParts.system;
+        levelBox.insertBefore(el, before ? before.el : silenceBox);
+        silenceBox.insertBefore(note, before ? before.note : null);
+        levelParts[source] = { el, bar, note };
+        return levelParts[source];
+    };
+
+    function stopLevel() {
+        if (!meter) return;
+        const { frame, nodes, context, ownContext, rows } = meter;
+        meter = null;
+        cancelAnimationFrame(frame);
+        for (const node of nodes) {
+            try { node.disconnect(); } catch (e) { /* already disconnected */ }
+        }
+        if (ownContext) Capture.closeAudioContext(context);
+        for (const row of rows) {
+            row.el.hidden = true;
+            row.note.hidden = true;
+            row.bar.style.transform = '';
+        }
+        levelBox.hidden = true;
+    }
+
+    function startLevel(mode) {
+        stopLevel();
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!capture || !AudioContextClass) return;
+        const inputs = [];
+        if (mode !== 'system' && capture.micStream) inputs.push(['microphone', capture.micStream]);
+        const systemTrack = mode !== 'microphone' && capture.displayStream ? capture.displayStream.getAudioTracks()[0] : null;
+        if (systemTrack) inputs.push(['system', new MediaStream([systemTrack])]);
+        if (!inputs.length) return;
+        let context = capture.audioContext;
+        const ownContext = !context;
+        const nodes = [];
+        try {
+            if (ownContext) context = new AudioContextClass();
+            if (context.state === 'suspended' && typeof context.resume === 'function') context.resume().catch(() => {});
+            // The browser tests shorten the delay with window.__SPEAKR_SILENCE_DELAY_MS.
+            const delayMs = Silence.silenceDelayMs(window.__SPEAKR_SILENCE_DELAY_MS);
+            const rows = inputs.map(([source, stream]) => {
+                const node = context.createMediaStreamSource(stream);
+                const analyser = context.createAnalyser();
+                analyser.fftSize = 1024;
+                node.connect(analyser);
+                nodes.push(node, analyser);
+                const { el, bar, note } = partsOf(source);
+                el.hidden = false;
+                return {
+                    source, el, analyser, bar, note,
+                    samples: new Float32Array(analyser.fftSize),
+                    monitor: Silence.createSilenceMonitor({ delayMs }),
+                    silent: false,
+                };
+            });
+            meter = { frame: 0, nodes, context, ownContext, rows };
+            levelBox.hidden = false;
+            const draw = () => {
+                if (!meter) return;
+                const now = performance.now();
+                for (const row of meter.rows) {
+                    row.analyser.getFloatTimeDomainData(row.samples);
+                    const level = Silence.rmsLevel(row.samples);
+                    row.bar.style.transform = `scaleX(${Silence.meterFraction(level).toFixed(3)})`;
+                    const silent = row.monitor.update(level, now);
+                    // The live region changes only when the state does.
+                    if (silent !== row.silent) {
+                        row.silent = silent;
+                        row.note.hidden = !silent;
+                    }
+                }
+                meter.frame = requestAnimationFrame(draw);
+            };
+            meter.frame = requestAnimationFrame(draw);
+        } catch (e) {
+            // No meter; the recording goes on.
+            console.warn('[OfflineRecorder] No input level:', e);
+            for (const node of nodes) {
+                try { node.disconnect(); } catch (err) { /* already disconnected */ }
+            }
+            if (ownContext) Capture.closeAudioContext(context);
+            meter = null;
+            for (const el of levelBox.querySelectorAll('[data-or-level]')) el.hidden = true;
+            levelBox.hidden = true;
+        }
+    }
+
     const setRecording = (on) => {
         recordButton.hidden = on;
         stopButton.hidden = !on;
@@ -389,6 +514,7 @@ async function main() {
         showTime();
         tick = setInterval(checkLimits, 500);
         setRecording(true);
+        startLevel(mode);
         say(t('recording'), 'live');
     }
 
@@ -396,6 +522,7 @@ async function main() {
         if (!recorder || recorder.state === 'inactive' || saving) return;
         saving = true;
         stopButton.disabled = true;
+        stopLevel();
         say(t('saving'));
         recorder.stop();
     }
@@ -404,7 +531,8 @@ async function main() {
         saving = true;
         const duration = elapsed();
         clearInterval(tick);
-        // Every track (the share's and the microphone's) and the AudioContext.
+        // The meter, every track (the share's and the microphone's) and the AudioContext.
+        stopLevel();
         stopWatchingShare();
         stopWatchingShare = () => {};
         if (capture) capture.release();

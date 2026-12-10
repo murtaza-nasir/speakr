@@ -3104,6 +3104,8 @@
     "hasContent": "(enthält Inhalt)",
     "keepAppVisible": "Lassen Sie diese App sichtbar",
     "keepAppVisibleHint": "Die Aufnahme pausiert, wenn die App minimiert oder der Bildschirm gesperrt wird.",
+    "noSoundMicrophone": "Seit 10 Sekunden kein Ton vom Mikrofon. Prüfen Sie das Eingabegerät.",
+    "noSoundSystem": "Seit 10 Sekunden kein Ton vom System-Audio. Prüfen Sie, ob der freigegebene Tab oder das freigegebene Fenster Audio abspielt.",
     "notesLabel": "Notizen",
     "notesMarkdownLabel": "Notizen (Markdown)",
     "uploadSettings": "Upload-Einstellungen",
@@ -4881,7 +4883,9 @@
     "stoppedDuration": "Die Aufnahme hat die maximale Länge von {{limit}} erreicht. Sie wurde beendet und gespeichert.",
     "stoppedSize": "Die Aufnahme hat die maximale Größe von {{limit}} erreicht. Sie wurde beendet und gespeichert.",
     "stoppedStorage": "Der Speicher dieses Browsers ist fast voll. Die Aufnahme wurde beendet und gespeichert.",
-    "noStorage": "Dieser Browser hat zu wenig freien Speicher für eine Aufnahme."
+    "noStorage": "Dieser Browser hat zu wenig freien Speicher für eine Aufnahme.",
+    "noSoundMicrophone": "Seit 10 Sekunden kein Ton vom Mikrofon. Prüfen Sie das Eingabegerät.",
+    "noSoundSystem": "Seit 10 Sekunden kein Ton vom System-Audio. Prüfen Sie, ob der freigegebene Tab oder das freigegebene Fenster Audio abspielt."
   },
   "meetingBot": {
     "tab": "Meeting aufnehmen",

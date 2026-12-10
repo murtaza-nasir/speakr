@@ -3104,6 +3104,8 @@
     "hasContent": "(contient du texte)",
     "keepAppVisible": "Gardez cette application visible",
     "keepAppVisibleHint": "L’enregistrement se met en pause si l’application est réduite ou l’écran verrouillé.",
+    "noSoundMicrophone": "Aucun son du micro depuis 10 secondes. Vérifiez le périphérique d’entrée.",
+    "noSoundSystem": "Aucun son de l’audio système depuis 10 secondes. Vérifiez que l’onglet ou la fenêtre partagés diffusent du son.",
     "notesLabel": "Notes",
     "notesMarkdownLabel": "Notes (Markdown)",
     "uploadSettings": "Paramètres d’envoi",
@@ -4881,7 +4883,9 @@
     "stoppedDuration": "L’enregistrement a atteint la durée maximale de {{limit}}. Il a été arrêté et sauvegardé.",
     "stoppedSize": "L’enregistrement a atteint la taille maximale de {{limit}}. Il a été arrêté et sauvegardé.",
     "stoppedStorage": "Ce navigateur manque d’espace de stockage. L’enregistrement a été arrêté et sauvegardé.",
-    "noStorage": "Ce navigateur n’a plus assez d’espace de stockage pour enregistrer."
+    "noStorage": "Ce navigateur n’a plus assez d’espace de stockage pour enregistrer.",
+    "noSoundMicrophone": "Aucun son du micro depuis 10 secondes. Vérifiez le périphérique d’entrée.",
+    "noSoundSystem": "Aucun son de l’audio système depuis 10 secondes. Vérifiez que l’onglet ou la fenêtre partagés diffusent du son."
   },
   "meetingBot": {
     "tab": "Enregistrer une réunion",

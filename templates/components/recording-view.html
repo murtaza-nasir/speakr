@@ -37,6 +37,27 @@
                     </div>
                     <p class="text-xs text-[var(--text-muted)] pt-0.5 md:pt-1 capitalize">${recordingMode}</p>
                 </div>
+                <!-- Silence warning (#706): a source that picked up no sound for
+                     10 s while the recording runs (audio.js, utils/silence-monitor.js).
+                     The live region stays in place; only its content changes, and
+                     only when a source turns silent or sound returns. -->
+                <div id="recordingSilenceWarnings" role="status" aria-live="polite"
+                     :class="['mx-auto flex flex-col', recordingMode === 'both' ? 'max-w-4xl' : 'max-w-2xl']">
+                    <div v-if="!isPaused && micSilent && recordingMode !== 'system'" data-silent-source="microphone"
+                         class="mt-2 p-2 bg-amber-50 dark:bg-amber-900 dark:bg-opacity-20 border border-amber-300 dark:border-amber-700 rounded">
+                        <div class="flex items-start gap-1.5 text-left">
+                            <i class="fas fa-exclamation-triangle text-amber-600 dark:text-amber-400 flex-shrink-0 text-xs" style="margin-top: 2px;" aria-hidden="true"></i>
+                            <span class="flex-1 min-w-0 text-xs text-amber-800 dark:text-amber-200 leading-snug" v-text="t('recording.noSoundMicrophone')"></span>
+                        </div>
+                    </div>
+                    <div v-if="!isPaused && systemSilent && recordingMode !== 'microphone'" data-silent-source="system"
+                         class="mt-2 p-2 bg-amber-50 dark:bg-amber-900 dark:bg-opacity-20 border border-amber-300 dark:border-amber-700 rounded">
+                        <div class="flex items-start gap-1.5 text-left">
+                            <i class="fas fa-exclamation-triangle text-amber-600 dark:text-amber-400 flex-shrink-0 text-xs" style="margin-top: 2px;" aria-hidden="true"></i>
+                            <span class="flex-1 min-w-0 text-xs text-amber-800 dark:text-amber-200 leading-snug" v-text="t('recording.noSoundSystem')"></span>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div v-if="!isRecording && audioBlobURL" class="w-full mb-3 md:mb-4">
                 <!-- A video capture reviews as a video player; audio-only

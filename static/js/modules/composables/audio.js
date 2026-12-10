@@ -12,6 +12,7 @@ import {
     shouldAutoOfferExternalAudioInput
 } from '../utils/platform.js';
 import { DISPLAY_MEDIA_CONSTRAINTS, closeAudioContext, stopStreams } from '../utils/audio-capture.js';
+import { createSilenceMonitor, rmsLevel, silenceDelayMs } from '../utils/silence-monitor.js';
 
 export function buildMicrophoneConstraints(deviceId = '', disableAudioProcessing = false) {
     const constraints = {
@@ -80,6 +81,36 @@ export function useAudio(state, utils) {
     let serverResumePriorBytes = 0;
 
     const isPreparingRecording = Vue.ref(false);
+
+    // The silence warning (#706): whether the microphone or the system audio
+    // has picked up no sound for SILENCE_DELAY_MS (utils/silence-monitor.js).
+    // drawVisualizers() reads the levels at each frame while the recording
+    // runs; the refs change only when the state does, so the warning's live
+    // region is not rewritten at every frame.
+    const micSilent = Vue.ref(false);
+    const systemSilent = Vue.ref(false);
+    let silenceMonitors = null;
+    let levelSamples = null;
+    const resetSilence = () => {
+        // The browser tests shorten the delay with window.__SPEAKR_SILENCE_DELAY_MS.
+        const delayMs = silenceDelayMs(typeof window !== 'undefined' ? window.__SPEAKR_SILENCE_DELAY_MS : undefined);
+        silenceMonitors = {
+            microphone: createSilenceMonitor({ delayMs }),
+            system: createSilenceMonitor({ delayMs }),
+        };
+        micSilent.value = false;
+        systemSilent.value = false;
+    };
+    const checkSilence = (source, analyserNode, now) => {
+        if (!silenceMonitors || !analyserNode || typeof analyserNode.getFloatTimeDomainData !== 'function') return;
+        if (!levelSamples || levelSamples.length !== analyserNode.fftSize) {
+            levelSamples = new Float32Array(analyserNode.fftSize);
+        }
+        analyserNode.getFloatTimeDomainData(levelSamples);
+        const silent = silenceMonitors[source].update(rmsLevel(levelSamples), now);
+        const flag = source === 'system' ? systemSilent : micSilent;
+        if (flag.value !== silent) flag.value = silent;
+    };
     const pendingMicrophoneSelection = Vue.ref(null);
     let pendingMicrophoneSelectionResolver = null;
     let dismissedMicrophoneCandidateSignature = '';
@@ -569,6 +600,7 @@ export function useAudio(state, utils) {
             recordingMode.value = mode;
             recordingVideoActive.value = false;
             if (isPaused) isPaused.value = false;
+            resetSilence();
             audioChunks.value = [];
             // On resume, continue the on-screen timer and size estimate from
             // where the prior segment left off so both reflect the WHOLE
@@ -1168,6 +1200,7 @@ export function useAudio(state, utils) {
             return;
         }
         if (isPaused) isPaused.value = true;
+        resetSilence();
         // The capture tracks stay live while paused, so freeze the level meter —
         // otherwise it would keep animating to incoming (unrecorded) audio.
         if (animationFrameId.value) {
@@ -1194,6 +1227,7 @@ export function useAudio(state, utils) {
             return;
         }
         if (isPaused) isPaused.value = false;
+        resetSilence();
         drawVisualizers();  // restart the level meter
         showToast(
             (utils.t && utils.t('toasts.recordingResumed')) || 'Recording resumed',
@@ -1219,6 +1253,7 @@ export function useAudio(state, utils) {
             stopSizeMonitoring();
             cancelAnimationFrame(animationFrameId.value);
             animationFrameId.value = null;
+            resetSilence();
 
             // Stop all active media streams (mic, screen share, etc.)
             if (activeStreams.value.length > 0) {
@@ -1658,6 +1693,7 @@ export function useAudio(state, utils) {
         audioChunks.value = [];
         isRecording.value = false;
         if (isPaused) isPaused.value = false;
+        resetSilence();
         recordingTime.value = 0;
         if (recordingInterval.value) clearInterval(recordingInterval.value);
         recordingNotes.value = '';
@@ -1756,6 +1792,17 @@ export function useAudio(state, utils) {
             drawSingleVisualizer(systemAnalyser.value, systemVisualizer.value);
         } else {
             drawSingleVisualizer(analyser.value, visualizer.value);
+        }
+
+        // The silence warning (#706), from the same frame. The loop does not
+        // run while paused; pause and resume reset the monitors.
+        if (isPaused && isPaused.value) return;
+        const now = performance.now();
+        if (recordingMode.value === 'both') {
+            checkSilence('microphone', micAnalyser.value, now);
+            checkSilence('system', systemAnalyser.value, now);
+        } else {
+            checkSilence(recordingMode.value === 'system' ? 'system' : 'microphone', analyser.value, now);
         }
     };
 
@@ -1914,6 +1961,8 @@ export function useAudio(state, utils) {
         cancelPendingMicrophoneSelection,
         isPreparingRecording,
         pendingMicrophoneSelection,
+        micSilent,
+        systemSilent,
         pauseRecording,
         resumeRecording,
         stopRecording,

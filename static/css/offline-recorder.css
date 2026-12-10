@@ -217,6 +217,58 @@
     color: var(--text-warn-strong);
 }
 
+/* The input level and the silence warning (#706). */
+.or-level {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.or-level-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 20rem;
+    margin: 0 auto;
+}
+
+.or-level-label {
+    flex: none;
+    min-width: 6.5em;
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-align: right;
+}
+
+.or-level-track {
+    flex: 1 1 auto;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--bg-secondary);
+    overflow: hidden;
+}
+
+.or-level-bar {
+    display: block;
+    height: 100%;
+    background: var(--bg-button);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 80ms linear;
+}
+
+.or-silence .or-note {
+    margin-top: 4px;
+    font-size: 14px;
+    text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .or-level-bar { transition: none; }
+}
+
 .or-is-recording .or-timer::before {
     content: '';
     display: inline-block;

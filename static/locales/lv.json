@@ -3104,6 +3104,8 @@
     "hasContent": "(ir saturs)",
     "keepAppVisible": "Turiet šo lietotni redzamu",
     "keepAppVisibleHint": "Ieraksts tiek pauzēts, ja lietotne ir samazināta vai ekrāns bloķēts.",
+    "noSoundMicrophone": "Mikrofons jau 10 sekundes neuztver skaņu. Pārbaudiet ievades ierīci.",
+    "noSoundSystem": "Sistēmas audio jau 10 sekundes nav skaņas. Pārbaudiet, vai kopīgotajā cilnē vai logā tiek atskaņots audio.",
     "notesLabel": "Piezīmes",
     "notesMarkdownLabel": "Piezīmes (Markdown)",
     "uploadSettings": "Augšupielādes iestatījumi",
@@ -4881,7 +4883,9 @@
     "stoppedDuration": "Ieraksts sasniedza maksimālo ilgumu: {{limit}}. Tas tika apturēts un saglabāts.",
     "stoppedSize": "Ieraksts sasniedza maksimālo izmēru: {{limit}}. Tas tika apturēts un saglabāts.",
     "stoppedStorage": "Šai pārlūkprogrammai beidzas krātuve. Ieraksts tika apturēts un saglabāts.",
-    "noStorage": "Šai pārlūkprogrammai ir palicis pārāk maz krātuves, lai ierakstītu."
+    "noStorage": "Šai pārlūkprogrammai ir palicis pārāk maz krātuves, lai ierakstītu.",
+    "noSoundMicrophone": "Mikrofons jau 10 sekundes neuztver skaņu. Pārbaudiet ievades ierīci.",
+    "noSoundSystem": "Sistēmas audio jau 10 sekundes nav skaņas. Pārbaudiet, vai kopīgotajā cilnē vai logā tiek atskaņots audio."
   },
   "meetingBot": {
     "tab": "Ierakstīt sapulci",

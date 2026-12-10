@@ -48,6 +48,8 @@ export const DEFAULT_STRINGS = {
     stoppedSize: 'The recording reached the maximum size of {{limit}}. It was stopped and saved.',
     stoppedStorage: 'This browser is running out of storage. The recording was stopped and saved.',
     noStorage: 'This browser has too little storage left to record.',
+    noSoundMicrophone: 'No sound from the microphone for 10 seconds. Check the input device.',
+    noSoundSystem: 'No sound from the system audio for 10 seconds. Check that the shared tab or window plays audio.',
 };
 
 const lookup = (table, key) => {

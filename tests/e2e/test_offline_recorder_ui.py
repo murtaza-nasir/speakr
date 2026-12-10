@@ -1099,7 +1099,10 @@ def test_the_recorder_records_system_audio_and_both_and_the_app_uploads_them(con
         page.locator("#or-record").click()
         page.locator("#or-stop").wait_for(state="visible", timeout=WAIT)
         state = page.evaluate(MEDIA_STATE)
-        assert state["shareCount"] == 2 and state["micCount"] == 1 and state["contexts"] == ["running"], state
+        # The first AudioContext is the level meter's of the system audio
+        # recording (#706), closed; with both sources the meter uses the
+        # capture's, which mixes them.
+        assert state["shareCount"] == 2 and state["micCount"] == 1 and state["contexts"] == ["closed", "running"], state
         page.wait_for_timeout(3000)
         assert page.evaluate(SESSION_MODE)["mode"] == "both"
         shot(page, "source-both-recording")
@@ -1107,7 +1110,7 @@ def test_the_recorder_records_system_audio_and_both_and_the_app_uploads_them(con
         page.wait_for_function(f"() => document.getElementById('or-status').textContent === {json.dumps(en('offlineRecorder.saved'))}",
                                timeout=WAIT)
         state = page.evaluate(MEDIA_STATE)
-        assert all_stopped(state) and state["contexts"] == ["closed"], state
+        assert all_stopped(state) and state["contexts"] == ["closed", "closed"], state
 
         records = sorted(pending(page), key=lambda r: r["timestamp"])
         assert [r["recordingMode"] for r in records] == ["system", "both"], records

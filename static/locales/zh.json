@@ -3104,6 +3104,8 @@
     "hasContent": "（有内容）",
     "keepAppVisible": "保持此应用可见",
     "keepAppVisibleHint": "最小化或锁屏时录音会暂停。",
+    "noSoundMicrophone": "麦克风已有 10 秒没有声音。请检查输入设备。",
+    "noSoundSystem": "系统音频已有 10 秒没有声音。请检查共享的标签页或窗口是否在播放音频。",
     "notesLabel": "笔记",
     "notesMarkdownLabel": "笔记（Markdown）",
     "uploadSettings": "上传设置",
@@ -4881,7 +4883,9 @@
     "stoppedDuration": "录音已达到最长时长 {{limit}}，已停止并保存。",
     "stoppedSize": "录音已达到最大大小 {{limit}}，已停止并保存。",
     "stoppedStorage": "此浏览器的存储空间即将用尽，录音已停止并保存。",
-    "noStorage": "此浏览器剩余存储空间不足，无法录音。"
+    "noStorage": "此浏览器剩余存储空间不足，无法录音。",
+    "noSoundMicrophone": "麦克风已有 10 秒没有声音。请检查输入设备。",
+    "noSoundSystem": "系统音频已有 10 秒没有声音。请检查共享的标签页或窗口是否在播放音频。"
   },
   "meetingBot": {
     "tab": "录制会议",
