@@ -127,6 +127,58 @@ def test_v1_folder_filter_can_include_descendants(owner):
     assert [r["title"] for r in recursive] == ["child item"]
 
 
+def test_v1_search_folder_filter_can_include_descendants(owner):
+    client, user = owner
+    root = _create(client, "root")
+    child = _create(client, "child", root["id"])
+    db.session.add_all([
+        Recording(user_id=user.id, title="quarterly root", audio_path="/tmp/root.mp3",
+                  status="COMPLETED", folder_id=root["id"]),
+        Recording(user_id=user.id, title="quarterly child", audio_path="/tmp/child.mp3",
+                  status="COMPLETED", folder_id=child["id"]),
+        Recording(user_id=user.id, title="quarterly loose", audio_path="/tmp/loose.mp3",
+                  status="COMPLETED"),
+    ])
+    db.session.commit()
+
+    def titles(query):
+        response = client.get(f"/api/v1/search?q=quarterly&fields=title{query}")
+        assert response.status_code == 200, response.get_json()
+        return {hit["title"] for hit in response.get_json()["results"]}
+
+    assert titles(f"&folder_id={root['id']}") == {"quarterly root"}
+    assert titles(f"&folder_id={root['id']}&include_children=true") == {"quarterly root", "quarterly child"}
+    # Without a folder, or with folder_id=none, the parameter changes nothing
+    assert titles("&include_children=true") == {"quarterly root", "quarterly child", "quarterly loose"}
+    assert titles("&folder_id=none&include_children=true") == {"quarterly loose"}
+
+
+def test_v1_semantic_search_keeps_to_the_folder(owner):
+    from unittest.mock import patch
+    from src.services import search_v1
+    client, user = owner
+    root = _create(client, "root")
+    child = _create(client, "child", root["id"])
+    inside = Recording(user_id=user.id, title="in root", audio_path="/tmp/root.mp3",
+                       status="COMPLETED", folder_id=root["id"])
+    below = Recording(user_id=user.id, title="in child", audio_path="/tmp/child.mp3",
+                      status="COMPLETED", folder_id=child["id"])
+    outside = Recording(user_id=user.id, title="loose", audio_path="/tmp/loose.mp3", status="COMPLETED")
+    db.session.add_all([inside, below, outside])
+    db.session.commit()
+
+    def searched(query):
+        with patch.object(search_v1, "semantic_available", return_value=True), \
+                patch("src.services.embeddings.semantic_search_chunks", return_value=[]) as sem:
+            response = client.get(f"/api/v1/search?q=budget&mode=semantic{query}")
+        assert response.status_code == 200, response.get_json()
+        return set(sem.call_args.args[2]["recording_ids"]) if sem.call_args else set()
+
+    assert searched(f"&folder_id={root['id']}") == {inside.id}
+    assert searched(f"&folder_id={root['id']}&include_children=true") == {inside.id, below.id}
+    assert searched("&folder_id=none") == {outside.id}
+
+
 @pytest.mark.parametrize("parent_id", [True, "1", -1, 999999999])
 def test_invalid_parent_ids_are_refused(owner, parent_id):
     client, _ = owner

@@ -1235,6 +1235,7 @@ Finds words in the titles, participants, notes, summaries and transcripts of you
 | `scope` | string | `own` | `own`, `shared` or `all` (see [List Recordings](#list-recordings)) |
 | `recording_ids` | string | - | Comma list of recording ids |
 | `tag_id`, `folder_id` | - | - | As on [List Recordings](#list-recordings) |
+| `include_children` | boolean | `false` | With an integer `folder_id`, also search the recordings in all descendant folders, as on [List Recordings](#list-recordings). It has no effect without `folder_id` or with `folder_id=none`. |
 | `speaker` | string | - | Transcript hits of this speaker only (exact name, any case). A diarization label such as `SPEAKER_00` is ignored, as if the parameter was not sent. |
 | `date_from`, `date_to` | string | - | ISO dates or date-times; a date alone includes that whole day |
 | `date_field` | string | `meeting_date` | `meeting_date` (the creation time where a recording has none) or `created_at` |

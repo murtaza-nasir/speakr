@@ -112,8 +112,27 @@ def _parse_date(value, end_of_day=False):
     return parsed, False
 
 
+def folder_condition(folder_id, include_children=False):
+    """The folder filter of a search: none for no filter.
+
+    folder_id is an integer, 'none' for recordings in no folder, or None.
+    include_children adds the folder's descendants, as on /recordings
+    (#585, #799); it has no effect without an integer folder_id.
+    """
+    from src.models import Recording
+    if folder_id is None:
+        return None
+    if folder_id == 'none':
+        return Recording.folder_id.is_(None)
+    if include_children:
+        from src.services.folder_tree import folder_filter_ids
+        return Recording.folder_id.in_(folder_filter_ids(folder_id))
+    return Recording.folder_id == folder_id
+
+
 def candidate_query(user, terms, fields, recording_ids=None, tag_id=None, folder_id=None,
-                    date_from=None, date_to=None, date_field='meeting_date', scope='own'):
+                    date_from=None, date_to=None, date_field='meeting_date', scope='own',
+                    include_children=False):
     from src.models import Recording, RecordingTag
     from src.services.recording_scope import scope_condition
     query = Recording.query.filter(scope_condition(user.id, scope))
@@ -122,9 +141,9 @@ def candidate_query(user, terms, fields, recording_ids=None, tag_id=None, folder
     if tag_id:
         query = query.filter(Recording.id.in_(
             db.session.query(RecordingTag.recording_id).filter(RecordingTag.tag_id == tag_id)))
-    if folder_id is not None:
-        query = query.filter(Recording.folder_id.is_(None) if folder_id == 'none'
-                             else Recording.folder_id == folder_id)
+    folder = folder_condition(folder_id, include_children)
+    if folder is not None:
+        query = query.filter(folder)
     when = (func.coalesce(Recording.meeting_date, Recording.created_at) if date_field == 'meeting_date'
             else Recording.created_at)
     if date_from:
@@ -209,11 +228,16 @@ def semantic_available():
 
 
 def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None, date_from=None,
-                    date_to=None, speaker=None, scope='own', **_ignored):
+                    date_to=None, speaker=None, scope='own', folder_id=None, include_children=False,
+                    **_ignored):
     from src.models import Recording
     from src.services.embeddings import SearchResults, search_mode_of, semantic_search_chunks
     from src.services.recording_scope import scope_condition
-    own = [rid for (rid,) in db.session.query(Recording.id).filter(scope_condition(user.id, scope))]
+    candidates = db.session.query(Recording.id).filter(scope_condition(user.id, scope))
+    folder = folder_condition(folder_id, include_children)
+    if folder is not None:
+        candidates = candidates.filter(folder)
+    own = [rid for (rid,) in candidates]
     if recording_ids:
         own = [rid for rid in own if rid in set(recording_ids)]
     if not own:

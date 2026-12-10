@@ -419,6 +419,7 @@ OPENAPI_SPEC = {
                     {"name": "recording_ids", "in": "query", "required": False, "schema": {"type": "string"}},
                     {"name": "tag_id", "in": "query", "required": False, "schema": {"type": "integer"}},
                     {"name": "folder_id", "in": "query", "required": False, "schema": {"type": "string"}},
+                    {"name": "include_children", "in": "query", "required": False, "schema": {"type": "boolean"}, "description": "With folder_id, also search the recordings in all descendant folders"},
                     {"name": "speaker", "in": "query", "required": False, "schema": {"type": "string"}},
                     {"name": "date_from", "in": "query", "required": False, "schema": {"type": "string"}},
                     {"name": "date_to", "in": "query", "required": False, "schema": {"type": "string"}},
@@ -2052,7 +2053,7 @@ def search_recordings_v1():
     """Search titles, participants, notes, summaries and transcripts (mailr spec G3).
 
     Query params: q (2 to 500 characters), mode (keyword | semantic | auto),
-    fields, scope (own), recording_ids, tag_id, folder_id, speaker,
+    fields, scope (own), recording_ids, tag_id, folder_id, include_children, speaker,
     date_from, date_to, date_field (meeting_date | created_at), limit (1-50),
     page (keyword mode).
     """
@@ -2098,6 +2099,7 @@ def search_recordings_v1():
         else:
             return jsonify({'error': translate('server.apiError.invalid_folder_id'), 'code': 'invalid_parameter'}), 400
     filters = dict(recording_ids=recording_ids, tag_id=args.get('tag_id', type=int), folder_id=folder_id,
+                   include_children=args.get('include_children', '').lower() == 'true',
                    date_from=args.get('date_from') or None, date_to=args.get('date_to') or None,
                    date_field=date_field, scope=scope)
     speaker = (args.get('speaker') or '').strip() or None
