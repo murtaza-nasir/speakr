@@ -242,3 +242,25 @@ def test_sources_ignored_for_a_user_turn_and_when_empty():
         doc = new_document()
         append_conversation_turn(doc, role, 'Text', base_url=_BASE, sources=sources)
         assert 'Sources' not in [p.text for p in doc.paragraphs]
+
+
+@pytest.mark.parametrize('text, attr', [
+    ('**See [this](https://example.com)**', 'bold'),
+    ('*See [this](https://example.com)*', 'italic'),
+    ('`[x](y)`', None),
+])
+def test_formatted_text_holding_a_link_is_exported(text, attr):
+    """Bold, italic and code text with a link inside has one group (#802)."""
+    doc = new_document()
+    process_markdown_to_docx(doc, text)
+    runs = [r for p in doc.paragraphs for r in p.runs]
+    assert runs
+    if attr:
+        assert all(getattr(r, attr) for r in runs)
+
+
+def test_a_plain_link_is_still_a_hyperlink():
+    doc = new_document()
+    with app.test_request_context(base_url=_BASE):
+        process_markdown_to_docx(doc, 'See [this](https://example.com)')
+    assert doc.paragraphs[-1]._p.findall(qn('w:hyperlink'))

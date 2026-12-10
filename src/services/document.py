@@ -358,8 +358,10 @@ def process_markdown_to_docx(doc, content, base_url=None):
                     paragraph.add_run(remaining_text[:earliest_pos])
 
                 # Apply formatting for the matched text
-                if '[' in earliest_match.group(0) and '](' in earliest_match.group(0):
-                    # Special handling for links (two groups)
+                # Only the link pattern has two groups (text and URL). The
+                # matched text is no guide: bold, italic or code text can
+                # contain a link and has one group (#802).
+                if earliest_match.re.groups >= 2:
                     matched_pattern(paragraph, earliest_match.group(1), earliest_match.group(2))
                 else:
                     matched_pattern(paragraph, earliest_match.group(1))
