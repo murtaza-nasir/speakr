@@ -2,14 +2,12 @@
 
 A mutation run found them: a number setting (FLOAT) saved by the admin and
 read back, a number or a blank switch an older version stored as text, the
-code of each refusal of the admin save, the refusal of a setting declared
-not editable, where a value comes from (saved, .env or the default), and
+code of each refusal of the admin save, where a value comes from (saved, .env or the default), and
 the row a cleared setting leaves.
 
 SHARED-DB: every test puts back the rows it touched and removes its user.
 """
 
-import dataclasses
 import uuid
 
 import pytest
@@ -130,14 +128,6 @@ def test_the_admin_save_names_the_reason_of_a_refusal_and_saves_nothing(admin, k
     assert _row(key)[0] is None
     if code == "invalid_user_search_scope":
         assert resp.get_json()["error"] == "Invalid user search scope. Must be one of: everyone, groups, exact"
-
-
-def test_a_setting_declared_not_editable_is_refused_by_the_admin_save(admin, monkeypatch):
-    locked = dataclasses.replace(system_settings.BY_KEY["max_concurrent_uploads"], editable=False)
-    monkeypatch.setattr(system_settings, "BY_KEY", {**system_settings.BY_KEY, locked.key: locked})
-    resp = _save(admin, "max_concurrent_uploads", "4")
-    assert resp.status_code == 400 and resp.get_json()["code"] == "setting_not_editable"
-    assert _row("max_concurrent_uploads")[0] is None
 
 
 # --- where a value comes from --------------------------------------------------------

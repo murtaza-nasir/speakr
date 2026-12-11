@@ -63,7 +63,6 @@ class HotSetting:
     choices: Tuple[str, ...] = ()       # accepted values of a string, lower case
     choice_error: Optional[Tuple[str, Optional[str]]] = None  # (error code, choices parameter) on save
     env_aliases: Tuple[str, ...] = ()   # older .env names, read after env
-    editable: bool = True       # the admin settings page may save it
     secret: bool = False        # the value is never returned by an API
     exposed: bool = False       # GET /api/config sends it to every signed-in user
 
@@ -559,9 +558,6 @@ def managed_error(key) -> Optional[str]:
     """The api_error code for a key the generic save refuses, else None."""
     if key in MANAGED_ELSEWHERE:
         return MANAGED_ELSEWHERE[key]
-    s = BY_KEY.get(key) if isinstance(key, str) else None
-    if s is not None and not s.editable:
-        return 'setting_not_editable'
     return None
 
 
