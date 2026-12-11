@@ -6,7 +6,7 @@ read when that flag was set. An installation set up as documented sent no
 speaker counts to WhisperX, also for the watch folder.
 
 app_config reads the environment at import, so each case imports it in a
-fresh interpreter.
+fresh interpreter. The interpreters of the four cases are started together.
 """
 
 import json
@@ -24,28 +24,53 @@ _PROBE = (
 )
 
 
-def _read(**env):
+CASES = {
+    "documented": {"ASR_BASE_URL": "http://whisperx:9000"},
+    "connector": {"TRANSCRIPTION_CONNECTOR": "asr_endpoint", "ASR_BASE_URL": "http://whisperx:9000"},
+    "legacy_flag": {"USE_ASR_ENDPOINT": "true", "ASR_BASE_URL": "http://whisperx:9000"},
+    "no_connector": {},
+}
+
+
+def _start(**env):
     clean = {k: v for k, v in os.environ.items()
              if k not in ("USE_ASR_ENDPOINT", "ASR_BASE_URL", "TRANSCRIPTION_CONNECTOR",
                           "ASR_MIN_SPEAKERS", "ASR_MAX_SPEAKERS")}
     clean.update(env)
-    out = subprocess.run([sys.executable, "-c", _PROBE], cwd=ROOT, env=clean,
-                         capture_output=True, text=True, timeout=120)
-    assert out.returncode == 0, out.stderr[-2000:]
-    return json.loads(out.stdout.strip().splitlines()[-1])
+    return subprocess.Popen([sys.executable, "-c", _PROBE], cwd=ROOT, env=clean,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
-@pytest.mark.parametrize("env", [
-    {"ASR_BASE_URL": "http://whisperx:9000"},                              # as documented
-    {"TRANSCRIPTION_CONNECTOR": "asr_endpoint", "ASR_BASE_URL": "http://whisperx:9000"},
-    {"USE_ASR_ENDPOINT": "true", "ASR_BASE_URL": "http://whisperx:9000"},  # legacy flag
-])
-def test_speaker_counts_are_read_whenever_the_asr_connector_is_active(env):
-    assert _read(ASR_MIN_SPEAKERS="2", ASR_MAX_SPEAKERS="4", **env) == ["2", "4"]
+@pytest.fixture(scope="module")
+def speaker_counts():
+    """case -> (return code, output, errors) of app_config read with speaker counts 2 and 4."""
+    started = {case: _start(ASR_MIN_SPEAKERS="2", ASR_MAX_SPEAKERS="4", **env) for case, env in CASES.items()}
+    done = {}
+    try:
+        for case, process in started.items():
+            out, err = process.communicate(timeout=240)
+            done[case] = (process.returncode, out, err)
+    finally:
+        for process in started.values():
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    return done
 
 
-def test_speaker_counts_are_ignored_without_an_asr_connector():
-    assert _read(ASR_MIN_SPEAKERS="2", ASR_MAX_SPEAKERS="4") == [None, None]
+def _read(speaker_counts, case):
+    code, out, err = speaker_counts[case]
+    assert code == 0, err[-2000:]
+    return json.loads(out.strip().splitlines()[-1])
+
+
+@pytest.mark.parametrize("case", ["documented", "connector", "legacy_flag"])
+def test_speaker_counts_are_read_whenever_the_asr_connector_is_active(speaker_counts, case):
+    assert _read(speaker_counts, case) == ["2", "4"]
+
+
+def test_speaker_counts_are_ignored_without_an_asr_connector(speaker_counts):
+    assert _read(speaker_counts, "no_connector") == [None, None]
 
 
 def test_the_resolver_hands_the_env_defaults_to_every_path(monkeypatch):

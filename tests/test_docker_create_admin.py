@@ -12,40 +12,61 @@ import subprocess
 import sys
 import tempfile
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _run(email):
+def _env(work, email):
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
+    env.update({
+        "SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db",
+        "UPLOAD_FOLDER": f"{work}/uploads",
+        "SECRET_KEY": "admin-test",
+        "TEXT_MODEL_API_KEY": "test-key",
+        "TRANSCRIPTION_API_KEY": "test-key",
+        "TRANSCRIPTION_BASE_URL": "https://api.openai.com/v1",
+        "DISABLE_VOICE_EMBEDDING_CHECK": "true",
+        "ENABLE_AUTO_PROCESSING": "false",
+        "ADMIN_USERNAME": "admin",
+        "ADMIN_EMAIL": email,
+        "ADMIN_PASSWORD": "changeme-please",
+    })
+    return env
+
+
+@pytest.fixture(scope="module")
+def empty_database():
+    """A database with the tables of the app and no account, created once.
+
+    Creating it starts the app in a process of its own, so each test runs the
+    script on a copy of this file.
+    """
+    work = tempfile.mkdtemp(prefix="speakr-admin-schema-")
+    try:
+        subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
+                       cwd=ROOT, env=_env(work, "admin@example.com"), check=True, capture_output=True, timeout=300)
+        yield f"{work}/t.db"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _run(empty_database, email):
     work = tempfile.mkdtemp(prefix="speakr-admin-")
     try:
-        env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
-        env.update({
-            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db",
-            "UPLOAD_FOLDER": f"{work}/uploads",
-            "SECRET_KEY": "admin-test",
-            "TEXT_MODEL_API_KEY": "test-key",
-            "TRANSCRIPTION_API_KEY": "test-key",
-            "TRANSCRIPTION_BASE_URL": "https://api.openai.com/v1",
-            "DISABLE_VOICE_EMBEDDING_CHECK": "true",
-            "ENABLE_AUTO_PROCESSING": "false",
-            "ADMIN_USERNAME": "admin",
-            "ADMIN_EMAIL": email,
-            "ADMIN_PASSWORD": "changeme-please",
-        })
-        subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
-                       cwd=ROOT, env=env, check=True, capture_output=True, timeout=300)
-        return subprocess.run([sys.executable, "scripts/docker_create_admin.py"], cwd=ROOT, env=env,
+        shutil.copy(empty_database, f"{work}/t.db")
+        return subprocess.run([sys.executable, "scripts/docker_create_admin.py"], cwd=ROOT, env=_env(work, email),
                               capture_output=True, text=True, timeout=300)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def test_the_example_admin_address_is_accepted():
-    done = _run("admin@example.com")
+def test_the_example_admin_address_is_accepted(empty_database):
+    done = _run(empty_database, "admin@example.com")
     assert done.returncode == 0, done.stdout[-800:] + done.stderr[-800:]
 
 
-def test_a_malformed_admin_address_is_still_rejected():
-    done = _run("not-an-address")
+def test_a_malformed_admin_address_is_still_rejected(empty_database):
+    done = _run(empty_database, "not-an-address")
     assert done.returncode == 1
     assert "Invalid email" in done.stdout

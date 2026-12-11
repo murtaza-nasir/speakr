@@ -284,7 +284,9 @@ def test_an_account_without_a_fixed_default_zone_has_no_zone(cleanup):
         assert (u.timezone_mode, u.timezone) == ("auto", None)
 
 
-def _script_env(work, **extra):
+def _script_env(work, empty_database=None, **extra):
+    """The environment of an admin script on the database in ``work``: a copy
+    of ``empty_database``, or a new one when none is given."""
     env_vars = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
     env_vars.update({
         "SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db", "UPLOAD_FOLDER": f"{work}/uploads",
@@ -296,9 +298,25 @@ def _script_env(work, **extra):
         "DEFAULT_EXTRACT_EVENTS": "true",
     })
     env_vars.update(extra)
-    subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
-                   cwd=ROOT, env=env_vars, check=True, capture_output=True, timeout=300)
+    if empty_database:
+        shutil.copy(empty_database, f"{work}/t.db")
+    else:
+        subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
+                       cwd=ROOT, env=env_vars, check=True, capture_output=True, timeout=300)
     return env_vars
+
+
+@pytest.fixture(scope="module")
+def empty_database():
+    """A database with the tables of the app and no account, created once with
+    the DEFAULT_* variables of _script_env. Creating it starts the app in a
+    process of its own, so each script test works on a copy of this file."""
+    work = tempfile.mkdtemp(prefix="speakr-userdefaults-schema-")
+    try:
+        _script_env(work)
+        yield f"{work}/t.db"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _script_row(work, username):
@@ -311,10 +329,10 @@ def _script_row(work, username):
         con.close()
 
 
-def test_the_admin_from_the_environment_gets_every_default():
+def test_the_admin_from_the_environment_gets_every_default(empty_database):
     work = tempfile.mkdtemp(prefix="speakr-userdefaults-")
     try:
-        env_vars = _script_env(work, ADMIN_USERNAME="admin", ADMIN_EMAIL="admin@example.com",
+        env_vars = _script_env(work, empty_database, ADMIN_USERNAME="admin", ADMIN_EMAIL="admin@example.com",
                                ADMIN_PASSWORD="changeme-please")
         done = subprocess.run([sys.executable, "scripts/docker_create_admin.py"], cwd=ROOT, env=env_vars,
                               capture_output=True, text=True, timeout=300)
@@ -324,10 +342,10 @@ def test_the_admin_from_the_environment_gets_every_default():
         shutil.rmtree(work, ignore_errors=True)
 
 
-def test_the_interactive_admin_script_writes_every_default():
+def test_the_interactive_admin_script_writes_every_default(empty_database):
     work = tempfile.mkdtemp(prefix="speakr-userdefaults-")
     try:
-        env_vars = _script_env(work)
+        env_vars = _script_env(work, empty_database)
         code = ("import getpass, scripts.create_admin as m; "
                 "getpass.getpass = lambda prompt='': 'changeme-please'; m.create_admin_user()")
         done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env_vars,
