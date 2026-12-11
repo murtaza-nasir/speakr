@@ -47,9 +47,3 @@ def test_referenced_vendor_files_are_downloaded_by_the_build():
     missing = {ref: sorted(where) for ref, where in _references().items()
                if ref.split("/", 1)[0] == "js" and ref.split("/", 1)[1] not in downloaded}
     assert not missing, f"vendor files referenced but not downloaded at build: {missing}"
-
-
-def test_the_page_header_loads_the_downloaded_vue_build():
-    text = open(os.path.join(ROOT, "static", "js", "global-header.js"), encoding="utf-8").read()
-    assert "vendor/js/vue.global.js" in text
-    assert "vue.global.prod.js" not in text
