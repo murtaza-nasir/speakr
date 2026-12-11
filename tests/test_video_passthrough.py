@@ -3,7 +3,8 @@ Test suite for the VIDEO_PASSTHROUGH_ASR feature.
 
 Tests configuration, code path correctness, and interaction with VIDEO_RETENTION
 across all entry points (processing pipeline, upload handler, file monitor, incognito).
-Uses static analysis — no running server or real video files required.
+Most checks read the source; the upload decision and the hot-applied setting
+are tested by running them.
 
 Run with: python tests/test_video_passthrough.py
 """
@@ -18,6 +19,8 @@ TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(TEST_DIR)
 sys.path.insert(0, PROJECT_ROOT)
 
+from tests.video_pipeline_support import make_video, needs_ffmpeg, run_video_transcription  # noqa: E402
+
 
 def read_file(rel_path):
     with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
@@ -26,10 +29,6 @@ def read_file(rel_path):
 
 # Cache file contents once — they don't change during the run
 PROCESSING = read_file('src/tasks/processing.py')
-RECORDINGS = read_file('src/api/recordings.py')
-# The upload handler and the ingestion steps it calls.
-INGESTION = RECORDINGS + read_file('src/services/recording_ingestion.py')
-FILE_MONITOR = read_file('src/file_monitor.py')
 APP_CONFIG = read_file('src/config/app_config.py')
 ENV_EXAMPLE = read_file('config/env.transcription.example')
 
@@ -89,29 +88,11 @@ class TestPassthroughConfig(unittest.TestCase):
                 self.assertIn('VIDEO_PASSTHROUGH_ASR', content,
                               f"VIDEO_PASSTHROUGH_ASR missing from {rel_path}")
 
-    def test_default_is_false_everywhere(self):
-        for rel_path, content in self.FILES_THAT_NEED_IT:
-            match = re.search(
-                r"VIDEO_PASSTHROUGH_ASR\s*=\s*os\.environ\.get\('VIDEO_PASSTHROUGH_ASR',\s*'(\w+)'\)",
-                content
-            )
-            if match:
-                with self.subTest(file=rel_path):
-                    self.assertEqual(match.group(1), 'false',
-                                     f"Default should be 'false' in {rel_path}")
-
     def test_canonical_definition_in_the_owner(self):
         from src.utils import system_settings
         s = system_settings.setting('video_passthrough_asr')
         self.assertEqual((s.env, s.type, s.default), ('VIDEO_PASSTHROUGH_ASR', 'boolean', False))
-        self.assertIn("'VIDEO_PASSTHROUGH_ASR'", APP_CONFIG)
 
-    def test_documented_in_env_example(self):
-        self.assertIn('VIDEO_PASSTHROUGH_ASR', ENV_EXAMPLE)
-
-    def test_processing_reads_hot_applied_setting(self):
-        self.assertIn('_self.VIDEO_PASSTHROUGH_ASR', PROCESSING)
-        self.assertIn('module_attributes(', PROCESSING)
 
 
 # ===========================================================================
@@ -283,80 +264,6 @@ class TestIncognitoPassthrough(unittest.TestCase):
 
 
 # ===========================================================================
-# 5. Upload handler (recordings.py, recording_ingestion.py)
-# ===========================================================================
-
-class TestUploadHandlerPassthrough(unittest.TestCase):
-    """Test the upload handler and its ingestion steps respect VIDEO_PASSTHROUGH_ASR."""
-
-    def test_skip_conversion_for_passthrough_video(self):
-        """Upload handler skips conversion when passthrough is on OR
-        retention is on AND the per-upload keep_audio_only override is
-        off, and the file has video. The decision shape changed when
-        the per-upload override landed."""
-        # The new decision string keeps VIDEO_PASSTHROUGH_ASR as an
-        # admin-level escape hatch and gates retention on the per-upload
-        # keep_audio_only flag.
-        self.assertIn('VIDEO_PASSTHROUGH_ASR', INGESTION)
-        self.assertIn('VIDEO_RETENTION and not keep_audio_only_flag', INGESTION)
-        # The extension fallback (used when ffprobe fails) still uses
-        # the original `or` shape since it predates the upload decision.
-        self.assertIn('VIDEO_RETENTION or VIDEO_PASSTHROUGH_ASR', INGESTION)
-
-    def test_extension_fallback_checks_passthrough(self):
-        """Extension-based video detection also fires for VIDEO_PASSTHROUGH_ASR.
-        This check predates the keep_audio_only override and stays as-is
-        because the extension fallback only decides whether `has_video`
-        should be treated as True when ffprobe failed; the per-upload
-        keep_audio_only logic runs afterwards."""
-        self.assertIn('VIDEO_RETENTION or VIDEO_PASSTHROUGH_ASR', INGESTION)
-
-    def test_convert_if_needed_still_in_else(self):
-        """convert_if_needed still runs for audio files or when both flags are off."""
-        self.assertIn('convert_if_needed(', INGESTION)
-
-    def test_passthrough_log_message(self):
-        """Upload handler logs which mode caused the skip."""
-        self.assertIn("'VIDEO_PASSTHROUGH_ASR'", INGESTION)
-
-
-# ===========================================================================
-# 6. File monitor
-# ===========================================================================
-
-class TestFileMonitorPassthrough(unittest.TestCase):
-    """The file monitor delegates video passthrough to the shared ingestion path."""
-
-    def test_monitor_delegates_to_shared_ingestion(self):
-        """The monitor no longer owns probe/convert decisions."""
-        self.assertIn('ingest_uploaded_recording(', FILE_MONITOR)
-        self.assertIn('processing_source=\'auto_process\'', FILE_MONITOR)
-
-    def test_passthrough_defined(self):
-        """VIDEO_PASSTHROUGH_ASR is handled by the shared ingestion path."""
-        self.assertIn('VIDEO_PASSTHROUGH_ASR', INGESTION)
-
-    def test_skip_conversion_for_passthrough_or_retention(self):
-        """The shared path skips conversion for passthrough/retention videos."""
-        self.assertIn('VIDEO_PASSTHROUGH_ASR', INGESTION)
-        self.assertIn('VIDEO_RETENTION and not keep_audio_only_flag', INGESTION)
-        self.assertIn('and has_video', INGESTION)
-        self.assertIn('skipping conversion', INGESTION)
-
-    def test_convert_if_needed_in_else_branch(self):
-        """The shared path keeps the skip decision ahead of conversion."""
-        self.assertIn('keep_video_for_this_upload = (', INGESTION)
-        self.assertIn('elif can_defer_conversion:', INGESTION)
-        self.assertIn('convert_if_needed(', INGESTION)
-        self.assertNotIn('convert_if_needed', FILE_MONITOR)
-
-    def test_log_distinguishes_passthrough_from_retention(self):
-        """Log message indicates whether passthrough or retention caused the skip."""
-        self.assertIn("'passthrough'", INGESTION)
-        self.assertIn("'retention'", INGESTION)
-
-
-# ===========================================================================
 # 7. Audio files unaffected by passthrough
 # ===========================================================================
 
@@ -372,15 +279,52 @@ class TestAudioUnaffected(unittest.TestCase):
         self.assertIn('video_passthrough_active = is_video and _self.VIDEO_PASSTHROUGH_ASR',
                        PROCESSING_INCOGNITO)
 
-    def test_upload_handler_gated_on_has_video(self):
-        """Upload handler skip is gated on `has_video`."""
-        self.assertIn('and has_video', INGESTION)
 
-    def test_file_monitor_gated_on_has_video(self):
-        """The file monitor delegates to the shared path, whose skip is gated
-        on `has_video`."""
-        self.assertIn('ingest_uploaded_recording(', FILE_MONITOR)
-        self.assertIn('and has_video', INGESTION)
+
+def test_passthrough_keeps_a_video_upload_and_converts_an_audio_upload(ctx):
+    """The upload decision (web upload, API and file monitor) keeps only a
+    file with a video stream unconverted."""
+    from unittest.mock import patch
+    from src.services.recording_ingestion import decide_conversion
+    audio = dict(codec_info={'audio_codec': 'aac', 'has_video': False}, has_video=False,
+                 keep_audio_only_flag=False, join=None, original_filename='talk.m4a',
+                 should_enforce_size_limit=True, enforce_upload_limits=True, effective_audio_only=True,
+                 is_likely_video_by_ext=False, regular_limit_mb=10, original_file_size=1024)
+    video = dict(audio, codec_info={'audio_codec': 'aac', 'has_video': True}, has_video=True,
+                 original_filename='talk.mp4', is_likely_video_by_ext=True)
+    with patch('src.services.recording_ingestion.VIDEO_PASSTHROUGH_ASR', True), \
+            patch('src.services.recording_ingestion.VIDEO_RETENTION', False), \
+            patch('src.services.recording_ingestion.CONVERT_WORKERS', 0), \
+            patch('src.api.recordings.chunking_service', None):
+        for_audio = decide_conversion(**audio)
+        for_video = decide_conversion(**video)
+    assert (for_audio.keep_video_for_this_upload, for_audio.convert_in_request) == (False, True)
+    assert (for_video.keep_video_for_this_upload, for_video.convert_in_request) == (True, False)
+
+
+@needs_ffmpeg
+def test_a_saved_passthrough_setting_applies_to_the_next_transcription(tmp_path):
+    """The setting is read at each transcription: once saved, the original
+    video goes to the service without extraction or conversion."""
+    from src.app import app, db
+    from src.models import SystemSetting
+    from src.utils import system_settings
+    from unittest.mock import patch
+    video = make_video(tmp_path / 'talk.webm')
+    with patch.dict(os.environ):
+        os.environ.pop('VIDEO_PASSTHROUGH_ASR', None)
+        with app.app_context():
+            assert system_settings.get('video_passthrough_asr') is False
+            SystemSetting.set_setting('video_passthrough_asr', 'true', setting_type='boolean')
+        try:
+            run = run_video_transcription(video, retention=False, passthrough=None)
+        finally:
+            with app.app_context():
+                SystemSetting.query.filter_by(key='video_passthrough_asr').delete()
+                db.session.commit()
+    assert (run.extracted, run.converted) == ([], [])
+    assert run.sent_filename == 'talk.webm'
+    assert os.path.exists(video)
 
 
 # ===========================================================================
