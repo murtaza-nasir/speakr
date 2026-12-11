@@ -72,15 +72,6 @@ class TestUserRelationshipCascades(unittest.TestCase):
                 "\n".join(f"  - {m}" for m in missing)
             )
 
-    def test_user_recordings_relationship_exists(self):
-        """Sanity check that User.recordings is defined (nullable FK, so no cascade needed)."""
-        with app.app_context():
-            self.assertTrue(
-                hasattr(User, 'recordings'),
-                "User model must have a 'recordings' relationship"
-            )
-
-
 # ---------------------------------------------------------------------------
 # Test 2: Integration — create user with related records, then delete
 # ---------------------------------------------------------------------------

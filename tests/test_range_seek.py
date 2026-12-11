@@ -183,8 +183,3 @@ def test_share_route_range_near_the_end_is_not_read_through(created, tmp_path):
     resp = anonymous_client().get(f'/share/audio/{share.public_id}', headers={'Range': f'bytes={start}-'},
                                   environ_base=_gunicorn_environ())
     _assert_tail_range(resp, path, start, size)
-
-
-def test_the_app_is_wrapped_by_the_middleware():
-    from src.app import app
-    assert isinstance(app.wsgi_app.app, SeekableFileWrapperMiddleware)

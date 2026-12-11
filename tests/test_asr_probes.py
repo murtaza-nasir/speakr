@@ -344,12 +344,21 @@ def test_probe_filters_discovery_but_test_counts_all(fake_http):
     assert [m['id'] for m in filter_probe_models(result.models, connector.MODEL_FILTERS)] == ['whisper-1']
 
 
-def test_discovery_filters_per_connector():
-    assert OpenAIWhisperConnector.MODEL_FILTERS == ('whisper',)
-    assert OpenAITranscribeConnector.MODEL_FILTERS == ('transcribe', 'whisper')
-    assert MistralTranscriptionConnector.MODEL_FILTERS == ('voxtral',)
-    assert MosslandTranscriptionConnector.MODEL_FILTERS == ('moss-transcribe',)
-    assert ASREndpointConnector.MODEL_FILTERS == ()
+LISTED = ['whisper-1', 'gpt-4o-transcribe', 'gpt-4o-mini-tts', 'voxtral-mini-latest', 'mistral-large-latest',
+          'moss-transcribe-v1', 'gpt-4o']
+
+
+@pytest.mark.parametrize('connector, offered', [
+    (OpenAIWhisperConnector, ['whisper-1']),
+    # A filter is a part of the id: 'transcribe' is also in the Mossland id
+    (OpenAITranscribeConnector, ['whisper-1', 'gpt-4o-transcribe', 'moss-transcribe-v1']),
+    (MistralTranscriptionConnector, ['voxtral-mini-latest']),
+    (MosslandTranscriptionConnector, ['moss-transcribe-v1']),
+    (ASREndpointConnector, LISTED),
+])
+def test_discovery_offers_the_audio_models_of_each_connector(connector, offered):
+    models = [{'id': name} for name in LISTED]
+    assert [m['id'] for m in filter_probe_models(models, connector.MODEL_FILTERS)] == offered
 
 
 def test_health_check_unchanged():

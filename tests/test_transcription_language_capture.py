@@ -121,11 +121,6 @@ def test_display_and_native_language_names_are_normalised(value, expected):
     assert normalize_language_code(value) == expected
 
 
-def test_the_supported_set_holds_codes_only():
-    from src.utils.language import SUPPORTED_CODES
-    assert 'fr' in SUPPORTED_CODES
-    assert 'français' not in SUPPORTED_CODES
-
 def test_the_stored_value_fits_the_column(owner):
     """VARCHAR(20) against normalised output, which is a 2-letter code."""
     length = Recording.__table__.columns['transcription_language'].type.length

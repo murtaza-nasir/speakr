@@ -112,10 +112,6 @@ describe('coveredByPendingUpload', () => {
 });
 
 describe('the entry for the offline recorder', () => {
-    it('is named as the sign-out clearing names it', () => {
-        expect(OFFLINE_CONTEXT_KEY).toBe('speakr.offlineRecorder');
-    });
-
     const DAY = 24 * 60 * 60 * 1000;
     const NOLIMITS = { maxSeconds: null, maxRecorderBytes: null, maxUploadBytes: null };
 

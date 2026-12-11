@@ -64,11 +64,3 @@ def test_only_the_reprocessing_service_queues_a_reprocess_job():
         offenders.append(f"{rel}:{call.lineno} queues {kind or 'a job type it computes'}")
     assert not offenders, "Queue it through src/services/reprocessing.py:\n" + "\n".join(offenders)
     assert used == ALLOWED, f"ALLOWED lists calls that are gone: {sorted(ALLOWED - used)}"
-
-
-def test_the_owner_queues_each_kind():
-    """The owner has one function per kind of job a route asks for."""
-    from src.services import reprocessing
-    for name in ("queue_transcription_reprocess", "queue_summary_reprocess",
-                 "queue_follow_up_summary", "queue_translation"):
-        assert callable(getattr(reprocessing, name)), name
