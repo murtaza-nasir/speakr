@@ -18,20 +18,13 @@ const formatDuration = (s) => (s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 
 const label = (copy) => copySpanLabel(copy, { t, formatTime, formatDuration });
 
 describe('copySpanLabel', () => {
-    it('shows the start, the end and the kept length of a trimmed copy', () => {
-        expect(label({ upload_trim_start: 5, upload_trim_end: 15, kept_seconds: 10 })).toBe('0:05 to 0:15, 10s');
-    });
-
-    it('shows an untrimmed copy as the whole file', () => {
-        expect(label({ upload_trim_start: null, upload_trim_end: null, kept_seconds: 91.49 })).toBe('Whole file, 1m 31s');
-    });
-
-    it('reads a blank start as 0:00', () => {
-        expect(label({ upload_trim_start: null, upload_trim_end: 4, kept_seconds: 4 })).toBe('0:00 to 0:04, 4s');
-    });
-
-    it('ends a copy with a blank end at the start plus the kept length', () => {
-        expect(label({ upload_trim_start: 5, upload_trim_end: null, kept_seconds: 55 })).toBe('0:05 to 1:00, 55s');
+    it.each([
+        ['shows the start, the end and the kept length of a trimmed copy', 5, 15, 10, '0:05 to 0:15, 10s'],
+        ['shows an untrimmed copy as the whole file', null, null, 91.49, 'Whole file, 1m 31s'],
+        ['reads a blank start as 0:00', null, 4, 4, '0:00 to 0:04, 4s'],
+        ['ends a copy with a blank end at the start plus the kept length', 5, null, 55, '0:05 to 1:00, 55s'],
+    ])('%s', (_name, start, end, kept, text) => {
+        expect(label({ upload_trim_start: start, upload_trim_end: end, kept_seconds: kept })).toBe(text);
     });
 
     it('leaves out the length when the server does not know it', () => {

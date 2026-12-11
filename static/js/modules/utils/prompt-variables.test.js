@@ -15,41 +15,23 @@ describe('extractVariableNames', () => {
         expect(extractVariableNames({})).toEqual([]);
     });
 
-    it('extracts a single variable', () => {
-        expect(extractVariableNames('Agenda: {{agenda}}')).toEqual(['agenda']);
-    });
-
-    it('extracts multiple variables in source order', () => {
-        expect(extractVariableNames('{{a}} then {{b}} then {{c}}')).toEqual(['a', 'b', 'c']);
-    });
-
-    it('deduplicates repeated variables, keeping first-seen order', () => {
-        expect(extractVariableNames('{{a}} {{b}} {{a}} {{c}} {{b}}')).toEqual(['a', 'b', 'c']);
-    });
-
-    it('tolerates whitespace inside the braces', () => {
-        expect(extractVariableNames('{{ agenda }} {{  location  }}')).toEqual(['agenda', 'location']);
-    });
-
-    it('accepts identifier-shaped names with digits and underscores', () => {
-        expect(extractVariableNames('{{user_1}} {{_private}} {{a1b2}}')).toEqual(['user_1', '_private', 'a1b2']);
-    });
-
-    it('rejects identifiers that start with a digit', () => {
-        expect(extractVariableNames('{{1bad}} {{2nd}}')).toEqual([]);
-    });
-
-    it('rejects identifiers with hyphens or other punctuation', () => {
-        expect(extractVariableNames('{{has-hyphen}} {{has.dot}} {{has space}}')).toEqual([]);
-    });
-
-    it('rejects unicode identifiers (ASCII-only by design)', () => {
+    it.each([
+        ['extracts a single variable', 'Agenda: {{agenda}}', ['agenda']],
+        ['extracts multiple variables in source order', '{{a}} then {{b}} then {{c}}', ['a', 'b', 'c']],
+        ['deduplicates repeated variables, keeping first-seen order', '{{a}} {{b}} {{a}} {{c}} {{b}}', ['a', 'b', 'c']],
+        ['tolerates whitespace inside the braces', '{{ agenda }} {{  location  }}', ['agenda', 'location']],
+        ['accepts identifier-shaped names with digits and underscores', '{{user_1}} {{_private}} {{a1b2}}', ['user_1', '_private', 'a1b2']],
+        ['rejects identifiers that start with a digit', '{{1bad}} {{2nd}}', []],
+        ['rejects identifiers with hyphens or other punctuation', '{{has-hyphen}} {{has.dot}} {{has space}}', []],
         // Documented limitation in src/utils/prompt_variables.py
-        expect(extractVariableNames('{{café}} {{日本}}')).toEqual([]);
-    });
-
-    it('does not match single braces', () => {
-        expect(extractVariableNames('{not_a_var} {also not}')).toEqual([]);
+        ['rejects unicode identifiers (ASCII-only by design)', '{{café}} {{日本}}', []],
+        ['does not match single braces', '{not_a_var} {also not}', []],
+        // The frontend never substitutes — it just enumerates names. The
+        // backend single-pass re.sub guarantees the same on the server.
+        ['treats SSTI probe identifiers as plain names (no eval, no attribute access)',
+            '{{__class__}} {{config}} {{__import__}}', ['__class__', 'config', '__import__']],
+    ])('%s', (_name, template, names) => {
+        expect(extractVariableNames(template)).toEqual(names);
     });
 
     it('does not match unbalanced braces', () => {
@@ -57,13 +39,6 @@ describe('extractVariableNames', () => {
         expect(extractVariableNames('unclosed}}')).toEqual([]);
     });
 
-    it('treats SSTI probe identifiers as plain names (no eval, no attribute access)', () => {
-        // The frontend never substitutes — it just enumerates names. The
-        // backend single-pass re.sub guarantees the same on the server.
-        expect(extractVariableNames('{{__class__}} {{config}} {{__import__}}')).toEqual([
-            '__class__', 'config', '__import__',
-        ]);
-    });
 });
 
 describe('inferVarLabel', () => {

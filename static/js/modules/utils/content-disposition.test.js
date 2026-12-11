@@ -16,40 +16,20 @@ describe('filenameFromContentDisposition', () => {
         expect(filenameFromContentDisposition('', 'transcript.md')).toBe('transcript.md');
     });
 
-    it('reads a plain ASCII filename', () => {
-        expect(filenameFromContentDisposition(
-            'attachment; filename="meeting notes.md"', 'transcript.md',
-        )).toBe('meeting notes.md');
+    it.each([
+        ['reads a plain ASCII filename', 'attachment; filename="meeting notes.md"', 'transcript.md', 'meeting notes.md'],
+        ['prefers filename* over the ASCII fallback',
+            'attachment; filename="transcript-46.md"; '
+            + "filename*=UTF-8''%D0%92%D0%BD%D1%83%D1%82%D1%80%D0%B5%D0%BD%D0%BD%D0%B8%D0%B9.md",
+            'transcript.md', 'Внутренний.md'],
+        ['accepts a lowercase charset label', "attachment; filename*=utf-8''%E4%BC%9A%E8%AD%B0.txt", 'transcript.txt', '会議.txt'],
+        ['stops filename* at the parameter separator', "attachment; filename*=UTF-8''report.md; foo=bar", 'transcript.md', 'report.md'],
+        ['falls back to the ASCII name when filename* is malformed',
+            'attachment; filename="transcript-46.md"; filename*=UTF-8\'\'%E0%A4%A', 'transcript.md', 'transcript-46.md'],
+        ['reads an unquoted filename parameter', 'attachment; filename=notes.txt', 'transcript.txt', 'notes.txt'],
+        ['returns the fallback when the header carries no filename', 'attachment', 'transcript.md', 'transcript.md'],
+    ])('%s', (_name, header, fallback, filename) => {
+        expect(filenameFromContentDisposition(header, fallback)).toBe(filename);
     });
 
-    it('prefers filename* over the ASCII fallback', () => {
-        const header = 'attachment; filename="transcript-46.md"; '
-            + "filename*=UTF-8''%D0%92%D0%BD%D1%83%D1%82%D1%80%D0%B5%D0%BD%D0%BD%D0%B8%D0%B9.md";
-        expect(filenameFromContentDisposition(header, 'transcript.md')).toBe('Внутренний.md');
-    });
-
-    it('accepts a lowercase charset label', () => {
-        const header = "attachment; filename*=utf-8''%E4%BC%9A%E8%AD%B0.txt";
-        expect(filenameFromContentDisposition(header, 'transcript.txt')).toBe('会議.txt');
-    });
-
-    it('stops filename* at the parameter separator', () => {
-        const header = "attachment; filename*=UTF-8''report.md; foo=bar";
-        expect(filenameFromContentDisposition(header, 'transcript.md')).toBe('report.md');
-    });
-
-    it('falls back to the ASCII name when filename* is malformed', () => {
-        const header = 'attachment; filename="transcript-46.md"; filename*=UTF-8\'\'%E0%A4%A';
-        expect(filenameFromContentDisposition(header, 'transcript.md')).toBe('transcript-46.md');
-    });
-
-    it('reads an unquoted filename parameter', () => {
-        expect(filenameFromContentDisposition(
-            'attachment; filename=notes.txt', 'transcript.txt',
-        )).toBe('notes.txt');
-    });
-
-    it('returns the fallback when the header carries no filename', () => {
-        expect(filenameFromContentDisposition('attachment', 'transcript.md')).toBe('transcript.md');
-    });
 });

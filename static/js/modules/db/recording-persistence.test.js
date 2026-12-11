@@ -258,7 +258,8 @@ describe('recording-persistence', () => {
         it('warns and returns when there is no active session', async () => {
             await mod.initDB();
             await mod.updateRecordingMetadata({ duration: 1 });
-            expect(console.warn).toHaveBeenCalled();
+            expect(console.warn).toHaveBeenCalledWith('[RecordingDB] No active session to update');
+            expect(mock.stores.get(STORE_NAME).get('current')).toBeUndefined();
         });
 
         it('swallows errors from the store', async () => {

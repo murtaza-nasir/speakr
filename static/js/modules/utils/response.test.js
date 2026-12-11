@@ -51,9 +51,18 @@ describe('readJsonResponse', () => {
         }
     });
 
-    it('prefers the application error message when the server sent JSON', async () => {
-        await expect(readJsonResponse(res({ ok: false, status: 400, body: '{"error":"No valid transcription available"}' }), t))
-            .rejects.toThrow('No valid transcription available');
+    it.each([
+        ['prefers the application error message when the server sent JSON',
+            { ok: false, status: 400, body: '{"error":"No valid transcription available"}' }, 'No valid transcription available'],
+        ['still reads a 401 with a JSON body as the app message, not the login page',
+            { ok: false, status: 401, body: '{"error":"Token revoked"}' }, 'Token revoked'],
+        ['treats a 401 as an expired session', { ok: false, status: 401, body: '' }, 'errors.sessionExpiredReload'],
+        ['treats a redirect to the login page as an expired session',
+            { ok: false, status: 200, redirected: true, body: '<html>login</html>' }, 'errors.sessionExpiredReload'],
+        ['reports a 5xx with its status', { ok: false, status: 503, body: '' }, 'errors.serverErrorWithStatus:{"status":503}'],
+        ['rejects a 200 whose body is not JSON', { ok: true, status: 200, body: '<html>oops</html>' }, 'errors.responseNotJson'],
+    ])('%s', async (_name, response, message) => {
+        await expect(readJsonResponse(res(response), t)).rejects.toThrow(message);
     });
 
     it('lets a real 403 from the app through instead of calling it an expired session', async () => {
@@ -66,34 +75,9 @@ describe('readJsonResponse', () => {
             .rejects.toThrow('You do not have permission to reprocess this recording');
     });
 
-    it('still reads a 401 with a JSON body as the app message, not the login page', async () => {
-        await expect(readJsonResponse(res({ ok: false, status: 401, body: '{"error":"Token revoked"}' }), t))
-            .rejects.toThrow('Token revoked');
-    });
-
-    it('treats a 401 as an expired session', async () => {
-        await expect(readJsonResponse(res({ ok: false, status: 401, body: '' }), t))
-            .rejects.toThrow('errors.sessionExpiredReload');
-    });
-
-    it('treats a redirect to the login page as an expired session', async () => {
-        await expect(readJsonResponse(res({ ok: false, status: 200, redirected: true, body: '<html>login</html>' }), t))
-            .rejects.toThrow('errors.sessionExpiredReload');
-    });
-
-    it('reports a 5xx with its status', async () => {
-        await expect(readJsonResponse(res({ ok: false, status: 503, body: '' }), t))
-            .rejects.toThrow('errors.serverErrorWithStatus:{"status":503}');
-    });
-
     it('uses the caller fallback key for anything else', async () => {
         await expect(readJsonResponse(res({ ok: false, status: 418, body: '' }), t, 'errors.reprocessSummaryFailed'))
             .rejects.toThrow('errors.reprocessSummaryFailed:{"status":418}');
-    });
-
-    it('rejects a 200 whose body is not JSON', async () => {
-        await expect(readJsonResponse(res({ ok: true, status: 200, body: '<html>oops</html>' }), t))
-            .rejects.toThrow('errors.responseNotJson');
     });
 
     it('survives a body that cannot be read at all', async () => {
