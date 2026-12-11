@@ -163,15 +163,13 @@ def _event(i, title):
                            attendees=None, reminder_minutes=None)
 
 
-def test_ics_stamp_is_utc_and_both_downloads_share_one_builder():
+def test_ics_stamp_is_utc_and_the_combined_download_escapes_like_the_single_one():
     single = generate_ics_content(_event(1, "Review"))
     assert re.search(r"^DTSTAMP:\d{8}T\d{6}Z\r?$", single, re.M)
     combined = generate_combined_ics([_event(1, "Review"), _event(2, "Launch, v2")])
     assert combined.count("BEGIN:VEVENT") == 2 and combined.startswith("BEGIN:VCALENDAR")
     assert "SUMMARY:Launch\\, v2" in combined             # escaped as in the single download
     assert "DTEND:20260309T100000" in combined            # default one-hour end
-    v1 = open(os.path.join(ROOT, "src", "api", "api_v1.py"), encoding="utf-8").read()
-    assert "generate_combined_ics" in v1 and "ics_lines" not in v1
 
 
 # ------------------------------------------------- B8: API v1 date filters

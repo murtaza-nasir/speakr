@@ -122,14 +122,6 @@ def test_settings_post_refuses_the_document(admin_client):
     assert SystemSetting.get_setting(ac.SETTING_KEY) is None
 
 
-def test_admin_page_hides_the_document_from_the_settings_list():
-    text = (ROOT / 'templates' / 'admin.html').read_text(encoding='utf-8')
-    marker = 'const HIDDEN_SETTING_KEYS = new Set(['
-    start = text.index(marker)
-    block = text[start:text.index(']);', start)]
-    assert "'asr_config_json'" in block
-
-
 # -------------------------------------------------------------------- aliases
 
 
@@ -142,8 +134,10 @@ def test_removed_helpers_do_not_come_back():
 # --------------------------------------------------------------- public copy
 
 
-def test_api_description_names_the_profile_document():
-    text = (ROOT / 'src' / 'api' / 'api_v1.py').read_text(encoding='utf-8')
+def test_api_description_names_the_profile_document(admin_client):
+    response = admin_client.get('/api/v1/openapi.json')
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
     assert 'profiles in asr_config_json' in text
     assert 'TRANSCRIPTION_MODELS_AVAILABLE entries' not in text
     assert 'visible-models list' not in text

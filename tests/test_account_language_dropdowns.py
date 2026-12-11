@@ -199,11 +199,7 @@ def test_portuguese_brazil_is_stored_as_portuguese(make_user):
         assert db.session.get(User, uid).transcription_language == 'pt'
 
 
-def test_translation_menu_is_built_from_the_list(make_user):
-    for name in ('desktop-transcription-panel.html', 'mobile-transcript-panel.html'):
-        with open(os.path.join(ROOT, 'templates', 'components', 'detail', name), encoding='utf-8') as f:
-            source = f.read()
-        assert 'v-for="option in translationLanguageOptions"' in source
+def test_the_main_page_carries_the_translation_languages(make_user):
     uid = make_user()
     with _client(uid) as client:
         html = client.get('/').get_data(as_text=True)

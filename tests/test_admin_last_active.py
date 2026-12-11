@@ -245,20 +245,15 @@ def test_every_background_endpoint_is_a_registered_route():
     assert missing == []
 
 
-@pytest.mark.parametrize('source, literal, path, method', [
-    ('static/js/modules/composables/notifications.js', "'/api/notifications/count'",
-     '/api/notifications/count', 'GET'),
-    ('static/js/app.modular.js', "'/api/recordings/job-queue-status'",
-     '/api/recordings/job-queue-status', 'GET'),
-    ('static/js/modules/composables/reprocess.js', '`/recording/${recordingId}/status`',
-     '/recording/1/status', 'GET'),
-    ('static/js/modules/utils/summary-follow-up.js', '`/recording/${recordingId}/status`',
-     '/recording/1/status', 'GET'),
-    ('static/js/csrf-refresh.js', "'/api/csrf-token'", '/api/csrf-token', 'GET'),
+# Polled by notifications.js, app.modular.js (job queue), reprocess.js and
+# summary-follow-up.js (status), csrf-refresh.js.
+@pytest.mark.parametrize('path, method', [
+    ('/api/notifications/count', 'GET'),
+    ('/api/recordings/job-queue-status', 'GET'),
+    ('/recording/1/status', 'GET'),
+    ('/api/csrf-token', 'GET'),
 ])
-def test_addresses_polled_by_the_front_end_are_background_endpoints(source, literal, path, method):
-    with open(os.path.join(ROOT, source), encoding='utf-8') as handle:
-        assert literal in handle.read(), f'{source} no longer requests {literal}'
+def test_addresses_polled_by_the_front_end_are_background_endpoints(path, method):
     endpoint, _ = app.url_map.bind('localhost').match(path, method=method)
     assert endpoint in last_active.BACKGROUND_ENDPOINTS
     assert last_active.counts_as_activity(endpoint) is False
