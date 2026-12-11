@@ -103,24 +103,17 @@ def test_bucket_key_falls_back_to_backend_bucket():
     assert key == 'k'
 
 
-def test_bucket_key_bad_scheme_raises():
-    backend = make_backend()
-    loc = StorageLocator(scheme='local', raw='local://k', key='k')
-    with pytest.raises(ValueError, match='Unsupported locator'):
-        backend._bucket_key(loc)
-
-
-def test_bucket_key_missing_key_raises():
-    backend = make_backend()
-    loc = StorageLocator(scheme='s3', raw='s3://mybucket/', bucket='mybucket', key=None)
-    with pytest.raises(ValueError, match='missing bucket or key'):
-        backend._bucket_key(loc)
-
-
-def test_bucket_key_missing_bucket_raises():
-    backend = make_backend(bucket='')
-    loc = StorageLocator(scheme='s3', raw='s3:///k', bucket=None, key='k')
-    with pytest.raises(ValueError, match='missing bucket or key'):
+@pytest.mark.parametrize('backend_bucket, loc, message', [
+    pytest.param('mybucket', StorageLocator(scheme='local', raw='local://k', key='k'),
+                 'Unsupported locator', id='bad scheme'),
+    pytest.param('mybucket', StorageLocator(scheme='s3', raw='s3://mybucket/', bucket='mybucket', key=None),
+                 'missing bucket or key', id='missing key'),
+    pytest.param('', StorageLocator(scheme='s3', raw='s3:///k', bucket=None, key='k'),
+                 'missing bucket or key', id='missing bucket'),
+])
+def test_bucket_key_raises(backend_bucket, loc, message):
+    backend = make_backend(bucket=backend_bucket)
+    with pytest.raises(ValueError, match=message):
         backend._bucket_key(loc)
 
 
@@ -551,23 +544,13 @@ def _write(path, data=b'x'):
         f.write(data)
 
 
-def test_local_resolve_path_local_scheme_missing_key_raises():
+@pytest.mark.parametrize('loc', [
+    pytest.param(StorageLocator(scheme='local', raw='local://', key=''), id='local scheme, missing key'),
+    pytest.param(StorageLocator(scheme='legacy_local_abs', raw='', path=''), id='legacy absolute, missing path'),
+    pytest.param(StorageLocator(scheme='legacy_local_rel', raw='', key=''), id='legacy relative, missing key'),
+])
+def test_local_resolve_path_missing_part_raises(loc):
     backend, _ = make_local_backend()
-    loc = StorageLocator(scheme='local', raw='local://', key='')
-    with pytest.raises(ValueError):
-        backend.resolve_path(loc)
-
-
-def test_local_resolve_path_legacy_abs_missing_path_raises():
-    backend, _ = make_local_backend()
-    loc = StorageLocator(scheme='legacy_local_abs', raw='', path='')
-    with pytest.raises(ValueError):
-        backend.resolve_path(loc)
-
-
-def test_local_resolve_path_legacy_rel_missing_key_raises():
-    backend, _ = make_local_backend()
-    loc = StorageLocator(scheme='legacy_local_rel', raw='', key='')
     with pytest.raises(ValueError):
         backend.resolve_path(loc)
 

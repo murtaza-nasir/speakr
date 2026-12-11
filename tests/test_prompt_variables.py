@@ -22,12 +22,12 @@ from src.utils.prompt_variables import (
 # extract_template_variables
 # ---------------------------------------------------------------------------
 
-def test_extract_returns_unique_in_first_seen_order():
-    assert extract_template_variables('Hi {{name}}, {{agenda}} and again {{name}}') == ['name', 'agenda']
-
-
-def test_extract_tolerates_whitespace_inside_braces():
-    assert extract_template_variables('{{ name }} and {{  agenda  }}') == ['name', 'agenda']
+@pytest.mark.parametrize('template', [
+    pytest.param('Hi {{name}}, {{agenda}} and again {{name}}', id='unique, in first seen order'),
+    pytest.param('{{ name }} and {{  agenda  }}', id='whitespace inside braces'),
+])
+def test_extract_returns_the_names(template):
+    assert extract_template_variables(template) == ['name', 'agenda']
 
 
 def test_extract_ignores_text_without_placeholders():
@@ -53,30 +53,24 @@ def test_extract_rejects_invalid_identifier_starts():
 # substitute_template_variables
 # ---------------------------------------------------------------------------
 
-def test_substitute_replaces_known_keys():
-    assert substitute_template_variables('Hi {{name}}', {'name': 'Anna'}) == 'Hi Anna'
+@pytest.mark.parametrize('template, values, expected', [
+    pytest.param('Hi {{name}}', {'name': 'Anna'}, 'Hi Anna', id='replaces known keys'),
+    pytest.param('count {{n}}', {'n': 42}, 'count 42', id='coerces values that are not strings'),
+    # The substitution layer is text-only; XSS sanitisation is a downstream
+    # concern of the summary renderer, not the variable substituter.
+    pytest.param('hi {{x}}', {'x': '<script>alert(1)</script>'}, 'hi <script>alert(1)</script>',
+                 id='passes HTML unchanged to the caller'),
+    # Even a value that looks like Python format-string mischief is treated as
+    # plain text on the value side.
+    pytest.param('A {{x}} B', {'x': '{0.__class__.__bases__}'}, 'A {0.__class__.__bases__} B',
+                 id='no template engine runs on the value'),
+])
+def test_substitute(template, values, expected):
+    assert substitute_template_variables(template, values) == expected
 
 
 def test_substitute_uses_empty_string_for_missing_keys():
     assert substitute_template_variables('Hi {{name}}', {}) == 'Hi '
-
-
-def test_substitute_coerces_non_string_values():
-    assert substitute_template_variables('count {{n}}', {'n': 42}) == 'count 42'
-
-
-def test_substitute_passes_html_unchanged_to_caller():
-    # The substitution layer is text-only; XSS sanitisation is a downstream
-    # concern of the summary renderer, not the variable substituter.
-    raw = substitute_template_variables('hi {{x}}', {'x': '<script>alert(1)</script>'})
-    assert raw == 'hi <script>alert(1)</script>'
-
-
-def test_substitute_no_template_engine_invocation():
-    # Even a value that looks like Python format-string mischief is treated as
-    # plain text on the value side.
-    out = substitute_template_variables('A {{x}} B', {'x': '{0.__class__.__bases__}'})
-    assert out == 'A {0.__class__.__bases__} B'
 
 
 def test_substitute_handles_empty_input():
@@ -133,14 +127,12 @@ def test_sanitize_returns_none_for_non_dict_input():
     assert sanitize_variable_values(None) is None
 
 
-def test_sanitize_strips_control_characters():
-    cleaned = sanitize_variable_values({'k': 'hello\x00\x01\x02world'})
-    assert cleaned == {'k': 'helloworld'}
-
-
-def test_sanitize_preserves_common_whitespace():
-    cleaned = sanitize_variable_values({'k': 'line1\nline2\ttabbed'})
-    assert cleaned == {'k': 'line1\nline2\ttabbed'}
+@pytest.mark.parametrize('value, cleaned', [
+    pytest.param('hello\x00\x01\x02world', 'helloworld', id='strips control characters'),
+    pytest.param('line1\nline2\ttabbed', 'line1\nline2\ttabbed', id='preserves common whitespace'),
+])
+def test_sanitize_control_characters(value, cleaned):
+    assert sanitize_variable_values({'k': value}) == {'k': cleaned}
 
 
 def test_sanitize_caps_variable_count():

@@ -187,17 +187,12 @@ def test_settings_post_missing_key_400(admin_client):
     assert resp.status_code == 400
 
 
-def test_settings_post_invalid_type_400(admin_client):
+@pytest.mark.parametrize('value, setting_type', [('v', 'bogus'), ('notint', 'integer')],
+                         ids=['invalid type', 'bad integer'])
+def test_settings_post_bad_value_400(admin_client, value, setting_type):
     resp = admin_client.post('/admin/settings',
-                             json={'key': 'k', 'value': 'v',
-                                   'setting_type': 'bogus'})
-    assert resp.status_code == 400
-
-
-def test_settings_post_bad_integer_400(admin_client):
-    resp = admin_client.post('/admin/settings',
-                             json={'key': 'k', 'value': 'notint',
-                                   'setting_type': 'integer'})
+                             json={'key': 'k', 'value': value,
+                                   'setting_type': setting_type})
     assert resp.status_code == 400
 
 

@@ -117,25 +117,20 @@ def test_create_profile_id_is_m_uuid8(ctx, clean_env):
     assert not created.profile["id"].startswith("env:")
 
 
-def test_create_profile_rejects_empty_label(ctx, clean_env):
+@pytest.mark.parametrize('fields', [
+    pytest.param({"label": "  "}, id='empty label'),
+    pytest.param({"label": "x" * 81}, id='long label'),
+    pytest.param({"connector": "not_a_connector"}, id='unknown connector'),
+])
+def test_create_profile_rejects(ctx, clean_env, fields):
     with pytest.raises(ac.ASRConfigError):
-        ac.create_profile(_profile(label="  "))
-
-
-def test_create_profile_rejects_long_label(ctx, clean_env):
-    with pytest.raises(ac.ASRConfigError):
-        ac.create_profile(_profile(label="x" * 81))
+        ac.create_profile(_profile(**fields))
 
 
 def test_create_profile_rejects_taken_label_case_insensitive(ctx, clean_env):
     ac.create_profile(_profile(label="Same"))
     with pytest.raises(ac.ASRProfileLabelTaken):
         ac.create_profile(_profile(label="sAME"))
-
-
-def test_create_profile_rejects_unknown_connector(ctx, clean_env):
-    with pytest.raises(ac.ASRConfigError):
-        ac.create_profile(_profile(connector="not_a_connector"))
 
 
 def test_create_profile_rejects_unknown_field(ctx, clean_env):
@@ -157,14 +152,6 @@ def test_create_profile_over_limit(ctx, clean_env):
         ac.create_profile(_profile(
             label="extra",
             config={"api_key": "k", "base_url": "http://extra.lan/v1", "model": "whisper-1"}))
-
-
-def test_update_profile_merges_partial_config(ctx, clean_env):
-    created = ac.create_profile(_profile())
-    ac.update_profile(created.profile["id"], {"config": {"model": "whisper-1"}})
-    stored = _stored(created.profile["id"])
-    assert stored["config"]["api_key"] == "profile-key"
-    assert stored["config"]["base_url"] == "http://profile.lan/v1"
 
 
 def test_update_profile_connector_change_starts_from_the_new_defaults(ctx, clean_env):
@@ -342,10 +329,19 @@ def test_update_keeps_key_when_empty_or_masked(ctx, clean_env):
     assert _stored(pid)["config"]["api_key"] == "profile-key"
 
 
-def test_update_replaces_key_when_new_value(ctx, clean_env):
+@pytest.mark.parametrize('config, base_url, api_key', [
+    pytest.param({"model": "whisper-1"}, "http://profile.lan/v1", "profile-key", id='partial config is merged'),
+    pytest.param({"api_key": "new-key"}, "http://profile.lan/v1", "new-key", id='new key replaces the stored key'),
+    pytest.param({"base_url": "http://other.lan/v1"}, "http://other.lan/v1", "", id='URL change drops the key'),
+    pytest.param({"base_url": "http://other.lan/v1", "api_key": "new-key"}, "http://other.lan/v1", "new-key",
+                 id='URL change keeps a new key'),
+])
+def test_update_profile_stores_url_and_key(ctx, clean_env, config, base_url, api_key):
     created = ac.create_profile(_profile())
-    ac.update_profile(created.profile["id"], {"config": {"api_key": "new-key"}})
-    assert _stored(created.profile["id"])["config"]["api_key"] == "new-key"
+    ac.update_profile(created.profile["id"], {"config": config})
+    stored = _stored(created.profile["id"])
+    assert stored["config"]["base_url"] == base_url
+    assert stored["config"]["api_key"] == api_key
 
 
 def test_clear_secrets_clears_api_key_and_secret_key(ctx, tencent_env):
@@ -354,21 +350,6 @@ def test_clear_secrets_clears_api_key_and_secret_key(ctx, tencent_env):
     stored = _stored(created.profile["id"])
     assert stored["config"]["secret_key"] == ""
     assert stored["config"]["secret_id"] == "profile-id"
-
-
-def test_url_change_drops_key_without_new_value(ctx, clean_env):
-    created = ac.create_profile(_profile())
-    ac.update_profile(created.profile["id"], {"config": {"base_url": "http://other.lan/v1"}})
-    assert _stored(created.profile["id"])["config"]["api_key"] == ""
-
-
-def test_url_change_keeps_new_key(ctx, clean_env):
-    created = ac.create_profile(_profile())
-    ac.update_profile(created.profile["id"], {
-        "config": {"base_url": "http://other.lan/v1", "api_key": "new-key"}})
-    stored = _stored(created.profile["id"])
-    assert stored["config"]["base_url"] == "http://other.lan/v1"
-    assert stored["config"]["api_key"] == "new-key"
 
 
 def test_echoed_stored_key_is_not_new(ctx, clean_env):

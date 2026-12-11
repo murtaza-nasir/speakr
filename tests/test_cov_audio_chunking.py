@@ -101,47 +101,25 @@ def test_config_disabled_via_env(monkeypatch):
     assert cfg.source == "disabled"
 
 
-def test_config_user_chunk_limit_mb(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "10MB")
+@pytest.mark.parametrize('name, value, mode, limit', [
+    pytest.param("CHUNK_LIMIT", "10MB", "size", 10.0, id='megabytes'),
+    pytest.param("CHUNK_LIMIT", "1200s", "duration", 1200.0, id='seconds'),
+    pytest.param("CHUNK_LIMIT", "20m", "duration", 20 * 60, id='minutes'),
+    pytest.param("CHUNK_SIZE_MB", "15", "size", 15.0, id='legacy CHUNK_SIZE_MB'),
+])
+def test_config_user_chunk_limit(monkeypatch, name, value, mode, limit):
+    monkeypatch.setenv(name, value)
     cfg = get_effective_chunking_config(None)
-    assert cfg.mode == "size"
-    assert cfg.limit_value == 10.0
+    assert cfg.mode == mode
+    assert cfg.limit_value == limit
     assert cfg.source == "env"
 
 
-def test_config_user_chunk_limit_seconds(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "1200s")
-    cfg = get_effective_chunking_config(None)
-    assert cfg.mode == "duration"
-    assert cfg.limit_value == 1200.0
-    assert cfg.source == "env"
-
-
-def test_config_user_chunk_limit_minutes(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "20m")
-    cfg = get_effective_chunking_config(None)
-    assert cfg.mode == "duration"
-    assert cfg.limit_value == 20 * 60
-    assert cfg.source == "env"
-
-
-def test_config_user_chunk_limit_invalid(monkeypatch):
-    # Non-numeric MB string -> ValueError swallowed, falls through to app default.
-    monkeypatch.setenv("CHUNK_LIMIT", "MB")
-    cfg = get_effective_chunking_config(None)
-    assert cfg.source == "app_default"
-
-
-def test_config_legacy_chunk_size_mb(monkeypatch):
-    monkeypatch.setenv("CHUNK_SIZE_MB", "15")
-    cfg = get_effective_chunking_config(None)
-    assert cfg.mode == "size"
-    assert cfg.limit_value == 15.0
-    assert cfg.source == "env"
-
-
-def test_config_legacy_chunk_size_mb_invalid(monkeypatch):
-    monkeypatch.setenv("CHUNK_SIZE_MB", "notanumber")
+# A value without a number -> ValueError swallowed, falls through to app default.
+@pytest.mark.parametrize('name, value', [("CHUNK_LIMIT", "MB"), ("CHUNK_SIZE_MB", "notanumber")],
+                         ids=['CHUNK_LIMIT', 'legacy CHUNK_SIZE_MB'])
+def test_config_user_chunk_limit_invalid(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
     cfg = get_effective_chunking_config(None)
     assert cfg.source == "app_default"
 
@@ -441,33 +419,20 @@ def test_module_get_audio_duration_ffprobe_failure():
 # parse_chunk_limit
 # ---------------------------------------------------------------------------
 
-def test_parse_chunk_limit_mb(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "25MB")
-    assert AudioChunkingService().parse_chunk_limit() == ("size", 25.0)
-
-
-def test_parse_chunk_limit_seconds(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "900s")
-    assert AudioChunkingService().parse_chunk_limit() == ("duration", 900.0)
-
-
-def test_parse_chunk_limit_minutes(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "15M")
-    assert AudioChunkingService().parse_chunk_limit() == ("duration", 900.0)
-
-
-def test_parse_chunk_limit_legacy(monkeypatch):
-    monkeypatch.setenv("CHUNK_SIZE_MB", "18")
-    assert AudioChunkingService().parse_chunk_limit() == ("size", 18.0)
+@pytest.mark.parametrize('name, value, expected', [
+    pytest.param("CHUNK_LIMIT", "25MB", ("size", 25.0), id='megabytes'),
+    pytest.param("CHUNK_LIMIT", "900s", ("duration", 900.0), id='seconds'),
+    pytest.param("CHUNK_LIMIT", "15M", ("duration", 900.0), id='minutes'),
+    pytest.param("CHUNK_SIZE_MB", "18", ("size", 18.0), id='legacy CHUNK_SIZE_MB'),
+    pytest.param("CHUNK_SIZE_MB", "bad", ("size", 20.0), id='invalid legacy value gives the default'),
+])
+def test_parse_chunk_limit(monkeypatch, name, value, expected):
+    monkeypatch.setenv(name, value)
+    assert AudioChunkingService().parse_chunk_limit() == expected
 
 
 def test_parse_chunk_limit_default(monkeypatch):
     # Nothing set -> default 20MB.
-    assert AudioChunkingService().parse_chunk_limit() == ("size", 20.0)
-
-
-def test_parse_chunk_limit_legacy_invalid(monkeypatch):
-    monkeypatch.setenv("CHUNK_SIZE_MB", "bad")
     assert AudioChunkingService().parse_chunk_limit() == ("size", 20.0)
 
 
@@ -1181,4 +1146,3 @@ def test_a_zero_or_negative_chunk_limit_is_ignored(monkeypatch, limit):
     assert cfg.mode == "size" and cfg.limit_value == pytest.approx(20.0)
     num, dur = AudioChunkingService().calculate_optimal_chunking(5 * 1024 * 1024, 30.0, specs)
     assert (num, dur) == (1, pytest.approx(30.0))
-

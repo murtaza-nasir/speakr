@@ -357,24 +357,18 @@ def test_existing_email_user_gets_sso_linked(cleanup_users):
         assert User.query.filter_by(email=email).count() == 1
 
 
-def test_disallowed_domain_is_rejected(cleanup_users):
+@pytest.mark.parametrize('allowed_domains, auto_register, email', [
+    pytest.param("example.com", "true", "attacker@evil.com", id='disallowed domain'),
+    pytest.param(None, "false", "newbie@example.com", id='auto register disabled'),
+])
+def test_a_new_user_is_refused(cleanup_users, allowed_domains, auto_register, email):
     sub = "sub-" + uuid.uuid4().hex
-    with env(SSO_ALLOWED_DOMAINS="example.com", SSO_AUTO_REGISTER="true"):
+    with env(SSO_ALLOWED_DOMAINS=allowed_domains, SSO_AUTO_REGISTER=auto_register):
         with pytest.raises(PermissionError):
             sso.create_or_update_sso_user({
-                "sub": sub, "email": "attacker@evil.com", "name": "Mallory",
+                "sub": sub, "email": email, "name": "Mallory",
             })
     # No account should have been provisioned.
-    assert User.query.filter_by(sso_subject=sub).first() is None
-
-
-def test_auto_register_disabled_blocks_new_users(cleanup_users):
-    sub = "sub-" + uuid.uuid4().hex
-    with env(SSO_ALLOWED_DOMAINS=None, SSO_AUTO_REGISTER="false"):
-        with pytest.raises(PermissionError):
-            sso.create_or_update_sso_user({
-                "sub": sub, "email": "newbie@example.com", "name": "Newbie",
-            })
     assert User.query.filter_by(sso_subject=sub).first() is None
 
 

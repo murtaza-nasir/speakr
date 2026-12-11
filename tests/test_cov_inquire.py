@@ -211,20 +211,14 @@ def test_available_filters_requires_login(client):
 # /inquire page
 # --------------------------------------------------------------------------- #
 
-def test_inquire_page_enabled_renders(client):
+@pytest.mark.parametrize('enabled, status', [(True, 200), (False, 302)],
+                         ids=['enabled renders', 'disabled redirects'])
+def test_inquire_page(client, enabled, status):
     user_id = _make_user()
     with _login(client, user_id), \
-         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True):
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', enabled):
         resp = client.get('/inquire')
-        assert resp.status_code == 200
-
-
-def test_inquire_page_disabled_redirects(client):
-    user_id = _make_user()
-    with _login(client, user_id), \
-         patch('src.api.inquire.ENABLE_INQUIRE_MODE', False):
-        resp = client.get('/inquire')
-        assert resp.status_code == 302
+        assert resp.status_code == status
 
 
 # --------------------------------------------------------------------------- #

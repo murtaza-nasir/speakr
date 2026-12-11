@@ -27,34 +27,22 @@ from tests.support import login as _login
 # Preset patterns
 # ===========================================================================
 
-def test_yyyymmdd_basic():
-    assert parse_filename_date('20260716_meeting.mp3', 'yyyymmdd') == datetime(2026, 7, 16, 12, 0)
-
-
-def test_yyyymmdd_hhmm():
-    # Time-bearing match without tz info is treated as UTC.
-    assert parse_filename_date('20260716_1102.mp3', 'yyyymmdd_hhmm') == datetime(2026, 7, 16, 11, 2)
-
-
-def test_yyyy_mm_dd_hyphen():
-    assert parse_filename_date('2026-07-16 team sync.m4a', 'yyyy-mm-dd') == datetime(2026, 7, 16, 12, 0)
-
-
-def test_yyyy_mm_dd_with_time():
-    assert parse_filename_date('2026-07-16 11-02 sync.m4a', 'yyyy-mm-dd') == datetime(2026, 7, 16, 11, 2)
+# A match with a time and no time zone is read as UTC; a date alone is noon UTC.
+@pytest.mark.parametrize('name, pattern, expected', [
+    pytest.param('20260716_meeting.mp3', 'yyyymmdd', datetime(2026, 7, 16, 12, 0), id='yyyymmdd'),
+    pytest.param('20260716_1102.mp3', 'yyyymmdd_hhmm', datetime(2026, 7, 16, 11, 2), id='yyyymmdd_hhmm'),
+    pytest.param('2026-07-16 team sync.m4a', 'yyyy-mm-dd', datetime(2026, 7, 16, 12, 0), id='yyyy-mm-dd'),
+    pytest.param('2026-07-16 11-02 sync.m4a', 'yyyy-mm-dd', datetime(2026, 7, 16, 11, 2), id='yyyy-mm-dd with time'),
+    pytest.param('260716_1102.mp3', 'yymmdd_hhmm', datetime(2026, 7, 16, 11, 2), id='yymmdd_hhmm'),
+    pytest.param('260716.mp3', 'yymmdd', datetime(2026, 7, 16, 12, 0), id='yymmdd, explicit only'),
+])
+def test_preset_pattern(name, pattern, expected):
+    assert parse_filename_date(name, pattern) == expected
 
 
 def test_yyyy_mm_dd_underscore_and_dot_separators():
     assert parse_filename_date('2026_07_16.wav', 'yyyy-mm-dd') == datetime(2026, 7, 16, 12, 0)
     assert parse_filename_date('2026.07.16.wav', 'yyyy-mm-dd') == datetime(2026, 7, 16, 12, 0)
-
-
-def test_yymmdd_hhmm():
-    assert parse_filename_date('260716_1102.mp3', 'yymmdd_hhmm') == datetime(2026, 7, 16, 11, 2)
-
-
-def test_yymmdd_explicit_only():
-    assert parse_filename_date('260716.mp3', 'yymmdd') == datetime(2026, 7, 16, 12, 0)
 
 
 # ===========================================================================
@@ -68,86 +56,56 @@ def test_auto_matches_common_formats():
     assert parse_filename_date('260716_1102.mp3', 'auto') == datetime(2026, 7, 16, 11, 2)
 
 
-def test_auto_excludes_bare_yymmdd():
+@pytest.mark.parametrize('name, pattern', [
     # Any six digits would qualify as yymmdd, so auto must not guess.
-    assert parse_filename_date('123456.mp3', 'auto') is None
-
-
-def test_auto_ignores_phone_numbers():
-    # 10-digit run must not donate an inner "date".
-    assert parse_filename_date('8005551234.wav', 'auto') is None
-
-
-def test_no_match_returns_none():
-    assert parse_filename_date('team meeting notes.mp3', 'auto') is None
-
-
-def test_invalid_calendar_date_rejected():
-    assert parse_filename_date('20261340_x.mp3', 'yyyymmdd') is None  # month 13
-    assert parse_filename_date('20260732_x.mp3', 'yyyymmdd') is None  # day 32
-
-
-def test_invalid_time_rejected():
-    assert parse_filename_date('20260716_2560.mp3', 'yyyymmdd_hhmm') is None
-
-
-def test_empty_and_none_filename():
-    assert parse_filename_date('', 'auto') is None
-    assert parse_filename_date(None, 'auto') is None
+    pytest.param('123456.mp3', 'auto', id='auto: bare six digits'),
+    # A 10-digit run must not donate an inner "date".
+    pytest.param('8005551234.wav', 'auto', id='auto: phone number'),
+    pytest.param('team meeting notes.mp3', 'auto', id='auto: no date'),
+    pytest.param('20261340_x.mp3', 'yyyymmdd', id='month 13'),
+    pytest.param('20260732_x.mp3', 'yyyymmdd', id='day 32'),
+    pytest.param('20260716_2560.mp3', 'yyyymmdd_hhmm', id='hour 25'),
+    pytest.param('', 'auto', id='empty file name'),
+    pytest.param(None, 'auto', id='no file name'),
+    pytest.param('20260716.mp3', 'custom', id='custom without a regex'),
+    pytest.param('20260716.mp3', 'nonsense', id='unknown pattern key'),
+])
+def test_no_date_is_read(name, pattern):
+    assert parse_filename_date(name, pattern) is None
 
 
 # ===========================================================================
 # Timezone conversion
 # ===========================================================================
 
-def test_tz_offset_applied_to_time_match():
+@pytest.mark.parametrize('name, pattern, offset, expected', [
     # UTC-5 (offset +300): 11:02 local -> 16:02 UTC
-    got = parse_filename_date('20260716_1102.mp3', 'yyyymmdd_hhmm', tz_offset_minutes=300)
-    assert got == datetime(2026, 7, 16, 16, 2)
-
-
-def test_tz_offset_applied_to_date_only_match():
+    pytest.param('20260716_1102.mp3', 'yyyymmdd_hhmm', 300, datetime(2026, 7, 16, 16, 2), id='offset applied to a time'),
     # With a known offset a date-only match anchors at local midnight.
-    got = parse_filename_date('20260716.mp3', 'yyyymmdd', tz_offset_minutes=300)
-    assert got == datetime(2026, 7, 16, 5, 0)
-
-
-def test_date_only_without_offset_anchors_at_noon_utc():
-    got = parse_filename_date('20260716.mp3', 'yyyymmdd')
-    assert got == datetime(2026, 7, 16, 12, 0)
-
-
-def test_absurd_tz_offset_ignored():
-    got = parse_filename_date('20260716_1102.mp3', 'yyyymmdd_hhmm', tz_offset_minutes=100000)
-    assert got == datetime(2026, 7, 16, 11, 2)
+    pytest.param('20260716.mp3', 'yyyymmdd', 300, datetime(2026, 7, 16, 5, 0), id='offset applied to a date alone'),
+    pytest.param('20260716.mp3', 'yyyymmdd', None, datetime(2026, 7, 16, 12, 0), id='date alone without offset is noon UTC'),
+    pytest.param('20260716_1102.mp3', 'yyyymmdd_hhmm', 100000, datetime(2026, 7, 16, 11, 2), id='absurd offset ignored'),
+])
+def test_tz_offset(name, pattern, offset, expected):
+    assert parse_filename_date(name, pattern, tz_offset_minutes=offset) == expected
 
 
 # ===========================================================================
 # Custom regex
 # ===========================================================================
 
-def test_custom_regex_named_groups():
-    rx = r'rec-(?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year>\d{4})'
-    got = parse_filename_date('rec-16.07.2026.mp3', 'custom', custom_regex=rx)
-    assert got == datetime(2026, 7, 16, 12, 0)
-
-
-def test_custom_regex_with_time_groups():
-    rx = r'(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T(?P<hour>\d{2})(?P<minute>\d{2})'
-    got = parse_filename_date('20260716T1102.mp3', 'custom', custom_regex=rx)
-    assert got == datetime(2026, 7, 16, 11, 2)
+@pytest.mark.parametrize('rx, name, expected', [
+    pytest.param(r'rec-(?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year>\d{4})', 'rec-16.07.2026.mp3',
+                 datetime(2026, 7, 16, 12, 0), id='date groups'),
+    pytest.param(r'(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T(?P<hour>\d{2})(?P<minute>\d{2})', '20260716T1102.mp3',
+                 datetime(2026, 7, 16, 11, 2), id='date and time groups'),
+])
+def test_custom_regex_named_groups(rx, name, expected):
+    assert parse_filename_date(name, 'custom', custom_regex=rx) == expected
 
 
 def test_custom_regex_invalid_returns_none():
     assert parse_filename_date('x.mp3', 'custom', custom_regex='(unclosed') is None
-
-
-def test_custom_without_regex_returns_none():
-    assert parse_filename_date('20260716.mp3', 'custom') is None
-
-
-def test_unknown_pattern_key_returns_none():
-    assert parse_filename_date('20260716.mp3', 'nonsense') is None
 
 
 def test_validate_custom_regex_accepts_good():
@@ -159,12 +117,9 @@ def test_validate_custom_regex_missing_groups():
     assert err is not None and 'month' in err and 'day' in err
 
 
-def test_validate_custom_regex_broken():
-    assert validate_custom_regex('(unclosed') is not None
-
-
-def test_validate_custom_regex_empty():
-    assert validate_custom_regex('') is not None
+@pytest.mark.parametrize('rx', ['(unclosed', ''], ids=['broken', 'empty'])
+def test_validate_custom_regex_rejects(rx):
+    assert validate_custom_regex(rx) is not None
 
 
 def test_pattern_keys_include_ui_options():
@@ -276,15 +231,12 @@ def test_utc_suffix_is_not_shifted(name):
     assert parse_filename_date(name, 'auto', tz_name='Asia/Shanghai') == expected
 
 
-def test_local_time_without_suffix_still_shifted():
-    assert parse_filename_date('recording-2026-10-25T19-43-00.webm', 'auto',
-                               tz_name='Asia/Shanghai') == datetime(2026, 10, 25, 11, 43)
-
-
-def test_z_starting_a_word_is_not_utc():
-    assert parse_filename_date('2026-10-25 1143 Zoom call.mp3', 'auto',
-                               tz_offset_minutes=-480) == datetime(2026, 10, 25, 3, 43)
-
-
-def test_date_only_with_z_keeps_noon_anchor():
-    assert parse_filename_date('2026-10-25Z.mp3', 'auto') == datetime(2026, 10, 25, 12, 0)
+@pytest.mark.parametrize('name, zone, expected', [
+    pytest.param('recording-2026-10-25T19-43-00.webm', {'tz_name': 'Asia/Shanghai'},
+                 datetime(2026, 10, 25, 11, 43), id='local time without suffix is still shifted'),
+    pytest.param('2026-10-25 1143 Zoom call.mp3', {'tz_offset_minutes': -480},
+                 datetime(2026, 10, 25, 3, 43), id='a Z starting a word is not UTC'),
+    pytest.param('2026-10-25Z.mp3', {}, datetime(2026, 10, 25, 12, 0), id='date alone with Z keeps the noon anchor'),
+])
+def test_times_without_a_utc_suffix(name, zone, expected):
+    assert parse_filename_date(name, 'auto', **zone) == expected

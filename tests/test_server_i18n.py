@@ -338,8 +338,7 @@ def test_api_v1_token_error_keeps_its_existing_code(make_user):
 def test_api_error_for_anonymous_request_uses_accept_language():
     with app.test_request_context('/', headers={'Accept-Language': 'es-MX,es;q=0.9'}):
         assert api_error('recording_not_found') == {
-            'error': translate('server.apiError.recording_not_found', 'es'), 'code': 'recording_not_found'}
-        assert api_error('recording_not_found')['error'] != 'Recording not found'
+            'error': 'Grabación no encontrada', 'code': 'recording_not_found'}
 
 
 def test_every_api_error_code_is_a_snake_case_key():

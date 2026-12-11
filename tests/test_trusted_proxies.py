@@ -7,6 +7,7 @@ import os
 import sys
 from unittest.mock import patch
 
+import pytest
 from flask import Flask, jsonify, request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -38,13 +39,13 @@ def test_unset_list_keeps_the_old_default():
     assert seen == {"addr": "203.0.113.7", "secure": True, "host": "attacker.example"}
 
 
-def test_hops_zero_ignores_the_headers():
-    seen = _probe("198.51.100.5", {"TRUSTED_PROXY_HOPS": "0"})
-    assert seen == {"addr": "198.51.100.5", "secure": False, "host": "localhost"}
-
-
-def test_a_peer_outside_the_list_cannot_set_address_scheme_or_host():
-    seen = _probe("198.51.100.5", {"TRUSTED_PROXIES": "172.16.0.0/12, 10.0.0.1"})
+@pytest.mark.parametrize('env', [
+    pytest.param({"TRUSTED_PROXY_HOPS": "0"}, id='hops zero ignores the headers'),
+    pytest.param({"TRUSTED_PROXIES": "172.16.0.0/12, 10.0.0.1"},
+                 id='a peer outside the list cannot set address, scheme or host'),
+])
+def test_forged_headers_are_ignored(env):
+    seen = _probe("198.51.100.5", env)
     assert seen == {"addr": "198.51.100.5", "secure": False, "host": "localhost"}
 
 

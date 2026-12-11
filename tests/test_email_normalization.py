@@ -11,6 +11,8 @@ import os
 import sys
 import uuid
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db, bcrypt
@@ -54,42 +56,21 @@ def _post_login(client, email, password='Passw0rd!'):
                         follow_redirects=False)
 
 
-def test_login_succeeds_with_trailing_space_from_autofill():
+@pytest.mark.parametrize('stored, typed', [
+    pytest.param('autofill@example.com', 'autofill@example.com ', id='trailing space from autofill'),
+    pytest.param('lower.stored@example.com', 'Lower.Stored@Example.COM', id='mixed case input'),
+    # The regression guard: a user whose email row is stored mixed-case (from
+    # before normalization existed, or via SSO) must still be able to log in.
+    # Lowercasing the input alone would have locked this user out.
+    pytest.param('Legacy.MixedCase@Example.com', 'legacy.mixedcase@example.com', id='mixed case stored user'),
+])
+def test_login_succeeds(stored, typed):
     with app.app_context():
-        u = _mk_user('autofill@example.com')
+        u = _mk_user(stored)
         client = app.test_client()
         try:
-            r = _post_login(client, 'autofill@example.com ')  # trailing space
+            r = _post_login(client, typed)
             assert r.status_code == 302  # redirected into the app, not re-rendered
-            with client.session_transaction() as s:
-                assert s.get('_user_id') == str(u.id)
-        finally:
-            db.session.delete(u); db.session.commit()
-
-
-def test_login_succeeds_with_mixed_case_input():
-    with app.app_context():
-        u = _mk_user('lower.stored@example.com')
-        client = app.test_client()
-        try:
-            r = _post_login(client, 'Lower.Stored@Example.COM')
-            assert r.status_code == 302
-            with client.session_transaction() as s:
-                assert s.get('_user_id') == str(u.id)
-        finally:
-            db.session.delete(u); db.session.commit()
-
-
-def test_login_succeeds_for_preexisting_mixed_case_stored_user():
-    """The regression guard: a user whose email row is stored mixed-case (from
-    before normalization existed, or via SSO) must still be able to log in.
-    Lowercasing the input alone would have locked this user out."""
-    with app.app_context():
-        u = _mk_user('Legacy.MixedCase@Example.com')  # stored with capitals
-        client = app.test_client()
-        try:
-            r = _post_login(client, 'legacy.mixedcase@example.com')  # typed lowercase
-            assert r.status_code == 302
             with client.session_transaction() as s:
                 assert s.get('_user_id') == str(u.id)
         finally:

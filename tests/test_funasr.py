@@ -350,42 +350,13 @@ def test_poll_4xx_is_terminal_and_not_retried():
     assert sleeps == []
 
 
-def test_poll_5xx_is_retried():
-    """A 5xx response during polling is transient and must be retried."""
-    from httpx import HTTPStatusError, Request, Response
-
-    client = MagicMock()
-    client.__enter__.return_value = client
-    client.__exit__.return_value = False
-
-    def _raise_for_status():
-        resp = Response(503, request=Request('GET', 'https://dashscope.aliyuncs.com/tasks/x'))
-        raise HTTPStatusError('503 Service Unavailable', request=resp.request, response=resp)
-
-    resp = MagicMock(status_code=503)
-    resp.raise_for_status.side_effect = _raise_for_status
-    client.get.return_value = resp
-
-    connector = AlibabaFunASRConnector({
-        'base_url': 'https://dashscope.aliyuncs.com/api/v1',
-        'api_key': 'sk-test',
-        'timeout': 30,
-        'poll_interval': 10,
-    })
-
-    sleep_patch, sleeps = _own_sleeps()
-    with patch('httpx.Client', return_value=client), sleep_patch:
-        with pytest.raises(HTTPStatusError):
-            connector._poll_task_result('task-1', {'Authorization': 'Bearer sk-test'})
-
-    assert client.get.call_count > 1
-    assert sleeps
+@pytest.mark.parametrize('status, reason, last_sleep', [
     # 503 (non-429) retries with the normal poll interval, not doubled.
-    assert sleeps[-1] == 10
-
-
-def test_poll_429_is_retried_with_doubled_backoff():
-    """429 is transient and must be retried with a doubled backoff."""
+    pytest.param(503, 'Service Unavailable', 10, id='5xx is retried'),
+    pytest.param(429, 'Too Many Requests', 20, id='429 is retried with a doubled backoff'),
+])
+def test_poll_transient_status_is_retried(status, reason, last_sleep):
+    """A 5xx or 429 response during polling is transient and must be retried."""
     from httpx import HTTPStatusError, Request, Response
 
     client = MagicMock()
@@ -393,10 +364,10 @@ def test_poll_429_is_retried_with_doubled_backoff():
     client.__exit__.return_value = False
 
     def _raise_for_status():
-        resp = Response(429, request=Request('GET', 'https://dashscope.aliyuncs.com/tasks/x'))
-        raise HTTPStatusError('429 Too Many Requests', request=resp.request, response=resp)
+        resp = Response(status, request=Request('GET', 'https://dashscope.aliyuncs.com/tasks/x'))
+        raise HTTPStatusError(f'{status} {reason}', request=resp.request, response=resp)
 
-    resp = MagicMock(status_code=429)
+    resp = MagicMock(status_code=status)
     resp.raise_for_status.side_effect = _raise_for_status
     client.get.return_value = resp
 
@@ -414,8 +385,7 @@ def test_poll_429_is_retried_with_doubled_backoff():
 
     assert client.get.call_count > 1
     assert sleeps
-    # 429 retries with a doubled backoff.
-    assert sleeps[-1] == 20
+    assert sleeps[-1] == last_sleep
 
 
 def test_transcribe_diarize_false_overrides_config_default():

@@ -359,34 +359,23 @@ def test_apply_filename_template_requires_login():
 # Settings form (POST /account)
 # --------------------------------------------------------------------------- #
 
-def test_account_post_saves_template():
+@pytest.mark.parametrize('stored, posted, saved', [
+    pytest.param(None, "{{date}} {{title}}", "{{date}} {{title}}", id='saves the template'),
+    pytest.param("{{title}}", "   ", None, id='empty template saves null'),
+])
+def test_account_post_saves_template(stored, posted, saved):
     with app.app_context():
-        user = _mk_user()
+        user = _mk_user(template=stored)
         client = app.test_client()
         _login(client, user)
         resp = client.post(
             "/account",
-            data={"export_filename_template": "{{date}} {{title}}"},
+            data={"export_filename_template": posted},
             headers={"X-Requested-With": "XMLHttpRequest"},
         )
         assert resp.status_code == 200
         db.session.expire_all()
-        assert db.session.get(User, user.id).export_filename_template == "{{date}} {{title}}"
-
-
-def test_account_post_empty_template_saves_null():
-    with app.app_context():
-        user = _mk_user(template="{{title}}")
-        client = app.test_client()
-        _login(client, user)
-        resp = client.post(
-            "/account",
-            data={"export_filename_template": "   "},
-            headers={"X-Requested-With": "XMLHttpRequest"},
-        )
-        assert resp.status_code == 200
-        db.session.expire_all()
-        assert db.session.get(User, user.id).export_filename_template is None
+        assert db.session.get(User, user.id).export_filename_template == saved
 
 
 def test_account_post_rejects_path_separators():

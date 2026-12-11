@@ -595,25 +595,16 @@ def test_default_recording_sort_defaults_to_date_added_for_existing_accounts(cle
     assert re.search(r'value="created_at"\s+checked', account)
 
 
-def test_default_translation_language_follows_output_language(cleanup_users):
-    user = _mk_user(cleanup_users, ui_language='en', output_language='Spanish')
+@pytest.mark.parametrize('ui_language, output_language, expected', [
+    pytest.param('en', 'Spanish', 'Spanish', id='follows the output language'),
+    pytest.param('es', None, 'Spanish', id='falls back to the interface language'),
+    pytest.param('en', None, 'English', id='English for an English interface'),
+])
+def test_default_translation_language(cleanup_users, ui_language, output_language, expected):
+    user = _mk_user(cleanup_users, ui_language=ui_language, output_language=output_language)
     with _client_logged_in_as(user) as client:
         index = client.get('/').get_data(as_text=True)
-    assert 'data-default-translation-language="Spanish"' in index
-
-
-def test_default_translation_language_falls_back_to_interface_language(cleanup_users):
-    user = _mk_user(cleanup_users, ui_language='es', output_language=None)
-    with _client_logged_in_as(user) as client:
-        index = client.get('/').get_data(as_text=True)
-    assert 'data-default-translation-language="Spanish"' in index
-
-
-def test_default_translation_language_is_english_for_english_interface(cleanup_users):
-    user = _mk_user(cleanup_users, ui_language='en', output_language=None)
-    with _client_logged_in_as(user) as client:
-        index = client.get('/').get_data(as_text=True)
-    assert 'data-default-translation-language="English"' in index
+    assert f'data-default-translation-language="{expected}"' in index
 
 
 def test_account_prompts_branch_persists_summary_prompt(cleanup_users):
@@ -677,27 +668,18 @@ def test_change_password_wrong_current_rejected(cleanup_users):
     assert auth_mod.bcrypt.check_password_hash(refreshed.password, GOOD_PW)
 
 
-def test_change_password_mismatch_confirmation_rejected(cleanup_users):
+@pytest.mark.parametrize('new_password, confirm_password', [
+    pytest.param("Another-Pw9!", "Different-Pw9!", id='confirmation does not match'),
+    pytest.param("weak", "weak", id='weak new password'),
+])
+def test_change_password_rejected(cleanup_users, new_password, confirm_password):
     user = _mk_user(cleanup_users)
     uid = user.id
     with _client_logged_in_as(user) as client:
         client.post('/change_password', data={
             'current_password': GOOD_PW,
-            'new_password': "Another-Pw9!",
-            'confirm_password': "Different-Pw9!",
-        })
-    refreshed = db.session.get(User, uid)
-    assert auth_mod.bcrypt.check_password_hash(refreshed.password, GOOD_PW)
-
-
-def test_change_password_weak_new_rejected(cleanup_users):
-    user = _mk_user(cleanup_users)
-    uid = user.id
-    with _client_logged_in_as(user) as client:
-        client.post('/change_password', data={
-            'current_password': GOOD_PW,
-            'new_password': "weak",
-            'confirm_password': "weak",
+            'new_password': new_password,
+            'confirm_password': confirm_password,
         })
     refreshed = db.session.get(User, uid)
     assert auth_mod.bcrypt.check_password_hash(refreshed.password, GOOD_PW)

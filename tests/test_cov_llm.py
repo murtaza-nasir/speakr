@@ -111,42 +111,29 @@ def install_client(monkeypatch, **kwargs):
 # is_gpt5_model
 # ===========================================================================
 
-def test_is_gpt5_model_true_prefix():
-    assert is_gpt5_model("gpt-5-turbo") is True
-
-
-def test_is_gpt5_model_true_exact():
-    assert is_gpt5_model("gpt-5-mini") is True
-
-
-def test_is_gpt5_model_case_insensitive():
-    assert is_gpt5_model("GPT-5") is True
-
-
-def test_is_gpt5_model_false():
-    assert is_gpt5_model("gpt-4o") is False
-
-
-def test_is_gpt5_model_none():
-    assert is_gpt5_model(None) is False
-
-
-def test_is_gpt5_model_empty():
-    assert is_gpt5_model("") is False
+@pytest.mark.parametrize('name, expected', [
+    pytest.param("gpt-5-turbo", True, id='prefix'),
+    pytest.param("gpt-5-mini", True, id='known name'),
+    pytest.param("GPT-5", True, id='upper case'),
+    pytest.param("gpt-4o", False, id='other model'),
+    pytest.param(None, False, id='None'),
+    pytest.param("", False, id='empty'),
+])
+def test_is_gpt5_model(name, expected):
+    assert is_gpt5_model(name) is expected
 
 
 # ===========================================================================
 # is_using_openai_api
 # ===========================================================================
 
-def test_is_using_openai_api_true(monkeypatch):
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://api.openai.com/v1")
-    assert is_using_openai_api() is True
-
-
-def test_is_using_openai_api_false(monkeypatch):
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
-    assert is_using_openai_api() is False
+@pytest.mark.parametrize('base_url, expected', [
+    ("https://api.openai.com/v1", True),
+    ("https://openrouter.ai/api/v1", False),
+], ids=['openai', 'openrouter'])
+def test_is_using_openai_api(monkeypatch, base_url, expected):
+    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", base_url)
+    assert is_using_openai_api() is expected
 
 
 # ===========================================================================
@@ -556,6 +543,9 @@ def test_call_chat_completion_records_usage(monkeypatch):
             operation_type="chat",
         )
     fake_tracker.record_usage.assert_called_once()
+    recorded = fake_tracker.record_usage.call_args.kwargs
+    assert (recorded["user_id"], recorded["operation_type"]) == (99010, "chat")
+    assert (recorded["prompt_tokens"], recorded["completion_tokens"], recorded["total_tokens"]) == (3, 4, 7)
 
 
 def test_call_chat_completion_budget_exceeded(monkeypatch):
@@ -643,20 +633,14 @@ def test_format_error_context_length():
     assert "too long" in msg
 
 
-def test_format_error_rate_limit():
-    assert "rate limit" in format_api_error_message("429 Rate limit reached").lower()
-
-
-def test_format_error_insufficient_funds():
-    assert "quota exceeded" in format_api_error_message("insufficient funds on account").lower()
-
-
-def test_format_error_quota_exceeded():
-    assert "quota exceeded" in format_api_error_message("Your quota exceeded").lower()
-
-
-def test_format_error_timeout():
-    assert "timed out" in format_api_error_message("Request timeout occurred").lower()
+@pytest.mark.parametrize('error, shown', [
+    pytest.param("429 Rate limit reached", "rate limit", id='rate limit'),
+    pytest.param("insufficient funds on account", "quota exceeded", id='insufficient funds'),
+    pytest.param("Your quota exceeded", "quota exceeded", id='quota exceeded'),
+    pytest.param("Request timeout occurred", "timed out", id='timeout'),
+])
+def test_format_error(error, shown):
+    assert shown in format_api_error_message(error).lower()
 
 
 def test_format_error_generic():
@@ -769,6 +753,9 @@ def test_streaming_records_usage_with_app_context(monkeypatch):
         )
     fake_app.app_context.assert_called_once()
     fake_tracker.record_usage.assert_called_once()
+    recorded = fake_tracker.record_usage.call_args.kwargs
+    assert (recorded["user_id"], recorded["operation_type"]) == (99021, "chat")
+    assert (recorded["prompt_tokens"], recorded["completion_tokens"], recorded["total_tokens"]) == (10, 5, 15)
 
 
 def test_streaming_usage_record_error_non_blocking(monkeypatch):
@@ -799,29 +786,17 @@ def _msgs():
 
 # --- line 192: budget check only when BOTH user_id and operation_type set ---
 
-def test_call_llm_budget_skipped_with_only_user_id(monkeypatch):
-    # user_id set but operation_type None -> budget check AND usage record must
-    # both be skipped. Kills line 192 `and operation_type`->`or operation_type`
-    # and line 261 `and operation_type`->`or operation_type`.
+# Budget check AND usage record need both a user and an operation type; with
+# one of them they are skipped. Kills `and`->`or` at the two guards (lines 192, 261).
+@pytest.mark.parametrize('who', [{"user_id": 42}, {"operation_type": "chat"}],
+                         ids=['only user_id', 'only operation_type'])
+def test_call_llm_budget_skipped_without_both(monkeypatch, who):
     install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     with _tracker(fake_tracker):
-        call_llm_completion(_msgs(), user_id=42)  # no operation_type
-    fake_tracker.check_budget.assert_not_called()
-    fake_tracker.record_usage.assert_not_called()
-
-
-def test_call_llm_budget_skipped_with_only_operation_type(monkeypatch):
-    # operation_type set but user_id None -> still skipped. Kills line 192/261
-    # `user_id and`->`user_id or` mutations.
-    install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    fake_tracker = MagicMock()
-    with _tracker(fake_tracker):
-        call_llm_completion(_msgs(), operation_type="chat")  # no user_id
+        call_llm_completion(_msgs(), **who)
     fake_tracker.check_budget.assert_not_called()
     fake_tracker.record_usage.assert_not_called()
 
@@ -843,30 +818,18 @@ def test_call_llm_records_usage_only_when_not_streaming(monkeypatch):
 
 # --- line 198: near-limit WARNING logged at usage_pct >= 80 (exactly) ---
 
-def test_call_llm_budget_warning_logged_at_80(monkeypatch):
+@pytest.mark.parametrize('percent, warned', [(80.0, True), (79.0, False)], ids=['at 80', 'below 80'])
+def test_call_llm_budget_warning(monkeypatch, percent, warned):
     install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_logger = MagicMock()
     monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
-    fake_tracker.check_budget.return_value = (True, 80.0, None)
+    fake_tracker.check_budget.return_value = (True, percent, None)
     with _tracker(fake_tracker):
         call_llm_completion(_msgs(), user_id=7, operation_type="chat")
-    assert any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
-
-
-def test_call_llm_budget_no_warning_below_80(monkeypatch):
-    install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    fake_logger = MagicMock()
-    monkeypatch.setattr(budget_owner, "logger", fake_logger)
-    fake_tracker = MagicMock()
-    fake_tracker.check_budget.return_value = (True, 79.0, None)
-    with _tracker(fake_tracker):
-        call_llm_completion(_msgs(), user_id=7, operation_type="chat")
-    assert not any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
+    assert any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list) is warned
 
 
 # --- line 208: GPT-5 path requires gpt-5 model AND OpenAI API ---
@@ -889,24 +852,15 @@ def test_call_llm_gpt5_not_triggered_on_non_openai_api(monkeypatch):
 
 # --- line 279: empty-content path logs a warning; non-empty does not ---
 
-def test_call_llm_empty_content_logs_warning(monkeypatch):
-    install_client(monkeypatch, return_value=make_completion(content=""))
+@pytest.mark.parametrize('content, warned', [("", True), ("hello", False)], ids=['empty', 'not empty'])
+def test_call_llm_empty_content_warning(monkeypatch, content, warned):
+    install_client(monkeypatch, return_value=make_completion(content=content))
     monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     fake_logger = MagicMock()
     monkeypatch.setattr(llm, "logger", fake_logger)
     call_llm_completion(_msgs())
-    assert any("empty content" in str(c.args[0]).lower() for c in fake_logger.warning.call_args_list)
-
-
-def test_call_llm_nonempty_content_no_empty_warning(monkeypatch):
-    install_client(monkeypatch, return_value=make_completion("hello"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    fake_logger = MagicMock()
-    monkeypatch.setattr(llm, "logger", fake_logger)
-    call_llm_completion(_msgs())
-    assert not any("empty content" in str(c.args[0]).lower() for c in fake_logger.warning.call_args_list)
+    assert any("empty content" in str(c.args[0]).lower() for c in fake_logger.warning.call_args_list) is warned
 
 
 # --- line 218: stream_options only added when streaming AND the flag ---
@@ -967,7 +921,8 @@ def test_call_chat_budget_skipped_with_only_user_id(monkeypatch):
     fake_tracker.record_usage.assert_not_called()
 
 
-def test_call_chat_budget_warning_logged_at_80(monkeypatch):
+@pytest.mark.parametrize('percent, warned', [(80.0, True), (79.0, False)], ids=['at 80', 'below 80'])
+def test_call_chat_budget_warning(monkeypatch, percent, warned):
     fake = FakeClient(return_value=make_completion("ok", usage=make_usage()))
     monkeypatch.setattr(llm, "chat_client", fake)
     monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
@@ -978,27 +933,10 @@ def test_call_chat_budget_warning_logged_at_80(monkeypatch):
     fake_logger = MagicMock()
     monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
-    fake_tracker.check_budget.return_value = (True, 80.0, None)
+    fake_tracker.check_budget.return_value = (True, percent, None)
     with _tracker(fake_tracker):
         call_chat_completion(_msgs(), user_id=7, operation_type="chat")
-    assert any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
-
-
-def test_call_chat_budget_no_warning_below_80(monkeypatch):
-    fake = FakeClient(return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
-    fake_logger = MagicMock()
-    monkeypatch.setattr(budget_owner, "logger", fake_logger)
-    fake_tracker = MagicMock()
-    fake_tracker.check_budget.return_value = (True, 79.0, None)
-    with _tracker(fake_tracker):
-        call_chat_completion(_msgs(), user_id=7, operation_type="chat")
-    assert not any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list)
+    assert any("of token budget" in str(c.args[0]) for c in fake_logger.warning.call_args_list) is warned
 
 
 # --- line 68: get_chat_config selects dedicated chat only when BOTH key+name set ---

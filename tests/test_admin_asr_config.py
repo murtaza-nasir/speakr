@@ -381,17 +381,13 @@ def test_missing_body_is_400_no_data_provided(admin_client, clean_env):
     assert response.get_json()['code'] == 'no_data_provided'
 
 
-def test_non_json_content_type_is_415(admin_client, clean_env):
-    response = admin_client.post('/admin/asr-config/models', data='label=A',
-                                 content_type='application/x-www-form-urlencoded')
-    assert response.status_code == 415
-    assert response.get_json()['code'] == 'invalid_json'
-
-
-def test_malformed_json_is_400(admin_client, clean_env):
-    response = admin_client.post('/admin/asr-config/models', data='{',
-                                 content_type='application/json')
-    assert response.status_code == 400
+@pytest.mark.parametrize('data, content_type, status', [
+    pytest.param('label=A', 'application/x-www-form-urlencoded', 415, id='not JSON content type is 415'),
+    pytest.param('{', 'application/json', 400, id='malformed JSON is 400'),
+])
+def test_a_body_that_is_not_json_is_refused(admin_client, clean_env, data, content_type, status):
+    response = admin_client.post('/admin/asr-config/models', data=data, content_type=content_type)
+    assert response.status_code == status
     assert response.get_json()['code'] == 'invalid_json'
 
 

@@ -364,24 +364,6 @@ def test_api_embed_success(api_emb):
     assert np.allclose(out[0], [0.1, 0.2])
 
 
-def test_api_embed_forwards_dimensions(api_emb):
-    emb, saved = _reload_embeddings(
-        EMBEDDING_BASE_URL="http://localhost:9999/v1",
-        EMBEDDING_MODEL="text-embedding-3-large",
-        EMBEDDING_DIMENSIONS="8",
-        EMBEDDING_API_BACKOFF_SECONDS="0",
-    )
-    try:
-        client = _client_returning([[0.0] * 8])
-        with app.app_context():
-            with patch.object(emb, "get_embedding_api_client", return_value=client):
-                emb._api_embed(["x"])
-        kwargs = client.embeddings.create.call_args.kwargs
-        assert kwargs["dimensions"] == 8
-    finally:
-        _restore_env(saved)
-
-
 def test_api_embed_sends_float_encoding_format(api_emb):
     # OpenAI SDK v2 defaults to base64, which some OpenAI-compatible
     # providers cannot produce; float must be requested explicitly (PR #352).
@@ -806,7 +788,7 @@ def test_basic_search_all_stop_words_fallback(api_emb):
         _seed_chunks(api_emb, user, rec, ["is the of an"])
         # Query is entirely stop words; falls back to using them as terms.
         results = api_emb.basic_text_search_chunks(user.id, "is the", top_k=5)
-        assert isinstance(results, list)
+        assert [chunk.content for chunk, _score in results] == ["is the of an"]
 
 
 def test_basic_search_only_single_char_query_returns_empty(api_emb):

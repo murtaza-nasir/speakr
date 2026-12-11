@@ -21,6 +21,8 @@ import uuid
 from datetime import datetime, timedelta
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
@@ -681,36 +683,28 @@ def test_autopaused_webhook_resumes_on_successful_trial_delivery():
         db.session.commit()
 
 
-def test_is_url_safe_rejects_reserved_ip():
-    """webhook_dispatch.py:193 — an address flagged is_reserved (but not
-    otherwise private/multicast in this Python) must be rejected. Mocks
-    DNS to a reserved-only IPv6 (5f00::/16). Kills the
-    `or ip.is_reserved` -> `and ip.is_reserved` survivor: under the
-    mutation this address is no longer caught and is wrongly allowed."""
+@pytest.mark.parametrize('host, sockaddr', [
+    # An address flagged is_reserved (but not otherwise private/multicast in
+    # this Python): a reserved-only IPv6 (5f00::/16). Kills the
+    # `or ip.is_reserved` -> `and ip.is_reserved` survivor: under the
+    # mutation this address is no longer caught and is wrongly allowed.
+    pytest.param('reserved.example.test', ('5f00::1', 0, 0, 0), id='reserved'),
+    # 224.0.0.1 is multicast (224.0.0.0/4) but NOT private, so only the
+    # is_multicast clause catches it.
+    pytest.param('multicast.example.test', ('224.0.0.1', 0), id='multicast'),
+])
+def test_is_url_safe_rejects_special_ip(host, sockaddr):
+    """webhook_dispatch.py:193 — a host that resolves to a reserved or a
+    multicast address must be rejected, and the reason names the address."""
     with patch.dict(os.environ, {}, clear=False):
         os.environ.pop('WEBHOOK_INTRANET_HOST_ALLOWLIST', None)
         with patch('src.services.webhook_dispatch.socket.getaddrinfo') as mock_resolve:
             mock_resolve.return_value = [
-                (None, None, None, None, ('5f00::1', 0, 0, 0)),
+                (None, None, None, None, sockaddr),
             ]
-            ok, reason = is_url_safe_for_webhook('http://reserved.example.test/x', allow_http=True)
+            ok, reason = is_url_safe_for_webhook(f'http://{host}/x', allow_http=True)
             assert not ok
-            assert '5f00::1' in reason
-
-
-def test_is_url_safe_rejects_multicast_ip():
-    """webhook_dispatch.py:193 — a multicast address (224.0.0.0/4) must be
-    rejected. 224.0.0.1 is multicast but NOT private, so only the
-    is_multicast clause catches it."""
-    with patch.dict(os.environ, {}, clear=False):
-        os.environ.pop('WEBHOOK_INTRANET_HOST_ALLOWLIST', None)
-        with patch('src.services.webhook_dispatch.socket.getaddrinfo') as mock_resolve:
-            mock_resolve.return_value = [
-                (None, None, None, None, ('224.0.0.1', 0)),
-            ]
-            ok, reason = is_url_safe_for_webhook('http://multicast.example.test/x', allow_http=True)
-            assert not ok
-            assert '224.0.0.1' in reason
+            assert sockaddr[0] in reason
 
 
 def test_is_url_safe_allows_public_ip():
@@ -1282,4 +1276,3 @@ def test_http_post_ssrf_branch_applies_default_timeout():
         wd._http_post('https://example.com/hook', pinned_ips=['93.184.215.14'], data=b'{}', timeout=None)
     assert session.post.call_args.kwargs['timeout'] == wd._delivery_timeout()
     assert make.call_args.kwargs == {'pins': {'example.com': ['93.184.215.14']}, 'allow_private': False}
-

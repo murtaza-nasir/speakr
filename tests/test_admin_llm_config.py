@@ -235,15 +235,16 @@ def test_saving_the_edit_form_with_the_listed_mask_keeps_the_stored_secret(admin
     assert stored['api_key'] == 'stored-secret'
 
 
-def test_a_changed_key_in_the_edit_form_replaces_the_stored_key(admin_client):
+@pytest.mark.parametrize('sent, kept', [
+    pytest.param('edited-secret', 'edited-secret', id='a changed key replaces the stored key'),
+    pytest.param('', 'stored-secret', id='an empty key field without clear keeps the stored key'),
+])
+def test_the_key_field_of_the_edit_form(admin_client, sent, kept):
     model = _create(admin_client).get_json()['model']
-    response = admin_client.post(f"/admin/llm-config/models/{model['id']}", json={
-        'api_key': 'edited-secret',
-    })
+    response = admin_client.post(f"/admin/llm-config/models/{model['id']}", json={'api_key': sent})
 
     assert response.status_code == 200, response.get_json()
-    stored = llm_config._find_model(_document(), model['id'])[1]
-    assert stored['api_key'] == 'edited-secret'
+    assert llm_config._find_model(_document(), model['id'])[1]['api_key'] == kept
 
 
 def test_update_applies_the_new_key_and_can_clear_it(admin_client):
@@ -268,15 +269,6 @@ def test_clear_api_key_empties_the_key_and_no_answer_repeats_the_old_one(admin_c
     listed = admin_client.get('/admin/llm-config').get_json()
     assert listed['models'][0]['api_key'] == ''
     assert 'stored-secret' not in json.dumps([response.get_json(), listed])
-
-
-def test_an_empty_key_field_without_clear_keeps_the_stored_key(admin_client):
-    model = _create(admin_client).get_json()['model']
-    response = admin_client.post(
-        f"/admin/llm-config/models/{model['id']}", json={'api_key': ''})
-
-    assert response.status_code == 200, response.get_json()
-    assert llm_config._find_model(_document(), model['id'])[1]['api_key'] == 'stored-secret'
 
 
 def test_an_unknown_model_is_a_404(admin_client):
@@ -521,39 +513,20 @@ def test_discovery_with_a_changed_base_url_does_not_send_the_stored_key(
     assert 'Authorization' not in seen[0][1]['headers']
 
 
-def test_changing_the_base_url_without_a_new_key_clears_the_stored_key(admin_client):
+@pytest.mark.parametrize('key_fields', [
+    pytest.param({}, id='without a new key'),
+    pytest.param({'api_key': 'stored-secret'}, id='with the echoed key'),
+    pytest.param({'clear_api_key': True}, id='with the clear flag'),
+])
+def test_changing_the_base_url_clears_the_stored_key(admin_client, key_fields):
     model = _create(admin_client).get_json()['model']
     response = admin_client.post(
         f"/admin/llm-config/models/{model['id']}",
-        json={'base_url': 'http://other.lan/v1'})
+        json={'base_url': 'http://other.lan/v1', **key_fields})
 
     assert response.status_code == 200, response.get_json()
     stored = llm_config._find_model(_document(), model['id'])[1]
     assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', '')
-
-
-def test_changing_the_base_url_with_the_echoed_key_clears_the_stored_key(admin_client):
-    model = _create(admin_client).get_json()['model']
-    response = admin_client.post(f"/admin/llm-config/models/{model['id']}", json={
-        'base_url': 'http://other.lan/v1',
-        'api_key': 'stored-secret',
-    })
-
-    assert response.status_code == 200, response.get_json()
-    stored = llm_config._find_model(_document(), model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', '')
-
-
-def test_changing_the_base_url_then_saving_a_new_key_keeps_the_new_key(admin_client):
-    model = _create(admin_client).get_json()['model']
-    response = admin_client.post(f"/admin/llm-config/models/{model['id']}", json={
-        'base_url': 'http://other.lan/v1',
-        'api_key': 'fresh-secret',
-    })
-
-    assert response.status_code == 200, response.get_json()
-    stored = llm_config._find_model(_document(), model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', 'fresh-secret')
 
 
 def test_changing_the_base_url_with_a_new_key_saves_both(admin_client):
@@ -569,17 +542,6 @@ def test_changing_the_base_url_with_a_new_key_saves_both(admin_client):
     stored = llm_config._find_model(_document(), model['id'])[1]
     assert (stored['base_url'], stored['api_key']) == (
         'http://other.lan/v1', 'other-secret')
-
-
-def test_changing_the_base_url_can_clear_the_stored_key(admin_client):
-    model = _create(admin_client).get_json()['model']
-    response = admin_client.post(
-        f"/admin/llm-config/models/{model['id']}",
-        json={'base_url': 'http://other.lan/v1', 'clear_api_key': True})
-
-    assert response.status_code == 200
-    stored = llm_config._find_model(_document(), model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', '')
 
 
 def test_a_non_string_api_key_is_refused(admin_client, monkeypatch):

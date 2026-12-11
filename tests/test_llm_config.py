@@ -306,30 +306,23 @@ def test_clear_api_key_removes_the_secret(ctx, clean_env):
     assert llm_config.resolve_config('text')['configured'] is True
 
 
-def test_a_new_base_url_clears_the_stored_key_when_no_new_key_is_sent(ctx, clean_env):
+@pytest.mark.parametrize('key_fields, stored_key', [
+    pytest.param({}, '', id='no new key clears the stored key'),
+    pytest.param({'api_key': 'stored-secret'}, '', id='the key the form echoes is cleared'),
+    pytest.param({'api_key': 'other-secret'}, 'other-secret', id='a new key replaces the stored key'),
+    pytest.param({'clear_api_key': True}, '', id='the clear flag clears the stored key'),
+])
+def test_a_new_base_url_and_the_stored_key(ctx, clean_env, key_fields, stored_key):
     _text_env(clean_env)
     created = llm_config.create_model({
         'label': 'Saved', 'base_url': 'http://profile.lan/v1',
         'model_name': 'saved-model', 'api_key': 'stored-secret',
     })
-    change = llm_config.update_model(created.model['id'], {'base_url': 'http://other.lan/v1'})
+    change = llm_config.update_model(created.model['id'], {'base_url': 'http://other.lan/v1', **key_fields})
 
     stored = llm_config._find_model(llm_config.load_document(), created.model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', '')
+    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', stored_key)
     assert 'api_key' in change.changed_fields
-
-
-def test_a_new_base_url_clears_the_key_the_form_echoes(ctx, clean_env):
-    _text_env(clean_env)
-    created = llm_config.create_model({
-        'label': 'Saved', 'base_url': 'http://profile.lan/v1',
-        'model_name': 'saved-model', 'api_key': 'stored-secret',
-    })
-    llm_config.update_model(created.model['id'], {
-        'base_url': 'http://other.lan/v1', 'api_key': 'stored-secret'})
-
-    stored = llm_config._find_model(llm_config.load_document(), created.model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', '')
 
 
 def test_new_key_is_empty_for_empty_masked_or_echoed_values(ctx, clean_env):
@@ -339,33 +332,6 @@ def test_new_key_is_empty_for_empty_masked_or_echoed_values(ctx, clean_env):
     assert llm_config.new_key(' stored-secret ', 'stored-secret') == ''
     assert llm_config.new_key('other-secret', 'stored-secret') == 'other-secret'
     assert llm_config.new_key('other-secret', '') == 'other-secret'
-
-
-def test_a_new_base_url_with_a_new_key_replaces_the_stored_key(ctx, clean_env):
-    _text_env(clean_env)
-    created = llm_config.create_model({
-        'label': 'Saved', 'base_url': 'http://profile.lan/v1',
-        'model_name': 'saved-model', 'api_key': 'stored-secret',
-    })
-    llm_config.update_model(created.model['id'], {
-        'base_url': 'http://other.lan/v1', 'api_key': 'other-secret'})
-
-    stored = llm_config._find_model(llm_config.load_document(), created.model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == (
-        'http://other.lan/v1', 'other-secret')
-
-
-def test_a_new_base_url_can_clear_the_stored_key(ctx, clean_env):
-    _text_env(clean_env)
-    created = llm_config.create_model({
-        'label': 'Saved', 'base_url': 'http://profile.lan/v1',
-        'model_name': 'saved-model', 'api_key': 'stored-secret',
-    })
-    llm_config.update_model(created.model['id'], {
-        'base_url': 'http://other.lan/v1', 'clear_api_key': True})
-
-    stored = llm_config._find_model(llm_config.load_document(), created.model['id'])[1]
-    assert (stored['base_url'], stored['api_key']) == ('http://other.lan/v1', '')
 
 
 def test_at_most_twelve_models_can_be_configured(ctx, clean_env):
@@ -765,7 +731,10 @@ def test_outside_an_app_context_the_environment_applies_with_a_warning(clean_env
 
     monkeypatch.setattr(llm_config, '_warned_outside_app_context', False)
     with caplog.at_level(logging.WARNING, logger=llm_config.logger.name):
-        assert llm_config.load_document() == llm_config._empty_document()
+        assert llm_config.load_document() == {
+            'version': 1, 'models': [],
+            'assignments': {'text': None, 'chat': None, 'translation': None},
+        }
         llm_config.load_document()
     warnings = [r for r in caplog.records if 'outside an app context' in r.getMessage()]
     assert len(warnings) == 1

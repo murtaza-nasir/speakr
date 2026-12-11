@@ -62,9 +62,17 @@ def test_parse_locator_schemes():
     assert loc.parse_locator(None) is None
 
 
-def test_parse_locator_bad_s3_raises():
+@pytest.mark.parametrize('value', [
+    pytest.param("s3://bucketonly", id='no slash, so no key'),
+    # empty bucket: `not bucket` is True. An `or`->`and` mutation would let
+    # this through, so it must raise.
+    pytest.param("s3:///key.mp3", id='missing bucket'),
+    # trailing slash leaves an empty key after normalization.
+    pytest.param("s3://bucket/", id='missing key'),
+])
+def test_parse_locator_bad_s3_raises(value):
     with pytest.raises(ValueError):
-        loc.parse_locator("s3://bucketonly")  # no '/' -> missing key
+        loc.parse_locator(value)
 
 
 def test_build_locators_normalize():
@@ -112,15 +120,3 @@ def test_is_absolute_local_path():
 # ---------------------------------------------------------------------------
 # parse_locator s3 validation (line 64: `if not bucket or not key`)
 # ---------------------------------------------------------------------------
-
-def test_parse_locator_s3_missing_bucket_raises():
-    # empty bucket: `not bucket` is True. An `or`->`and` mutation would let
-    # this through, so it must raise.
-    with pytest.raises(ValueError):
-        loc.parse_locator("s3:///key.mp3")
-
-
-def test_parse_locator_s3_missing_key_raises():
-    # trailing slash leaves an empty key after normalization.
-    with pytest.raises(ValueError):
-        loc.parse_locator("s3://bucket/")

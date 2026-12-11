@@ -14,6 +14,8 @@ Run:
 
 import json
 
+import pytest
+
 from src.utils.transcript_render import render_transcription, DEFAULT_TIMESTAMP_FORMAT
 from src.tasks.processing import format_transcription_for_llm
 
@@ -39,14 +41,12 @@ def test_render_returns_none_for_plain_text():
     assert render_transcription("just a plain transcript", DEFAULT_TIMESTAMP_FORMAT) is None
 
 
-def test_format_for_llm_timestamps_off_is_plain():
-    out = format_transcription_for_llm(SEGMENTS, include_timestamps=False)
-    assert out == "[Alice]: Hello there\n[Bob]: Hi"
-
-
-def test_format_for_llm_timestamps_on_default():
-    out = format_transcription_for_llm(SEGMENTS, include_timestamps=True)
-    assert out == "[00:00:00] Alice: Hello there\n[00:01:05] Bob: Hi"
+@pytest.mark.parametrize('include_timestamps, expected', [
+    pytest.param(False, "[Alice]: Hello there\n[Bob]: Hi", id='timestamps off is plain'),
+    pytest.param(True, "[00:00:00] Alice: Hello there\n[00:01:05] Bob: Hi", id='timestamps on'),
+])
+def test_format_for_llm_timestamps(include_timestamps, expected):
+    assert format_transcription_for_llm(SEGMENTS, include_timestamps=include_timestamps) == expected
 
 
 def test_format_for_llm_timestamps_on_custom_template():

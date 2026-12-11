@@ -213,12 +213,17 @@ def test_view_only_recipient_adds_own_personal_tag(world, path):
     assert _on(world, "mine_viewer")
 
 
+@pytest.mark.parametrize("actor, tag, code", [
+    pytest.param("viewer", "a", "personal_tag_apply_own_only",
+                 id="view-only recipient cannot add the personal tag of another user"),
+    pytest.param("editor", "other", "tag_access_denied", id="editor outside the group cannot add its tag"),
+])
 @pytest.mark.parametrize("path", ROUTE_PATHS)
-def test_view_only_recipient_cannot_add_another_users_personal_tag(world, path):
-    resp = _put(world, path, "viewer", "a")
-    assert not _on(world, "a")
+def test_a_tag_of_someone_else_cannot_be_added(world, path, actor, tag, code):
+    resp = _put(world, path, actor, tag)
+    assert not _on(world, tag)
     if path == "web_single":
-        assert resp.status_code == 403 and resp.get_json()["code"] == "personal_tag_apply_own_only"
+        assert resp.status_code == 403 and resp.get_json()["code"] == code
 
 
 @pytest.mark.parametrize("path", ROUTE_PATHS)
@@ -236,14 +241,6 @@ def test_editor_who_administers_the_group_adds_group_tag_and_it_shares(world, pa
     assert _on(world, "team")
     # Owner excluded, viewer and editor already have shares: only the member
     assert _group_shares(world) == {(world["member"], False)}
-
-
-@pytest.mark.parametrize("path", ROUTE_PATHS)
-def test_editor_outside_the_group_cannot_add_its_tag(world, path):
-    resp = _put(world, path, "editor", "other")
-    assert not _on(world, "other")
-    if path == "web_single":
-        assert resp.status_code == 403 and resp.get_json()["code"] == "tag_access_denied"
 
 
 @pytest.mark.parametrize("path", ROUTE_PATHS)
@@ -365,11 +362,13 @@ def test_view_only_recipient_takes_off_own_personal_tag(world, path):
     assert [r[0] for r in _rows(world)] == [world["a"]]
 
 
+# A group tag on a recording gives the group's admins edit access, so a
+# view-only recipient who may see it is a plain member. With edit access the
+# member still may not: only the recording's owner or a group admin (#578)
+@pytest.mark.parametrize("can_edit", [False, True], ids=["view-only member", "member with edit access"])
 @pytest.mark.parametrize("path", REMOVE_PATHS)
-def test_view_only_group_member_cannot_take_off_group_tag(world, path):
-    # A group tag on a recording gives the group's admins edit access, so a
-    # view-only recipient who may see it is a plain member (#578)
-    _share(world, "member", can_edit=False)
+def test_group_member_cannot_take_off_group_tag_from_another_users_recording(world, path, can_edit):
+    _share(world, "member", can_edit=can_edit)
     _seed(world, "team")
     resp = _take(world, path, "member", "team")
     assert _on(world, "team")
@@ -398,22 +397,16 @@ def test_editor_who_administers_the_group_takes_off_group_tag_and_its_shares_end
     assert not _on(world, "team") and not _group_shares(world)
 
 
+@pytest.mark.parametrize("actor, tag", [
+    pytest.param("editor", "other", id="editor outside the group"),
+    # The viewer is in neither the outside group nor owns the recording
+    pytest.param("viewer", "outside", id="viewer, tag of a group outside the owner's"),
+])
 @pytest.mark.parametrize("path", REMOVE_PATHS)
-def test_group_member_with_edit_access_cannot_take_off_group_tag_from_another_users_recording(world, path):
-    # Only the recording's owner or a group admin (#578)
-    _share(world, "member", can_edit=True)
-    _seed(world, "team")
-    resp = _take(world, path, "member", "team")
-    assert _on(world, "team")
-    if path in ("web_single", "v1_delete"):
-        assert resp.status_code == 403 and resp.get_json()["code"] == "group_tag_remove_restricted"
-
-
-@pytest.mark.parametrize("path", REMOVE_PATHS)
-def test_editor_outside_the_group_cannot_take_off_its_tag(world, path):
-    _seed(world, "other")
-    resp = _take(world, path, "editor", "other")
-    assert _on(world, "other")
+def test_someone_outside_the_group_cannot_take_off_its_tag(world, path, actor, tag):
+    _seed(world, tag)
+    resp = _take(world, path, actor, tag)
+    assert _on(world, tag)
     if path in ("web_single", "v1_delete"):
         assert resp.status_code == 403 and resp.get_json()["code"] == "tag_access_denied"
 
@@ -506,16 +499,6 @@ def test_the_settings_of_a_group_tag_of_a_group_the_owner_is_not_in_do_not_apply
         rec = db.session.get(Recording, world["rec"])
         assert [t.id for t in rec.get_display_tags(rec.owner)] == [world["outside"]]
         assert resolve_summary_prompt_detail(rec)[1] != "tag"
-
-
-@pytest.mark.parametrize("path", REMOVE_PATHS)
-def test_only_the_owner_takes_off_a_group_tag_of_a_group_outside_their_own(world, path):
-    # The viewer is in neither the outside group nor owns the recording
-    _seed(world, "outside")
-    resp = _take(world, path, "viewer", "outside")
-    assert _on(world, "outside")
-    if path in ("web_single", "v1_delete"):
-        assert resp.status_code == 403 and resp.get_json()["code"] == "tag_access_denied"
 
 
 def test_tag_remove_error_is_the_rule_of_tag_apply_error_except_for_the_owner(world):

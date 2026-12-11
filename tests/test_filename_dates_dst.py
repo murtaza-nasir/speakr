@@ -9,22 +9,19 @@ import os
 import sys
 from datetime import datetime
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.utils.filename_dates import parse_filename_date
 
 
-def test_named_zone_uses_the_offset_on_the_files_date():
+# getTimezoneOffset() in January in New York (EST) is 300.
+@pytest.mark.parametrize('zone, expected', [
     # 16 Jul 2026 11:02 in New York is EDT (UTC-4) -> 15:02 UTC.
-    winter_offset = 300   # getTimezoneOffset() in January (EST)
-    assert parse_filename_date("20260716_1102.m4a", "yyyymmdd_hhmm", tz_offset_minutes=winter_offset,
-                               tz_name="America/New_York") == datetime(2026, 7, 16, 15, 2)
-
-
-def test_offset_only_keeps_the_old_behaviour():
-    assert parse_filename_date("20260716_1102.m4a", "yyyymmdd_hhmm", tz_offset_minutes=300) == datetime(2026, 7, 16, 16, 2)
-
-
-def test_invalid_zone_falls_back_to_the_offset():
-    assert parse_filename_date("20260716_1102.m4a", "yyyymmdd_hhmm", tz_offset_minutes=300,
-                               tz_name="Not/AZone") == datetime(2026, 7, 16, 16, 2)
+    pytest.param('America/New_York', datetime(2026, 7, 16, 15, 2), id='named zone uses the offset on the date of the file'),
+    pytest.param(None, datetime(2026, 7, 16, 16, 2), id='offset only keeps the old behaviour'),
+    pytest.param('Not/AZone', datetime(2026, 7, 16, 16, 2), id='invalid zone falls back to the offset'),
+])
+def test_winter_upload_of_a_summer_file(zone, expected):
+    assert parse_filename_date("20260716_1102.m4a", "yyyymmdd_hhmm", tz_offset_minutes=300, tz_name=zone) == expected

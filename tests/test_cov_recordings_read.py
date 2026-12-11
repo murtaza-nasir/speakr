@@ -1360,23 +1360,12 @@ def test_reprocess_summary_custom_prompt_append(owner):
     assert params["custom_prompt_append"] is True
 
 
-def test_reprocess_summary_no_transcription_400(owner):
+@pytest.mark.parametrize('transcription', ["", "Transcription failed: boom"],
+                         ids=['no transcription', 'transcription error'])
+def test_reprocess_summary_without_a_transcript_400(owner, transcription):
     with _db():
         u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="").id
-
-    c = new_client()
-    login(c, owner)
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
-        resp = c.post(f"/recording/{rid}/reprocess_summary", json={})
-    assert resp.status_code == 400
-    assert calls == []
-
-
-def test_reprocess_summary_transcription_error_400(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="Transcription failed: boom").id
+        rid = make_recording(u, transcription=transcription).id
 
     c = new_client()
     login(c, owner)
@@ -2096,4 +2085,3 @@ def test_search_folds_the_case_of_letters_outside_ascii():
             assert not found(text_contains(Recording.title, "пока"))
         finally:
             db.session.delete(rec); db.session.delete(owner); db.session.commit()
-

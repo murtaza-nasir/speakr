@@ -22,17 +22,14 @@ def _saved_language(world):
         return db.session.get(User, world["owner"]).ui_language
 
 
-@pytest.mark.parametrize("value", [{"nested": {"deep": "x"}}, {"a": 1}, [1], 123, True, 1.5])
-def test_preferences_api_refuses_a_non_string_language(world, value):
+@pytest.mark.parametrize("value", [
+    # not a string
+    {"nested": {"deep": "x"}}, {"a": 1}, [1], 123, True, 1.5,
+    # a string that is not a known language code
+    "not-a-locale", "xx", "<script>", "",
+])
+def test_preferences_api_refuses_a_language_that_is_not_a_known_code(world, value):
     resp = send(world, "POST", "/api/user/preferences", json_body={"language": value})
-    assert resp.status_code == 400
-    assert code_of(resp) == "invalid_ui_language"
-    assert _saved_language(world) == "en"
-
-
-@pytest.mark.parametrize("code", ["not-a-locale", "xx", "<script>", ""])
-def test_preferences_api_refuses_an_unknown_language_code(world, code):
-    resp = send(world, "POST", "/api/user/preferences", json_body={"language": code})
     assert resp.status_code == 400
     assert code_of(resp) == "invalid_ui_language"
     assert _saved_language(world) == "en"

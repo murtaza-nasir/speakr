@@ -125,12 +125,6 @@ def test_a_model_is_configured_only_when_set(env, expected):
     assert _clients(**env) == expected
 
 
-def test_without_a_model_the_call_says_so(monkeypatch):
-    monkeypatch.setattr(llm, "client", None)
-    with pytest.raises(ValueError, match="No text model is configured"):
-        llm.call_llm_completion([{"role": "user", "content": "hi"}])
-
-
 @pytest.mark.parametrize('configured,expected', [(True, 'isAutoIdentifying || false'), (False, 'isAutoIdentifying || true')])
 def test_identify_from_conversation_is_disabled_without_a_model(monkeypatch, configured, expected):
     """The button reads names from the conversation with the text model; voice

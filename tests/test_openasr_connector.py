@@ -182,20 +182,14 @@ def test_declares_exact_speaker_count_not_range():
     assert c.supports_speaker_count_control is False
 
 
-def test_exact_count_sent_when_min_equals_max():
+@pytest.mark.parametrize('min_speakers, max_speakers, sent', [(3, 3, '3'), (2, 5, '5')],
+                         ids=['exact count when min equals max', 'legacy range resolves to max'])
+def test_speaker_count_sent(min_speakers, max_speakers, sent):
     client = _Client(response=_Response(payload=VERBOSE_JSON))
     with patch('httpx.Client', return_value=client):
-        _connector().transcribe(_request(diarize=True, min_speakers=3, max_speakers=3))
+        _connector().transcribe(_request(diarize=True, min_speakers=min_speakers, max_speakers=max_speakers))
     _, kwargs = client.calls[0]
-    assert kwargs['files']['speakers'] == (None, '3')
-
-
-def test_legacy_range_resolves_to_max():
-    client = _Client(response=_Response(payload=VERBOSE_JSON))
-    with patch('httpx.Client', return_value=client):
-        _connector().transcribe(_request(diarize=True, min_speakers=2, max_speakers=5))
-    _, kwargs = client.calls[0]
-    assert kwargs['files']['speakers'] == (None, '5')
+    assert kwargs['files']['speakers'] == (None, sent)
 
 
 def test_min_only_resolves_to_min():

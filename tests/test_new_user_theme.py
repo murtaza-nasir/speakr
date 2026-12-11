@@ -149,14 +149,13 @@ def test_the_install_default_is_cards_and_emerald():
         assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme()) == ("cards", "emerald")
 
 
-def test_the_env_variables_set_the_default():
-    with env(DEFAULT_UI_THEME="focus", DEFAULT_COLOR_SCHEME=" Teal "), app.app_context():
-        assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme()) == ("focus", "teal")
-
-
-def test_the_standard_look_can_be_the_default():
-    with env(DEFAULT_UI_THEME="default", DEFAULT_COLOR_SCHEME="blue"), app.app_context():
-        assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme()) == ("default", "blue")
+@pytest.mark.parametrize('theme, scheme, expected', [
+    pytest.param("focus", " Teal ", ("focus", "teal"), id='the env variables set the default'),
+    pytest.param("default", "blue", ("default", "blue"), id='the standard look can be the default'),
+])
+def test_the_env_variables_set_the_default(theme, scheme, expected):
+    with env(DEFAULT_UI_THEME=theme, DEFAULT_COLOR_SCHEME=scheme), app.app_context():
+        assert (ui_themes.new_user_theme(), ui_themes.new_user_color_scheme()) == expected
 
 
 @pytest.mark.parametrize("theme,scheme", [("neon", "red"), ("<x>", "blue; x")])
@@ -533,14 +532,13 @@ def test_signed_out_pages_use_the_install_default(path):
     assert "(window.speakrThemeDefaults || {}).uiTheme" in head
 
 
-def test_signed_out_pages_follow_the_env_variables():
-    with env(DEFAULT_UI_THEME="classic", DEFAULT_COLOR_SCHEME="amber"):
-        assert _defaults(_signed_out_page("/login")) == {"colorScheme": "amber", "uiTheme": "classic"}
-
-
-def test_signed_out_pages_fall_back_on_invalid_values():
-    with env(DEFAULT_UI_THEME="neon", DEFAULT_COLOR_SCHEME="red"):
-        assert _defaults(_signed_out_page("/login")) == {"colorScheme": "blue", "uiTheme": "default"}
+@pytest.mark.parametrize('theme, scheme, expected', [
+    pytest.param("classic", "amber", {"colorScheme": "amber", "uiTheme": "classic"}, id='follow the env variables'),
+    pytest.param("neon", "red", {"colorScheme": "blue", "uiTheme": "default"}, id='fall back on invalid values'),
+])
+def test_signed_out_pages(theme, scheme, expected):
+    with env(DEFAULT_UI_THEME=theme, DEFAULT_COLOR_SCHEME=scheme):
+        assert _defaults(_signed_out_page("/login")) == expected
 
 
 def test_every_page_defines_the_defaults_first():
