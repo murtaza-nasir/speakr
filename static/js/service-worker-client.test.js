@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { OFFLINE_CONTEXT_KEY } from './modules/utils/pending-uploads.js';
 
 // service-worker-client.js is a classic script; it is run here in a fresh
 // context per test with stand-ins for the document, the service worker
@@ -331,16 +332,14 @@ describe('after a sign-out', () => {
     });
 
     it('removes the entry of the offline recorder, so nobody records offline for the account that signed out', async () => {
+        // The key the offline recorder writes (pending-uploads.js).
         const local = {
-            'speakr.offlineRecorder': JSON.stringify({ userId: '7', locale: 'de', incognitoDefault: false, savedAt: 1 }),
+            [OFFLINE_CONTEXT_KEY]: JSON.stringify({ userId: '7', locale: 'de', incognitoDefault: false, savedAt: 1 }),
             preferredLanguage: 'de',
         };
         const { api } = load({ cookie: 'speakr_signed_out=1', local });
         await api.ready;
         expect(local).toEqual({ preferredLanguage: 'de' });
-        const helpers = readFileSync(fileURLToPath(new URL('./modules/utils/pending-uploads.js', import.meta.url)), 'utf8');
-        expect(helpers).toContain("export const OFFLINE_CONTEXT_KEY = 'speakr.offlineRecorder';");
-        expect(SOURCE).toContain("const OFFLINE_RECORDER_KEY = 'speakr.offlineRecorder';");
     });
 
     it('uses the key and the lifetime of the upload module', () => {
