@@ -319,10 +319,13 @@ def test_list_models_masks_secret_key(ctx, tencent_env):
 
 def test_list_models_masks_every_write_only_field(ctx, clean_env):
     from src.services.transcription.registry import ConnectorRegistry
-    for connector in ConnectorRegistry().list_connectors():
-        for name, spec in connector["config_schema"].get("properties", {}).items():
-            if spec.get("writeOnly"):
-                assert name in ac.secret_fields(connector["name"])
+    write_only = [(connector["name"], name)
+                  for connector in ConnectorRegistry().list_connectors()
+                  for name, spec in connector["config_schema"].get("properties", {}).items()
+                  if spec.get("writeOnly")]
+    assert write_only
+    for connector_name, name in write_only:
+        assert name in ac.secret_fields(connector_name)
 
 
 def test_reveal_key_returns_real_values(ctx, clean_env):

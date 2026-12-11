@@ -401,7 +401,9 @@ def test_enum_fields_declare_their_values(connector_name):
 
 
 def test_every_connector_has_display_name_and_description():
-    for connector in ConnectorRegistry().list_connectors():
+    connectors = ConnectorRegistry().list_connectors()
+    assert len(connectors) >= 12
+    for connector in connectors:
         assert isinstance(connector['display_name'], str) and connector['display_name'].strip(), \
             f"{connector['name']} has no display name"
         assert isinstance(connector['description'], str) and connector['description'].strip(), \

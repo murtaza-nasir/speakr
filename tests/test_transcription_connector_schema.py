@@ -41,6 +41,7 @@ def test_schema_covers_env_builder_keys(registry, connector_name):
     cls = registry.get_connector_class(connector_name)
     schema = cls.get_config_schema()
     props = schema.get("properties", {})
+    assert config
     for key in config:
         if (connector_name, key) in UNUSED_ENV_KEYS:
             continue
@@ -57,6 +58,7 @@ def test_schema_covers_constructor_keys(connector_name):
     cls = ConnectorRegistry().get_connector_class(connector_name)
     schema = cls.get_config_schema()
     props = schema.get("properties", {})
+    assert keys
     for key in keys:
         assert key in props, f"{connector_name}: constructor key {key!r} missing from schema"
 
