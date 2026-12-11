@@ -252,6 +252,8 @@ Once you start recording, the interface transforms to show the active recording 
 
 The recording interface displays live audio visualizers for each active input source. When recording from your microphone, you'll see a real-time waveform showing your voice levels. For system audio recording, a separate visualizer displays the computer audio levels. These visualizers help you confirm that audio is being captured properly and at appropriate levels.
 
+When a source records no sound for 10 seconds, a warning with the name of the source is shown under the visualizers, for example "No sound from the microphone for 10 seconds. Check the input device." With both sources, only the silent one is named. The warning is removed when sound returns, and the count starts again after a pause.
+
 A prominent timer at the top shows the elapsed recording time in minutes and seconds, updating in real-time. Below the timer, you'll see an estimate of the file size based on the current recording duration and quality settings. This helps you stay aware of how much storage space your recording will require.
 
 ### Live Note-Taking with Markdown

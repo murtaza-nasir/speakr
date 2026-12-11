@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.0: meeting bots"
-    You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service is required; see [Meeting bots](admin-guide/meeting-bots.md) for the setup and [Recording meetings with a bot](user-guide/meeting-bots.md) for the use. The Transcript tab now shows the progress of a transcription.
+!!! success "Latest Release: v0.12.1: browser recording setting, silence warning"
+    Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings; see [System settings](admin-guide/system-settings.md). When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown. The meeting time and the participants are included in the context of a summary, and a Word download no longer fails when formatted text contains a link.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.0) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.1) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.1 - browser recording setting, silence warning"
+    - Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings. Uploads and meeting bots are unaffected.
+    - When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown.
+    - The meeting time and the participants of a recording are included in the context of its summary.
+    - A Word download no longer fails when formatted text contains a link.
+
 !!! info "Version 0.12.0 - meeting bots"
     - You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service and a permission for each user are required; see the [admin guide](https://murtaza-nasir.github.io/speakr/admin-guide/meeting-bots/).
     - While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
@@ -138,12 +144,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Failed and completed jobs are kept for seven days, and the period for failed jobs can be changed with `job_failed_retention_hours`.
     - A large upload sent in parts is assembled in the background after the last part is received.
     - The recording list and Ambrose search on the Ask page are faster in large libraries.
-
-!!! info "Version 0.11.11 - AssemblyAI model change, Latvian, private notes for share recipients"
-    - Latvian is available as an interface language.
-    - Hotwords are sent to AssemblyAI in the format that its new default model accepts, and long uploads to AssemblyAI no longer time out after 60 seconds.
-    - Share recipients no longer see the owner's private notes in the notes download, in API search or in Ambrose.
-    - Switches in `.env` that are set to `1` or `yes` are now on, as those set to `true` are.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

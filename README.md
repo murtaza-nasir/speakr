@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.0-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.1-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,14 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.0)
+## Latest Release (v0.12.1)
+
+- Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings. Uploads and meeting bots are unaffected.
+- When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown.
+- The meeting time and the participants of a recording are included in the context of its summary.
+- A Word download no longer fails when formatted text contains a link.
+
+### v0.12.0
 
 - You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service and a permission for each user are required; see the [admin guide](https://murtaza-nasir.github.io/speakr/admin-guide/meeting-bots/).
 - While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
@@ -251,15 +258,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - A large upload sent in parts is assembled in the background after the last part is received.
 - The recording list and Ambrose search on the Ask page are faster in large libraries.
 
-### v0.11.11
 
-- Latvian is available as an interface language.
-- Hotwords are sent to AssemblyAI in the format that its new default model accepts, and long uploads to AssemblyAI no longer time out after 60 seconds.
-- Share recipients no longer see the owner's private notes in the notes download, in API search or in Ambrose.
-- Switches in `.env` that are set to `1` or `yes` are now on, as those set to `true` are.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.0) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.1) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
