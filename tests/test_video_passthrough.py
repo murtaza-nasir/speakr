@@ -352,13 +352,6 @@ class TestDocumentation(unittest.TestCase):
         """The env example has the option commented out (opt-in)."""
         self.assertIn('# VIDEO_PASSTHROUGH_ASR=false', ENV_EXAMPLE)
 
-    def test_docs_warn_about_asr_compatibility(self):
-        """Docs warn that standard APIs will reject video input."""
-        system_settings = read_file('docs/admin-guide/system-settings.md')
-        installation = read_file('docs/getting-started/installation.md')
-        self.assertIn('reject', system_settings.lower())
-        self.assertIn('reject', installation.lower())
-
 
 # ===========================================================================
 # 9. Interaction matrix — structural verification

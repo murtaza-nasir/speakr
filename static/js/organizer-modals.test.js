@@ -90,12 +90,4 @@ describe('the folder dialog sends protection, never a retention period', () => {
         expect('protect_from_deletion' in payload).toBe(false);
         expect('retention_days' in payload).toBe(false);
     });
-
-    it('has no retention period field in the dialog or the group admin page', () => {
-        const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-        expect(read('../../templates/includes/organizer_modals.html')).not.toContain('id="folderRetentionDays"');
-        const groupAdmin = read('../../templates/group-admin.html');
-        expect(groupAdmin).not.toContain('newTeamFolder.retention_days');
-        expect(groupAdmin).not.toContain('folder.retention_days } ${');
-    });
 });

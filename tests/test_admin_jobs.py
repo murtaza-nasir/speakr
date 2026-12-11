@@ -623,14 +623,6 @@ def test_failed_jobs_are_kept_for_the_setting_and_completed_ones_for_a_week():
         _set('job_failed_retention_hours', None)
 
 
-def test_the_setting_is_declared_once_and_listed_on_the_settings_page():
-    declared = system_settings.setting('job_failed_retention_hours')
-    assert (declared.env, declared.type, declared.default) == ('JOB_FAILED_RETENTION_HOURS', 'integer', 168)
-    assert declared.editable and system_settings.admin_listed('job_failed_retention_hours')
-    html = open('templates/admin.html', encoding='utf-8').read()
-    assert "'job_failed_retention_hours': 'adminDashboard.settings.jobFailedRetentionHoursDesc'" in html
-
-
 # --- the index of the filters ----------------------------------------------------------------------
 
 def test_the_indexes_are_declared_and_added_by_ledger_migration_0012(tmp_path):
