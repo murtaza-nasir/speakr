@@ -263,13 +263,12 @@ def test_downloaded_copy_or_s3_object_is_not_rewritten(ctx, media, tmp_path):
         assert is_fragmented_mp4(path) is True
 
 
-def test_transcription_remuxes_only_retained_videos():
-    """The call sits behind is_video and effective_video_retention, before the
-    passthrough and extraction branches read the file."""
-    import inspect
-    from src.tasks import processing
-    source = inspect.getsource(processing)
-    call = source.index('\n                make_retained_video_seekable(recording, filepath)')
-    assert 'if is_video and effective_video_retention:' in source[call - 300:call]
-    assert call < source.index('Video passthrough: sending original video to ASR (no audio extraction)')
-    assert call < source.index('extract_audio_from_video(filepath, cleanup_original=False)')
+@pytest.mark.parametrize('retention', [True, False])
+def test_transcription_remuxes_only_retained_videos(media, tmp_path, retention):
+    """With passthrough on, a retained video is remuxed before the service
+    receives it; a video that is not retained is sent as it was uploaded."""
+    from tests.video_pipeline_support import run_video_transcription
+    path = _copy(media['fragmented'], tmp_path)
+    run = run_video_transcription(path, retention=retention, passthrough=True, at_send=is_fragmented_mp4)
+    assert run.at_send is (not retention)
+    assert is_fragmented_mp4(path) is (not retention)
