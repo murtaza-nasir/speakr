@@ -3,8 +3,8 @@ Test suite for the VIDEO_PASSTHROUGH_ASR feature.
 
 Tests configuration, code path correctness, and interaction with VIDEO_RETENTION
 across all entry points (processing pipeline, upload handler, file monitor, incognito).
-Most checks read the source; the upload decision and the hot-applied setting
-are tested by running them.
+Most checks read the source; the upload decision, the hot-applied setting and
+the incognito path are tested by running them.
 
 Run with: python tests/test_video_passthrough.py
 """
@@ -19,7 +19,8 @@ TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(TEST_DIR)
 sys.path.insert(0, PROJECT_ROOT)
 
-from tests.video_pipeline_support import make_video, needs_ffmpeg, run_video_transcription  # noqa: E402
+from tests.video_pipeline_support import (  # noqa: E402
+    make_video, needs_ffmpeg, run_incognito_video, run_video_transcription)
 
 
 def read_file(rel_path):
@@ -174,16 +175,6 @@ class TestProcessingMainPath(unittest.TestCase):
         after_flag = PROCESSING_MAIN[flag_pos:]
         self.assertIn('if video_passthrough_active:\n                should_chunk = False', after_flag)
 
-    def test_conversion_still_runs_for_non_passthrough(self):
-        """convert_if_needed still runs when passthrough is off or file is audio."""
-        # The else branch of the passthrough check should contain convert_if_needed
-        self.assertIn('conversion_result = convert_if_needed(', PROCESSING_MAIN)
-
-    def test_chunking_still_evaluated_for_non_passthrough(self):
-        """Chunking is still evaluated normally when passthrough is not active."""
-        self.assertIn('chunking_service.needs_chunking(actual_filepath, False, connector_specs)',
-                       PROCESSING_MAIN)
-
 
 # ===========================================================================
 # 3. Processing pipeline — VIDEO_RETENTION paths still intact
@@ -230,17 +221,6 @@ class TestIncognitoPassthrough(unittest.TestCase):
         self.assertIn('video_passthrough_active = is_video and _self.VIDEO_PASSTHROUGH_ASR',
                        PROCESSING_INCOGNITO)
 
-    def test_passthrough_skips_extraction_in_incognito(self):
-        """When passthrough is on, incognito skips extract_audio_from_video."""
-        # The passthrough branch logs and does NOT extract
-        self.assertIn('[Incognito] Video passthrough: sending original video to ASR',
-                       PROCESSING_INCOGNITO)
-
-    def test_passthrough_skips_conversion_in_incognito(self):
-        """When passthrough is on, incognito skips convert_if_needed."""
-        self.assertIn('[Incognito] Video passthrough: skipping codec conversion',
-                       PROCESSING_INCOGNITO)
-
     def test_passthrough_skips_chunking_in_incognito(self):
         """When passthrough is on, incognito chunking is False."""
         body = PROCESSING_INCOGNITO
@@ -257,10 +237,6 @@ class TestIncognitoPassthrough(unittest.TestCase):
         self.assertIn('extract_audio_from_video(', PROCESSING_INCOGNITO)
         self.assertIn('filepath, cleanup_original=False, allow_debug_copy=False)',
                        PROCESSING_INCOGNITO)
-
-    def test_incognito_still_converts_without_passthrough(self):
-        """Without passthrough, incognito still runs convert_if_needed."""
-        self.assertIn('convert_if_needed(', PROCESSING_INCOGNITO)
 
 
 # ===========================================================================
@@ -325,6 +301,27 @@ def test_a_saved_passthrough_setting_applies_to_the_next_transcription(tmp_path)
     assert (run.extracted, run.converted) == ([], [])
     assert run.sent_filename == 'talk.webm'
     assert os.path.exists(video)
+
+
+@needs_ffmpeg
+def test_incognito_passthrough_sends_the_original_video(tmp_path):
+    """With passthrough on, an incognito video is neither extracted nor
+    converted: the service receives the uploaded file."""
+    video = make_video(tmp_path / 'talk.webm')
+    run = run_incognito_video(video, passthrough=True)
+    assert (run.extracted, run.converted) == ([], [])
+    assert (run.sent_path, run.sent_filename) == (video, 'incognito.webm')
+
+
+@needs_ffmpeg
+def test_incognito_without_passthrough_sends_the_converted_extracted_audio(tmp_path):
+    """Without passthrough, the audio is extracted, goes through the
+    conversion step and is the file the service receives."""
+    video = make_video(tmp_path / 'talk.webm')
+    run = run_incognito_video(video, passthrough=False)
+    assert len(run.extracted) == 1 and run.extracted[0] != video
+    assert run.converted == run.extracted
+    assert (run.sent_path, run.sent_filename) == (run.extracted[0], os.path.basename(run.extracted[0]))
 
 
 # ===========================================================================

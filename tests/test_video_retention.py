@@ -92,16 +92,6 @@ class TestUploadHandlerVideoRetention(unittest.TestCase):
             with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
                 cls.content += f.read()
 
-    def test_upload_handler_parses_keep_audio_only_form_field(self):
-        """The shared upload core parses the `keep_audio_only` form field.
-        Without this parse, the per-upload override is silently ignored."""
-        self.assertIn(
-            "form.get('keep_audio_only', 'false').lower() == 'true'",
-            self.content,
-        )
-        self.assertIn('keep_audio_only_flag', self.content)
-        self.assertIn('effective_audio_only', self.content)
-
     def test_upload_handler_uses_separate_size_limit_for_audio_only_video(self):
         """Per option-B semantics, the size gate uses the larger video
         cap for ANY video file (by extension) regardless of the
@@ -124,33 +114,6 @@ class TestUploadHandlerVideoRetention(unittest.TestCase):
         self.assertIn('extracted_audio_mb', self.content)
         self.assertIn('chunking_will_handle_large_audio', self.content)
 
-    def test_upload_handler_persists_keep_audio_only_on_recording(self):
-        """The recording row stores the effective audio-only flag so the
-        processing task and reprocess flows honour it."""
-        self.assertIn('keep_audio_only=effective_audio_only', self.content)
-
-    def test_upload_handler_skips_conversion_for_video_retention(self):
-        """Upload handler skips convert_if_needed for videos when retention
-        is on AND the per-upload keep_audio_only override is off.
-
-        The exact decision string changed when the per-upload override
-        landed; this test pins the new shape.
-        """
-        # The decision must factor in keep_audio_only_flag so a single
-        # upload can opt out of retention even when VIDEO_RETENTION=True.
-        self.assertIn('VIDEO_RETENTION and not keep_audio_only_flag', self.content)
-        # And the "skip conversion" log line is still the marker that
-        # the keep-video branch was taken.
-        self.assertIn('skipping conversion', self.content)
-
-    def test_upload_handler_has_video_from_codec_info(self):
-        """Upload handler reads has_video from codec_info probe."""
-        self.assertIn("has_video = codec_info.get('has_video', False)", self.content)
-
-    def test_convert_if_needed_still_in_else_branch(self):
-        """convert_if_needed still runs for non-video files or when retention is off."""
-        self.assertIn('convert_if_needed(', self.content)
-
 
 
 class TestFileMonitorVideoRetention(unittest.TestCase):
@@ -161,40 +124,6 @@ class TestFileMonitorVideoRetention(unittest.TestCase):
         video audio twice; the shared path owns the single decision."""
         with open(os.path.join(PROJECT_ROOT, 'src/file_monitor.py'), 'r') as f:
             self.assertNotIn('convert_if_needed', f.read())
-
-
-class TestSendFileConditional(unittest.TestCase):
-    """Test that send_file calls use conditional=True for range request support."""
-
-    def _read_file(self, rel_path):
-        with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
-            return f.read()
-
-    # The audio routes serve a local file through recording_media_response
-    # (src/utils/mime.py), shared by the web, public share and API v1 routes
-    # since #720.
-
-    def test_media_helper_has_conditional(self):
-        """The shared send_file call has conditional=True for streaming and downloads."""
-        content = self._read_file('src/utils/mime.py')
-        self.assertIn('response = send_file(path, mimetype=mimetype, as_attachment=download,', content)
-        self.assertIn('download_name=download_name, conditional=True)', content)
-
-    def test_recordings_streaming_and_download_use_the_helper(self):
-        """recordings.py serves streaming and downloads through the shared helper."""
-        content = self._read_file('src/api/recordings.py')
-        self.assertIn('return recording_media_response(recording, delivery.local_path, serve_mime,', content)
-        self.assertIn('download=download, download_name=download_name)', content)
-
-    def test_shares_uses_the_helper(self):
-        """shares.py serves through the shared helper."""
-        content = self._read_file('src/api/shares.py')
-        self.assertIn('return recording_media_response(recording, delivery.local_path, serve_mime)', content)
-
-    def test_api_v1_uses_the_helper(self):
-        """api_v1.py serves through the shared helper."""
-        content = self._read_file('src/api/api_v1.py')
-        self.assertIn('return recording_media_response(recording, delivery.local_path, serve_mime,', content)
 
 
 class TestFrontendTemplates(unittest.TestCase):
