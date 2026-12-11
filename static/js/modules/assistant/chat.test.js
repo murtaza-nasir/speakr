@@ -111,3 +111,51 @@ describe('a keyword search during an embedding outage (#723)', () => {
         expect(list[1].keywordSearch).toBe(false);
     });
 });
+
+describe('the Copy and Download row of an answer', () => {
+    const vue = {
+        ref: (value) => ({ value }),
+        reactive: (o) => o,
+        computed: (getter) => ({ get value() { return typeof getter === 'function' ? getter() : getter.get(); } }),
+        nextTick: (fn) => Promise.resolve().then(fn),
+    };
+    const chatOf = (list, { loading = false, toast } = {}) => {
+        globalThis.window = { Vue: vue, isSecureContext: true };
+        return useAssistantChat({
+            messages: vue.ref(list), input: vue.ref(''), loading: vue.ref(loading), t: (key) => key, toast,
+            request: async () => ({ ok: false }),
+        });
+    };
+    const question = { role: 'user', content: 'What was decided?' };
+    const answer = { role: 'assistant', content: 'The budget.', segmentSources: [] };
+
+    it('shows for a finished answer with text only', () => {
+        const chat = chatOf([question, answer]);
+        expect(chat.showActions(answer, 1)).toBe(true);
+        expect(chat.showActions(question, 0)).toBe(false);
+        expect(chat.showActions({ ...answer, content: '' }, 1)).toBe(false);
+        expect(chat.showActions({ ...answer, failed: true }, 1)).toBe(false);
+    });
+
+    it('waits while the last answer is still arriving', () => {
+        const chat = chatOf([question, answer, question, answer], { loading: true });
+        expect(chat.showActions(answer, 3)).toBe(false);
+        // An earlier answer of the same chat keeps its row.
+        expect(chat.showActions(answer, 1)).toBe(true);
+    });
+
+    it('copies the answer and says so in a toast', async () => {
+        const written = [];
+        const toasts = [];
+        globalThis.navigator = { clipboard: { writeText: async (text) => { written.push(text); } } };
+        try {
+            const chat = chatOf([question, answer], { toast: (text) => toasts.push(text) });
+            chat.copy(answer);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(written).toEqual(['The budget.']);
+            expect(toasts).toEqual(['messages.copiedSuccessfully']);
+        } finally {
+            delete globalThis.navigator;
+        }
+    });
+});

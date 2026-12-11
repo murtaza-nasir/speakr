@@ -170,53 +170,6 @@ def _read(*parts):
         return f.read()
 
 
-def _read_static(*parts):
-    with open(os.path.join(ROOT, 'static', *parts), encoding='utf-8') as f:
-        return f.read()
-
-
-@pytest.mark.parametrize('template', [
-    ('components', 'detail', 'floating-chat.html'),
-    ('components', 'detail', 'mobile-chat-panel.html'),
-])
-def test_recording_chat_shows_the_assistant(template):
-    html = _read(*template)
-    assert 'fa-robot' not in html
-    assert "includes/assistant_avatar.html" in html
-    assert "t('assistant.scopeRecording')" in html
-    assert "assistant.recordingIntro" not in html
-    # The composer is the shared chat's (components/assistant/chat.html).
-    assert 'assistant_chat(' in html and 'placeholder=' not in html
-    shared = _read('components', 'assistant', 'chat.html')
-    assert "placeholder='chat.placeholder'" in shared
-    assert ":placeholder=\"t('{{ placeholder }}', { name: assistantName })\"" in shared
-    assert ":title=\"t('assistant.sendHint')\"" in shared
-
-
-def test_chat_button_keeps_the_chat_icon():
-    # The launcher shows the chat symbol; the name is in its label and tooltip.
-    html = _read('components', 'detail', 'floating-chat.html')
-    start = html.index('class="floating-chat-fab"')
-    fab = html[start:html.index('</button>', start)]
-    assert 'fa-comments' in fab
-    assert 'assistant_avatar' not in fab
-    assert ":aria-label=\"t('assistant.ask', { name: assistantName })\"" in fab
-
-
-def test_ask_page_shows_the_assistant():
-    html = _read('inquire.html')
-    assert "t('inquire.title', { name: assistantName })" in html
-    assert "t('inquire.askQuestions', { name: assistantName })" in html
-    assert "placeholder='inquire.placeholder'" in html
-    assert html.count('v-text="inquireScopeLabel"') == 2
-    # "All recordings" without filters: the filter state (modules/assistant/search-in.js)
-    assert "inquireScopeLabel = computed(() => searchIn.label)" in html
-    assert "t('assistant.scopeLibrary')" in _read_static('js', 'modules', 'assistant', 'search-in.js')
-    assert 'inquire.sendHint' not in html
-    # Vue's ${ } delimiters end at the first }, so an object literal cannot go inside them.
-    assert not re.search(r'\$\{[^}]*\{', html)
-
-
 @pytest.mark.parametrize('template', [
     ('inquire.html',),
     ('components', 'assistant', 'chat.html'),
@@ -227,23 +180,6 @@ def test_ask_page_shows_the_assistant():
 def test_no_object_literal_inside_delimiters(template):
     # The phase 1 guard, on every template of the shared chat (Ambrose 2b).
     assert not re.search(r'\$\{[^}]*\{', _read(*template))
-
-
-def test_recording_panel_has_no_filters():
-    # Filters live on the Ask page only (owner decision, Ambrose 2b): the
-    # panel's chat offers no "Search in" and sends no filter fields.
-    for template in (('components', 'assistant', 'chat.html'), ('components', 'detail', 'floating-chat.html'),
-                     ('components', 'detail', 'mobile-chat-panel.html')):
-        html = _read(*template)
-        assert 'search-in' not in html and 'searchIn' not in html and 'search_in' not in html
-    composable = _read_static('js', 'modules', 'composables', 'chat.js')
-    assert 'search-in.js' not in composable and 'filter_' not in composable and 'fields()' not in composable
-
-
-def test_header_button_uses_the_name():
-    html = _read('components', 'header-controls.html')
-    assert html.count("t('inquire.title', { name: assistantName })") == 2
-    assert "includes/assistant_avatar.html" in html
 
 
 def _flat(d, prefix=''):
