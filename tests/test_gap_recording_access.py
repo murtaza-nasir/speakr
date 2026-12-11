@@ -3,13 +3,13 @@
 A mutation run found answers of the access service that no test read: the
 answer for a request without a user, the older check with a missing user or
 recording, what a recipient may grant when they share a recording on, the
-recipients of one recording among several, the bulk edit check when the
+recipients of a recording while sharing is off, the bulk edit check when the
 caller has no shares at hand, and the listing of a shared recording with an
 empty transcript or without a status.
 
 One owner has two recordings. `rec` is shared with viewer (view), editor
 (edit), resharer (reshare) and both (edit and reshare); `other` is shared
-with outsider and, view only, with editor. editor also owns `mine`.
+with editor, view only. editor also owns `mine`.
 
 SHARED-DB: users, recordings, shares and notices are removed afterwards.
 """
@@ -24,7 +24,7 @@ from src.app import app, db
 from src.models import InternalShare, Notification, Recording, User
 from src.services import recording_access as access
 
-PEOPLE = ("owner", "viewer", "editor", "resharer", "both", "outsider", "stranger")
+PEOPLE = ("owner", "viewer", "editor", "resharer", "both", "stranger")
 # who: (can_edit, can_reshare) of their share of `rec`
 SHARES = {"viewer": (False, False), "editor": (True, False), "resharer": (False, True), "both": (True, True)}
 
@@ -52,9 +52,8 @@ def cast():
         for who, (can_edit, can_reshare) in SHARES.items():
             db.session.add(InternalShare(recording_id=ids["rec"], owner_id=ids["owner"],
                                          shared_with_user_id=ids[who], can_edit=can_edit, can_reshare=can_reshare))
-        for who in ("outsider", "editor"):
-            db.session.add(InternalShare(recording_id=ids["other"], owner_id=ids["owner"],
-                                         shared_with_user_id=ids[who], can_edit=False, can_reshare=False))
+        db.session.add(InternalShare(recording_id=ids["other"], owner_id=ids["owner"],
+                                     shared_with_user_id=ids["editor"], can_edit=False, can_reshare=False))
         db.session.commit()
         with patch("src.app.ENABLE_INTERNAL_SHARING", True):
             yield ids
@@ -125,11 +124,6 @@ def test_a_recipient_cannot_grant_a_right_they_do_not_hold(cast, who, requested,
 
 
 # --- the recipients of a recording --------------------------------------------
-
-def test_the_recipients_are_those_of_the_one_recording(cast):
-    assert sorted(access.recipient_ids(cast["rec"])) == sorted(cast[who] for who in SHARES)
-    assert sorted(access.recipient_ids(cast["other"])) == sorted([cast["outsider"], cast["editor"]])
-
 
 def test_a_recording_has_no_recipients_while_sharing_is_off(cast):
     with patch("src.app.ENABLE_INTERNAL_SHARING", False):

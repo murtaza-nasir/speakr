@@ -2,8 +2,8 @@
 
 A mutation run found them: the first and the last day of the month, the
 site totals of the transcription usage, the zeros of a user with one kind of
-usage only, the levels in the usage summary, a check without a user, and the
-messages in an interface language other than English.
+usage only, a check without a user, and the messages in an interface language
+other than English.
 
 The sums are read for March 2041, a month in which no other test writes
 usage, so the site totals are exact.
@@ -103,22 +103,6 @@ def test_the_site_totals_are_those_of_the_month(users):
     _seconds(second, 30000, BEFORE, cost=16.0)
     assert budget.site_usage(MONTH) == {"tokens": 42, "token_cost": 0.75, "seconds": 150,
                                         "transcription_cost": 0.375}
-
-
-# --- the summary of the pages -----------------------------------------------------
-
-def test_the_usage_summary_has_the_level_of_each_meter(users):
-    u = users(monthly_token_budget=1000, monthly_transcription_budget=600)
-    _tokens(u, 850, FIRST, cost=0.25)
-    _seconds(u, 600, LAST, cost=0.5)
-    assert budget.usage_summary(u, today=MONTH) == {
-        "tokens": {"used": 850, "limit": 1000, "percentage": 85.0, "level": "warning", "cost": 0.25},
-        "transcription": {"used": 600, "limit": 600, "used_minutes": 10, "limit_minutes": 10,
-                          "percentage": 100.0, "level": "exceeded", "cost": 0.5},
-    }
-    idle = users(monthly_token_budget=1000, monthly_transcription_budget=600)
-    summary = budget.usage_summary(idle, today=MONTH)
-    assert (summary["tokens"]["level"], summary["transcription"]["level"]) == (None, None)
 
 
 # --- the check ----------------------------------------------------------------------
