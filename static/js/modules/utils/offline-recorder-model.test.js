@@ -86,6 +86,11 @@ describe('recorderAvailability', () => {
         }
     });
 
+    it('records nothing when the browser microphone is disabled by config', () => {
+        expect(recorderAvailability(context({}), { recordingDisabled: true }))
+            .toMatchObject({ canRecord: false, reason: 'noMicrophone' });
+    });
+
     it('records nothing once the entry has expired', () => {
         const raw = JSON.stringify({ userId: '3', locale: 'en', savedAt: 0, expiresAt: 1000 });
         expect(recorderAvailability(parseOfflineContext(raw, 999))).toMatchObject({ canRecord: true });

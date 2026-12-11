@@ -2,6 +2,14 @@
 // account tabs, admin statistics, the API docs page, events, notes, the
 // public share page, tag stacking in the upload dialog, and the recorder
 // with one or two sources (desktop) and an external microphone (phone).
+//
+// NOTE (DISABLE_BROWSER_RECORDING): the `recording-single-source`,
+// `recording-dual-source` and `recording-external-microphone-mobile` shots
+// rely on the in-app recorder and need the frontend microphone enabled.
+// The microphone is enabled by default, but if DISABLE_BROWSER_RECORDING=true
+// was set explicitly the "Record" tab and its panels are hidden and these
+// shots fail. Run them against an instance without the flag (the browser
+// smoke-test instance pins it off via tests/e2e/smoke_env.py).
 
 import { go, settle, clickVisible, blurEmails, blurUrls } from '../helpers.mjs';
 import { accountTab, adminTab } from './settings-admin.mjs';

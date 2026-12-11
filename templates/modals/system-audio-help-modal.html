@@ -5,7 +5,9 @@
      user can switch to read the others. The capability matrix at the
      top is sourced from the detectPlatform() / getAudioCapabilities()
      helpers in static/js/modules/utils/platform.js. -->
-<div v-if="showSystemAudioHelp" @click.self="showSystemAudioHelp = false" class="modal-overlay">
+<!-- Never shown when browser recording is disabled (DISABLE_BROWSER_RECORDING):
+     the system-audio capture path is unreachable in that mode. -->
+<div v-if="!microphoneDisabled && showSystemAudioHelp" @click.self="showSystemAudioHelp = false" class="modal-overlay">
     <div class="modal-panel modal-panel--lg">
         <div class="modal-header">
             <i class="fas fa-desktop text-2xl" style="color: var(--text-accent);"></i>

@@ -9,7 +9,8 @@ import * as ServerSessions from '../db/server-recording-sessions.js';
 import {
     findExternalAudioInputCandidates,
     getAudioInputCandidateSignature,
-    shouldAutoOfferExternalAudioInput
+    shouldAutoOfferExternalAudioInput,
+    microphoneDisabled
 } from '../utils/platform.js';
 import { DISPLAY_MEDIA_CONSTRAINTS, closeAudioContext, stopStreams } from '../utils/audio-capture.js';
 import { createSilenceMonitor, rmsLevel, silenceDelayMs } from '../utils/silence-monitor.js';
@@ -457,7 +458,10 @@ export function useAudio(state, utils) {
         showToast(message, 'fa-exclamation-triangle');
     };
 
+    // When the microphone is disabled by configuration (DISABLE_BROWSER_RECORDING),
+    // no getUserMedia call may ever be made — not even the permission probe.
     const requestMicrophonePermission = async () => {
+        if (microphoneDisabled()) return;
         if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
             showToast(
                 (utils.t && utils.t('recording.micPermissionUnavailable'))
@@ -489,6 +493,9 @@ export function useAudio(state, utils) {
     // IMPORTANT: For Firefox, getDisplayMedia MUST be the first async call from user gesture
     const startRecording = async (mode = 'microphone', resumeContext = null) => {
         if (isPreparingRecording.value || isRecording.value) return;
+        // The microphone/recording is disabled by configuration
+        // (DISABLE_BROWSER_RECORDING): never open getUserMedia/getDisplayMedia.
+        if (microphoneDisabled()) return;
         isPreparingRecording.value = true;
 
         try {
@@ -542,6 +549,7 @@ export function useAudio(state, utils) {
     // Accept recording disclaimer and start recording
     const acceptRecordingDisclaimer = async () => {
         if (isPreparingRecording.value || isRecording.value) return;
+        if (microphoneDisabled()) return;
         isPreparingRecording.value = true;
         showRecordingDisclaimerModal.value = false;
         const resumeContext = pendingResumeContext;
@@ -589,6 +597,11 @@ export function useAudio(state, utils) {
     };
 
     const startRecordingInternal = async (mode, resumeContext = null) => {
+        // Hard guard: the microphone is disabled by configuration
+        // (DISABLE_BROWSER_RECORDING). The canRecordAudio/canRecordSystemAudio
+        // refs are already false in that case, but this explicit check keeps
+        // the invariant even if the refs are ever wired differently.
+        if (microphoneDisabled()) return;
         if (!resumeContext && !(incognitoMode && incognitoMode.value) && !(await hasStorageRoom())) {
             if (pendingDisplayStream) {
                 pendingDisplayStream.getTracks().forEach(track => track.stop());

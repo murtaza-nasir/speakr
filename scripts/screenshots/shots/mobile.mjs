@@ -6,6 +6,13 @@
 // you to a detail screen with bottom tab navigation, and most per-recording
 // actions live behind the chevron in the mobile detail header.
 //
+// NOTE (DISABLE_BROWSER_RECORDING): the `mobile-recording` shot relies on
+// the in-app recorder and needs the frontend microphone enabled. The
+// microphone is enabled by default, but if DISABLE_BROWSER_RECORDING=true
+// was set explicitly the "Record" tab and its panels are hidden and the
+// shot fails. Run it against an instance without the flag (the browser
+// smoke-test instance pins it off via tests/e2e/smoke_env.py).
+//
 // Two rules that apply to nearly everything here:
 //   * The desktop templates stay in the DOM on mobile, so a text locator
 //     matches hidden duplicates — always resolve elements through the

@@ -61,7 +61,8 @@ import {
     detectPlatform,
     getAudioCapabilities,
     enumerateVirtualAudioDevices,
-    normalizeAudioInputDevices
+    normalizeAudioInputDevices,
+    microphoneDisabled
 } from './modules/utils/platform.js';
 
 // Number of speaker colors available in CSS (must match styles.css)
@@ -459,8 +460,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             const audioBlobURL = ref(null);
             const recordingTime = ref(0);
             const recordingInterval = ref(null);
-            const canRecordAudio = ref(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-            const canRecordSystemAudio = computed(() => navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+            // Single flag read point for "microphone disabled" (see
+            // microphoneDisabled() in modules/utils/platform.js). When ON,
+            // no recording can ever start and no getUserMedia call is made.
+            const _micDisabled = microphoneDisabled();
+            const canRecordAudio = ref(!_micDisabled && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+            const canRecordSystemAudio = computed(() => !_micDisabled && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
             const systemAudioSupported = ref(false);
             const systemAudioError = ref('');
             const recordingNotes = ref('');
@@ -544,7 +549,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return [];
                 }
             };
-            refreshInputAudioDevices();
+            if (!_micDisabled) refreshInputAudioDevices();
             // Platform + capability state for the system-audio flow.
             // Detected once on init; the help modal uses these to
             // pre-select the right OS tab and to gate which paragraphs
@@ -566,22 +571,28 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
             // Initial probe — labels are usually empty pre-permission
             // so the result is often []; refreshed again after the
-            // first getUserMedia / getDisplayMedia grant.
-            refreshVirtualAudioDevices();
+            // first getUserMedia / getDisplayMedia grant. Skipped when
+            // browser recording is disabled: no device enumeration at all.
+            if (!_micDisabled) refreshVirtualAudioDevices();
 
             const handleAudioDeviceChange = () => {
                 refreshInputAudioDevices();
                 refreshVirtualAudioDevices();
             };
+            // The devicechange listener is only installed when recording
+            // is enabled; with the microphone disabled there is nothing
+            // to refresh and no mediaDevices interaction is desired.
             onMounted(() => {
-                if (typeof navigator !== 'undefined'
+                if (!_micDisabled
+                    && typeof navigator !== 'undefined'
                     && navigator.mediaDevices
                     && typeof navigator.mediaDevices.addEventListener === 'function') {
                     navigator.mediaDevices.addEventListener('devicechange', handleAudioDeviceChange);
                 }
             });
             onUnmounted(() => {
-                if (typeof navigator !== 'undefined'
+                if (!_micDisabled
+                    && typeof navigator !== 'undefined'
                     && navigator.mediaDevices
                     && typeof navigator.mediaDevices.removeEventListener === 'function') {
                     navigator.mediaDevices.removeEventListener('devicechange', handleAudioDeviceChange);
@@ -2836,7 +2847,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return allowed.includes(v) ? v : fallback;
                 } catch (_) { return fallback; }
             };
-            const uploadDialogTab = ref(_stored('uploadDialogTab', ['upload', 'record', 'meeting'], 'upload'));
+            const uploadDialogTab = ref(_stored('uploadDialogTab',
+                _micDisabled ? ['upload', 'meeting'] : ['upload', 'record', 'meeting'],
+                'upload'));
             watch(uploadDialogTab, (v) => {
                 try { localStorage.setItem('uploadDialogTab', v); } catch (_) {}
             });
@@ -2880,9 +2893,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const { liveMeetingCards, endedMeetingCards, meetingQueuePart,
                 dismissMeetingCardsWhere } = meetingBotComposable;
             // The tab shown: a remembered "Record a meeting" is Upload files
-            // while the meeting bot is not offered.
-            const newRecordingTab = computed(() => (uploadDialogTab.value === 'meeting'
-                && !meetingBotComposable.meetingBotEnabled.value ? 'upload' : uploadDialogTab.value));
+            // while the meeting bot is not offered; a remembered "Record" is
+            // Upload files while browser recording is disabled.
+            const newRecordingTab = computed(() => {
+                if (uploadDialogTab.value === 'record' && _micDisabled) return 'upload';
+                if (uploadDialogTab.value === 'meeting'
+                    && !meetingBotComposable.meetingBotEnabled.value) return 'upload';
+                return uploadDialogTab.value;
+            });
             // A typed date outside 1800-2100, or a day that does not exist, is
             // not sent (#631): the panel says so and does not count it.
             const dateRangeActive = computed(() => {
@@ -4801,6 +4819,38 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // nor uploaded to this account (#650).
                 try { await uploadComposable.removeOtherAccountsCopies(); }
                 catch (error) { console.warn('[App] Copies of other accounts not checked:', error); }
+                // Browser recording is disabled by configuration
+                // (DISABLE_BROWSER_RECORDING): no recording session can be
+                // resumed. Stale state from before the flag (a remembered
+                // server session, a local crash-recovery copy, the offline
+                // recorder context) is discarded instead of offered, so the
+                // app starts clean and never asks for the microphone.
+                if (_micDisabled) {
+                    // The offline recorder page (served from the service
+                    // worker's cache when the network is down) has no access
+                    // to this page's DOM, so the flag is mirrored into
+                    // localStorage for it (static/js/offline-recorder.js).
+                    try { localStorage.setItem('speakr.microphoneDisabled', 'true'); } catch (_) { /* ignore */ }
+                    try {
+                        const ServerSessions = await import('./modules/db/server-recording-sessions.js');
+                        const remembered = ServerSessions.getRememberedSession();
+                        if (remembered && remembered.session_id) {
+                            try { await ServerSessions.abortSession(remembered.session_id); }
+                            catch (_) { try { ServerSessions.forgetActiveSession(); } catch (_e) { /* ignore */ } }
+                        } else {
+                            ServerSessions.forgetActiveSession();
+                        }
+                    } catch (error) {
+                        console.warn('[App] Server recording session cleanup failed:', error);
+                    }
+                    try { await audioComposable.clearRecordingSession(); }
+                    catch (error) { console.warn('[App] Local recording session cleanup failed:', error); }
+                    try {
+                        const { OFFLINE_CONTEXT_KEY } = await import('./modules/utils/pending-uploads.js');
+                        localStorage.removeItem(OFFLINE_CONTEXT_KEY);
+                    } catch (_) { /* ignore */ }
+                }
+                if (!_micDisabled)
                 try {
                     const ServerSessions = await import('./modules/db/server-recording-sessions.js');
                     const remembered = ServerSessions.getRememberedSession();
@@ -5097,24 +5147,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 // The account and language for the offline recorder page,
                 // and its files in the service worker's cache (#650).
-                try {
-                    const { rememberForOfflineRecorder } = await import('./modules/db/offline-recorder-context.js');
-                    const appEl = document.getElementById('app');
-                    const data = (appEl && appEl.dataset) || {};
-                    const MB = 1024 * 1024;
-                    rememberForOfflineRecorder({
-                        userId: data.currentUserId || '',
-                        locale: (window.i18n && window.i18n.currentLocale) || 'en',
-                        incognitoDefault: !!(enableIncognitoMode.value && incognitoMode.value),
-                        // REMEMBER_COOKIE_DAYS: the note lasts as long as a remembered sign-in.
-                        days: parseFloat(data.rememberCookieDays) || 30,
-                        // The limits of the in-app recorder and of the server's upload.
-                        maxSeconds: (parseFloat(data.recordingMaxHours) || 8) * 3600,
-                        maxRecorderBytes: (maxRecordingMB.value || 0) * MB,
-                        maxUploadBytes: (maxFileSizeMB.value || 0) * MB,
-                    });
-                } catch (error) {
-                    console.warn('[App] Offline recorder not prepared:', error);
+                // Skipped when browser recording is disabled
+                // (DISABLE_BROWSER_RECORDING): the offline recorder must
+                // never record either, so its context is not written (a
+                // stale one is removed in the startup cleanup above) and
+                // the PREPARE_OFFLINE_RECORDER message is not sent, which
+                // leaves the service worker serving the plain offline stub.
+                if (!_micDisabled) {
+                    try {
+                        const { rememberForOfflineRecorder } = await import('./modules/db/offline-recorder-context.js');
+                        const appEl = document.getElementById('app');
+                        const data = (appEl && appEl.dataset) || {};
+                        const MB = 1024 * 1024;
+                        rememberForOfflineRecorder({
+                            userId: data.currentUserId || '',
+                            locale: (window.i18n && window.i18n.currentLocale) || 'en',
+                            incognitoDefault: !!(enableIncognitoMode.value && incognitoMode.value),
+                            // REMEMBER_COOKIE_DAYS: the note lasts as long as a remembered sign-in.
+                            days: parseFloat(data.rememberCookieDays) || 30,
+                            // The limits of the in-app recorder and of the server's upload.
+                            maxSeconds: (parseFloat(data.recordingMaxHours) || 8) * 3600,
+                            maxRecorderBytes: (maxRecordingMB.value || 0) * MB,
+                            maxUploadBytes: (maxFileSizeMB.value || 0) * MB,
+                        });
+                    } catch (error) {
+                        console.warn('[App] Offline recorder not prepared:', error);
+                    }
                 }
 
                 // Initialize UI settings from localStorage
@@ -5126,8 +5184,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     uploadComposable.loadIncognitoRecording();
                 }
 
-                // Initialize audio capabilities
-                await audioComposable.initializeAudio();
+                // Initialize audio capabilities. Skipped when browser
+                // recording is disabled: there is nothing to initialize.
+                if (!_micDisabled) await audioComposable.initializeAudio();
 
                 // Initialize PWA features
                 pwaComposable.initPWA();
@@ -5535,6 +5594,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 createTagFromUploadSearch,
                 createFolderFromUpload,
                 uploadDialogTab, newRecordingTab, recordSource, showUploadTagMenu,
+                microphoneDisabled: _micDisabled,
                 dateRangeActive, dateRangeInvalid,
                 pickFirstUploadTag, onUploadFolderChange,
                 uploadTagMenuStyle, openUploadTagMenu, closeUploadTagMenu, pickUploadTag,
