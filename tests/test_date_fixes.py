@@ -27,7 +27,6 @@ from src.utils.token_auth import hash_token
 from tests.support import LoginClient as _Client
 
 app.config["WTF_CSRF_ENABLED"] = False
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 @pytest.fixture
@@ -186,11 +185,3 @@ def test_v1_date_to_includes_the_whole_day(world):
     assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
     titles = {r["title"] for r in resp.get_json()["recordings"]}
     assert "Morning Tokyo" in titles and "Evening Tokyo" not in titles
-
-
-# ----------------------------------------------- B3: token expiry display
-
-def test_token_expiry_is_read_as_utc():
-    html = open(os.path.join(ROOT, "templates", "account.html"), encoding="utf-8").read()
-    body = html[html.index("function formatTokenDate"):][:600]
-    assert "+ 'Z'" in body

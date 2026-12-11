@@ -9,6 +9,9 @@ run, also in the dialogs built from those records (merge, delete, clear voice
 profiles, change permissions, revoke). Each tab is then shown in the six UI
 themes, light and dark.
 
+A new API token's expiry, which the server sends as a UTC time without an
+offset, is shown in the browser's time zone.
+
 With SPEAKR_E2E_SHOTS set, screenshots are saved there, and the markup of
 each tab in the default theme (light) is saved as account-markup-<tab>.html,
 for comparing the rendered markup with that of another version.
@@ -135,8 +138,8 @@ def _data(hostile):
 class Account:
     """The signed-in admin on /account, with the tab routes answered by the test."""
 
-    def __init__(self, browser, hostile):
-        self.context = browser.new_context(viewport=DESKTOP, locale="en-US", timezone_id="UTC",
+    def __init__(self, browser, hostile, timezone_id="UTC"):
+        self.context = browser.new_context(viewport=DESKTOP, locale="en-US", timezone_id=timezone_id,
                                            service_workers="block")
         self.page = self.context.new_page()
         self.problems = PageProblems(self.page, BASE)
@@ -282,6 +285,34 @@ def test_values_render_as_text_on_every_tab(browser):
         account.no_script_ran("webhook dialog")
 
         check_common(page, account.problems, "/account (hostile values)")
+    finally:
+        account.close()
+
+
+def test_a_new_tokens_expiry_is_shown_in_local_time(browser):
+    # Chicago is six hours behind UTC in January
+    account = Account(browser, hostile=False, timezone_id="America/Chicago")
+    page = account.page
+
+    def create(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        route.fulfill(status=201, content_type="application/json", body=json.dumps({
+            "id": 53, "name": "Expiry", "token": "spk_test", "created_at": "2029-10-17T12:00:00",
+            "last_used_at": None, "expires_at": "2030-01-15T12:00:00", "revoked": False, "scopes": ["full"]}))
+
+    page.route(re.compile(r"/api/tokens$"), create)
+    try:
+        account.open()
+        account.tab("tokens", "#activeTokensList > *")
+        page.locator("#createTokenBtn").click()
+        page.locator("#tokenNameInput").fill("Expiry")
+        page.locator("#submitCreateTokenBtn").click()
+        info = page.locator("#newTokenInfo")
+        info.wait_for(state="visible", timeout=5000)
+        # Chromium puts a narrow no-break space before AM
+        shown = info.inner_text().replace("\u202f", " ")
+        assert "1/15/2030 6:00:00 AM" in shown, shown
     finally:
         account.close()
 

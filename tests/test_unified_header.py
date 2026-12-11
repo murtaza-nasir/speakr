@@ -84,21 +84,3 @@ def test_the_loading_overlay_follows_the_theme_and_waits_before_showing(admin_cl
     html = admin_client.get("/account").get_data(as_text=True)
     assert "background: var(--bg-primary" in html
     assert "app-loading-appear" in html
-
-
-# ------------------------------------------------ recording header 641-1279px
-
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def _source(*parts):
-    with open(os.path.join(_ROOT, *parts), encoding="utf-8") as f:
-        return f.read()
-
-
-def test_the_more_menu_is_shown_below_1024px_without_delete_rights():
-    html = _source("templates", "themes", "default", "header-actions.html")
-    more = re.search(r'<div class="relative hidden md:inline-flex" data-header-more-menu\s+:class="([^"]+)"', html)
-    assert more and "'lg:hidden'" in more.group(1)
-    assert "data-header-more-folders" in html
-    assert 'class="btn btn--icon hidden lg:inline-flex"\n                    :title="t(\'buttons.identifySpeakers\')"' in html

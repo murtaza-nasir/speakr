@@ -3,15 +3,20 @@
 - From 768 to 1023px the row of the recording header leaves out inbox,
   highlight, archive and tags; the More menu offers them there. From
   1024px they are back in the row and gone from the menu.
+- Without delete rights the More menu holds no deletes, so it is shown
+  below 1024px only, with the folder and Identify speakers items.
 - Below 1280px the recording header's buttons drop their labels.
 - The page label beside the logo (Ask page, account page) shows from 768px.
 
-It uses the seeded recordings of seed_recordings.py. It runs only with
-SPEAKR_BROWSER_SMOKE=1 against a running Speakr at SPEAKR_BASE_URL, the
-instance of the browser smoke test.
+It uses the seeded recordings of seed_recordings.py. The account's UI theme
+is set to the default theme, whose header this is, and put back at the end.
+It runs only with SPEAKR_BROWSER_SMOKE=1 against a running Speakr at
+SPEAKR_BASE_URL, the instance of the browser smoke test.
 """
 
+import json
 import os
+import re
 import sys
 
 import pytest
@@ -46,6 +51,15 @@ class Session:
         listing = self.page.request.get(f"{BASE}/api/recordings?per_page=50")
         items = listing.json().get("recordings", []) if listing.ok else []
         self.ids = {r["title"]: r["id"] for r in items}
+        self.page.goto(f"{BASE}/")
+        self.saved_theme = self.page.evaluate("() => document.documentElement.dataset.uiTheme || 'default'")
+        self.ui_theme("default")
+
+    def ui_theme(self, theme):
+        token = self.page.request.get(f"{BASE}/api/csrf-token").json()["csrf_token"]
+        response = self.page.request.post(f"{BASE}/api/user/preferences", data=json.dumps({"ui_theme": theme}),
+                                          headers={"X-CSRFToken": token, "Content-Type": "application/json"})
+        assert response.ok, f"could not save the UI theme: HTTP {response.status}"
 
     def width(self, px):
         self.page.set_viewport_size({"width": px, "height": 900})
@@ -58,11 +72,15 @@ def session():
         browser = p.chromium.launch()
         s = Session(browser)
         if TITLES[1] not in s.ids:
+            s.ui_theme(s.saved_theme)
             browser.close()
             precondition_unmet("no seeded recordings on this instance (tests/e2e/seed_recordings.py)")
-        yield s
-        s.context.close()
-        browser.close()
+        try:
+            yield s
+        finally:
+            s.ui_theme(s.saved_theme)
+            s.context.close()
+            browser.close()
 
 
 def _row_buttons(page, icon):
@@ -104,6 +122,37 @@ def test_the_recording_header_drops_its_button_labels_below_1280px(session):
     assert labels.count() >= 1
     session.width(1200)
     assert labels.count() == 0
+
+
+def test_without_delete_rights_the_more_menu_is_shown_below_1024px_only(session):
+    page = session.page
+    config_url = re.compile(r"/api/config$")
+
+    def config(route):
+        # Deletion turned off by the admin, folders on
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "can_delete_recordings": False,
+                                                "enable_folders": True})
+
+    page.route(config_url, config)
+    try:
+        open_page(page, session.problems, BASE, f"/recordings/{session.ids[TITLES[1]]}")
+        more = page.locator(f"[data-header-more-menu] button[aria-label='{en('headerActions.more')}']")
+        session.width(900)
+        assert more.is_visible(), "900px: no More menu"
+        assert _row_buttons(page, "fa-user-tag") == 0, "900px: Identify speakers is in the row"
+        more.click()
+        for icon in LESSER + ("fa-user-tag",):
+            assert _menu_items(page, icon) == 1, f"900px: {icon} is not in the More menu"
+        assert page.locator("[data-header-more-folders]:visible").count() == 1, "900px: no folder item"
+        assert _menu_items(page, "fa-trash") == 0, "900px: a delete without delete rights"
+        page.mouse.click(5, 450)
+        session.width(1300)
+        assert not more.is_visible(), "1300px: the More menu is shown without delete rights"
+        assert _row_buttons(page, "fa-user-tag") == 1, "1300px: Identify speakers is not in the row"
+    finally:
+        page.unroute(config_url)
+        session.width(1300)
 
 
 @pytest.mark.parametrize("path", ["/inquire", "/account"])

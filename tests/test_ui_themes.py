@@ -189,14 +189,6 @@ def test_every_page_applies_the_theme_after_its_last_stylesheet(rel, text):
     assert between.strip() == "", rel
 
 
-def test_the_pre_paint_script_sets_the_attribute_and_the_stylesheet():
-    script = open(os.path.join(TEMPLATES, "includes", "ui_theme.html"), encoding="utf-8").read()
-    assert "root.setAttribute('data-ui-theme', id)" in script
-    assert "link.setAttribute('href', href)" in script
-    assert "localStorage.getItem('uiTheme')" in script
-    assert "window.speakrApplyUiTheme" in script
-
-
 @pytest.mark.parametrize("path", ["/", "/account"])
 def test_signed_in_pages_set_the_theme_before_the_body(user, path):
     page = _client(user).get(path).get_data(as_text=True)

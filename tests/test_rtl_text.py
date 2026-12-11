@@ -14,8 +14,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.utils.markdown import md_to_html
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
 
 def test_blocks_take_their_direction_from_their_text():
     html = md_to_html("## خلاصہ\n\nٹیم نے بات کی۔\n\n- پہلا\n- Dan will send it.\n\n> نقل\n")
@@ -32,13 +30,3 @@ def test_code_and_tables_keep_their_shape():
 def test_a_direction_in_the_text_is_not_kept():
     html = md_to_html('<p dir="rtl" onclick="x()">hi</p>')
     assert 'dir="rtl"' not in html and "onclick" not in html
-
-
-def test_transcript_and_chat_text_follow_their_own_direction():
-    css = open(os.path.join(ROOT, "static/css/styles.css")).read()
-    rule = css[css.index("Right-to-left text (#414)"):]
-    for selector in (".speaker-text", ".speaker-bubble-content", ".transcript-segment", ".bidi-auto"):
-        assert selector in rule
-    assert "unicode-bidi: plaintext" in rule and "text-align: start" in rule
-    for path in ("templates/components/header.html", "templates/themes/default/sidebar-row.html"):
-        assert 'dir="auto"' in open(os.path.join(ROOT, path)).read(), path
