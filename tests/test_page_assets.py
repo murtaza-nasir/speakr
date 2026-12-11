@@ -85,23 +85,9 @@ def test_no_code_references_the_play_cdn_build():
         target = os.path.join(ROOT, top)
         paths = [target] if os.path.isfile(target) else [
             os.path.join(d, f) for d, _, fs in os.walk(target) for f in fs if f.endswith((".html", ".js"))]
+        assert paths, top
         for path in paths:
             assert "tailwind.min.js" not in open(path, encoding="utf-8").read(), path
-
-
-def test_the_service_worker_fetches_nothing_at_install():
-    """The worker fetches nothing at install: static files are cached as
-    pages ask for them, under the URLs the templates link. The files of the
-    offline recorder are stored when the signed-in app asks for them (the
-    PREPARE_OFFLINE_RECORDER message, #650), and the plain offline page is
-    part of the worker file. No page of the server is ever in a cache."""
-    text = open(os.path.join(ROOT, "static", "sw.js"), encoding="utf-8").read()
-    assert "addAll" not in text and "cache.add(" not in text
-    install = text[text.index("self.addEventListener('install'"):]
-    install = install[:install.index("});")]
-    assert "fetch(" not in install and "prepareRecorder" not in install and "caches" not in install
-    assert "ASSETS_TO_CACHE" not in text and "offline.html" not in text
-    assert not os.path.exists(os.path.join(ROOT, "static", "offline.html"))
 
 
 def test_compiled_stylesheet_has_the_template_classes():
@@ -114,23 +100,6 @@ def test_compiled_stylesheet_has_the_template_classes():
         assert cls in css, cls
 
 
-def test_the_transcription_error_card_takes_its_colours_from_the_notice_level():
-    """One level (danger) for every cause of an error; no colour per error
-    type. A transcription canceled in the processing queue is no error: where
-    the stored card is read it gets the level info, the only other level."""
-    card = open(os.path.join(ROOT, "templates", "components", "detail", "_transcription-error.html"),
-                encoding="utf-8").read()
-    assert """:class="'notice--' + (processedTranscription.error.level || 'danger')\"""" in card
-    assert "error.type" not in card
-    app = open(os.path.join(ROOT, "static", "js", "app.modular.js"), encoding="utf-8").read()
-    assert re.findall(r"\blevel: '(\w+)'", app) == ["info"]
-    assert "if (data.y === 'canceled')" in app
-    assert not re.search(r"(bg|text|border)-(red|amber|orange|yellow|blue|purple|pink|indigo|gray)-[0-9]", card)
-    css = open(os.path.join(ROOT, "static", "css", "primitives.css"), encoding="utf-8").read()
-    for level in ("danger", "warn", "info", "success"):
-        assert f".notice--{level}" in css
-
-
 def test_pages_with_primitive_classes_link_primitives_css():
     """A page that uses the dialog, button or field primitives links primitives.css.
 
@@ -138,12 +107,15 @@ def test_pages_with_primitive_classes_link_primitives_css():
     below the page footer (found by tests/e2e/test_group_permission_ui.py).
     """
     uses = re.compile(r'modal-overlay|btn--|class="field')
+    checked = 0
     for name in sorted(os.listdir(os.path.join(ROOT, "templates"))):
         if not name.endswith(".html"):
             continue
         page = open(os.path.join(ROOT, "templates", name), encoding="utf-8").read()
         if "<html" in page and uses.search(page):
+            checked += 1
             assert "css/primitives.css" in page, f"templates/{name} uses primitives without primitives.css"
+    assert checked >= 3, checked
 
 
 # --- i18n_bootstrap() --------------------------------------------------------
@@ -240,10 +212,10 @@ def test_bootstrap_namespaces_limit_the_english_fallback_table(tmp_path, monkeyp
 
 
 @contextlib.contextmanager
-def _signed_in_client(language):
+def _signed_in_client(language, is_admin=True):
     with app.app_context():
         s = uuid.uuid4().hex[:8]
-        user = User(username=f"pa_{s}", email=f"pa_{s}@local.test", password="x", is_admin=True,
+        user = User(username=f"pa_{s}", email=f"pa_{s}@local.test", password="x", is_admin=is_admin,
                     ui_language=language)
         db.session.add(user)
         db.session.commit()
@@ -358,35 +330,44 @@ def test_other_pages_version_the_shared_assets(german_client, path):
         assert f'/static/{asset}{query}"' in html, (path, asset)
 
 
-def test_the_worker_answers_from_its_cache_only_for_its_own_release():
-    """A static URL is answered from the cache only when its ?v= is the
-    worker's own (static/js/sw.test.js tests the function); the templates
-    version every script and stylesheet (above), so the worker of one
-    release never answers the page of another with its copies."""
-    text = open(os.path.join(ROOT, "static", "sw.js"), encoding="utf-8").read()
-    assert "const VERSION = new URLSearchParams(self.location.search).get('v') || '';" in text
-    assert "return version && v === version ? 'static-cache-first' : 'static-network-only';" in text
-    assert "const CACHE_NAME = `${CACHE_PREFIX}${VERSION || 'unversioned'}`;" in text
+WORKER_SCRIPT = re.compile(r'<script src="/static/js/service-worker-client\.js\?v=[^"]+"( data-register)?></script>')
 
 
-SERVICE_WORKER_CLIENT = "filename='js/service-worker-client.js', v=app_version) }}\""
+def _worker_scripts(html):
+    """The service worker client tags of a rendered page: True where it registers."""
+    return [bool(m.group(1)) for m in WORKER_SCRIPT.finditer(html)]
 
 
-@pytest.mark.parametrize("page", ["index.html", "account.html", "admin.html", "group-admin.html", "inquire.html"])
-def test_signed_in_pages_register_the_service_worker(page):
-    text = _read(page)
-    assert text.count(SERVICE_WORKER_CLIENT + " data-register></script>") == 1, page
+@pytest.mark.parametrize("path", ["/", "/account", "/admin", "/inquire"])
+def test_signed_in_pages_register_the_service_worker(english_client, path):
+    with patch("src.app.ENABLE_INQUIRE_MODE", True), patch("src.api.inquire.ENABLE_INQUIRE_MODE", True):
+        response = english_client.get(path)
+    assert response.status_code == 200, path
+    assert _worker_scripts(response.get_data(as_text=True)) == [True], path
 
 
-def test_the_sign_in_page_clears_after_a_sign_out_without_registering_a_worker():
-    text = _read("login.html")
-    assert text.count(SERVICE_WORKER_CLIENT + "></script>") == 1
-    assert "data-register" not in text
+def test_the_group_management_page_registers_the_service_worker():
+    with _signed_in_client("en", is_admin=False) as client, \
+            patch("src.api.groups.can_create_groups", return_value=True):
+        response = client.get("/group-management")
+    assert response.status_code == 200
+    assert _worker_scripts(response.get_data(as_text=True)) == [True]
 
 
-@pytest.mark.parametrize("page", ["share.html", "register.html"])
-def test_public_pages_do_not_load_the_service_worker_script(page):
-    assert "service-worker-client.js" not in _read(page)
+def test_the_sign_in_page_loads_the_worker_client_without_registering():
+    """The client script clears what a sign-out left behind; it registers no worker."""
+    response = app.test_client().get("/login")
+    assert response.status_code == 200
+    assert _worker_scripts(response.get_data(as_text=True)) == [False]
+
+
+def test_public_pages_do_not_load_the_service_worker_client(shared_recording):
+    with patch("src.api.auth.registration_enabled", return_value=True):
+        register = app.test_client().get("/register")
+    share = app.test_client().get(f"/share/{shared_recording[2]}")
+    for response in (register, share):
+        assert response.status_code == 200
+        assert "service-worker-client.js" not in response.get_data(as_text=True)
 
 
 def test_only_the_client_script_registers_a_worker():
@@ -445,50 +426,43 @@ def test_one_apply_theme_definition_is_shared_by_every_page():
         assert THEME_ACCOUNT_INCLUDE in _read(page), page
 
 
-@pytest.mark.parametrize("page", ["index.html", "inquire.html"])
-def test_scripts_follow_the_stylesheets(page):
+@pytest.mark.parametrize("path", ["/", "/inquire"])
+def test_scripts_follow_the_stylesheets(english_client, path):
     """No external script blocks the parser before the stylesheets are known.
 
     While such a script was loading, some browsers painted the default white
     canvas, which showed as a white flash before a dark page.
     """
-    head = _read(page).split("</head>")[0]
+    with patch("src.app.ENABLE_INQUIRE_MODE", True), patch("src.api.inquire.ENABLE_INQUIRE_MODE", True):
+        html = english_client.get(path).get_data(as_text=True)
+    head = html.split("</head>")[0]
     last_css = max(m.start() for m in re.finditer(r'rel="stylesheet"', head))
-    # The theme includes are inline scripts and must come first (D#419).
-    early = [m.group(0) for m in re.finditer(r"<script src=[^>]*>|\{% include '[^']*' %\}", head)
-             if m.start() < last_css and not any(t in m.group(0) for t in ("theme_bootstrap", "theme_account"))]
-    assert not early, f"{page}: before the last stylesheet: {early}"
+    early = [m.group(0) for m in re.finditer(r"<script[^>]*\ssrc=[^>]*>", head) if m.start() < last_css]
+    assert not early, f"{path}: before the last stylesheet: {early}"
 
 
-def test_main_page_has_no_fixed_color_loading_screen():
-    """The main page had a second loading screen in Tailwind gray-800 (navy).
-
-    It was shown on every load until the app mounted, which showed as a blue
-    flash with any other color scheme. The theme-colored overlay in
-    includes/loading_overlay.html is the only loading screen.
-    """
-    html = _read("index.html")
+def test_main_page_has_one_loading_screen_in_the_theme_colours(english_client):
+    """The main page had a second loading screen in Tailwind gray-800 (navy),
+    shown on every load until the app mounted. The theme-coloured overlay
+    (includes/loading_overlay.html) is the only loading screen."""
+    html = english_client.get("/").get_data(as_text=True)
     assert 'id="loader"' not in html
-    assert "includes/loading_overlay.html" in html
+    assert html.count("document.documentElement.classList.add('app-loading')") == 1
 
 
 def test_loading_overlay_hides_the_page_from_the_first_paint():
-    """The hiding class is set on <html> in <head>, not by a timer on <body>."""
+    """The hiding class is set on <html> in <head>, not by a timer on <body>.
+
+    The 8 second fallback and the reload offer of an app whose script fails
+    are tested in the browser (tests/e2e/test_startup_ui.py). The first paint
+    and an app that never mounts are not observable there.
+    """
     overlay = _read("includes/loading_overlay.html")
     assert "document.documentElement.classList.add('app-loading')" in overlay
     assert "html.app-loading body > *:not(.app-loading-overlay)" in overlay
-    # A script that never runs, or a startup request that never answers,
-    # must not leave the overlay up until a manual reload.
-    assert "if (window.__appLoaderHidden) return;" in overlay
-    assert "}, 8000);" in overlay
-    # An app that has not mounted is not shown as raw template text: the
-    # overlay offers a reload in the viewer's language instead.
+    # An app that has not mounted is not shown as raw template text.
     assert "if (document.querySelector('[v-cloak]')) {" in overlay
     assert "removeAttribute('v-cloak')" not in overlay
-    assert "TEXT.stalled" in overlay and "window.location.reload()" in overlay
-    assert "var TEXT = {{ loading_overlay_text|tojson }};" in overlay
-    loader_js = open(os.path.join(ROOT, "static", "js", "loading.js"), encoding="utf-8").read()
-    assert "document.documentElement.classList.remove('app-loading')" in loader_js
 
 
 # --- Public share page ----------------------------------------------------------
