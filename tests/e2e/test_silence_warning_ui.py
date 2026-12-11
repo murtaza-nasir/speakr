@@ -134,6 +134,27 @@ def admin_cookies(browser):
     return cookies
 
 
+def set_account_dark(page, dark):
+    token = page.request.get(f"{BASE}/api/csrf-token").json()["csrf_token"]
+    response = page.request.post(f"{BASE}/api/user/preferences", data=json.dumps({"dark_mode": dark}),
+                                 headers={"X-CSRFToken": token, "Content-Type": "application/json"})
+    assert response.ok, f"could not save the dark mode: HTTP {response.status}"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def account_mode(browser, admin_cookies):
+    """The account's dark mode as this file found it, put back when it ends."""
+    ctx = browser.new_context(locale="en-US", color_scheme="light")
+    ctx.add_cookies(admin_cookies)
+    page = ctx.new_page()
+    page.goto(f"{BASE}/")
+    page.wait_for_load_state("load")
+    saved = page.evaluate("() => document.documentElement.classList.contains('dark')")
+    yield
+    set_account_dark(page, saved)
+    ctx.close()
+
+
 @pytest.fixture
 def make_page(browser, admin_cookies):
     """A signed-in page in a profile of its own with the synthetic sources."""
@@ -147,6 +168,9 @@ def make_page(browser, admin_cookies):
         config = json.dumps({"mic": mic, "system": system, "delayMs": delay_ms})
         ctx.add_init_script(f"({SOURCES})({config});")
         page = ctx.new_page()
+        # The mode saved with the account replaces the browser's on every
+        # signed-in page, and other files leave it set: save the one wanted.
+        set_account_dark(page, dark)
         page.on("dialog", lambda d: d.accept())
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
