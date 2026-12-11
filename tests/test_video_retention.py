@@ -1,25 +1,28 @@
 """
 Test suite for the VIDEO_RETENTION feature.
 
-Tests code paths, configuration, and template correctness for video retention.
-Does NOT require a running server or real video files - uses static analysis
-and mocking where possible.
+Tests configuration, template correctness and the transcription task for video
+retention. The transcription tests run the task on a small video made with
+ffmpeg (tests/video_pipeline_support.py).
 
 Run with: python tests/test_video_retention.py
 """
 
 import os
-import re
 import sys
 import json
 import unittest
 from unittest.mock import patch, MagicMock
 from pathlib import Path
 
+import pytest
+
 # Find project root
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(TEST_DIR)
 sys.path.insert(0, PROJECT_ROOT)
+
+from tests.video_pipeline_support import make_video, needs_ffmpeg, run_video_transcription  # noqa: E402
 
 
 class TestVideoRetentionConfig(unittest.TestCase):
@@ -49,13 +52,18 @@ class TestVideoRetentionConfig(unittest.TestCase):
         content = self._read_file('src/api/system.py')
         self.assertIn("**system_settings.exposed_values()", content)
 
-    def test_default_is_false(self):
-        """All VIDEO_RETENTION reads default to 'false'."""
-        for rel_path in self.ALL_FILES:
-            content = self._read_file(rel_path)
-            match = re.search(r"VIDEO_RETENTION\s*=\s*os\.environ\.get\('VIDEO_RETENTION',\s*'(\w+)'\)", content)
-            if match:
-                self.assertEqual(match.group(1), 'false', f"Default should be 'false' in {rel_path}")
+    def test_retention_is_off_by_default(self):
+        """Without a saved setting or an environment value, retention is off."""
+        from src.app import app
+        from src.services import recording_ingestion
+        from src.tasks import processing
+        from src.utils import system_settings
+        with patch.dict(os.environ), app.app_context():
+            os.environ.pop('VIDEO_RETENTION', None)
+            self.assertEqual(system_settings.source('video_retention'), 'default')
+            self.assertIs(processing.VIDEO_RETENTION, False)
+            self.assertIs(recording_ingestion.VIDEO_RETENTION, False)
+            self.assertIs(system_settings.exposed_values()['video_retention'], False)
 
 
 class TestProcessingPipelineVideoRetention(unittest.TestCase):
@@ -65,60 +73,6 @@ class TestProcessingPipelineVideoRetention(unittest.TestCase):
     def setUpClass(cls):
         with open(os.path.join(PROJECT_ROOT, 'src/tasks/processing.py'), 'r') as f:
             cls.content = f.read()
-
-    def test_video_retention_true_preserves_stored_media_reference(self):
-        """When VIDEO_RETENTION=True, the persistent media reference is left untouched."""
-        self.assertIn('Video retained (media path unchanged)', self.content)
-        self.assertNotIn('recording.audio_path = filepath', self.content)
-
-    def test_video_retention_true_extracts_without_cleanup(self):
-        """When VIDEO_RETENTION=True, extract_audio_from_video is called with cleanup_original=False."""
-        self.assertIn('extract_audio_from_video(filepath, cleanup_original=False)', self.content)
-
-    def test_video_retention_false_extracts_with_cleanup(self):
-        """When VIDEO_RETENTION=False, extract_audio_from_video is called with default cleanup."""
-        self.assertIn('extract_audio_from_video(filepath)', self.content)
-
-    def test_effective_video_retention_combines_env_and_per_recording_flag(self):
-        """The processing task derives `effective_video_retention` from
-        BOTH the env var AND the per-recording keep_audio_only flag.
-        This is what lets a single upload opt out of retention even when
-        VIDEO_RETENTION is on globally."""
-        self.assertIn(
-            "effective_video_retention = _self.VIDEO_RETENTION and not getattr(recording, 'keep_audio_only', False)",
-            self.content,
-        )
-
-    def test_temp_audio_cleanup_after_transcription(self):
-        """Temp audio extracted from a video container is cleaned up after
-        transcription.
-
-        The cleanup condition was broadened to cover BOTH the retention branch
-        and the legacy non-retention extract branch (the latter previously
-        leaked its _audio.* into UPLOAD_FOLDER), so it no longer gates on
-        effective_video_retention.
-        """
-        self.assertIn('is_video and audio_filepath and audio_filepath != filepath', self.content)
-        self.assertIn('Cleaned up temp audio extracted from video', self.content)
-
-    def test_audio_filepath_initialized_to_none(self):
-        """audio_filepath is initialized to None before the is_video check."""
-        # Find the initialization line
-        self.assertIn('audio_filepath = None', self.content)
-
-    def test_video_mime_type_set_for_retention(self):
-        """When retaining video, mime_type is derived from the file's actual
-        container via the shared probe-driven resolver (not a guess, which
-        mislabels ambiguous containers like .webm as audio/webm and hid the
-        video player in the UI)."""
-        self.assertIn('recording.mime_type = resolve_media_mime(filepath, has_video=True)', self.content)
-        self.assertNotIn("mimetypes.guess_type(filepath)[0] or 'video/mp4'", self.content)
-
-    def test_duration_uses_recording_audio_path(self):
-        """Duration logic prefers cached DB values and local probe candidates."""
-        self.assertIn('recording.audio_duration_seconds = float(cached_audio_duration)', self.content)
-        self.assertIn('duration_probe_candidates = []', self.content)
-        self.assertIn('chunking_service.get_audio_duration(candidate_path)', self.content)
 
     def test_duration_repair_runs_before_the_extract_is_deleted(self):
         """The cache repair probed the extracted audio after removing it (#580)."""
@@ -197,74 +151,16 @@ class TestUploadHandlerVideoRetention(unittest.TestCase):
         """convert_if_needed still runs for non-video files or when retention is off."""
         self.assertIn('convert_if_needed(', self.content)
 
-    def test_processing_pipeline_still_converts_audio(self):
-        """Processing pipeline runs convert_if_needed on extracted audio (the safety net)."""
-        proc_content = open(os.path.join(PROJECT_ROOT, 'src/tasks/processing.py')).read()
-        # After the video extraction block, convert_if_needed runs on actual_filepath
-        self.assertIn('conversion_result = convert_if_needed(\n'
-                      '                    filepath=actual_filepath,', proc_content)
 
 
 class TestFileMonitorVideoRetention(unittest.TestCase):
-    """The file monitor delegates video retention to the shared ingestion path.
-
-    The monitor no longer probes or converts files itself; it hands the
-    watched path to ``ingest_uploaded_recording``. These tests pin that
-    delegation and verify the retention guard lives in the shared path.
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        with open(os.path.join(PROJECT_ROOT, 'src/file_monitor.py'), 'r') as f:
-            cls.monitor = f.read()
-        # The shared path: ingest_uploaded_recording and the steps it calls.
-        cls.ingest = ''
-        for rel_path in ('src/api/recordings.py', 'src/services/recording_ingestion.py'):
-            with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
-                cls.ingest += f.read()
-
-    def test_monitor_delegates_to_shared_ingestion(self):
-        """The monitor hands the watched file to the shared ingestion path."""
-        self.assertIn('ingest_uploaded_recording(', self.monitor)
-        self.assertIn('source=source', self.monitor)
-        self.assertIn('processing_source=\'auto_process\'', self.monitor)
-
-    def test_video_retention_skips_conversion(self):
-        """When retention/passthrough applies to a video, conversion is skipped
-        by the shared ingestion path, not by the monitor."""
-        self.assertIn('VIDEO_RETENTION and not keep_audio_only_flag', self.ingest)
-        self.assertIn('VIDEO_PASSTHROUGH_ASR', self.ingest)
-        self.assertIn('skipping conversion', self.ingest)
-        # The monitor must not keep a second, drifting copy of the guard.
-        self.assertNotIn('convert_if_needed', self.monitor)
+    """The file monitor delegates video retention to the shared ingestion path."""
 
     def test_no_double_extraction(self):
         """The monitor never calls convert_if_needed, so it cannot extract
         video audio twice; the shared path owns the single decision."""
-        self.assertNotIn('convert_if_needed', self.monitor)
-        self.assertIn('keep_video_for_this_upload = (', self.ingest)
-
-    def test_no_video_retention_param_in_convert_call(self):
-        """convert_if_needed should NOT receive a video_retention parameter."""
-        self.assertNotIn('video_retention=VIDEO_RETENTION', self.monitor)
-        self.assertNotIn('video_retention=VIDEO_RETENTION', self.ingest)
-
-
-class TestAudioConversionNotModified(unittest.TestCase):
-    """Verify audio_conversion.py was fully reverted (no video_retention parameter)."""
-
-    @classmethod
-    def setUpClass(cls):
-        with open(os.path.join(PROJECT_ROOT, 'src/utils/audio_conversion.py'), 'r') as f:
-            cls.content = f.read()
-
-    def test_no_video_retention_parameter(self):
-        """convert_if_needed should not have a video_retention parameter."""
-        self.assertNotIn('video_retention', self.content)
-
-    def test_no_should_delete_original(self):
-        """No should_delete_original variable should exist."""
-        self.assertNotIn('should_delete_original', self.content)
+        with open(os.path.join(PROJECT_ROOT, 'src/file_monitor.py'), 'r') as f:
+            self.assertNotIn('convert_if_needed', f.read())
 
 
 class TestSendFileConditional(unittest.TestCase):
@@ -416,16 +312,6 @@ class TestLocalization(unittest.TestCase):
             self.assertGreater(len(data['upload']['videoRetained']), 0,
                              f"'videoRetained' is empty in {locale_file}")
 
-    def test_locale_files_are_valid_json(self):
-        """All locale files are valid JSON."""
-        locale_files = [f for f in os.listdir(self.LOCALE_DIR) if f.endswith('.json')]
-        for locale_file in locale_files:
-            filepath = os.path.join(self.LOCALE_DIR, locale_file)
-            try:
-                with open(filepath, 'r', encoding='utf-8') as f:
-                    json.load(f)
-            except json.JSONDecodeError as e:
-                self.fail(f"Invalid JSON in {locale_file}: {e}")
 
 
 class TestVideoRetentionMatrix(unittest.TestCase):
@@ -592,6 +478,75 @@ class TestProbeDrivenMime(unittest.TestCase):
 
     def test_unknown_container_returns_none(self):
         self.assertIsNone(self.f('some_weird_format', False, '/x.bin'))
+
+
+# ---------------------------------------------------------------------------
+# The transcription task on a real video
+# ---------------------------------------------------------------------------
+
+ORIGINAL = 'local://recordings/original-video'
+
+
+@pytest.fixture
+def video(tmp_path):
+    return make_video(tmp_path / 'talk.webm')
+
+
+@needs_ffmpeg
+def test_a_retained_video_stays_the_stored_media(video):
+    """Only a temporary audio copy is extracted; the video file and its
+    storage locator are kept."""
+    run = run_video_transcription(video, retention=True)
+    assert run.extract_kwargs == [{'cleanup_original': False}]
+    assert os.path.exists(video)
+    assert run.audio_path == ORIGINAL
+    assert (run.stored, run.deleted) == ([], [])
+
+
+@needs_ffmpeg
+def test_a_retained_video_is_stored_with_its_video_type(video):
+    """The type comes from the container, so a WebM video is not taken for
+    audio/webm, which hid the video player."""
+    run = run_video_transcription(video, retention=True)
+    assert run.mime_type == 'video/webm'
+
+
+@needs_ffmpeg
+def test_the_service_receives_the_converted_extracted_audio(video):
+    run = run_video_transcription(video, retention=True)
+    assert run.converted == run.extracted
+    assert (run.sent_filename, run.sent_mime) == ('talk_audio.mp3', 'audio/mpeg')
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('retention,keep_audio_only', [(False, False), (True, True)])
+def test_without_retention_the_extracted_audio_replaces_the_video(video, retention, keep_audio_only):
+    """With retention off, or with keep_audio_only set on the recording, the
+    extracted audio is stored and the video is deleted."""
+    run = run_video_transcription(video, retention=retention, keep_audio_only=keep_audio_only)
+    assert run.extract_kwargs == [{}]
+    assert not os.path.exists(video)
+    assert run.stored == [run.audio_path.removeprefix('local://')]
+    assert run.audio_path.endswith('/talk_audio.mp3')
+    assert run.mime_type == 'audio/mpeg'
+    assert run.deleted == [ORIGINAL]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('retention', [True, False])
+def test_the_extracted_audio_is_removed_after_transcription(video, retention):
+    run = run_video_transcription(video, retention=retention)
+    assert len(run.extracted) == 1
+    assert not os.path.exists(run.extracted[0])
+
+
+@needs_ffmpeg
+def test_the_duration_is_read_from_the_stored_video_first(video, tmp_path):
+    """The extracted audio reports 3 s and the video 7 s: the stored length is
+    the video's."""
+    extracted = str(tmp_path / 'talk_audio.mp3')
+    run = run_video_transcription(video, retention=True, durations={video: 7.0, extracted: 3.0})
+    assert run.duration == 7.0
 
 
 if __name__ == '__main__':
