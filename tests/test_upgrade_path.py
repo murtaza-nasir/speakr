@@ -102,11 +102,16 @@ def _seed(db_path):
     return snapshot
 
 
-@pytest.fixture(params=FIXTURES, ids=[f[:-4] for f in FIXTURES])
-def upgraded(request, tmp_path):
-    """An old database, seeded, then upgraded by the current migrations."""
+@pytest.fixture(scope="module", params=FIXTURES, ids=[f[:-4] for f in FIXTURES])
+def upgraded(request, tmp_path_factory):
+    """An old database, seeded, then upgraded by the current migrations.
+
+    Each version is upgraded once for the module. The tests that take this
+    fixture only read the database; test_second_startup_is_a_no_op starts it
+    again and fails when a second start changes anything.
+    """
     version = request.param[:-4]
-    db_path = str(tmp_path / f"{version}.db")
+    db_path = str(tmp_path_factory.mktemp("upgraded") / f"{version}.db")
 
     with open(os.path.join(FIXTURE_DIR, request.param)) as fh:
         schema_sql = fh.read()
