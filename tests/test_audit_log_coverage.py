@@ -291,12 +291,6 @@ def test_the_auto_deletion_preview_is_gone():
     assert not [rule.rule for rule in app.url_map.iter_rules() if 'auto-deletion/preview' in rule.rule]
 
 
-def test_public_link_routes_record_their_events():
-    source = (ROOT / 'src' / 'api' / 'shares.py').read_text(encoding='utf-8')
-    opened = source[source.index('def view_shared_recording('):source.index('def get_shared_audio(')]
-    played = source[source.index('def get_shared_audio('):source.index('def get_existing_share(')]
-    assert "_audit_public_link('share.public.opened', share)" in opened
-    assert played.count("_audit_public_link('share.public.media.played', share)") == 2
 
 
 def test_every_event_of_the_registry_is_recorded_somewhere():
@@ -389,6 +383,30 @@ def _tour(owner, reader, recording, public_id, token):
     stranger.post('/login', data={'email': f'{MARK}@example.com', 'password': f'{MARK}-Passw0rd!'})
     stranger.post('/login', data={'email': owner.email, 'password': f'{MARK}-Passw0rd!'})
     client_for(reader).get(f'/recording/{recording.id}/download/notes?x={MARK}')
+
+
+def test_public_link_audio_records_a_play_when_served_and_when_redirected(created, tmp_path, monkeypatch):
+    """share.public.opened is checked in test_audit_log_sharing.py."""
+    from types import SimpleNamespace
+    import src.api.shares as shares
+    owner = make_user(created, can_share_publicly=True)
+    set_setting('enable_public_sharing', 'true')
+    recording = make_recording(owner, audio_path=_wav(tmp_path), mime_type='audio/wav')
+    share = Share(recording_id=recording.id, user_id=owner.id, share_summary=True, share_notes=True)
+    db.session.add(share)
+    db.session.commit()
+    start = max_id()
+    served = anonymous_client().get(f'/share/audio/{share.public_id}', headers={'User-Agent': 'visitor-a'})
+    assert served.status_code == 200
+    served.close()
+    redirect = SimpleNamespace(mode='redirect_url', url='https://bucket.test/audio.wav', local_path=None)
+    monkeypatch.setattr(shares, 'get_storage_service',
+                        lambda: SimpleNamespace(get_audio_delivery=lambda *a, **k: redirect))
+    redirected = anonymous_client().get(f'/share/audio/{share.public_id}', headers={'User-Agent': 'visitor-b'})
+    assert redirected.status_code == 302
+    played = rows_after(start, 'share.public.media.played')
+    assert len(played) == 2
+    assert all(row.actor_kind == 'public_link' and row.details == {'share_id': share.id} for row in played)
 
 
 def test_no_marker_reaches_a_row_or_a_fallback_line(created, tmp_path, monkeypatch, caplog):

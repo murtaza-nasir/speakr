@@ -15,7 +15,6 @@ SHARED-DB: the users, recording, shares and states are removed afterwards.
 """
 
 import os
-import re
 import secrets
 import sys
 
@@ -193,16 +192,10 @@ def test_view_only_recipient_cannot_patch_other_fields(world, path):
     assert db.session.get(Recording, w["rec"]).title == "Sync"
 
 
-def test_single_and_batch_patch_read_one_rule():
-    import inspect
+def test_the_edit_rule_lets_per_user_fields_through():
     assert not api_v1_module.needs_edit_access(["is_inbox", "is_highlighted", "is_archived", "notes"])
     assert api_v1_module.needs_edit_access(["is_inbox", "title"])
     assert not api_v1_module.needs_edit_access(["add_tag_ids"], view_keys=("add_tag_ids",))
-    for route in (api_v1_module.update_recording, api_v1_module.batch_update_recordings):
-        source = inspect.getsource(route)
-        assert "needs_edit_access(" in source, route.__name__
-        # No second list of the per-user fields to drift from PER_USER_FIELDS
-        assert not re.search(r"['\"]is_inbox['\"],\s*['\"]is_highlighted['\"]", source), route.__name__
 
 
 def test_owner_patch_still_sets_recording_flags(world):

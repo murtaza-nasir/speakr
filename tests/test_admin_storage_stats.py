@@ -107,27 +107,28 @@ def test_an_empty_account_reports_zero_rather_than_null(stats_fixture):
         assert u['recordings_count'] is not None, u
 
 
-def test_the_ordering_is_null_safe_in_the_compiled_sql():
-    """The structural check, and the one that actually holds the line.
+def test_the_top_users_query_joins_on_live_audio_and_orders_by_a_coalesced_sum(stats_fixture):
+    """The query the route sends, checked as SQL, since SQLite passes the
+    results tests above even with the broken query: the deleted-audio test
+    sits in the outer join's ON clause, and the sort key is coalesced so that
+    PostgreSQL does not put the NULL sums of empty accounts first."""
+    from sqlalchemy import event
 
-    The results tests above run on whatever backend the suite is configured
-    for, which is SQLite by default, and SQLite sorts NULLs last so the broken
-    query passes them. Compiling the ORDER BY and asserting the coalesce is
-    present catches the regression on every backend.
-    """
-    from sqlalchemy.dialects import postgresql
-    import inspect as _inspect
-    import src.api.admin as admin_module
+    statements = []
 
-    source = _inspect.getsource(admin_module.admin_get_stats)
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(' '.join(statement.split()).lower())
 
-    # The predicate must be part of the join, not a WHERE on the outer side.
-    assert 'isouter=True' in source
-    assert 'Recording.audio_deleted_at.is_(None)' in source
-    assert '.filter(Recording.audio_deleted_at.is_(None)) \\\n     .group_by' not in source, (
-        'the deleted-audio test is back in WHERE, which re-selects users with no recordings')
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, 'before_cursor_execute', record)
+    try:
+        _top_users(app.test_client(), stats_fixture['admin'])
+    finally:
+        event.remove(engine, 'before_cursor_execute', record)
 
-    # And the sort key must be coalesced, or PostgreSQL puts NULLs first.
-    assert 'coalesce' in source, 'the ordering is not NULL-safe'
-    assert '.order_by(storage_used.desc())' in source, (
-        'ordering no longer uses the coalesced expression')
+    [query] = [s for s in statements if 'sum(recording.file_size)' in s and ' limit ' in s]
+    join = query[query.index(' left outer join recording on '):]
+    assert join.index('recording.audio_deleted_at is null') < join.index(' group by ')
+    assert ' where ' not in join, 'the deleted-audio test is back in WHERE'
+    assert 'order by coalesce(sum(recording.file_size)' in query, 'the ordering is not NULL-safe'

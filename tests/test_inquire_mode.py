@@ -171,27 +171,40 @@ def test_api_imports():
         assert callable(fn), f"{getattr(fn, '__name__', fn)} is not callable"
 
 
-def test_speaker_and_transcript_edits_reindex_inquire_chunks():
-    """Editing a transcript or applying speaker names must rebuild the Inquire
-    chunks; otherwise semantic search keeps answering from the stale pre-edit
-    text (e.g. 'SPEAKER_00' instead of the applied name)."""
-    import inspect as _inspect
-    from src.api import recordings as rec
-
-    assert hasattr(rec, 'reindex_recording_chunks_async'), "reindex helper missing"
-    us = _inspect.getsource(rec.update_speakers)
-    ut = _inspect.getsource(rec.update_transcript)
-    # Speaker renames go through the shared service (web and API v1, #412),
-    # which rebuilds the chunks.
-    from src.services import speaker_assignment as sa
-    from src.api import api_v1
-    assert 'apply_speaker_names(' in us, "update_speakers must use the shared speaker service"
-    assert 'apply_speaker_names(' in _inspect.getsource(api_v1.assign_speakers), \
-        "API v1 /speakers/assign must use the shared speaker service"
-    assert 'reindex_recording_chunks_async(recording.id)' in _inspect.getsource(sa.apply_speaker_names), \
-        "the speaker service must reindex Inquire chunks after a speaker rename"
-    assert 'reindex_recording_chunks_async(recording_id)' in ut, \
-        "update_transcript must reindex Inquire chunks after a transcript edit"
+def test_a_transcript_edit_reindexes_inquire_chunks():
+    """Editing a transcript must rebuild the Inquire chunks, or semantic search
+    keeps answering from the old text. Speaker renames are checked in
+    test_speaker_assignment.py::test_rename_reindexes_and_rewrites_the_export."""
+    import json
+    from unittest.mock import patch
+    app.config['WTF_CSRF_ENABLED'] = False
+    segment = {"speaker": "SPEAKER_00", "sentence": "Hello.", "start_time": 0.0, "end_time": 1.0}
+    with app.app_context():
+        suffix = _unique_suffix()
+        user = User(username=f"inq_{suffix}", email=f"inq_{suffix}@example.com")
+        db.session.add(user)
+        db.session.commit()
+        recording = Recording(user_id=user.id, title="Edited", status="COMPLETED",
+                              transcription=json.dumps([segment]))
+        db.session.add(recording)
+        db.session.commit()
+        user_id, recording_id = user.id, recording.id
+    try:
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session['_user_id'] = str(user_id)
+            session['_fresh'] = True
+        with patch('src.api.recordings.reindex_recording_chunks_async') as reindex, \
+             patch('src.api.recordings.export_recording'):
+            resp = client.post(f'/recording/{recording_id}/update_transcript',
+                               json={'transcript_data': [dict(segment, sentence='Edited.')]})
+        assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
+        reindex.assert_called_once_with(recording_id)
+    finally:
+        with app.app_context():
+            Recording.query.filter_by(id=recording_id).delete()
+            User.query.filter_by(id=user_id).delete()
+            db.session.commit()
 
 
 def test_reindex_is_noop_when_inquire_disabled():

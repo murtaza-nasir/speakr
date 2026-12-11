@@ -7,21 +7,44 @@ reports what transcription actually does: the active connector's default.
 """
 
 import os
-import re
 import sys
+import uuid
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.app import app
+from src.app import app, db
 from src.api import api_v1
+from src.models import User
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+app.config["WTF_CSRF_ENABLED"] = False
 
 
-def test_account_save_no_longer_writes_the_diarize_field():
-    src = open(os.path.join(ROOT, "src", "api", "auth.py"), encoding="utf-8").read()
-    assert not re.search(r"current_user\.diarize\s*=", src)
+@pytest.mark.parametrize("form", [
+    {"user_name": "Ana"},
+    {"preferences_form": "1", "ui_language": "en"},
+], ids=["account information", "preferences"])
+def test_account_save_leaves_the_diarize_field_alone(form):
+    with app.app_context():
+        user = User(username=f"dia_{uuid.uuid4().hex[:10]}", email=f"dia_{uuid.uuid4().hex[:10]}@local.test",
+                    password="x", diarize=True)
+        db.session.add(user)
+        db.session.commit()
+        uid = user.id
+    try:
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["_user_id"] = str(uid)
+            session["_fresh"] = True
+        assert client.post("/account", data=form).status_code == 302
+        with app.app_context():
+            assert db.session.get(User, uid).diarize is True
+    finally:
+        with app.app_context():
+            User.query.filter_by(id=uid).delete()
+            db.session.commit()
 
 
 def test_api_reports_the_connector_default():
