@@ -2,8 +2,10 @@
 
 The list is paged and searched on the server, so every sort key is applied in
 SQL, before the page is cut. Seven accounts with one tag in their names are
-created for each test and found again with ``search=<tag>``, so the expected
-orders do not depend on the other rows of the database:
+created once for the module and found again with ``search=<tag>``, so the
+expected orders do not depend on the other rows of the database. No test
+changes them; a request of an account counts as a use, so the times of the
+last use are written again before each test:
 
 ====  =========  =====  =====  =====  ==========  =======  ===========
 user  username   email  admin  share  recordings  storage  last active
@@ -26,6 +28,7 @@ import os
 import sys
 import uuid
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,12 +72,13 @@ EVERY_SORT = [(key, order) for key in ORDERS for order in ('asc', 'desc')]
 
 
 class World:
-    """The accounts of one test."""
+    """The accounts of the module."""
 
-    def __init__(self, tag, admin, users):
+    def __init__(self, tag, admin, users, last_seen):
         self.tag = tag
-        self.admin = admin
-        self.users = users                                    # name -> User
+        self.admin = admin                                    # an object with the id
+        self.users = users                                    # name -> an object with the id
+        self.last_seen = last_seen                            # name -> last_seen_at
         self.names = {user.id: name for name, user in users.items()}
 
     def letters(self, rows):
@@ -91,8 +95,8 @@ def _client_for(user):
     return client
 
 
-@pytest.fixture
-def world():
+@pytest.fixture(scope='module')
+def accounts():
     with app.app_context():
         tag = uuid.uuid4().hex[:6]
         now = datetime.utcnow().replace(microsecond=0)
@@ -120,21 +124,36 @@ def world():
                 db.session.commit()
                 recording_ids.append(recording.id)
         assert [u.id for u in users.values()] == sorted(u.id for u in users.values())
-        try:
-            yield World(tag, admin, users)
-        finally:
-            db.session.rollback()
+        made = World(tag, SimpleNamespace(id=admin.id),
+                     {name: SimpleNamespace(id=user.id) for name, user in users.items()},
+                     {name: user.last_seen_at for name, user in users.items()})
+    try:
+        yield made
+    finally:
+        with app.app_context():
             for recording_id in recording_ids:
                 row = db.session.get(Recording, recording_id)
                 if row is not None:
                     db.session.delete(row)
             db.session.commit()
-            for user in [admin, *users.values()]:
+            for user in [made.admin, *made.users.values()]:
                 row = db.session.get(User, user.id)
                 if row is not None:
                     GroupMembership.query.filter_by(user_id=row.id).delete()
                     db.session.delete(row)
             db.session.commit()
+
+
+@pytest.fixture
+def world(accounts):
+    with app.app_context():
+        for name, seen in accounts.last_seen.items():
+            db.session.get(User, accounts.users[name].id).last_seen_at = seen
+        db.session.commit()
+        try:
+            yield accounts
+        finally:
+            db.session.rollback()
 
 
 @pytest.fixture
