@@ -501,6 +501,7 @@ def test_percentage_text_scanner(snippet, matches):
 
 def test_every_locale_has_every_file_size_unit():
     units = {'bytes', 'kilobytes', 'megabytes', 'gigabytes', 'terabytes'}
+    assert len(_languages()) >= 8
     for lang in _languages():
         table = _load(lang).get('fileSize', {})
         assert set(table) == units, f'{lang}.json fileSize has {sorted(table)}'

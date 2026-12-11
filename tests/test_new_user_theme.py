@@ -545,6 +545,7 @@ def test_signed_out_pages_fall_back_on_invalid_values():
 
 def test_every_page_defines_the_defaults_first():
     templates = os.path.join(ROOT, "templates")
+    pages = 0
     for dirpath, _, files in os.walk(templates):
         for name in files:
             text = open(os.path.join(dirpath, name), encoding="utf-8").read()
@@ -552,8 +553,10 @@ def test_every_page_defines_the_defaults_first():
                 continue
             head = text.split("</head>", 1)[0]
             rel = os.path.relpath(os.path.join(dirpath, name), templates)
+            pages += 1
             assert "{% include 'includes/theme_account.html' %}" in head, rel
             first = head.index("{% include 'includes/theme_account.html' %}")
             assert "<script" not in head[:first], rel
             # No reader falls back to blue alone.
             assert "localStorage.getItem('colorScheme') || 'blue'" not in text, rel
+    assert pages >= 6, pages

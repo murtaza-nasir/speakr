@@ -1,15 +1,20 @@
-"""The admin template keeps every section at its own level.
+"""The admin page keeps every section at its own level.
 
 A missing </div> after the Language models panel put the Transcription models
 panel inside #llm-models and every later tab (the Audit log among them) inside
-the System settings tab, where it stayed hidden.
+the System settings tab, where it stayed hidden. The checks parse the page as
+the server renders it.
+
+SHARED-DB: the admin user is removed afterwards.
 """
 
+import functools
 import re
 from html.parser import HTMLParser
-from pathlib import Path
 
-ADMIN = Path(__file__).resolve().parent.parent / 'templates' / 'admin.html'
+from src.app import app, db
+from tests.support import login_client, make_user
+
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta',
         'source', 'track', 'wbr'}
 
@@ -41,8 +46,21 @@ class _Nesting(HTMLParser):
                 return
 
 
+@functools.lru_cache(maxsize=None)
+def _admin_page():
+    with app.app_context():
+        admin = make_user('nest', is_admin=True)
+        try:
+            response = login_client(app, admin).get('/admin')
+            assert response.status_code == 200
+            return response.get_data(as_text=True)
+        finally:
+            db.session.delete(admin)
+            db.session.commit()
+
+
 def _parse():
-    source = ADMIN.read_text(encoding='utf-8')
+    source = _admin_page()
     source = re.sub(r'<script\b.*?</script>', lambda m: '\n' * m.group(0).count('\n'),
                     source, flags=re.S)
     parser = _Nesting()
