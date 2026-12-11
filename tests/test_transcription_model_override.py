@@ -12,8 +12,6 @@ Validates:
    connector via _effective_model().
 4. Per-request model override falls back gracefully when the override is
    blank or unsupported.
-
-Run with: docker exec speakr-dev python /app/tests/test_transcription_model_override.py
 """
 
 import json
@@ -22,6 +20,8 @@ import sys
 import uuid
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -35,28 +35,6 @@ from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors.openai_whisper import (
     OpenAIWhisperConnector,
 )
-
-
-PASSED = 0
-FAILED = 0
-
-
-def run(name, func):
-    global PASSED, FAILED
-    try:
-        func()
-        print(f"  ✓ {name}")
-        PASSED += 1
-    except AssertionError as e:
-        print(f"  ✗ {name}: {e}")
-        FAILED += 1
-        if "pytest" in sys.modules:
-            raise
-    except Exception as e:
-        print(f"  ✗ {name}: EXCEPTION - {e}")
-        FAILED += 1
-        if "pytest" in sys.modules:
-            raise
 
 
 # -----------------------------------------------------------------------------
@@ -229,7 +207,8 @@ def test_tag_default_applied_when_no_user_input():
         assert params.get("transcription_model") == "vibevoice", f"got {params!r}"
 
 
-def test_folder_default_applied_when_no_tag():
+def test_folder_default_applied_when_no_tag(folders_on):
+    # The folder default applies only while folders are on (off on a new database).
     with app.app_context():
         user, rec = setup_recording(folder_model="whisper-1")
         client = app.test_client()
@@ -332,20 +311,18 @@ def test_effective_model_uses_override():
     assert connector._effective_model(req) == "whisper-1"
 
 
-def test_effective_model_falls_back_to_default():
+@pytest.mark.parametrize("override", [
+    pytest.param({}, id="no-override"),
+    pytest.param({"model": "   "}, id="blank-override"),
+])
+def test_effective_model_falls_back_to_default(override):
     connector = OpenAIWhisperConnector({"api_key": "x", "model": "default-model"})
-    req = TranscriptionRequest(audio_file=None, filename="x.wav")
-    assert connector._effective_model(req) == "default-model"
-
-
-def test_effective_model_blank_override_falls_back():
-    connector = OpenAIWhisperConnector({"api_key": "x", "model": "default-model"})
-    req = TranscriptionRequest(audio_file=None, filename="x.wav", model="   ")
+    req = TranscriptionRequest(audio_file=None, filename="x.wav", **override)
     assert connector._effective_model(req) == "default-model"
 
 
 # -----------------------------------------------------------------------------
-# Main
+# Cleanup
 # -----------------------------------------------------------------------------
 
 def cleanup_test_users():
@@ -358,35 +335,6 @@ def cleanup_test_users():
 
 
 def teardown_module(module):
-    """pytest auto-calls this after the last test in the module finishes.
-    Required because pytest does not invoke ``main()``, so the cleanup in
-    its ``finally`` block never runs under ``pytest tests/``."""
+    """pytest calls this after the last test in the module finishes."""
     cleanup_test_users()
 
-
-def main():
-    print("=== Issue #266: per-upload/tag/folder transcription model ===\n")
-    try:
-        print("--- env parsing ---")
-        run("CSV + labels parses correctly", test_models_csv_parses_with_labels)
-        run("unset env var → empty options", test_models_csv_unset_means_empty)
-        print("\n--- precedence chain ---")
-        run("user input wins over tag/folder", test_user_input_wins_over_defaults)
-        run("tag default applies when no user input", test_tag_default_applied_when_no_user_input)
-        run("folder default applies when no tag", test_folder_default_applied_when_no_tag)
-        run("model outside allowlist dropped", test_user_supplied_model_outside_allowlist_dropped)
-        run("nothing configured → None", test_no_defaults_means_no_model_in_job_params)
-        print("\n--- TranscriptionRequest plumbing ---")
-        run("model field exists", test_transcription_request_has_model_field)
-        run("override propagates", test_effective_model_uses_override)
-        run("falls back when no override", test_effective_model_falls_back_to_default)
-        run("blank override falls back", test_effective_model_blank_override_falls_back)
-    finally:
-        cleanup_test_users()
-
-    print(f"\nResults: {PASSED} passed, {FAILED} failed")
-    return 0 if FAILED == 0 else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

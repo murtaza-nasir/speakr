@@ -14,8 +14,6 @@ This test reproduces three upgrade scenarios:
   1. Fresh install (no legacy, no new key)        -> first-run record only.
   2. v0.8.15 upgrade with same default config      -> silent migration, no warn.
   3. v0.8.15 upgrade after legitimate config change -> warning fires.
-
-Run with: docker exec speakr-dev python /app/tests/test_embedding_identifier_compat.py
 """
 
 import importlib
@@ -23,29 +21,9 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
-
-
-PASSED = 0
-FAILED = 0
-
-
-def run(name, func):
-    global PASSED, FAILED
-    try:
-        func()
-        print(f"  ok {name}")
-        PASSED += 1
-    except AssertionError as e:
-        print(f"  FAIL {name}: {e}")
-        FAILED += 1
-        if "pytest" in sys.modules:
-            raise
-    except Exception as e:
-        print(f"  FAIL {name}: EXCEPTION - {e}")
-        FAILED += 1
-        if "pytest" in sys.modules:
-            raise
 
 
 def reset_settings(stored_identifier=None, legacy_model_name=None):
@@ -120,26 +98,18 @@ def test_fresh_install_first_run():
         restore_env(saved)
 
 
-def test_legacy_default_silent_upgrade():
-    _, saved = reload_embeddings_with(EMBEDDING_MODEL='all-MiniLM-L6-v2')
+@pytest.mark.parametrize("model_now, outcome", [
+    pytest.param("all-MiniLM-L6-v2", "silent-migration", id="same-model-migrates-silently"),
+    pytest.param("all-mpnet-base-v2", "warn-mismatch", id="another-model-warns"),
+])
+def test_legacy_model_name_after_the_upgrade(model_now, outcome):
+    _, saved = reload_embeddings_with(EMBEDDING_MODEL=model_now)
     try:
         reset_settings(legacy_model_name='all-MiniLM-L6-v2')
         result = run_compat_check()
-        assert result['outcome'] == 'silent-migration', f"expected silent-migration, got {result}"
+        assert result['outcome'] == outcome, f"expected {outcome}, got {result}"
         assert result['stored'] == 'local::all-MiniLM-L6-v2'
-        assert result['current'] == 'local::all-MiniLM-L6-v2'
-    finally:
-        restore_env(saved)
-
-
-def test_legacy_then_real_change_warns():
-    _, saved = reload_embeddings_with(EMBEDDING_MODEL='all-mpnet-base-v2')
-    try:
-        reset_settings(legacy_model_name='all-MiniLM-L6-v2')
-        result = run_compat_check()
-        assert result['outcome'] == 'warn-mismatch', f"expected warn-mismatch, got {result}"
-        assert result['stored'] == 'local::all-MiniLM-L6-v2'
-        assert result['current'] == 'local::all-mpnet-base-v2'
+        assert result['current'] == f'local::{model_now}'
     finally:
         restore_env(saved)
 
@@ -168,36 +138,3 @@ def test_already_migrated_no_change():
     finally:
         restore_env(saved)
 
-
-def restore_dev_state():
-    from src.app import app, db
-    from src.models import SystemSetting
-    with app.app_context():
-        legacy = SystemSetting.query.filter_by(key='embedding_model_name').first()
-        if legacy:
-            db.session.delete(legacy)
-        from src.services.embeddings import EMBEDDING_IDENTIFIER
-        SystemSetting.set_setting(
-            key='embedding_identifier',
-            value=EMBEDDING_IDENTIFIER,
-            description='Identifier of the embedding provider and model that produced the stored chunk vectors. Used to detect dimensionality and semantic-space mismatches at startup.',
-            setting_type='string',
-        )
-
-
-def main():
-    print("=== embedding identifier upgrade compatibility ===\n")
-    run("fresh install records identifier on first run", test_fresh_install_first_run)
-    run("default upgrade migrates legacy key silently (no warning)", test_legacy_default_silent_upgrade)
-    run("real model change after upgrade still warns", test_legacy_then_real_change_warns)
-    run("switch from local to API after upgrade warns", test_legacy_then_switch_to_api_warns)
-    run("already-migrated identifier reports no-change", test_already_migrated_no_change)
-
-    restore_dev_state()
-
-    print(f"\nResults: {PASSED} passed, {FAILED} failed")
-    return 0 if FAILED == 0 else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

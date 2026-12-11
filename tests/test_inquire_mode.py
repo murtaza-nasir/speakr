@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test script for Inquire Mode functionality.
+Tests for Inquire Mode functionality.
 
 These tests create their own isolated data inside the app context rather than
 relying on rows already present in the database, so they run correctly against
@@ -215,32 +215,3 @@ def test_reindex_is_noop_when_inquire_disabled():
             User.query.filter_by(id=user_id).delete()
             db.session.commit()
 
-
-def main():
-    """Run all tests (standalone, without pytest)."""
-    print("Starting Inquire Mode Tests...\n")
-
-    tests = [
-        ("Database Models", test_database_models),
-        ("Chunking Functions", test_chunking_functions),
-        ("Edits Reindex Chunks", test_speaker_and_transcript_edits_reindex_inquire_chunks),
-        ("Reindex No-op When Disabled", test_reindex_is_noop_when_inquire_disabled),
-    ]
-
-    all_passed = True
-    for test_name, test_func in tests:
-        print(f"--- {test_name} ---")
-        try:
-            test_func()
-            print(f"PASS - {test_name}")
-        except Exception as e:
-            print(f"FAIL - {test_name}: {e}")
-            all_passed = False
-
-    print("\nAll tests passed!" if all_passed else "\nSome tests failed.")
-    return all_passed
-
-
-if __name__ == "__main__":
-    success = main()
-    sys.exit(0 if success else 1)

@@ -13,7 +13,8 @@ Covers:
   - Speaker snippet lookup finds recordings beyond the 10 most recent when
     the speaker's name matches (#319, "samples shown but no preview")
 
-Pattern follows tests/test_api_v1_speakers.py — standalone, no pytest fixtures.
+Pattern follows tests/test_api_v1_speakers.py: each test creates and removes
+its own rows; no pytest fixtures.
 """
 
 import json
@@ -21,6 +22,8 @@ import secrets
 import sys
 import os
 from datetime import datetime, timezone, timedelta
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -166,7 +169,12 @@ def test_to_utc_naive_converts_aware_to_utc_and_strips_tz():
 # ---------------------------------------------------------------------------
 
 
-def test_patch_meeting_date_offset_converted_to_utc():
+@pytest.mark.parametrize("sent, stored", [
+    pytest.param("2026-07-02T18:00:00+02:00", datetime(2026, 7, 2, 16, 0, 0), id="offset-converted-to-utc"),
+    # A naive UTC string (what the picker sends via toISOString) is stored as-is.
+    pytest.param("2026-07-02T11:30:00", datetime(2026, 7, 2, 11, 30, 0), id="naive-stored-as-utc-literal"),
+])
+def test_patch_meeting_date_is_stored_as_naive_utc(sent, stored):
     with app.app_context():
         user, cu = _get_or_create_test_user()
         token_rec, token = _create_api_token(user)
@@ -177,34 +185,12 @@ def test_patch_meeting_date_offset_converted_to_utc():
         try:
             resp = client.patch(f"/api/v1/recordings/{rec.id}",
                                 headers={"X-API-Token": token},
-                                json={"meeting_date": "2026-07-02T18:00:00+02:00"})
+                                json={"meeting_date": sent})
             assert resp.status_code == 200, f"Expected 200, got {resp.status_code}: {resp.data}"
             db.session.refresh(rec)
             assert rec.meeting_date is not None
             assert rec.meeting_date.tzinfo is None, "meeting_date stored zone-aware"
-            assert rec.meeting_date == datetime(2026, 7, 2, 16, 0, 0)
-        finally:
-            _cleanup(rec, token_rec)
-            if cu:
-                _cleanup(user)
-
-
-def test_patch_meeting_date_naive_stored_as_utc_literal():
-    """A naive UTC string (what the picker sends via toISOString) is stored as-is."""
-    with app.app_context():
-        user, cu = _get_or_create_test_user()
-        token_rec, token = _create_api_token(user)
-        rec = Recording(user_id=user.id, title="DT Naive", status="COMPLETED")
-        db.session.add(rec)
-        db.session.commit()
-        client = app.test_client()
-        try:
-            resp = client.patch(f"/api/v1/recordings/{rec.id}",
-                                headers={"X-API-Token": token},
-                                json={"meeting_date": "2026-07-02T11:30:00"})
-            assert resp.status_code == 200, f"Expected 200, got {resp.status_code}: {resp.data}"
-            db.session.refresh(rec)
-            assert rec.meeting_date == datetime(2026, 7, 2, 11, 30, 0)
+            assert rec.meeting_date == stored
         finally:
             _cleanup(rec, token_rec)
             if cu:
@@ -293,15 +279,3 @@ def test_snippet_lookup_matches_underscore_in_name_literally():
             if cu:
                 _cleanup(user)
 
-
-if __name__ == "__main__":
-    failures = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print(f"PASS {name}")
-            except AssertionError as e:
-                failures += 1
-                print(f"FAIL {name}: {e}")
-    sys.exit(1 if failures else 0)

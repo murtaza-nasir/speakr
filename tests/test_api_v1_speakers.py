@@ -8,7 +8,7 @@ Covers:
   - PUT  /settings/auto-summarization        (5 tests)
   - Regression for GET /speakers and GET /recordings/<id>/speakers (2 tests)
 
-Pattern follows tests/test_api_v1_upload.py — standalone, no pytest fixtures.
+Each test creates and removes its own rows; no pytest fixtures.
 """
 
 import json
@@ -16,6 +16,8 @@ import secrets
 import sys
 import os
 from unittest.mock import patch, MagicMock
+
+import pytest
 
 # Add parent directory so we can import the app
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -242,31 +244,13 @@ def test_assign_string_value_json_transcript():
                 _cleanup(user)
 
 
-def test_assign_object_value_with_name():
-    """Happy path: {name, isMe} object format."""
-    with app.app_context():
-        user, cu = _get_or_create_test_user()
-        token_rec, token = _create_api_token(user)
-        rec = _create_test_recording(user, transcription=SAMPLE_TRANSCRIPTION_JSON)
-        client = app.test_client()
-        try:
-            resp = client.put(f"/api/v1/recordings/{rec.id}/speakers/assign",
-                              headers={"X-API-Token": token},
-                              json={"speaker_map": {
-                                  "SPEAKER_00": {"name": "Alice", "isMe": False},
-                              }})
-            assert resp.status_code == 200, f"Expected 200, got {resp.status_code}"
-            db.session.refresh(rec)
-            segments = json.loads(rec.transcription)
-            assert segments[0]["speaker"] == "Alice"
-        finally:
-            _cleanup(rec, token_rec)
-            if cu:
-                _cleanup(user)
-
-
-def test_assign_is_me_flag_with_user_name():
-    """isMe: true resolves to user.name."""
+@pytest.mark.parametrize("value, stored_name", [
+    pytest.param({"name": "Alice", "isMe": False}, "Alice", id="object-with-name"),
+    pytest.param({"name": "", "isMe": True}, "Test User", id="is-me-takes-the-user-name"),
+    pytest.param("  Alice  ", "Alice", id="string-is-trimmed"),
+])
+def test_assign_stores_the_name_of_the_value(value, stored_name):
+    """A {name, isMe} object, isMe with the name of the user, and a string with spaces around it."""
     with app.app_context():
         user, cu = _get_or_create_test_user()  # user.name == "Test User"
         token_rec, token = _create_api_token(user)
@@ -275,13 +259,11 @@ def test_assign_is_me_flag_with_user_name():
         try:
             resp = client.put(f"/api/v1/recordings/{rec.id}/speakers/assign",
                               headers={"X-API-Token": token},
-                              json={"speaker_map": {
-                                  "SPEAKER_00": {"name": "", "isMe": True},
-                              }})
+                              json={"speaker_map": {"SPEAKER_00": value}})
             assert resp.status_code == 200, f"Expected 200, got {resp.status_code}"
             db.session.refresh(rec)
             segments = json.loads(rec.transcription)
-            assert segments[0]["speaker"] == "Test User", f"Got {segments[0]['speaker']}"
+            assert segments[0]["speaker"] == stored_name, f"Got {segments[0]['speaker']!r}"
         finally:
             _cleanup(rec, token_rec)
             if cu:
@@ -477,27 +459,6 @@ def test_assign_no_transcription():
                               json={"speaker_map": {"SPEAKER_00": "Alice"}})
             # Should succeed (or at least not 500)
             assert resp.status_code in (200, 400), f"Expected 200/400, got {resp.status_code}"
-        finally:
-            _cleanup(rec, token_rec)
-            if cu:
-                _cleanup(user)
-
-
-def test_assign_whitespace_name_trimmed():
-    """Names with leading/trailing whitespace get trimmed."""
-    with app.app_context():
-        user, cu = _get_or_create_test_user()
-        token_rec, token = _create_api_token(user)
-        rec = _create_test_recording(user, transcription=SAMPLE_TRANSCRIPTION_JSON)
-        client = app.test_client()
-        try:
-            resp = client.put(f"/api/v1/recordings/{rec.id}/speakers/assign",
-                              headers={"X-API-Token": token},
-                              json={"speaker_map": {"SPEAKER_00": "  Alice  "}})
-            assert resp.status_code == 200, f"Expected 200, got {resp.status_code}"
-            db.session.refresh(rec)
-            segments = json.loads(rec.transcription)
-            assert segments[0]["speaker"] == "Alice", f"Name not trimmed: '{segments[0]['speaker']}'"
         finally:
             _cleanup(rec, token_rec)
             if cu:
@@ -767,46 +728,24 @@ def test_auto_summarization_invalid_json():
                 _cleanup(user)
 
 
-def test_auto_summarization_enable():
-    """enabled: true -> updates user, returns true."""
+@pytest.mark.parametrize("enabled", [True, False], ids=["enable", "disable"])
+def test_auto_summarization_is_saved(enabled):
+    """enabled: true or false -> updates the user and returns the new value."""
     with app.app_context():
         user, cu = _get_or_create_test_user()
-        user.auto_summarization = False
+        user.auto_summarization = not enabled
         db.session.commit()
         token_rec, token = _create_api_token(user)
         client = app.test_client()
         try:
             resp = client.put("/api/v1/settings/auto-summarization",
                               headers={"X-API-Token": token},
-                              json={"enabled": True})
+                              json={"enabled": enabled})
             assert resp.status_code == 200, f"Expected 200, got {resp.status_code}"
             body = resp.get_json()
-            assert body.get("auto_summarization") is True
+            assert body.get("auto_summarization") is enabled
             db.session.refresh(user)
-            assert user.auto_summarization is True
-        finally:
-            _cleanup(token_rec)
-            if cu:
-                _cleanup(user)
-
-
-def test_auto_summarization_disable():
-    """enabled: false -> updates user, returns false."""
-    with app.app_context():
-        user, cu = _get_or_create_test_user()
-        user.auto_summarization = True
-        db.session.commit()
-        token_rec, token = _create_api_token(user)
-        client = app.test_client()
-        try:
-            resp = client.put("/api/v1/settings/auto-summarization",
-                              headers={"X-API-Token": token},
-                              json={"enabled": False})
-            assert resp.status_code == 200, f"Expected 200, got {resp.status_code}"
-            body = resp.get_json()
-            assert body.get("auto_summarization") is False
-            db.session.refresh(user)
-            assert user.auto_summarization is False
+            assert user.auto_summarization is enabled
         finally:
             _cleanup(token_rec)
             if cu:
@@ -900,82 +839,3 @@ def test_regression_get_recording_speakers_voice_suggestions():
             if cu:
                 _cleanup(user)
 
-
-# =========================================================================
-# Runner
-# =========================================================================
-
-ALL_TESTS = [
-    # Group 1: assign
-    test_assign_no_auth,
-    test_assign_recording_not_found,
-    test_assign_wrong_user_recording,
-    test_assign_missing_speaker_map,
-    test_assign_invalid_speaker_map_type,
-    test_assign_string_value_json_transcript,
-    test_assign_object_value_with_name,
-    test_assign_is_me_flag_with_user_name,
-    test_assign_is_me_flag_without_user_name,
-    test_assign_plain_text_transcript,
-    test_assign_speaker_xx_filtered_from_participants,
-    test_assign_invalid_value_type,
-    test_assign_empty_speaker_map,
-    test_assign_regenerate_summary,
-    test_assign_embeddings_updated,
-    test_assign_no_transcription,
-    test_assign_whitespace_name_trimmed,
-    # Group 2: identify
-    test_identify_no_auth,
-    test_identify_recording_not_found,
-    test_identify_wrong_user_recording,
-    test_identify_no_transcription,
-    test_identify_non_json_transcription,
-    test_identify_json_but_not_list,
-    test_identify_happy_path,
-    test_identify_post_processing_unknown_values,
-    test_identify_no_speakers_in_transcript,
-    test_identify_llm_error,
-    # Group 3: auto-summarization
-    test_auto_summarization_no_auth,
-    test_auto_summarization_missing_enabled,
-    test_auto_summarization_invalid_json,
-    test_auto_summarization_enable,
-    test_auto_summarization_disable,
-    # Group 4: regression
-    test_regression_get_speakers_list,
-    test_regression_get_recording_speakers,
-    test_regression_get_recording_speakers_voice_suggestions,
-]
-
-
-def main():
-    print(f"Running {len(ALL_TESTS)} Speaker API tests...\n")
-    passed = 0
-    failed = 0
-    errors = []
-
-    for test_fn in ALL_TESTS:
-        name = test_fn.__name__
-        # Tests assert (raising on failure) and no longer `return True`, so a
-        # clean call == pass; any exception == fail. Mirrors pytest semantics.
-        try:
-            test_fn()
-            print(f"  PASS  {name}")
-            passed += 1
-        except Exception as e:
-            print(f"  ERROR {name}: {e}")
-            failed += 1
-            errors.append(name)
-
-    print(f"\n{'=' * 60}")
-    print(f"Results: {passed} passed, {failed} failed out of {len(ALL_TESTS)}")
-    if errors:
-        print("Failed tests:")
-        for e in errors:
-            print(f"  - {e}")
-    print('=' * 60)
-    sys.exit(0 if failed == 0 else 1)
-
-
-if __name__ == "__main__":
-    main()
