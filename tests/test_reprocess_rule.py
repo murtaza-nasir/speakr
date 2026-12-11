@@ -182,16 +182,6 @@ def test_the_cap_is_one_constant():
     assert batch_size_error(list(range(51)))['code'] == 'bulk_reprocess_limit'
 
 
-def test_generate_summary_shares_the_summary_reprocess():
-    """generate_summary_endpoint queues through queue_summary_reprocess, with
-    its checks and the error code for a missing text model."""
-    source = pathlib.Path('src/api/recordings.py').read_text(encoding='utf-8')
-    body = _function_source(source, 'generate_summary_endpoint')
-    assert 'queue_summary_reprocess(' in body
-    assert 'job_queue' not in body
-    assert 'summary_openrouter_not_configured' not in source
-
-
 def test_generate_summary_without_a_text_model(people):
     rec_id = _recording(people['owner'])
     headers = {"Authorization": f"Bearer {people['tokens'][people['owner']]}"}

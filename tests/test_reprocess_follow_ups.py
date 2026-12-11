@@ -520,12 +520,35 @@ def test_a_failure_without_retry_drops_the_deferred_summary(people):
     assert _deferred(rec_id) is None
 
 
-def test_a_failed_job_drops_the_deferred_summary():
+def test_a_failed_job_drops_the_deferred_summary(people):
     """The job queue's final failure of a recording's job clears it before
-    the recording is finished (source check: the branch is deep in the worker)."""
-    source = pathlib.Path('src/services/job_queue.py').read_text(encoding='utf-8')
-    branch = source.split("if recording and not is_background(job_type):", 1)[1].split('\n')[:4]
-    assert any('clear_deferred_follow_up_summary(recording)' in line for line in branch)
+    the recording is finished."""
+    from src.models import ProcessingJob
+    from src.services.job_queue import CONVERT_JOBS, MAX_RETRIES
+    rec_id = _recording(people['owner'], status='PROCESSING')
+    _defer(rec_id, people['owner'])
+    with app.app_context():
+        job = ProcessingJob(user_id=people['owner'], recording_id=rec_id, job_type='convert',
+                            status='queued', retry_count=MAX_RETRIES - 1)
+        db.session.add(job)
+        db.session.commit()
+        job_id = job.id
+        try:
+            for _ in range(50):
+                claimed = job_queue._claim_next_job(CONVERT_JOBS, 'convert')
+                if claimed is None or claimed.id == job_id:
+                    break
+            assert claimed is not None and claimed.id == job_id
+            with patch('src.services.upload_conversion.convert_uploaded_recording',
+                       side_effect=RuntimeError('the converter is gone')), \
+                    patch.object(job_queue, '_emit_failure_notices'):
+                job_queue._process_job(claimed)
+            db.session.expire_all()
+            assert db.session.get(ProcessingJob, job_id).status == 'failed'
+        finally:
+            ProcessingJob.query.filter_by(id=job_id).delete()
+            db.session.commit()
+    assert _deferred(rec_id) is None
 
 
 @pytest.mark.parametrize('route,kind', [('/recording/{id}/reprocess_summary', 'reprocess_summary'),

@@ -395,11 +395,8 @@ def test_the_columns_are_added_to_an_existing_database():
     with app.app_context():
         columns = {c["name"] for c in inspect(db.engine).get_columns("recording")}
         assert set(FIELDS) <= columns
-    import inspect as pyinspect
-    import src.init_db as init_db
-    source = pyinspect.getsource(init_db)
-    for field in FIELDS:
-        assert f"'{field}'" in source
+    # An old database gains them at startup: test_upgrade_path.py
+    # test_recording_schema_reaches_current_model.
 
 
 # --- The summary after new speaker names or an edited transcript ---------------

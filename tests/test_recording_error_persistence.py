@@ -69,22 +69,24 @@ def test_recording_error_message_persists_when_set():
         db.session.commit()
 
 
-def test_processing_module_writes_to_error_message_not_error_msg():
-    """Source-level guard against re-introducing the typo. Pins that
-    no `recording.error_msg =` assignment lives in processing.py."""
-    src_path = os.path.join(
-        os.path.dirname(__file__), '..', 'src', 'tasks', 'processing.py'
-    )
-    with open(src_path, 'r', encoding='utf-8') as f:
-        source = f.read()
-    assert 'recording.error_msg' not in source, (
-        'processing.py still has a recording.error_msg write — that '
-        'attribute is not on the Recording model, so the assignment '
-        'never persists. Use recording.error_message instead.'
-    )
-    # And ensure at least one error_message write still exists (the
-    # rename actually happened).
-    assert 'recording.error_message' in source, (
-        'processing.py has no recording.error_message writes — the rename '
-        'may have over-replaced or removed the assignments entirely.'
-    )
+def test_a_failed_summary_after_the_transcript_stores_its_error():
+    """The one direct write of error_message in src/tasks/processing.py; the
+    other failures go through mark_failed (test_cov_processing.py checks
+    test_summary_error_path_sets_failed)."""
+    from unittest.mock import patch
+    import pytest
+    import src.tasks.processing as proc
+    from src.services.error_classification import SummaryStepFailed
+    with app.app_context():
+        user = _make_user('err_after')
+        recording = _make_recording(user.id)
+        recording.transcription = 'word ' * 50
+        recording.status = 'SUMMARIZING'
+        db.session.commit()
+        recording_id = recording.id
+        with patch.object(proc.llm_config, 'is_configured', return_value=True), \
+                patch.object(proc, 'call_llm_completion', side_effect=RuntimeError('LLM boom')):
+            with pytest.raises(SummaryStepFailed):
+                proc.generate_summary_only_task(app.app_context(), recording_id, after_transcription=True)
+        db.session.expire_all()
+        assert db.session.get(Recording, recording_id).error_message == '[Summary generation failed: LLM boom]'

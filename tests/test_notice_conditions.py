@@ -103,10 +103,11 @@ def test_both_failure_paths_of_the_job_queue_send_every_notice(monkeypatch):
     job_queue._emit_failure_notices('transcribe', 1, 'boom', 'job-1')
     assert sent == ['email'], 'one failing channel stopped the others'
 
+    # Both failure paths call the fan-out: test_cov_job_queue.py checks the
+    # terminal one, test_empty_summary_reply.py the raised one. The rule that a
+    # failed job raises no in-app notice has no request to check it by.
     import inspect
-    source = inspect.getsource(FairJobQueue)
-    assert source.count('self._emit_failure_notices(') == 2
-    assert 'notice_conditions' not in source
+    assert 'notice_conditions' not in inspect.getsource(FairJobQueue)
 
 
 # --- shares ---------------------------------------------------------------
