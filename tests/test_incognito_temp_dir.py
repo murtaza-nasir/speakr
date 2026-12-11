@@ -262,9 +262,52 @@ def test_the_sweep_never_raises(folders, monkeypatch):
     assert incognito_temp.cleanup_stale(max_age=1) == 0
 
 
-def test_the_hourly_cleanup_and_the_startup_call_the_sweep():
-    import inspect
+class _StopLoop(BaseException):
+    """Ends the scheduler loop; the loop catches every Exception."""
+
+
+def test_the_hourly_cleanup_sweeps_the_leftovers(monkeypatch):
     import src.config.startup as startup
-    assert "cleanup_stale" in inspect.getsource(startup.initialize_recording_session_cleanup)
-    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "app.py")) as f:
-        assert "_cleanup_incognito_temp()" in f.read()
+    sweeps = []
+    monkeypatch.setattr(startup, "_cleanup_thread_started", False)
+    monkeypatch.setenv("RECORDING_SESSION_CLEANUP_INTERVAL_SECONDS", "3600")
+    monkeypatch.setattr(incognito_temp, "cleanup_stale", lambda: sweeps.append(1))
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) > 1:
+            raise _StopLoop
+
+    loops = []
+    monkeypatch.setattr(startup.threading, "Thread",
+                        lambda target, **kwargs: SimpleNamespace(start=lambda: loops.append(target)))
+    with patch("time.sleep", sleep), \
+         patch("src.api.recording_sessions.cleanup_expired_sessions", return_value=0), \
+         patch("src.services.upload_join.cleanup_stale_parts", return_value=0), \
+         patch("src.services.recording_changes.prune_tombstones", return_value=0), \
+         patch("src.services.webhook_dispatch.prune_deliveries", return_value=0):
+        startup.initialize_recording_session_cleanup(app)
+        [loop] = loops
+        with pytest.raises(_StopLoop):
+            loop()
+    assert sweeps == [1]
+
+
+def test_the_application_sweeps_the_leftovers_when_it_starts(tmp_path):
+    import subprocess
+    folders = SimpleNamespace(root=tmp_path / "incognito")
+    env = dict(os.environ, INCOGNITO_TEMP_DIR=str(folders.root),
+               SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmp_path / 'boot.db'}",
+               UPLOAD_FOLDER=str(tmp_path / "uploads"), SPEAKR_SKIP_BACKGROUND_TASKS="true",
+               PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+               USE_ASR_ENDPOINT="false", TRANSCRIPTION_API_KEY="test-key",
+               TRANSCRIPTION_BASE_URL="https://api.openai.com/v1")
+    env.pop("PYTEST_DATABASE_URI", None)
+    env.pop("INCOGNITO_TEMP_MAX_AGE_HOURS", None)
+    with patch.dict(os.environ, {"INCOGNITO_TEMP_DIR": str(folders.root)}):
+        old = _leftover(folders, age_hours=7)
+    done = subprocess.run([sys.executable, "-c", "import src.app"], env=env, cwd=env["PYTHONPATH"],
+                          capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert not os.path.exists(old)

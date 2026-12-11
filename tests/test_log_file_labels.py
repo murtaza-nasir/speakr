@@ -241,19 +241,23 @@ def test_without_a_secret_the_digest_has_a_random_key_of_the_process():
 def test_the_application_sets_the_key_from_its_secret_key():
     """src.app configures the labels at import, so every worker process that
     loads the application with the same SECRET_KEY labels a file the same way."""
-    saved = log_filters._label_key
-    log_filters._label_key = None
-    try:
-        from src.app import app
-        log_filters.configure(secret_key=app.config["SECRET_KEY"])
-        expected = f"<file {_digest('Jane Doe intake.M4A', str(app.config['SECRET_KEY']))}.m4a>"
-        assert loggable_path(WATCHED) == expected
-    finally:
-        log_filters._label_key = saved
-    import inspect
-    import src.app as app_module
-    source = inspect.getsource(app_module)
-    assert "_configure_log_labels(secret_key=_secret_key" in source
+    import subprocess
+    import sys
+    import tempfile
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with tempfile.TemporaryDirectory() as work:
+        env = dict(os.environ, SECRET_KEY="the-secret-of-this-instance",
+                   SQLALCHEMY_DATABASE_URI=f"sqlite:///{work}/boot.db", UPLOAD_FOLDER=f"{work}/uploads",
+                   SPEAKR_SKIP_BACKGROUND_TASKS="true", PYTHONPATH=root, USE_ASR_ENDPOINT="false",
+                   TRANSCRIPTION_API_KEY="test-key", TRANSCRIPTION_BASE_URL="https://api.openai.com/v1")
+        env.pop("PYTEST_DATABASE_URI", None)
+        done = subprocess.run(
+            [sys.executable, "-c", "import src.app\nfrom src.utils.log_filters import loggable_path\n"
+                                   f"print(loggable_path({WATCHED!r}))"],
+            env=env, cwd=root, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    expected = f"<file {_digest('Jane Doe intake.M4A', 'the-secret-of-this-instance')}.m4a>"
+    assert done.stdout.strip().splitlines()[-1] == expected
 
 
 # --- error text ---------------------------------------------------------------
@@ -534,5 +538,4 @@ def test_traceback_text_of_other_shapes():
 
 def test_the_application_log_uses_the_formatter():
     import src.app  # noqa: F401  (configures the root logger at import)
-    import inspect
-    assert "formatter = _LogFormatter(" in inspect.getsource(src.app)
+    assert any(isinstance(handler.formatter, FileNamesOutOfTracebacks) for handler in logging.getLogger().handlers)

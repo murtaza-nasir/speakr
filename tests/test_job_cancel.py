@@ -799,11 +799,34 @@ def test_a_canceled_conversion_queues_no_transcription(notices):
     _assert_no_notice(notices)
 
 
-def test_the_conversion_checks_for_a_cancel_before_it_queues_the_transcription():
-    import inspect
-    from src.services import upload_conversion
-    source = inspect.getsource(upload_conversion.convert_uploaded_recording)
-    assert source.index('check_cancel()') < source.index("job_type='transcribe'")
+def test_a_cancel_during_the_real_conversion_queues_no_transcription(notices):
+    """The conversion itself, not a stand-in: the cancel arrives while the
+    stored file is read, and the job stops before the transcription is queued."""
+    from src.services.storage import get_storage_service
+    name = f'cancel_{uuid.uuid4().hex[:8]}.wav'
+    recording = _recording()
+    recording.audio_path = f'local://{name}'
+    db.session.commit()
+    path = get_storage_service().resolve_local_filesystem_path(recording.audio_path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(b'\0' * 64)
+    job = _job(recording, job_type='convert', status='queued', is_new_upload=True,
+               params=json.dumps({'trim_applied': True}))
+    claimed = _claim(job.id, ['convert'], queue='convert')
+
+    def duration_while_canceled(*args, **kwargs):
+        _mark(job.id)
+        return 1.0
+
+    try:
+        with patch('src.utils.ffprobe.get_duration', side_effect=duration_while_canceled):
+            job_queue._process_job(claimed)
+        assert ProcessingJob.query.filter_by(recording_id=recording.id, job_type='transcribe').count() == 0
+        assert _fresh(Recording, recording.id).status == 'FAILED'
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def test_the_cancel_log_lines_hold_ids_only(caplog, tmp_path):
