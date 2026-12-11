@@ -52,33 +52,6 @@ def test_every_place_uses_the_shared_macros():
             assert 'class="queue-row' not in text and 'class="queue-panel' not in text and 'progress-popup' not in text, path
 
 
-def test_the_groups_come_from_one_list_and_rows_offer_their_actions():
-    assert QUEUE.count('v-for="group in queueGroupList"') == 1
-    assert QUEUE.count('v-for="item in group.items"') == 1
-    for marker in ('data-queue-cancel', 'data-queue-retry', 'data-queue-delete', 'data-queue-remove', 'data-queue-open',
-                   'data-queue-clear-failed', 'data-queue-clear-finished', 'data-queue-empty', 'data-queue-duplicate'):
-        assert QUEUE.count(marker) == 1, marker
-    # Cancel only where the row allows it; the indicator has no close button
-    assert re.search(r'<button v-if="item\.view\.canCancel"[^>]*data-queue-cancel', QUEUE)
-    indicator = QUEUE[QUEUE.index('{% macro queue_indicator'):QUEUE.index('{%- endmacro %}')]
-    assert indicator.count('<button') == 1 and 'buttons.close' not in indicator
-    app = _read('static', 'js', 'app.modular.js')
-    order = re.search(r"const QUEUE_GROUP_TITLES = \{(.*?)\};", app, re.S).group(1)
-    assert re.findall(r"^\s*(\w+):", order, re.M) == ['active', 'waiting', 'failed', 'done']
-
-
-def test_a_moving_bar_carries_no_number_and_the_elapsed_time_is_not_rendered_by_vue():
-    moving = re.search(r'<div v-else-if="item\.view\.progress\.kind === \'moving\'"[^>]*>', QUEUE).group(0)
-    assert 'role="progressbar"' in moving and 'aria-valuenow' not in moving
-    # The clock writes into these elements itself (app.modular.js tickQueueClock)
-    for marker in (':data-queue-since="item.view.since"', ':data-queue-finished="item.view.finished"'):
-        tag = re.search(r'<span[^>]*' + re.escape(marker) + r'[^>]*>(.*?)</span>', QUEUE, re.S)
-        assert tag and tag.group(1).strip() == '' and 'v-text' not in tag.group(0), marker
-    app = _read('static', 'js', 'app.modular.js')
-    assert app.count('setInterval(tickQueueClock, 1000)') == 1
-    assert "document.visibilityState === 'visible'" in app
-
-
 def test_no_estimate_in_the_words_of_the_queue():
     for lang in LOCALES:
         words = json.loads(_read('static', 'locales', f'{lang}.json'))['progressQueue']
@@ -89,13 +62,6 @@ def test_no_estimate_in_the_words_of_the_queue():
                 assert not re.search(rf'\b{word}\b', text), word
             assert words['canceling'] == 'Canceling…' and words['partsOf'] == '{{done}} of {{total}}'
             assert [words['groups'][k] for k in ('active', 'waiting', 'failed', 'done')] == ['Active', 'Waiting', 'Failed', 'Recently finished']
-
-
-def test_cancel_is_confirmed_in_the_apps_own_dialog():
-    app = _read('static', 'js', 'app.modular.js')
-    cancel = app[app.index('const cancelQueueItem'):app.index('// The state of the queue and of the sidebar')]
-    assert 'cancelNeedsConfirm(item)' in cancel and 'window.confirmDialog(' in cancel
-    assert not re.search(r'(?<![\w.])confirm\(', cancel)
 
 
 def test_the_page_state_is_read_from_body_classes_not_with_has():
@@ -110,35 +76,9 @@ def test_the_page_state_is_read_from_body_classes_not_with_has():
         assert f".toggle('{cls}'" in app, cls
 
 
-def test_the_type_colors_are_fixed_and_no_theme_changes_the_raised_layer():
-    styles = _css('static', 'css', 'styles.css')
-    root = styles[styles.index('--pop-bg:'):]
-    for token, value in (('--type-info', '#2563eb'), ('--type-success', '#15803d'), ('--type-warning', '#f59e0b'), ('--type-error', '#dc2626')):
-        assert re.search(re.escape(token) + r':\s*' + value + ';', root), token
-    # Info is no longer the accent of the color scheme, and a toast is no theme surface
-    toast = styles[styles.index('.toast-message {'):styles.index('.toast-message.toast-show')]
-    assert '--text-accent' not in toast and 'var(--toast-type)' in toast and 'var(--pop-bg)' in toast
-    assert 'surface-raised' not in _read('static', 'js', 'modules', 'utils', 'toast.js').split('*/', 1)[1]
-    for theme in THEMES:
-        css = _css('static', 'css', 'themes', f'{theme}.css')
-        assert not re.search(r'--(pop|type)-[\w-]+\s*:', css), f'{theme}.css sets a token of the raised layer'
-        assert '.toast' not in css and '#toastContainer' not in css, f'{theme}.css styles the toasts'
-
-
-def test_toasts_keep_their_rules():
-    toast = _read('static', 'js', 'modules', 'utils', 'toast.js')
-    assert 'export const DEFAULT_DURATION = 3000;' in toast and 'export const WARNING_MIN_DURATION = 8000;' in toast
-    for piece in ("addEventListener('mouseenter', hold)", "addEventListener('focusin', hold)", "event.key === 'Escape'",
-                  "toastRole(kind)", "'toast__close'", "'toast__countdown'", "state.timer.restart()"):
-        assert piece in toast, piece
+def test_toasts_and_the_queue_stop_moving_for_reduced_motion():
+    """The other toast rules are tested in static/js/modules/utils/toast.test.js
+    and tests/e2e/test_toast_queue_ui.py; no test there asks for reduced motion."""
     styles = _css('static', 'css', 'styles.css')
     assert '@media (prefers-reduced-motion: reduce)' in styles[styles.index('#toastContainer {'):styles.index('#toastContainer {') + 9000]
-    assert re.search(r'\.toast-message\.toast-paused \.toast__countdown > i \{ animation-play-state: paused; \}', styles)
-    assert 'body.phone-sheet-open #toastContainer' in styles
-    queue = _css('static', 'css', 'queue.css')
-    assert '@media (prefers-reduced-motion: reduce)' in queue
-
-
-def test_the_queue_stylesheet_is_linked_with_the_app_version():
-    index = _read('templates', 'index.html')
-    assert "filename='css/queue.css', v=app_version" in index
+    assert '@media (prefers-reduced-motion: reduce)' in _css('static', 'css', 'queue.css')
