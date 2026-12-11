@@ -14,6 +14,7 @@ hot keys or reads a hot setting from the SystemSetting table directly, and
 when the consumers declared for a setting are not the modules that read it.
 """
 import ast
+import functools
 import os
 
 from src.utils import system_settings
@@ -33,7 +34,10 @@ KEY_LISTS = {(os.path.join("src", "services", "llm_config.py"), "RUNTIME_SETTING
 OWNER_READS = {"get", "saved_value", "env_value", "explicit", "source"}
 
 
+@functools.lru_cache(maxsize=None)
 def _modules():
+    """(path, tree) of every module under src/, parsed once for the tests of this file."""
+    found = []
     for dirpath, dirs, files in os.walk(SRC):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for name in files:
@@ -41,7 +45,8 @@ def _modules():
                 path = os.path.join(dirpath, name)
                 rel = os.path.relpath(path, ROOT)
                 with open(path, encoding="utf-8") as fh:
-                    yield rel, ast.parse(fh.read(), filename=rel)
+                    found.append((rel, ast.parse(fh.read(), filename=rel)))
+    return tuple(found)
 
 
 def _others():

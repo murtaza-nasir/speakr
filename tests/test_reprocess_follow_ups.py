@@ -650,10 +650,12 @@ def _route_functions():
     import ast
     for path in sorted(pathlib.Path('src/api').glob('*.py')):
         source = path.read_text(encoding='utf-8')
+        lines = source.splitlines(keepends=True)
         for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.FunctionDef) and any(
                     isinstance(d, ast.Call) and getattr(d.func, 'attr', '') == 'route' for d in node.decorator_list):
-                yield path.as_posix(), node.name, ast.get_source_segment(source, node)
+                # The lines of the function; ast.get_source_segment splits the file again for each one.
+                yield path.as_posix(), node.name, ''.join(lines[node.lineno - 1:node.end_lineno])
 
 
 TRANSCRIPT_WRITES = ('recording.transcription =', 'apply_speaker_names(', 'apply_speaker_map(')
