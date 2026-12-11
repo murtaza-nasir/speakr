@@ -130,6 +130,28 @@ def folder_condition(folder_id, include_children=False):
     return Recording.folder_id == folder_id
 
 
+def date_column(date_field='meeting_date'):
+    """The date a search filters and sorts by: the meeting date, or the day a
+    recording without one was added; for 'created_at' always that day."""
+    from src.models import Recording
+    return (func.coalesce(Recording.meeting_date, Recording.created_at) if date_field == 'meeting_date'
+            else Recording.created_at)
+
+
+def date_conditions(date_from=None, date_to=None, date_field='meeting_date'):
+    """The date filter of a search, as conditions on Recording. A date_to of
+    a bare day includes that day."""
+    when = date_column(date_field)
+    conditions = []
+    if date_from:
+        start, _ = _parse_date(date_from)
+        conditions.append(when >= start)
+    if date_to:
+        end, exclusive = _parse_date(date_to, end_of_day=True)
+        conditions.append(when < end if exclusive else when <= end)
+    return conditions
+
+
 def candidate_query(user, terms, fields, recording_ids=None, tag_id=None, folder_id=None,
                     date_from=None, date_to=None, date_field='meeting_date', scope='own',
                     include_children=False):
@@ -144,14 +166,8 @@ def candidate_query(user, terms, fields, recording_ids=None, tag_id=None, folder
     folder = folder_condition(folder_id, include_children)
     if folder is not None:
         query = query.filter(folder)
-    when = (func.coalesce(Recording.meeting_date, Recording.created_at) if date_field == 'meeting_date'
-            else Recording.created_at)
-    if date_from:
-        start, _ = _parse_date(date_from)
-        query = query.filter(when >= start)
-    if date_to:
-        end, exclusive = _parse_date(date_to, end_of_day=True)
-        query = query.filter(when < end if exclusive else when <= end)
+    when = date_column(date_field)
+    query = query.filter(*date_conditions(date_from, date_to, date_field))
     from src.services.recording_state import user_notes_condition
     columns = {'title': Recording.title, 'participants': Recording.participants,
                'summary': Recording.summary, 'transcript': Recording.transcription}
@@ -229,7 +245,7 @@ def semantic_available():
 
 def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None, date_from=None,
                     date_to=None, speaker=None, scope='own', folder_id=None, include_children=False,
-                    **_ignored):
+                    date_field='meeting_date', **_ignored):
     from src.models import Recording
     from src.services.embeddings import SearchResults, search_mode_of, semantic_search_chunks
     from src.services.recording_scope import scope_condition
@@ -237,6 +253,9 @@ def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None,
     folder = folder_condition(folder_id, include_children)
     if folder is not None:
         candidates = candidates.filter(folder)
+    # The dates are applied here, as in a keyword search. The chunk search
+    # takes date objects and reads the meeting date only.
+    candidates = candidates.filter(*date_conditions(date_from, date_to, date_field))
     own = [rid for (rid,) in candidates]
     if recording_ids:
         own = [rid for rid in own if rid in set(recording_ids)]
@@ -245,10 +264,6 @@ def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None,
     chunk_filters = {'recording_ids': own}
     if tag_id:
         chunk_filters['tag_ids'] = [tag_id]
-    if date_from:
-        chunk_filters['date_from'] = date_from[:10]
-    if date_to:
-        chunk_filters['date_to'] = date_to[:10]
     results = semantic_search_chunks(user.id, query_text, chunk_filters, top_k=limit * 3 if speaker else limit)
     hits = []
     for chunk, similarity in results:

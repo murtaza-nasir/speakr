@@ -216,6 +216,29 @@ def test_semantic_search_reads_the_recordings_asked_for_and_the_scope(world, sem
     assert _ids(_search(world, q="quoll", mode="semantic", scope="shared")) == [shared]
 
 
+@pytest.mark.parametrize("params,found", [
+    (dict(date_from="2026-09-02"), ["second", "third", "undated"]),
+    (dict(date_to="2026-09-02"), ["first", "second"]),
+    (dict(date_from="2026-09-02", date_to="2026-09-02"), ["second"]),
+    (dict(date_from="2026-09-02T10:00:00Z"), ["third", "undated"]),
+    (dict(date_from="2026-09-04", date_field="created_at"), ["first", "second", "third", "undated"]),
+])
+def test_semantic_search_filters_by_date_as_keyword_search_does(world, semantic, params, found):
+    ids = {"first": world["recording"]("Numbat one", meeting_date=datetime(2026, 9, 1, 9)),
+           "second": world["recording"]("Numbat two", meeting_date=datetime(2026, 9, 2, 9)),
+           "third": world["recording"]("Numbat three", meeting_date=datetime(2026, 9, 3, 9)),
+           # Without a meeting date, the day the recording was added is read
+           "undated": world["recording"]("Numbat four", created_at=datetime(2026, 9, 5, 9))}
+    for name in ("first", "second", "third"):
+        db.session.get(Recording, ids[name]).created_at = datetime(2026, 9, 6, 9)
+    db.session.commit()
+    for rid in ids.values():
+        world["chunk"](rid, 0, "The numbat plan.")
+    body = _search(world, q="numbat", mode="semantic", **params)
+    assert sorted(_ids(body)) == sorted(ids[name] for name in found)
+    assert sorted(_ids(_search(world, q="numbat", **params))) == sorted(_ids(body))
+
+
 def test_a_speaker_filter_reads_further_than_the_limit(world, semantic):
     rid = world["recording"]("Bettong sync", meeting_date=datetime(2026, 9, 29, 15))
     # Dana's chunks hold both words and rank first; Omar's hold one
