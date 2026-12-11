@@ -292,3 +292,8 @@ on the server, or discard them.
 
 All endpoints require an authenticated session. The CSRF token from the
 page meta tag is sent with every request.
+
+While the System Setting `disable_browser_recording` is on, `POST
+/upload/session` without a `filename` is refused with `403` and the code
+`browser_recording_disabled`. A session opened before the setting was
+turned on can still take chunks, be finalized or be deleted.

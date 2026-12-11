@@ -8,9 +8,10 @@
       The user can restore it into the recorder, or discard it.
   The X / click-outside is non-destructive (dismiss only) for both.
 -->
-<!-- Never shown when browser recording is disabled (DISABLE_BROWSER_RECORDING):
-     no recording session can be resumed in that mode. -->
-<div v-if="!microphoneDisabled && showRecoveryModal" @click.self="dismissRecovery" class="modal-overlay" data-shortcut-scope="dialog">
+<!-- Also shown when browser recording is disabled (DISABLE_BROWSER_RECORDING):
+     a recording left unfinished before then can still be saved or discarded.
+     Only "Resume recording" is hidden in that mode. -->
+<div v-if="showRecoveryModal" @click.self="dismissRecovery" class="modal-overlay" data-shortcut-scope="dialog">
     <div class="modal-panel modal-panel--sm">
         <div class="modal-header">
             <i class="fas fa-history text-2xl text-[var(--text-accent)]"></i>
@@ -95,11 +96,11 @@
                     <span>${ t('recording.discardRecovery') }</span>
                 </button>
                 <div style="display: flex; gap: var(--sp-2);">
-                    <button @click="finalizeRecoveredSession" class="btn btn--ghost">
+                    <button @click="finalizeRecoveredSession" :class="['btn', microphoneDisabled ? 'btn--primary' : 'btn--ghost']">
                         <i class="fas fa-cloud-upload-alt"></i>
                         <span>${ t('recording.recoveryFinishProcessing') }</span>
                     </button>
-                    <button @click="resumeRecoveredSession" class="btn btn--primary">
+                    <button v-if="!microphoneDisabled" @click="resumeRecoveredSession" class="btn btn--primary">
                         <i class="fas fa-microphone"></i>
                         <span>${ t('recording.resumeRecording') }</span>
                     </button>

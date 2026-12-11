@@ -405,6 +405,12 @@ def create_session():
     declared_mime = (data.get('mime_type') or '').strip().lower()
     upload_filename = (data.get('filename') or '').strip()
     total_bytes = None
+    # No new recording starts while browser recording is disabled
+    # (disable_browser_recording, a hot setting). A sliced upload stays
+    # allowed, and a recorder session opened before the setting was turned
+    # on can still take chunks, be finalized or be deleted.
+    if not upload_filename and _self.DISABLE_BROWSER_RECORDING:
+        return jsonify(api_error('browser_recording_disabled')), 403
     if len(declared_mime) > _MIME_TYPE_MAX_LENGTH:
         return jsonify(api_error('field_too_long', field='mime_type', max=_MIME_TYPE_MAX_LENGTH)), 400
 
@@ -449,10 +455,12 @@ def create_session():
     # after a failure) says so with from_recorder and the recorder session
     # opened when it started (#744), as on POST /upload. Only a signed-in
     # browser can say so, never an API token. The session is used up by the
-    # ingestion at finalize-upload, which checks it again.
+    # ingestion at finalize-upload, which checks it again. While browser
+    # recording is disabled, no file is exempt from the quota.
     from src.services.storage_quota import check_room, recorder_session_reserves, StorageQuotaExceeded
     from src.utils.token_auth import current_api_token
     recorded_in_app = (upload_filename and data.get('from_recorder') is True
+                       and not _self.DISABLE_BROWSER_RECORDING
                        and current_api_token() is None
                        and recorder_session_reserves(current_user, data.get('recording_session_id')))
     if not recorded_in_app:
@@ -1385,3 +1393,8 @@ def cleanup_expired_sessions(app=None):
                 f"{orphans} orphaned dir(s) removed"
             )
         return total
+
+
+# Hot-applied System Settings (high priority) with environment fallback.
+from src.utils.system_settings import module_attributes  # noqa: E402
+_self, __getattr__ = module_attributes(__name__, 'DISABLE_BROWSER_RECORDING')

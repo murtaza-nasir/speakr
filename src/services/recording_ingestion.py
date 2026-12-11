@@ -205,13 +205,18 @@ def upload_recorded_in_app(owner, form):
     ingests the file later cannot tell a session request from a token one
     (``current_api_token`` is None outside a request), so the request hands
     the answer down instead of recomputing it.
+
+    While browser recording is disabled (disable_browser_recording), no
+    upload is exempt. The session named is still used up, so that its
+    chunks are not finalized later into a second copy of the recording.
     """
     from src.services.storage_quota import recorder_session_reserves
     from src.utils.token_auth import current_api_token
     form = form or {}
-    return (str(form.get('from_recorder', '')).lower() == 'true'
-            and current_api_token() is None
-            and recorder_session_reserves(owner, form.get('recording_session_id'), use=True))
+    reserved = (str(form.get('from_recorder', '')).lower() == 'true'
+                and current_api_token() is None
+                and recorder_session_reserves(owner, form.get('recording_session_id'), use=True))
+    return bool(reserved) and not _self.DISABLE_BROWSER_RECORDING
 
 
 def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_status):
@@ -1719,4 +1724,5 @@ def ingest(
 # Hot-applied System Settings (high priority) with environment fallback.
 from src.utils import system_settings
 from src.utils.system_settings import module_attributes
-_self, __getattr__ = module_attributes(__name__, 'VIDEO_RETENTION', 'VIDEO_PASSTHROUGH_ASR')
+_self, __getattr__ = module_attributes(__name__, 'VIDEO_RETENTION', 'VIDEO_PASSTHROUGH_ASR',
+                                       'DISABLE_BROWSER_RECORDING')

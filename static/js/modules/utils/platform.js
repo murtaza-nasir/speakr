@@ -45,9 +45,10 @@ const KNOWN_VIRTUAL_DEVICE_HINTS = [
  * re-checking getUserMedia or the dataset on its own.
  *
  * The flag is opt-in: the microphone is ENABLED by default. To disable
- * browser recording, set DISABLE_BROWSER_RECORDING=true in the environment
- * (see config/env.example, section "14. Recording sessions") and restart
- * the app.
+ * browser recording, turn on "disable_browser_recording" in System
+ * Settings, or set DISABLE_BROWSER_RECORDING=true in the environment (see
+ * config/env.example, section "14. Recording sessions"). It is a hot
+ * setting: a saved value applies at the next page load, without a restart.
  *
  * Fail-safe direction: absent data (no document, no #app element, no
  * data attribute) means the app is running without the flag, i.e. the

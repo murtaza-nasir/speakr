@@ -8,6 +8,8 @@ import os
 import sys
 import uuid
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app
@@ -49,22 +51,42 @@ def test_permissions_policy_denies_geolocation():
     assert 'geolocation=()' in pp
 
 
-def test_permissions_policy_mic_follows_disable_browser_recording():
-    # disable_browser_recording (DISABLE_BROWSER_RECORDING in .env) defaults
-    # to false (the microphone is enabled by default), so Permissions-Policy
-    # must allow the microphone unless the flag was explicitly set. The flag
-    # is a hot setting read through src/utils/system_settings.py at every
-    # request, so check the module attribute the same way the header is read.
-    import src.app as app_module
-    if not app_module.DISABLE_BROWSER_RECORDING:
-        # The default: no DISABLE_BROWSER_RECORDING in the environment.
-        assert app_module.DISABLE_BROWSER_RECORDING is False
-        pp = _headers().get('Permissions-Policy', '')
-        assert 'microphone=(self)' in pp
-        assert 'microphone=()' not in pp
-    else:
-        pp = _headers().get('Permissions-Policy', '')
-        assert 'microphone=()' in pp
+@pytest.fixture
+def browser_recording_unset(monkeypatch):
+    """disable_browser_recording neither saved in System Settings nor set in
+    the environment, as on a fresh install; a saved value is put back after."""
+    from src.models import SystemSetting
+    from src.utils import system_settings
+
+    monkeypatch.delenv('DISABLE_BROWSER_RECORDING', raising=False)
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key='disable_browser_recording').first()
+        saved = row.value if row else None
+        if saved is not None:
+            system_settings.save('disable_browser_recording', None)
+    yield
+    if saved is not None:
+        with app.app_context():
+            system_settings.save('disable_browser_recording', saved)
+
+
+def test_permissions_policy_allows_mic_and_screen_capture_by_default(browser_recording_unset):
+    pp = _headers().get('Permissions-Policy', '')
+    assert 'microphone=(self)' in pp
+    assert 'display-capture=(self)' in pp
+    assert 'geolocation=()' in pp
+
+
+def test_permissions_policy_denies_mic_and_screen_capture_with_the_flag_on(browser_recording_unset, monkeypatch):
+    monkeypatch.setenv('DISABLE_BROWSER_RECORDING', 'true')
+    pp = _headers().get('Permissions-Policy', '')
+    assert 'microphone=()' in pp
+    assert 'display-capture=()' in pp
+    assert 'microphone=(self)' not in pp
+    assert 'display-capture=(self)' not in pp
+    # The directives the app never uses stay denied.
+    assert 'geolocation=()' in pp
+    assert 'camera=()' in pp
 
 
 def test_permissions_policy_mic_denied_when_the_hot_setting_is_saved(monkeypatch):
@@ -91,6 +113,7 @@ def test_permissions_policy_mic_denied_when_the_hot_setting_is_saved(monkeypatch
         pp = client.get('/login').headers.get('Permissions-Policy', '')
         assert 'microphone=()' in pp
         assert 'microphone=(self)' not in pp
+        assert 'display-capture=()' in pp
     finally:
         with app.app_context():
             system_settings.save('disable_browser_recording', None)

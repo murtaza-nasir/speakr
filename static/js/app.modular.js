@@ -4820,37 +4820,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 try { await uploadComposable.removeOtherAccountsCopies(); }
                 catch (error) { console.warn('[App] Copies of other accounts not checked:', error); }
                 // Browser recording is disabled by configuration
-                // (DISABLE_BROWSER_RECORDING): no recording session can be
-                // resumed. Stale state from before the flag (a remembered
-                // server session, a local crash-recovery copy, the offline
-                // recorder context) is discarded instead of offered, so the
-                // app starts clean and never asks for the microphone.
+                // (DISABLE_BROWSER_RECORDING): no new recording can start.
+                // An unfinished recording made before the setting was
+                // turned on is still offered below, so that the user can
+                // save it or discard it; only resuming it is not offered.
+                // The offline recorder page (served from the service
+                // worker's cache when the network is down) has no access to
+                // this page's DOM, so the flag is mirrored into localStorage
+                // for it (static/js/offline-recorder.js) and removed again
+                // when the setting is off. The offline recorder's context is
+                // removed too: without it the offline recorder records
+                // nothing. Recordings it saved before stay in the browser
+                // and are uploaded as before.
                 if (_micDisabled) {
-                    // The offline recorder page (served from the service
-                    // worker's cache when the network is down) has no access
-                    // to this page's DOM, so the flag is mirrored into
-                    // localStorage for it (static/js/offline-recorder.js).
                     try { localStorage.setItem('speakr.microphoneDisabled', 'true'); } catch (_) { /* ignore */ }
-                    try {
-                        const ServerSessions = await import('./modules/db/server-recording-sessions.js');
-                        const remembered = ServerSessions.getRememberedSession();
-                        if (remembered && remembered.session_id) {
-                            try { await ServerSessions.abortSession(remembered.session_id); }
-                            catch (_) { try { ServerSessions.forgetActiveSession(); } catch (_e) { /* ignore */ } }
-                        } else {
-                            ServerSessions.forgetActiveSession();
-                        }
-                    } catch (error) {
-                        console.warn('[App] Server recording session cleanup failed:', error);
-                    }
-                    try { await audioComposable.clearRecordingSession(); }
-                    catch (error) { console.warn('[App] Local recording session cleanup failed:', error); }
                     try {
                         const { OFFLINE_CONTEXT_KEY } = await import('./modules/utils/pending-uploads.js');
                         localStorage.removeItem(OFFLINE_CONTEXT_KEY);
                     } catch (_) { /* ignore */ }
+                } else {
+                    try { localStorage.removeItem('speakr.microphoneDisabled'); } catch (_) { /* ignore */ }
                 }
-                if (!_micDisabled)
                 try {
                     const ServerSessions = await import('./modules/db/server-recording-sessions.js');
                     const remembered = ServerSessions.getRememberedSession();

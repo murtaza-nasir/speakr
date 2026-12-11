@@ -460,7 +460,10 @@ app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=_remember_days)
 SECURITY_HEADERS_ENABLED = os.environ.get('SECURITY_HEADERS_ENABLED', 'true').lower() == 'true'
 # Disable browser microphone/recording in the frontend. When ON, the app
 # hides the "Record" tab, never calls getUserMedia/getDisplayMedia, and the
-# Permissions-Policy header denies the microphone for this origin.
+# Permissions-Policy header denies the microphone and screen capture for
+# this origin. The server also refuses new recorder sessions and the quota
+# exemption of in-app recordings (src/api/recording_sessions.py,
+# src/services/recording_ingestion.py).
 # The microphone is ENABLED by default; set the flag to true only when
 # browser recording must be explicitly disabled.
 # Read through src/utils/system_settings.py (key disable_browser_recording,
@@ -1358,7 +1361,7 @@ def add_security_headers(response):
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
     # Deny sensors the app never uses; allow mic + screen capture
     # (recording) unless browser recording is disabled, in which case the
-    # microphone is denied for this origin too.
+    # microphone and screen capture are denied for this origin too.
     if _self.DISABLE_BROWSER_RECORDING:
         response.headers.setdefault(
             'Permissions-Policy',
