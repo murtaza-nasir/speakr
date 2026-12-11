@@ -192,9 +192,19 @@ def _statement(src, i):
 
 
 def test_safe_html_helper_is_loaded_where_it_is_used():
-    for page in ('account.html', 'index.html'):
-        with open(os.path.join(ROOT, 'templates', page), encoding='utf-8') as f:
-            assert "filename='js/safe-html.js'" in f.read(), page
+    """The account page and the main page build markup with safeHtml."""
+    from src.app import app, db
+    from tests.support import login_client, make_user
+    with app.app_context():
+        user = make_user('sh')
+        client = login_client(app, user)
+        try:
+            for path in ('/account', '/'):
+                html = client.get(path).get_data(as_text=True)
+                assert re.search(r'<script src="/static/js/safe-html\.js\?v=[^"]+"></script>', html), path
+        finally:
+            db.session.delete(user)
+            db.session.commit()
 
 
 def test_no_plain_template_literal_builds_markup():

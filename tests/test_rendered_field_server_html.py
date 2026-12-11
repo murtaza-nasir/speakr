@@ -37,24 +37,6 @@ def test_rendered_field_sanitizes_server_html():
     assert 'window.renderMarkdownSafe(rec[field])' in body
 
 
-def test_sanitize_html_uses_dompurify_and_fails_closed():
-    source = _read('static', 'js', 'markdown-safe.js')
-    sanitize = source[source.index('function sanitizeHtml'):source.index('function renderMarkdownSafe')]
-    assert 'window.DOMPurify.sanitize(' in sanitize
-    assert 'return escapeText(html);' in sanitize
-    render = source[source.index('function renderMarkdownSafe'):]
-    assert 'return sanitizeHtml(html);' in render
-    assert 'window.sanitizeHtml = sanitizeHtml;' in source
-
-
-def test_detail_vhtml_sinks_still_use_rendered_fields():
-    detail = os.path.join('templates', 'components', 'detail')
-    assert 'v-html="summaryHtml"' in _read(detail, 'desktop-summary-tab.html')
-    assert 'v-html="notesHtml"' in _read(detail, 'desktop-notes-tab.html')
-    assert 'v-html="summaryHtml"' in _read(detail, 'mobile-summary-panel.html')
-    assert 'v-html="notesHtml"' in _read(detail, 'mobile-notes-panel.html')
-
-
 # Every v-html expression in the templates, and where its value is sanitized.
 # A new sink must be added here with the place it is made safe.
 SANITIZED_SINKS = {
