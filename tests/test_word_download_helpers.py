@@ -144,7 +144,9 @@ def test_role_label_style_spaces_the_turns():
 
 
 def test_role_label_style_added_to_a_plain_document():
-    assert _turn('user', 'Hi', doc=Document()) == ['You:', 'Hi']
+    doc = Document()
+    assert _turn('user', 'Hi', doc=doc) == ['You:', 'Hi']
+    assert doc.paragraphs[0].style.name == 'Conversation Role'
 
 
 @pytest.mark.parametrize('url, base, expected', [

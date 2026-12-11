@@ -202,26 +202,20 @@ class TestIssue223StabilityTime:
             tmp_path.unlink(missing_ok=True)
 
     def test_custom_stability_time(self):
-        """AUTO_PROCESS_STABILITY_TIME=15 should sleep for 15 seconds."""
+        """With AUTO_PROCESS_STABILITY_TIME=15 the scan of a watch folder waits 15 seconds for a file."""
         from src.file_monitor import FileMonitor
         monitor = FileMonitor.__new__(FileMonitor)
         monitor.logger = MagicMock()
+        monitor.potential_audio_extensions = {'.wav'}
+        monitor._failures = {}
 
-        with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as f:
-            f.write(b'fake audio data')
-            tmp_path = Path(f.name)
-
-        try:
-            with patch.dict(os.environ, {'AUTO_PROCESS_STABILITY_TIME': '15'}):
-                with patch('time.sleep') as mock_sleep:
-                    # _is_file_stable uses the default param, but the caller reads env
-                    # So we test the caller path via _scan_user_directory indirectly
-                    # or just call with explicit value
-                    stability_time = int(os.environ.get('AUTO_PROCESS_STABILITY_TIME', '5'))
-                    monitor._is_file_stable(tmp_path, stability_time)
-                    mock_sleep.assert_called_once_with(15)
-        finally:
-            tmp_path.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / 'meeting.wav'
+            audio.write_bytes(b'fake audio data')
+            with patch.dict(os.environ, {'AUTO_PROCESS_STABILITY_TIME': '15'}), \
+                    patch.object(monitor, '_is_file_stable', return_value=False) as stable:
+                monitor._scan_files(Path(folder), 1, None, set())
+        stable.assert_called_once_with(audio, 15)
 
     def test_no_hardcoded_cap(self):
         """Stability time should NOT be capped at 2 seconds anymore."""

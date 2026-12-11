@@ -166,7 +166,7 @@ def test_stitch_job_for_the_sessions_own_recording_still_runs():
              patch("src.services.recording_stitch.kickoff_transcription_for_stitched") as kickoff:
             job_queue._run_stitch(SimpleNamespace(id=1), rec, {"session_id": s.id})
         stitch.assert_called_once_with(s.id)
-        kickoff.assert_called_once()
+        kickoff.assert_called_once_with(recording_id=rec.id, user_id=owner.id, metadata={})
 
 
 def test_migration_clears_only_links_to_missing_recordings():

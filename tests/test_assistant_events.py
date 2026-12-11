@@ -129,8 +129,9 @@ def test_retrieval_stages_become_translated_steps():
 
 
 def test_agent_events_pass_through_unchanged():
-    raw = [sse({'context_usage': 3}), sse({'agent_step': {'id': 1, 'status': 'running'}}),
-           sse({'agent_summary': {'steps': 1, 'line': 'x', 'label': 'y'}}), sse({'end_of_stream': True})]
+    raw = ['data: {"context_usage": 3}\n\n', 'data: {"agent_step": {"id": 1, "status": "running"}}\n\n',
+           'data: {"agent_summary": {"steps": 1, "line": "x", "label": "y"}}\n\n',
+           'data: {"end_of_stream": true}\n\n']
     assert list(library_events(raw, 'en')) == raw
 
 
