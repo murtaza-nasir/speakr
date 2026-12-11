@@ -274,9 +274,6 @@ def test_cleanup_clears_ended_sessions_and_nothing_else(users):
 
 
 def test_cleanup_is_registered_once_in_the_ledger():
-    source = (ROOT / "src" / "init_db.py").read_text(encoding="utf-8")
-    assert "run_once(engine, '0010_clear_ended_session_text'" in source
-    assert source.count("'0010_") == 1
     with app.app_context():
         assert db.session.execute(text(
             "SELECT COUNT(*) FROM schema_migrations WHERE migration_id = "

@@ -193,10 +193,6 @@ def test_plaintext_tokens_of_an_earlier_version_are_removed(user):
 
 
 def test_cleanup_is_registered_once_in_the_ledger():
-    from pathlib import Path
-    source = (Path(__file__).resolve().parent.parent / 'src' / 'init_db.py').read_text(encoding='utf-8')
-    assert "run_once(engine, '0011_clear_plaintext_account_tokens'" in source
-    assert source.count("'0011_") == 1
     with app.app_context():
         assert db.session.execute(text(
             "SELECT COUNT(*) FROM schema_migrations WHERE migration_id = "

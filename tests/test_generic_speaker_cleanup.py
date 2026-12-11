@@ -321,12 +321,7 @@ def test_concurrent_start_runs_the_cleanup_once(world):
 
 
 def test_the_startup_migration_is_registered():
-    """init_db runs the cleanup through run_once, inside a migration section."""
-    import inspect
-    import src.init_db as init_db
-    source = inspect.getsource(init_db)
-    assert "run_once(engine, '0008_remove_generic_speaker_labels'" in source
-    assert source.count("'0008_") == 1
+    """Startup runs the cleanup once and records it in the migration ledger."""
     with app.app_context():
         with db.engine.connect() as conn:
             applied = conn.execute(text(

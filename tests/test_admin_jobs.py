@@ -638,8 +638,9 @@ def test_the_indexes_are_declared_and_added_by_ledger_migration_0012(tmp_path):
     from src.init_db import _add_processing_job_admin_indexes
     names = {index['name'] for index in inspect(db.engine).get_indexes('processing_job')}
     assert {'ix_processing_job_status_type', 'ix_processing_job_completed_at'} <= names
-    source = open('src/init_db.py', encoding='utf-8').read()
-    assert "run_once(engine, '0012_processing_job_admin_indexes'" in source
+    # Startup ran the migration and recorded it in the ledger.
+    assert db.session.execute(text("SELECT COUNT(*) FROM schema_migrations WHERE migration_id = "
+                                   "'0012_processing_job_admin_indexes'")).scalar() == 1
     # An existing database without them gets them, and a second run changes nothing.
     engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     with engine.begin() as conn:

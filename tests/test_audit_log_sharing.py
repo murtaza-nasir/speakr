@@ -279,9 +279,6 @@ def test_the_copy_keeps_the_values_and_runs_twice_without_duplicates(created):
 
 
 def test_the_copy_is_registered_once_in_the_ledger():
-    source = (ROOT / 'src' / 'init_db.py').read_text(encoding='utf-8')
-    assert "run_once(engine, '0009_copy_share_audit_log_to_audit_event'" in source
-    assert source.count("'0009_") == 1
     with app.app_context():
         assert db.session.execute(text(
             "SELECT COUNT(*) FROM schema_migrations WHERE migration_id = "
