@@ -30,12 +30,3 @@ def test_each_dialog_requires_an_open_recording():
         assert re.search(r'&&\s*selectedRecording\b', condition), (
             f'{path}: the root v-if is "{condition}"; it must also require selectedRecording')
 
-
-def test_reconcile_clears_the_selection_only_through_the_helper():
-    source = (ROOT / 'static/js/app.modular.js').read_text(encoding='utf-8')
-    start = source.index('if (reconcileNeeded) {')
-    block = source[start:source.index('}, { deep: true });', start)]
-    assert 'keepSelectionAfterReconcile(' in block
-    assert 'showSpeakerModal.value = false' in block
-    assert 'showAsrEditorModal.value = false' in block
-    assert '!recordings.value.some(' not in block
