@@ -284,6 +284,7 @@ def test_the_details_show_the_timeline_and_the_other_jobs_of_the_recording(mixed
 def test_the_sql_state_and_the_python_state_agree(mixed):
     admin, ana, bo, ids = mixed
     rows = db.session.query(ProcessingJob, admin_jobs._state_sql()).filter(ProcessingJob.id.in_(ids.values())).all()
+    assert len(rows) == len(ids)
     for found, sql_state in rows:
         assert admin_jobs.state_of(found) == sql_state.replace('failed_temporary', 'failed')
         assert (admin_jobs.error_kind(found) == 'temporary') == (sql_state == 'failed_temporary')

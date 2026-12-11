@@ -443,6 +443,7 @@ def test_api_embed_dimensions_kept_when_supported(api_emb):
             with patch.object(emb, "get_embedding_api_client", return_value=client):
                 emb._api_embed(["x"])
                 emb._api_embed(["y"])
+        assert client.embeddings.create.call_count == 2
         for call in client.embeddings.create.call_args_list:
             assert call.kwargs["dimensions"] == 8
     finally:

@@ -598,6 +598,7 @@ def test_openapi_served_without_a_token_and_leaves_out_the_exchange(world):
 def test_openapi_with_an_sso_token_lists_only_what_it_may_call(world):
     _, sub, _ = _alice(world)
     spec = world["client"].get("/api/v1/openapi.json", headers=_bearer(_mailr(world, sub))).get_json()
+    assert "get" in spec["paths"]["/recordings"]
     for operations in spec["paths"].values():
         for op in operations.values():
             assert set(op["x-required-scopes"]) <= {"read"}

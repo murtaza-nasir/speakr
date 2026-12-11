@@ -99,8 +99,10 @@ def test_each_name_reads_system_settings_in_an_app_context(module_name, monkeypa
         return {"boolean": "true", "integer": "41", "float": "4.5"}.get(s.type, s.choices[0] if s.choices else "saved")
 
     monkeypatch.setattr(SystemSetting, "get_setting", staticmethod(fake_get_setting))
+    names = _names(module)
+    assert names
     with Flask("hot-settings-test").app_context():
-        for name, key in _names(module).items():
+        for name, key in names.items():
             monkeypatch.delenv(system_settings.setting(key).env, raising=False)
             value = getattr(module._self, name)
             assert calls[-1] == key, name

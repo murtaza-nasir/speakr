@@ -62,6 +62,5 @@ def test_files_are_balanced_by_time_and_a_new_file_gets_a_shard():
 
 
 def test_the_smoke_test_runs_first_in_its_shard():
-    for group in shards.shards(len(_matrix())):
-        if "tests/e2e/test_browser_smoke.py" in group:
-            assert group[0] == "tests/e2e/test_browser_smoke.py"
+    [group] = [g for g in shards.shards(len(_matrix())) if "tests/e2e/test_browser_smoke.py" in g]
+    assert group[0] == "tests/e2e/test_browser_smoke.py"

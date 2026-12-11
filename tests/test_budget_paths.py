@@ -121,19 +121,24 @@ TOKENS_USED, TOKENS_PCT = 850, 85.0
 SECONDS_USED, SECONDS_PCT = 125, 83.3
 
 
+# Marks a number that a path does not show, so that a None from a path that
+# should show the number fails the comparison.
+NOT_SHOWN = "not shown"
+
+
 def _paths(user, admin):
-    """{path: (tokens used, tokens %, seconds used, seconds %)}; None where a
-    path does not show the number."""
+    """{path: (tokens used, tokens %, seconds used, seconds %)}; NOT_SHOWN where
+    a path does not show the number."""
     out = {}
     uc, ac = _client(user), _client(admin)
 
     r = uc.get("/api/user/token-budget").get_json()
-    out["header meter"] = (r["usage"], r["percentage"], None, None)
+    out["header meter"] = (r["usage"], r["percentage"], NOT_SHOWN, NOT_SHOWN)
 
     from src.api.auth import _usage_limits
     with app.test_request_context():
         rows = {row["key"]: row for row in _usage_limits(user)}
-    out["account page"] = (None, rows["tokens"]["percentage"], None, rows["transcription"]["percentage"])
+    out["account page"] = (NOT_SHOWN, rows["tokens"]["percentage"], NOT_SHOWN, rows["transcription"]["percentage"])
 
     r = uc.get("/api/v1/stats").get_json()
     out["api v1 stats"] = (r["tokens"]["used_this_month"], r["tokens"]["percentage"],
@@ -153,7 +158,7 @@ def _paths(user, admin):
     out["admin usage tables"] = (t["current_usage"], t["percentage"], s["current_usage_seconds"], s["percentage"])
 
     [o] = [u for u in ac.get("/admin/stats/overview").get_json()["users"] if u["id"] == user.id]
-    out["statistics overview"] = (o["tokens_month"], o["token_pct"], None, o["minutes_pct"])
+    out["statistics overview"] = (o["tokens_month"], o["token_pct"], NOT_SHOWN, o["minutes_pct"])
 
     summary = budget.usage_summary(db.session.get(User, user.id))
     out["owner"] = (summary["tokens"]["used"], summary["tokens"]["percentage"],
@@ -166,7 +171,7 @@ def test_every_usage_path_reports_the_same_month(world):
     expected = (TOKENS_USED, TOKENS_PCT, SECONDS_USED, SECONDS_PCT)
     for path, got in _paths(user, admin).items():
         for want, have in zip(expected, got):
-            if have is not None:
+            if have is not NOT_SHOWN:
                 assert have == want, (path, got)
 
 
@@ -179,12 +184,12 @@ def test_the_minutes_are_whole_minutes_of_the_same_seconds(world):
 
 
 def _levels(user, admin):
-    """{path: (token level, transcription level, storage level)}; None where
-    a path does not colour that meter."""
+    """{path: (token level, transcription level, storage level)}; NOT_SHOWN
+    where a path does not colour that meter."""
     uc, ac = _client(user), _client(admin)
     out = {}
     r = uc.get("/api/user/token-budget").get_json()
-    out["header meter"] = (r["level"], None, r["storage"].get("level"))
+    out["header meter"] = (r["level"], NOT_SHOWN, r["storage"].get("level"))
     from src.api.auth import _usage_limits
     with app.test_request_context():
         rows = {row["key"]: row["level"] for row in _usage_limits(user)}
@@ -210,7 +215,7 @@ def test_every_meter_gets_the_same_level_from_the_server(world):
     expected = (budget.LEVEL_WARNING, budget.LEVEL_EXCEEDED, budget.LEVEL_WARNING)
     for path, got in _levels(u, admin).items():
         for want, have in zip(expected, got):
-            if have is not None:
+            if have is not NOT_SHOWN:
                 assert have == want, (path, got)
 
 
@@ -218,7 +223,7 @@ def test_an_unlimited_user_has_no_level(ctx):
     user, admin = _user(), _user(is_admin=True)
     _tokens(user.id, "chat", 10)
     for path, got in _levels(user, admin).items():
-        assert got == (None, None, None), path
+        assert tuple(None if have is NOT_SHOWN else have for have in got) == (None, None, None), path
 
 
 def test_the_cost_of_the_month_is_the_same_everywhere(world):

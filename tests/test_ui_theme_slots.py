@@ -345,7 +345,9 @@ def test_every_registered_theme_has_a_name_and_description_in_every_locale():
 
 
 def test_every_available_theme_has_a_preview_image():
-    for theme in ui_themes.available_themes():
+    themes = ui_themes.available_themes()
+    assert themes
+    for theme in themes:
         path = os.path.join(ROOT, 'static', theme.preview)
         assert os.path.isfile(path), theme.preview
         with open(path, 'rb') as f:
