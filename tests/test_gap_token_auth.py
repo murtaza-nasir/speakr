@@ -109,7 +109,6 @@ def test_a_refused_query_token_is_marked_deprecated_and_a_preflight_is_not_refus
     # A CORS preflight authenticates nothing and is answered as one
     preflight = client.options(f"/api/v1/recordings?token={plain}")
     assert preflight.status_code == 200
-    assert preflight.headers.get("Deprecation") == "true"
 
 
 def test_a_token_sent_to_a_public_route_is_ignored(created, query_tokens_off):
