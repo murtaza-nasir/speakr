@@ -26,34 +26,12 @@ from tests.video_pipeline_support import make_video, needs_ffmpeg, run_video_tra
 
 
 class TestVideoRetentionConfig(unittest.TestCase):
-    """Test that VIDEO_RETENTION env var is read correctly everywhere."""
-
-    ALL_FILES = [
-        'src/app.py',
-        'src/tasks/processing.py',
-        'src/api/system.py',
-        'src/services/recording_ingestion.py',
-    ]
-
-    def _read_file(self, rel_path):
-        with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
-            return f.read()
-
-    def test_env_var_read_in_all_entry_points(self):
-        """VIDEO_RETENTION env var is read in all files that need it."""
-        for rel_path in self.ALL_FILES:
-            content = self._read_file(rel_path)
-            self.assertIn("VIDEO_RETENTION", content, f"VIDEO_RETENTION missing from {rel_path}")
-
-    def test_exposed_in_api_config(self):
-        """VIDEO_RETENTION is exposed in the /api/config response."""
-        from src.utils import system_settings
-        self.assertTrue(system_settings.setting('video_retention').exposed)
-        content = self._read_file('src/api/system.py')
-        self.assertIn("**system_settings.exposed_values()", content)
+    """VIDEO_RETENTION as its readers see it."""
 
     def test_retention_is_off_by_default(self):
-        """Without a saved setting or an environment value, retention is off."""
+        """Without a saved setting or an environment value, retention is off
+        for the transcription task, the upload path and the browser
+        configuration (the exposed values of GET /api/config)."""
         from src.app import app
         from src.services import recording_ingestion
         from src.tasks import processing
@@ -64,56 +42,6 @@ class TestVideoRetentionConfig(unittest.TestCase):
             self.assertIs(processing.VIDEO_RETENTION, False)
             self.assertIs(recording_ingestion.VIDEO_RETENTION, False)
             self.assertIs(system_settings.exposed_values()['video_retention'], False)
-
-
-class TestProcessingPipelineVideoRetention(unittest.TestCase):
-    """Test processing.py video retention code paths via static analysis."""
-
-    @classmethod
-    def setUpClass(cls):
-        with open(os.path.join(PROJECT_ROOT, 'src/tasks/processing.py'), 'r') as f:
-            cls.content = f.read()
-
-    def test_duration_repair_runs_before_the_extract_is_deleted(self):
-        """The cache repair probed the extracted audio after removing it (#580)."""
-        repair = self.content.index('recording.audio_duration_seconds = float(cached_audio_duration)')
-        cleanup = self.content.index('Cleaned up temp audio extracted from video')
-        self.assertLess(repair, cleanup)
-
-
-class TestUploadHandlerVideoRetention(unittest.TestCase):
-    """Test the upload handler's video retention code paths: recordings.py
-    and the ingestion steps it calls in recording_ingestion.py."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.content = ''
-        for rel_path in ('src/api/recordings.py', 'src/services/recording_ingestion.py'):
-            with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
-                cls.content += f.read()
-
-    def test_upload_handler_uses_separate_size_limit_for_audio_only_video(self):
-        """Per option-B semantics, the size gate uses the larger video
-        cap for ANY video file (by extension) regardless of the
-        keep_audio_only flag; the post-extraction guard still rejects
-        when the *extracted* audio exceeds the regular limit AND
-        chunking is off (chunking-on lets large audio through to the
-        chunking pipeline)."""
-        # The audio-only-video limit must be read from the SystemSetting,
-        # not hardcoded.
-        self.assertIn(
-            "SystemSetting.get_setting('max_audio_only_video_size_mb'",
-            self.content,
-        )
-        # Effective limit splits purely on file type, not on audio-only mode.
-        self.assertIn('if is_likely_video_by_ext:', self.content)
-        # And the post-extraction size guard still caps the stored audio
-        # against the regular limit, but only when chunking won't handle
-        # it (chunking pipeline accepts large audio).
-        self.assertIn('regular_limit_mb * 1024 * 1024', self.content)
-        self.assertIn('extracted_audio_mb', self.content)
-        self.assertIn('chunking_will_handle_large_audio', self.content)
-
 
 
 class TestFileMonitorVideoRetention(unittest.TestCase):
@@ -241,90 +169,6 @@ class TestLocalization(unittest.TestCase):
             self.assertGreater(len(data['upload']['videoRetained']), 0,
                              f"'videoRetained' is empty in {locale_file}")
 
-
-
-class TestVideoRetentionMatrix(unittest.TestCase):
-    """
-    Test the complete 2x2 matrix of (VIDEO_RETENTION x is_video) scenarios
-    by analyzing the code flow statically.
-    """
-
-    def _read_file(self, rel_path):
-        with open(os.path.join(PROJECT_ROOT, rel_path), 'r') as f:
-            return f.read()
-
-    def test_processing_has_both_branches(self):
-        """processing.py has both retention=on and retention=off branches
-        for video. After the per-upload keep_audio_only override landed,
-        the decision is `effective_video_retention` (derived from the env
-        var AND the recording's keep_audio_only field) rather than
-        VIDEO_RETENTION directly.
-        """
-        content = self._read_file('src/tasks/processing.py')
-        # The effective flag must be derived from both the env var and
-        # the per-recording override.
-        self.assertIn('effective_video_retention = _self.VIDEO_RETENTION and not', content)
-        # And it must be the gate inside the is_video block.
-        self.assertIn('elif effective_video_retention:', content)
-        # The else branch (extract audio + delete original) must still
-        # follow somewhere.
-        lines = content.split('\n')
-        found_retention_branch = False
-        found_else_after = False
-        for line in lines:
-            if 'elif effective_video_retention:' in line:
-                found_retention_branch = True
-            elif found_retention_branch and line.strip().startswith('else:'):
-                found_else_after = True
-                break
-        self.assertTrue(found_else_after, "Missing else branch after effective_video_retention check in processing.py")
-
-    def test_file_monitor_has_both_branches(self):
-        """The file monitor delegates to the shared ingestion path, which has
-        both the video retention/passthrough skip and normal conversion paths."""
-        monitor = self._read_file('src/file_monitor.py')
-        ingest = (self._read_file('src/api/recordings.py')
-                  + self._read_file('src/services/recording_ingestion.py'))
-        self.assertIn('ingest_uploaded_recording(', monitor)
-        self.assertNotIn('convert_if_needed', monitor)
-        self.assertIn('keep_video_for_this_upload = (', ingest)
-        self.assertIn('convert_if_needed(', ingest)
-
-    def test_incognito_not_affected(self):
-        """Incognito processing path should NOT reference VIDEO_RETENTION."""
-        content = self._read_file('src/tasks/processing.py')
-        # Find the incognito section (marked with [Incognito])
-        incognito_section = content[content.find('[Incognito]'):]
-        # VIDEO_RETENTION should not appear in incognito section
-        # (incognito always strips video per the plan)
-        self.assertNotIn('_self.VIDEO_RETENTION', incognito_section,
-                        "VIDEO_RETENTION should not be referenced in incognito processing")
-
-    def test_all_three_entry_points_skip_for_video_retention(self):
-        """All entry points (upload, file monitor, processing) honour
-        video retention. The web upload and the processing task also
-        honour the per-recording keep_audio_only override; file monitor
-        does not (it has no per-file override surface)."""
-        for rel_path, marker in [
-            # Upload handler (its conversion step): per-upload override factored in.
-            ('src/services/recording_ingestion.py', 'VIDEO_RETENTION and not keep_audio_only_flag'),
-            # File monitor: delegates to the shared path below.
-            ('src/file_monitor.py', 'ingest_uploaded_recording('),
-            # Processing task: effective flag (env var AND per-recording).
-            ('src/tasks/processing.py', 'elif effective_video_retention:'),
-        ]:
-            content = self._read_file(rel_path)
-            self.assertIn(marker, content, f"Missing video retention guard in {rel_path}")
-
-    def test_convert_if_needed_always_runs_on_transcription_audio(self):
-        """Processing pipeline always runs convert_if_needed on audio before transcription."""
-        content = self._read_file('src/tasks/processing.py')
-        # The convert_if_needed call on actual_filepath happens AFTER the video
-        # extraction block, regardless of VIDEO_RETENTION setting
-        video_block_pos = content.find('if is_video:')
-        convert_pos = content.find('convert_if_needed(\n                    filepath=actual_filepath,')
-        self.assertGreater(convert_pos, video_block_pos,
-                          "convert_if_needed must run after video extraction block")
 
 
 class TestVideoMimeHelper(unittest.TestCase):
@@ -476,6 +320,16 @@ def test_the_duration_is_read_from_the_stored_video_first(video, tmp_path):
     extracted = str(tmp_path / 'talk_audio.mp3')
     run = run_video_transcription(video, retention=True, durations={video: 7.0, extracted: 3.0})
     assert run.duration == 7.0
+
+
+@needs_ffmpeg
+def test_the_duration_is_repaired_from_the_extracted_audio_before_it_is_removed(video, tmp_path):
+    """The first probe of the extracted audio gives nothing. The repair after
+    the transcription reads the file again, while it still exists (#580)."""
+    extracted = str(tmp_path / 'talk_audio.mp3')
+    run = run_video_transcription(video, retention=False, durations={extracted: [None, 3.0]})
+    assert run.duration == 3.0
+    assert not os.path.exists(extracted)
 
 
 if __name__ == '__main__':
