@@ -3,8 +3,8 @@ Test suite for the VIDEO_PASSTHROUGH_ASR feature.
 
 Tests configuration, code path correctness, and interaction with VIDEO_RETENTION
 across all entry points (processing pipeline, upload handler, file monitor, incognito).
-Most checks read the source; the upload decision, the hot-applied setting and
-the incognito path are tested by running them.
+Most checks read the source; the upload decision, the hot-applied setting,
+the incognito path and chunking are tested by running them.
 
 Run with: python tests/test_video_passthrough.py
 """
@@ -14,6 +14,8 @@ import re
 import sys
 import unittest
 from pathlib import Path
+
+import pytest
 
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(TEST_DIR)
@@ -168,13 +170,6 @@ class TestProcessingMainPath(unittest.TestCase):
         self.assertGreater(convert_pos, else_pos,
                            "convert_if_needed should be in else branch after passthrough check")
 
-    def test_chunking_skipped_when_passthrough(self):
-        """Chunking evaluates to False when video_passthrough_active."""
-        # Find the chunking decision area after the flag
-        flag_pos = PROCESSING_MAIN.find('video_passthrough_active = is_video and _self.VIDEO_PASSTHROUGH_ASR')
-        after_flag = PROCESSING_MAIN[flag_pos:]
-        self.assertIn('if video_passthrough_active:\n                should_chunk = False', after_flag)
-
 
 # ===========================================================================
 # 3. Processing pipeline — VIDEO_RETENTION paths still intact
@@ -220,11 +215,6 @@ class TestIncognitoPassthrough(unittest.TestCase):
         """video_passthrough_active is computed in incognito path."""
         self.assertIn('video_passthrough_active = is_video and _self.VIDEO_PASSTHROUGH_ASR',
                        PROCESSING_INCOGNITO)
-
-    def test_passthrough_skips_chunking_in_incognito(self):
-        """When passthrough is on, incognito chunking is False."""
-        body = PROCESSING_INCOGNITO
-        self.assertIn('if video_passthrough_active:\n            should_chunk = False', body)
 
     def test_incognito_does_not_reference_video_retention(self):
         """Incognito path should NOT reference VIDEO_RETENTION (no retention in incognito)."""
@@ -322,6 +312,37 @@ def test_incognito_without_passthrough_sends_the_converted_extracted_audio(tmp_p
     assert len(run.extracted) == 1 and run.extracted[0] != video
     assert run.converted == run.extracted
     assert (run.sent_path, run.sent_filename) == (run.extracted[0], os.path.basename(run.extracted[0]))
+
+
+# A 30 second video under a connector limit of 20 seconds needs two chunks (a
+# chunk under 10 seconds is dropped, so the video cannot be shorter).
+LONG_VIDEO_SECONDS, CHUNK_LIMIT_SECONDS = 30, 20
+both_paths = pytest.mark.parametrize('run_video', [run_video_transcription, run_incognito_video],
+                                     ids=['task', 'incognito'])
+
+
+@needs_ffmpeg
+@both_paths
+def test_a_video_over_the_connector_limit_is_sent_as_chunks_of_its_audio(tmp_path, run_video):
+    """Without passthrough a video is chunked like an audio file: the
+    service receives the chunks of the extracted audio, never the video."""
+    video = make_video(tmp_path / 'talk.webm', seconds=LONG_VIDEO_SECONDS)
+    run = run_video(video, passthrough=False, max_chunk_seconds=CHUNK_LIMIT_SECONDS)
+    assert len(run.extracted) == 1
+    audio = os.path.splitext(os.path.basename(run.extracted[0]))[0]
+    assert [os.path.basename(path) for path in run.sent_paths] == \
+        [f'{audio}_chunk_000.mp3', f'{audio}_chunk_001.mp3']
+    assert run.sent_mime == 'audio/mpeg'
+
+
+@needs_ffmpeg
+@both_paths
+def test_passthrough_sends_a_video_over_the_connector_limit_whole(tmp_path, run_video):
+    """With passthrough the service does its own chunking: it receives the
+    original video in one request."""
+    video = make_video(tmp_path / 'talk.webm', seconds=LONG_VIDEO_SECONDS)
+    run = run_video(video, passthrough=True, max_chunk_seconds=CHUNK_LIMIT_SECONDS)
+    assert run.sent_paths == [video]
 
 
 # ===========================================================================

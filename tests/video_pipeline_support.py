@@ -3,9 +3,11 @@ video file for the video tests.
 
 The video is made with the image's ffmpeg, and the audio is extracted with
 it. The ASR connector, the conversion step, the duration probe, storage and
-the follow-up jobs are replaced, so a run is fast and offline. The returned
-``VideoRun`` holds what the task did: the stored row, what the connector
-received, and which files were left behind.
+the follow-up jobs are replaced, so a run is fast and offline. With
+``max_chunk_seconds`` the connector has a duration limit and the real chunking
+service decides and cuts the chunks. The returned ``VideoRun`` holds what the
+task did: the stored row, what the connector received, and which files were
+left behind.
 """
 
 import os
@@ -33,6 +35,16 @@ def make_video(path, seconds=2):
     return str(path)
 
 
+def make_audio(path, seconds=2):
+    """Write a small MP3 with a sine tone."""
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
+         str(path)],
+        check=True, capture_output=True,
+    )
+    return str(path)
+
+
 @dataclass
 class VideoRun:
     audio_path: str = None
@@ -43,6 +55,7 @@ class VideoRun:
     sent_mime: str = None
     sent_path: str = None
     at_send: object = None
+    sent_paths: list = field(default_factory=list)
     extract_kwargs: list = field(default_factory=list)
     extracted: list = field(default_factory=list)
     converted: list = field(default_factory=list)
@@ -51,17 +64,47 @@ class VideoRun:
     deleted: list = field(default_factory=list)
 
 
+def _connector(transcribe, max_chunk_seconds=None):
+    """A connector that answers with ``transcribe``. ``max_chunk_seconds`` is
+    its duration limit: a longer file has to reach it in chunks."""
+    connector = MagicMock(PROVIDER_NAME="test-connector", model="test-model",
+                          supports_diarization=False, default_diarize=False)
+    connector.specifications = MagicMock(max_duration_seconds=max_chunk_seconds or 1800,
+                                         max_file_size_bytes=None,
+                                         handles_chunking_internally=False,
+                                         recommended_chunk_seconds=max_chunk_seconds or 600,
+                                         unsupported_codecs=[])
+    connector.transcribe.side_effect = transcribe
+    return connector
+
+
+def _chunking(max_chunk_seconds, duration):
+    """The chunking service of a run: the real one when the connector has a
+    chunk limit, else one that never chunks and reports ``duration(path)``."""
+    if max_chunk_seconds:
+        from src.audio_chunking import AudioChunkingService
+        return AudioChunkingService()
+    chunking = MagicMock()
+    chunking.needs_chunking.return_value = False
+    chunking.get_audio_duration.side_effect = duration
+    return chunking
+
+
 def run_video_transcription(video_path, *, retention=False, passthrough=False,
-                            keep_audio_only=False, durations=None, at_send=None):
+                            keep_audio_only=False, durations=None, at_send=None,
+                            max_chunk_seconds=None):
     """Transcribe ``video_path`` as a new recording and report what happened.
 
     ``retention`` and ``passthrough`` pin VIDEO_RETENTION and
     VIDEO_PASSTHROUGH_ASR; None leaves the saved setting in effect.
 
     ``durations`` maps a file path to the length the duration probe reports
-    for it; other files report 2.0 seconds. ``at_send`` is called with the
-    path of the file the connector receives, and its result is kept in
-    ``VideoRun.at_send``. The stored locator resolves to ``video_path``.
+    for it; other files report 2.0 seconds. A list holds the answers of
+    successive probes of that file, the last one repeated. ``at_send`` is
+    called with the path of the file the connector receives, and its result is
+    kept in ``VideoRun.at_send``. The stored locator resolves to
+    ``video_path``. ``VideoRun.sent_paths`` holds every file the connector
+    received, in order.
     """
     import src.tasks.processing as proc
     from src.app import app, db
@@ -85,23 +128,21 @@ def run_video_transcription(video_path, *, retention=False, passthrough=False,
 
     def duration(path):
         run.probed.append(path)
-        return durations.get(path, 2.0)
+        value = durations.get(path, 2.0)
+        if isinstance(value, list):
+            value = value.pop(0) if len(value) > 1 else value[0]
+        return value
 
     def transcribe(request):
         run.sent_filename = request.filename
         run.sent_mime = request.mime_type
+        run.sent_paths.append(request.audio_file.name)
         if at_send is not None:
             run.at_send = at_send(request.audio_file.name)
         return TranscriptionResponse(text="A transcript of the video.",
                                      provider="test-connector", model="test-model")
 
-    connector = MagicMock(PROVIDER_NAME="test-connector", model="test-model",
-                          supports_diarization=False, default_diarize=False)
-    connector.specifications = MagicMock(max_duration_seconds=1800,
-                                         handles_chunking_internally=False,
-                                         recommended_chunk_seconds=600,
-                                         unsupported_codecs=[])
-    connector.transcribe.side_effect = transcribe
+    connector = _connector(transcribe, max_chunk_seconds)
 
     storage = MagicMock()
     storage.resolve_local_filesystem_path.side_effect = lambda locator: str(video_path)
@@ -114,9 +155,7 @@ def run_video_transcription(video_path, *, retention=False, passthrough=False,
     storage.upload_local_file.side_effect = upload
     storage.delete.side_effect = lambda locator, **kwargs: run.deleted.append(locator)
 
-    chunking = MagicMock()
-    chunking.needs_chunking.return_value = False
-    chunking.get_audio_duration.side_effect = duration
+    chunking = _chunking(max_chunk_seconds, duration)
 
     with app.app_context():
         user = make_user("video_run")
@@ -136,6 +175,7 @@ def run_video_transcription(video_path, *, retention=False, passthrough=False,
                 ("src.tasks.processing.extract_audio_from_video", dict(side_effect=extract)),
                 ("src.tasks.processing.convert_if_needed", dict(side_effect=convert)),
                 ("src.tasks.processing.chunking_service", dict(new=chunking)),
+                ("src.tasks.processing.time.sleep", {}),  # the pause between two chunks
                 ("src.tasks.processing.llm_config.is_configured", dict(return_value=False)),
                 ("src.tasks.processing.ENABLE_INQUIRE_MODE", dict(new=False)),
                 ("src.tasks.processing.generate_title_task", {}),
@@ -154,13 +194,13 @@ def run_video_transcription(video_path, *, retention=False, passthrough=False,
     return run
 
 
-def run_incognito_video(video_path, *, passthrough):
+def run_incognito_video(video_path, *, passthrough, max_chunk_seconds=None):
     """Transcribe ``video_path`` in incognito mode and report what happened.
 
     ``passthrough`` pins VIDEO_PASSTHROUGH_ASR. The audio is extracted with the
     image's ffmpeg; the connector, the conversion step and the chunking
     service are replaced. ``VideoRun.sent_path`` is the file the connector
-    received.
+    received last, ``VideoRun.sent_paths`` every file it received.
     """
     import src.tasks.processing as proc
     from src.app import app
@@ -185,22 +225,15 @@ def run_incognito_video(video_path, *, passthrough):
     def transcribe(request):
         run.sent_filename, run.sent_mime = request.filename, request.mime_type
         run.sent_path = request.audio_file.name
+        run.sent_paths.append(run.sent_path)
         return TranscriptionResponse(text="A transcript of the video.",
                                      provider="test-connector", model="test-model")
 
-    connector = MagicMock(PROVIDER_NAME="test-connector", model="test-model",
-                          supports_diarization=False, default_diarize=False)
-    connector.specifications = MagicMock(max_duration_seconds=1800,
-                                         handles_chunking_internally=False,
-                                         recommended_chunk_seconds=600,
-                                         unsupported_codecs=[])
-    connector.transcribe.side_effect = transcribe
+    connector = _connector(transcribe, max_chunk_seconds)
     registry = MagicMock()
     registry.get_active_connector.return_value = connector
 
-    chunking = MagicMock()
-    chunking.needs_chunking.return_value = False
-    chunking.get_audio_duration.return_value = 2.0
+    chunking = _chunking(max_chunk_seconds, lambda path: 2.0)
 
     with app.app_context(), \
             patch.object(proc, "VIDEO_PASSTHROUGH_ASR", passthrough), \
@@ -208,6 +241,7 @@ def run_incognito_video(video_path, *, passthrough):
             patch("src.tasks.processing.extract_audio_from_video", side_effect=extract), \
             patch("src.tasks.processing.convert_if_needed", side_effect=convert), \
             patch("src.tasks.processing.chunking_service", new=chunking), \
+            patch("src.tasks.processing.time.sleep"), \
             patch("src.tasks.processing.llm_config.is_configured", return_value=False):
         result = proc.transcribe_incognito(str(video_path), os.path.basename(video_path))
     assert result["error"] is None, result
