@@ -17,7 +17,9 @@ removed afterwards.
 """
 
 import uuid
+from contextlib import ExitStack
 from functools import partial
+from unittest.mock import patch
 
 import pytest
 
@@ -34,9 +36,21 @@ GONE = 2_000_000_000
 
 
 @pytest.fixture
-def cast(monkeypatch):
+def pin():
+    """pin(name, value): give a hot-applied setting of the tag routes a value for one test.
+
+    mock.patch removes the name from the module afterwards. monkeypatch would
+    put the previous value back as an ordinary attribute, which hides the
+    saved setting from every later test.
+    """
+    with ExitStack() as stack:
+        yield lambda name, value: stack.enter_context(patch.object(tags_module, name, value))
+
+
+@pytest.fixture
+def cast(pin):
     """A group with an admin and a member, an outsider, and makers of tags and templates."""
-    monkeypatch.setattr(tags_module, "ENABLE_INTERNAL_SHARING", True, raising=False)
+    pin("ENABLE_INTERNAL_SHARING", True)
     with app.app_context():
         users = []
         for _ in range(3):
@@ -165,8 +179,8 @@ def test_the_group_tag_routes_report_an_unknown_group(cast, method):
     assert refused(resp) == (404, "group_not_found")
 
 
-def test_no_group_tag_is_created_while_internal_sharing_is_off(cast, monkeypatch):
-    monkeypatch.setattr(tags_module, "ENABLE_INTERNAL_SHARING", False, raising=False)
+def test_no_group_tag_is_created_while_internal_sharing_is_off(cast, pin):
+    pin("ENABLE_INTERNAL_SHARING", False)
     name = f"new_{uuid.uuid4().hex[:8]}"
     resp = _client(cast["admin"]).post(f"/api/groups/{cast['group'].id}/tags", json={"name": name})
     assert refused(resp) == (403, "group_tags_require_internal_sharing")
@@ -318,8 +332,8 @@ def test_a_tag_update_clears_the_values_sent_empty_and_resets_a_missing_colour(c
     (True, None, (False, None)),  # back to the global period
     (True, 0, (False, None)),
 ])
-def test_a_tag_update_stores_the_retention_period_and_the_protection(cast, monkeypatch, deletion_on, sent, expected):
-    monkeypatch.setattr(tags_module, "ENABLE_AUTO_DELETION", deletion_on, raising=False)
+def test_a_tag_update_stores_the_retention_period_and_the_protection(cast, pin, deletion_on, sent, expected):
+    pin("ENABLE_AUTO_DELETION", deletion_on)
     tag = cast["tag"](cast["admin"], retention_days=30, protect_from_deletion=False)
     if sent != -1:
         tag.protect_from_deletion = True
@@ -331,17 +345,16 @@ def test_a_tag_update_stores_the_retention_period_and_the_protection(cast, monke
 
 
 @pytest.mark.parametrize("deletion_on", [True, False])
-def test_a_new_tag_with_retention_minus_one_is_protected_only_while_automatic_deletion_is_on(cast, monkeypatch,
-                                                                                            deletion_on):
-    monkeypatch.setattr(tags_module, "ENABLE_AUTO_DELETION", deletion_on, raising=False)
+def test_a_new_tag_with_retention_minus_one_is_protected_only_while_automatic_deletion_is_on(cast, pin, deletion_on):
+    pin("ENABLE_AUTO_DELETION", deletion_on)
     resp = _client(cast["admin"]).post("/api/tags", json={"name": f"new_{uuid.uuid4().hex[:8]}",
                                                           "retention_days": -1})
     assert resp.status_code == 201
     assert stored(resp.get_json()["id"]).protect_from_deletion is deletion_on
 
 
-def test_a_new_tag_with_a_retention_period_is_not_protected(cast, monkeypatch):
-    monkeypatch.setattr(tags_module, "ENABLE_AUTO_DELETION", True, raising=False)
+def test_a_new_tag_with_a_retention_period_is_not_protected(cast, pin):
+    pin("ENABLE_AUTO_DELETION", True)
     resp = _client(cast["admin"]).post("/api/tags", json={"name": f"new_{uuid.uuid4().hex[:8]}",
                                                           "retention_days": 30})
     row = stored(resp.get_json()["id"])
