@@ -27,7 +27,7 @@ tzdata==2026.6
 Babel==2.19.0
 bleach==6.4.0
 python-docx==1.2.0
-numpy==1.24.3
+numpy==2.5.5
 scikit-learn==1.9.1
 scipy<1.15
 psycopg2-binary>=2.9.13
