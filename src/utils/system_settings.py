@@ -202,7 +202,6 @@ SETTINGS = (
     HotSetting('video_passthrough_asr', 'VIDEO_PASSTHROUGH_ASR', BOOLEAN, False,
                'Whether to send original video to ASR.',
                consumers=(
-                   'src.config.app_config',
                    'src.services.recording_ingestion',
                    'src.tasks.processing',
                )),

@@ -200,7 +200,6 @@ def _validate_legacy_transcription_config(app):
 from src.utils.system_settings import module_attributes
 _self, __getattr__ = module_attributes(
     __name__,
-    'VIDEO_PASSTHROUGH_ASR',
     'ENABLE_EMAIL_VERIFICATION',
     'REQUIRE_EMAIL_VERIFICATION',
 )
