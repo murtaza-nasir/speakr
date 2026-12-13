@@ -202,6 +202,9 @@ def test_the_snippets_of_a_speaker_are_taken_from_the_recordings_that_name_the_s
     ]
     limited = client.get(f"/speakers/{ana.id}/snippets?limit=1").get_json()
     assert [s["recording_id"] for s in limited["snippets"]] == [newer.id]
+    unreadable = client.get(f"/speakers/{ana.id}/snippets?limit=many")  # the default of 5 applies
+    assert unreadable.status_code == 200
+    assert len(unreadable.get_json()["snippets"]) == 2
 
 
 def test_the_recordings_of_a_speaker_are_listed_newest_first_with_their_snippet_counts(cast):
@@ -282,7 +285,19 @@ def test_a_snippet_is_cut_from_the_recording_at_the_start_asked_and_capped_at_fi
         assert snippet.getnframes() / snippet.getframerate() == pytest.approx(5.0, abs=0.1)
     assert extraction["calls"] == [(1.5, 5.0)]
     resp.close()
-    os.unlink(extraction["paths"][0])
+    assert not os.path.exists(extraction["paths"][0])
+
+
+def test_a_part_of_a_snippet_is_served_for_a_range_and_no_snippet_file_is_left(cast, extraction):
+    rec = cast["recording"](cast["me"], audio_path=cast["wav"](seconds=2))
+
+    resp = _client(cast["me"]).get(f"/speakers/snippet-audio/{rec.id}?start=0&duration=1",
+                                   headers={"Range": "bytes=0-9"})
+
+    assert resp.status_code == 206
+    assert resp.data == b"RIFF" + resp.data[4:] and len(resp.data) == 10
+    resp.close()
+    assert not os.path.exists(extraction["paths"][0])
 
 
 @pytest.mark.parametrize("error,code", [

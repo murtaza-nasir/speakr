@@ -307,7 +307,7 @@ def get_snippets(speaker_id):
         if not speaker:
             return jsonify(api_error('speaker_not_found')), 404
 
-        limit = int(request.args.get('limit', 5))
+        limit = request.args.get('limit', 5, type=int)
         snippets = get_speaker_snippets(speaker_id, limit)
 
         return jsonify({
@@ -475,6 +475,7 @@ def get_snippet_audio(recording_id):
     Returns:
         Audio file segment in the original format
     """
+    import io
     import tempfile
 
     try:
@@ -531,29 +532,21 @@ def get_snippet_audio(recording_id):
                     duration
                 )
 
-            # Send the file
+            # The snippet is at most 5 seconds long: it is read into memory and
+            # the temporary file is removed before the answer is sent. A
+            # callback on the response is not run for a file sent by path.
             try:
-                response = send_file(
-                    output_path,
-                    mimetype=snippet_mime,
-                    as_attachment=False,
-                    download_name=f'snippet_{recording_id}_{start_time:.1f}s{snippet_ext}'
-                )
-            except HTTPException:
-                # A range past the end of the snippet (416, #703): no response
-                # closes over the temporary file, so it is removed here.
+                with open(output_path, 'rb') as snippet_file:
+                    snippet = io.BytesIO(snippet_file.read())
+            finally:
                 os.unlink(output_path)
-                raise
 
-            # Clean up temporary file after sending
-            @response.call_on_close
-            def cleanup():
-                try:
-                    os.unlink(output_path)
-                except:
-                    pass
-
-            return response
+            return send_file(
+                snippet,
+                mimetype=snippet_mime,
+                as_attachment=False,
+                download_name=f'snippet_{recording_id}_{start_time:.1f}s{snippet_ext}'
+            )
 
         except FFmpegNotFoundError as e:
             current_app.logger.error(f"FFmpeg not found: {e}")
