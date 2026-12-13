@@ -192,8 +192,6 @@ def test_a_long_name_is_cut_to_the_100_characters_the_column_holds(cast):
     assert stored(resp.get_json()["id"]).name == "n" * 99 + "X"
 
 
-@pytest.mark.xfail(strict=True, reason="a URL longer than 500 characters is checked whole and stored cut to 500, "
-                                       "so deliveries go to a URL the user did not enter")
 def test_a_url_longer_than_the_column_is_not_stored_cut(cast):
     long_url = URL + "?token=" + "t" * 500
     resp = _client(cast["owner"]).post("/api/v1/webhooks", json={
@@ -328,8 +326,6 @@ def test_an_update_with_an_unknown_event_is_refused_with_its_name(cast):
     assert stored(wh.id).event_list == ["recording.created"]
 
 
-@pytest.mark.xfail(strict=True, reason="PATCH with events that are not strings (e.g. [7]) answers 200 and "
-                                       "stores an empty subscription list; POST refuses the same list with 400")
 def test_an_update_with_events_that_are_not_names_is_refused(cast):
     wh = cast["hook"]()
     resp = _client(cast["owner"]).patch(f"/api/v1/webhooks/{wh.id}", json={"events": [7]})

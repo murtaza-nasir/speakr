@@ -27,6 +27,19 @@ from src.services.webhook_dispatch import (
 webhooks_bp = Blueprint('webhooks', __name__, url_prefix='/api/v1/webhooks')
 
 
+MAX_URL_LENGTH = Webhook.url.type.length
+
+
+def _check_url(url: str, allow_http: bool):
+    """(ok, reason) for a webhook URL: it fits the column and is safe to call.
+
+    A longer URL is refused, not cut: a cut URL is another address.
+    """
+    if len(url) > MAX_URL_LENGTH:
+        return False, f'URL is longer than {MAX_URL_LENGTH} characters'
+    return is_url_safe_for_webhook(url, allow_http=allow_http)
+
+
 def _max_per_user() -> int:
     try:
         return max(1, int(os.environ.get('WEBHOOK_MAX_PER_USER', '10')))
@@ -114,7 +127,7 @@ def create_webhook():
             'allowed': list(WEBHOOK_EVENT_TYPES),
         }), 400
 
-    ok, reason = is_url_safe_for_webhook(url, allow_http=allow_http)
+    ok, reason = _check_url(url, allow_http)
     if not ok:
         return jsonify({'error': reason}), 400
 
@@ -128,7 +141,7 @@ def create_webhook():
     wh = Webhook(
         user_id=current_user.id,
         name=name[:100],
-        url=url[:500],
+        url=url,
         allow_http=allow_http,
         enabled=enabled,
         include_shared=flags.get('include_shared', False),
@@ -182,15 +195,21 @@ def update_webhook(webhook_id):
     if 'url' in data or 'allow_http' in data:
         new_url = (data.get('url') or wh.url).strip()
         new_allow_http = flags.get('allow_http', wh.allow_http)
-        ok, reason = is_url_safe_for_webhook(new_url, allow_http=new_allow_http)
+        ok, reason = _check_url(new_url, new_allow_http)
         if not ok:
             return jsonify({'error': reason}), 400
-        wh.url = new_url[:500]
+        wh.url = new_url
         wh.allow_http = new_allow_http
     if 'events' in data:
         events = data.get('events') or []
         if not isinstance(events, list) or not events:
             return jsonify(api_error('invalid_events_list')), 400
+        unknown = [e for e in events if e not in WEBHOOK_EVENT_TYPES]
+        if unknown:
+            return jsonify({
+                **api_error('unknown_event_types', events=', '.join(str(e) for e in unknown)),
+                'allowed': list(WEBHOOK_EVENT_TYPES),
+            }), 400
         try:
             wh.event_list = events
         except ValueError as e:
