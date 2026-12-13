@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from src.utils.database import (add_column_if_not_exists, create_index_if_not_exists, drop_index_if_exists,
-                                drop_not_null)
+                                drop_not_null, migrate_column_type)
 
 
 @pytest.fixture
@@ -102,3 +102,29 @@ def test_a_leftover_temporary_column_beside_the_original_is_replaced_by_the_orig
     with engine.connect() as conn:
         assert conn.execute(text('SELECT id, code FROM "order" ORDER BY id')).fetchall() == [(1, "a"), (2, "b")]
     _insert(engine, 3, None, 7)
+
+
+def test_a_column_is_added_under_its_name_when_the_type_text_contains_the_name(engine):
+    assert add_column_if_not_exists(engine, "order", "name", "VARCHAR(50) DEFAULT 'noname'") is True
+    assert add_column_if_not_exists(engine, "order", "note", "note TEXT") is True  # the name given with the type
+    with engine.connect() as conn:
+        assert conn.execute(text('SELECT id, name, note FROM "order" ORDER BY id')).fetchall() == [
+            (1, "noname", None), (2, "noname", None)]
+
+
+@pytest.mark.parametrize("transform,values", [
+    (None, [(1, "7"), (2, "7")]),
+    ("owner * 10", [(1, "70"), (2, "70")]),
+])
+def test_a_column_type_is_changed_and_the_values_kept_or_transformed(engine, transform, values):
+    assert migrate_column_type(engine, "order", "owner", "TEXT", transform_sql=transform) is True
+    with engine.connect() as conn:
+        assert conn.execute(text('SELECT id, owner FROM "order" ORDER BY id')).fetchall() == values
+    columns = {c["name"]: str(c["type"]) for c in inspect(engine).get_columns("order")}
+    assert columns == {"id": "INTEGER", "code": "VARCHAR(20)", "owner": "TEXT"}
+
+
+@pytest.mark.parametrize("table,column", [("missing", "owner"), ("order", "missing")])
+def test_a_type_change_of_a_missing_table_or_column_changes_nothing(engine, table, column):
+    assert migrate_column_type(engine, table, column, "TEXT") is False
+    assert [c["name"] for c in inspect(engine).get_columns("order")] == ["id", "code", "owner"]

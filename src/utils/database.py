@@ -258,7 +258,7 @@ def add_column_if_not_exists(engine, table_name, column_name, column_type, logge
             # Quote identifiers to handle reserved keywords (e.g., "user" in PostgreSQL)
             # MySQL uses backticks, PostgreSQL/SQLite use double quotes
             # Handle special case where column_type includes the column name
-            if column_name in column_type:
+            if column_type.split(None, 1)[0].strip('"`') == column_name:
                 if engine.name == 'mysql':
                     conn.execute(text(f'ALTER TABLE `{table_name}` ADD COLUMN {column_type}'))
                 else:
