@@ -138,8 +138,6 @@ def test_a_diarized_answer_is_stored_as_labelled_text_and_timed_segments_without
     assert (result.provider, result.model) == ("openai_transcribe", "gpt-4o-transcribe-diarize")
 
 
-@pytest.mark.xfail(strict=True, reason="a diarized segment without a speaker beside labelled ones fails the whole "
-                                       "transcription: sorted() of None and str in _parse_diarized_response")
 def test_a_diarized_segment_without_a_speaker_is_kept_as_unknown():
     provider = Provider(body={"text": "Good morning. Who is this?", "segments": [
         {"speaker": "A", "text": "Good morning.", "start": 0.0, "end": 1.5},

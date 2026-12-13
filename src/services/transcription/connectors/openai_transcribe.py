@@ -319,12 +319,12 @@ class OpenAITranscribeConnector(BaseTranscriptionConnector):
         for seg in raw_segments:
             # Handle both dict and object segments
             if isinstance(seg, dict):
-                speaker = seg.get('speaker', 'Unknown')
+                speaker = seg.get('speaker') or 'Unknown'
                 text = seg.get('text', '')
                 start = seg.get('start')
                 end = seg.get('end')
             else:
-                speaker = getattr(seg, 'speaker', 'Unknown')
+                speaker = getattr(seg, 'speaker', None) or 'Unknown'
                 text = getattr(seg, 'text', '')
                 start = getattr(seg, 'start', None)
                 end = getattr(seg, 'end', None)
