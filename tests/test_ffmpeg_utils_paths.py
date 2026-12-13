@@ -169,3 +169,31 @@ def test_a_missing_ffmpeg_is_reported_as_not_found(work, tmp_path, monkeypatch):
         fu.convert_to_mp3(source)
     assert "FFmpeg not found" in str(raised.value)
     assert not os.path.exists(tmp_path / "tone.mp3")
+
+
+def test_an_unknown_output_format_is_refused_by_name_and_the_video_kept(work, tmp_path):
+    video = work("clip")
+    with pytest.raises(ValueError, match="Unsupported output format: wma"):
+        fu.extract_audio_from_video(video, output_format="wma")
+    assert os.listdir(tmp_path) == ["clip.mp4"]
+
+
+@pytest.mark.parametrize("audio_codec,extension,mime,written", [
+    ("pcm_s16le", "wav", "audio/wav", "pcm_s16le"),   # copied into a WAV file
+    ("pcm_s24le", "wav", "audio/wav", "pcm_s24le"),
+    ("ac3", "mp3", "audio/mpeg", "mp3"),             # no container known for a copy: encoded as MP3
+])
+def test_a_stream_copy_of_audio_that_m4a_refuses_is_written_to_a_file_that_plays(
+        tmp_path, audio_codec, extension, mime, written):
+    video = tmp_path / "talk.mkv"
+    _ffmpeg("-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=2", "-f", "lavfi", "-i",
+            "sine=frequency=440:duration=2", "-c:v", "mpeg4", "-c:a", audio_codec, "-shortest", str(video))
+
+    with app.app_context():
+        path, mime_type = fu.extract_audio_from_video(str(video), copy_stream=True)
+
+    assert (path, mime_type) == (str(tmp_path / f"talk_audio.{extension}"), mime)
+    info = get_codec_info(path)
+    assert (info["audio_codec"], info["has_video"]) == (written, False)
+    assert info["duration"] == pytest.approx(2.0, abs=0.3)
+    assert os.listdir(tmp_path) == [f"talk_audio.{extension}"]

@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-from contextlib import contextmanager
 from typing import Optional, Tuple
 from flask import current_app
 from src.utils.log_filters import loggable_error, loggable_path
@@ -151,6 +150,7 @@ def extract_audio_from_video(
         FFmpegError: If extraction fails
     """
     base_path = os.path.splitext(video_path)[0]
+    temp_audio_path = None
     
     try:
         if copy_stream or output_format == 'copy':
@@ -168,16 +168,19 @@ def extract_audio_from_video(
                     'opus': {'ext': 'opus', 'mime': 'audio/opus'},
                     'vorbis': {'ext': 'ogg', 'mime': 'audio/ogg'},
                     'flac': {'ext': 'flac', 'mime': 'audio/flac'},
+                    'pcm_s16le': {'ext': 'wav', 'mime': 'audio/wav'},
+                    'pcm_s24le': {'ext': 'wav', 'mime': 'audio/wav'},
+                    'pcm_s32le': {'ext': 'wav', 'mime': 'audio/wav'},
+                    'pcm_f32le': {'ext': 'wav', 'mime': 'audio/wav'},
                 }
                 
                 if audio_codec in codec_map:
                     output_ext = codec_map[audio_codec]['ext']
                     mime_type = codec_map[audio_codec]['mime']
                 else:
-                    # Default to m4a for unknown codecs
-                    current_app.logger.warning(f"Unknown audio codec '{audio_codec}', defaulting to m4a container")
-                    output_ext = 'm4a'
-                    mime_type = 'audio/mp4'
+                    # No container is known for this codec, and m4a refuses
+                    # most of them: the audio is encoded as MP3 below.
+                    raise ValueError(f"no container for a copy of audio codec '{audio_codec}'")
                 
                 temp_audio_path = f"{base_path}_audio_temp.{output_ext}"
                 final_audio_path = f"{base_path}_audio.{output_ext}"
@@ -197,7 +200,7 @@ def extract_audio_from_video(
                 current_app.logger.info(f"Copying audio stream (codec: {audio_codec}) without re-encoding")
                 
             except Exception as probe_error:
-                current_app.logger.warning(f"Failed to detect audio codec: {loggable_error(probe_error, video_path)}. Falling back to MP3 encoding.")
+                current_app.logger.warning(f"Audio stream cannot be copied: {loggable_error(probe_error, video_path)}. Falling back to MP3 encoding.")
                 # Fallback to MP3 encoding if we can't detect the codec
                 output_ext = 'mp3'
                 mime_type = 'audio/mpeg'
@@ -299,7 +302,7 @@ def extract_audio_from_video(
         
     except Exception:
         # Clean up temp file on error
-        if os.path.exists(temp_audio_path):
+        if temp_audio_path and os.path.exists(temp_audio_path):
             try:
                 os.remove(temp_audio_path)
             except:
@@ -584,45 +587,6 @@ def remux_fragmented_mp4_in_place(filepath: str) -> bool:
                 os.unlink(temp_path)
             except OSError:
                 pass
-
-
-@contextmanager
-def temp_audio_conversion(input_path: str, target_format: str = 'mp3'):
-    """
-    Context manager for temporary audio conversion.
-    Automatically cleans up temp file on exit.
-    
-    Example:
-        with temp_audio_conversion(input_path, 'mp3') as mp3_path:
-            # Use mp3_path
-            process_audio(mp3_path)
-        # mp3_path is automatically deleted
-        
-    Args:
-        input_path: Path to input audio file
-        target_format: Target format ('mp3', 'wav', etc.)
-        
-    Yields:
-        Path to temporary converted file
-    """
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=f'.{target_format}', delete=False) as temp_file:
-            temp_path = temp_file.name
-        
-        if target_format == 'mp3':
-            convert_to_mp3(input_path, temp_path)
-        else:
-            raise ValueError(f"Unsupported target format: {target_format}")
-        
-        yield temp_path
-        
-    finally:
-        if temp_path and os.path.exists(temp_path):
-            try:
-                os.unlink(temp_path)
-            except Exception as e:
-                current_app.logger.warning(f"Failed to cleanup temp file {loggable_path(temp_path)}: {loggable_error(e, temp_path)}")
 
 
 def decode_ffmpeg_output(data) -> str:
