@@ -192,6 +192,16 @@ def test_a_long_name_is_cut_to_the_100_characters_the_column_holds(cast):
     assert stored(resp.get_json()["id"]).name == "n" * 99 + "X"
 
 
+@pytest.mark.xfail(strict=True, reason="a URL longer than 500 characters is checked whole and stored cut to 500, "
+                                       "so deliveries go to a URL the user did not enter")
+def test_a_url_longer_than_the_column_is_not_stored_cut(cast):
+    long_url = URL + "?token=" + "t" * 500
+    resp = _client(cast["owner"]).post("/api/v1/webhooks", json={
+        "name": "long", "url": long_url, "events": ["recording.created"]})
+    stored_urls = [w.url for w in hooks_of(cast["owner"])]
+    assert resp.status_code == 400 and stored_urls == [] or stored_urls == [long_url]
+
+
 def test_an_http_url_is_taken_on_create_only_with_allow_http(cast):
     client = _client(cast["owner"])
     body = {"name": "intranet", "url": "http://8.8.8.8/hook", "events": ["recording.created"]}
