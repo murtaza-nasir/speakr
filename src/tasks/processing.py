@@ -24,8 +24,8 @@ from src.models.recording_status import TRANSCRIPT_STORED_STATUSES, TRANSCRIPTIO
 from src.services.llm import call_llm_completion, format_api_error_message, TokenBudgetExceeded
 from src.services import budget, llm_config
 from src.utils import safe_json_loads
-from src.utils.ffprobe import get_codec_info, is_video_file, is_lossless_audio, FFProbeError, has_audio_stream, probe_rejected_input
-from src.utils.ffmpeg_utils import convert_to_mp3, extract_audio_from_video as ffmpeg_extract_audio, compress_audio, FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError, AUDIO_DECODE_FAILED_MESSAGE
+from src.utils.ffprobe import get_codec_info, is_video_file, FFProbeError, has_audio_stream, probe_rejected_input
+from src.utils.ffmpeg_utils import convert_to_mp3, extract_audio_from_video as ffmpeg_extract_audio, FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError, AUDIO_DECODE_FAILED_MESSAGE
 from src.utils.audio_conversion import convert_if_needed
 from src.utils.error_formatting import sanitize_error_message
 from src.services.recording_outcome import mark_completed, mark_failed
@@ -1558,85 +1558,6 @@ def extract_audio_from_video(video_filepath, output_format='mp3', cleanup_origin
         raise
 
 
-def compress_lossless_audio(filepath, codec='mp3', bitrate='128k', codec_info=None):
-    """Compress lossless audio files to save storage.
-
-    Only compresses lossless formats - already-compressed formats are skipped
-    to avoid quality degradation from re-encoding.
-
-    Args:
-        filepath: Path to the audio file
-        codec: Target codec - 'mp3', 'flac', or 'opus'
-        bitrate: Bitrate for lossy codecs (ignored for FLAC)
-        codec_info: Optional pre-fetched codec info to avoid redundant probe calls
-
-    Returns:
-        tuple: (new_filepath, new_mime_type) or (original_filepath, None) if skipped
-    """
-    # Use codec detection to check if file is lossless
-    try:
-        if not is_lossless_audio(filepath, timeout=10, codec_info=codec_info):
-            current_app.logger.debug(f"Skipping compression for {filepath} - not a lossless format")
-            return filepath, None
-
-        # Get current codec info (use provided or fetch)
-        if codec_info is None:
-            codec_info_result = get_codec_info(filepath, timeout=10)
-        else:
-            codec_info_result = codec_info
-        current_codec = codec_info_result.get('audio_codec')
-
-        # Skip if target is same as source (e.g., FLAC to FLAC when source is already FLAC)
-        if current_codec == codec:
-            current_app.logger.debug(f"Skipping compression for {filepath} - already in target codec")
-            return filepath, None
-
-    except FFProbeError as e:
-        current_app.logger.warning(f"Failed to probe {loggable_path(filepath)} for compression: {loggable_error(e, filepath)}. Skipping compression.")
-        return filepath, None
-
-    # Determine output extension and MIME type
-    codec_info = {
-        'mp3': {'ext': '.mp3', 'mime': 'audio/mpeg'},
-        'flac': {'ext': '.flac', 'mime': 'audio/flac'},
-        'opus': {'ext': '.opus', 'mime': 'audio/opus'}
-    }
-
-    if codec not in codec_info:
-        current_app.logger.warning(f"Unknown codec '{codec}', defaulting to mp3")
-        codec = 'mp3'
-
-    output_ext = codec_info[codec]['ext']
-    output_mime = codec_info[codec]['mime']
-
-    base_filepath = os.path.splitext(filepath)[0]
-    final_filepath = f"{base_filepath}{output_ext}"
-
-    try:
-        current_app.logger.info(f"Compressing {loggable_path(filepath)} to {codec.upper()}...")
-
-        # Use centralized compression utility
-        final_filepath, output_mime, _ = compress_audio(
-            filepath, 
-            codec=codec, 
-            bitrate=bitrate,
-            delete_original=True,
-            codec_info=None
-        )
-
-        return final_filepath, output_mime
-
-    except FFmpegNotFoundError as e:
-        current_app.logger.error(str(e))
-        raise Exception("Audio conversion tool (FFmpeg) not found on server.")
-    except FFmpegError as e:
-        current_app.logger.error(f"FFmpeg compression failed for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
-        raise Exception(f"Audio compression failed: {str(e)}")
-    except Exception as e:
-        current_app.logger.error(f"Error compressing audio {loggable_path(filepath)}: {loggable_error(e, filepath)}")
-        raise
-
-
 def merge_diarized_chunks(chunk_results):
     """
     Merge diarized transcription chunks while remapping speaker labels to be unique.
@@ -1688,7 +1609,8 @@ def merge_diarized_chunks(chunk_results):
         # Also check chunk metadata for speakers
         if chunk.get('speakers'):
             for s in chunk['speakers']:
-                chunk_speakers.add(s)
+                if s:
+                    chunk_speakers.add(s)
 
         # Create remapping: sort speakers to ensure deterministic ordering
         speaker_remap = {}
@@ -1712,20 +1634,24 @@ def merge_diarized_chunks(chunk_results):
         # Update transcription text with remapped speakers
         chunk_text = chunk.get('transcription', '').strip()
         if chunk_text and chunk_idx > 0:
-            # Replace speaker labels in text (e.g., [SPEAKER_00]: -> [SPEAKER_02]:)
-            for original, remapped in speaker_remap.items():
-                if original != remapped:
-                    # Handle various formats: [SPEAKER_00]:, SPEAKER_00:, (SPEAKER_00)
-                    chunk_text = re.sub(
-                        rf'\[{re.escape(original)}\]',
-                        f'[{remapped}]',
-                        chunk_text
-                    )
-                    chunk_text = re.sub(
-                        rf'(?<!\[){re.escape(original)}(?![\d])',
-                        remapped,
-                        chunk_text
-                    )
+            changed = {original: remapped for original, remapped in speaker_remap.items() if original != remapped}
+            if changed:
+                # Every label is replaced in one pass, so a new label is never
+                # replaced again by the rule of another speaker. A label is
+                # replaced only where it stands as a label: [SPEAKER_00],
+                # (SPEAKER_00), or SPEAKER_00: at the start of a line. A
+                # letter label such as A is left alone inside the spoken text.
+                names = '|'.join(re.escape(original) for original in sorted(changed, key=len, reverse=True))
+                label = re.compile(rf'\[(?P<bracket>{names})\]|\((?P<paren>{names})\)|^(?P<line>{names})(?=:)', re.M)
+
+                def relabel(match):
+                    if match.group('bracket'):
+                        return f"[{changed[match.group('bracket')]}]"
+                    if match.group('paren'):
+                        return f"({changed[match.group('paren')]})"
+                    return changed[match.group('line')]
+
+                chunk_text = label.sub(relabel, chunk_text)
 
         if chunk_text:
             merged_parts.append(chunk_text)
@@ -1752,7 +1678,8 @@ def merge_diarized_chunks(chunk_results):
 
             # Remap speaker label
             remapped_speaker = speaker_remap.get(speaker, speaker)
-            all_speakers.add(remapped_speaker)
+            if remapped_speaker:
+                all_speakers.add(remapped_speaker)
 
             # Adjust timestamps by chunk offset
             adjusted_start = (start_time or 0) + chunk_start_offset

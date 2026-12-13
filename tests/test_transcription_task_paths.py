@@ -336,3 +336,39 @@ def test_a_chunk_without_text_or_segments_adds_nothing_and_no_chunks_merge_to_no
     assert text == "[SPEAKER_00]: Only."
     assert _rows(segments) == [("SPEAKER_00", "Only.", 0, 1)]
     assert speakers == ["SPEAKER_00"]
+
+
+def test_the_text_of_a_later_chunk_with_more_speakers_has_the_labels_of_its_segments():
+    first = {"start_time": 0, "transcription": "[SPEAKER_00]: a\n[SPEAKER_01]: b",
+             "segments": [_seg("SPEAKER_00", "a", 0, 1), _seg("SPEAKER_01", "b", 1, 2)]}
+    second = {"start_time": 100, "transcription": "[SPEAKER_00]: c\n[SPEAKER_01]: d\n[SPEAKER_02]: e\n(SPEAKER_00) f",
+              "segments": [_seg("SPEAKER_00", "c", 0, 1), _seg("SPEAKER_01", "d", 1, 2), _seg("SPEAKER_02", "e", 2, 3)]}
+
+    text, segments, _ = proc.merge_diarized_chunks([first, second])
+
+    assert text == ("[SPEAKER_00]: a\n[SPEAKER_01]: b\n"
+                    "[SPEAKER_02]: c\n[SPEAKER_03]: d\n[SPEAKER_04]: e\n(SPEAKER_02) f")
+    assert [s.speaker for s in segments[2:]] == ["SPEAKER_02", "SPEAKER_03", "SPEAKER_04"]
+
+
+def test_a_letter_label_is_replaced_as_a_label_and_left_alone_in_the_spoken_text():
+    first = {"start_time": 0, "transcription": "[A]: Hello.", "segments": [_seg("A", "Hello.", 0, 1)]}
+    second = {"start_time": 100, "transcription": "[A]: A good day, Anna.\nB: Bye, A.",
+              "segments": [_seg("A", "A good day, Anna.", 0, 1), _seg("B", "Bye, A.", 1, 2)]}
+
+    text, segments, speakers = proc.merge_diarized_chunks([first, second])
+
+    assert text == "[A]: Hello.\n[SPEAKER_00]: A good day, Anna.\nSPEAKER_01: Bye, A."
+    assert [(s.speaker, s.text) for s in segments] == [
+        ("A", "Hello."), ("SPEAKER_00", "A good day, Anna."), ("SPEAKER_01", "Bye, A.")]
+    assert speakers == ["A", "SPEAKER_00", "SPEAKER_01"]
+
+
+def test_a_segment_without_a_speaker_is_merged_beside_labelled_ones():
+    first = {"start_time": 0, "transcription": "x", "speakers": ["SPEAKER_00", None],
+             "segments": [_seg(None, "Noise.", 0, 1), _seg("SPEAKER_00", "Hello.", 1, 2)]}
+
+    _, segments, speakers = proc.merge_diarized_chunks([first])
+
+    assert [(s.speaker, s.text) for s in segments] == [(None, "Noise."), ("SPEAKER_00", "Hello.")]
+    assert speakers == ["SPEAKER_00"]
