@@ -180,16 +180,11 @@ def test_stored_events_are_announced_once_with_their_count(made):
     assert (envelope["data"]["recording_id"], envelope["data"]["events_count"]) == (rec_id, 2)
 
 
-@pytest.mark.xfail(strict=True, reason="an event without a start_datetime key is added with a NULL start; the flush "
-                                       "fails and every event of the reply is lost, after the earlier events of "
-                                       "the recording were already deleted")
 def test_an_event_without_a_start_does_not_cost_the_other_events(made):
     rec_id, _ = made.extract({"events": [event("Kept"), {"title": "No start at all"}]})
     assert [e.title for e in events_of(rec_id)] == ["Kept"]
 
 
-@pytest.mark.xfail(strict=True, reason="a null title raises TypeError on the slice and the event is dropped; the "
-                                       "'Untitled Event' fallback applies only when the key is absent")
 def test_an_event_with_a_null_title_is_stored_untitled(made):
     rec_id, _ = made.extract({"events": [{"title": None, "start_datetime": "2026-03-10T14:00:00"}]})
     assert [e.title for e in events_of(rec_id)] == ["Untitled Event"]

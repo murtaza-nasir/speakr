@@ -1356,6 +1356,13 @@ You must respond with valid JSON format only."""
                                 f"{event_data.get('end_datetime')!r}: {parse_err!r}"
                             )
 
+                # An event needs a start: the column is NOT NULL, and one
+                # failed row would take every event of the reply with it.
+                if start_dt is None:
+                    current_app.logger.warning(
+                        f"Skipping an event without a start_datetime for recording {recording_id}")
+                    continue
+
                 # Event times are floating wall-clock times: keep what the
                 # model wrote and drop any zone, so SQLite and PostgreSQL
                 # store the same value (mailr spec G5, open question 1).
@@ -1367,7 +1374,7 @@ You must respond with valid JSON format only."""
                 # Create event record
                 event = Event(
                     recording_id=recording_id,
-                    title=event_data.get('title', 'Untitled Event')[:200],
+                    title=str(event_data.get('title') or 'Untitled Event')[:200],
                     description=event_data.get('description', ''),
                     start_datetime=start_dt,
                     end_datetime=end_dt,
