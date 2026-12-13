@@ -38,7 +38,7 @@ from src.services import recording_ingestion
 from src.services.recording_ingestion import (
     ConversionDecision, ConvertedUpload, SizePolicy, SizeRecheck, StoredRecording,
     TagFolderSelection, UploadProbe, build_ingestion_response, check_extracted_audio_size,
-    convert_upload_in_request, decide_conversion, enforce_size_policy, enqueue_ingestion_jobs,
+    convert_upload_in_request, decide_conversion, kept_duration, enforce_size_policy, enqueue_ingestion_jobs,
     handle_duplicate_replay,
     handle_unique_conflict, has_video_after_failed_probe, ingest, lookup_duplicate, probe_upload,
     recheck_size_after_probe, resolve_size_policy, select_tags_and_folder, store_recording,
@@ -664,6 +664,43 @@ def test_immediate_conversion_errors_remove_staging_and_answer(staged, error, st
         assert response.get_json()["code"] == code
     assert not os.path.exists(staged)
     log_error.assert_called_once()
+
+
+def test_decide_conversion_defers_a_video_exactly_at_the_extracted_audio_limit():
+    with app.app_context():
+        at_limit = _decide(is_likely_video_by_ext=True, original_file_size=10 * MB)
+        over_limit = _decide(is_likely_video_by_ext=True, original_file_size=10 * MB + 1)
+    assert at_limit.extracted_audio_limit_mb == 10
+    assert (at_limit.conversion_deferred, at_limit.convert_in_request) == (True, False)
+    assert (over_limit.conversion_deferred, over_limit.convert_in_request) == (False, True)
+
+
+@pytest.mark.parametrize("full, start, end, expected", [
+    (60, 10, 30, 20.0),
+    (60, 10, None, 50.0),
+    (60, None, 30, 30.0),
+    # An end after the file ends at the file's length.
+    (60, 10, 90, 50.0),
+    # A span of zero or less is not a cut: the whole length is reported.
+    (60, 30, 30, 60.0),
+    (60, 40, 30, 60.0),
+    # Without a known length there is nothing to compute.
+    (0, 10, 30, 0),
+    (None, 10, 30, None),
+])
+def test_kept_duration(full, start, end, expected):
+    result = kept_duration(full, start, end)
+    assert result == expected
+    assert type(result) is type(expected)
+
+
+def test_post_extraction_size_guard_reports_the_size_in_megabytes(staged):
+    with app.app_context():
+        response, status = _guard(staged, 400)
+        body = response.get_json()
+    assert status == 413
+    assert body["extracted_audio_mb"] == 400.0
+    assert "The extracted audio is 400 MB, larger than the 10 MB" in body["error"]
 
 
 def _guard(staged, final_mb, limit=10, deferred=False):

@@ -153,6 +153,18 @@ def test_to_utc_naive_none_and_naive_passthrough():
     assert to_utc_naive(naive) is naive
 
 
+def test_to_utc_naive_gives_utc_when_the_process_zone_is_not_utc(monkeypatch):
+    import time
+    monkeypatch.setenv("TZ", "America/Chicago")
+    time.tzset()
+    try:
+        aware = datetime(2026, 7, 2, 12, 0, 0, tzinfo=timezone(timedelta(hours=2)))
+        assert to_utc_naive(aware) == datetime(2026, 7, 2, 10, 0, 0)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
 def test_to_utc_naive_converts_aware_to_utc_and_strips_tz():
     # UTC input: tzinfo stripped, clock unchanged
     aware_utc = datetime(2026, 7, 2, 16, 0, 0, tzinfo=timezone.utc)
