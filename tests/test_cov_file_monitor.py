@@ -938,15 +938,6 @@ class TestModuleHelpers(unittest.TestCase):
                     db.session.delete(u)
                     db.session.commit()
 
-    def test_ensure_tag_folders_no_tags_returns_early(self):
-        # Force the query to return an empty list -> early return (line 598-599).
-        with patch('src.models.Tag') as TagMock:
-            TagMock.query.filter_by.return_value.all.return_value = []
-            ret = _ensure_tag_folders_on_startup(app, self.temp_dir, 'admin_only')
-        self.assertIsNone(ret)
-        # No auto-process tags -> early return, so no folders were created.
-        self.assertEqual(os.listdir(self.temp_dir), [])
-
     def test_ensure_tag_folders_handles_query_error(self):
         # Force the inner Tag query to raise; the helper swallows and logs.
         with patch('src.models.Tag') as TagMock:

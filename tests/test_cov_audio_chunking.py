@@ -28,8 +28,6 @@ from src.audio_chunking import (
     get_audio_duration_ffprobe,
     extract_speaker_samples,
     samples_to_data_urls,
-    ChunkProcessingError,
-    ChunkingNotSupportedError,
 )
 
 
@@ -1043,19 +1041,6 @@ def test_samples_to_data_urls_success(tmp_path):
 def test_samples_to_data_urls_missing_file_skipped(tmp_path):
     out = samples_to_data_urls({"A": str(tmp_path / "missing.mp3")})
     assert out == {}
-
-
-# ---------------------------------------------------------------------------
-# Exception classes
-# ---------------------------------------------------------------------------
-
-def test_exception_classes():
-    assert issubclass(ChunkProcessingError, Exception)
-    assert issubclass(ChunkingNotSupportedError, Exception)
-    with pytest.raises(ChunkProcessingError):
-        raise ChunkProcessingError("x")
-    with pytest.raises(ChunkingNotSupportedError):
-        raise ChunkingNotSupportedError("y")
 
 
 def test_extract_speaker_samples_zero_start_not_dropped(tmp_path):

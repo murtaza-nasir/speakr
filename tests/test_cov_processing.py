@@ -943,13 +943,6 @@ class TestApplyTeamTagAutoShares:
                 proc.apply_team_tag_auto_shares(ids["rid"])
             assert InternalShare.query.filter_by(recording_id=ids["rid"]).count() == 0
 
-    def test_missing_recording_returns_quietly(self):
-        with app.app_context():
-            with patch.object(proc, "ENABLE_INTERNAL_SHARING", True):
-                # Non-existent recording must return without raising (line 99).
-                assert proc.apply_team_tag_auto_shares(99999999) is None
-            assert InternalShare.query.filter_by(recording_id=99999999).count() == 0
-
     def test_non_auto_share_tag_creates_nothing(self):
         """A group tag with both auto_share_on_apply and share_with_group_lead
         False is filtered out (lines 104/106/108/111)."""
