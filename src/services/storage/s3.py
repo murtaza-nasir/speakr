@@ -196,7 +196,15 @@ class S3StorageBackend:
         suffix = Path(key).suffix
         fd, tmp_path = tempfile.mkstemp(prefix='speakr_s3_', suffix=suffix)
         os.close(fd)
-        client.download_file(bucket, key, tmp_path)
+        try:
+            client.download_file(bucket, key, tmp_path)
+        except BaseException:
+            # The caller only removes a file this method returned.
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
         return MaterializedFile(local_path=tmp_path, cleanup_required=True)
 
     def presign_get_url(self, locator: StorageLocator, expires_seconds: int, response_content_type: Optional[str] = None,

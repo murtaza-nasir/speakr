@@ -26,9 +26,6 @@ class _FailingClient:
                            "ResponseMetadata": {"HTTPStatusCode": 404}}, "GetObject")
 
 
-@pytest.mark.xfail(strict=True, reason="materialize creates the temporary file before the download and does not "
-                                       "remove it when the download fails; the storage service only cleans up a "
-                                       "file that materialize returned")
 def test_a_failed_download_leaves_no_temporary_file(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     backend = S3StorageBackend(bucket="recordings")
