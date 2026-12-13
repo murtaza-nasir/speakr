@@ -97,6 +97,11 @@ def _autopause_failures() -> int:
         return 10
 
 
+# With trials switched off, how long a delivery of an auto-paused webhook
+# waits before the dispatcher looks at it again.
+PAUSED_RECHECK_SECONDS = 300
+
+
 def _trial_interval_seconds() -> int:
     """How often an auto-paused webhook gets a trial-fire delivery.
 
@@ -941,6 +946,14 @@ def run_dispatcher_pass(app=None, limit: int = 100) -> dict:
                 # pass as a trial. Subsequent queued deliveries for the
                 # same webhook are pushed past the trial interval so
                 # we recheck them after the next trial window.
+                if trial_interval_s == 0:
+                    # Trials are switched off: the webhook stays paused
+                    # until its owner enables it, and the delivery is
+                    # looked at again later so that it does not fill
+                    # every batch.
+                    delivery.next_retry_at = now + timedelta(seconds=PAUSED_RECHECK_SECONDS)
+                    delivery.status = 'failed'
+                    continue
                 if webhook.id in trialed_this_pass:
                     delivery.next_retry_at = now + timedelta(seconds=trial_interval_s)
                     delivery.status = 'failed'
@@ -977,7 +990,9 @@ def run_dispatcher_pass(app=None, limit: int = 100) -> dict:
                     # next trial forward by the interval.
                     delivery.next_retry_at = now + timedelta(seconds=trial_interval_s)
 
-        if attempted or trialed_this_pass:
+        # Also without an attempt: an abandoned or postponed delivery is
+        # stored, or it would be read again on every pass.
+        if due:
             db.session.commit()
         return {'attempted': attempted, **outcomes}
 

@@ -326,8 +326,6 @@ def test_the_trial_interval_is_one_hour_by_default(hooks, monkeypatch):
     assert _seconds_from_now(_row(did).next_retry_at) == pytest.approx(3600, abs=10)
 
 
-@pytest.mark.xfail(strict=True, reason="WEBHOOK_TRIAL_INTERVAL_SECONDS=0 is documented to disable trial deliveries "
-                   "(_trial_interval_seconds); the dispatcher sends a trial on every pass instead")
 def test_a_trial_interval_of_zero_sends_no_trial(hooks, monkeypatch):
     monkeypatch.setenv("WEBHOOK_TRIAL_INTERVAL_SECONDS", "0")
     wh = hooks(enabled=False, auto_paused=True, consecutive_failures=10)
@@ -339,9 +337,6 @@ def test_a_trial_interval_of_zero_sends_no_trial(hooks, monkeypatch):
 
 # --- a webhook that was switched off ---------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="run_dispatcher_pass commits only when a delivery was attempted: the "
-                   "permanent_failure of a delivery whose webhook is disabled is rolled back at the end of "
-                   "the pass, so the delivery stays pending and is read again on every pass")
 def test_a_delivery_of_a_disabled_webhook_is_abandoned(hooks):
     wh = hooks(enabled=False)
     did = _delivery(wh.id)
@@ -353,8 +348,6 @@ def test_a_delivery_of_a_disabled_webhook_is_abandoned(hooks):
     assert (row.status, row.next_retry_at, row.attempt_count) == ("permanent_failure", None, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="deliveries of a disabled webhook are never stored as abandoned (see the test "
-                   "above), so when they fill the dispatcher's batch no newer delivery is ever attempted")
 def test_abandoned_deliveries_do_not_hold_up_the_deliveries_behind_them(hooks):
     off, on = hooks(enabled=False), hooks()
     for n in range(2):
