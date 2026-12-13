@@ -363,10 +363,15 @@ class TestModeDispatch(unittest.TestCase):
     def test_single_user_not_configured(self):
         monitor = _make_monitor(self.temp_dir, self.uid, mode='single_user')
         monitor._scan_directory_for_user = MagicMock()
+        monitor._scan_tag_subdirectories = MagicMock()
+        # A cache entry under None: only the check of the setting prevents a scan.
+        monitor._username_to_id[None] = self.uid
         env = {k: v for k, v in os.environ.items() if k != 'AUTO_PROCESS_DEFAULT_USERNAME'}
-        with patch.dict(os.environ, env, clear=True):
+        with patch.dict(os.environ, env, clear=True), \
+             self.assertLogs(monitor.logger, level='WARNING') as logs:
             ret = monitor._scan_single_user_directory()
         self.assertIsNone(ret)
+        self.assertIn('AUTO_PROCESS_DEFAULT_USERNAME not configured', logs.output[0])
         # No default username configured -> nothing should be scanned.
         monitor._scan_directory_for_user.assert_not_called()
 
@@ -395,11 +400,23 @@ class TestUpdateUserCache(unittest.TestCase):
     def test_cache_skipped_when_recent(self):
         monitor = FileMonitor(self.temp_dir, check_interval=30)
         import time as _t
-        monitor._last_user_cache_update = _t.time()  # very recent
-        # If it tried to query, it would import src.app inside an app context;
-        # the early return means _valid_users stays empty.
-        monitor._update_user_cache()
-        self.assertEqual(monitor._valid_users, {})
+        recent = _t.time()
+        monitor._last_user_cache_update = recent
+        # A user is stored, so a refresh would fill the cache.
+        with app.app_context():
+            username = _uniq('fm_cache')
+            user = User(username=username, email=f'{username}@t.com', password='x')
+            db.session.add(user)
+            db.session.commit()
+            uid = user.id
+        try:
+            monitor._update_user_cache()
+            self.assertEqual(monitor._valid_users, {})
+            self.assertEqual(monitor._last_user_cache_update, recent)
+        finally:
+            with app.app_context():
+                db.session.delete(db.session.get(User, uid))
+                db.session.commit()
 
     def test_cache_populates_admin_and_users(self):
         monitor = FileMonitor(self.temp_dir, check_interval=30)
@@ -861,8 +878,17 @@ class TestModuleHelpers(unittest.TestCase):
         m = FileMonitor(self.temp_dir, check_interval=30)
         m.running = True
         fm_module.file_monitor = m
-        # Should return immediately without touching env / creating a new one.
-        start_file_monitor()
+        # With auto-processing on, only the running monitor prevents a second one.
+        env = {
+            'ENABLE_AUTO_PROCESSING': 'true',
+            'AUTO_PROCESS_WATCH_DIR': self.temp_dir,
+            'AUTO_PROCESS_MODE': 'admin_only',
+        }
+        with patch.dict(os.environ, env), \
+             patch.object(fm_module, 'FileMonitor') as monitor_class, \
+             patch.object(fm_module, '_ensure_tag_folders_on_startup', lambda *a, **kw: None):
+            start_file_monitor()
+        monitor_class.assert_not_called()
         self.assertIs(fm_module.file_monitor, m)
 
     def test_start_enabled_starts_monitor_without_real_thread(self):

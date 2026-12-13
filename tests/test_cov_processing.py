@@ -647,11 +647,16 @@ def test_transcribe_with_connector_persists_resolved_hints():
 
 
 def test_transcribe_with_connector_resolved_hints_default_none():
-    """With no hints and no admin default, resolved hints persist as NULL (#309)."""
+    """With no hints and no admin default, resolved hints persist as NULL (#309).
+
+    The recording starts with values of an earlier run, so the test fails
+    when the two columns are not written."""
     import time as _time
     with app.app_context():
         user = _make_user("trans_hints_none")
-        rec = _make_recording(user.id, transcription=None, status="PENDING")
+        rec = _make_recording(user.id, transcription=None, status="PENDING",
+                              resolved_hotwords="old words",
+                              resolved_initial_prompt="old prompt")
         rid = rec.id
         connector = _make_connector(text="Body.")
 

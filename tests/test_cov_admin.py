@@ -18,6 +18,7 @@ Run:
 """
 
 import uuid
+from urllib.parse import urlparse
 from datetime import datetime
 from unittest.mock import patch, MagicMock
 
@@ -139,7 +140,8 @@ def test_admin_html_page_non_admin_redirects(normal_client):
     """The /admin HTML dashboard redirects a plain user away (not 403)."""
     resp = normal_client.get('/admin')
     assert resp.status_code == 302
-    assert '/admin' not in resp.headers.get('Location', '/admin').rstrip('/').split('?')[0] or True
+    # The target is the recordings index, not a management page.
+    assert urlparse(resp.headers['Location']).path == '/'
 
 
 def test_admin_html_page_admin_ok(admin_client):

@@ -225,9 +225,17 @@ def test_enqueue_does_not_autostart_when_workers_zero(track):
 # _claim_next_job
 # --------------------------------------------------------------------------
 
-def test_claim_returns_none_when_no_matching_jobs():
-    # Use a job_type that no one ever enqueues to guarantee emptiness.
+def test_claim_returns_none_when_no_matching_jobs(track):
+    # A queued job of another type is not claimed and stays queued.
+    uid = _make_user(); track.user_ids.append(uid)
+    rid = _make_recording(uid, status="QUEUED"); track.recording_ids.append(rid)
+    jid = job_queue.enqueue(uid, rid, "transcribe"); track.job_ids.append(jid)
+
     assert job_queue._claim_next_job(["__nonexistent_type__"], "transcription") is None
+
+    db.session.expire_all()
+    assert db.session.get(ProcessingJob, jid).status == "queued"
+    assert db.session.get(Recording, rid).status == "QUEUED"
 
 
 def test_claim_marks_job_processing_and_recording_processing(track):
@@ -778,8 +786,11 @@ def test_emit_started_webhook_dispatches_event(track):
 
 
 def test_emit_started_webhook_noop_for_unmapped_type(track):
+    # The recording exists, so only the job type prevents the event.
+    uid = _make_user(); track.user_ids.append(uid)
+    rid = _make_recording(uid); track.recording_ids.append(rid)
     with patch("src.services.webhook_dispatch.emit_webhook_event") as emit:
-        job_queue._emit_started_webhook("summarize", 123)
+        job_queue._emit_started_webhook("summarize", rid)
     emit.assert_not_called()
 
 
@@ -988,11 +999,15 @@ def test_cleanup_old_jobs_keeps_recent(track):
                            status="completed",
                            completed_at=datetime.utcnow() - timedelta(hours=1))
     db.session.add(recent); db.session.commit()
-    track.job_ids.append(recent.id)
+    recent_id = recent.id
+    track.job_ids.append(recent_id)
 
     job_queue.cleanup_old_jobs(max_age_hours=24)
 
-    assert db.session.get(ProcessingJob, recent.id) is not None
+    # The cleanup deletes in bulk without updating the session, so the row is
+    # read from the table again.
+    db.session.expire_all()
+    assert ProcessingJob.query.filter_by(id=recent_id).count() == 1
 
 
 def test_a_failed_summary_job_keeps_the_transcript(track):

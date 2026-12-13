@@ -269,9 +269,13 @@ def test_get_api_client_none_in_local_mode(local_emb):
 
 
 def test_get_embedding_model_none_without_local_lib(local_emb):
-    # sentence-transformers not installed in test image -> None.
+    # Without sentence-transformers the model is not loaded at all.
+    loader = MagicMock()
     with app.app_context():
-        assert local_emb.get_embedding_model() is None
+        with patch.object(local_emb, "SentenceTransformer", loader):
+            local_emb._embedding_model = None
+            assert local_emb.get_embedding_model() is None
+    loader.assert_not_called()
 
 
 def test_get_embedding_model_none_in_api_mode_even_with_local_lib(api_emb):
