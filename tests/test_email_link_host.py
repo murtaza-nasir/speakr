@@ -108,13 +108,13 @@ def _notices():
 
 
 def _admin_id():
-    return User.query.filter_by(username=f'linkhost_admin_{os.getpid()}').one().id
+    return User.query.filter_by(username=f'link_admin_{os.getpid()}').one().id
 
 
 @pytest.fixture
 def admin():
     with app.app_context():
-        u = User(username=f'linkhost_admin_{os.getpid()}', email=f'linkhost_admin_{os.getpid()}@example.com',
+        u = User(username=f'link_admin_{os.getpid()}', email=f'link_admin_{os.getpid()}@example.com',
                  password='x', is_admin=True)
         db.session.add(u)
         db.session.commit()
