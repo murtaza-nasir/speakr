@@ -389,25 +389,32 @@ def test_process_job_transcribe_dispatches_task_and_completes(track):
     assert refreshed.completed_at is not None
 
 
-def test_transcribe_uses_original_filename_when_set(track):
-    """When recording.original_filename is set, it is passed to the ASR task.
+@pytest.mark.parametrize("original_filename,materialized,expected", [
+    # The materialized basename ("mat_name.mp3") is deliberately different
+    # from the original filename so the two are distinguishable.
+    pytest.param("my recording.mp3", "/var/tmp/mat_name.mp3", "my recording.mp3",
+                 id="original_filename_when_set"),
+    pytest.param("", "/var/tmp/materialized_basename.mp3", "materialized_basename.mp3",
+                 id="basename_when_no_original_filename"),
+])
+def test_transcribe_filename_for_asr(track, original_filename, materialized, expected):
+    """recording.original_filename is passed to the ASR task when it is set;
+    when it is empty, the materialized basename is used.
 
-    Mutation guard for `_run_audio_job` line 432
+    Mutation guard for `_run_audio_job`
     (`recording.original_filename or os.path.basename(filepath)`): the
-    `or`->`and` mutation yields `original_filename and basename` == basename
-    whenever original_filename is truthy, wrongly dropping the real filename.
-    The materialized basename ("mat_name.mp3") is deliberately different from
-    the original_filename ("my recording.mp3") so the two are distinguishable.
+    `or`->`and` mutation yields the basename whenever original_filename is
+    truthy, wrongly dropping the real filename, and the empty string when
+    original_filename is empty.
     """
     uid = _make_user(); track.user_ids.append(uid)
-    rid = _make_recording(uid, status="QUEUED",
-                          original_filename="my recording.mp3")
+    rid = _make_recording(uid, status="QUEUED", original_filename=original_filename)
     track.recording_ids.append(rid)
     jid = job_queue.enqueue(uid, rid, "transcribe"); track.job_ids.append(jid)
     job = _claim(rid, ["transcribe"], "transcription")
 
     fake_task = MagicMock()
-    storage = _fake_materialized("/var/tmp/mat_name.mp3")
+    storage = _fake_materialized(materialized)
     with patch("src.tasks.processing.transcribe_audio_task", fake_task), \
          patch("src.services.storage.get_storage_service", return_value=storage), \
          patch("os.path.exists", return_value=True), \
@@ -418,34 +425,7 @@ def test_transcribe_uses_original_filename_when_set(track):
     fake_task.assert_called_once()
     # positional: app_context, recording_id, filepath, filename_for_asr, start
     args = fake_task.call_args[0]
-    assert args[3] == "my recording.mp3"     # original filename, NOT basename
-
-
-def test_transcribe_falls_back_to_basename_when_no_original_filename(track):
-    """When original_filename is empty, the materialized basename is used.
-
-    Same line-432 guard from the other direction: with an empty
-    original_filename, the correct `or` expression returns
-    basename(filepath); the `and` mutant would return the empty string.
-    """
-    uid = _make_user(); track.user_ids.append(uid)
-    rid = _make_recording(uid, status="QUEUED", original_filename="")
-    track.recording_ids.append(rid)
-    jid = job_queue.enqueue(uid, rid, "transcribe"); track.job_ids.append(jid)
-    job = _claim(rid, ["transcribe"], "transcription")
-
-    fake_task = MagicMock()
-    storage = _fake_materialized("/var/tmp/materialized_basename.mp3")
-    with patch("src.tasks.processing.transcribe_audio_task", fake_task), \
-         patch("src.services.storage.get_storage_service", return_value=storage), \
-         patch("os.path.exists", return_value=True), \
-         patch.object(job_queue, "_emit_started_webhook"), \
-         patch.object(job_queue, "_emit_completion_webhook"):
-        job_queue._process_job(job)
-
-    fake_task.assert_called_once()
-    args = fake_task.call_args[0]
-    assert args[3] == "materialized_basename.mp3"   # basename fallback, not ""
+    assert args[3] == expected
 
 
 def test_process_job_summarize_dispatches_summary_task(track):
@@ -719,6 +699,11 @@ def test_process_job_missing_recording_fails(track):
     "Invalid API key provided",
     "quota exceeded for this month",
     "unsupported format",
+    # A 401, a 403 and the bare words stay permanent beside the 5xx rule (#594).
+    "ASR request failed with status 401: unauthorized",
+    "unauthorized",
+    "Error code: 403 - Forbidden",
+    "Tencent ASR task had no clear outcome",
 ])
 def test_is_permanent_error_true(msg):
     assert job_queue._is_permanent_error(msg) is True
@@ -1302,16 +1287,6 @@ def test_http_5xx_with_permanent_words_is_transient(msg):
     assert job_queue._is_permanent_error(msg) is False
 
 
-@pytest.mark.parametrize("msg", [
-    "ASR request failed with status 401: unauthorized",
-    "unauthorized",
-    "Error code: 403 - Forbidden",
-    "Tencent ASR task had no clear outcome",
-])
-def test_status_401_unauthorized_stays_permanent(msg):
-    assert job_queue._is_permanent_error(msg) is True
-
-
 @pytest.mark.parametrize("error", [
     _500_UNAUTHORIZED,
     "Error code: 500 - internal server error",
@@ -1446,12 +1421,6 @@ def test_an_empty_transcript_sends_one_failed_webhook_and_one_failure_email(trac
     assert EMPTY_TRANSCRIPT_MESSAGE in text
 
 
-def test_an_empty_transcript_mails_nobody_who_did_not_opt_in(track):
-    rid, jid, emit, send = _empty_transcript_job(track, notify=False)
-    assert [c.kwargs["event_type"] for c in emit.call_args_list] == ["recording.transcription.failed"]
-    send.assert_not_called()
-
-
 OVER_BUDGET = "Monthly transcription budget exceeded (120 of 100 minutes used)."
 
 
@@ -1471,9 +1440,12 @@ def test_an_exhausted_budget_sends_one_failed_webhook_and_one_failure_email(trac
     assert OVER_BUDGET in text
 
 
-def test_an_exhausted_budget_mails_nobody_who_did_not_opt_in(track):
-    rid, jid, emit, send = _empty_transcript_job(track, notify=False, message=OVER_BUDGET,
-                                                 returns_message=True)
+@pytest.mark.parametrize("failure", [
+    pytest.param({}, id="empty_transcript"),
+    pytest.param({"message": OVER_BUDGET, "returns_message": True}, id="exhausted_budget"),
+])
+def test_a_failed_transcription_mails_nobody_who_did_not_opt_in(track, failure):
+    rid, jid, emit, send = _empty_transcript_job(track, notify=False, **failure)
     assert [c.kwargs["event_type"] for c in emit.call_args_list] == ["recording.transcription.failed"]
     send.assert_not_called()
 

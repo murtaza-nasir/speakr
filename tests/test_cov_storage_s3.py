@@ -73,15 +73,14 @@ def s3_locator(bucket='mybucket', key='audio/file.mp3'):
 # build_locator
 # ---------------------------------------------------------------------------
 
-def test_build_locator():
-    backend = make_backend()
-    assert backend.build_locator('audio/file.mp3') == 's3://mybucket/audio/file.mp3'
-
-
-def test_build_locator_normalizes_key():
-    backend = make_backend()
+@pytest.mark.parametrize("key", [
+    pytest.param('audio/file.mp3', id="plain_key"),
     # leading slashes + doubled slashes get normalized away
-    assert backend.build_locator('/audio//file.mp3') == 's3://mybucket/audio/file.mp3'
+    pytest.param('/audio//file.mp3', id="leading_and_doubled_slashes"),
+])
+def test_build_locator(key):
+    backend = make_backend()
+    assert backend.build_locator(key) == 's3://mybucket/audio/file.mp3'
 
 
 # ---------------------------------------------------------------------------

@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import User, Recording, Tag, Folder, RecordingTag, SystemSetting
-from src.utils.ffmpeg_utils import AUDIO_DECODE_FAILED_MESSAGE
+from src.utils.ffmpeg_utils import AUDIO_DECODE_FAILED_MESSAGE, FFmpegNotFoundError, FFmpegTimeoutError
 from src.utils.ffprobe import FFProbeError
 
 from tests.support import login as _login
@@ -680,36 +680,27 @@ def test_upload_empty_file_is_rejected_before_conversion():
         _cleanup(user)
 
 
-def test_upload_conversion_timeout_is_a_server_error():
+@pytest.mark.parametrize("user_prefix,error,filename,expected", [
+    pytest.param("up_ff_timeout", FFmpegTimeoutError("Compression of x.flac to mp3 timed out after 3600s"),
+                 "long.flac", {"error": "Audio conversion timed out.", "code": "audio_conversion_timeout"},
+                 id="conversion_timeout"),
+    pytest.param("up_ff_missing", FFmpegNotFoundError("no ffmpeg"),
+                 "a.flac", {"error": "Audio conversion tool (FFmpeg) not found on server.",
+                            "code": "audio_converter_missing"},
+                 id="ffmpeg_missing"),
+])
+def test_upload_conversion_failure_is_a_server_error_and_removes_staging_copy(user_prefix, error, filename,
+                                                                               expected):
     with app.app_context():
-        user = _mk_user("up_ff_timeout")
+        user = _mk_user(user_prefix)
         client = app.test_client()
         _login(client, user)
         staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        from src.utils.ffmpeg_utils import FFmpegTimeoutError
         with _upload_mocks(staging), \
-             patch("src.services.recording_ingestion.convert_if_needed",
-                   side_effect=FFmpegTimeoutError("Compression of x.flac to mp3 timed out after 3600s")):
-            resp = _do_upload(client, filename="long.flac")
+             patch("src.services.recording_ingestion.convert_if_needed", side_effect=error):
+            resp = _do_upload(client, filename=filename)
         assert resp.status_code == 500
-        assert resp.get_json() == {"error": "Audio conversion timed out.", "code": "audio_conversion_timeout"}
-        assert os.listdir(staging) == []
-        _cleanup(user)
-
-
-def test_upload_ffmpeg_missing_stays_500_and_removes_staging_copy():
-    with app.app_context():
-        user = _mk_user("up_ff_missing")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        from src.utils.ffmpeg_utils import FFmpegNotFoundError
-        with _upload_mocks(staging), \
-             patch("src.services.recording_ingestion.convert_if_needed", side_effect=FFmpegNotFoundError("no ffmpeg")):
-            resp = _do_upload(client, filename="a.flac")
-        assert resp.status_code == 500
-        assert resp.get_json() == {"error": "Audio conversion tool (FFmpeg) not found on server.",
-                                   "code": "audio_converter_missing"}
+        assert resp.get_json() == expected
         assert os.listdir(staging) == []
         _cleanup(user)
 

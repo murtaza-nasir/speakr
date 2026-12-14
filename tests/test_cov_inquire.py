@@ -187,23 +187,14 @@ def test_inquire_page_requires_login(client):
     assert resp.status_code in (302, 401)
 
 
-def test_search_requires_login(client):
-    resp = client.post('/api/inquire/search', json={'query': 'x'})
-    assert resp.status_code in (302, 401)
-
-
-def test_chat_requires_login(client):
-    resp = client.post('/api/inquire/chat', json={'message': 'x'})
-    assert resp.status_code in (302, 401)
-
-
-def test_sessions_get_requires_login(client):
-    resp = client.get('/api/inquire/sessions')
-    assert resp.status_code in (302, 401)
-
-
-def test_available_filters_requires_login(client):
-    resp = client.get('/api/inquire/available_filters')
+@pytest.mark.parametrize("method,path,body", [
+    pytest.param("POST", "/api/inquire/search", {"query": "x"}, id="search"),
+    pytest.param("POST", "/api/inquire/chat", {"message": "x"}, id="chat"),
+    pytest.param("GET", "/api/inquire/sessions", None, id="sessions_get"),
+    pytest.param("GET", "/api/inquire/available_filters", None, id="available_filters"),
+])
+def test_inquire_api_requires_login(client, method, path, body):
+    resp = client.open(path, method=method, json=body)
     assert resp.status_code in (302, 401)
 
 

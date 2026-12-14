@@ -91,9 +91,17 @@ def test_config_overlap_seconds_from_env(monkeypatch):
     assert cfg.overlap_seconds == 7
 
 
-def test_config_disabled_via_env(monkeypatch):
+@pytest.mark.parametrize("specs", [
+    pytest.param(None, id="no_connector_specs"),
+    # Connector specs with no hard limit and no internal chunking.
+    pytest.param(make_specs(recommended_chunk_seconds=480), id="connector_specs_without_hard_limits"),
+])
+def test_config_disabled_via_env(monkeypatch, specs):
+    # ENABLE_CHUNKING=false returns the disabled config, with or without
+    # connector specs (as long as there are no hard limits and the connector
+    # doesn't chunk internally).
     monkeypatch.setenv("ENABLE_CHUNKING", "false")
-    cfg = get_effective_chunking_config(None)
+    cfg = get_effective_chunking_config(specs)
     assert cfg.enabled is False
     assert cfg.mode == "none"
     assert cfg.source == "disabled"
@@ -229,18 +237,6 @@ def test_config_connector_recommended_soft_enabled():
     cfg = get_effective_chunking_config(specs)
     assert cfg.enabled is True
     assert cfg.source == "connector_recommended"
-
-
-def test_config_disabled_branch_enabled_false(monkeypatch):
-    # Disabled-via-env branch (ENABLE_CHUNKING=false) returns the disabled config
-    # with enabled=False, regardless of connector specs (as long as there are no
-    # hard limits and the connector doesn't chunk internally).
-    monkeypatch.setenv("ENABLE_CHUNKING", "false")
-    specs = make_specs(recommended_chunk_seconds=480)
-    cfg = get_effective_chunking_config(specs)
-    assert cfg.enabled is False
-    assert cfg.mode == "none"
-    assert cfg.source == "disabled"
 
 
 # ---------------------------------------------------------------------------
@@ -481,25 +477,33 @@ def test_calc_chunking_duration_mode(monkeypatch):
     assert dur == pytest.approx(600.0)
 
 
-def test_calc_chunking_size_only_connector_user_duration(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "300s")
-    specs = make_specs(max_file_size_bytes=25 * 1024 * 1024)
-    svc = AudioChunkingService()
+_MB = 1024 * 1024
+
+
+@pytest.mark.parametrize("limit,max_file_size,size,total,expected_num,expected_dur", [
+    # 30MB, 3000s: a limit under five minutes gives chunks of five minutes.
+    pytest.param("60s", 25 * _MB, 30 * _MB, 3000.0, 10, 300.0,
+                 id="limit_under_five_minutes_gives_chunks_of_five_minutes"),
     # 15.4MB, 1020s: fits the size cap, but ceil(1020/300)=4 chunks by duration,
     # which divide the file without overlapping.
-    num, dur = svc.calculate_optimal_chunking(int(15.4 * 1024 * 1024), 1020.0, specs)
-    assert num == 4
-    assert dur == pytest.approx(255.0)
-
-
-def test_calc_chunking_size_cap_raises_chunks_above_user_duration(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "1200s")
-    specs = make_specs(max_file_size_bytes=25 * 1024 * 1024)
-    svc = AudioChunkingService()
+    pytest.param("300s", 25 * _MB, int(15.4 * _MB), 1020.0, 4, 255.0,
+                 id="user_duration_inside_the_size_cap"),
     # 66MB, 3000s: 1200s gives 3 chunks of 22MB, over the cap (20MB * 0.95), so 4.
-    num, dur = svc.calculate_optimal_chunking(66 * 1024 * 1024, 3000.0, specs)
-    assert num == 4
-    assert dur == pytest.approx(750.0)
+    pytest.param("1200s", 25 * _MB, 66 * _MB, 3000.0, 4, 750.0,
+                 id="size_cap_raises_chunks_above_user_duration"),
+    # 24MB, 600s, cap 4MB: 300s chunks would be 12MB, so the cap needs 7 chunks.
+    pytest.param("60s", 5 * _MB, 24 * _MB, 600.0, 7, 600.0 / 7,
+                 id="size_cap_wins_over_the_five_minute_minimum"),
+])
+def test_calc_chunking_size_only_connector_user_duration(monkeypatch, limit, max_file_size, size, total,
+                                                         expected_num, expected_dur):
+    monkeypatch.setenv("CHUNK_LIMIT", limit)
+    specs = make_specs(max_file_size_bytes=max_file_size)
+    svc = AudioChunkingService()
+    num, dur = svc.calculate_optimal_chunking(size, total, specs)
+    assert num == expected_num
+    assert dur == pytest.approx(expected_dur)
+    assert num * dur == pytest.approx(total)
 
 
 def test_calc_chunking_min_duration_clamp(monkeypatch):
@@ -1112,21 +1116,6 @@ def test_a_limit_under_five_minutes_does_not_send_the_same_audio_twice(monkeypat
     specs = make_specs(max_file_size_bytes=25 * 1024 * 1024)
     num, dur = AudioChunkingService().calculate_optimal_chunking(int(size_mb * 1024 * 1024), total, specs)
     assert _covered(num, dur, total) == pytest.approx(total)
-
-
-def test_a_limit_under_five_minutes_gives_chunks_of_five_minutes(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "60s")
-    specs = make_specs(max_file_size_bytes=25 * 1024 * 1024)
-    num, dur = AudioChunkingService().calculate_optimal_chunking(30 * 1024 * 1024, 3000.0, specs)
-    assert (num, dur) == (10, pytest.approx(300.0))
-
-
-def test_the_size_cap_wins_over_the_five_minute_minimum(monkeypatch):
-    monkeypatch.setenv("CHUNK_LIMIT", "60s")
-    specs = make_specs(max_file_size_bytes=5 * 1024 * 1024)  # cap 4MB
-    # 600s of 24MB: 300s chunks would be 12MB, so the cap needs 7 chunks
-    num, dur = AudioChunkingService().calculate_optimal_chunking(24 * 1024 * 1024, 600.0, specs)
-    assert num == 7 and num * dur == pytest.approx(600.0)
 
 
 def test_a_connector_with_a_duration_and_a_size_limit_caps_the_chunk_size(monkeypatch):

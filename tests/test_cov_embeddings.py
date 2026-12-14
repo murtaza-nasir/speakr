@@ -146,14 +146,12 @@ def test_chunk_empty_returns_empty(local_emb):
     assert local_emb.chunk_transcription(None) == []
 
 
-def test_chunk_short_returns_single(local_emb):
-    text = "A short transcript."
-    assert local_emb.chunk_transcription(text, max_chunk_length=500) == [text]
-
-
-def test_chunk_exactly_at_limit_returns_single(local_emb):
-    text = "x" * 50
-    assert local_emb.chunk_transcription(text, max_chunk_length=50) == [text]
+@pytest.mark.parametrize("text,max_chunk_length", [
+    pytest.param("A short transcript.", 500, id="below_the_limit"),
+    pytest.param("x" * 50, 50, id="exactly_at_the_limit"),
+])
+def test_chunk_short_returns_single(local_emb, text, max_chunk_length):
+    assert local_emb.chunk_transcription(text, max_chunk_length=max_chunk_length) == [text]
 
 
 def test_chunk_long_text_splits_multiple(local_emb):
@@ -237,26 +235,28 @@ def test_serialize_gated_off_when_unavailable(local_emb):
 # _is_transient_embedding_error
 # ===========================================================================
 
-@pytest.mark.parametrize("msg", [
+_TRANSIENT_MESSAGES = [
     "Connection timed out",
     "rate limit exceeded",
     "429 Too Many Requests",
     "503 Service Unavailable",
     "The server is overloaded, please try again",
     "connection reset by peer",
-])
-def test_transient_errors_detected(api_emb, msg):
-    assert api_emb._is_transient_embedding_error(Exception(msg)) is True
-
-
-@pytest.mark.parametrize("msg", [
+]
+_NON_TRANSIENT_MESSAGES = [
     "invalid api key",
     "model not found",
     "401 Unauthorized",
     "no such model",
+]
+
+
+@pytest.mark.parametrize("msg,transient", [
+    *[pytest.param(m, True, id=f"transient: {m}") for m in _TRANSIENT_MESSAGES],
+    *[pytest.param(m, False, id=f"not transient: {m}") for m in _NON_TRANSIENT_MESSAGES],
 ])
-def test_non_transient_errors_detected(api_emb, msg):
-    assert api_emb._is_transient_embedding_error(Exception(msg)) is False
+def test_transient_errors_detected(api_emb, msg, transient):
+    assert api_emb._is_transient_embedding_error(Exception(msg)) is transient
 
 
 # ===========================================================================

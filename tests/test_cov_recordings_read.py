@@ -1031,13 +1031,17 @@ def test_status_only_owner(owner):
     assert resp.get_json()["status"] == "COMPLETED"
 
 
-def test_status_only_non_owner_denied(owner, other):
+@pytest.mark.parametrize("url", [
+    pytest.param("/recording/{rid}/status", id="recording_status_address"),
+    pytest.param("/status/{rid}", id="old_status_address"),
+])
+def test_status_only_non_owner_denied(owner, other, url):
     with _db():
         u = db.session.get(User, owner)
         rid = make_recording(u).id
     c = new_client()
     login(c, other)
-    resp = c.get(f"/recording/{rid}/status")
+    resp = c.get(url.format(rid=rid))
     assert resp.status_code == 404
 
 
@@ -1073,16 +1077,6 @@ def test_old_status_address_does_not_refresh_the_recording(owner, monkeypatch):
     monkeypatch.setattr(db.session, "refresh", lambda *a, **k: refreshed.append(a))
     assert c.get(f"/status/{rid}").status_code == 200
     assert refreshed == []
-
-
-def test_full_status_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u).id
-    c = new_client()
-    login(c, other)
-    resp = c.get(f"/status/{rid}")
-    assert resp.status_code == 404
 
 
 def test_batch_status_only_accessible(owner, other):
