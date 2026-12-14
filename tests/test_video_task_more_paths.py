@@ -99,8 +99,6 @@ def test_a_video_on_a_server_without_ffmpeg_is_failed_with_a_text_that_names_no_
 
 # --- extracted audio that cannot be stored -----------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="storage refused the extracted audio: mime_type is set to the audio type "
-                                       "while audio_path still names the video")
 def test_extracted_audio_that_cannot_be_stored_leaves_the_type_of_the_stored_video(task):
     run = task(retention=False, upload_error=OSError("No space left on device"))
 

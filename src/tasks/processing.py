@@ -2242,8 +2242,9 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                                     current_app.logger.warning(f"Failed to delete original source after audio extraction: {loggable_error(cleanup_err, old_audio_locator)}")
                         except Exception:
                             # Do NOT persist temporary extracted path in DB. Keep previous locator and continue
-                            # processing with the local extracted file for this job only.
-                            recording.mime_type = audio_mime_type
+                            # processing with the local extracted file for this job only. The type is
+                            # left alone too: when the upload was refused, the stored file is still the
+                            # video, and the type is what the player and the downloads go by.
                             db.session.commit()
                             current_app.logger.warning(
                                 "Failed to persist extracted audio via storage layer; keeping previous recording.audio_path and continuing with temporary local file",
