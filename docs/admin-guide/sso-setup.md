@@ -158,7 +158,7 @@ A tool server such as Open WebUI belongs in `sso_api_allowed_clients` only, neve
 
 With `sso_api_client_scopes`, the scopes of single apps are narrowed. A listed client gets the scopes of its pair that are also in `sso_api_scopes`, so `sso_api_scopes` stays the outer limit for every app. A client that is not listed keeps `sso_api_scopes`. The limit applies to each request made with an access token of that app, and to the exchange: the scopes requested there must be within the limit of the exchanging client, and a token from a request without `scopes` is given every scope within that limit.
 
-Unknown scope names are ignored, and `full` is never granted. A pair without `=` or without a client ID is ignored. A listed client that ends up with no scope, for example `abc123=` or `abc123=bogus`, is refused: its access tokens get the same `401` as an invalid token, and an exchange for it gets `400` with `"allowed_scopes": []`.
+Unknown scope names are ignored, and `full` and `voice` are never granted: neither `sso_api_scopes` nor `sso_api_client_scopes` gives an SSO access token or an exchanged token the `voice` scope of [voice identification](system-settings.md#voice-identification-through-the-api). A pair without `=` or without a client ID is ignored. A listed client that ends up with no scope, for example `abc123=` or `abc123=bogus`, is refused: its access tokens get the same `401` as an invalid token, and an exchange for it gets `400` with `"allowed_scopes": []`.
 
 In the following example, an assistant tool server such as Open WebUI (client ID `owui-client`) is limited to `read`, and a mail app that syncs in the background (client ID `mail-client`) is given `read`, `write`, `upload`, `share` and `webhooks`. In `.env`:
 

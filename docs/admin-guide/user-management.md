@@ -30,6 +30,8 @@ Use this permission to control external information sharing on a per-user basis.
 
 **Meeting Bot Permission**: The **Can record meetings with the bot** checkbox in the user edit dialog allows the user to send a bot to a meeting. It is off by default, because each bot uses server resources and records other people, and it has an effect only when a meeting-bot service is set up. See [Meeting bots](meeting-bots.md).
 
+**Voice Identification Permission**: The **Can identify voices through the API** checkbox in the user edit dialog allows the user to create an API token with the `voice` scope and to use it on `POST /api/v1/speakers/identify`. It is off by default, because voice profiles are biometric data, and it has an effect only while the `enable_voice_identify` setting is on. See [Voice identification through the API](system-settings.md#voice-identification-through-the-api).
+
 **Group Creation Permission**: The **Can create groups** checkbox in the user edit dialog allows the user to create groups. It takes effect only while the **permission_create_groups** system setting is `selected`. The checkbox is hidden for site admins, who can always create groups. See [Who Can Create Groups](group-management.md#who-can-create-groups).
 
 ### Token Budget Management

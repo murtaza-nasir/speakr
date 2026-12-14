@@ -222,6 +222,13 @@ def is_registration_domain_allowed(email: str) -> bool:
     return domain in allowed
 
 
+def _voice_identify_available(user) -> bool:
+    """Whether Account settings offers the voice scope for a new API token
+    (src/services/voice_identify.py): the server setting and the permission."""
+    from src.services import voice_identify
+    return voice_identify.available_for(user)
+
+
 def _email_notifications_available(user) -> bool:
     """Whether to offer this user the completion-email toggle (#386).
 
@@ -1226,6 +1233,7 @@ def account():
                            sso_linked=sso_linked,
                            sso_subject=current_user.sso_subject,
                            has_password=bool(current_user.password),
+                           voice_identify_available=_voice_identify_available(current_user),
                            password_login_disabled=password_login_disabled,
                            speaker_embeddings_enabled=connector_supports_speaker_embeddings,
                            email_notifications_available=_email_notifications_available(current_user),

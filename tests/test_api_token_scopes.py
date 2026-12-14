@@ -235,7 +235,8 @@ def test_rate_limits_are_per_token():
             from flask import request
             request.environ["_speakr_api_token"] = (type("T", (), {"id": tid})(), False)
             assert ta.token_rate_key() == f"token:{tid}"
-    assert ta._RATE_LIMITS == {"read": "120 per minute", "write": "30 per minute", "process": "10 per minute"} \
+    assert ta._RATE_LIMITS == {"read": "120 per minute", "write": "30 per minute", "process": "10 per minute",
+                               "voice": "20 per minute"} \
         or os.environ.get("API_TOKEN_RATE_LIMIT_READ")
     assert ta._rate_category({"read"}) == "read"
     assert ta._rate_category({"process"}) == "process"
@@ -247,7 +248,7 @@ def test_the_account_budget_defaults_to_twice_the_token_budget():
     assert ta._doubled("120 per minute") == "240 per minute"
     assert ta._doubled("10/second; 100 per 5 minutes") == "20 per second; 200 per 5 minute"
     assert ta._doubled("not a limit") is None
-    if not any(os.environ.get(f"API_USER_RATE_LIMIT_{k}") for k in ("READ", "WRITE", "PROCESS")):
+    if not any(os.environ.get(f"API_USER_RATE_LIMIT_{k}") for k in ("READ", "WRITE", "PROCESS", "VOICE")):
         assert ta._USER_RATE_LIMITS == {k: ta._doubled(v) for k, v in ta._RATE_LIMITS.items()}
 
 

@@ -816,6 +816,9 @@ def enforce_token_scopes():
     unchanged. A scoped token must come from a header, may only reach routes
     marked with require_scope, and must hold every scope the route needs.
     A refused request therefore has no side effect and fires no webhook.
+
+    A scope in EXPLICIT_SCOPES (voice, #705) is the exception for full tokens:
+    a full token does not include it and is refused on a route that needs it.
     """
     if not request.endpoint or request.endpoint == 'static':
         return
@@ -823,7 +826,14 @@ def enforce_token_scopes():
         return  # a browser session takes precedence over a token, as in Flask-Login
     from src.utils.token_auth import resolve_request_token, scope_error_response
     api_token, via_query = resolve_request_token()
-    if api_token is None or api_token.scope_set is None:
+    if api_token is None:
+        return
+    if api_token.scope_set is None:
+        from src.models.api_token import EXPLICIT_SCOPES
+        full_view = app.view_functions.get(request.endpoint)
+        explicit = (getattr(full_view, '_required_scopes', None) or frozenset()) & EXPLICIT_SCOPES
+        if explicit:
+            return scope_error_response(explicit, api_token)
         return
     if via_query:
         resp = jsonify({'error': translate('server.apiError.scoped_token_header_only'),

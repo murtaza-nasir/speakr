@@ -2640,6 +2640,17 @@ Summarization Instructions:
                         </label>
                         <p class="text-xs text-[var(--text-muted)] mt-1">${t('adminDashboard.meetingBot.canUseHelp')}</p>
                     </div>
+                    <!-- Voice identification permission (can_use_voice_identify), off by
+                         default (#705). It has an effect only while the setting
+                         enable_voice_identify is on. -->
+                    <div class="mb-4" data-voice-identify-permission>
+                        <label class="flex items-center cursor-pointer">
+                            <input v-model="editingUser.can_use_voice_identify" type="checkbox" class="sr-only peer" data-voice-identify-permission-toggle>
+                            <div class="relative w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--text-accent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--border-focus)]"></div>
+                            <span class="ml-3 text-sm text-[var(--text-secondary)]">${t('adminDashboard.canUseVoiceIdentify')}</span>
+                        </label>
+                        <p class="text-xs text-[var(--text-muted)] mt-1">${t('adminDashboard.canUseVoiceIdentifyHelp')}</p>
+                    </div>
                     <div class="mb-4">
                         <label class="block text-sm font-medium text-[var(--text-secondary)] mb-1">${t('adminDashboard.monthlyTokenBudget')}</label>
                         <input v-model.number="editingUser.monthly_token_budget" type="number" min="100000" step="10000" :placeholder="t('adminDashboard.tokenBudgetPlaceholder')" class="w-full px-3 py-2 border border-[var(--border-secondary)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] bg-[var(--bg-input)] text-[var(--text-primary)]">
@@ -5359,7 +5370,8 @@ Summarization Instructions:
                         'meeting_bot_max_minutes': 'adminDashboard.settings.meetingBotMaxMinutesDesc',
                         'meeting_bot_max_concurrent': 'adminDashboard.settings.meetingBotMaxConcurrentDesc',
                         'meeting_bot_default_name': 'adminDashboard.settings.meetingBotDefaultNameDesc',
-                        'meeting_bot_image': 'adminDashboard.settings.meetingBotImageDesc'
+                        'meeting_bot_image': 'adminDashboard.settings.meetingBotImageDesc',
+                        'enable_voice_identify': 'adminDashboard.settings.enableVoiceIdentifyDesc'
                     };
                     
                     const key = descriptionKeys[setting.key];
@@ -5453,6 +5465,8 @@ Summarization Instructions:
                         if (meetingBotProvider.value || 'can_use_meeting_bot' in editingUser.value) {
                             payload.can_use_meeting_bot = !!editingUser.value.can_use_meeting_bot;
                         }
+                        // The voice identification permission (#705)
+                        payload.can_use_voice_identify = !!editingUser.value.can_use_voice_identify;
 
                         // Only include password if it was changed
                         if (editingUser.value.password) {

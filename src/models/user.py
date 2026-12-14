@@ -35,6 +35,10 @@ class User(db.Model, UserMixin):
     # Permission to send a meeting bot (src/services/meeting_bots/); off
     # until an administrator turns it on. Migration 0013.
     can_use_meeting_bot = db.Column(db.Boolean, default=False)
+    # Permission to identify voices through the API with a token that has the
+    # voice scope (src/services/voice_identify.py); off until an administrator
+    # turns it on. Migration 0015.
+    can_use_voice_identify = db.Column(db.Boolean, default=False)
     # The user's own default bot name and chat notice choice for meeting
     # bots; an empty name means the instance default (meeting_bot_default_name).
     # The notice is on unless the user turned it off. Migration 0013.

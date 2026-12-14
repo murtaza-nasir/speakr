@@ -281,6 +281,9 @@ _RATE_LIMITS = {
     'read': os.environ.get('API_TOKEN_RATE_LIMIT_READ', '120 per minute'),
     'write': os.environ.get('API_TOKEN_RATE_LIMIT_WRITE', '30 per minute'),
     'process': os.environ.get('API_TOKEN_RATE_LIMIT_PROCESS', '10 per minute'),
+    # Voice identification (#705): a low budget, so that a token cannot be
+    # used to probe the voice profiles with many embeddings.
+    'voice': os.environ.get('API_TOKEN_RATE_LIMIT_VOICE', '20 per minute'),
 }
 
 
@@ -308,6 +311,8 @@ _USER_RATE_LIMITS = {
 
 
 def _rate_category(scopes):
+    if 'voice' in scopes:
+        return 'voice'
     if 'process' in scopes:
         return 'process'
     if not scopes or scopes == {'read'}:
@@ -358,11 +363,13 @@ def _is_public_route():
 
 def require_scope(*scopes):
     """Mark a view with the scopes a scoped token needs, and apply the per-token
-    and the per-account rate limits for its kind (read, write or process).
+    and the per-account rate limits for its kind (read, write, process or voice).
 
     require_scope() with no scopes accepts any valid token. The check itself runs
     in the before_request hook in src/app.py, before the view, so a refused
-    request has no side effect. Full tokens and sessions are not restricted.
+    request has no side effect. Full tokens and sessions are not restricted,
+    except by a scope in EXPLICIT_SCOPES (src/models/api_token.py): a full
+    token does not include it, and the view refuses a session.
     """
     required = frozenset(scopes)
     category = _rate_category(set(scopes))
@@ -452,7 +459,7 @@ def scope_error_response(missing, api_token):
                else f"This token does not have the scopes {', '.join(names)}" if names
                else "This token cannot be used on this route; use a full-access token or a session")
     resp = jsonify({'error': message, 'code': 'insufficient_scope',
-                    'required_scopes': names, 'token_scopes': sorted(api_token.scope_set or [])})
+                    'required_scopes': names, 'token_scopes': api_token.scope_list})
     resp.status_code = 403
     resp.headers['WWW-Authenticate'] = 'Bearer error="insufficient_scope"' + (
         f', scope="{" ".join(names)}"' if names else '')

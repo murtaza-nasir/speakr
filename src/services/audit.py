@@ -93,6 +93,9 @@ EVENTS = {
     'recording.media.downloaded': ('access', _NONE),
     'recording.downloaded': ('access', frozenset({'part', 'format'})),
     'recording.exported': ('access', frozenset({'count'})),
+    # Voice identification through the API (src/services/voice_identify.py):
+    # the token and the number of embeddings, never an embedding or a match.
+    'voice.identified': ('access', frozenset({'token_id', 'count'})),
     # Changes
     'recording.edited': ('change', frozenset({'fields'})),
     'recording.deleted': ('change', frozenset({'reason'})),

@@ -47,11 +47,13 @@ A token with scopes can call only the API v1 routes those scopes cover. The scop
 | `delete` | Deleting recordings, audio, tags, folders and speakers |
 | `webhooks` | Everything under `/api/v1/webhooks` |
 | `account` | Account settings under `/api/v1/settings` |
+| `voice` | [Identify Voices](api-reference.md#identify-voices): send voice embeddings and get the name of the matching speaker. Not part of full access. |
 
 - **Existing tokens have full access.** Tokens created before scopes existed, and tokens created through the API without `scopes`, keep full access. The token list shows them as **Full access**.
 - **Scoped tokens work only in a header.** A scoped token sent as `?token=` gets `401`. A full-access token is accepted in the query parameter on `GET` requests only, and only when an administrator has turned the deprecated query parameter on.
 - **Scoped tokens work only on API v1.** Web-interface routes, token management and every route without a declared scope refuse a scoped token with `403`.
 - **Scopes can be narrowed, never widened.** `PATCH /api/tokens/{id}` with a smaller `scopes` list removes scopes from a token. A token that needs more scopes needs a new token.
+- **Full access does not include `voice`.** Voice identification needs a token whose scope list names `voice`. The **Custom** access of the form offers the `voice` box only while the administrator has turned voice identification on for the server and for the account. Such a token is created in Account settings only: a request made with an API token cannot create one, an existing token cannot be given the scope, and an SSO access token never has it.
 - A request a token is not allowed to make is refused before anything changes, with `403` and the code `insufficient_scope`.
 
 To see the scopes of the token in use, call `GET /api/v1/tokens/current`.
@@ -230,8 +232,8 @@ Administrators set these limits with environment variables:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `API_MAX_TOKENS_PER_USER` | `10` | Active tokens per account; `0` means no limit. Tokens above a lowered limit keep working. |
-| `API_TOKEN_RATE_LIMIT_READ`, `API_TOKEN_RATE_LIMIT_WRITE`, `API_TOKEN_RATE_LIMIT_PROCESS` | `120 per minute`, `30 per minute`, `10 per minute` | Budget of each token, per endpoint. |
-| `API_USER_RATE_LIMIT_READ`, `API_USER_RATE_LIMIT_WRITE`, `API_USER_RATE_LIMIT_PROCESS` | Twice the token limit of the same kind | Budget that all tokens of an account share, per endpoint. |
+| `API_TOKEN_RATE_LIMIT_READ`, `API_TOKEN_RATE_LIMIT_WRITE`, `API_TOKEN_RATE_LIMIT_PROCESS`, `API_TOKEN_RATE_LIMIT_VOICE` | `120 per minute`, `30 per minute`, `10 per minute`, `20 per minute` | Budget of each token, per endpoint. |
+| `API_USER_RATE_LIMIT_READ`, `API_USER_RATE_LIMIT_WRITE`, `API_USER_RATE_LIMIT_PROCESS`, `API_USER_RATE_LIMIT_VOICE` | Twice the token limit of the same kind | Budget that all tokens of an account share, per endpoint. |
 | `RATELIMIT_STORAGE_URI` | Memory of each worker process | Shared storage for the counters, such as a Redis server at `redis://redis:6379/0` (see [Rate Limits](api-reference.md#rate-limits)). Without it, the counts of the three worker processes of the standard image are kept separately, so each limit is in effect up to about three times its value. |
 
 ## Security Best Practices

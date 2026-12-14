@@ -186,15 +186,19 @@ def granted_scopes(client_id=None):
 
     For a listed client the set is its list intersected with SSO_API_SCOPES;
     SSO_API_SCOPES stays the outer limit, and it applies alone to a client
-    that is not listed. 'full' is never granted to an SSO token; unknown
-    names are ignored. An empty set means that the client is refused.
+    that is not listed. 'full' is never granted to an SSO token, and neither
+    is a scope in EXPLICIT_SCOPES (voice, #705), so no exchanged token has
+    one either; unknown names are ignored. An empty set means that the client
+    is refused.
     """
-    from src.models.api_token import TOKEN_SCOPES
+    from src.models.api_token import EXPLICIT_SCOPES, TOKEN_SCOPES
+    grantable = set(TOKEN_SCOPES) - EXPLICIT_SCOPES
     requested = set(_split(_self.SSO_API_SCOPES))
-    unknown = requested - set(TOKEN_SCOPES)
+    unknown = requested - grantable
     if unknown:
-        logger.warning("SSO_API_SCOPES lists unknown scopes, ignored: %s", ", ".join(sorted(unknown)))
-    scopes = frozenset(requested & set(TOKEN_SCOPES))
+        logger.warning("SSO_API_SCOPES lists scopes that are unknown or cannot be granted to an "
+                       "SSO token, ignored: %s", ", ".join(sorted(unknown)))
+    scopes = frozenset(requested & grantable)
     if client_id is not None:
         per_client = client_scopes()
         if client_id in per_client:
@@ -207,11 +211,12 @@ def client_scopes():
 
     Pairs are ``client_id=scope1 scope2``, separated by commas or new lines;
     the scopes are separated by spaces, ``+`` or ``|``. A pair without ``=``
-    or with an empty client ID is ignored. Unknown scope names and 'full' are
-    dropped, so a listed client can end up with no scope, which refuses it.
+    or with an empty client ID is ignored. Unknown scope names, 'full' and
+    the scopes in EXPLICIT_SCOPES are dropped, so a listed client can end up
+    with no scope, which refuses it.
     """
-    from src.models.api_token import TOKEN_SCOPES
-    known = set(TOKEN_SCOPES)
+    from src.models.api_token import EXPLICIT_SCOPES, TOKEN_SCOPES
+    known = set(TOKEN_SCOPES) - EXPLICIT_SCOPES
     result = {}
     raw = str(_self.SSO_API_CLIENT_SCOPES or "")
     for part in raw.replace("\r", "\n").replace(",", "\n").split("\n"):

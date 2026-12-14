@@ -706,6 +706,14 @@ def _run_migrations(app, engine):
                  lambda eng: add_column_if_not_exists(eng, 'meeting_bot', 'notes', 'TEXT', logger=app.logger),
                  logger=app.logger)
 
+    with _migration_section(app, failures, "voice identification"):
+        # Before anything reads a user: the permission to identify voices
+        # through the API (#705), off for every existing account.
+        run_once(engine, '0015_voice_identify_permission',
+                 lambda eng: add_column_if_not_exists(eng, 'user', 'can_use_voice_identify', 'BOOLEAN DEFAULT 0',
+                                                      logger=app.logger),
+                 logger=app.logger)
+
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)
         try:

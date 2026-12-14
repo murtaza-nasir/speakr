@@ -463,6 +463,12 @@ def _user_profiles(user_id, space_id, exclude_speaker_ids=()):
     return profiles
 
 
+def profile_dimensions(user_id, space_id=None):
+    """The embedding dimensions of the user's voice profiles in one space."""
+    return {int(v['centroid'].shape[0])
+            for _, variants, _ in _user_profiles(user_id, space_id) for v in variants}
+
+
 def find_matches(vector, user_id, space_id=None, threshold=None):
     """People whose voice matches, best first.
 

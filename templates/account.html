@@ -2618,6 +2618,10 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                             <label class="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" class="token-scope-box mt-0.5" value="delete"> <span><span class="font-medium text-[var(--text-primary)]">delete</span>: <span data-i18n="account.tokensTab.scopeDelete">Delete recordings, audio, tags, folders and speakers</span></span></label>
                             <label class="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" class="token-scope-box mt-0.5" value="webhooks"> <span><span class="font-medium text-[var(--text-primary)]">webhooks</span>: <span data-i18n="account.tokensTab.scopeWebhooks">Manage webhooks</span></span></label>
                             <label class="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" class="token-scope-box mt-0.5" value="account"> <span><span class="font-medium text-[var(--text-primary)]">account</span>: <span data-i18n="account.tokensTab.scopeAccount">Change account settings</span></span></label>
+                            {# The voice scope (#705): offered only while the server setting is on and the account has the permission. #}
+                            {% if voice_identify_available %}
+                            <label class="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" class="token-scope-box mt-0.5" value="voice"> <span><span class="font-medium text-[var(--text-primary)]">voice</span>: <span data-i18n="account.tokensTab.scopeVoice">Send voice embeddings and get the name of the matching speaker. Not part of full access.</span></span></label>
+                            {% endif %}
                         </div>
                         <p class="text-xs text-[var(--text-light)] mt-1" data-i18n="account.tokensTab.scopeHelp">Give an integration only the access it needs, and an expiry date. Scoped tokens work only in the Authorization header, and only on the API.</p>
                     </div>
@@ -6697,7 +6701,8 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                     created_at: data.created_at,
                     last_used_at: data.last_used_at,
                     expires_at: data.expires_at,
-                    revoked: data.revoked
+                    revoked: data.revoked,
+                    scopes: data.scopes
                 });
 
                 renderTokensList();

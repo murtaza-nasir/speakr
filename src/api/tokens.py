@@ -5,6 +5,7 @@ This blueprint handles creating, listing, and revoking API tokens
 for user authentication.
 """
 
+import json
 import os
 import secrets
 from datetime import datetime, timedelta
@@ -133,7 +134,32 @@ def create_token():
         if error:
             return jsonify({'error': error, 'code': 'invalid_parameter'}), 400
 
+    refusal = _explicit_scope_refusal(scopes_value)
+    if refusal:
+        return refusal
+
     return issue_token(current_user.id, name, expires_in_days, scopes_value)
+
+
+def _explicit_scope_refusal(scopes_value):
+    """The 403 answer for a new token that may not have the voice scope, or None.
+
+    The scope (#705) is given in Account settings only: a request that is
+    itself authenticated by an API token is refused, so a full-access token
+    cannot make a token with more access than it has. The server setting and
+    the permission of the account are checked here and on every use.
+    """
+    from src.services import voice_identify
+    if scopes_value is None or voice_identify.SCOPE not in json.loads(scopes_value):
+        return None
+    from src.utils.token_auth import is_token_request
+    if is_token_request():
+        return jsonify(api_error('voice_scope_session_only')), 403
+    try:
+        voice_identify.check_feature(current_user)
+    except voice_identify.VoiceIdentifyRefused as e:
+        return jsonify(api_error(e.code, **e.params)), e.status
+    return None
 
 
 def issue_token(user_id, name, expires_in_days, scopes_value, sso_client_id=None):
@@ -265,9 +291,15 @@ def update_token(token_id):
         if error:
             return jsonify({'error': error, 'code': 'invalid_parameter'}), 400
         current = api_token.scope_set
-        new = None if new_value is None else frozenset(__import__('json').loads(new_value))
+        new = None if new_value is None else frozenset(json.loads(new_value))
         widening = (new is None and current is not None) or (current is not None and not new <= current)
         if widening:
+            return jsonify({'error': translate('server.apiError.scope_narrow_only'),
+                            'code': 'invalid_parameter'}), 400
+        # A full token does not include the scopes in EXPLICIT_SCOPES (#705),
+        # so a list that names one is more access for it, not less.
+        from src.models.api_token import EXPLICIT_SCOPES
+        if new is not None and (new & EXPLICIT_SCOPES) - (current or frozenset()):
             return jsonify({'error': translate('server.apiError.scope_narrow_only'),
                             'code': 'invalid_parameter'}), 400
         api_token.scopes = new_value

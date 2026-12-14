@@ -53,6 +53,7 @@ For every later request with an API token, the id of the token is stored in `act
 | `recording.media.downloaded` | The audio or video was requested as a download. One row per 5 minutes. | |
 | `recording.downloaded` | The transcript, summary, notes, chat or calendar events were downloaded as a file | `part`, `format` |
 | `recording.exported` | Existing recordings were written to the export folder | `count` |
+| `voice.identified` | An API client sent voice embeddings to `POST /api/v1/speakers/identify`. One row per request; the outcome is `failed` when the embeddings were refused with `voice_space_mismatch`. The embeddings and the matches are not recorded. | `token_id`, `count` |
 
 With `recording.viewed`, the transcript, the summary and the notes were delivered to the browser. Text copied or saved in the browser afterwards is not visible to the server and is not recorded.
 

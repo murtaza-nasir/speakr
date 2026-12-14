@@ -138,9 +138,11 @@ OPENAPI_SPEC = {
                            "description": "A personal API token or, when the administrator turns on SSO access "
                                           "tokens, the JWT access token that an allowed app received from the same "
                                           "OIDC provider as Speakr. Tokens may carry scopes: read, write, upload, "
-                                          "process, share, delete, webhooks, account. A token with no scopes "
-                                          "(reported as [\"full\"]) has every scope. An SSO access token has the "
-                                          "scopes the administrator sets in SSO_API_SCOPES (default read). Each "
+                                          "process, share, delete, webhooks, account, voice. A token with no scopes "
+                                          "(reported as [\"full\"]) has every scope except voice, which a token "
+                                          "has only when its scope list names it. An SSO access token has the "
+                                          "scopes the administrator sets in SSO_API_SCOPES (default read), never "
+                                          "voice. Each "
                                           "operation lists the scopes it needs in x-required-scopes; a scoped token "
                                           "without them gets 403 insufficient_scope. Scoped tokens work only in a "
                                           "header."},
@@ -755,6 +757,58 @@ OPENAPI_SPEC = {
         "/speakers": {
             "get": {"tags": ["Speakers"], "summary": "List speakers", "responses": {"200": {"description": "List of speakers"}}},
             "post": {"tags": ["Speakers"], "summary": "Create speaker", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}}}}, "responses": {"201": {"description": "Speaker created"}}}
+        },
+        "/speakers/identify": {
+            "post": {
+                "tags": ["Speakers"],
+                "summary": "Identify voices",
+                "description": "Compares voice embeddings that the client computed with the voice profiles of the "
+                               "token's owner and returns, for each embedding, the saved speaker that matches. "
+                               "Voice profiles are never returned. Needs a token whose scope list names voice: a "
+                               "full-access token, an SSO access token and a browser session are refused. Off "
+                               "unless the administrator turns on enable_voice_identify and gives the account the "
+                               "permission. Refused over plain http except from the server itself. Embeddings "
+                               "must come from the embedding model of the transcription backend that Speakr "
+                               "uses. Submitted embeddings are not stored.",
+                "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                    "type": "object", "required": ["embeddings"],
+                    "properties": {
+                        "embeddings": {
+                            "type": "object", "minProperties": 1, "maxProperties": 16,
+                            "description": "Up to 16 embeddings, each under a key the client chooses (at most "
+                                           "64 characters). All have the same length.",
+                            "additionalProperties": {"type": "array", "items": {"type": "number"},
+                                                     "minItems": 1, "maxItems": 4096}},
+                        "dimension": {"type": "integer",
+                                      "description": "Optional. The dimension the client expects the embedding "
+                                                     "space to have; another value gives 409."},
+                        "space_id": {"type": "integer",
+                                     "description": "Optional. The space_id of an earlier answer; 409 when the "
+                                                    "server has moved to another embedding space since."}}}}}},
+                "responses": {
+                    "200": {"description": "One entry per submitted key: the matching speaker, or null. No "
+                                           "similarity is returned.",
+                            "content": {"application/json": {"schema": {
+                                "type": "object",
+                                "properties": {
+                                    "space_id": {"type": "integer", "nullable": True},
+                                    "dimension": {"type": "integer"},
+                                    "matches": {"type": "object", "additionalProperties": {
+                                        "type": "object", "nullable": True,
+                                        "properties": {"speaker_id": {"type": "integer"},
+                                                       "name": {"type": "string"}}}}}}}}},
+                    "400": {"description": "Malformed input: voice_embeddings_required, "
+                                           "voice_too_many_embeddings, voice_embedding_invalid or "
+                                           "field_out_of_range",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+                    "403": {"description": "insufficient_scope, voice_token_required, voice_https_required, "
+                                           "voice_identify_disabled or voice_identify_not_permitted",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+                    "409": {"description": "voice_space_mismatch: an embedding has another dimension than the "
+                                           "embedding space in use, or the request names another space",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+                    "429": {"description": "token_rate_limit_exceeded or account_rate_limit_exceeded",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
         },
         "/speakers/{id}": {
             "put": {"tags": ["Speakers"], "summary": "Update speaker", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}}}}}}, "responses": {"200": {"description": "Speaker updated"}}},
@@ -1587,6 +1641,10 @@ def get_capabilities():
     features['search'] = {'keyword': True, 'semantic': semantic_available()}
     from src.auth.sso_access_tokens import is_enabled as sso_access_tokens_enabled
     features['sso_token_exchange'] = sso_access_tokens_enabled()
+    # Voice identification (#705): the server setting and the permission of
+    # the account. The token also needs the voice scope.
+    from src.services import voice_identify
+    features['voice_identify'] = voice_identify.available_for(current_user)
     features['inquire'] = {
         'enabled': os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true',
         'agent': os.environ.get('ENABLE_INQUIRE_AGENT', 'false').lower() == 'true',
@@ -3716,6 +3774,42 @@ def create_speaker():
     item = _speaker_item(speaker)
     item['created_at'] = speaker.created_at.isoformat()
     return jsonify(item), 201
+
+
+@api_v1_bp.route('/speakers/identify', methods=['POST'])
+@require_scope('voice')
+@login_required
+def identify_voices():
+    """Match voice embeddings from the client against the owner's voice profiles (#705).
+
+    Request body: {"embeddings": {"<key>": [numbers], ...}, "dimension": 256, "space_id": 1}
+    (dimension and space_id optional). Answer: {"space_id", "dimension",
+    "matches": {"<key>": {"speaker_id", "name"} or null}}.
+
+    src/services/voice_identify.py holds the rules. Nothing of the request
+    body is stored or logged; one audit event holds the token id and the
+    number of embeddings.
+    """
+    from src.services import voice_identify
+    from src.utils.token_auth import current_api_token
+    api_token = current_api_token()
+    count = None
+    try:
+        voice_identify.check_access(current_user, api_token)
+        data, body_error = json_object_body()
+        if body_error:
+            return body_error
+        vectors, dimension, space_id = voice_identify.parse_request(data)
+        count = len(vectors)
+        result = voice_identify.identify(current_user.id, vectors, dimension, space_id)
+    except voice_identify.VoiceIdentifyRefused as e:
+        if count is not None:
+            # The embeddings were read and then refused (another space).
+            audit.record('voice.identified', outcome='failed',
+                         details={'token_id': api_token.id, 'count': count})
+        return jsonify(api_error(e.code, **e.params)), e.status
+    audit.record('voice.identified', details={'token_id': api_token.id, 'count': count})
+    return jsonify(result)
 
 
 @api_v1_bp.route('/speakers/<int:speaker_id>', methods=['PUT'])

@@ -266,6 +266,16 @@ Requests that cannot carry a header are affected as follows:
 - The ASR Voice Recorder integration is not affected. Its token is sent in the `secret` field of the upload form.
 - A client that plays `GET /api/v1/recordings/{id}/audio?token=...` in a media element must be changed, or the setting must be turned on until it is changed. The audio is then requested with a header, for example with `fetch`, and played from the downloaded data, or a player with support for request headers is used.
 
+### Voice identification through the API
+
+`enable_voice_identify` (`ENABLE_VOICE_IDENTIFY`) is off by default. While it is on, an API client can send voice embeddings to `POST /api/v1/speakers/identify` and receives, for each embedding, the name of the saved speaker whose voice profile matches (see [Identify Voices](../user-guide/api-reference.md#identify-voices)). Voice profiles are biometric data, so three things are required together:
+
+- this setting is on;
+- the account has the permission **Can identify voices through the API** in its user edit dialog (see [User Management](user-management.md)), which is off for every account by default;
+- the API token names the `voice` scope. A full-access token does not include it, no existing token gains it, and an SSO access token never has it.
+
+Turning the setting or the permission off stops the tokens that already exist. Voice profiles are never returned by an endpoint, and the answer has no similarity score. Only the speakers of the account that owns the token are compared. Submitted embeddings are not stored or logged; each request is recorded in the [audit log](audit-log.md) as `voice.identified` with the id of the token and the number of embeddings. Requests over plain http are refused unless the client runs on the server itself, so the server needs https for clients on other machines. Each token may send 20 requests per minute (`API_TOKEN_RATE_LIMIT_VOICE`), each with at most 16 embeddings.
+
 ### Webhook delivery records
 
 A delivery record holds the payload that was sent and the first 2,000 characters of the answer of the receiver. Every record older than `webhook_delivery_retention_days` is removed by the hourly cleanup, whatever its state. A delivery succeeds or fails for good within about an hour, so a record still waiting after the retention period belongs to a paused webhook. With `0`, no record is removed. See [Webhooks](webhooks.md#retention-of-delivery-records).
@@ -335,6 +345,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `enable_internal_sharing` | `ENABLE_INTERNAL_SHARING` |
 | `enable_public_sharing` | `ENABLE_PUBLIC_SHARING` |
 | `enable_stream_options` | `ENABLE_STREAM_OPTIONS` |
+| `enable_voice_identify` | `ENABLE_VOICE_IDENTIFY` |
 | `global_retention_days` | `GLOBAL_RETENTION_DAYS` |
 | `help_center_label` | `HELP_CENTER_LABEL` |
 | `help_center_url` | `HELP_CENTER_URL` |

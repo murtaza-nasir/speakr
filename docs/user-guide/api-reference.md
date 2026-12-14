@@ -47,8 +47,9 @@ A token has full access or a set of scopes. Each endpoint below lists the scope 
 | `delete` | Deleting recordings, audio, tags, folders and speakers |
 | `webhooks` | Everything under `/api/v1/webhooks` |
 | `account` | Account settings under `/api/v1/settings` |
+| `voice` | [Identify Voices](#identify-voices): send voice embeddings and get the name of the matching speaker. Not part of full access. |
 
-A token with no scopes is a full-access token and is reported as `["full"]`. Every token created before scopes existed is a full-access token. Scoped tokens work only in a header and only on API v1 routes. A scoped token without a needed scope gets `403` before anything changes:
+A token with no scopes is a full-access token and is reported as `["full"]`. Every token created before scopes existed is a full-access token. Full access covers every scope except `voice`: a token has the `voice` scope only when the scope list of the token names it. Scoped tokens work only in a header and only on API v1 routes. A scoped token without a needed scope gets `403` before anything changes:
 
 ```json
 {
@@ -1508,6 +1509,72 @@ DELETE /api/v1/speakers/{id}
 
 **Scope:** `delete`
 
+### Identify Voices
+
+```http
+POST /api/v1/speakers/identify
+```
+
+**Scope:** `voice`
+
+For a client that computes voice embeddings itself, such as a desktop recorder with live diarization. The client sends up to 16 embeddings; for each one the answer names the saved speaker whose voice profile matches. The voice profiles stay on the server: no endpoint returns a voice embedding.
+
+The endpoint is off by default. All of the following are required:
+
+- The administrator has turned on the `enable_voice_identify` setting and has given the account the permission **Can identify voices through the API**. `GET /api/v1/capabilities` reports both together as `features.voice_identify`.
+- The token names the `voice` scope. A full-access token does not include that scope, and an SSO access token never has it. A request with a browser session is refused. A token with the `voice` scope is created in **Account settings** > **API tokens** with **Custom** access; an existing token cannot be given the scope.
+- The request arrives over https. Plain http is accepted only from the server itself (a loopback address). Behind a reverse proxy, `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS` decide whether the forwarded scheme and address are used.
+
+**Request body:**
+
+```json
+{
+  "embeddings": {
+    "a": [0.0132, -0.0871, 0.0458],
+    "b": [0.0719, 0.0024, -0.0613]
+  },
+  "dimension": 256,
+  "space_id": 1
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `embeddings` | object | yes | 1 to 16 embeddings. Each key is a name the client chooses, of 1 to 64 characters; each value is a list of 1 to 4096 finite numbers that are not all zero. All embeddings of a request have the same length. |
+| `dimension` | integer | no | The dimension that the client expects the embedding space of the server to have. Another value gives `409`. |
+| `space_id` | integer | no | The `space_id` of an earlier answer. `409` when the server uses another embedding space since then. |
+
+The examples show three numbers per embedding; a real embedding has the dimension of the model.
+
+**Response:**
+
+```json
+{
+  "space_id": 1,
+  "dimension": 256,
+  "matches": {
+    "a": {"speaker_id": 6, "name": "Jane Doe"},
+    "b": null
+  }
+}
+```
+
+`matches` has one entry per submitted key: the best matching speaker of the token's owner, or `null` when no voice profile reaches the threshold of the speaker suggestions in the web interface. Only speakers of the account that owns the token are compared. The similarity is not returned.
+
+Embeddings are comparable only when the client uses the embedding model of the transcription backend that Speakr uses. An embedding of another dimension, a `dimension` that differs from the dimension of the space, or a `space_id` other than the space in use gives `409` with the code `voice_space_mismatch`, and nothing is compared. Two models with the same dimension cannot be told apart by the server, so a client keeps the `space_id` of the first answer and sends it with later requests.
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| `400` | `voice_embeddings_required`, `voice_too_many_embeddings`, `voice_embedding_invalid`, `field_out_of_range` | The body is malformed, or has more than 16 embeddings |
+| `403` | `insufficient_scope` | The token does not name the `voice` scope |
+| `403` | `voice_token_required` | The request has a browser session and no token |
+| `403` | `voice_https_required` | Plain http from another machine |
+| `403` | `voice_identify_disabled`, `voice_identify_not_permitted` | The server setting is off, or the account does not have the permission |
+| `409` | `voice_space_mismatch` | The embeddings do not belong to the embedding space in use |
+| `429` | `token_rate_limit_exceeded`, `account_rate_limit_exceeded` | See [Rate Limits](#rate-limits) |
+
+Submitted embeddings are not stored and not written to any log. Each request adds one row to the audit log with the id of the token and the number of embeddings. The time of the last use of each token is shown in **Account settings** > **API tokens**.
+
 ### Diarization labels
 
 A diarization label is the placeholder of a voice that has not been named: `SPEAKER_00`, `SPEAKER_7`, `Speaker 1`, `Speaker A`, `spk_0`, `Unknown`, `Unknown Speaker`, in any case, and the default name of the segment editor in each interface language (`Sprecher 1`, `Orateur 1`). A single letter, a number alone and a name that only contains one of the words (`Speaker Johnson`, `Guest 1`) are names.
@@ -2447,6 +2514,7 @@ Requests made with an API token are held by two limits for each kind of request.
 | Read | Endpoints that need only `read` | 120 requests/minute (`API_TOKEN_RATE_LIMIT_READ`) | 240 requests/minute (`API_USER_RATE_LIMIT_READ`) |
 | Write | Endpoints that need `write`, `upload`, `share`, `delete`, `webhooks` or `account` | 30 requests/minute (`API_TOKEN_RATE_LIMIT_WRITE`) | 60 requests/minute (`API_USER_RATE_LIMIT_WRITE`) |
 | Process | Endpoints that need `process` | 10 requests/minute (`API_TOKEN_RATE_LIMIT_PROCESS`) | 20 requests/minute (`API_USER_RATE_LIMIT_PROCESS`) |
+| Voice | [Identify Voices](#identify-voices) | 20 requests/minute (`API_TOKEN_RATE_LIMIT_VOICE`) | 40 requests/minute (`API_USER_RATE_LIMIT_VOICE`) |
 
 An account limit that is not set is twice the token limit of the same kind, so a client with a single token is held by its token limit. Because both limits are per endpoint, a client that polls several endpoints, such as a mail client during a sync, is never refused by the account limit while each endpoint stays within its token limit. The limits apply to full-access and scoped tokens alike. A request that the token limit refuses does not count against the account limit.
 

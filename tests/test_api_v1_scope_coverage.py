@@ -29,6 +29,7 @@ EXPECTED = {
                "delete_folder", "delete_speaker"},
     "webhooks": {"list_webhooks", "create_webhook", "get_webhook", "update_webhook", "delete_webhook",
                  "rotate_secret", "test_fire", "list_deliveries", "get_delivery", "replay_delivery"},
+    "voice": {"identify_voices"},   # only a token that names the scope; not part of full access (#705)
     "": {"get_current_token", "revoke_current_token", "get_capabilities", "exchange_sso_token"},      # any valid token
     "public": {"get_sso_status"},   # no authentication; a token sent there is ignored
 }

@@ -21,6 +21,7 @@ FRAGMENTS = ("config/env.email.example", "config/env.sso.example")
 DOCUMENTED_ELSEWHERE = {
     # token_auth.py builds API_USER_RATE_LIMIT_{kind}.
     "API_USER_RATE_LIMIT_READ", "API_USER_RATE_LIMIT_WRITE", "API_USER_RATE_LIMIT_PROCESS",
+    "API_USER_RATE_LIMIT_VOICE",
     # llm_config.py builds {prefix}_GPT5_FORCE_MODE.
     "CHAT_GPT5_FORCE_MODE", "TRANSLATION_GPT5_FORCE_MODE",
     # Read by the Hugging Face libraries.
