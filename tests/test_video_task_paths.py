@@ -56,12 +56,14 @@ def task(tmp_path):
     ``probe`` is what the video probe answers (an exception is raised),
     ``extract_error`` what the extraction raises, ``upload_error`` what
     storage raises for the extracted audio. With ``ffmpeg_error`` the
-    extraction itself runs and FFmpeg raises that error. Returns a Run.
+    extraction itself runs and FFmpeg raises that error. ``duration`` is
+    called with a path in place of the duration probe, which else answers
+    2.0 seconds. Returns a Run.
     """
     made = []
     with app.app_context():
         def run(filename="talk.mp4", mime_type=None, probe=True, retention=False, extract_error=None,
-                upload_error=None, ffmpeg_error=None):
+                upload_error=None, ffmpeg_error=None, duration=None):
             user = make_user("vtp")
             recording = Recording(user_id=user.id, original_filename=filename, audio_path=ORIGINAL, status="PENDING")
             db.session.add(recording)
@@ -105,6 +107,8 @@ def task(tmp_path):
             chunking = MagicMock()
             chunking.needs_chunking.return_value = False
             chunking.get_audio_duration.return_value = 2.0
+            if duration is not None:
+                chunking.get_audio_duration.side_effect = duration
 
             probe_answer = dict(side_effect=probe) if isinstance(probe, Exception) else dict(return_value=probe)
             with ExitStack() as patches:

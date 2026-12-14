@@ -59,7 +59,9 @@ def _heard(voice):
 def transcribed(tmp_path):
     """run(embeddings): transcribe a file whose two speakers have these voice
     embeddings, for a user with automatic labelling on and the voice profiles
-    "Ana" and "Bea". Returns the stored row, the title step and the user id."""
+    "Ana" and "Bea". Without ``diarized`` the answer has the text and the
+    embeddings and no segments. Returns the stored row, the title step and
+    the user id."""
     made = {}
     with app.app_context():
         saved = {key: SystemSetting.get_setting(key, None)
@@ -68,7 +70,7 @@ def transcribed(tmp_path):
             SystemSetting.set_setting(key, '', setting_type='string')
         vp._calibration_cache.clear()
 
-        def run(embeddings, match=None):
+        def run(embeddings, match=None, diarized=True):
             user = make_user("vmtp", auto_speaker_labelling=True)
             made["user"] = user.id
             for name, voice in (("Ana", ANA), ("Bea", BEA)):
@@ -86,6 +88,8 @@ def transcribed(tmp_path):
                           TranscriptionSegment("Yes, go ahead.", "SPEAKER_01", 40.0, 80.0)],
                 speakers=["SPEAKER_00", "SPEAKER_01"], speaker_embeddings=embeddings,
                 provider="test-connector", model="test-model")
+            if not diarized:
+                response.segments = response.speakers = None
             connector = MagicMock(PROVIDER_NAME="test-connector", model="test-model",
                                   supports_diarization=True, default_diarize=True, SUPPORTS_TASK_RESUME=False)
             connector.specifications = ConnectorSpecifications()
