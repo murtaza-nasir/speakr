@@ -178,7 +178,8 @@ class AlibabaFunASRConnector(BaseTranscriptionConnector):
                                 'output': {
                                     'task_status': 'SUCCEEDED',
                                     'results': [],
-                                    'message': error_msg
+                                    'message': error_msg,
+                                    'no_valid_fragment': True,
                                 }
                             }
 
@@ -344,6 +345,11 @@ class AlibabaFunASRConnector(BaseTranscriptionConnector):
                 output = result_data.get('output', {})
                 results = output.get('results', [])
 
+                if not results and output.get('no_valid_fragment'):
+                    # The task succeeded and found no speech: an empty
+                    # transcript, as for silent audio, not a failure.
+                    return self._parse_transcription_data({'transcripts': []})
+
                 if not results:
                     raise TranscriptionError("FunASR returned empty results")
 
@@ -463,7 +469,8 @@ class AlibabaFunASRConnector(BaseTranscriptionConnector):
                     if not text:
                         continue
 
-                    speaker_num = sentence.get('speaker_id', 0)
+                    # A null speaker_id is read like a missing one
+                    speaker_num = sentence.get('speaker_id') or 0
                     speaker_id = f"SPEAKER_{speaker_num}"
 
                     # Aliyun timestamps are in milliseconds, convert to seconds

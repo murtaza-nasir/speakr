@@ -22,7 +22,7 @@ from ..base import (
     probe_failure,
     probe_result_from_response,
 )
-from ..exceptions import TranscriptionError, ConfigurationError
+from ..exceptions import TranscriptionError, ConfigurationError, ProviderError
 from src.utils.error_body import summarize_error_body
 
 from src.utils.error_text import describe_body, log_failure
@@ -154,8 +154,10 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
             body_excerpt = summarize_error_body(body, 800)
             logger.error(f"OpenASR request failed: {describe_body(e.response.status_code, body)}")
             logger.debug(f"OpenASR request failed: {e.response.status_code} {body_excerpt}")
-            raise TranscriptionError(
-                f"OpenASR request failed (status {e.response.status_code}): {body_excerpt}"
+            raise ProviderError(
+                f"OpenASR request failed (status {e.response.status_code}): {body_excerpt}",
+                provider=self.PROVIDER_NAME,
+                status_code=e.response.status_code,
             ) from e
 
         except httpx.TimeoutException as e:

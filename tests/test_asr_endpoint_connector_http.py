@@ -25,7 +25,7 @@ import pytest
 from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors import asr_endpoint as asr_module
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
-from src.services.transcription.exceptions import TranscriptionError
+from src.services.transcription.exceptions import ProviderError, TranscriptionError
 
 AUDIO = b"RIFF-not-really-audio"
 BASE_PARAMS = {"encode": "true", "task": "transcribe", "output": "json"}
@@ -159,6 +159,7 @@ def test_a_200_answer_that_is_neither_json_nor_html_is_reported_as_an_invalid_re
     with pytest.raises(TranscriptionError, match="ASR service returned invalid response") as error:
         connect(service).transcribe(request())
     assert "HTML" not in str(error.value)
+    assert isinstance(error.value, ProviderError) and error.value.status_code == 200
     assert len(service.sent("/asr")) == 1
 
 

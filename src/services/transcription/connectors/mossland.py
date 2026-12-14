@@ -219,6 +219,14 @@ class MosslandTranscriptionConnector(BaseTranscriptionConnector):
                         logger.debug("Ignoring malformed Mossland SSE event")
                         continue
                     kind = event.get("type")
+                    if isinstance(kind, str) and (kind == "error" or kind.endswith((".error", ".failed"))):
+                        detail = event.get("error") or event.get("message") or kind
+                        if isinstance(detail, dict):
+                            detail = detail.get("error_msg") or detail.get("message") or str(detail)
+                        raise ProviderError(
+                            f"Mossland streaming failed: {summarize_error_body(str(detail), 300)}",
+                            provider=self.PROVIDER_NAME,
+                        )
                     if kind == "task.created":
                         task_id = event.get("task_id") or event.get("id") or task_id
                     elif kind == "transcript.segment.done":

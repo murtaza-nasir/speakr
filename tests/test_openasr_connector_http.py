@@ -22,7 +22,7 @@ import pytest
 from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors import openasr as openasr_module
 from src.services.transcription.connectors.openasr import OpenASRTranscriptionConnector
-from src.services.transcription.exceptions import TranscriptionError
+from src.services.transcription.exceptions import ProviderError, TranscriptionError
 
 AUDIO = b"RIFF-not-really-audio"
 
@@ -143,3 +143,10 @@ def test_an_unreadable_answer_an_unreachable_server_and_a_refusal_raise_a_transc
     with pytest.raises(TranscriptionError, match=message):
         connect(server).transcribe(request())
     assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("status", [400, 503])
+def test_a_refused_request_has_the_status_code_of_the_answer(connect, status):
+    with pytest.raises(ProviderError) as error:
+        connect(Server(status=status, body={"error": {"message": "refused"}})).transcribe(request())
+    assert (error.value.status_code, error.value.provider) == (status, "openasr")

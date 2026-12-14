@@ -166,6 +166,19 @@ def test_a_stream_that_ends_with_nothing_raises_and_is_not_submitted_again(conne
     assert len(provider.requests) == 1
 
 
+@pytest.mark.parametrize("events,reason", [
+    (['data: {"type":"error","error":{"message":"audio is longer than 4 hours"}}'], "audio is longer than 4 hours"),
+    (TASK_ONLY + ['data: {"type":"transcript.failed","message":"quota exceeded"}'], "quota exceeded"),
+    (['data: {"type":"task.error","error":"decoder crashed"}', "data: [DONE]"], "decoder crashed"),
+])
+def test_an_error_event_in_the_stream_ends_the_attempt_with_the_reason_of_the_provider(connect, events, reason):
+    provider = Mosi(stream=events)
+    with pytest.raises(ProviderError, match=f"^Mossland streaming failed: {reason}$"):
+        connect(provider).transcribe(request())
+    # Not polled and not submitted again: the provider has said that the task failed
+    assert len(provider.requests) == 1
+
+
 def test_an_empty_file_is_refused_before_any_request(connect):
     provider = Mosi()
     with pytest.raises(TranscriptionError, match="^Mossland: empty audio file$"):

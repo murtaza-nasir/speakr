@@ -156,11 +156,13 @@ def test_sentences_of_every_channel_are_kept_and_missing_fields_get_speaker_0_an
     transcript = {"transcripts": [
         {"channel_id": 0, "sentences": [{"text": "Left.", "begin_time": 1500, "end_time": "2500", "speaker_id": 2}]},
         {"channel_id": 1, "sentences": [{"text": "Right."}, {"text": "Again.", "begin_time": "soon", "end_time": None}]},
-        {"channel_id": 2},
+        {"channel_id": 2, "sentences": [{"text": "Null.", "speaker_id": None}]},
+        {"channel_id": 3},
     ]}
     result = connect(DashScope(result=transcript)).transcribe(request())
     assert [(s.speaker, s.text, s.start_time, s.end_time) for s in result.segments] == [
-        ("SPEAKER_2", "Left.", 1.5, 2.5), ("SPEAKER_0", "Right.", 0.0, 0.0), ("SPEAKER_0", "Again.", 0.0, 0.0)]
+        ("SPEAKER_2", "Left.", 1.5, 2.5), ("SPEAKER_0", "Right.", 0.0, 0.0), ("SPEAKER_0", "Again.", 0.0, 0.0),
+        ("SPEAKER_0", "Null.", 0.0, 0.0)]
     assert result.speakers == ["SPEAKER_0", "SPEAKER_2"]
 
 
@@ -169,6 +171,13 @@ def test_sentences_of_every_channel_are_kept_and_missing_fields_get_speaker_0_an
 def test_a_transcript_without_sentences_is_an_empty_result(connect, transcript):
     result = connect(DashScope(result=transcript)).transcribe(request())
     assert (result.text, result.segments, result.speakers) == ("", [], [])
+
+
+def test_a_task_that_found_no_speech_is_an_empty_result_and_nothing_is_downloaded(connect):
+    service = DashScope(polls=[task("FAILED", code="SUCCESS_WITH_NO_VALID_FRAGMENT", message="no valid fragment")])
+    result = connect(service).transcribe(request())
+    assert (result.text, result.segments, result.speakers) == ("", [], [])
+    assert [r for r in service.requests if r.url.host == "results.oss.test"] == []
 
 
 # --------------------------------------------------------------------------- #

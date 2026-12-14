@@ -308,6 +308,10 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         except Exception as e:
             error_msg = str(e)
             log_failure(logger, logging.ERROR, "ASR transcription failed", e)
+            if isinstance(e, ProviderError):
+                # Same text, with the status code of the answer kept
+                raise ProviderError(f"ASR transcription failed: {error_msg}", provider=self.PROVIDER_NAME,
+                                    status_code=e.status_code) from e
             raise TranscriptionError(f"ASR transcription failed: {error_msg}") from e
 
     # -- Asynchronous jobs (WhisperX ASR service 0.5.0 and later) -----------
