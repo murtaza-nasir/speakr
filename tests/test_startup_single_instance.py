@@ -186,7 +186,8 @@ def _run_workers(count, timeout=120):
             # before reporting can be diagnosed from the assertion message.
             logs.append(open(os.path.join(tmp, f'worker-{i}.log'), 'w+'))
             procs.append(subprocess.Popen(
-                [sys.executable, os.path.abspath(__file__), run_id, out],
+                [sys.executable, os.path.abspath(__file__), run_id, out,
+                 tmp, str(count), str(timeout)],
                 stdout=logs[-1], stderr=subprocess.STDOUT, text=True,
                 cwd=repo_root, env=env))
         try:
@@ -194,7 +195,10 @@ def _run_workers(count, timeout=120):
             while time.time() < deadline:
                 if all(os.path.exists(p) and os.path.getsize(p) > 0 for p in out_paths):
                     break
-                dead = [(i, p) for i, p in enumerate(procs) if p.poll() is not None]
+                dead = [(i, p) for i, p in enumerate(procs)
+                        if p.poll() is not None
+                        and not (os.path.exists(out_paths[i])
+                                 and os.path.getsize(out_paths[i]) > 0)]
                 if dead:
                     i, p = dead[0]
                     logs[i].seek(0)
@@ -303,7 +307,8 @@ def test_losing_is_not_reported_as_a_failure():
 
 def _main():
     """Boot like a gunicorn worker and report what this process started."""
-    run_id, out_path = sys.argv[1], sys.argv[2]
+    run_id, out_path, tmp_dir, count, timeout = (
+        sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), float(sys.argv[5]))
     _reset_process_local_guards()
 
     started = []
@@ -318,12 +323,24 @@ def _main():
             patch.object(threading.Thread, 'start', lambda self: None):
         startup.run_startup_tasks(app)
 
-    with open(out_path, 'w') as f:
-        json.dump({'started': sorted(started),
-                   'queue_bound': job_queue._app is not None}, f)
-    # Hold the locks so siblings genuinely contend rather than inheriting a
-    # free field from a process that already exited.
-    time.sleep(60)
+    report = {'started': sorted(started),
+              'queue_bound': job_queue._app is not None}
+    tmp_path = out_path + '.tmp'
+    with open(tmp_path, 'w') as f:
+        json.dump(report, f)
+    os.replace(tmp_path, out_path)
+    # Hold the locks until every sibling has reported so all boots overlap
+    # and genuinely contend, rather than inheriting a free field from a
+    # process that already exited. Bounded so a lost sibling cannot hang us.
+    deadline = time.monotonic() + timeout
+    siblings = [os.path.join(tmp_dir, f'worker-{i}.json')
+                for i in range(count)]
+    waiter = threading.Event()
+    while time.monotonic() < deadline:
+        if all(os.path.exists(p) and os.path.getsize(p) > 0
+               for p in siblings):
+            return
+        waiter.wait(0.05)
 
 
 if __name__ == '__main__':
