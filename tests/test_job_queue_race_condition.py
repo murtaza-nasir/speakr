@@ -15,6 +15,7 @@ the claim SQL inline, so a regression in the source claim logic would fail here.
 import os
 import sys
 import threading
+import uuid
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -23,18 +24,27 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
 def _make_user(db, User):
-    """Get the first existing user or create a throwaway test user."""
-    user = User.query.first()
-    if user:
-        return user, False
-    user = User(username="test_race_user", email='test_race@example.com')
+    """Create a throwaway user for one test.
+
+    The name is new on every call and fits the 20 characters of the username
+    column, so the test does not depend on the users of other tests.
+    """
+    tag = uuid.uuid4().hex[:12]
+    user = User(username=f"race_{tag}", email=f"race_{tag}@example.com")
     # Different User models expose different password attributes; set whatever
     # exists so the row is valid without depending on a specific hashing path.
     if hasattr(user, 'password_hash'):
         user.password_hash = 'unused'
     db.session.add(user)
     db.session.commit()
-    return user, True
+    return user
+
+
+def _delete_user(db, User, user_id):
+    """Delete the user of _make_user; the caller commits."""
+    user = db.session.get(User, user_id)
+    if user:
+        db.session.delete(user)
 
 
 def test_atomic_job_claiming():
@@ -53,9 +63,9 @@ def test_atomic_job_claiming():
     # opens the test DB. We never call start(), so no worker threads spawn.
     job_queue.init_app(app)
 
-    created_user = False
     with app.app_context():
-        test_user, created_user = _make_user(db, User)
+        test_user = _make_user(db, User)
+        user_id = test_user.id
 
         recording = Recording(
             user_id=test_user.id,
@@ -123,6 +133,8 @@ def test_atomic_job_claiming():
             if r:
                 db.session.delete(r)
             db.session.commit()
+            _delete_user(db, User, user_id)
+            db.session.commit()
 
 
 def test_multiple_jobs_fair_distribution():
@@ -144,7 +156,8 @@ def test_multiple_jobs_fair_distribution():
     recording_ids = []
 
     with app.app_context():
-        test_user, _ = _make_user(db, User)
+        test_user = _make_user(db, User)
+        user_id = test_user.id
 
         for i in range(num_jobs):
             recording = Recording(
@@ -193,7 +206,8 @@ def test_multiple_jobs_fair_distribution():
         print("\n[PASS] All jobs claimed exactly once!")
     finally:
         # Cleanup must run even if the assertions above fail, so synthetic
-        # 'Test Distribution Recording N' rows don't leak into the dev DB.
+        # 'Test Distribution Recording N' rows and the test user don't leak
+        # into the dev DB.
         with app.app_context():
             for jid in job_ids:
                 j = db.session.get(ProcessingJob, jid)
@@ -203,6 +217,8 @@ def test_multiple_jobs_fair_distribution():
                 r = db.session.get(Recording, rid)
                 if r:
                     db.session.delete(r)
+            db.session.commit()
+            _delete_user(db, User, user_id)
             db.session.commit()
 
 
