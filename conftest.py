@@ -97,6 +97,7 @@ os.environ["USE_ASR_ENDPOINT"] = "false"
 # service is set; these are harmless placeholders that are never reached.
 os.environ["TEXT_MODEL_API_KEY"] = "test-key"
 os.environ["TRANSCRIPTION_API_KEY"] = "test-key"
+os.environ["TRANSCRIPTION_API_KEY_FILE"] = ""
 os.environ["TRANSCRIPTION_BASE_URL"] = "https://api.openai.com/v1"
 
 # --- Quiet, deterministic defaults for tests --------------------------------
