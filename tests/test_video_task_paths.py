@@ -155,8 +155,10 @@ def task(tmp_path):
     ("talk.mov", None, True),                       # the type of the file name
     ("upload.bin", "video/mp4", True),              # the type the upload was stored with
     ("upload.bin", "video/x-matroska", True),
-    pytest.param("talk.mkv", None, True, marks=pytest.mark.xfail(
-        strict=True, reason="no type is known for .mkv (nor .wmv, .flv, .m4v), so the video is sent as audio")),
+    ("talk.mkv", None, True),                       # no type is guessed for .mkv: the extension decides
+    ("talk.m4v", None, True),
+    ("talk.webm", None, False),                     # a browser recording is audio in WebM
+    ("talk.mkv", "audio/x-matroska", False),        # a stored type is not overruled by the name
     ("talk.mp3", None, False),
     ("upload.bin", "audio/ogg", False),
     ("upload.bin", None, False),
@@ -188,7 +190,6 @@ def test_a_video_whose_audio_cannot_be_extracted_is_failed_with_the_reason_and_s
     assert os.path.exists(run.source)
 
 
-@pytest.mark.xfail(strict=True, reason="the reason is stored with its prefix twice and with FFmpeg's banner")
 @pytest.mark.parametrize("retention", [True, False])
 def test_the_reason_of_a_failed_extraction_is_stored_once_and_without_the_output_of_ffmpeg(task, retention):
     from src.utils.ffmpeg_utils import FFmpegError
@@ -200,6 +201,7 @@ def test_the_reason_of_a_failed_extraction_is_stored_once_and_without_the_output
     assert run.row.status == "FAILED"
     assert run.row.error_message.count("Audio extraction failed") == 1
     assert "ffmpeg version" not in run.row.error_message
+    assert "Invalid data found when processing input" in run.row.error_message
 
 
 # --- extracted audio that cannot be stored -------------------------------------------------------------

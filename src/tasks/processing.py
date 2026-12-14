@@ -1959,6 +1959,21 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
             raise ChunkProcessingError(f"Chunked transcription failed: {str(e)}")
 
 
+_FFMPEG_BANNER_LINE = re.compile(r'\s*(ffmpeg version|built with|configuration:|lib\w+\s+\d+\.)', re.IGNORECASE)
+
+
+def _extraction_failure_text(error):
+    """The stored reason of a failed audio extraction: the prefix once, and
+    FFmpeg's version banner left out."""
+    prefix = 'Audio extraction failed:'
+    text = str(error).strip()
+    while text.startswith(prefix):
+        text = text[len(prefix):].strip()
+    lines = [line.strip() for line in text.splitlines()
+             if line.strip() and not _FFMPEG_BANNER_LINE.match(line)]
+    return f"{prefix} {' '.join(lines)}".strip()
+
+
 def _remove_derived_temp_files(filepath, *derived):
     """Remove the converted or extracted copies a transcription made of ``filepath``."""
     for path in derived:
@@ -2127,6 +2142,14 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                     actual_content_type.startswith('video/') or
                     actual_content_type in video_mime_types
                 )
+                if not is_video and not mime_type:
+                    # No type was stored and the name gave none that says
+                    # video (.mkv, .wmv, .flv and .m4v have no guess). The
+                    # extensions of the upload check decide then; .webm is
+                    # left out, since a browser recording is audio in WebM.
+                    from src.services.recording_ingestion import VIDEO_EXTENSIONS
+                    extension = os.path.splitext(original_filename or '')[1].lower()
+                    is_video = extension in VIDEO_EXTENSIONS and extension != '.webm'
 
             if is_video and effective_video_retention:
                 # The retained video is what the browser plays: a fragmented
@@ -2172,7 +2195,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         current_app.logger.info(f"Video retained (media path unchanged), temp audio extracted: {loggable_path(audio_filepath)}")
                     except Exception as e:
                         current_app.logger.error(f"Failed to extract audio from video: {loggable_error(e, filepath, recording_id=recording_id)}")
-                        mark_failed(recording, f"Audio extraction failed: {str(e)}")
+                        mark_failed(recording, _extraction_failure_text(e))
                         db.session.commit()
                         raise
                 else:
@@ -2229,7 +2252,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         current_app.logger.info(f"Audio extracted: {loggable_path(audio_filepath)}")
                     except Exception as e:
                         current_app.logger.error(f"Failed to extract audio from video: {loggable_error(e, filepath, recording_id=recording_id)}")
-                        mark_failed(recording, f"Audio extraction failed: {str(e)}")
+                        mark_failed(recording, _extraction_failure_text(e))
                         db.session.commit()
                         raise  # Re-raise so job queue marks the job as failed
 
