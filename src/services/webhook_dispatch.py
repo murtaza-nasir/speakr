@@ -195,6 +195,12 @@ def _is_blocked_ip(ip_str) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return True
+    if ip.version == 6 and (ip.sixtofour is not None or ip.teredo is not None):
+        # A 6to4 (2002::/16) or Teredo (2001::/32) address names an IPv4 host
+        # that a relay would reach, a private one included. Whether is_private
+        # covers these ranges depends on the Python version, so they are
+        # refused here by name (GHSA-qgv9-7c2w-4cpj).
+        return True
     return (
         ip.is_loopback or ip.is_private or ip.is_link_local
         or ip.is_reserved or ip.is_multicast or ip.is_unspecified

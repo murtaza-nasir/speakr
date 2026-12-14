@@ -632,6 +632,21 @@ def test_site_local_ipv6_addresses_are_blocked(address, blocked):
     assert wd._is_blocked_ip(address) is blocked
 
 
+@pytest.mark.parametrize("address", [
+    "2002:7f00:1::", "2002:c0a8:101::1", "2002:a9fe:a9fe::",  # 6to4 of 127.0.0.1, 192.168.1.1, 169.254.169.254
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2"])                   # Teredo
+def test_addresses_that_tunnel_to_an_ipv4_host_are_blocked_on_every_python(address):
+    """Older Python versions do not count 2002::/16 as private, so the check
+    must not rest on is_private (GHSA-qgv9-7c2w-4cpj)."""
+    import ipaddress
+    from unittest.mock import PropertyMock
+    with patch.object(ipaddress.IPv6Address, "is_private", new_callable=PropertyMock, return_value=False):
+        assert wd._is_blocked_ip(address) is True
+        assert wd._is_blocked_ip("2606:4700::1111") is False
+        ok, _ = wd.is_url_safe_for_webhook(f"https://[{address}]/hook")
+    assert ok is False
+
+
 @pytest.mark.parametrize("host,normal", [("[2001:db8::1]", "2001:db8::1"), ("Example.COM.", "example.com"),
                                          ("example.com", "example.com"), (None, "")])
 def test_the_host_of_a_connection_is_compared_in_one_form(host, normal):
