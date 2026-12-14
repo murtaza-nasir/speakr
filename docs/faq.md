@@ -155,7 +155,7 @@ Yes, transcriptions are fully editable. Click the Edit button above any transcri
 
 ### What export formats are available?
 
-Speakr can export recordings in multiple formats. Copy transcriptions directly to your clipboard for pasting into other applications. Learn about [export options](features.md#export-options) and [sharing](user-guide/sharing.md). Download complete recordings as Word documents (.docx) including transcription, summary, and notes. [Share links](user-guide/sharing.md) provide read-only web access. Configure what's visible in [share settings](user-guide/sharing.md#creating-a-share-link). The chat history can also be exported for documentation purposes.
+Speakr can export recordings in multiple formats. Copy transcriptions directly to your clipboard for pasting into other applications. Learn about [export options](features.md#export-options) and [sharing](user-guide/sharing.md). Download summaries and notes as Word documents (.docx); transcripts download as text or Markdown. [Share links](user-guide/sharing.md) provide read-only web access. Configure what's visible in [share settings](user-guide/sharing.md#creating-a-share-link). The chat history can also be exported for documentation purposes.
 
 ## Troubleshooting
 
@@ -217,7 +217,7 @@ You can set these at multiple levels, from most to least priority:
 4. **Per-user** - In [Account Settings → Prompt Options](user-guide/settings.md#transcription-hints) (your personal defaults)
 
 !!! note "ASR Service Compatibility"
-    Hotwords and initial prompt are fully supported by [WhisperX ASR](admin-guide/whisperx-setup.md). For OpenAI connectors (Whisper, Transcribe), hotwords are combined into the prompt field since the OpenAI API doesn't have a dedicated hotwords parameter. The community `whisper-asr-webservice` by ahmetoner supports `initial_prompt` but does not currently expose a `hotwords` parameter through its API.
+    Hotwords and initial prompt are fully supported by [WhisperX ASR](admin-guide/whisperx-setup.md). For OpenAI connectors, hotwords and the initial prompt are combined into the prompt field for most models; `gpt-transcribe` takes hotwords as a dedicated `keywords` list instead, and `gpt-4o-transcribe-diarize` ignores hotwords and the initial prompt. The community `whisper-asr-webservice` by ahmetoner supports `initial_prompt` but does not currently expose a `hotwords` parameter through its API.
 
 ### How can I maximize transcription accuracy?
 
@@ -231,15 +231,15 @@ Chunking by file size (e.g., CHUNK_LIMIT=20MB) works well for consistent bitrate
 
 ### Does Speakr compress my audio files?
 
-Yes, by default. Speakr automatically compresses lossless uploads (WAV, AIFF) to save storage space. A typical 500MB WAV file becomes roughly 50MB after compression - a 90% reduction. This happens transparently when you upload.
+Yes, by default. Speakr automatically compresses lossless uploads (WAV, AIFF, FLAC) to save storage space. A typical 500MB WAV file becomes roughly 50MB after compression - a 90% reduction. This happens transparently when you upload.
 
 **What gets compressed:**
 
-- WAV and AIFF files (uncompressed/lossless formats)
+- WAV, AIFF and FLAC files (uncompressed/lossless formats), unless the target codec (`AUDIO_CODEC`, `mp3` by default) is the format the file is already in
 
 **What stays unchanged:**
 
-- Already-compressed formats: MP3, AAC, OGG, M4A, FLAC, etc.
+- Already-compressed formats: MP3, AAC, OGG, M4A, etc.
 - These are never re-encoded to avoid quality loss
 
 **Configuration options** (in your `.env` file):

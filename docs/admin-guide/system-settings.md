@@ -447,7 +447,7 @@ If the process that owns the background work is recycled or killed, the replacem
 
 ### Folders Feature
 
-**ENABLE_FOLDERS**: Enable the folders organization feature. When `true`, users can create folders to organize recordings with per-folder custom prompts and ASR settings. Default: `false`.
+**`enable_folders`** (System Settings): Enable the folders organization feature. When `true` in System Settings, users can create folders to organize recordings with per-folder custom prompts and ASR settings. Default: `false`.
 
 ### Security & Session Cookies
 

@@ -29,7 +29,7 @@ For a production deployment, ensure your system meets these requirements. You'll
 
 ### Supported browsers
 
-Speakr is supported on Chrome and Edge 111 or later, Firefox 121 or later, and Safari 16.2 or later, on desktop and on phones. The segment editor requires Firefox 125 or Safari 17 or later, because the popover attribute is used for its panels. Some features are available only in browsers that provide them, such as keeping the screen awake during a recording, the system share sheet and the highlighting of search matches in a transcript. In older browsers, parts of the layout and some colors are not displayed correctly.
+Speakr is supported on Chrome and Edge 111 or later, Firefox 121 or later, and Safari 16.2 or later, on desktop and on phones. The segment editor requires Firefox 125 or Safari 17 or later. Some features are available only in browsers that provide them, such as keeping the screen awake during a recording, the system share sheet and the highlighting of search matches in a transcript. In older browsers, parts of the layout and some colors are not displayed correctly.
 
 ## Choosing Your Deployment Method
 
@@ -247,7 +247,7 @@ You'll need a vLLM server with the VibeVoice model loaded. The bf16 model requir
 ```bash
 TRANSCRIPTION_CONNECTOR=vibevoice
 TRANSCRIPTION_BASE_URL=http://your-vllm-server:8000
-TRANSCRIPTION_MODEL=vibevoice
+TRANSCRIPTION_MODEL=microsoft/VibeVoice-ASR
 ```
 
 If your vLLM server requires authentication, also set `TRANSCRIPTION_API_KEY`. Configure the text generation model as described above for summaries and chat features.
@@ -299,7 +299,7 @@ REGISTRATION_ALLOWED_DOMAINS=
 LOG_LEVEL="INFO"
 ```
 
-Setting `ALLOW_REGISTRATION=false` means only the admin can create new user accounts, which is recommended for private installations where you want to control access. If you're running Speakr for a group or family, this prevents random people from creating accounts. With registration disabled, the sign-in page also omits its "Create an account" link. Only the value `true` (in any letter case) enables registration; an unset variable defaults to `true`, and any other value disables it. If you enable registration and want to restrict it to specific email domains (e.g., for corporate use), set `REGISTRATION_ALLOWED_DOMAINS` to a comma-separated list of domains like `company.com,subsidiary.org`. Leave it empty to allow all domains. Addresses on reserved internal domains such as `.local` are refused at registration unless their domain is listed here; accounts on such domains can always sign in. The log level controls how much information Speakr writes to its logs. Use `INFO` during initial setup and testing to see what's happening, then switch to `ERROR` for production to reduce log volume and improve performance. Titles, transcripts, summaries, prompts, model replies and search queries are logged only at `DEBUG`; at `INFO` and above, identifiers, lengths and counts are logged in their place. User names, file names and paths are logged at every level. Set `DEBUG` only for a short troubleshooting session, and treat a log recorded at that level as user content.
+Setting `ALLOW_REGISTRATION=false` means only the admin can create new user accounts, which is recommended for private installations where you want to control access. If you're running Speakr for a group or family, this prevents random people from creating accounts. With registration disabled, the sign-in page also omits its "Create an account" link. The values `true`, `1` and `yes` (in any letter case) enable registration; an unset variable defaults to `true`, and any other value disables it. If you enable registration and want to restrict it to specific email domains (e.g., for corporate use), set `REGISTRATION_ALLOWED_DOMAINS` to a comma-separated list of domains like `company.com,subsidiary.org`. Leave it empty to allow all domains. Addresses on reserved internal domains such as `.local` are refused at registration unless their domain is listed here; accounts on such domains can always sign in. The log level controls how much information Speakr writes to its logs. Use `INFO` during initial setup and testing to see what's happening, then switch to `ERROR` for production to reduce log volume and improve performance. Titles, transcripts, summaries, prompts, model replies and search queries are logged only at `DEBUG`; at `INFO` and above, identifiers, lengths and counts are logged in their place. User names, file names and paths are logged only at `DEBUG`; at `INFO` and above they appear as ids or digests. Set `DEBUG` only for a short troubleshooting session, and treat a log recorded at that level as user content.
 
 ### Step 5: Configure Advanced Features
 
@@ -312,7 +312,7 @@ Speakr automatically handles large audio files through intelligent chunking. The
 | Connector | Chunking Behavior |
 |-----------|-------------------|
 | **ASR Endpoint** | Handled internally by the ASR service—no app-level chunking needed |
-| **OpenAI Transcribe** | Handled internally using `chunking_strategy=auto`—no app-level chunking needed |
+| **OpenAI Transcribe** | `chunking_strategy=auto` up to the connector duration limit; the app chunks longer files, applying your `CHUNK_*` settings |
 | **OpenAI Whisper** | App-level chunking for files >25MB using your configured settings |
 
 For the OpenAI Whisper connector, you can customize chunking behavior:
@@ -325,7 +325,7 @@ CHUNK_OVERLAP_SECONDS=3
 
 When chunking is enabled, Speakr automatically detects when a file exceeds the configured limit and splits it into smaller pieces. Each chunk is processed separately, and the transcriptions are seamlessly merged back together. The overlap setting ensures that no words are lost at chunk boundaries, which is especially important for continuous speech. The chunk limit can be specified as a file size like `20MB` or as a duration like `20m` for 20 minutes.
 
-> **Note:** These chunking settings are ignored when using ASR Endpoint or OpenAI Transcribe connectors, as those services handle large files internally.
+> **Note:** These chunking settings are ignored for the ASR Endpoint connector, which handles large files internally. For OpenAI Transcribe they still apply to files over the connector duration limit.
 
 #### Audio Compression
 
@@ -351,7 +351,7 @@ When enabled (the default), lossless files are automatically converted on upload
 - **flac** - Lossless compression, preserves full audio quality (~50-70% reduction from WAV)
 - **opus** - Modern lossy codec, efficient compression, good for speech
 
-Already-compressed formats (MP3, AAC, OGG, M4A, etc.) are never re-encoded to avoid quality degradation. Only truly lossless formats (WAV, AIFF) are compressed.
+Already-compressed formats (MP3, AAC, OGG, M4A, etc.) are never re-encoded to avoid quality degradation. Lossless formats (WAV, AIFF, FLAC and other lossless codecs) are compressed to the configured target codec, unless the file is already in that codec.
 
 **Excluding unsupported codecs:**
 

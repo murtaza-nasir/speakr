@@ -15,7 +15,7 @@ Below the totals, each queue has a card:
 | Transcription | Transcription, reprocessed transcription, live recording stitch, assembly of an upload sent in parts, merge |
 | Summary and translation | Summary, reprocessed summary, translation |
 | Search index | Search index updates for Ask Ambrose |
-| Conversion and trim | Conversion of an upload, trim of a recording |
+| Conversion and trim | Conversion of an upload, trim of a recording, fetch of meeting-bot audio |
 
 On each card, the running jobs are shown against the number of workers of the queue (one bar per worker), with the waiting jobs and how long the oldest one has waited, the running jobs that count as stuck, and the failures of the last 24 hours. The list is limited to the queue by a click on its card, and to the failures of the queue by a click on the failure line.
 
