@@ -30,6 +30,8 @@ static/js/app.modular.js
 static/js/global-header.js
 static/js/inquire-modules.js
 static/js/share-page.js
+static/js/account/main.js
+static/js/admin/main.js
 static/js/modules/admin/asr-models.js
 static/js/modules/admin/jobs.js
 static/js/modules/utils/meeting-bot.js

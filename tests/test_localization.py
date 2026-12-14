@@ -27,8 +27,8 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCALE_DIR = os.path.join(REPO, 'static', 'locales')
-ADMIN_HTML = os.path.join(REPO, 'templates', 'admin.html')
-# getSettingDescription() in admin.html maps a setting key to its translation
+ADMIN_HTML = os.path.join(REPO, 'static', 'js', 'admin', 'main.js')
+# getSettingDescription() in static/js/admin/main.js maps a setting key to its translation
 # key; a key mapped here must exist in every locale or the description falls
 # back to the raw English description stored in the registry.
 DESCRIPTION_KEYS_PATTERN = re.compile(
@@ -110,8 +110,8 @@ def test_the_scanner_actually_finds_keys():
 
 def _admin_description_keys():
     """The setting key -> translation key map getSettingDescription() in
-    admin.html builds. The values are string literals in the descriptionKeys
-    object, so the scanner reads them out of the template source."""
+    static/js/admin/main.js builds. The values are string literals in the
+    descriptionKeys object, so the scanner reads them out of the module."""
     text = open(ADMIN_HTML, encoding='utf-8').read()
     start = text.index('const descriptionKeys = {')
     end = text.index('};', start)
@@ -429,7 +429,7 @@ def test_size_formatter_scanner(snippet, matches):
 @pytest.mark.parametrize('path', [
     'static/js/app.modular.js',
     'static/js/modules/composables/ui.js',
-    'templates/admin.html',
+    'static/js/admin/main.js',
     'templates/group-admin.html',
 ])
 def test_file_size_call_sites_delegate_to_i18n(path):
