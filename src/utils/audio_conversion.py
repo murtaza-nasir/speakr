@@ -110,6 +110,73 @@ def get_supported_codecs(needs_chunking: bool = False, connector_specs: Optional
     return base_codecs
 
 
+def needs_conversion_for_upload(
+    filepath: str,
+    *,
+    codec_info: Optional[Dict[str, Any]],
+    needs_chunking: bool = False,
+    is_asr_endpoint: bool = False,
+    connector_specs: Optional[Any] = None,
+    keep_start: Optional[int] = None,
+    keep_end: Optional[int] = None,
+) -> bool:
+    """Whether ``convert_if_needed`` would change the upload.
+
+    This mirrors :func:`convert_if_needed`'s decision for the upload path,
+    where the convert job is skipped when the stored bytes would stay the
+    same. It is conservative: any condition it cannot rule out returns True,
+    and only a file ``convert_if_needed`` would certainly keep unchanged
+    returns False.
+    """
+    try:
+        real_cut = bool(keep_start) or keep_end is not None
+        if real_cut:
+            return True
+        if codec_info is None:
+            return True
+        if getattr(connector_specs, 'preserve_original_audio', False):
+            return True
+        if codec_info.get('has_video', False):
+            return True
+        if needs_chunking:
+            return True
+        audio_codec = codec_info.get('audio_codec')
+        if not audio_codec:
+            return True
+
+        file_ext = os.path.splitext(filepath)[1].lower()
+        container = codec_info.get('format_name') or ''
+        container_names = {part.strip().lower() for part in container.split(',') if part.strip()}
+        is_webm_container = not container_names or bool(container_names & {'webm', 'matroska'})
+        if file_ext in ('.webm', '.weba') and is_webm_container:
+            return True
+
+        if is_asr_endpoint and audio_codec == 'aac':
+            return True
+        if audio_codec not in get_supported_codecs(False, connector_specs):
+            return True
+
+        if AUDIO_COMPRESS_UPLOADS:
+            compress_target_codec = AUDIO_CODEC
+            if connector_specs and connector_specs.unsupported_codecs:
+                if AUDIO_CODEC in connector_specs.unsupported_codecs:
+                    compress_target_codec = 'mp3'
+            if is_lossless_audio(filepath, codec_info=codec_info) and audio_codec != compress_target_codec:
+                return True
+
+        if audio_codec == 'mp3':
+            from src.utils.ffprobe import mp3_duration_is_estimated
+            if mp3_duration_is_estimated(filepath):
+                return True
+        return False
+    except Exception as e:
+        logger.warning(
+            f"Could not determine whether {loggable_path(filepath)} needs conversion: "
+            f"{loggable_error(e, filepath)}. Keeping conversion."
+        )
+        return True
+
+
 def convert_if_needed(
     filepath: str,
     original_filename: Optional[str] = None,

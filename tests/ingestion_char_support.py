@@ -276,6 +276,9 @@ class World:
         if key == "audio_revision" and isinstance(value, str):
             # A hash of the stored locator, size and type (#707)
             return "<revision>"
+        if key == "bit_rate" and isinstance(value, (int, float)):
+            # Encoder metadata varies between ffmpeg runs of the same media.
+            return "<bit_rate>"
         if isinstance(value, float):
             return round(value, 1)
         if isinstance(value, str):

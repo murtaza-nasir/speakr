@@ -221,14 +221,13 @@ def test_a_range_that_covers_the_whole_file_is_stored_without_a_cut(user, tmp_pa
         res = _post_upload(user, payload, "two.mp3", fields)
         assert res.status_code == 202
         rid = res.get_json()["id"]
-        original = db.session.get(Recording, rid).audio_path
-        assert _jobs(rid) == [("convert", "queued")]
-        assert _run_convert_job().status == "completed"
         rec = db.session.get(Recording, rid)
-        assert rec.audio_path == original
+        assert rec.audio_path.endswith(".mp3")
+        assert (rec.upload_trim_start, rec.upload_trim_end) == (None, None)
+        assert _jobs(rid) == [("transcribe", "queued")]
+        assert ProcessingJob.query.filter_by(recording_id=rid, job_type="convert").count() == 0
         with open(_local_path(rec.audio_path), "rb") as stored:
             assert stored.read() == payload
-        assert _jobs(rid) == [("convert", "completed"), ("transcribe", "queued")]
 
 
 def test_an_api_upload_with_no_range_keeps_the_whole_file(user, tmp_path):
@@ -238,10 +237,10 @@ def test_an_api_upload_with_no_range_keeps_the_whole_file(user, tmp_path):
         res = _post_api(token, payload, "two.mp3")
         assert res.status_code == 202
         rid = res.get_json()["id"]
-        original = db.session.get(Recording, rid).audio_path
-        assert _run_convert_job().status == "completed"
         rec = db.session.get(Recording, rid)
-        assert rec.audio_path == original
+        assert rec.audio_path.endswith(".mp3")
+        assert _jobs(rid) == [("transcribe", "queued")]
+        assert ProcessingJob.query.filter_by(recording_id=rid, job_type="convert").count() == 0
         with open(_local_path(rec.audio_path), "rb") as stored:
             assert stored.read() == payload
         APIToken.query.filter_by(user_id=user).delete()

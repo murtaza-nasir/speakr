@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import uuid
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -119,6 +120,10 @@ def test_the_convert_job_stores_the_converted_audio_and_queues_the_transcription
         original = db.session.get(Recording, rid).audio_path
         original_path = _local_path(original)
         convert_params = json.loads(ProcessingJob.query.filter_by(recording_id=rid).one().params)
+        assert convert_params["codec_info"]["audio_codec"] == "opus"
+        assert convert_params["codec_info"]["has_video"] is False
+        assert "webm" in convert_params["codec_info"]["format_name"]
+        assert convert_params["duration"] == pytest.approx(2.0, abs=0.2)
 
         assert _run_convert_job().status == "completed"
 
@@ -137,18 +142,179 @@ def test_the_convert_job_stores_the_converted_audio_and_queues_the_transcription
         assert transcribe.is_new_upload
 
 
+def _upload_for_direct_conversion(uid, tmp_path):
+    rid = _upload(uid, _webm(tmp_path), "meeting.webm").get_json()["id"]
+    return rid
+
+
+PROBE = {
+    "audio_codec": "opus",
+    "bit_rate": 76310,
+    "channels": 1,
+    "duration": 2.0,
+    "format_name": "matroska,webm",
+    "has_audio": True,
+    "has_video": False,
+    "sample_rate": "48000",
+    "video_codec": None,
+}
+
+
+def _noop_result(path):
+    return SimpleNamespace(output_path=path, was_converted=False, was_compressed=False,
+                           original_codec="opus", final_codec="opus")
+
+
+def test_a_convert_job_reuses_the_upload_probe_when_the_bytes_stay_the_same(user, tmp_path):
+    from src.services.upload_conversion import convert_uploaded_recording
+
+    with app.app_context():
+        rid = _upload_for_direct_conversion(user, tmp_path)
+        seen = {}
+
+        def fake_convert(path, **kwargs):
+            seen["path"] = path
+            seen["kwargs"] = kwargs
+            return _noop_result(path)
+
+        with patch("src.utils.audio_conversion.convert_if_needed", side_effect=fake_convert), \
+             patch("src.utils.ffprobe.get_duration") as duration, \
+             patch.object(job_queue, "enqueue") as enqueue:
+            convert_uploaded_recording(rid, {
+                "transcribe": {"language": "en"}, "codec_info": PROBE, "duration": 123.4,
+            })
+
+        assert seen["kwargs"]["codec_info"] == PROBE
+        duration.assert_not_called()
+        enqueue.assert_called_once()
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_duration_seconds == 123.4
+
+
+def test_a_convert_job_reprobes_duration_without_the_probe_after_conversion(user, tmp_path):
+    from src.services.upload_conversion import convert_uploaded_recording
+
+    with app.app_context():
+        rid = _upload_for_direct_conversion(user, tmp_path)
+        converted_bytes = _ffmpeg(tmp_path / "converted.mp3", "-f", "lavfi", "-i", "sine=duration=2",
+                                  "-c:a", "libmp3lame")
+        seen = {}
+
+        def fake_convert(path, **kwargs):
+            output = path + ".converted.mp3"
+            with open(output, "wb") as f:
+                f.write(converted_bytes)
+            return SimpleNamespace(output_path=output, was_converted=True, was_compressed=False,
+                                   original_codec="opus", final_codec="mp3",
+                                   size_change_label="smaller")
+
+        def fake_duration(path, **kwargs):
+            seen["path"] = path
+            seen["kwargs"] = kwargs
+            return 9.5
+
+        with patch("src.utils.audio_conversion.convert_if_needed", side_effect=fake_convert), \
+             patch("src.utils.ffprobe.get_duration", side_effect=fake_duration), \
+             patch.object(job_queue, "enqueue") as enqueue:
+            convert_uploaded_recording(rid, {
+                "transcribe": {"language": "en"}, "codec_info": PROBE, "duration": 2.0,
+            })
+
+        assert seen["path"].endswith(".mp3")
+        assert seen["kwargs"] == {"timeout": 30}
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_duration_seconds == 9.5
+        enqueue.assert_called_once()
+
+
+def test_a_convert_job_reprobes_duration_without_the_probe_after_an_in_place_change(user, tmp_path):
+    from src.services.upload_conversion import convert_uploaded_recording
+
+    with app.app_context():
+        rid = _upload_for_direct_conversion(user, tmp_path)
+        seen = {}
+
+        def fake_convert(path, **kwargs):
+            with open(path, "ab") as f:
+                f.write(b"remuxed")
+            return _noop_result(path)
+
+        def fake_duration(path, **kwargs):
+            seen["path"] = path
+            seen["kwargs"] = kwargs
+            return 7.5
+
+        with patch("src.utils.audio_conversion.convert_if_needed", side_effect=fake_convert), \
+             patch("src.utils.ffprobe.get_duration", side_effect=fake_duration), \
+             patch.object(job_queue, "enqueue"):
+            convert_uploaded_recording(rid, {
+                "transcribe": {"language": "en"}, "codec_info": PROBE, "duration": 2.0,
+            })
+
+        assert seen["path"].endswith(".webm")
+        assert seen["kwargs"] == {"timeout": 30}
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_duration_seconds == 7.5
+
+
+def test_a_running_convert_job_that_already_cut_ignores_the_probe_and_reprobes(user, tmp_path):
+    from src.services.upload_conversion import convert_uploaded_recording
+
+    with app.app_context():
+        rid = _upload_for_direct_conversion(user, tmp_path)
+        seen = {}
+
+        def fake_duration(path, **kwargs):
+            seen["path"] = path
+            seen["kwargs"] = kwargs
+            return 6.25
+
+        with patch("src.utils.audio_conversion.convert_if_needed") as convert, \
+             patch("src.utils.ffprobe.get_duration", side_effect=fake_duration), \
+             patch.object(job_queue, "enqueue") as enqueue:
+            convert_uploaded_recording(rid, {
+                "transcribe": {"language": "en"}, "trim_applied": True,
+                "codec_info": PROBE, "duration": 123.4,
+            })
+
+        convert.assert_not_called()
+        assert seen["kwargs"] == {"timeout": 30}
+        enqueue.assert_called_once()
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_duration_seconds == 6.25
+
+
+def test_a_convert_job_without_a_duration_probes_with_the_upload_codec_info(user, tmp_path):
+    from src.services.upload_conversion import convert_uploaded_recording
+
+    with app.app_context():
+        rid = _upload_for_direct_conversion(user, tmp_path)
+        seen = {}
+        with patch("src.utils.audio_conversion.convert_if_needed",
+                   side_effect=lambda path, **kwargs: _noop_result(path)), \
+             patch("src.utils.ffprobe.get_duration", side_effect=lambda path, **kwargs: seen.update(kwargs) or 4.4), \
+             patch.object(job_queue, "enqueue"):
+            convert_uploaded_recording(rid, {"transcribe": {"language": "en"}, "codec_info": PROBE})
+
+        assert seen == {"timeout": 30, "codec_info": PROBE}
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_duration_seconds == 4.4
+
+
 def test_an_mp3_that_needs_no_conversion_keeps_its_file(user, tmp_path):
     with app.app_context():
         payload = _ffmpeg(tmp_path / "in.mp3", "-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame")
-        rid = _upload(user, payload, "memo.mp3").get_json()["id"]
-        original = db.session.get(Recording, rid).audio_path
-
-        _run_convert_job()
-
+        res = _upload(user, payload, "memo.mp3")
+        assert res.status_code == 202
+        rid = res.get_json()["id"]
         rec = db.session.get(Recording, rid)
+        original = rec.audio_path
+
         assert rec.audio_path == original
-        assert os.path.exists(_local_path(original))
-        assert _jobs(rid) == [("convert", "completed"), ("transcribe", "queued")]
+        assert _jobs(rid) == [("transcribe", "queued")]
+        assert ProcessingJob.query.filter_by(recording_id=rid, job_type="convert").count() == 0
+        with open(_local_path(original), "rb") as stored:
+            assert stored.read() == payload
 
 
 def test_a_file_ffprobe_cannot_read_is_still_refused_at_once(user):

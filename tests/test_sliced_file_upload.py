@@ -1013,8 +1013,9 @@ def test_chunk_posts_do_not_carry_the_range_and_finalize_applies_it():
             assert whole.status_code == 202, whole.data
             whole_id = whole.get_json()["id"]
             _run_ingest_upload(whole_id, user.id)
-        params = _params_of(whole_id, "convert", user.id)
+        params = _params_of(whole_id, "transcribe", user.id)
         assert "trim_start" not in params and "trim_end" not in params
+        assert ProcessingJob.query.filter_by(recording_id=whole_id, job_type="convert").count() == 0
         _cleanup_jobs(user)
         _cleanup(db.session.get(Recording, whole_id),
                  db.session.get(RecordingSession, session_id), user)

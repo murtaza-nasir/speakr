@@ -3,18 +3,15 @@
   "jobs": [
    {
     "is_new_upload": true,
-    "job_type": "convert",
+    "job_type": "transcribe",
     "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": null,
-      "initial_prompt": null,
-      "language": null,
-      "max_speakers": null,
-      "min_speakers": null,
-      "tag_id": "T:api",
-      "transcription_model": null
-     }
+     "hotwords": null,
+     "initial_prompt": null,
+     "language": null,
+     "max_speakers": null,
+     "min_speakers": null,
+     "tag_id": "T:api",
+     "transcription_model": null
     },
     "recording": "R1",
     "status": "queued"
@@ -975,36 +972,30 @@
   "jobs": [
    {
     "is_new_upload": true,
-    "job_type": "convert",
+    "job_type": "transcribe",
     "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": null,
-      "initial_prompt": null,
-      "language": null,
-      "max_speakers": null,
-      "min_speakers": null,
-      "tag_id": null,
-      "transcription_model": null
-     }
+     "hotwords": null,
+     "initial_prompt": null,
+     "language": null,
+     "max_speakers": null,
+     "min_speakers": null,
+     "tag_id": null,
+     "transcription_model": null
     },
     "recording": "R1",
     "status": "queued"
    },
    {
     "is_new_upload": true,
-    "job_type": "convert",
+    "job_type": "transcribe",
     "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": null,
-      "initial_prompt": null,
-      "language": null,
-      "max_speakers": null,
-      "min_speakers": null,
-      "tag_id": null,
-      "transcription_model": null
-     }
+     "hotwords": null,
+     "initial_prompt": null,
+     "language": null,
+     "max_speakers": null,
+     "min_speakers": null,
+     "tag_id": null,
+     "transcription_model": null
     },
     "recording": "R2",
     "status": "queued"
@@ -1013,6 +1004,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "16000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -3140,6 +3143,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "16000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -3158,6 +3173,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "16000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -3612,18 +3639,15 @@
   "jobs": [
    {
     "is_new_upload": true,
-    "job_type": "convert",
+    "job_type": "transcribe",
     "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": "Speakr, Murtaza",
-      "initial_prompt": "A planning meeting.",
-      "language": "fr",
-      "max_speakers": 3,
-      "min_speakers": 2,
-      "tag_id": "T:second",
-      "transcription_model": null
-     }
+     "hotwords": "Speakr, Murtaza",
+     "initial_prompt": "A planning meeting.",
+     "language": "fr",
+     "max_speakers": 3,
+     "min_speakers": 2,
+     "tag_id": "T:second",
+     "transcription_model": null
     },
     "recording": "R1",
     "status": "queued"
@@ -5385,6 +5409,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "aac",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "has_audio": true,
+      "has_video": true,
+      "sample_rate": "44100",
+      "video_codec": "h264"
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -5449,6 +5485,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 90.0,
+      "format_name": "matroska,webm",
+      "has_audio": true,
+      "has_video": true,
+      "sample_rate": "16000",
+      "video_codec": "h264"
+     },
+     "duration": 90.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -5513,6 +5561,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "16000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -6179,6 +6239,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "opus",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "matroska,webm",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "48000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -7165,6 +7237,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 2,
+      "duration": 11.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "48000",
+      "video_codec": null
+     },
+     "duration": 11.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -7345,6 +7429,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "aac",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "has_audio": true,
+      "has_video": true,
+      "sample_rate": "44100",
+      "video_codec": "h264"
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": 250,
      "transcribe": {
       "hotwords": null,
@@ -7494,18 +7590,15 @@
   "jobs": [
    {
     "is_new_upload": true,
-    "job_type": "convert",
+    "job_type": "transcribe",
     "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": null,
-      "initial_prompt": null,
-      "language": null,
-      "max_speakers": null,
-      "min_speakers": null,
-      "tag_id": null,
-      "transcription_model": null
-     }
+     "hotwords": null,
+     "initial_prompt": null,
+     "language": null,
+     "max_speakers": null,
+     "min_speakers": null,
+     "tag_id": null,
+     "transcription_model": null
     },
     "recording": "R1",
     "status": "queued"
@@ -7605,18 +7698,15 @@
   "jobs": [
    {
     "is_new_upload": true,
-    "job_type": "convert",
+    "job_type": "transcribe",
     "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": null,
-      "initial_prompt": null,
-      "language": null,
-      "max_speakers": null,
-      "min_speakers": null,
-      "tag_id": null,
-      "transcription_model": null
-     }
+     "hotwords": null,
+     "initial_prompt": null,
+     "language": null,
+     "max_speakers": null,
+     "min_speakers": null,
+     "tag_id": null,
+     "transcription_model": null
     },
     "recording": "R1",
     "status": "queued"
@@ -7718,6 +7808,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "aac",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "has_audio": true,
+      "has_video": true,
+      "sample_rate": "44100",
+      "video_codec": "h264"
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": 250,
      "transcribe": {
       "hotwords": null,
@@ -7875,6 +7977,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "16000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -7986,6 +8100,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "pcm_s16le",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "wav",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "16000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -8097,6 +8223,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "opus",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "matroska,webm",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "48000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,
@@ -9171,6 +9309,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "aac",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "has_audio": true,
+      "has_video": true,
+      "sample_rate": "44100",
+      "video_codec": "h264"
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": 250,
      "transcribe": {
       "hotwords": null,
@@ -9422,6 +9572,18 @@
     "is_new_upload": true,
     "job_type": "convert",
     "params": {
+     "codec_info": {
+      "audio_codec": "opus",
+      "bit_rate": "<bit_rate>",
+      "channels": 1,
+      "duration": 2.0,
+      "format_name": "matroska,webm",
+      "has_audio": true,
+      "has_video": false,
+      "sample_rate": "48000",
+      "video_codec": null
+     },
+     "duration": 2.0,
      "extracted_audio_limit_mb": null,
      "transcribe": {
       "hotwords": null,

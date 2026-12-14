@@ -23,6 +23,7 @@ Shared-DB safety: every user/recording is uuid-suffixed and removed in
 teardown; assertions are scoped to the rows this file creates.
 """
 
+import hashlib
 import os
 import sys
 import shutil
@@ -593,7 +594,6 @@ class TestProcessFile(unittest.TestCase):
         cm.enter_context(patch('src.services.storage.get_storage_service', lambda: storage))
         cm.enter_context(patch('src.services.job_queue.job_queue', job_queue_mock))
         cm.enter_context(patch('src.services.transcription.get_registry', lambda: registry_mock))
-        cm.enter_context(patch('src.utils.file_hash.compute_file_sha256', lambda *a, **kw: 'deadbeef' * 8))
         cm.enter_context(patch('src.utils.ffprobe.get_codec_info', lambda *a, **kw: {'audio_codec': 'mp3', 'has_video': False}))
         cm.enter_context(patch('src.utils.ffprobe.get_creation_date', lambda *a, **kw: None))
         cm.enter_context(patch('src.utils.ffprobe.get_duration', lambda *a, **kw: 12.5))
@@ -617,7 +617,7 @@ class TestProcessFile(unittest.TestCase):
         self.assertEqual(rec.processing_source, 'auto_process')
         self.assertEqual(rec.audio_duration_seconds, 12.5)
         self.assertEqual(rec.audio_path, 'local:recordings/test/key.mp3')
-        self.assertEqual(rec.file_hash, 'deadbeef' * 8)
+        self.assertEqual(rec.file_hash, hashlib.sha256(b'\x00' * 64).hexdigest())
         self.assertEqual(len(enqueued), 1)
         self.assertEqual(enqueued[0]['recording_id'], rec.id)
         self.assertEqual(enqueued[0]['job_type'], 'transcribe')
@@ -719,7 +719,7 @@ class TestProcessFile(unittest.TestCase):
             original_filename='x.mp3',
             status='COMPLETED',
             user_id=self.uid,
-            file_hash='deadbeef' * 8,
+            file_hash=hashlib.sha256(b'\x00' * 64).hexdigest(),
         )
         db.session.add(existing)
         db.session.commit()
