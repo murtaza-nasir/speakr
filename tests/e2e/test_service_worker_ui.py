@@ -734,6 +734,14 @@ def test_fresh_static_response_wins_and_updates_cache(context, signed_in):
     context.route(MODULE_ROUTE, lambda route: route.fulfill(status=200, body=marker,
                                                             headers={"Content-Type": "text/javascript"}))
     assert marker in page.evaluate("async (path) => (await fetch(path)).text()", MODULE)
+    # The worker stores the fresh response from waitUntil, so the fetch
+    # resolving does not mean the copy is replaced yet. Wait for Cache
+    # Storage to hold the marker before going offline, or the offline
+    # fetch can still be answered with the previous copy.
+    page.wait_for_function(
+        f"async () => {{ const copy = await ({CACHED_COPY})({MODULE!r}); return copy && copy.body === {marker!r}; }}",
+        timeout=15000,
+    )
     context.unroute(MODULE_ROUTE)
     context.set_offline(True)
     try:
