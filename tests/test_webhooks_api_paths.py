@@ -333,14 +333,16 @@ def test_an_update_with_events_that_are_not_names_is_refused(cast):
     assert stored(wh.id).event_list == ["recording.created"]
 
 
-@pytest.mark.parametrize("enabled,paused_after", [(True, False), (False, True)])
-def test_only_enabling_a_webhook_ends_its_automatic_pause(cast, enabled, paused_after):
-    wh = cast["hook"](enabled=False, auto_paused=True)
+@pytest.mark.parametrize("enabled,paused_after,failures_after", [(True, False, 0), (False, True, 9)])
+def test_only_enabling_a_webhook_ends_its_automatic_pause_and_its_failure_count(cast, enabled, paused_after,
+                                                                                failures_after):
+    wh = cast["hook"](enabled=False, auto_paused=True, consecutive_failures=9)
     resp = _client(cast["owner"]).patch(f"/api/v1/webhooks/{wh.id}", json={"enabled": enabled})
     assert resp.status_code == 200
     assert (resp.get_json()["enabled"], resp.get_json()["auto_paused"]) == (enabled, paused_after)
+    assert resp.get_json()["consecutive_failures"] == failures_after
     row = stored(wh.id)
-    assert (row.enabled, row.auto_paused) == (enabled, paused_after)
+    assert (row.enabled, row.auto_paused, row.consecutive_failures) == (enabled, paused_after, failures_after)
 
 
 # --------------------------------------------------------------------------- #

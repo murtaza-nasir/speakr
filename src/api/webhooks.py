@@ -220,7 +220,11 @@ def update_webhook(webhook_id):
         enabled = flags['enabled']
         wh.enabled = enabled
         if enabled:
-            wh.auto_paused = False  # Manual re-enable resets auto-pause flag
+            # A manual re-enable ends the automatic pause and starts the
+            # failure count again: with the old count kept, one failed
+            # delivery would pause the webhook again at once.
+            wh.auto_paused = False
+            wh.consecutive_failures = 0
 
     db.session.commit()
     return jsonify(wh.to_dict())
