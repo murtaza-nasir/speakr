@@ -298,7 +298,7 @@ def record_in_app(page, seconds=3):
     page.locator(".modal-footer button", has_text=en("buttons.startRecording")).click()
     stop = page.locator("button", has_text=en("recording.stopRecording")).first
     stop.wait_for(state="visible", timeout=WAIT)
-    page.wait_for_timeout(seconds * 1000)
+    page.wait_for_timeout(seconds * 1000)  # recording duration
     stop.click()
     upload = page.locator("button", has_text=en("help.uploadRecordingNotes")).first
     upload.wait_for(state="visible", timeout=WAIT)
@@ -325,7 +325,7 @@ def open_recorder(page, path="/"):
 def record_offline(page, seconds=3):
     page.locator("#or-record").click()
     page.locator("#or-stop").wait_for(state="visible", timeout=WAIT)
-    page.wait_for_timeout(seconds * 1000)
+    page.wait_for_timeout(seconds * 1000)  # recording duration
     page.locator("#or-stop").click()
     page.wait_for_function(f"() => document.getElementById('or-status').textContent === {json.dumps(en('offlineRecorder.saved'))}",
                            timeout=WAIT)
@@ -372,7 +372,7 @@ def test_a_recording_whose_upload_failed_offline_is_uploaded_once(context, app, 
 
     for _ in range(2):
         reload_app(page)
-        page.wait_for_timeout(3000)
+        page.wait_for_timeout(3000)  # negative absence: no recovery offer after upload
         assert not recovery_offered(page), "the uploaded recording is offered for recovery"
         assert pending(page) == []
         assert page.evaluate(LOCAL_SESSION) is None
@@ -398,7 +398,7 @@ def test_an_upload_the_server_did_not_take_is_saved_and_uploaded_once_at_the_nex
     assert len(new) == 1, new
     wait_pending(page, 0)
     reload_app(page)
-    page.wait_for_timeout(3000)
+    page.wait_for_timeout(3000)  # negative absence: no recovery offer or duplicate upload
     assert not recovery_offered(page)
     assert server_ids(admin_api) - before == new
 
@@ -424,10 +424,10 @@ def test_an_upload_whose_answer_was_lost_is_not_stored_twice(context, app, admin
 
     reload_app(page)
     wait_pending(page, 0)
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(2000)  # negative absence: no duplicate upload
     assert server_ids(admin_api) - before == stored
     reload_app(page)
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(2000)  # negative absence: no duplicate upload or recovery offer
     assert server_ids(admin_api) - before == stored
     assert not recovery_offered(page)
 
@@ -481,7 +481,7 @@ def _offline_start(context, page, admin_api, away):
     assert len(new) == 1, new
     wait_pending(page, 0)
     reload_app(page)
-    page.wait_for_timeout(3000)
+    page.wait_for_timeout(3000)  # negative absence: no recovery offer or duplicate upload
     assert not recovery_offered(page)
     assert server_ids(admin_api) - before == new
 
@@ -544,7 +544,7 @@ def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(c
     wait_pending(page, 1)
     page.unroute("**/upload")
     page.keyboard.press("Escape")
-    page.wait_for_timeout(500)
+    page.locator(".upload-dialog").wait_for(state="detached", timeout=WAIT)
 
     sign_out(page)
     dialog = page.locator("[data-app-dialog]")
@@ -671,7 +671,7 @@ def test_another_account_signing_in_deletes_what_waits_for_the_first(context, ap
         assert pending(page) == []
         assert page.evaluate(LOCAL_SESSION) is None
         assert not recovery_offered(page)
-        page.wait_for_timeout(3000)
+        page.wait_for_timeout(3000)  # negative absence: nothing uploaded to the other account
         other_now = {r["id"] for r in other_api.get("/api/recordings?per_page=50").json().get("recordings", [])}
         assert other_now == other_before, "the admin's recording went to the other account"
         assert server_ids(admin_api) == before
@@ -682,7 +682,7 @@ def test_another_account_signing_in_deletes_what_waits_for_the_first(context, ap
     context.clear_cookies()
     context.add_cookies(admin_cookies)
     open_app(page)
-    page.wait_for_timeout(4000)
+    page.wait_for_timeout(4000)  # negative absence: nothing left for the admin account
     assert pending(page) == []
     assert not recovery_offered(page)
     assert server_ids(admin_api) == before
@@ -779,7 +779,7 @@ def _limited_recording(context, page, admin_api, limits, reason, shot_name):
     assert len(new) == 1, new
     wait_pending(page, 0)
     reload_app(page)
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(2000)  # negative absence: no duplicate upload
     assert server_ids(admin_api) - before == new
     return record, new.pop()
 
@@ -940,7 +940,7 @@ def test_the_recorder_in_every_theme_mode_and_width(context, app):
                 for width, height in ((1280, 860), (390, 844)):
                     page.set_viewport_size({"width": width, "height": height})
                     open_recorder(page)
-                    page.wait_for_timeout(300)
+                    page.wait_for_timeout(300)  # paint settle before layout measurement
                     look = page.evaluate(LOOK)
                     shot(page, f"theme-{theme}-{'dark' if dark else 'light'}-{width}")
                     assert look["theme"] == theme and look["dark"] == dark, look
@@ -1086,7 +1086,7 @@ def test_the_recorder_records_system_audio_and_both_and_the_app_uploads_them(con
         state = page.evaluate(MEDIA_STATE)
         assert state["asked"] == {"video": True, "audio": True, "audioSelection": "preferred"}, state
         assert state["shares"] == ["audio:live", "video:ended"] and state["micCount"] == 0, state
-        page.wait_for_timeout(3000)
+        page.wait_for_timeout(3000)  # recording duration for the duration/bytes assertions
         assert page.evaluate(SESSION_MODE)["mode"] == "system"
         page.locator("#or-stop").click()
         page.wait_for_function(f"() => document.getElementById('or-status').textContent === {json.dumps(en('offlineRecorder.saved'))}",
@@ -1103,7 +1103,7 @@ def test_the_recorder_records_system_audio_and_both_and_the_app_uploads_them(con
         # recording (#706), closed; with both sources the meter uses the
         # capture's, which mixes them.
         assert state["shareCount"] == 2 and state["micCount"] == 1 and state["contexts"] == ["closed", "running"], state
-        page.wait_for_timeout(3000)
+        page.wait_for_timeout(3000)  # recording duration for the duration/bytes assertions
         assert page.evaluate(SESSION_MODE)["mode"] == "both"
         shot(page, "source-both-recording")
         page.locator("#or-stop").click()
@@ -1128,7 +1128,7 @@ def test_the_recorder_records_system_audio_and_both_and_the_app_uploads_them(con
     assert len(new) == 2, new
     wait_pending(page, 0)
     reload_app(page)
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(2000)  # negative absence: no recovery offer or duplicate upload
     assert not recovery_offered(page)
     assert server_ids(admin_api) - before == new
     page.evaluate("() => localStorage.removeItem('recordSource')")
@@ -1143,7 +1143,7 @@ def test_a_share_ended_from_the_browser_stops_and_saves_the_recording(context, a
         choose_source(page, "both")
         page.locator("#or-record").click()
         page.locator("#or-stop").wait_for(state="visible", timeout=WAIT)
-        page.wait_for_timeout(3000)
+        page.wait_for_timeout(3000)  # recording duration for saved bytes
         # What the browser's "Stop sharing" does: the share's audio track ends.
         page.evaluate("() => window.__media.shares[0].getAudioTracks()[0].dispatchEvent(new Event('ended'))")
         page.wait_for_function(f"() => document.getElementById('or-status').textContent === {json.dumps(en('offlineRecorder.saved'))}",
@@ -1198,7 +1198,7 @@ def test_without_display_capture_only_the_microphone_is_offered(context, app):
         shot(page, "source-unsupported")
         page.locator("#or-record").click()
         page.locator("#or-stop").wait_for(state="visible", timeout=WAIT)
-        page.wait_for_timeout(2000)
+        page.wait_for_timeout(2000)  # recording duration
         page.locator("#or-stop").click()
         page.wait_for_function(f"() => document.getElementById('or-status').textContent === {json.dumps(en('offlineRecorder.saved'))}",
                                timeout=WAIT)
@@ -1242,7 +1242,7 @@ def test_the_app_offers_an_interrupted_recording_with_its_source_and_uploads_it(
     new = wait_new_recordings(admin_api, before, 1)
     assert len(new) == 1, new
     reload_app(page)
-    page.wait_for_timeout(3000)
+    page.wait_for_timeout(3000)  # negative absence: no recovery offer, local session or duplicate upload
     assert not recovery_offered(page)
     assert page.evaluate(LOCAL_SESSION) is None
     assert server_ids(admin_api) - before == new
