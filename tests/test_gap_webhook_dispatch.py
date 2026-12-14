@@ -16,6 +16,8 @@ the assertions read only the rows of the test, which are removed afterwards.
 
 import json
 import socket
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
@@ -23,6 +25,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
 from src.app import app, db
 from src.models import InternalShare, Recording, User, Webhook, WebhookDelivery
@@ -685,6 +688,109 @@ def test_a_connection_is_dropped_when_its_peer_is_a_blocked_address(connection, 
         else:
             conn.connect()
             assert conn.sock is sock and not sock.closed
+
+
+
+# --- the sockets a delivery deadline closes ---------------------------------------------------------------
+
+PINS = {"hooks.example.test": ["93.184.216.34", "93.184.216.35"]}
+
+
+def _pinned(connection):
+    return type("Pinned", (connection,), {"_ssrf_pins": PINS})("hooks.example.test", 443, timeout=3.5)
+
+
+class _OpenSocket(_Socket):
+    def __init__(self, peer="93.184.216.34"):
+        super().__init__(peer)
+        self.shut = []
+
+    def shutdown(self, how):
+        self.shut.append(how)
+
+
+def _wait_for(deadline):
+    end = time.monotonic() + 5
+    while not deadline.expired and time.monotonic() < end:
+        time.sleep(0.01)
+    assert deadline.expired
+
+
+@pytest.mark.parametrize("connection", [wd._GuardedHTTPConnection, wd._GuardedHTTPSConnection])
+def test_a_socket_that_is_still_connecting_is_shut_down_when_the_deadline_runs_out(connection):
+    """The plain socket, before urllib3 has it: a TLS handshake that stalls ends at the deadline."""
+    sock = _OpenSocket()
+    with patch.object(wd, "_open_pinned_socket", return_value=sock), wd._Deadline(0) as deadline:
+        assert _pinned(connection)._new_conn() is sock
+        _wait_for(deadline)
+    assert sock.shut == [socket.SHUT_RDWR]
+
+
+@pytest.mark.parametrize("connection,base", [(wd._GuardedHTTPConnection, HTTPConnection),
+                                             (wd._GuardedHTTPSConnection, HTTPSConnection)])
+def test_the_socket_of_an_open_connection_is_shut_down_when_the_deadline_runs_out(connection, base):
+    """The socket urllib3 reads from, which for https is the TLS socket and not the one opened first."""
+    sock = _OpenSocket()
+
+    def connect(self):
+        self.sock = sock
+
+    with patch.object(base, "connect", connect), wd._Deadline(0) as deadline:
+        _pinned(connection).connect()
+        _wait_for(deadline)
+    assert sock.shut == [socket.SHUT_RDWR]
+    assert not sock.closed
+
+
+def test_a_socket_opened_after_a_delivery_that_ran_out_of_time_is_left_open():
+    with wd._Deadline(0) as deadline:
+        _wait_for(deadline)
+    sock = _OpenSocket()
+    with patch.object(wd, "_open_pinned_socket", return_value=sock):
+        assert _pinned(wd._GuardedHTTPConnection)._new_conn() is sock
+    assert sock.shut == []
+
+
+def test_a_delivery_that_ended_in_time_leaves_no_timer_running():
+    before = set(threading.enumerate())
+    with wd._Deadline(60):
+        pass
+    left = [thread for thread in threading.enumerate() if thread not in before]
+    for thread in left:
+        thread.join(3)
+    assert [thread for thread in left if thread.is_alive()] == []
+
+
+# --- a host whose validated addresses all fail -------------------------------------------------------------
+
+@pytest.mark.parametrize("failures,error", [
+    ([ConnectionRefusedError("refused"), socket.timeout("timed out")], ConnectTimeoutError),
+    ([socket.timeout("timed out"), ConnectionRefusedError("refused")], NewConnectionError),
+])
+def test_a_host_whose_addresses_all_fail_ends_with_the_error_of_the_last_one(failures, error):
+    """A network error of urllib3, which the dispatcher stores and retries; never a connection without a socket."""
+    conn = _pinned(wd._GuardedHTTPSConnection)
+    with patch.object(wd, "_open_pinned_socket", side_effect=failures) as opened, pytest.raises(error) as raised:
+        conn._new_conn()
+    assert [call.args[0] for call in opened.call_args_list] == PINS["hooks.example.test"]
+    assert type(raised.value) is error
+    assert "93.184.216.35" in str(raised.value)
+
+
+# --- events that are not about a recording --------------------------------------------------------------------
+
+def test_a_recipient_of_a_shared_recording_does_not_hear_of_the_meeting_bot_that_made_it(hooks):
+    events = ("meeting_bot.ended", "recording.created")
+    owner, guest = hooks(events=events), hooks(events=events, include_shared=True)
+    rec = hooks.recording(owner)
+    db.session.add(InternalShare(recording_id=rec.id, owner_id=owner.user_id, shared_with_user_id=guest.user_id))
+    db.session.commit()
+    with patch("src.app.ENABLE_INTERNAL_SHARING", True):
+        bot = wd.emit_webhook_event(owner.user_id, "meeting_bot.ended", {"bot_id": 7, "recording_id": rec.id})
+        shared = wd.emit_webhook_event(owner.user_id, "recording.created", {"recording_id": rec.id})
+    assert (bot, shared) == (1, 2)
+    assert [event for event, _ in _data(owner)] == ["meeting_bot.ended", "recording.created"]
+    assert [event for event, _ in _data(guest)] == ["recording.created"]
 
 
 # --- pruning ---------------------------------------------------------------------------------------------

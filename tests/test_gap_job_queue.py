@@ -739,3 +739,142 @@ def test_the_arguments_of_a_transcription_job(made, job_type):
     assert kwargs == params
     started.assert_called_once_with(job_type, rec.id)
     assert _job_row(job.id).status == "completed"
+
+
+# --- a stitch that fails ---------------------------------------------------------------------------------------------
+
+STITCH_ERROR = "ffmpeg segment concat failed (exit 1): no chunks"
+
+
+def _failed_stitch(made, session_status):
+    """Run a stitch job whose stitch fails. Returns (recording row, session status, session error) as stored."""
+    from src.models import RecordingSession
+    from src.services.recording_stitch import StitchError
+
+    rec = made.recording(status="STITCHING")
+    sess = RecordingSession(user_id=rec.user_id, status=session_status, finalized_recording_id=rec.id)
+    db.session.add(sess)
+    db.session.commit()
+    session_id, recording_id = sess.id, rec.id
+    job = made.job(rec, "stitch", params={"session_id": session_id})
+    try:
+        with patch("src.services.recording_stitch.stitch_recording_session", side_effect=StitchError(STITCH_ERROR)), \
+                patch("src.services.recording_stitch.kickoff_transcription_for_stitched") as kickoff, \
+                pytest.raises(StitchError):
+            job_queue._run_stitch(job, rec, {"session_id": session_id})
+        assert kickoff.call_count == 0
+        # Only what the job committed is stored
+        db.session.rollback()
+        db.session.expire_all()
+        stored = db.session.get(RecordingSession, session_id)
+        return db.session.get(Recording, recording_id), stored.status, stored.error_message
+    finally:
+        db.session.rollback()
+        RecordingSession.query.filter_by(id=session_id).delete(synchronize_session=False)
+        db.session.commit()
+
+
+@pytest.mark.parametrize("session_status", ["finalizing", "recording"])
+def test_a_failed_stitch_stores_the_error_on_the_recording_and_on_its_session(made, session_status):
+    rec, status, error = _failed_stitch(made, session_status)
+    assert (rec.status, rec.error_message) == ("FAILED", STITCH_ERROR)
+    assert rec.transcription == f"Processing failed: {STITCH_ERROR}"
+    assert (status, error) == ("failed", STITCH_ERROR)
+
+
+@pytest.mark.parametrize("session_status", ["finalized", "aborted", "expired"])
+def test_a_failed_stitch_leaves_a_session_that_has_ended_as_it_is(made, session_status):
+    rec, status, error = _failed_stitch(made, session_status)
+    assert (status, error) == (session_status, None)
+    assert (rec.status, rec.transcription) == ("FAILED", f"Processing failed: {STITCH_ERROR}")
+
+
+# --- a transcription that ended FAILED without raising ---------------------------------------------------------------
+
+BUDGET_MESSAGE = "The monthly transcription budget is used up."
+
+
+@pytest.mark.parametrize("status,stored,outcome,expected", [
+    ("FAILED", "empty", None, "empty"),
+    ("FAILED", BUDGET_MESSAGE, BUDGET_MESSAGE, BUDGET_MESSAGE),
+    # The message of an earlier failure on a recording that is not FAILED now
+    ("COMPLETED", "empty", None, None),
+    ("SUMMARIZING", BUDGET_MESSAGE, BUDGET_MESSAGE, None),
+    # FAILED for another reason, or without a message
+    ("FAILED", "The summary failed.", None, None),
+    ("FAILED", None, None, None),
+])
+def test_the_error_of_a_transcription_that_ended_failed_without_raising(made, status, stored, outcome, expected):
+    from src.tasks.processing import EMPTY_TRANSCRIPT_MESSAGE
+
+    def text(value):
+        return EMPTY_TRANSCRIPT_MESSAGE if value == "empty" else value
+
+    rec = made.recording(status=status, error_message=text(stored))
+    for job_type in ("transcribe", "reprocess_transcription"):
+        assert job_queue._terminal_failure_error(job_type, rec.id, outcome) == text(expected)
+    # A summary job has no such outcome
+    assert job_queue._terminal_failure_error("reprocess_summary", rec.id, outcome) is None
+
+
+def test_a_recording_that_is_gone_has_no_error_of_a_transcription_that_ended_failed(made):
+    assert job_queue._terminal_failure_error("transcribe", 987654321, "x") is None
+
+
+# --- binding the application -----------------------------------------------------------------------------------------
+
+def test_the_queue_works_in_the_application_it_was_given(made):
+    bound = job_queue._app
+    job_queue._app = None
+    try:
+        job_queue.init_app(app)
+        assert job_queue._app is app
+    finally:
+        job_queue._app = bound
+
+
+# --- lookups made during a request -----------------------------------------------------------------------------------
+
+def test_the_jobs_of_a_recording_are_read_through_the_connection_of_the_caller(made):
+    """As tests/test_db_pool_667.py does for the other lookups of the status route (#667)."""
+    from sqlalchemy import event
+
+    rec = made.recording()
+    first = made.job(rec, "transcribe", status="processing")
+    second = made.job(rec, "summarize", status="queued")
+    made.job(rec, "index_chunks", status="queued")
+    ids = [second.id, first.id]
+    checkouts = []
+
+    def counted(*args):
+        checkouts.append(1)
+
+    db.session.connection()   # the caller holds its connection
+    event.listen(db.engine, "checkout", counted)
+    try:
+        jobs = job_queue.get_active_jobs(rec.id)
+    finally:
+        event.remove(db.engine, "checkout", counted)
+    assert [job.id for job in jobs] == ids
+    assert checkouts == []
+
+
+# --- a recording finished while the transcription job ended ----------------------------------------------------------
+
+def test_a_recording_its_summary_job_finished_meanwhile_is_not_finished_again(made):
+    rec = made.recording(status="SUMMARIZING")
+    assert rec.status == "SUMMARIZING"   # read in this session before the summary job ends
+    with db.engine.begin() as conn:
+        conn.execute(Recording.__table__.update().where(Recording.id == rec.id).values(status="COMPLETED"))
+    with patch("src.tasks.processing.finish_processing") as finish:
+        FairJobQueue._settle_handed_off(rec.id)
+    assert finish.call_count == 0
+
+
+def test_a_recording_without_a_transcript_gets_no_chunks(made):
+    rec = made.recording(transcription=None)
+    job = made.job(rec, "index_chunks")
+    with patch("src.services.embeddings.process_recording_chunks") as build:
+        job_queue._process_job(job)
+    assert build.call_count == 0
+    assert _job_row(job.id).status == "completed"
