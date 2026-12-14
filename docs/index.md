@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.1: browser recording setting, silence warning"
-    Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings; see [System settings](admin-guide/system-settings.md). When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown. The meeting time and the participants are included in the context of a summary, and a Word download no longer fails when formatted text contains a link.
+!!! success "Latest Release: v0.12.2: voice identification API, voice match in the speaker dialog"
+    Voice embeddings computed by an API client can be matched with saved speakers through `POST /api/v1/speakers/identify`. The endpoint is off by default, and a token with the new `voice` scope is required; see the [API reference](user-guide/api-reference.md). In the speaker dialog, the voice match is shown under the name field when a different name is entered for a speaker with a saved voice. A chunked transcription in which every chunk failed is now reported as failed.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.1) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.2) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,13 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.2 - voice identification API, voice match in the speaker dialog"
+    - API: `POST /api/v1/speakers/identify` returns the name and ID of the saved speaker that matches a voice embedding computed by a client. The endpoint is off by default, and a token with the new `voice` scope is required; see the [API reference](https://murtaza-nasir.github.io/speakr/user-guide/api-reference).
+    - In the speaker dialog, the voice match is shown under the name field when a different name is entered for a speaker with a saved voice.
+    - SSO: a PKCE S256 code challenge is sent with every authorization request.
+    - A chunked transcription in which every chunk failed is now reported as failed.
+    - Webhooks: 6to4, Teredo and NAT64 addresses are refused as webhook targets.
+
 !!! info "Version 0.12.1 - browser recording setting, silence warning"
     - Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings. Uploads and meeting bots are unaffected.
     - When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown.
@@ -138,12 +145,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service and a permission for each user are required; see the [admin guide](https://murtaza-nasir.github.io/speakr/admin-guide/meeting-bots/).
     - While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
     - While the transcript is made, the Generate summary button is hidden on the Summary tab.
-
-!!! info "Version 0.11.12 - admin Jobs tab, background assembly of large uploads"
-    - Full administrators have a new Jobs tab with the background jobs of every account, where jobs can be filtered, retried, canceled and removed.
-    - Failed and completed jobs are kept for seven days, and the period for failed jobs can be changed with `job_failed_retention_hours`.
-    - A large upload sent in parts is assembled in the background after the last part is received.
-    - The recording list and Ambrose search on the Ask page are faster in large libraries.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

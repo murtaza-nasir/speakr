@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.1-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.2-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,15 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.1)
+## Latest Release (v0.12.2)
+
+- API: `POST /api/v1/speakers/identify` returns the name and ID of the saved speaker that matches a voice embedding computed by a client. The endpoint is off by default, and a token with the new `voice` scope is required; see the [API reference](https://murtaza-nasir.github.io/speakr/user-guide/api-reference).
+- In the speaker dialog, the voice match is shown under the name field when a different name is entered for a speaker with a saved voice.
+- SSO: a PKCE S256 code challenge is sent with every authorization request.
+- A chunked transcription in which every chunk failed is now reported as failed.
+- Webhooks: 6to4, Teredo and NAT64 addresses are refused as webhook targets.
+
+### v0.12.1
 
 - Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings. Uploads and meeting bots are unaffected.
 - When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown.
@@ -251,15 +259,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
 - While the transcript is made, the Generate summary button is hidden on the Summary tab.
 
-### v0.11.12
 
-- Full administrators have a new Jobs tab with the background jobs of every account, where jobs can be filtered, retried, canceled and removed.
-- Failed and completed jobs are kept for seven days, and the period for failed jobs can be changed with `job_failed_retention_hours`.
-- A large upload sent in parts is assembled in the background after the last part is received.
-- The recording list and Ambrose search on the Ask page are faster in large libraries.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.1) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.2) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
