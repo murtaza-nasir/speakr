@@ -4290,7 +4290,6 @@
       "unknown_format": "Formato desconocido: {{format}}",
       "voice_embedding_invalid": "Cada embedding necesita una clave de 1 a {{max_key}} caracteres y una lista de 1 a {{max_dimension}} números finitos que no sean todos cero.",
       "voice_embeddings_required": "embeddings debe ser un objeto con al menos un embedding.",
-      "voice_https_required": "La identificación de voces se rechaza por http sin cifrar, salvo desde el propio servidor. Use https.",
       "voice_identify_disabled": "La identificación de voces está desactivada en este servidor.",
       "voice_identify_not_permitted": "Esta cuenta no tiene permiso para identificar voces. Un administrador puede activarlo.",
       "voice_scope_session_only": "Un token con el alcance voice solo se puede crear en la configuración de la cuenta, no con un token de API.",

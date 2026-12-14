@@ -274,7 +274,7 @@ Requests that cannot carry a header are affected as follows:
 - the account has the permission **Can identify voices through the API** in its user edit dialog (see [User Management](user-management.md)), which is off for every account by default;
 - the API token names the `voice` scope. A full-access token does not include it, no existing token gains it, and an SSO access token never has it.
 
-Turning the setting or the permission off stops the tokens that already exist. Voice profiles are never returned by an endpoint, and the answer has no similarity score. Only the speakers of the account that owns the token are compared. Submitted embeddings are not stored or logged; each request is recorded in the [audit log](audit-log.md) as `voice.identified` with the id of the token and the number of embeddings. Requests over plain http are refused unless the client runs on the server itself, so the server needs https for clients on other machines. Each token may send 20 requests per minute (`API_TOKEN_RATE_LIMIT_VOICE`), each with at most 16 embeddings.
+Turning the setting or the permission off stops the tokens that already exist. Voice profiles are never returned by an endpoint, and the answer has no similarity score. Only the speakers of the account that owns the token are compared. Submitted embeddings are not stored or logged; each request is recorded in the [audit log](audit-log.md) as `voice.identified` with the id of the token and the number of embeddings. Each token may send 20 requests per minute (`API_TOKEN_RATE_LIMIT_VOICE`), each with at most 16 embeddings.
 
 ### Webhook delivery records
 

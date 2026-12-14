@@ -4290,7 +4290,6 @@
       "unknown_format": "Format inconnu : {{format}}",
       "voice_embedding_invalid": "Chaque embedding nécessite une clé de 1 à {{max_key}} caractères et une liste de 1 à {{max_dimension}} nombres finis qui ne sont pas tous nuls.",
       "voice_embeddings_required": "embeddings doit être un objet contenant au moins un embedding.",
-      "voice_https_required": "L'identification des voix est refusée en http non chiffré, sauf depuis le serveur lui-même. Utilisez https.",
       "voice_identify_disabled": "L'identification des voix est désactivée sur ce serveur.",
       "voice_identify_not_permitted": "Ce compte n'a pas l'autorisation d'identifier des voix. Un administrateur peut l'activer.",
       "voice_scope_session_only": "Un jeton avec la portée voice ne peut être créé que dans les paramètres du compte, pas avec un jeton d'API.",

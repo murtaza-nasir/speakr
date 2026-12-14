@@ -4290,7 +4290,6 @@
       "unknown_format": "未知格式：{{format}}",
       "voice_embedding_invalid": "每个嵌入向量需要一个 1 到 {{max_key}} 个字符的键，以及一个包含 1 到 {{max_dimension}} 个有限数值且不全为零的列表。",
       "voice_embeddings_required": "embeddings 必须是至少包含一个嵌入向量的对象。",
-      "voice_https_required": "声音识别拒绝通过未加密的 http 访问，来自服务器本机的请求除外。请使用 https。",
       "voice_identify_disabled": "此服务器已关闭声音识别。",
       "voice_identify_not_permitted": "此账户没有识别声音的权限。管理员可以开启。",
       "voice_scope_session_only": "带有 voice 范围的令牌只能在账户设置中创建，不能通过 API 令牌创建。",

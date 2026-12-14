@@ -4290,7 +4290,6 @@
       "unknown_format": "Nezināms formāts: {{format}}",
       "voice_embedding_invalid": "Katram iegulumam vajadzīga atslēga ar 1 līdz {{max_key}} rakstzīmēm un saraksts ar 1 līdz {{max_dimension}} galīgiem skaitļiem, kas nav visi nulle.",
       "voice_embeddings_required": "embeddings jābūt objektam ar vismaz vienu iegulumu.",
-      "voice_https_required": "Balsu atpazīšana tiek noraidīta, izmantojot nešifrētu http, izņemot no paša servera. Izmantojiet https.",
       "voice_identify_disabled": "Balsu atpazīšana šajā serverī ir izslēgta.",
       "voice_identify_not_permitted": "Šim kontam nav atļaujas atpazīt balsis. Administrators to var ieslēgt.",
       "voice_scope_session_only": "Tokenu ar tvērumu voice var izveidot tikai konta iestatījumos, nevis ar API tokenu.",

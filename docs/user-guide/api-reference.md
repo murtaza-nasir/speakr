@@ -1523,7 +1523,6 @@ The endpoint is off by default. All of the following are required:
 
 - The administrator has turned on the `enable_voice_identify` setting and has given the account the permission **Can identify voices through the API**. `GET /api/v1/capabilities` reports both together as `features.voice_identify`.
 - The token names the `voice` scope. A full-access token does not include that scope, and an SSO access token never has it. A request with a browser session is refused. A token with the `voice` scope is created in **Account settings** > **API tokens** with **Custom** access; an existing token cannot be given the scope.
-- The request arrives over https. Plain http is accepted only from the server itself (a loopback address). Behind a reverse proxy, `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS` decide whether the forwarded scheme and address are used.
 
 **Request body:**
 
@@ -1568,7 +1567,6 @@ Embeddings are comparable only when the client uses the embedding model of the t
 | `400` | `voice_embeddings_required`, `voice_too_many_embeddings`, `voice_embedding_invalid`, `field_out_of_range` | The body is malformed, or has more than 16 embeddings |
 | `403` | `insufficient_scope` | The token does not name the `voice` scope |
 | `403` | `voice_token_required` | The request has a browser session and no token |
-| `403` | `voice_https_required` | Plain http from another machine |
 | `403` | `voice_identify_disabled`, `voice_identify_not_permitted` | The server setting is off, or the account does not have the permission |
 | `409` | `voice_space_mismatch` | The embeddings do not belong to the embedding space in use |
 | `429` | `token_rate_limit_exceeded`, `account_rate_limit_exceeded` | See [Rate Limits](#rate-limits) |

@@ -4290,7 +4290,6 @@
       "unknown_format": "Unknown format: {{format}}",
       "voice_embedding_invalid": "Each embedding needs a key of 1 to {{max_key}} characters and a list of 1 to {{max_dimension}} finite numbers that are not all zero.",
       "voice_embeddings_required": "embeddings must be an object with at least one embedding.",
-      "voice_https_required": "Voice identification is refused over plain http, except from the server itself. Use https.",
       "voice_identify_disabled": "Voice identification is turned off on this server.",
       "voice_identify_not_permitted": "This account does not have the permission to identify voices. An administrator can turn it on.",
       "voice_scope_session_only": "A token with the voice scope can be created in Account settings only, not with an API token.",

@@ -535,60 +535,10 @@ def test_without_a_registered_space_the_dimensions_of_the_profiles_decide(world)
 
 # -------------------------------------------------------------- the transport
 
-REMOTE = {"REMOTE_ADDR": "203.0.113.9"}
-
-
-def test_plain_http_from_another_machine_is_refused(world):
-    plain = world["token"](["voice"])
-    answer = post(plain, {"embeddings": {"a": unit(0)}}, environ_base=REMOTE)
-    assert answer.status_code == 403 and answer.get_json()["code"] == "voice_https_required"
-    assert "matches" not in answer.get_json()
-
-
-@pytest.mark.parametrize("address", ["192.168.1.20", "10.0.0.5", "169.254.3.3", "::ffff:203.0.113.9", "not-an-address"])
-def test_a_lan_address_is_not_a_local_address(world, address):
+@pytest.mark.parametrize("address", ["192.168.1.20", "203.0.113.9"])
+def test_plain_http_from_another_machine_is_accepted_as_on_the_other_routes(world, address):
     answer = post(world["token"](["voice"]), {"embeddings": {"a": unit(0)}}, environ_base={"REMOTE_ADDR": address})
-    assert answer.status_code == 403 and answer.get_json()["code"] == "voice_https_required"
-
-
-@pytest.mark.parametrize("address", ["127.0.0.1", "127.8.9.1", "::1", "::ffff:127.0.0.1"])
-def test_plain_http_from_the_server_itself_is_accepted(world, address):
-    answer = post(world["token"](["voice"]), {"embeddings": {"a": unit(0)}}, environ_base={"REMOTE_ADDR": address})
-    assert answer.status_code == 200
-
-
-def test_https_from_another_machine_is_accepted(world):
-    answer = post(world["token"](["voice"]), {"embeddings": {"a": unit(0)}},
-                  environ_base=REMOTE, base_url="https://speakr.test")
-    assert answer.status_code == 200
-
-
-def _proxied(world, headers, monkeypatch, trusted):
-    """A request from a reverse proxy on the server itself."""
-    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
-    monkeypatch.setenv("TRUSTED_PROXIES", "127.0.0.1" if trusted else "10.9.9.9")
-    plain = world["token"](["voice"])
-    with app.test_client() as client:
-        return client.post(URL, json={"embeddings": {"a": unit(0)}}, headers={**_h(plain), **headers},
-                           environ_base={"REMOTE_ADDR": "127.0.0.1"})
-
-
-def test_behind_a_trusted_proxy_the_forwarded_scheme_and_address_count(world, monkeypatch):
-    https = _proxied(world, {"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"}, monkeypatch, True)
-    assert https.status_code == 200
-    http = _proxied(world, {"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "http"}, monkeypatch, True)
-    assert http.status_code == 403 and http.get_json()["code"] == "voice_https_required"
-
-
-@pytest.mark.parametrize("headers", [
-    {"X-Forwarded-For": "203.0.113.9"},
-    {"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"},
-    {"Forwarded": "for=203.0.113.9;proto=https"},
-    {"X-Real-IP": "203.0.113.9"},
-])
-def test_forwarding_headers_that_are_not_trusted_do_not_make_a_request_local_or_secure(world, monkeypatch, headers):
-    answer = _proxied(world, headers, monkeypatch, False)
-    assert answer.status_code == 403 and answer.get_json()["code"] == "voice_https_required"
+    assert answer.status_code == 200 and answer.get_json()["matches"]["a"]["name"] == "Alice"
 
 
 # ---------------------------------------------------------------- rate limit
@@ -717,7 +667,7 @@ def test_a_request_refused_for_its_space_is_recorded_as_failed(world):
         assert row.outcome == "failed" and row.details == {"token_id": world["token_ids"][plain], "count": 2}
 
 
-@pytest.mark.parametrize("case", ["full_token", "setting_off", "no_permission", "malformed", "http"])
+@pytest.mark.parametrize("case", ["full_token", "setting_off", "no_permission", "malformed"])
 def test_a_request_that_reads_no_embedding_leaves_no_voice_event(world, monkeypatch, case):
     plain = world["token"](None if case == "full_token" else ["voice"])
     body, kwargs = {"embeddings": {"a": unit(0)}}, {}
@@ -729,8 +679,6 @@ def test_a_request_that_reads_no_embedding_leaves_no_voice_event(world, monkeypa
             db.session.commit()
     elif case == "malformed":
         body = {"embeddings": {"a": "x"}}
-    elif case == "http":
-        kwargs = {"environ_base": REMOTE}
     with app.app_context():
         start = max_id()
     assert post(plain, body, **kwargs).status_code in (400, 403)

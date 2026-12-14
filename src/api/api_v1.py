@@ -801,7 +801,7 @@ OPENAPI_SPEC = {
                                            "voice_too_many_embeddings, voice_embedding_invalid or "
                                            "field_out_of_range",
                             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
-                    "403": {"description": "insufficient_scope, voice_token_required, voice_https_required, "
+                    "403": {"description": "insufficient_scope, voice_token_required, "
                                            "voice_identify_disabled or voice_identify_not_permitted",
                             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
                     "409": {"description": "voice_space_mismatch: an embedding has another dimension than the "

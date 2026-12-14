@@ -13,7 +13,6 @@ embedding. The rules held here:
 - Off by default twice: the server setting ``enable_voice_identify`` and the
   permission ``can_use_voice_identify`` of the account. Both are read on
   every request, so turning either off stops tokens that already exist.
-- Transport: https, or a client on the server itself (a loopback address).
 - The request: at most MAX_EMBEDDINGS embeddings. They are compared, never
   stored and never logged; an error message never quotes a value or a key.
 - The space: embeddings are compared within the embedding space of the
@@ -27,10 +26,7 @@ embedding. The rules held here:
   suggestions use too.
 """
 
-import ipaddress
 import math
-
-from flask import request
 
 from src.database import db
 from src.utils import system_settings
@@ -40,12 +36,6 @@ SCOPE = 'voice'
 MAX_EMBEDDINGS = 16
 MAX_KEY_CHARS = 64
 MAX_DIMENSION = 4096
-
-# Headers a reverse proxy adds. When they arrive on a request whose forwarded
-# headers are not trusted (src/utils/proxy.py), the address of the client is
-# not known, so the request is not taken for a local one.
-_FORWARDING_HEADERS = ('X-Forwarded-For', 'X-Forwarded-Proto', 'X-Forwarded-Host', 'Forwarded', 'X-Real-IP')
-
 
 class VoiceIdentifyRefused(Exception):
     """A refusal: an api_error code with its status and parameters."""
@@ -90,34 +80,10 @@ def check_feature(user):
         raise VoiceIdentifyRefused('voice_identify_not_permitted', 403)
 
 
-def transport_allowed():
-    """True over https, and for a client on the server itself.
-
-    request.is_secure and request.remote_addr follow the forwarded headers of
-    a trusted reverse proxy (TRUSTED_PROXY_HOPS, TRUSTED_PROXIES). A plain-http
-    request from a loopback address that has forwarding headers which were not
-    trusted came through a proxy from an address that is not known: refused.
-    """
-    if request.is_secure:
-        return True
-    if 'werkzeug.proxy_fix.orig' not in request.environ and \
-            any(request.headers.get(name) for name in _FORWARDING_HEADERS):
-        return False
-    try:
-        address = ipaddress.ip_address((request.remote_addr or '').split('%', 1)[0])
-    except ValueError:
-        return False
-    if address.version == 6 and address.ipv4_mapped:
-        address = address.ipv4_mapped
-    return address.is_loopback
-
-
 def check_access(user, api_token):
     """Raise unless this request may identify voices."""
     if not token_has_scope(api_token):
         raise VoiceIdentifyRefused('voice_token_required', 403)
-    if not transport_allowed():
-        raise VoiceIdentifyRefused('voice_https_required', 403)
     check_feature(user)
 
 

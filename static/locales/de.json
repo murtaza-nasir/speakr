@@ -4290,7 +4290,6 @@
       "unknown_format": "Unbekanntes Format: {{format}}",
       "voice_embedding_invalid": "Jedes Embedding braucht einen Schlüssel mit 1 bis {{max_key}} Zeichen und eine Liste von 1 bis {{max_dimension}} endlichen Zahlen, die nicht alle null sind.",
       "voice_embeddings_required": "embeddings muss ein Objekt mit mindestens einem Embedding sein.",
-      "voice_https_required": "Die Stimmerkennung wird über unverschlüsseltes http abgelehnt, außer vom Server selbst. Verwenden Sie https.",
       "voice_identify_disabled": "Die Stimmerkennung ist auf diesem Server ausgeschaltet.",
       "voice_identify_not_permitted": "Dieses Konto hat nicht die Berechtigung, Stimmen zu erkennen. Ein Administrator kann sie einschalten.",
       "voice_scope_session_only": "Ein Token mit dem Bereich voice kann nur in den Kontoeinstellungen erstellt werden, nicht mit einem API-Token.",
