@@ -1611,7 +1611,7 @@
                                 <div class="ml-4 flex items-center space-x-2 min-w-0">
                                     <div class="text-right min-w-0 break-all">
                                         <div class="text-sm font-medium text-[var(--text-primary)]">
-                                            <span v-if="setting.setting_type === 'boolean'">
+                                            <span v-if="setting.setting_type === 'boolean'" class="whitespace-nowrap">
                                                 <span v-if="setting.value === 'true'" class="text-[var(--text-success-strong)]">
                                                     <i class="fas fa-check-circle mr-1"></i> ${ t('webhooks.enabled') }
                                                 </span>
