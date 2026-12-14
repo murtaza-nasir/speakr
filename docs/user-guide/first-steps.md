@@ -97,6 +97,8 @@ Speakr provides two types of reprocessing to update your recordings with improve
 
 Full reprocessing completely re-transcribes your audio file using the ASR endpoint. This is useful when you want to change speaker diarization settings or use a different transcription model. Access this by clicking the refresh icon in the metadata bar and selecting "Transcription Reprocessing". You can adjust the language setting, minimum and maximum speakers for diarization, and other ASR-specific options. Note that full reprocessing will overwrite any manual edits you've made to the transcription.
 
+Speaker labels can refer to different people on a new run. When the transcript is replaced, Speakr removes that recording's previous voice samples and name assignments, including for recordings transcribed in chunks. Voice samples from other recordings stay in the profiles.
+
 ### Summary Reprocessing
 
 ![Summary Reprocessing Modal](../assets/images/screenshots/summary-reprocess.png)

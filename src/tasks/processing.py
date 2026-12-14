@@ -2456,31 +2456,6 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             recording.transcription = transcription_text
                             current_app.logger.info(f"Transcription completed: {len(transcription_text)} characters")
 
-                        # Replace speaker embeddings on every successful
-                        # transcription. Embeddings are keyed to THIS run's
-                        # speaker labels, so an earlier run's embeddings go stale
-                        # when the transcript is re-derived; clearing them when
-                        # the new response has none prevents a prior connector's
-                        # embeddings from driving voice matches after reprocessing
-                        # with an embedding-less connector.
-                        recording.speaker_embeddings = response.speaker_embeddings or None
-                        if recording.speaker_embeddings:
-                            current_app.logger.info(f"Stored speaker embeddings for speakers: {list(response.speaker_embeddings.keys())}")
-                        # The new labels are a new diarization: voice samples and
-                        # the label -> name map of the previous run no longer
-                        # apply, and the embeddings carry the backend's space.
-                        # A recording deleted during the ASR call cannot be
-                        # updated, and an id a new upload received belongs to
-                        # that upload (#597); stop here and leave the job to
-                        # the runner.
-                        _stop_if_recording_replaced(recording_id, loaded_created_at)
-                        try:
-                            from src.services.voice_profiles import current_space_id, forget_recording_samples
-                            forget_recording_samples(recording)
-                            recording.speaker_embeddings_space_id = current_space_id() if recording.speaker_embeddings else None
-                        except Exception as vp_err:
-                            current_app.logger.warning(f"Could not reset voice samples for recording {recording_id}: {vp_err}")
-
                     # If we reach here, transcription succeeded
                     break
 
@@ -2600,6 +2575,21 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                     f"Transcription for recording {recording_id} returned no text; marking it failed")
                 recording.transcription = None
                 return _fail_without_retry(recording, EMPTY_TRANSCRIPT_MESSAGE)
+
+            # Both paths can reuse a label for a different voice. Once the
+            # recording and the transcript have been checked, retire the old
+            # samples and keep only embeddings from this run. A plain chunk
+            # merge returns a string.
+            result = chunk_result if should_chunk else response
+            recording.speaker_embeddings = getattr(result, 'speaker_embeddings', None) or None
+            if recording.speaker_embeddings:
+                current_app.logger.info(f"Stored speaker embeddings for speakers: {list(recording.speaker_embeddings)}")
+            try:
+                from src.services.voice_profiles import current_space_id, forget_recording_samples
+                forget_recording_samples(recording)
+                recording.speaker_embeddings_space_id = current_space_id() if recording.speaker_embeddings else None
+            except Exception as vp_err:
+                current_app.logger.warning(f"Could not reset voice samples for recording {recording_id}: {vp_err}")
 
             # Calculate and save transcription duration
             transcription_end_time = time.time()

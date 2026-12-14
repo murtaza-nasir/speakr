@@ -179,7 +179,9 @@ def test_an_empty_result_does_not_fail_the_reused_upload(rec_id):
 
 
 def test_an_empty_result_still_fails_the_recording_it_belongs_to(rec_id):
-    _run(rec_id, _connector(lambda request: _empty_response()))
+    with patch("src.services.voice_profiles.forget_recording_samples") as forget:
+        _run(rec_id, _connector(lambda request: _empty_response()))
+    forget.assert_not_called()
     with app.app_context():
         rec = db.session.get(Recording, rec_id)
         assert rec.status == "FAILED"
@@ -285,11 +287,59 @@ def test_an_asr_result_for_a_deleted_recording_records_no_usage(rec_id, chunked)
 
 
 def test_a_chunked_result_is_stored_on_a_live_recording(rec_id):
+    response = _response()
+    response.speaker_embeddings = {"SPEAKER_00": [0.2, 0.8]}
     with patch.object(proc.transcription_tracker, "record_usage") as usage:
-        _run(rec_id, _connector(lambda request: _response()), chunked=True)
+        _run(rec_id, _connector(lambda request: response), chunked=True)
     usage.assert_called_once()
     with app.app_context():
-        assert db.session.get(Recording, rec_id).transcription == "Some words were said."
+        rec = db.session.get(Recording, rec_id)
+        assert rec.transcription == "Some words were said."
+        assert rec.speaker_embeddings == response.speaker_embeddings
+
+
+@pytest.mark.parametrize("diarized", [False, True])
+def test_chunked_retranscription_drops_the_previous_voice_data(rec_id, diarized):
+    from src.models import Speaker, SpeakerVoiceSample, VoiceEmbeddingSpace
+    from src.services.transcription.base import TranscriptionResponse, TranscriptionSegment
+    from src.services.voice_profiles import record_sample
+
+    with app.app_context():
+        rec = db.session.get(Recording, rec_id)
+        speaker = Speaker(user_id=rec.user_id, name="Maha Raj")
+        space = VoiceEmbeddingSpace(dimension=2)
+        db.session.add_all([speaker, space])
+        db.session.flush()
+        rec.speaker_embeddings = {"SPEAKER_00": [1., 0.]}
+        rec.speaker_embeddings_space_id = space.id
+        rec.speaker_label_map = {"SPEAKER_00": speaker.name}
+        assert record_sample(speaker, rec, "SPEAKER_00", [1., 0.]) == "stored"
+        db.session.commit()
+        speaker_id, space_id = speaker.id, space.id
+
+    # A plain merge returns a string. A diarized merge can reuse a label
+    # for a different voice even when the connector has no new embeddings.
+    merged = "Fresh transcript."
+    if diarized:
+        merged = TranscriptionResponse(
+            text="[SPEAKER_00]: Fresh transcript.", speakers=["SPEAKER_00"],
+            segments=[TranscriptionSegment("Fresh transcript.", "SPEAKER_00", 0, 2)])
+    try:
+        with patch.object(proc.transcription_tracker, "record_usage"):
+            _run(rec_id, _connector(lambda request: merged), chunked=True)
+        with app.app_context():
+            rec = db.session.get(Recording, rec_id)
+            assert "Fresh transcript." in rec.transcription
+            assert rec.speaker_embeddings is None
+            assert rec.speaker_embeddings_space_id is None
+            assert rec.speaker_label_map is None
+            assert not SpeakerVoiceSample.query.filter_by(speaker_id=speaker_id).count()
+    finally:
+        with app.app_context():
+            SpeakerVoiceSample.query.filter_by(speaker_id=speaker_id).delete()
+            Speaker.query.filter_by(id=speaker_id).delete()
+            VoiceEmbeddingSpace.query.filter_by(id=space_id).delete()
+            db.session.commit()
 
 
 _EVENTS_REPLY = json.dumps({"events": [{"title": "STALE_EVENT", "start_datetime": "2026-12-01T10:00:00"}]})
