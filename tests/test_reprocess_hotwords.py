@@ -19,6 +19,8 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.app import app, db
@@ -170,8 +172,11 @@ def test_tag_defaults_apply_when_no_user_input():
         assert params.get("initial_prompt") == "tag_prompt", f"got {params!r}"
 
 
+@pytest.mark.usefixtures("folders_on")
 def test_folder_defaults_apply_when_no_tag():
-    """Folder defaults apply when there's no tag override and no user input."""
+    """Folder defaults apply when there's no tag override and no user input.
+
+    Folders are off on a new database, so the test turns the feature on."""
     with app.app_context():
         user, rec = setup_recording(
             folder_hotwords="folder_hot", folder_prompt="folder_prompt",
@@ -184,6 +189,28 @@ def test_folder_defaults_apply_when_no_tag():
         # Folder wins over user, no tag in play.
         assert params.get("hotwords") == "folder_hot", f"got {params!r}"
         assert params.get("initial_prompt") == "folder_prompt", f"got {params!r}"
+
+
+def test_folder_defaults_are_not_used_while_folders_are_off():
+    """With the Folders feature off, a recording still filed in a folder
+    gets the account defaults."""
+    from src.models import SystemSetting
+    with app.app_context():
+        previous = SystemSetting.get_setting("enable_folders", False)
+        SystemSetting.set_setting("enable_folders", "false", setting_type="boolean")
+        try:
+            user, rec = setup_recording(
+                folder_hotwords="folder_hot", folder_prompt="folder_prompt",
+                owner_hotwords="user_hot", owner_prompt="user_prompt",
+            )
+            client = app.test_client()
+            login_client(client, user)
+            resp, params = call_reprocess(client, rec.id, {})
+            assert resp.status_code in (200, 202)
+            assert params.get("hotwords") == "user_hot", f"got {params!r}"
+            assert params.get("initial_prompt") == "user_prompt", f"got {params!r}"
+        finally:
+            SystemSetting.set_setting("enable_folders", "true" if previous else "false", setting_type="boolean")
 
 
 def test_user_defaults_apply_as_last_resort():
