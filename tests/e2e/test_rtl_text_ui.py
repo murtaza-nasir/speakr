@@ -101,6 +101,9 @@ def session():
 
         def listed(route):
             response = route.fetch()
+            if response.status == 304:
+                # Revalidation: the client reuses the body served last time.
+                return route.fulfill(response=response)
             body = response.json()
             for r in body.get("recordings", []) if isinstance(body, dict) else []:
                 if r.get("id") == rid:
@@ -111,6 +114,9 @@ def session():
             if route.request.method != "GET":
                 return route.fallback()
             response = route.fetch()
+            if response.status == 304:
+                # Revalidation: the client reuses the body served last time.
+                return route.fulfill(response=response)
             route.fulfill(response=response, json={**response.json(), "title": TITLE,
                                                    "transcription": json.dumps(SEGMENTS)})
 
