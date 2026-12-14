@@ -709,10 +709,8 @@ class TestProcessFile(unittest.TestCase):
         # Nothing enqueued, no recording created for the bad id.
         self.assertEqual(enqueued, [])
 
-    def test_process_file_duplicate_hash_and_metadata_date(self):
-        # Pre-create a recording with the same hash to hit the duplicate branch,
-        # and return a creation date from metadata to hit that branch too.
-        from datetime import datetime as _dt
+    def test_process_file_duplicate_hash_replays_existing_recording(self):
+        # Pre-create a recording with the same hash to hit the duplicate branch.
         existing = Recording(
             title='dup',
             audio_path='local:x',
@@ -728,15 +726,26 @@ class TestProcessFile(unittest.TestCase):
         storage = self._build_storage_mock()
         enqueued = []
         with self._patches(storage, enqueued):
+            self.monitor._process_file(p, self.uid)
+
+        recs = Recording.query.filter_by(user_id=self.uid).all()
+        self.assertEqual([r.id for r in recs], [existing.id])
+        self.assertEqual(enqueued, [])
+        self.assertFalse(p.exists())
+
+    def test_process_file_uses_metadata_creation_date(self):
+        from datetime import datetime as _dt
+        p = self._make_processing_file('dated.mp3')
+        storage = self._build_storage_mock()
+        enqueued = []
+        with self._patches(storage, enqueued):
             with patch('src.services.recording_ingestion.get_creation_date',
                        lambda *a, **kw: _dt(2020, 1, 2, 3, 4, 5)):
                 self.monitor._process_file(p, self.uid)
 
         recs = Recording.query.filter_by(user_id=self.uid).all()
-        # Both the pre-existing and the new (processed anyway) recording exist.
-        self.assertEqual(len(recs), 2)
-        new_rec = [r for r in recs if r.id != existing.id][0]
-        self.assertEqual(new_rec.meeting_date, _dt(2020, 1, 2, 3, 4, 5))
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(recs[0].meeting_date, _dt(2020, 1, 2, 3, 4, 5))
         self.assertEqual(len(enqueued), 1)
 
     def test_process_file_scan_tag_subdir_routes_tag_id(self):

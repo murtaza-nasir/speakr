@@ -162,21 +162,6 @@
     },
     "recording": "R1",
     "status": "queued"
-   },
-   {
-    "is_new_upload": true,
-    "job_type": "transcribe",
-    "params": {
-     "hotwords": null,
-     "initial_prompt": null,
-     "language": null,
-     "max_speakers": null,
-     "min_speakers": null,
-     "tag_id": null,
-     "transcription_model": null
-    },
-    "recording": "R2",
-    "status": "queued"
    }
   ],
   "recordings": [
@@ -187,35 +172,6 @@
     "folder": null,
     "id": "R1",
     "idempotency_key": "k1",
-    "is_inbox": true,
-    "keep_audio_only": true,
-    "meeting_date": "<now>",
-    "mime_type": "audio/mpeg",
-    "notes": null,
-    "original_filename": "a.wav",
-    "participants": null,
-    "processing_source": "upload",
-    "prompt_variables": null,
-    "status": "QUEUED",
-    "stored": {
-     "content": "<converted>",
-     "ext": ".mp3",
-     "size_is_file_size": true,
-     "streams": [
-      "audio:mp3"
-     ]
-    },
-    "tags": [],
-    "title": "Recording - a.wav",
-    "title_source": null
-   },
-   {
-    "audio_duration_seconds": 2.0,
-    "file_hash": "upload#1",
-    "file_size_present": true,
-    "folder": null,
-    "id": "R2",
-    "idempotency_key": null,
     "is_inbox": true,
     "keep_audio_only": true,
     "meeting_date": "<now>",
@@ -405,42 +361,14 @@
      "completed_at": null,
      "created_at": "<now>",
      "deletion_exempt": false,
-     "duplicate_info": {
-      "copies": [
-       {
-        "created_at": "<now>",
-        "id": "R1",
-        "is_same_span": true,
-        "is_self": false,
-        "kept_seconds": 2.0,
-        "title": "Recording - a.wav",
-        "upload_trim_end": null,
-        "upload_trim_start": null
-       },
-       {
-        "created_at": "<now>",
-        "id": "R2",
-        "is_same_span": true,
-        "is_self": true,
-        "kept_seconds": 2.0,
-        "title": "Recording - a.wav",
-        "upload_trim_end": null,
-        "upload_trim_start": null
-       }
-      ],
-      "total_copies": 2
-     },
-     "duplicate_warning": {
-      "existing_created_at": "<now>",
-      "existing_recording_id": "R1",
-      "existing_title": "Recording - a.wav"
-     },
+     "duplicate_info": null,
      "events": [],
      "external_refs": [],
      "file_size": "<size>",
      "folder": null,
      "folder_id": null,
-     "id": "R2",
+     "id": "R1",
+     "idempotent_replay": true,
      "ignored": {
       "folder_id": null,
       "tag_ids": []
@@ -484,10 +412,6 @@
   "webhooks": [
    {
     "recording": "R1",
-    "title": "Recording - a.wav"
-   },
-   {
-    "recording": "R2",
     "title": "Recording - a.wav"
    }
   ]
@@ -3153,24 +3077,6 @@
     },
     "recording": "R1",
     "status": "queued"
-   },
-   {
-    "is_new_upload": true,
-    "job_type": "convert",
-    "params": {
-     "extracted_audio_limit_mb": null,
-     "transcribe": {
-      "hotwords": null,
-      "initial_prompt": null,
-      "language": null,
-      "max_speakers": null,
-      "min_speakers": null,
-      "tag_id": null,
-      "transcription_model": null
-     }
-    },
-    "recording": "R2",
-    "status": "queued"
    }
   ],
   "recordings": [
@@ -3201,35 +3107,6 @@
     },
     "tags": [],
     "title": "Recording - memo.wav",
-    "title_source": null
-   },
-   {
-    "audio_duration_seconds": 2.0,
-    "file_hash": "upload#1",
-    "file_size_present": true,
-    "folder": null,
-    "id": "R2",
-    "idempotency_key": null,
-    "is_inbox": true,
-    "keep_audio_only": true,
-    "meeting_date": "<now>",
-    "mime_type": "audio/x-wav",
-    "notes": null,
-    "original_filename": "memo-again.wav",
-    "participants": null,
-    "processing_source": "upload",
-    "prompt_variables": null,
-    "status": "QUEUED",
-    "stored": {
-     "content": "upload#1",
-     "ext": ".wav",
-     "size_is_file_size": true,
-     "streams": [
-      "audio:pcm_s16le"
-     ]
-    },
-    "tags": [],
-    "title": "Recording - memo-again.wav",
     "title_source": null
    }
   ],
@@ -3292,41 +3169,13 @@
      "completed_at": null,
      "created_at": "<now>",
      "deletion_exempt": false,
-     "duplicate_info": {
-      "copies": [
-       {
-        "created_at": "<now>",
-        "id": "R1",
-        "is_same_span": true,
-        "is_self": false,
-        "kept_seconds": 2.0,
-        "title": "Recording - memo.wav",
-        "upload_trim_end": null,
-        "upload_trim_start": null
-       },
-       {
-        "created_at": "<now>",
-        "id": "R2",
-        "is_same_span": true,
-        "is_self": true,
-        "kept_seconds": 2.0,
-        "title": "Recording - memo-again.wav",
-        "upload_trim_end": null,
-        "upload_trim_start": null
-       }
-      ],
-      "total_copies": 2
-     },
-     "duplicate_warning": {
-      "existing_created_at": "<now>",
-      "existing_recording_id": "R1",
-      "existing_title": "Recording - memo.wav"
-     },
+     "duplicate_info": null,
      "events": [],
      "file_size": "<size>",
      "folder": null,
      "folder_id": null,
-     "id": "R2",
+     "id": "R1",
+     "idempotent_replay": true,
      "is_archived": false,
      "is_highlighted": false,
      "is_inbox": true,
@@ -3335,7 +3184,7 @@
      "mime_type": "audio/x-wav",
      "notes": null,
      "notes_html": "",
-     "original_filename": "memo-again.wav",
+     "original_filename": "memo.wav",
      "participants": null,
      "processing_time_seconds": null,
      "prompt_variables": {},
@@ -3348,7 +3197,7 @@
      "summary": null,
      "summary_html": "",
      "tags": [],
-     "title": "Recording - memo-again.wav",
+     "title": "Recording - memo.wav",
      "transcription": null,
      "transcription_duration_seconds": null,
      "transcription_language": null,
@@ -3367,10 +3216,6 @@
    {
     "recording": "R1",
     "title": "Recording - memo.wav"
-   },
-   {
-    "recording": "R2",
-    "title": "Recording - memo-again.wav"
    }
   ]
  },
@@ -3390,21 +3235,6 @@
     },
     "recording": "R1",
     "status": "queued"
-   },
-   {
-    "is_new_upload": true,
-    "job_type": "transcribe",
-    "params": {
-     "hotwords": null,
-     "initial_prompt": null,
-     "language": null,
-     "max_speakers": null,
-     "min_speakers": null,
-     "tag_id": null,
-     "transcription_model": null
-    },
-    "recording": "R2",
-    "status": "queued"
    }
   ],
   "recordings": [
@@ -3435,35 +3265,6 @@
     },
     "tags": [],
     "title": "Recording - memo.wav",
-    "title_source": null
-   },
-   {
-    "audio_duration_seconds": 2.0,
-    "file_hash": "upload#1",
-    "file_size_present": true,
-    "folder": null,
-    "id": "R2",
-    "idempotency_key": null,
-    "is_inbox": true,
-    "keep_audio_only": true,
-    "meeting_date": "<now>",
-    "mime_type": "audio/mpeg",
-    "notes": null,
-    "original_filename": "memo-again.wav",
-    "participants": null,
-    "processing_source": "upload",
-    "prompt_variables": null,
-    "status": "QUEUED",
-    "stored": {
-     "content": "<converted>",
-     "ext": ".mp3",
-     "size_is_file_size": true,
-     "streams": [
-      "audio:mp3"
-     ]
-    },
-    "tags": [],
-    "title": "Recording - memo-again.wav",
     "title_source": null
    }
   ],
@@ -3526,41 +3327,13 @@
      "completed_at": null,
      "created_at": "<now>",
      "deletion_exempt": false,
-     "duplicate_info": {
-      "copies": [
-       {
-        "created_at": "<now>",
-        "id": "R1",
-        "is_same_span": true,
-        "is_self": false,
-        "kept_seconds": 2.0,
-        "title": "Recording - memo.wav",
-        "upload_trim_end": null,
-        "upload_trim_start": null
-       },
-       {
-        "created_at": "<now>",
-        "id": "R2",
-        "is_same_span": true,
-        "is_self": true,
-        "kept_seconds": 2.0,
-        "title": "Recording - memo-again.wav",
-        "upload_trim_end": null,
-        "upload_trim_start": null
-       }
-      ],
-      "total_copies": 2
-     },
-     "duplicate_warning": {
-      "existing_created_at": "<now>",
-      "existing_recording_id": "R1",
-      "existing_title": "Recording - memo.wav"
-     },
+     "duplicate_info": null,
      "events": [],
      "file_size": "<size>",
      "folder": null,
      "folder_id": null,
-     "id": "R2",
+     "id": "R1",
+     "idempotent_replay": true,
      "is_archived": false,
      "is_highlighted": false,
      "is_inbox": true,
@@ -3569,7 +3342,7 @@
      "mime_type": "audio/mpeg",
      "notes": null,
      "notes_html": "",
-     "original_filename": "memo-again.wav",
+     "original_filename": "memo.wav",
      "participants": null,
      "processing_time_seconds": null,
      "prompt_variables": {},
@@ -3582,7 +3355,7 @@
      "summary": null,
      "summary_html": "",
      "tags": [],
-     "title": "Recording - memo-again.wav",
+     "title": "Recording - memo.wav",
      "transcription": null,
      "transcription_duration_seconds": null,
      "transcription_language": null,
@@ -3601,10 +3374,6 @@
    {
     "recording": "R1",
     "title": "Recording - memo.wav"
-   },
-   {
-    "recording": "R2",
-    "title": "Recording - memo-again.wav"
    }
   ]
  },
@@ -5830,21 +5599,6 @@
     },
     "recording": "R1",
     "status": "queued"
-   },
-   {
-    "is_new_upload": true,
-    "job_type": "transcribe",
-    "params": {
-     "hotwords": null,
-     "initial_prompt": null,
-     "language": "nl",
-     "max_speakers": null,
-     "min_speakers": null,
-     "tag_id": "T:watched",
-     "transcription_model": null
-    },
-    "recording": "R2",
-    "status": "queued"
    }
   ],
   "notifications": [],
@@ -5879,37 +5633,6 @@
     ],
     "title": "Auto-processed - recording-2024-03-15T09-30-00.wav",
     "title_source": null
-   },
-   {
-    "audio_duration_seconds": 2.0,
-    "file_hash": "upload#1",
-    "file_size_present": true,
-    "folder": null,
-    "id": "R2",
-    "idempotency_key": null,
-    "is_inbox": true,
-    "keep_audio_only": true,
-    "meeting_date": "<now>",
-    "mime_type": "audio/mpeg",
-    "notes": null,
-    "original_filename": "again.wav",
-    "participants": null,
-    "processing_source": "auto_process",
-    "prompt_variables": null,
-    "status": "QUEUED",
-    "stored": {
-     "content": "<converted>",
-     "ext": ".mp3",
-     "size_is_file_size": true,
-     "streams": [
-      "audio:mp3"
-     ]
-    },
-    "tags": [
-     "watched"
-    ],
-    "title": "Auto-processed - again.wav",
-    "title_source": null
    }
   ],
   "responses": [],
@@ -5919,10 +5642,6 @@
    {
     "recording": "R1",
     "title": "Auto-processed - recording-2024-03-15T09-30-00.wav"
-   },
-   {
-    "recording": "R2",
-    "title": "Auto-processed - again.wav"
    }
   ]
  },

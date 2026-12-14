@@ -525,7 +525,7 @@ def test_upload_invalid_prompt_variables_json_ignored():
 # Upload — duplicate detection
 # --------------------------------------------------------------------------- #
 
-def test_upload_duplicate_hash_returns_warning():
+def test_upload_duplicate_hash_replays_the_existing_recording():
     with app.app_context():
         user = _mk_user("up_dup")
         client = app.test_client()
@@ -534,17 +534,16 @@ def test_upload_duplicate_hash_returns_warning():
         payload = b"duplicate-bytes" * 500
         with _upload_mocks(staging):
             r1 = _do_upload(client, payload=payload, title="First")
-        assert r1.status_code == 202
-        first = _latest_rec(user)
-        with _upload_mocks(staging):
+            assert r1.status_code == 202
+            first = _latest_rec(user)
             r2 = _do_upload(client, payload=payload, title="Second")
         assert r2.status_code == 202
         body = r2.get_json()
-        assert "duplicate_warning" in body
-        assert body["duplicate_warning"]["existing_recording_id"] == first.id
-        second = _latest_rec(user)
-        assert second.id != first.id
-        _cleanup(second, first, user)
+        assert body["id"] == first.id
+        assert body["idempotent_replay"] is True
+        assert "duplicate_warning" not in body
+        assert Recording.query.filter_by(user_id=user.id).count() == 1
+        _cleanup(first, user)
 
 
 # --------------------------------------------------------------------------- #

@@ -19,6 +19,7 @@ recording.
 """
 
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -240,6 +241,57 @@ def test_finalize_upload_answers_before_hashing_or_probing():
         _cleanup_jobs(user)
         _cleanup(db.session.get(Recording, body["id"]),
                  db.session.get(RecordingSession, session_id), user)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_finalize_upload_of_duplicate_bytes_replays_the_existing_recording():
+    """The reassembled bytes match an earlier recording, so the queued ingest
+    replays it, removes the placeholder and settles the session on the
+    recording that already exists."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_duplicate")
+        client = app.test_client()
+        _login(client, user)
+
+        payload = _payload(SLICE_BYTES * 2)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        with _upload_mocks(staging, patch_enqueue=False):
+            existing_response = client.post(
+                "/upload",
+                data={"file": (io.BytesIO(payload), "sample.mp3")},
+                content_type="multipart/form-data",
+            )
+            assert existing_response.status_code == 202, existing_response.data
+            existing_id = existing_response.get_json()["id"]
+
+            session_id = _open_session(client, filename="sample.mp3", mime_type="audio/mpeg",
+                                       total_bytes=len(payload))["session_id"]
+            _send_slices(client, session_id, payload)
+            response = client.post(
+                f"/upload/session/{session_id}/finalize-upload",
+                data={}, content_type="multipart/form-data",
+            )
+            assert response.status_code == 202, response.data
+            placeholder_id = response.get_json()["id"]
+            assert placeholder_id != existing_id
+            assert db.session.get(Recording, placeholder_id).status == "STITCHING"
+
+            _run_ingest_upload(placeholder_id, user.id)
+
+        assert db.session.get(Recording, placeholder_id) is None
+        assert db.session.get(Recording, existing_id) is not None
+        assert Recording.query.filter_by(user_id=user.id).count() == 1
+        jobs = ProcessingJob.query.filter_by(user_id=user.id).all()
+        assert [(j.job_type, j.recording_id) for j in jobs] == [("transcribe", existing_id)]
+        session = db.session.get(RecordingSession, session_id)
+        assert session.status == "finalized"
+        assert session.finalized_recording_id == existing_id
+        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+
+        _cleanup_jobs(user)
+        _cleanup(db.session.get(Recording, existing_id), session, user)
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
