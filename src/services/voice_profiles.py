@@ -52,6 +52,8 @@ LEGACY_MAX_WEIGHT = 5.0
 DEFAULT_SUGGESTION_THRESHOLD = 0.60
 DEFAULT_AUTO_LABEL_THRESHOLDS = {'low': 0.3, 'medium': 0.6, 'high': 0.8}
 AMBIGUITY_MARGIN = 0.05
+# Within one recording, compare each chunk with the voices heard so far.
+CHUNK_MATCH_SIMILARITY = 0.70
 
 SETTING_CURRENT_SPACE = 'voice_space_current'
 SETTING_LEGACY_SPACE = 'voice_space_legacy'
@@ -85,6 +87,51 @@ def cosine(a, b):
     if a is None or b is None or a.shape != b.shape:
         return None
     return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+
+def match_chunk_voices(labels, embeddings, voice_sums):
+    """Return prior labels we can reuse and the unit vectors for this chunk.
+
+    Score the whole chunk against the same snapshot. Two distinct labels in
+    this chunk must never collapse into one, even if both sound like the same
+    earlier voice. Nothing here reads or trains a person's saved profile.
+    """
+    vectors, matches = {}, {}
+    if not isinstance(embeddings, dict) or not embeddings:
+        return matches, vectors
+
+    centers = {name: normalize(total) for name, total in voice_sums.items()}
+    dimension = next((v.size for v in centers.values()), None)
+    candidates = []
+    for label in sorted(labels):
+        value = embeddings.get(label)
+        if not isinstance(value, (list, tuple)) or not value:
+            continue
+        if dimension is not None and len(value) != dimension:
+            continue
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in value):
+            continue
+        try:
+            vector = normalize(value)
+        except OverflowError:
+            continue
+        if vector is None or not vector.any():
+            continue
+        dimension = vector.size
+        vectors[label] = vector
+        scores = sorted(((float(vector @ center), name) for name, center in centers.items()), reverse=True)
+        if not scores or scores[0][0] < CHUNK_MATCH_SIMILARITY:
+            continue
+        if len(scores) > 1 and scores[0][0] - scores[1][0] <= AMBIGUITY_MARGIN:
+            continue
+        candidates.append((*scores[0], label))
+
+    used = set()
+    for _, name, label in sorted(candidates, reverse=True):
+        if name not in used:
+            matches[label] = name
+            used.add(name)
+    return matches, vectors
 
 
 def load_embeddings(recording):

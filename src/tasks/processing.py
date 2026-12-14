@@ -1565,28 +1565,21 @@ def extract_audio_from_video(video_filepath, output_format='mp3', cleanup_origin
         raise
 
 
-def merge_diarized_chunks(chunk_results):
+def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
     """
-    Merge diarized transcription chunks while remapping speaker labels to be unique.
-
-    Since ASR services can't maintain speaker identity across chunks, each chunk's
-    speakers are remapped to unique IDs:
-    - Chunk 1: SPEAKER_00, SPEAKER_01 → SPEAKER_00, SPEAKER_01
-    - Chunk 2: SPEAKER_00, SPEAKER_01 → SPEAKER_02, SPEAKER_03
-    - etc.
-
-    This function:
-    1. Remaps speaker labels to be unique across all chunks
-    2. Updates both segments and transcription text with new labels
-    3. Adjusts timestamps based on chunk start_time
+    Merge text and time-offset segments. A service can restart its labels
+    on each chunk. Reuse a prior label only for a clear voice match and
+    allocate a fresh number for every other speaker.
 
     Args:
         chunk_results: List of chunk results with 'transcription', 'segments', 'start_time'
+        embeddings_out: Optional dict to receive unit vectors keyed by the merged labels.
 
     Returns:
         Tuple of (merged_text, merged_segments, all_speakers)
     """
     from src.services.transcription import TranscriptionSegment
+    from src.services.voice_profiles import match_chunk_voices, normalize
 
     if not chunk_results:
         return "", [], []
@@ -1597,6 +1590,7 @@ def merge_diarized_chunks(chunk_results):
     merged_parts = []
     merged_segments = []
     all_speakers = set()
+    voice_sums = {}
     next_speaker_number = 0  # Track the next available speaker number
 
     for chunk_idx, chunk in enumerate(sorted_chunks):
@@ -1613,30 +1607,30 @@ def merge_diarized_chunks(chunk_results):
             if speaker:
                 chunk_speakers.add(speaker)
 
-        # Also check chunk metadata for speakers
+        # Metadata-only labels can reserve a number, but should not take a
+        # voice match away from a speaker with segments.
+        chunk_speakers.discard('Unknown')
+        speaker_remap, vectors = match_chunk_voices(
+            chunk_speakers, chunk.get('speaker_embeddings'), voice_sums)
         if chunk.get('speakers'):
             for s in chunk['speakers']:
-                if s:
+                if s and s != 'Unknown':
                     chunk_speakers.add(s)
 
-        # Create remapping: sort speakers to ensure deterministic ordering
-        speaker_remap = {}
-        for original_speaker in sorted(chunk_speakers):
-            if original_speaker and original_speaker != 'Unknown':
-                # Extract number from speaker label (e.g., SPEAKER_00 -> 0)
-                # For first chunk, keep original numbering; for subsequent chunks, remap
-                if chunk_idx == 0:
-                    # First chunk: keep original labels but track highest number
-                    speaker_remap[original_speaker] = original_speaker
-                    match = re.search(r'(\d+)$', original_speaker)
-                    if match:
-                        num = int(match.group(1))
-                        next_speaker_number = max(next_speaker_number, num + 1)
-                else:
-                    # Subsequent chunks: remap to new unique numbers
-                    new_speaker = f"SPEAKER_{next_speaker_number:02d}"
-                    speaker_remap[original_speaker] = new_speaker
-                    next_speaker_number += 1
+        for original_speaker in sorted(chunk_speakers - speaker_remap.keys()):
+            if chunk_idx == 0:
+                # First chunk: keep original labels but track highest number.
+                speaker_remap[original_speaker] = original_speaker
+                match = re.search(r'(\d+)$', original_speaker)
+                if match:
+                    next_speaker_number = max(next_speaker_number, int(match.group(1)) + 1)
+            else:
+                speaker_remap[original_speaker] = f"SPEAKER_{next_speaker_number:02d}"
+                next_speaker_number += 1
+
+        for original_speaker, vector in vectors.items():
+            name = speaker_remap[original_speaker]
+            voice_sums[name] = voice_sums.get(name, 0) + vector
 
         # Update transcription text with remapped speakers
         chunk_text = chunk.get('transcription', '').strip()
@@ -1700,6 +1694,9 @@ def merge_diarized_chunks(chunk_results):
             ))
 
     merged_text = '\n'.join(merged_parts)
+    if embeddings_out is not None:
+        embeddings_out.update({name: normalize(total).tolist() for name, total in voice_sums.items()
+                               if name in all_speakers})
     return merged_text, merged_segments, sorted(list(all_speakers))
 
 
@@ -1854,10 +1851,8 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                                 current_app.logger.warning("Could not extract speaker samples from first chunk")
 
                         # The speaker samples above are keyed by the labels of
-                        # the service, which the next chunks are sent. The merge
-                        # numbers the speakers of each chunk after those of the
-                        # chunks before it, so the labels are brought to
-                        # SPEAKER_NN here, chunk by chunk.
+                        # the service, which the next chunks are sent. Bring the
+                        # labels and embedding keys to SPEAKER_NN together.
                         if use_diarization and hasattr(response, 'normalize_speaker_labels'):
                             response.normalize_speaker_labels()
 
@@ -1871,7 +1866,8 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                             'transcription': response.text,
                             'filename': chunk['filename'],
                             'segments': response.segments if use_diarization else None,
-                            'speakers': response.speakers if use_diarization else None
+                            'speakers': response.speakers if use_diarization else None,
+                            'speaker_embeddings': getattr(response, 'speaker_embeddings', None) if use_diarization else None,
                         }
                         chunk_results.append(chunk_result)
                         current_app.logger.info(f"Chunk {i+1} transcribed successfully: {len(response.text)} characters")
@@ -1921,7 +1917,9 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
 
             if use_diarization:
                 # For diarized chunks, merge text AND segments with adjusted timestamps
-                merged_text, merged_segments, all_speakers = merge_diarized_chunks(chunk_results)
+                embeddings = {}
+                merged_text, merged_segments, all_speakers = merge_diarized_chunks(
+                    chunk_results, embeddings_out=embeddings)
 
                 if not merged_text.strip():
                     raise ChunkProcessingError("Merged transcription is empty")
@@ -1937,6 +1935,7 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                     text=merged_text,
                     segments=merged_segments,
                     speakers=all_speakers,
+                    speaker_embeddings=embeddings or None,
                     provider=connector.PROVIDER_NAME,
                     model=getattr(connector, 'model', 'unknown')
                 )
