@@ -422,6 +422,51 @@ def conditional(request, etag, build):
     return response
 
 
+def list_etag_response(response, total):
+    """Weak ETag and If-None-Match for a page of recordings.
+
+    The tag holds the caller, every query parameter (page, per_page, sort,
+    filters), the total and a hash of the page as sent, so a change to any
+    recording on the page, to the page's order or to the number of matches
+    gives a new tag. It is applied to the finished answer, after the scope,
+    access and parameter checks: a refused request gets its error, never 304.
+    """
+    import hashlib
+    from flask import make_response, request
+    from flask_login import current_user
+
+    user_id = getattr(current_user, 'id', None)
+    params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
+    key = hashlib.sha1(f'{user_id}|{params}|{total}'.encode('utf-8')).hexdigest()[:12]
+    digest = hashlib.sha1(response.get_data()).hexdigest()[:16]
+    etag = f'W/"rl{user_id}-{key}-{digest}"'
+    if etag_matches(request, etag):
+        response = make_response('', 304)
+    response.headers['ETag'] = etag
+    response.headers['Cache-Control'] = 'private, no-cache'
+    return response
+
+
+def detail_etag_response(response, prefix, recording_id, recording):
+    """Weak ETag and If-None-Match for a GET on one recording.
+
+    The tag holds a prefix, the recording id, its updated_at and a hash of the
+    body, so it also changes when something outside the recording changes the
+    answer (a tag or folder name, the viewer's transcript template, voice
+    suggestions). Apply it to the finished 200 answer after the access check.
+    """
+    import hashlib
+    from flask import make_response, request
+
+    digest = hashlib.sha1(response.get_data()).hexdigest()[:16]
+    etag = f'W/"{prefix}{recording_id}-{updated_at_us(recording) if recording else 0}-{digest}"'
+    if etag_matches(request, etag):
+        response = make_response('', 304)
+    response.headers['ETag'] = etag
+    response.headers['Cache-Control'] = 'private, no-cache'
+    return response
+
+
 # Hot-applied System Settings (high priority) with environment fallback.
 from src.utils.system_settings import module_attributes
 _self, __getattr__ = module_attributes(__name__, 'RECORDING_TOMBSTONE_DAYS')

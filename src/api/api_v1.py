@@ -1753,27 +1753,9 @@ def _recording_list_item(r, refs=None, shared=None):
 
 
 def _list_etag(response, total):
-    """Weak ETag and If-None-Match for a page of GET /recordings (D#662).
-
-    The tag holds the caller, every query parameter (page, per_page, sort,
-    filters), the total and a hash of the page as sent, so a change to any
-    recording on the page, to the page's order or to the number of matches
-    gives a new tag. It is set on the finished answer, so the scope and
-    access checks and the parameter checks come first: a refused request
-    gets its error, never 304.
-    """
-    import hashlib
-    from flask import make_response
-    from src.services.recording_changes import etag_matches
-    params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
-    key = hashlib.sha1(f'{current_user.id}|{params}|{total}'.encode('utf-8')).hexdigest()[:12]
-    digest = hashlib.sha1(response.get_data()).hexdigest()[:16]
-    etag = f'W/"rl{current_user.id}-{key}-{digest}"'
-    if etag_matches(request, etag):
-        response = make_response('', 304)
-    response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = 'private, no-cache'
-    return response
+    """Weak ETag and If-None-Match for a page of GET /recordings (D#662)."""
+    from src.services.recording_changes import list_etag_response
+    return list_etag_response(response, total)
 
 
 @api_v1_bp.route('/recordings', methods=['GET'])
@@ -2027,20 +2009,13 @@ def _conditional(prefix):
     def decorator(view):
         @wraps(view)
         def wrapper(recording_id, *args, **kwargs):
-            import hashlib
             from flask import make_response
-            from src.services.recording_changes import etag_matches, updated_at_us
+            from src.services.recording_changes import detail_etag_response
             response = make_response(view(recording_id, *args, **kwargs))
             if response.status_code != 200 or response.direct_passthrough:
                 return response
             recording = db.session.get(Recording, recording_id)
-            digest = hashlib.sha1(response.get_data()).hexdigest()[:16]
-            etag = f'W/"{prefix}{recording_id}-{updated_at_us(recording) if recording else 0}-{digest}"'
-            if etag_matches(request, etag):
-                response = make_response('', 304)
-            response.headers['ETag'] = etag
-            response.headers['Cache-Control'] = 'private, no-cache'
-            return response
+            return detail_etag_response(response, prefix, recording_id, recording)
         return wrapper
     return decorator
 

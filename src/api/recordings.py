@@ -1706,7 +1706,7 @@ def get_recordings_paginated():
         has_next = page < total_pages
         has_prev = page > 1
 
-        return jsonify({
+        response = jsonify({
             'recordings': enriched_recordings,
             'pagination': {
                 'page': page,
@@ -1717,6 +1717,8 @@ def get_recordings_paginated():
                 'has_prev': has_prev
             }
         })
+        from src.services.recording_changes import list_etag_response
+        return list_etag_response(response, total_count)
 
     except Exception as e:
         current_app.logger.error(f"Error fetching paginated recordings: {e}")
@@ -2950,7 +2952,9 @@ def get_recording_detail(recording_id):
         # Enrich with per-user status
         enrich_recording_dict_with_user_status(rec_dict, recording, current_user)
 
-        return jsonify(rec_dict)
+        response = jsonify(rec_dict)
+        from src.services.recording_changes import detail_etag_response
+        return detail_etag_response(response, 'r', recording_id, recording)
     except Exception as e:
         current_app.logger.error(f"Error fetching recording detail: {e}")
         return internal_error(e)
