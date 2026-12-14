@@ -147,7 +147,12 @@ describe('the Copy and Download row of an answer', () => {
     it('copies the answer and says so in a toast', async () => {
         const written = [];
         const toasts = [];
-        globalThis.navigator = { clipboard: { writeText: async (text) => { written.push(text); } } };
+        const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+        Object.defineProperty(globalThis, 'navigator', {
+            value: { clipboard: { writeText: async (text) => { written.push(text); } } },
+            configurable: true,
+            writable: true,
+        });
         try {
             const chat = chatOf([question, answer], { toast: (text) => toasts.push(text) });
             chat.copy(answer);
@@ -155,7 +160,11 @@ describe('the Copy and Download row of an answer', () => {
             expect(written).toEqual(['The budget.']);
             expect(toasts).toEqual(['messages.copiedSuccessfully']);
         } finally {
-            delete globalThis.navigator;
+            if (originalNavigator) {
+                Object.defineProperty(globalThis, 'navigator', originalNavigator);
+            } else {
+                delete globalThis.navigator;
+            }
         }
     });
 });
