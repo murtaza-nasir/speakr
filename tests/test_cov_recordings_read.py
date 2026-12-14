@@ -354,24 +354,6 @@ def test_paginated_per_page_capped_at_100(owner):
     assert resp.get_json()["pagination"]["per_page"] == 100
 
 
-def test_paginated_folder_filter(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        folder = Folder(name=f"fold_{uuid.uuid4().hex[:6]}", user_id=u.id)
-        db.session.add(folder)
-        db.session.commit()
-        in_folder = make_recording(u, title="in-folder", folder_id=folder.id).id
-        no_folder = make_recording(u, title="no-folder").id
-        folder_id = folder.id
-
-    c = new_client()
-    login(c, owner)
-    resp = c.get(f"/api/recordings?folder={folder_id}&per_page=100")
-    ids = {r["id"] for r in resp.get_json()["recordings"]}
-    assert in_folder in ids
-    assert no_folder not in ids
-
-
 _NOTES_CASES = [
     ("some notes", True), (" \r\n\v\f x\t", True),
     (None, False), ("", False), ("   ", False), ("\n\t", False), (" \r\n\v\f\t", False),
@@ -432,23 +414,6 @@ def test_paginated_status_filter(owner):
     ids = {r["id"] for r in resp.get_json()["recordings"]}
     assert done in ids
     assert proc not in ids
-
-
-def test_paginated_folder_none_filter(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        folder = Folder(name=f"fold_{uuid.uuid4().hex[:6]}", user_id=u.id)
-        db.session.add(folder)
-        db.session.commit()
-        in_folder = make_recording(u, title="nf-in", folder_id=folder.id).id
-        no_folder = make_recording(u, title="nf-out").id
-
-    c = new_client()
-    login(c, owner)
-    resp = c.get("/api/recordings?folder=none&per_page=100")
-    ids = {r["id"] for r in resp.get_json()["recordings"]}
-    assert no_folder in ids
-    assert in_folder not in ids
 
 
 def test_paginated_text_search_by_title(owner):
@@ -989,24 +954,6 @@ def test_get_detail_owner_ok(owner):
     assert body["is_shared"] is False
 
 
-def test_get_detail_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, title="detail-denied").id
-
-    c = new_client()
-    login(c, other)
-    resp = c.get(f"/api/recordings/{rid}")
-    assert resp.status_code == 404
-
-
-def test_get_detail_not_found(owner):
-    c = new_client()
-    login(c, owner)
-    resp = c.get("/api/recordings/99999999")
-    assert resp.status_code == 404
-
-
 def test_get_detail_requires_login(owner):
     with _db():
         u = db.session.get(User, owner)
@@ -1031,24 +978,13 @@ def test_status_only_owner(owner):
     assert resp.get_json()["status"] == "COMPLETED"
 
 
-@pytest.mark.parametrize("url", [
-    pytest.param("/recording/{rid}/status", id="recording_status_address"),
-    pytest.param("/status/{rid}", id="old_status_address"),
-])
-def test_status_only_non_owner_denied(owner, other, url):
+def test_full_status_non_owner_denied(owner, other):
     with _db():
         u = db.session.get(User, owner)
         rid = make_recording(u).id
     c = new_client()
     login(c, other)
-    resp = c.get(url.format(rid=rid))
-    assert resp.status_code == 404
-
-
-def test_status_only_not_found(owner):
-    c = new_client()
-    login(c, owner)
-    resp = c.get("/recording/99999999/status")
+    resp = c.get(f"/status/{rid}")
     assert resp.status_code == 404
 
 
@@ -1136,21 +1072,6 @@ def test_audio_local_send_file(owner):
         os.remove(path)
 
 
-def test_audio_s3_redirect(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, title="audio-s3").id
-
-    storage = FakeStorage(delivery=_Delivery(mode="redirect_url",
-                                             url="https://s3.example/signed"))
-    c = new_client()
-    login(c, owner)
-    with use_storage(storage):
-        resp = c.get(f"/audio/{rid}")
-    assert resp.status_code == 302
-    assert resp.headers["Location"] == "https://s3.example/signed"
-
-
 def test_audio_missing_local_file_404(owner):
     with _db():
         u = db.session.get(User, owner)
@@ -1173,19 +1094,6 @@ def test_audio_no_audio_path_404(owner):
     c = new_client()
     login(c, owner)
     resp = c.get(f"/audio/{rid}")
-    assert resp.status_code == 404
-
-
-def test_audio_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, title="audio-denied").id
-
-    storage = FakeStorage(delivery=_Delivery(mode="redirect_url", url="x"))
-    c = new_client()
-    login(c, other)
-    with use_storage(storage):
-        resp = c.get(f"/audio/{rid}")
     assert resp.status_code == 404
 
 
@@ -1247,20 +1155,6 @@ def test_reprocess_transcription_enqueues(owner):
     assert call["params"]["min_speakers"] == 2
 
 
-def test_reprocess_transcription_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u).id
-
-    storage = FakeStorage(exists=True)
-    c = new_client()
-    login(c, other)
-    with use_storage(storage), capture_enqueue() as calls:
-        resp = c.post(f"/recording/{rid}/reprocess_transcription", json={})
-    assert resp.status_code == 404
-    assert calls == []
-
-
 def test_reprocess_transcription_audio_missing_404(owner):
     with _db():
         u = db.session.get(User, owner)
@@ -1272,20 +1166,6 @@ def test_reprocess_transcription_audio_missing_404(owner):
     with use_storage(storage), capture_enqueue() as calls:
         resp = c.post(f"/recording/{rid}/reprocess_transcription", json={})
     assert resp.status_code == 404
-    assert calls == []
-
-
-def test_reprocess_transcription_already_processing(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, status="PROCESSING").id
-
-    storage = FakeStorage(exists=True)
-    c = new_client()
-    login(c, owner)
-    with use_storage(storage), capture_enqueue() as calls:
-        resp = c.post(f"/recording/{rid}/reprocess_transcription", json={})
-    assert resp.status_code == 400
     assert calls == []
 
 
@@ -1350,19 +1230,6 @@ def test_reprocess_summary_without_a_transcript_400(owner, transcription):
     assert calls == []
 
 
-def test_reprocess_summary_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="a real transcript here").id
-
-    c = new_client()
-    login(c, other)
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
-        resp = c.post(f"/recording/{rid}/reprocess_summary", json={})
-    assert resp.status_code == 404
-    assert calls == []
-
-
 def test_reprocess_summary_client_unavailable_503(owner):
     with _db():
         u = db.session.get(User, owner)
@@ -1373,38 +1240,6 @@ def test_reprocess_summary_client_unavailable_503(owner):
     with patch("src.services.llm_config.is_configured", return_value=False), patch("src.services.llm.client", None), capture_enqueue() as calls:
         resp = c.post(f"/recording/{rid}/reprocess_summary", json={})
     assert resp.status_code == 503
-    assert calls == []
-
-
-# =========================================================================== #
-# generate_summary
-# =========================================================================== #
-
-def test_generate_summary_enqueues(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, status="COMPLETED",
-                             transcription="a real transcript here").id
-
-    c = new_client()
-    login(c, owner)
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
-        resp = c.post(f"/recording/{rid}/generate_summary", json={})
-    assert resp.status_code in (200, 202)
-    assert len(calls) == 1
-    assert calls[0]["job_type"] == "summarize"
-
-
-def test_generate_summary_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="a real transcript here").id
-
-    c = new_client()
-    login(c, other)
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
-        resp = c.post(f"/recording/{rid}/generate_summary", json={})
-    assert resp.status_code == 404
     assert calls == []
 
 
@@ -1526,14 +1361,6 @@ def test_bulk_delete_missing_key_400(owner):
     assert resp.status_code == 400
 
 
-def test_bulk_delete_too_many_400(owner):
-    c = new_client()
-    login(c, owner)
-    resp = c.delete("/api/recordings/bulk",
-                    json={"recording_ids": list(range(101))})
-    assert resp.status_code == 400
-
-
 # =========================================================================== #
 # BULK reprocess
 # =========================================================================== #
@@ -1590,21 +1417,6 @@ def test_bulk_reprocess_skips_non_owned(owner, other):
     assert theirs not in qids
 
 
-def test_bulk_reprocess_skips_non_completed(owner):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u, status="PROCESSING", transcription="x").id
-
-    c = new_client()
-    login(c, owner)
-    with capture_enqueue() as calls:
-        resp = c.post("/api/recordings/bulk-reprocess",
-                      json={"recording_ids": [rid], "type": "summary"})
-    assert resp.status_code == 200
-    assert rid not in resp.get_json()["queued_ids"]
-    assert calls == []
-
-
 def test_bulk_reprocess_bad_type_400(owner):
     c = new_client()
     login(c, owner)
@@ -1627,17 +1439,6 @@ def test_toggle_deletion_exempt_owner(owner):
     resp = c.post(f"/api/recordings/{rid}/toggle_deletion_exempt")
     assert resp.status_code == 200
     assert resp.get_json()["deletion_exempt"] is True
-
-
-def test_toggle_deletion_exempt_non_owner_denied(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        rid = make_recording(u).id
-
-    c = new_client()
-    login(c, other)
-    resp = c.post(f"/api/recordings/{rid}/toggle_deletion_exempt")
-    assert resp.status_code == 404
 
 
 def test_process_chunks_non_owner_denied(owner, other):

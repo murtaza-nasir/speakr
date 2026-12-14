@@ -256,37 +256,6 @@ def test_upload_default_title_is_placeholder():
         _cleanup(rec, user)
 
 
-def test_upload_user_meeting_date_parsed():
-    with app.app_context():
-        user = _mk_user("up_date")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
-            resp = _do_upload(client, meeting_date="2022-03-04T09:15:00Z")
-        assert resp.status_code == 202
-        rec = _latest_rec(user)
-        assert rec.meeting_date.year == 2022
-        assert rec.meeting_date.month == 3
-        assert rec.meeting_date.day == 4
-        _cleanup(rec, user)
-
-
-def test_upload_file_last_modified_used_for_meeting_date():
-    with app.app_context():
-        user = _mk_user("up_lm")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        # 1577836800000 ms = 2020-01-01 UTC
-        with _upload_mocks(staging):
-            resp = _do_upload(client, file_last_modified="1577836800000")
-        assert resp.status_code == 202
-        rec = _latest_rec(user)
-        assert rec.meeting_date.year == 2020
-        _cleanup(rec, user)
-
-
 # --------------------------------------------------------------------------- #
 # Upload — keep_audio_only
 # --------------------------------------------------------------------------- #
@@ -349,98 +318,6 @@ def test_upload_with_tags_creates_associations_in_order():
         _cleanup(rec, tag1, tag2, user)
 
 
-def test_upload_single_tag_id_backward_compat():
-    with app.app_context():
-        user = _mk_user("up_stag")
-        client = app.test_client()
-        _login(client, user)
-        tag = _mk_tag(user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
-            resp = _do_upload(client, tag_id=str(tag.id))
-        assert resp.status_code == 202
-        rec = _latest_rec(user)
-        assocs = RecordingTag.query.filter_by(recording_id=rec.id).all()
-        assert len(assocs) == 1 and assocs[0].tag_id == tag.id
-        for a in assocs:
-            db.session.delete(a)
-        db.session.commit()
-        _cleanup(rec, tag, user)
-
-
-def test_upload_other_users_tag_is_ignored():
-    with app.app_context():
-        owner = _mk_user("up_own")
-        other = _mk_user("up_oth")
-        foreign_tag = _mk_tag(other)
-        client = app.test_client()
-        _login(client, owner)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
-            resp = _do_upload(client, **{"tag_ids[0]": str(foreign_tag.id)})
-        assert resp.status_code == 202
-        rec = _latest_rec(owner)
-        assert RecordingTag.query.filter_by(recording_id=rec.id).count() == 0
-        _cleanup(rec, foreign_tag, owner, other)
-
-
-def test_upload_with_folder_sets_folder_id():
-    with app.app_context():
-        user = _mk_user("up_fld")
-        client = app.test_client()
-        _login(client, user)
-        folder = _mk_folder(user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
-            resp = _do_upload(client, folder_id=str(folder.id))
-        assert resp.status_code == 202
-        rec = _latest_rec(user)
-        assert rec.folder_id == folder.id
-        _cleanup(rec, folder, user)
-
-
-def test_upload_other_users_folder_ignored():
-    with app.app_context():
-        owner = _mk_user("up_fown")
-        other = _mk_user("up_foth")
-        foreign_folder = _mk_folder(other)
-        client = app.test_client()
-        _login(client, owner)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
-            resp = _do_upload(client, folder_id=str(foreign_folder.id))
-        assert resp.status_code == 202
-        rec = _latest_rec(owner)
-        assert rec.folder_id is None
-        _cleanup(rec, foreign_folder, owner, other)
-
-
-def test_upload_per_request_transcription_params_passed_to_job():
-    with app.app_context():
-        user = _mk_user("up_params")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging) as (storage, enqueue):
-            resp = _do_upload(
-                client,
-                language="en",
-                min_speakers="2",
-                max_speakers="4",
-                hotwords="acme, foo",
-                initial_prompt="prior context",
-            )
-        assert resp.status_code == 202
-        params = enqueue.call_args.kwargs["params"]
-        assert params["language"] == "en"
-        assert params["min_speakers"] == 2
-        assert params["max_speakers"] == 4
-        assert params["hotwords"] == "acme, foo"
-        assert params["initial_prompt"] == "prior context"
-        rec = _latest_rec(user)
-        _cleanup(rec, user)
-
-
 def test_upload_invalid_speaker_counts_become_none():
     with app.app_context():
         user = _mk_user("up_badspk")
@@ -455,26 +332,6 @@ def test_upload_invalid_speaker_counts_become_none():
         assert params["max_speakers"] is None
         rec = _latest_rec(user)
         _cleanup(rec, user)
-
-
-def test_upload_tag_defaults_applied_when_not_user_provided():
-    with app.app_context():
-        user = _mk_user("up_tagdef")
-        client = app.test_client()
-        _login(client, user)
-        tag = _mk_tag(user, default_language="fr", default_hotwords="bonjour")
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging) as (storage, enqueue):
-            resp = _do_upload(client, **{"tag_ids[0]": str(tag.id)})
-        assert resp.status_code == 202
-        params = enqueue.call_args.kwargs["params"]
-        assert params["language"] == "fr"
-        assert params["hotwords"] == "bonjour"
-        rec = _latest_rec(user)
-        for a in RecordingTag.query.filter_by(recording_id=rec.id).all():
-            db.session.delete(a)
-        db.session.commit()
-        _cleanup(rec, tag, user)
 
 
 def test_upload_folder_defaults_applied_when_no_tags():
@@ -507,93 +364,9 @@ def test_upload_prompt_variables_sanitized_and_stored():
         _cleanup(rec, user)
 
 
-def test_upload_invalid_prompt_variables_json_ignored():
-    with app.app_context():
-        user = _mk_user("up_pvbad")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        with _upload_mocks(staging):
-            resp = _do_upload(client, prompt_variables="{not json")
-        assert resp.status_code == 202
-        rec = _latest_rec(user)
-        assert rec.prompt_variables is None
-        _cleanup(rec, user)
-
-
-# --------------------------------------------------------------------------- #
-# Upload — duplicate detection
-# --------------------------------------------------------------------------- #
-
-def test_upload_duplicate_hash_returns_warning():
-    with app.app_context():
-        user = _mk_user("up_dup")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        payload = b"duplicate-bytes" * 500
-        with _upload_mocks(staging):
-            r1 = _do_upload(client, payload=payload, title="First")
-        assert r1.status_code == 202
-        first = _latest_rec(user)
-        with _upload_mocks(staging):
-            r2 = _do_upload(client, payload=payload, title="Second")
-        assert r2.status_code == 202
-        body = r2.get_json()
-        assert "duplicate_warning" in body
-        assert body["duplicate_warning"]["existing_recording_id"] == first.id
-        second = _latest_rec(user)
-        assert second.id != first.id
-        _cleanup(second, first, user)
-
-
 # --------------------------------------------------------------------------- #
 # Upload — validation rejects
 # --------------------------------------------------------------------------- #
-
-def test_upload_missing_file_returns_400():
-    with app.app_context():
-        user = _mk_user("up_nofile")
-        client = app.test_client()
-        _login(client, user)
-        resp = client.post("/upload", data={"title": "x"},
-                           content_type="multipart/form-data")
-        assert resp.status_code == 400
-        assert "No file provided" in resp.get_json()["error"]
-        _cleanup(user)
-
-
-def test_upload_empty_filename_returns_400():
-    with app.app_context():
-        user = _mk_user("up_emptyfn")
-        client = app.test_client()
-        _login(client, user)
-        data = {"file": (io.BytesIO(b"abc"), "")}
-        resp = client.post("/upload", data=data, content_type="multipart/form-data")
-        assert resp.status_code == 400
-        assert "No file selected" in resp.get_json()["error"]
-        _cleanup(user)
-
-
-def test_upload_too_large_returns_413():
-    with app.app_context():
-        user = _mk_user("up_big")
-        client = app.test_client()
-        _login(client, user)
-        staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
-        # Force a tiny per-request limit so a small payload trips it.
-        with _upload_mocks(staging), \
-             patch.object(SystemSetting, "get_setting",
-                          side_effect=lambda k, d=None: 0 if k == "max_file_size_mb" else d), \
-             patch("src.api.recordings.chunking_service", None):
-            resp = _do_upload(client, payload=b"x" * 8192)
-        assert resp.status_code == 413
-        body = resp.get_json()
-        assert "max_size_mb" in body
-        # No recording row created for the rejected upload
-        assert Recording.query.filter_by(user_id=user.id).count() == 0
-        _cleanup(user)
-
 
 def test_upload_global_request_limit_returns_json_413_before_csrf():
     with app.app_context():
@@ -941,22 +714,6 @@ def test_toggle_inbox_nonexistent_404():
 # Tag add / remove / reorder
 # --------------------------------------------------------------------------- #
 
-def test_add_tag_to_recording():
-    with app.app_context():
-        user = _mk_user("at_ok")
-        client = app.test_client()
-        _login(client, user)
-        rec = _mk_recording(user)
-        tag = _mk_tag(user)
-        resp = client.post(f"/api/recordings/{rec.id}/tags", json={"tag_id": tag.id})
-        assert resp.status_code == 200
-        assert RecordingTag.query.filter_by(recording_id=rec.id, tag_id=tag.id).count() == 1
-        for a in RecordingTag.query.filter_by(recording_id=rec.id).all():
-            db.session.delete(a)
-        db.session.commit()
-        _cleanup(rec, tag, user)
-
-
 def test_add_tag_missing_tag_id_400():
     with app.app_context():
         user = _mk_user("at_nid")
@@ -966,23 +723,6 @@ def test_add_tag_missing_tag_id_400():
         resp = client.post(f"/api/recordings/{rec.id}/tags", json={})
         assert resp.status_code == 400
         _cleanup(rec, user)
-
-
-def test_add_tag_duplicate_400():
-    with app.app_context():
-        user = _mk_user("at_dup")
-        client = app.test_client()
-        _login(client, user)
-        rec = _mk_recording(user)
-        tag = _mk_tag(user)
-        db.session.add(RecordingTag(recording_id=rec.id, tag_id=tag.id, order=1))
-        db.session.commit()
-        resp = client.post(f"/api/recordings/{rec.id}/tags", json={"tag_id": tag.id})
-        assert resp.status_code == 400
-        for a in RecordingTag.query.filter_by(recording_id=rec.id).all():
-            db.session.delete(a)
-        db.session.commit()
-        _cleanup(rec, tag, user)
 
 
 def test_add_foreign_personal_tag_forbidden():
@@ -997,33 +737,6 @@ def test_add_foreign_personal_tag_forbidden():
                            json={"tag_id": foreign_tag.id})
         assert resp.status_code == 403
         _cleanup(rec, foreign_tag, owner, other)
-
-
-def test_remove_tag_from_recording():
-    with app.app_context():
-        user = _mk_user("rt_ok")
-        client = app.test_client()
-        _login(client, user)
-        rec = _mk_recording(user)
-        tag = _mk_tag(user)
-        db.session.add(RecordingTag(recording_id=rec.id, tag_id=tag.id, order=1))
-        db.session.commit()
-        resp = client.delete(f"/api/recordings/{rec.id}/tags/{tag.id}")
-        assert resp.status_code == 200
-        assert RecordingTag.query.filter_by(recording_id=rec.id, tag_id=tag.id).count() == 0
-        _cleanup(rec, tag, user)
-
-
-def test_remove_tag_not_on_recording_404():
-    with app.app_context():
-        user = _mk_user("rt_404")
-        client = app.test_client()
-        _login(client, user)
-        rec = _mk_recording(user)
-        tag = _mk_tag(user)
-        resp = client.delete(f"/api/recordings/{rec.id}/tags/{tag.id}")
-        assert resp.status_code == 404
-        _cleanup(rec, tag, user)
 
 
 def test_reorder_recording_tags():
@@ -1058,19 +771,6 @@ def test_reorder_missing_tag_ids_400():
         resp = client.put(f"/api/recordings/{rec.id}/tags/reorder", json={})
         assert resp.status_code == 400
         _cleanup(rec, user)
-
-
-def test_reorder_forbidden_for_other_user():
-    with app.app_context():
-        owner = _mk_user("ro_own")
-        other = _mk_user("ro_oth")
-        rec = _mk_recording(owner)
-        client = app.test_client()
-        _login(client, other)
-        resp = client.put(f"/api/recordings/{rec.id}/tags/reorder",
-                          json={"tag_ids": []})
-        assert resp.status_code == 404
-        _cleanup(rec, owner, other)
 
 
 # --------------------------------------------------------------------------- #

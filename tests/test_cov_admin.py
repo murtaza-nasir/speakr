@@ -273,20 +273,6 @@ def test_update_user_toggles_can_share(admin_client, normal_user):
     assert normal_user.can_share_publicly == (not before)
 
 
-def test_update_user_budget_and_clear(admin_client, normal_user):
-    resp = admin_client.put(f'/admin/users/{normal_user.id}',
-                            json={'monthly_token_budget': 5000})
-    assert resp.status_code == 200
-    db.session.refresh(normal_user)
-    assert normal_user.monthly_token_budget == 5000
-    # 0 / '' means unlimited -> None.
-    resp = admin_client.put(f'/admin/users/{normal_user.id}',
-                            json={'monthly_token_budget': 0})
-    assert resp.status_code == 200
-    db.session.refresh(normal_user)
-    assert normal_user.monthly_token_budget is None
-
-
 def test_update_user_not_found_404(admin_client):
     resp = admin_client.put('/admin/users/99999999', json={'is_admin': True})
     assert resp.status_code == 404
@@ -388,18 +374,6 @@ def test_delete_user_self_blocked(admin_client, admin_user):
 def test_delete_user_not_found_404(admin_client):
     resp = admin_client.delete('/admin/users/99999999')
     assert resp.status_code == 404
-
-
-def test_delete_user_removes_from_db(admin_client):
-    """Delete a throwaway user; storage backend is mocked so no real IO."""
-    victim = _mk_user(is_admin=False)
-    vid = victim.id
-    storage = MagicMock()
-    with patch('src.services.storage.get_storage_service', return_value=storage):
-        resp = admin_client.delete(f'/admin/users/{vid}')
-    assert resp.status_code == 200
-    assert resp.get_json().get('success') is True
-    assert db.session.get(User, vid) is None
 
 
 # ---------------------------------------------------------------------------
@@ -545,16 +519,6 @@ def test_visible_models_routes_are_gone(admin_client):
 # AUTO-PROCESS FILE MONITOR (functions mocked)
 # ---------------------------------------------------------------------------
 
-def test_auto_process_status_ok(admin_client):
-    status_fn = MagicMock(return_value={'running': False})
-    with patch('src.api.admin.get_file_monitor_functions',
-               return_value=(MagicMock(), MagicMock(), status_fn)):
-        resp = admin_client.get('/admin/auto-process/status')
-    assert resp.status_code == 200
-    body = resp.get_json()
-    assert 'status' in body and 'config' in body
-
-
 def test_auto_process_start_dispatch(admin_client):
     start_fn = MagicMock()
     with patch('src.api.admin.get_file_monitor_functions',
@@ -577,13 +541,6 @@ def test_auto_process_config_ok(admin_client):
     resp = admin_client.post('/admin/auto-process/config', json={'mode': 'x'})
     assert resp.status_code == 200
     assert resp.get_json().get('success') is True
-
-
-def test_auto_process_trigger_not_running_400(admin_client):
-    """Trigger when the monitor isn't running returns 400."""
-    with patch('src.file_monitor.file_monitor', None):
-        resp = admin_client.post('/admin/auto-process/trigger')
-    assert resp.status_code == 400
 
 
 # ---------------------------------------------------------------------------

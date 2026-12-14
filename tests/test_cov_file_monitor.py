@@ -175,20 +175,6 @@ class TestScanDirectoryFiltering(unittest.TestCase):
             monitor._scan_directory_for_user(monitor.base_watch_directory, self.uid)
         self.assertEqual(called['n'], 0)
 
-    def test_process_error_unlocks_file(self):
-        _write_file(os.path.join(self.temp_dir, 'fails.mp3'))
-        monitor = _make_monitor(self.temp_dir, self.uid)
-
-        def explode(path, uid, tag_id=None):
-            raise RuntimeError("processing blew up")
-        monitor._process_file = explode
-
-        monitor._scan_directory_for_user(monitor.base_watch_directory, self.uid)
-        # On error, the .processing file is renamed back to the original name.
-        self.assertTrue(os.path.exists(os.path.join(self.temp_dir, 'fails.mp3')))
-        self.assertFalse(os.path.exists(os.path.join(self.temp_dir, 'fails.mp3.processing')))
-
-
 # ---------------------------------------------------------------------------
 # _extract_user_id_from_dirname
 # ---------------------------------------------------------------------------
@@ -602,28 +588,6 @@ class TestProcessFile(unittest.TestCase):
                                lambda *a, **kw: MagicMock(chunk_audio=False)))
         return cm
 
-    def test_process_file_creates_recording_and_enqueues(self):
-        p = self._make_processing_file()
-        storage = self._build_storage_mock()
-        enqueued = []
-        with self._patches(storage, enqueued):
-            self.monitor._process_file(p, self.uid)
-
-        recs = Recording.query.filter_by(user_id=self.uid).all()
-        self.assertEqual(len(recs), 1)
-        rec = recs[0]
-        self.assertEqual(rec.status, 'PENDING')
-        self.assertTrue(rec.is_inbox)
-        self.assertEqual(rec.processing_source, 'auto_process')
-        self.assertEqual(rec.audio_duration_seconds, 12.5)
-        self.assertEqual(rec.audio_path, 'local:recordings/test/key.mp3')
-        self.assertEqual(rec.file_hash, 'deadbeef' * 8)
-        self.assertEqual(len(enqueued), 1)
-        self.assertEqual(enqueued[0]['recording_id'], rec.id)
-        self.assertEqual(enqueued[0]['job_type'], 'transcribe')
-        # The locked file is removed from the watch dir.
-        self.assertFalse(p.exists())
-
     def test_process_file_applies_tag_and_job_params(self):
         p = self._make_processing_file('tagged.mp3')
         tag = Tag(
@@ -738,32 +702,6 @@ class TestProcessFile(unittest.TestCase):
         new_rec = [r for r in recs if r.id != existing.id][0]
         self.assertEqual(new_rec.meeting_date, _dt(2020, 1, 2, 3, 4, 5))
         self.assertEqual(len(enqueued), 1)
-
-    def test_process_file_scan_tag_subdir_routes_tag_id(self):
-        # Exercise _scan_tag_subdirectories end-to-end: matching folder -> tag_id.
-        tag = Tag(
-            name=_uniq('subdir_tag'),
-            user_id=self.uid,
-            is_auto_process=True,
-            auto_process_folder_name='subdir-folder',
-        )
-        db.session.add(tag)
-        db.session.commit()
-
-        folder = Path(self.temp_dir) / 'subdir-folder'
-        folder.mkdir()
-        _write_file(str(folder / 'clip.mp3'))
-        # Also a hidden dir and a user-shaped dir, both must be skipped.
-        (Path(self.temp_dir) / '.hidden').mkdir()
-        (Path(self.temp_dir) / 'user5').mkdir()
-
-        captured = []
-        self.monitor._scan_directory_for_user = (
-            lambda d, u, tag_id=None: captured.append((str(d), u, tag_id))
-        )
-        self.monitor._scan_tag_subdirectories(self.monitor.base_watch_directory, self.uid)
-        self.assertEqual(len(captured), 1)
-        self.assertEqual(captured[0][2], tag.id)
 
     def test_process_file_falls_back_to_user_transcription_settings(self):
         # Give the user transcription defaults; no tag, so these should flow

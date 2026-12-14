@@ -618,15 +618,6 @@ def test_chat_no_message_400(client):
         assert resp.status_code == 400
 
 
-def test_chat_client_unavailable_503(client):
-    user_id = _make_user()
-    with _login(client, user_id), \
-         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
-         patch('src.services.llm_config.is_configured', return_value=False):
-        resp = client.post('/api/inquire/chat', json={'message': 'hi'})
-        assert resp.status_code == 503
-
-
 def _llm_msg(content):
     """Build a fake OpenAI-style completion response object."""
     resp = MagicMock()

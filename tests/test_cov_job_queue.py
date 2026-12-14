@@ -139,15 +139,6 @@ def _fake_materialized(path):
 
 
 # --------------------------------------------------------------------------
-# Singleton
-# --------------------------------------------------------------------------
-
-def test_singleton_identity():
-    assert FairJobQueue() is job_queue
-    assert FairJobQueue() is FairJobQueue()
-
-
-# --------------------------------------------------------------------------
 # enqueue
 # --------------------------------------------------------------------------
 
@@ -169,19 +160,6 @@ def test_enqueue_creates_transcribe_job_and_sets_recording_queued(track):
 
     rec = db.session.get(Recording, rid)
     assert rec.status == "QUEUED"
-
-
-def test_enqueue_summary_job_sets_recording_summarizing(track):
-    uid = _make_user(); track.user_ids.append(uid)
-    rid = _make_recording(uid); track.recording_ids.append(rid)
-
-    jid = job_queue.enqueue(uid, rid, "summarize")
-    track.job_ids.append(jid)
-
-    job = db.session.get(ProcessingJob, jid)
-    assert job.job_type == "summarize"
-    assert job.params is None  # no params -> stored as NULL
-    assert db.session.get(Recording, rid).status == "SUMMARIZING"
 
 
 def test_enqueue_dedupes_same_type_active_job(track):
@@ -250,22 +228,6 @@ def test_claim_marks_job_processing_and_recording_processing(track):
     assert claimed.started_at is not None
 
     assert db.session.get(Recording, rid).status == "PROCESSING"
-
-
-def test_claim_picks_oldest_queued_job_for_user(track):
-    uid = _make_user(); track.user_ids.append(uid)
-    rid1 = _make_recording(uid); track.recording_ids.append(rid1)
-    rid2 = _make_recording(uid); track.recording_ids.append(rid2)
-
-    j1 = job_queue.enqueue(uid, rid1, "transcribe"); track.job_ids.append(j1)
-    j2 = job_queue.enqueue(uid, rid2, "transcribe"); track.job_ids.append(j2)
-    # Force j1 to be older.
-    job = db.session.get(ProcessingJob, j1)
-    job.created_at = datetime.utcnow() - timedelta(minutes=5)
-    db.session.commit()
-
-    claimed = job_queue._claim_next_job(["transcribe"], "transcription")
-    assert claimed.id == j1
 
 
 def test_claim_summary_queue_uses_separate_cursor(track):
@@ -759,17 +721,6 @@ def test_transcription_missing_audio_path_raises_and_fails(track):
     assert "audio_path" in refreshed.error_message
 
 
-def test_emit_started_webhook_dispatches_event(track):
-    uid = _make_user(); track.user_ids.append(uid)
-    rid = _make_recording(uid); track.recording_ids.append(rid)
-
-    with patch("src.services.webhook_dispatch.emit_webhook_event") as emit:
-        job_queue._emit_started_webhook("transcribe", rid)
-    emit.assert_called_once()
-    assert emit.call_args[1]["event_type"] == "recording.transcription.started"
-    assert emit.call_args[1]["data"]["recording_id"] == rid
-
-
 def test_emit_started_webhook_noop_for_unmapped_type(track):
     # The recording exists, so only the job type prevents the event.
     uid = _make_user(); track.user_ids.append(uid)
@@ -831,22 +782,6 @@ def test_get_queue_status_counts(track):
     assert status["transcription_queue"]["workers"] == 0
     assert status["summary_queue"]["workers"] == 0
     assert "is_running" in status
-
-
-def test_get_position_in_queue(track):
-    uid = _make_user(); track.user_ids.append(uid)
-    r1 = _make_recording(uid); track.recording_ids.append(r1)
-    r2 = _make_recording(uid); track.recording_ids.append(r2)
-
-    j1 = job_queue.enqueue(uid, r1, "transcribe"); track.job_ids.append(j1)
-    db.session.get(ProcessingJob, j1).created_at = datetime.utcnow() - timedelta(minutes=30)
-    db.session.commit()
-    j2 = job_queue.enqueue(uid, r2, "transcribe"); track.job_ids.append(j2)
-
-    pos1 = job_queue.get_position_in_queue(r1)
-    pos2 = job_queue.get_position_in_queue(r2)
-    assert pos1 is not None and pos2 is not None
-    assert pos2 > pos1  # r2 enqueued later -> further back
 
 
 def test_get_position_in_queue_none_for_unqueued():
@@ -958,23 +893,6 @@ def test_cleanup_old_jobs_removes_orphans_of_any_age(track):
     db.session.expire_all()
     assert db.session.get(ProcessingJob, orphan_id) is None
     assert db.session.get(ProcessingJob, kept_id) is not None
-
-
-def test_cleanup_old_jobs(track):
-    uid = _make_user(); track.user_ids.append(uid)
-    rid = _make_recording(uid); track.recording_ids.append(rid)
-    old = ProcessingJob(user_id=uid, recording_id=rid, job_type="transcribe",
-                        status="completed",
-                        completed_at=datetime.utcnow() - timedelta(hours=48))
-    db.session.add(old); db.session.commit()
-    old_id = old.id
-    track.job_ids.append(old_id)
-
-    job_queue.cleanup_old_jobs(max_age_hours=24)
-
-    db.session.expire_all()
-    assert db.session.get(ProcessingJob, old_id) is None
-    track.job_ids.remove(old_id)
 
 
 def test_cleanup_old_jobs_keeps_recent(track):

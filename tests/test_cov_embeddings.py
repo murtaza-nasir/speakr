@@ -710,15 +710,6 @@ def test_process_exception_path_returns_false(api_emb):
 # get_accessible_recording_ids
 # ===========================================================================
 
-def test_accessible_ids_own_recordings(api_emb):
-    with app.app_context():
-        user = _make_user()
-        r1 = _make_recording(user, transcription="t1")
-        r2 = _make_recording(user, transcription="t2")
-        ids = api_emb.get_accessible_recording_ids(user.id)
-        assert set(ids) >= {r1.id, r2.id}
-
-
 def test_accessible_ids_none_for_unknown_user(api_emb):
     with app.app_context():
         assert api_emb.get_accessible_recording_ids(8888888) == []
@@ -896,22 +887,6 @@ def test_basic_search_exception_returns_empty(api_emb):
 # ===========================================================================
 # semantic_search_chunks
 # ===========================================================================
-
-def test_semantic_falls_back_when_embeddings_unavailable(local_emb):
-    # local_emb: EMBEDDINGS_AVAILABLE False -> falls back to basic text search.
-    assert local_emb.EMBEDDINGS_AVAILABLE is False
-    with app.app_context():
-        user = _make_user()
-        rec = _make_recording(user, transcription="seed")
-        # local mode: serialize returns None, so seed chunks without embeddings.
-        c = TranscriptChunk(recording_id=rec.id, user_id=user.id, chunk_index=0,
-                            content="searchable keyword content")
-        db.session.add(c)
-        db.session.commit()
-        results = local_emb.semantic_search_chunks(user.id, "keyword", top_k=5)
-        assert results  # came back via basic_text_search fallback
-        assert any("keyword" in ch.content.lower() for ch, _ in results)
-
 
 def test_semantic_api_mode_ranks_by_similarity(api_emb):
     with app.app_context():

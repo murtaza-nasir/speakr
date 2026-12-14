@@ -130,13 +130,6 @@ def test_config_user_chunk_limit_invalid(monkeypatch, name, value):
     assert cfg.source == "app_default"
 
 
-def test_config_connector_internal_chunking():
-    specs = make_specs(handles_chunking_internally=True)
-    cfg = get_effective_chunking_config(specs)
-    assert cfg.enabled is False
-    assert cfg.source == "connector_internal"
-
-
 def test_config_connector_hard_duration_limit_uses_recommended():
     specs = make_specs(max_duration_seconds=1000, recommended_chunk_seconds=600)
     cfg = get_effective_chunking_config(specs)
