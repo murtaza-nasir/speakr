@@ -1766,6 +1766,8 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
 
             # Process each chunk
             chunk_results = []
+            failed_chunks = 0
+            last_chunk_error = None
             known_speaker_names = None
             known_speaker_refs = None  # Dict of speaker label -> data URL
 
@@ -1889,6 +1891,8 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                         else:
                             log_failure(current_app.logger, logging.ERROR,
                                         f"Chunk {i+1} failed after {max_retries} attempts", chunk_error)
+                            failed_chunks += 1
+                            last_chunk_error = chunk_error
                             chunk_result = {
                                 'index': chunk['index'],
                                 'start_time': chunk['start_time'],
@@ -1903,6 +1907,14 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                 # Small delay between chunks
                 if i < len(chunks) - 1:
                     time.sleep(2)
+
+            # With no chunk transcribed there is no transcript: the failure
+            # notes alone must not be stored as one (#805). A chunk that was
+            # transcribed and holds only silence counts as transcribed.
+            if failed_chunks == len(chunks):
+                reason = user_error_text(last_chunk_error, extra_sources=(filename, initial_prompt, hotwords),
+                                         limit=300)
+                raise ChunkProcessingError(f"none of the {len(chunks)} chunks could be transcribed: {reason}")
 
             # Merge transcriptions
             current_app.logger.info(f"Merging {len(chunk_results)} chunk transcriptions...")

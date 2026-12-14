@@ -22,6 +22,8 @@ from unittest.mock import MagicMock, Mock, patch
 import httpx
 import pytest
 
+from src.audio_chunking import ChunkProcessingError
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
@@ -1322,8 +1324,8 @@ def _submit_keys(fake):
 
 def test_a_chunk_that_times_out_three_times_leaves_no_job_on_the_service(clock, tmp_path, monkeypatch):
     fake = FakeWhisperX(script=[('running', 'whisper', 0.1)], poll_after=60)
-    merged = _chunked(fake, tmp_path, monkeypatch, [b'chunk audio'], task_scope='speakr-41')
-    assert 'transcription failed' in merged
+    with pytest.raises(ChunkProcessingError, match="none of the 1 chunks could be transcribed"):
+        _chunked(fake, tmp_path, monkeypatch, [b'chunk audio'], task_scope='speakr-41')
     assert fake.deleted == ['job0001', 'job0002', 'job0003'] and fake.jobs == {}
     keys = _submit_keys(fake)
     assert len(keys) == 3 and len(set(keys)) == 1 and keys[0].startswith('speakr-41-chunk0-')
