@@ -351,7 +351,18 @@ def stitch_recording_session(session_id: str) -> Tuple[int, str, dict]:
     named_at_finalize = bool(recording.original_filename)
     final_path = os.path.join(upload_folder, _stored_media_name(session))
 
-    _assemble_session_audio(chunk_paths, final_path, session.mime_type)
+    try:
+        _assemble_session_audio(chunk_paths, final_path, session.mime_type)
+    except StitchError:
+        # ffmpeg may have written part of the output before it failed or
+        # timed out. The recording row does not point at this file yet, so
+        # without this nothing would ever remove it.
+        try:
+            if os.path.exists(final_path):
+                os.remove(final_path)
+        except OSError:
+            pass
+        raise
 
     file_size = os.path.getsize(final_path)
 

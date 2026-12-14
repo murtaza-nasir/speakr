@@ -192,6 +192,31 @@ def test_without_ffmpeg_a_resumed_recording_fails_with_the_reason(planted, no_ff
     _left_as_planted(ids, chunk_count=2)
 
 
+@pytest.mark.parametrize("chunks", [
+    {1: EBML + b"\x01" * 500},
+    {1: EBML + b"\x01" * 500, 2: EBML + b"\x02" * 500},
+], ids=["one run", "resumed"])
+def test_an_ffmpeg_that_times_out_leaves_no_partial_file_behind(planted, chunks):
+    ids = planted(chunks)
+    real_run = subprocess.run
+    written = []
+
+    def slow_ffmpeg(cmd, *args, **kwargs):
+        if cmd[0] != "ffmpeg":
+            return real_run(cmd, *args, **kwargs)
+        with open(cmd[-1], "wb") as f:
+            f.write(b"half a file")
+        written.append(cmd[-1])
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+    with patch("src.services.recording_stitch.subprocess.run", slow_ffmpeg):
+        with pytest.raises(StitchError, match="timed out after 10 minutes"):
+            stitch_recording_session(ids["session"])
+
+    assert written and os.path.dirname(written[-1]) == ids["folder"]
+    _left_as_planted(ids, chunk_count=len(chunks))
+
+
 # --------------------------------------------------------------------------- #
 # What the recording takes from the session
 # --------------------------------------------------------------------------- #
