@@ -634,7 +634,8 @@ def test_site_local_ipv6_addresses_are_blocked(address, blocked):
 
 @pytest.mark.parametrize("address", [
     "2002:7f00:1::", "2002:c0a8:101::1", "2002:a9fe:a9fe::",  # 6to4 of 127.0.0.1, 192.168.1.1, 169.254.169.254
-    "2001:0:4136:e378:8000:63bf:3fff:fdd2"])                   # Teredo
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",                    # Teredo
+    "64:ff9b::a9fe:a9fe", "64:ff9b:1::7f00:1"])                # NAT64
 def test_addresses_that_tunnel_to_an_ipv4_host_are_blocked_on_every_python(address):
     """Older Python versions do not count 2002::/16 as private, so the check
     must not rest on is_private (GHSA-qgv9-7c2w-4cpj)."""

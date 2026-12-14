@@ -184,6 +184,9 @@ def _delay_for_attempt(attempt_count: int) -> int:
 
 # ---- URL safety / SSRF guard ----------------------------------------------
 
+_NAT64_NETWORKS = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
+
 def _is_blocked_ip(ip_str) -> bool:
     """True if ``ip_str`` is a private/loopback/link-local/reserved/etc. address.
 
@@ -195,11 +198,13 @@ def _is_blocked_ip(ip_str) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return True
-    if ip.version == 6 and (ip.sixtofour is not None or ip.teredo is not None):
-        # A 6to4 (2002::/16) or Teredo (2001::/32) address names an IPv4 host
-        # that a relay would reach, a private one included. Whether is_private
-        # covers these ranges depends on the Python version, so they are
-        # refused here by name (GHSA-qgv9-7c2w-4cpj).
+    if ip.version == 6 and (ip.sixtofour is not None or ip.teredo is not None
+                            or any(ip in net for net in _NAT64_NETWORKS)):
+        # A 6to4 (2002::/16), Teredo (2001::/32) or NAT64 address names an
+        # IPv4 host that a relay or gateway would reach, a private one
+        # included. Whether is_private covers these ranges depends on the
+        # Python version, so they are refused here by name
+        # (GHSA-qgv9-7c2w-4cpj).
         return True
     return (
         ip.is_loopback or ip.is_private or ip.is_link_local
