@@ -862,6 +862,8 @@ Credentials are write-only. The table shows `********` when an entry stores a ke
 
 One entry can be marked **Default**. With no marked default the environment is used; the first entry is never picked implicitly. The default entry cannot be hidden, and deleting it leaves the environment as the default.
 
+If the saved default has its own credentials, use **Test connection** to verify access before removing the environment key. If you unmount the key file, also unset `TRANSCRIPTION_API_KEY_FILE`. A missing or empty file still stops startup. When the environment connector is unavailable, Speakr checks that it can build the saved default without contacting the provider. Keep the environment key for any entries that still use it.
+
 !!! note "Environment entries"
     The environment row itself is not an entry. Editing it copies its connector and configuration into a new entry with the label prefilled; the new entry keeps using the environment's key unless another key is typed. A stored entry whose configuration is the environment's can also be addressed as `env:<connector>:<model>`, which resolves to the environment credentials with that model.
 

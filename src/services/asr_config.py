@@ -1423,6 +1423,16 @@ def get_connector(profile_id=None):
     return connector
 
 
+def resolve_saved_default():
+    """Resolve only an explicitly saved default, leaving the environment lazy.
+
+    Callers with an environment fallback must be able to use a configured
+    profile even when the environment connector cannot be constructed.
+    """
+    pid = default_profile_id()
+    return resolve_asr_connector(pid) if pid else (None, None)
+
+
 # ---------------------------------------------------------------- probe
 
 

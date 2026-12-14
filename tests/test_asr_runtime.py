@@ -161,6 +161,47 @@ def _remove_environment_key(monkeypatch):
     monkeypatch.setattr(registry, '_connector_name', '')
 
 
+@pytest.mark.parametrize('connector', ['openai_transcribe', ''])
+def test_startup_accepts_an_independent_saved_default(clean_env, connector):
+    from src.config.app_config import initialize_config
+
+    ac.set_default(ac.create_profile(_profile()).model['id'])
+    db.session.commit()
+    _remove_environment_key(clean_env)
+    clean_env.setenv('TRANSCRIPTION_CONNECTOR', connector)
+    initialize_config(app)
+    assert ac.environment_profile() is None
+
+
+@pytest.mark.parametrize('case', ['none', 'unselected', 'broken', 'imported'])
+def test_startup_still_requires_a_usable_default_without_environment_credentials(clean_env, case):
+    from src.config.app_config import initialize_config
+
+    if case == 'unselected':
+        ac.create_profile(_profile())
+    elif case == 'broken':
+        ac.set_default(_broken_profile()['id'])
+    elif case == 'imported':
+        ac.set_default(ac.import_from_environment().profile['id'])
+    db.session.commit()
+    _remove_environment_key(clean_env)
+    with pytest.raises(SystemExit) as stopped:
+        initialize_config(app)
+    assert stopped.value.code == 1
+
+
+def test_saved_default_does_not_bypass_secret_file_validation(clean_env, tmp_path):
+    from src.config.app_config import initialize_config
+
+    ac.set_default(ac.create_profile(_profile()).model['id'])
+    db.session.commit()
+    _remove_environment_key(clean_env)
+    clean_env.setenv('TRANSCRIPTION_API_KEY_FILE', str(tmp_path / 'missing'))
+    with pytest.raises(SystemExit) as stopped:
+        initialize_config(app)
+    assert stopped.value.code == 1
+
+
 def test_recording_uses_saved_default_without_environment_credentials(clean_env, tmp_path):
     from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
     from src.services.transcription import TranscriptionResponse
@@ -283,7 +324,8 @@ def test_incognito_uses_profile(ctx, clean_env, tmp_path):
     assert result['transcription'] == 'hello incognito'
 
 
-def test_chunking_specs_follow_profile(ctx, clean_env):
+@pytest.mark.parametrize('without_environment', [False, True])
+def test_chunking_specs_follow_profile(ctx, clean_env, without_environment):
     from src.api import recordings
 
     ac.create_profile(_profile(
@@ -292,6 +334,8 @@ def test_chunking_specs_follow_profile(ctx, clean_env):
                 'model': '16k_zh_en_meeting'}))
     document = ac.load_document()
     ac.set_default(document['models'][0]['id'])
+    if without_environment:
+        _remove_environment_key(clean_env)
 
     upload = io.BytesIO(b"x" * 1024)
     with patch.object(recordings, "USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
@@ -303,6 +347,25 @@ def test_chunking_specs_follow_profile(ctx, clean_env):
     assert policy.connector_specs is not None
     assert policy.connector_specs.handles_chunking_internally is True
     assert policy.connector_specs.max_duration_seconds == 18000
+
+
+@pytest.mark.parametrize('model', ['tiny', ''])
+def test_saved_voice_backend_works_without_an_environment_connector(clean_env, model):
+    from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
+    from src.services.transcription import TranscriptionResponse
+
+    created = ac.create_profile(_profile(
+        connector='asr_endpoint', config={'base_url': 'http://asr.test:9000',
+                                         'return_speaker_embeddings': True, 'model': model})).model
+    ac.set_default(created['id'])
+    fingerprint = vec.backend_fingerprint()
+    _remove_environment_key(clean_env)
+    assert vec.embeddings_supported()
+    assert vec.backend_fingerprint() == fingerprint
+    response = TranscriptionResponse(text='test', speaker_embeddings={'SPEAKER_00': [0.1] * 256})
+    with patch.object(ASREndpointConnector, 'transcribe', return_value=response) as send:
+        vec.probe_backend()
+    assert send.call_args.args[0].model == (model or None)
 
 
 def test_voice_fingerprint_follows_default_profile(ctx, clean_env):
