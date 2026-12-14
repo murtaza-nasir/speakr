@@ -27,7 +27,7 @@ def _make_user(db, User):
     user = User.query.first()
     if user:
         return user, False
-    user = User(username='test_race_condition_user', email='test_race@example.com')
+    user = User(username="test_race_user", email='test_race@example.com')
     # Different User models expose different password attributes; set whatever
     # exists so the row is valid without depending on a specific hashing path.
     if hasattr(user, 'password_hash'):
