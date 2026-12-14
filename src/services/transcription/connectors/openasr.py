@@ -172,7 +172,7 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
         speakers = set()
         full_text = data.get('text', '')
 
-        for seg in data.get('segments', []):
+        for seg in data.get('segments') or []:
             text = seg.get('text', '').strip()
             if diarize:
                 speaker = seg.get('speaker')

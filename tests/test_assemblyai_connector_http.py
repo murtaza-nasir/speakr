@@ -183,7 +183,6 @@ def test_an_answer_without_spoken_utterances_is_stored_as_its_text(connect, utte
     assert (result.text, result.segments, result.model) == ("Just text", segments, "default")
 
 
-@pytest.mark.xfail(strict=True, reason="the result names the configured model, not the model the request asked for")
 def test_the_result_names_the_model_that_was_requested(connect):
     provider = AssemblyAI()
     result = connect(provider, model="universal-3-pro").transcribe(request(model="universal-2"))

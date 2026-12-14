@@ -189,7 +189,7 @@ class MistralTranscriptionConnector(BaseTranscriptionConnector):
                 logger.debug(f"Mistral response without segments (truncated): {str(result)[:500]}")
 
             # Parse segments if available
-            segments = self._parse_segments(result.get('segments', []))
+            segments = self._parse_segments(result.get('segments') or [])
 
             # Determine detected language
             detected_language = result.get('language', request.language)

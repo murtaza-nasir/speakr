@@ -121,7 +121,6 @@ def test_an_answer_without_segments_is_stored_as_its_text(connect, body):
     assert (result.text, result.segments, result.speakers, result.speaker_embeddings) == ("Only text", None, None, None)
 
 
-@pytest.mark.xfail(strict=True, reason="an answer with \"segments\": null fails instead of being stored as its text")
 def test_an_answer_with_null_segments_is_stored_as_its_text(connect):
     result = connect(Server(body={"text": "Only text", "segments": None})).transcribe(request())
     assert (result.text, result.segments) == ("Only text", None)

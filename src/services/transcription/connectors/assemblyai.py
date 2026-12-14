@@ -231,7 +231,7 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
                 # already accepted instead of paying for another one.
                 logger.info("AssemblyAI: resuming transcript %s", saved_id)
                 with self._client() as client:
-                    return self._parse_result(self._poll(client, saved_id))
+                    return self._parse_result(self._poll(client, saved_id), self.model)
             audio_bytes = self._read_audio(request)
             with self._client() as client:
                 audio_url = self._upload(client, audio_bytes)
@@ -251,7 +251,7 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
                 if request.save_provider_task:
                     request.save_provider_task({'transcript_id': transcript_id})
                 result = self._poll(client, transcript_id)
-            return self._parse_result(result)
+            return self._parse_result(result, ','.join(payload.get('speech_models') or []))
         except (TranscriptionError, ConfigurationError):
             raise
         except Exception as e:
@@ -271,7 +271,7 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
             raise TranscriptionError("AssemblyAI: empty audio file")
         return data
 
-    def _parse_result(self, result: Dict[str, Any]) -> TranscriptionResponse:
+    def _parse_result(self, result: Dict[str, Any], sent_model: str = '') -> TranscriptionResponse:
         text = result.get('text') or ''
         language = result.get('language_code')
         duration = result.get('audio_duration')  # seconds
@@ -303,7 +303,7 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
                 language=language,
                 duration=duration,
                 provider=self.PROVIDER_NAME,
-                model=self.model or 'default',
+                model=sent_model or 'default',
                 raw_response=result,
             )
 
@@ -313,7 +313,7 @@ class AssemblyAITranscriptionConnector(BaseTranscriptionConnector):
             language=language,
             duration=duration,
             provider=self.PROVIDER_NAME,
-            model=self.model or 'default',
+            model=sent_model or 'default',
             raw_response=result,
         )
 

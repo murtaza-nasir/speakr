@@ -125,7 +125,6 @@ def test_an_answer_without_segments_is_stored_as_text_with_the_language_of_the_r
     assert (result.text, result.segments, result.speakers, result.language) == ("Hello world", [], None, language)
 
 
-@pytest.mark.xfail(strict=True, reason="an answer with \"segments\": null fails instead of being stored as its text")
 def test_an_answer_with_null_segments_is_stored_as_its_text(connect):
     result = connect(Provider(body={"text": "Hello world", "segments": None})).transcribe(request())
     assert (result.text, result.segments) == ("Hello world", [])
