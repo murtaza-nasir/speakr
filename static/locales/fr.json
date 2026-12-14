@@ -2495,7 +2495,7 @@
     "uploadingRecording": "Envoi de l'enregistrement…",
     "whatWillHappen": "Que va-t-il se passer?",
     "whyNotWorking": "Pourquoi ça ne marche pas?",
-    "youHaveXSpeakers": "Il y a {{count}} locuteurs et 16 couleurs ; les couleurs se répètent donc après la 16e.",
+    "youHaveXSpeakers": "Il y a {{count}} locuteurs et 16 couleurs. Les couleurs se répètent après le 16e locuteur.",
     "createTagNamed": "Créer le tag \"{{name}}\"",
     "newTag": "Nouveau tag",
     "autoIdentifyTooltip": "Les noms mentionnés dans la conversation sont trouvés avec le modèle de texte. Les correspondances vocales sont suggérées sans cela.",
@@ -3324,6 +3324,7 @@
     "usedTimes": "Utilisé une fois",
     "usedTimesPlural": "Utilisé {{count}} fois",
     "voiceMatch": "Correspondance vocale",
+    "voiceMatchDiffers": "La voix correspond à {{name}}. Avec un autre nom, cette voix est enregistrée comme un second locuteur.",
     "voiceMatchTitle": "Correspondance vocale : {{name}} ({{similarity}} %)",
     "volume": "Volume",
     "lastUsed": "Dernière fois : {{date}}"

@@ -432,6 +432,40 @@ def test_find_in_the_dialog_goes_to_a_match_far_away(dialog, segments):
     dialog.check("speaker dialog, find")
 
 
+def test_a_name_that_is_not_the_voice_match_shows_the_match_below_the_field(dialog):
+    """With a name entered that is not the voice match, the match is shown under the field
+    with a button that takes it. Saving the other name would store this voice as a second speaker."""
+    recording_id = dialog.ids[LONG_TITLE]
+    suggestions = {"SPEAKER_00": [{"speaker_id": 1, "name": "Morgan Reed", "similarity": 91.4},
+                                  {"speaker_id": 2, "name": "Ana Silva", "similarity": 74.0}]}
+    dialog.open(recording_id, suggestions=suggestions)
+    line = dialog.speaker_row("SPEAKER_00").locator(".spk-voice-differs")
+    dialog.speaker_row("SPEAKER_00").locator(".spk-voice-pill").wait_for(state="visible", timeout=10000)
+    assert line.count() == 0
+
+    # Another name: the match is named under the field, and only for this speaker
+    dialog.name_field("SPEAKER_00").fill("Sam")
+    dialog.name_field("SPEAKER_01").fill("Sam Two")
+    line.wait_for(state="visible", timeout=10000)
+    assert "Morgan Reed" in line.inner_text()
+    assert "Morgan Reed" in line.get_attribute("title")
+    assert dialog.speaker_row("SPEAKER_01").locator(".spk-voice-differs").count() == 0
+    dialog.shot("speaker-dialog-voice-differs")
+
+    # Either of the matches, in any case, is not another name
+    for name in ("morgan reed", "Ana Silva"):
+        dialog.name_field("SPEAKER_00").fill(name)
+        line.wait_for(state="detached", timeout=10000)
+
+    # The button takes the match
+    dialog.name_field("SPEAKER_00").fill("Sam")
+    line.locator("button").click()
+    assert dialog.name_field("SPEAKER_00").input_value() == "Morgan Reed"
+    line.wait_for(state="detached", timeout=10000)
+    dialog.check("speaker dialog, name that is not the voice match")
+    dialog.cancel()
+
+
 def test_a_voice_match_a_changed_line_and_the_save(dialog, segments):
     """A suggested name is taken, one line far down goes to another speaker, and the save
     carries both. The summary checkbox is on; the save that asks for the summary is

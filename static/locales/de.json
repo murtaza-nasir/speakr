@@ -2495,7 +2495,7 @@
     "uploadingRecording": "Aufnahme wird hochgeladen…",
     "whatWillHappen": "Was wird passieren?",
     "whyNotWorking": "Warum funktioniert es nicht?",
-    "youHaveXSpeakers": "Es gibt {{count}} Sprecher und 16 Farben, daher wiederholen sich die Farben nach dem 16.",
+    "youHaveXSpeakers": "Es gibt {{count}} Sprecher und 16 Farben. Nach dem 16. Sprecher wiederholen sich die Farben.",
     "createTagNamed": "Tag \"{{name}}\" erstellen",
     "newTag": "Neues Tag",
     "autoIdentifyTooltip": "Im Gespräch genannte Namen werden mit dem Textmodell gefunden. Stimmtreffer werden auch ohne dies vorgeschlagen.",
@@ -3324,6 +3324,7 @@
     "usedTimes": "Einmal verwendet",
     "usedTimesPlural": "{{count}}-mal verwendet",
     "voiceMatch": "Stimmübereinstimmung",
+    "voiceMatchDiffers": "Die Stimme stimmt mit {{name}} überein. Mit einem anderen Namen wird diese Stimme als zweiter Sprecher gespeichert.",
     "voiceMatchTitle": "Stimmübereinstimmung: {{name}} ({{similarity}} %)",
     "volume": "Lautstärke",
     "lastUsed": "Zuletzt: {{date}}"

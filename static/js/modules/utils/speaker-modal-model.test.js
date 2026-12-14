@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     parseModalSegments, computeSpeakerStats, orderSpeakers, splitMinorSpeakers,
-    buildNameOptions, findSavedSpelling, playingSegmentPosition, turnStarts,
+    buildNameOptions, differingVoiceMatch, findSavedSpelling, playingSegmentPosition, turnStarts,
     formatClock, mergeSpeakerSegments,
 } from './speaker-modal-model.js';
 
@@ -133,6 +133,22 @@ describe('findSavedSpelling', () => {
     it('returns null for an exact match or no match', () => {
         expect(findSavedSpelling('John Smith', ['John Smith'])).toBeNull();
         expect(findSavedSpelling('Joan', ['John Smith'])).toBeNull();
+    });
+});
+
+describe('differingVoiceMatch', () => {
+    const matches = [{ name: 'Scott Lee', similarity: 88 }, { name: 'Ana', similarity: 71 }];
+    it('returns the best match for a name that is none of the matches', () => {
+        expect(differingVoiceMatch('Scott', matches)).toBe(matches[0]);
+    });
+    it('returns null for one of the matches, in any case or spacing', () => {
+        expect(differingVoiceMatch(' scott  lee ', matches)).toBeNull();
+        expect(differingVoiceMatch('Ana', matches)).toBeNull();
+    });
+    it('returns null without a name or without matches', () => {
+        expect(differingVoiceMatch('  ', matches)).toBeNull();
+        expect(differingVoiceMatch('Scott', [])).toBeNull();
+        expect(differingVoiceMatch('Scott', undefined)).toBeNull();
     });
 });
 

@@ -2495,7 +2495,7 @@
     "uploadingRecording": "Enviando a gravação…",
     "whatWillHappen": "O que acontecerá?",
     "whyNotWorking": "Por que não está funcionando?",
-    "youHaveXSpeakers": "Há {{count}} oradores e 16 cores, então as cores se repetem após a 16ª.",
+    "youHaveXSpeakers": "Há {{count}} oradores e 16 cores. As cores se repetem após o 16º orador.",
     "createTagNamed": "Criar tag \"{{name}}\"",
     "newTag": "Nova tag",
     "autoIdentifyTooltip": "Os nomes mencionados na conversa são encontrados com o modelo de texto. As correspondências de voz são sugeridas sem isso.",
@@ -3324,6 +3324,7 @@
     "usedTimes": "Usado uma vez",
     "usedTimesPlural": "Usado {{count}} vezes",
     "voiceMatch": "Correspondência de voz",
+    "voiceMatchDiffers": "A voz corresponde a {{name}}. Com outro nome, esta voz é salva como um segundo orador.",
     "voiceMatchTitle": "Correspondência de voz: {{name}} ({{similarity}}%)",
     "volume": "Volume",
     "lastUsed": "Último uso: {{date}}"

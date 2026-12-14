@@ -178,6 +178,18 @@ export function findSavedSpelling(name, savedNames) {
 }
 
 /**
+ * The best voice match when a name is entered that is none of the voice
+ * matches of this speaker, otherwise null. Saving a second name for a known
+ * voice stores that voice under two speakers.
+ */
+export function differingVoiceMatch(name, voiceMatches) {
+    const key = norm(name);
+    const matches = voiceMatches || [];
+    if (!key || !matches.length) return null;
+    return matches.some(m => norm(m.name) === key) ? null : matches[0];
+}
+
+/**
  * Index into `segments` of the segment playing at `time`, or -1.
  * Segments are in time order; uses a binary search on start times.
  */

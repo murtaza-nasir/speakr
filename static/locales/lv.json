@@ -2495,7 +2495,7 @@
     "uploadingRecording": "Notiek ieraksta augšupielāde…",
     "whatWillHappen": "Kas notiks?",
     "whyNotWorking": "Kāpēc tas nedarbojas?",
-    "youHaveXSpeakers": "Runātāju skaits: {{count}}. Ir 16 krāsas, tāpēc pēc 16. krāsas tās atkārtojas.",
+    "youHaveXSpeakers": "Runātāju skaits: {{count}}. Ir 16 krāsas. Pēc 16. runātāja krāsas atkārtojas.",
     "createTagNamed": "Izveidot birku „{{name}}”",
     "newTag": "Jauna birka",
     "autoIdentifyTooltip": "Sarunā minētie vārdi tiek atrasti ar teksta modeli. Balss sakritības tiek ieteiktas arī bez tā.",
@@ -3324,6 +3324,7 @@
     "usedTimes": "Lietots vienu reizi",
     "usedTimesPlural": "Lietojumi: {{count}}",
     "voiceMatch": "Balss atbilstība",
+    "voiceMatchDiffers": "Balss atbilst runātājam {{name}}. Ar citu vārdu šī balss tiek saglabāta kā otrs runātājs.",
     "voiceMatchTitle": "Balss atbilstība: {{name}} ({{similarity}}%)",
     "volume": "Skaļums",
     "lastUsed": "Pēdējo reizi: {{date}}"

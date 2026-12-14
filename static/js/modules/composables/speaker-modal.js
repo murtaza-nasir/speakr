@@ -17,7 +17,7 @@
 
 import {
     parseModalSegments, computeSpeakerStats, orderSpeakers, splitMinorSpeakers,
-    buildNameOptions, findSavedSpelling, playingSegmentPosition, turnStarts,
+    buildNameOptions, differingVoiceMatch, findSavedSpelling, playingSegmentPosition, turnStarts,
     formatClock, mergeSpeakerSegments, MINOR_SPEAKER_SECONDS,
 } from '../utils/speaker-modal-model.js';
 import { segmentUnits } from '../utils/transcript-window.js';
@@ -224,6 +224,11 @@ export function useSpeakerModal(state, utils) {
     const topVoiceMatch = (id) => {
         if (speakerMap.value[id]?.isMe || nameOf(id).trim()) return null;
         return (voiceSuggestions.value[id] || [])[0] || null;
+    };
+
+    const otherVoiceMatch = (id) => {
+        if (speakerMap.value[id]?.isMe) return null;
+        return differingVoiceMatch(nameOf(id), voiceSuggestions.value[id]);
     };
 
     const onNameFocus = (id) => {
@@ -495,7 +500,7 @@ export function useSpeakerModal(state, utils) {
         playingSegmentIndex, speakerColor, speakerMeta, speakerShare, labelOf,
         selectSpeaker, clearSelectedSpeaker, showAllSegments, showOnlySelectedSpeaker, goToTurn,
         mergeSpeakersInto,
-        openNameField, nameOptionIndex, nameOptions, savedSpellingFor, topVoiceMatch,
+        openNameField, nameOptionIndex, nameOptions, savedSpellingFor, topVoiceMatch, otherVoiceMatch,
         onNameFocus, onNameInput, onNameBlur, onNameKeydown, chooseName,
         toggleModalPlayback, playModalSegment, playSpeakerSample, onModalTimeUpdate, seekModalPlayer,
         setModalVolume, toggleModalMute, cycleSpeakerModalRate,

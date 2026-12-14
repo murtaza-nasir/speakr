@@ -2495,7 +2495,7 @@
     "uploadingRecording": "正在上传录音…",
     "whatWillHappen": "会发生什么？",
     "whyNotWorking": "为什么不工作？",
-    "youHaveXSpeakers": "共有 {{count}} 位发言人，但只有 16 种颜色，因此第 16 位之后颜色会重复。",
+    "youHaveXSpeakers": "共有 {{count}} 位发言人和 16 种颜色。第 16 位发言人之后颜色会重复。",
     "createTagNamed": "创建标签\"{{name}}\"",
     "newTag": "新建标签",
     "autoIdentifyTooltip": "使用文本模型查找对话中提到的名字。声纹匹配无需此功能也会被建议。",
@@ -3324,6 +3324,7 @@
     "usedTimes": "使用过 1 次",
     "usedTimesPlural": "使用过 {{count}} 次",
     "voiceMatch": "声纹匹配",
+    "voiceMatchDiffers": "声纹与 {{name}} 匹配。使用其他名称时，此声纹会保存为第二位发言人。",
     "voiceMatchTitle": "声纹匹配：{{name}}（{{similarity}}%）",
     "volume": "音量",
     "lastUsed": "上次：{{date}}"

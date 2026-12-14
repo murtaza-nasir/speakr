@@ -2495,7 +2495,7 @@
     "uploadingRecording": "Subiendo la grabación…",
     "whatWillHappen": "¿Qué pasará?",
     "whyNotWorking": "¿Por qué no funciona?",
-    "youHaveXSpeakers": "Hay {{count}} hablantes y 16 colores, así que los colores se repiten a partir del decimosexto.",
+    "youHaveXSpeakers": "Hay {{count}} hablantes y 16 colores. Los colores se repiten después del hablante número 16.",
     "createTagNamed": "Crear etiqueta \"{{name}}\"",
     "newTag": "Nueva etiqueta",
     "autoIdentifyTooltip": "Los nombres mencionados en la conversación se buscan con el modelo de texto. Las coincidencias de voz se sugieren sin esto.",
@@ -3324,6 +3324,7 @@
     "usedTimes": "Usado una vez",
     "usedTimesPlural": "Usado {{count}} veces",
     "voiceMatch": "Coincidencia de voz",
+    "voiceMatchDiffers": "La voz coincide con {{name}}. Con otro nombre, esta voz se guarda como un segundo hablante.",
     "voiceMatchTitle": "Coincidencia de voz: {{name}} ({{similarity}} %)",
     "volume": "Volumen",
     "lastUsed": "Último uso: {{date}}"

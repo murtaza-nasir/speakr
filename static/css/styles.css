@@ -6225,6 +6225,8 @@ select:disabled {
 .spk-modal .spk-option.is-taken .spk-option-name { color: var(--text-muted); }
 
 .spk-modal .spk-spelling { display: flex; align-items: center; gap: var(--sp-2); }
+.spk-modal .spk-voice-differs > i { font-size: 10px; color: var(--text-warn-strong); }
+.spk-modal .spk-voice-differs > .t-meta { min-width: 0; }
 .spk-modal .spk-merge { width: 100%; }
 
 .spk-modal .spk-minor-header {

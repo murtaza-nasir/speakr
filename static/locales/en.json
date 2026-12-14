@@ -2495,7 +2495,7 @@
     "uploadingRecording": "Uploading recording…",
     "whatWillHappen": "What will happen?",
     "whyNotWorking": "Why isn't it working?",
-    "youHaveXSpeakers": "There are {{count}} speakers and 16 colors, so colors repeat after the 16th.",
+    "youHaveXSpeakers": "There are {{count}} speakers and 16 colors. Colors repeat after the 16th speaker.",
     "createTagNamed": "Create tag \"{{name}}\"",
     "newTag": "New tag",
     "autoIdentifyTooltip": "Names mentioned in the conversation are found with the text model. Voice matches are suggested without this.",
@@ -3324,6 +3324,7 @@
     "usedTimes": "Used once",
     "usedTimesPlural": "Used {{count}} times",
     "voiceMatch": "Voice match",
+    "voiceMatchDiffers": "The voice matches {{name}}. With a different name, this voice is saved as a second speaker.",
     "voiceMatchTitle": "Voice match: {{name}} ({{similarity}}%)",
     "volume": "Volume",
     "lastUsed": "Last: {{date}}"
