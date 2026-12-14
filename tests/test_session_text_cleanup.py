@@ -302,6 +302,7 @@ sqlite_only = pytest.mark.skipif(
     reason="boots three processes on a database file of its own")
 
 
+@pytest.mark.slow
 @sqlite_only
 def test_three_concurrent_boots_clear_the_text_once(tmp_path):
     """Three processes run initialize_database() at the same time on a

@@ -27,10 +27,13 @@ from tests.test_upload_conversion_job import (  # noqa: F401
     _jobs, _local_path, _run_convert_job, user,
 )
 
-pytestmark = pytest.mark.skipif(
-    not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
-    reason="ffmpeg and ffprobe are not installed",
-)
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.skipif(
+        not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
+        reason="ffmpeg and ffprobe are not installed",
+    ),
+]
 
 HEAD_HZ = 220
 TAIL_HZ = 880

@@ -24,6 +24,8 @@ each.
 import ast
 import os
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
 OWNER = os.path.join("src", "utils", "dates.py")
@@ -140,6 +142,7 @@ def _offenders(tree, rel):
     return out
 
 
+@pytest.mark.slow
 def test_only_the_dates_module_parses_a_meeting_date():
     offenders, used = [], set()
     for dirpath, _dirs, files in os.walk(SRC):

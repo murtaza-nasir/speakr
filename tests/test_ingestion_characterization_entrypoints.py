@@ -30,7 +30,7 @@ from src.models import Notification, ProcessingJob, Recording, RecordingSession
 from src.services.job_queue import job_queue
 from tests.ingestion_char_support import check, knobs, media, needs_ffmpeg, world  # noqa: F401
 
-pytestmark = needs_ffmpeg
+pytestmark = [needs_ffmpeg, pytest.mark.slow]
 
 DEFERRED = {"convert_workers": 1}
 ONE = {"max_mb": 1, "video_mb": 4}
