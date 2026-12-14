@@ -215,7 +215,10 @@ class VibeVoiceTranscriptionConnector(BaseTranscriptionConnector):
             result = response.json()
 
             # Extract the content from the chat completion response
-            content = result.get('choices', [{}])[0].get('message', {}).get('content', '')
+            # An empty or null list of choices is an empty answer, not a crash.
+            choices = (result.get('choices') if isinstance(result, dict) else None) or [{}]
+            message = (choices[0] or {}).get('message') or {}
+            content = message.get('content') or ''
             if not content:
                 raise TranscriptionError("VibeVoice returned empty content")
 
