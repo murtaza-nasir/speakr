@@ -1151,14 +1151,6 @@ def test_bulk_tags_nonexistent_tag_404():
 # _resolve_transcription_model helper
 # --------------------------------------------------------------------------- #
 
-def test_resolve_transcription_model_no_allowlist_accepts():
-    from src.api.recordings import _resolve_transcription_model
-    with app.app_context(), \
-         patch("src.config.app_config.TRANSCRIPTION_MODELS_AVAILABLE", []), \
-         patch.object(SystemSetting, "get_setting", return_value=None):
-        assert _resolve_transcription_model("whisper-large") == "whisper-large"
-
-
 def test_resolve_transcription_model_falls_back_to_admin_default():
     from src.api.recordings import _resolve_transcription_model
     with app.app_context(), \

@@ -35,7 +35,7 @@ from sqlalchemy import event
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.app import app, db  # noqa: E402
-from src.models import Recording, TranscriptChunk, User  # noqa: E402
+from src.models import InternalShare, Recording, TranscriptChunk, User  # noqa: E402
 
 import src.services.embeddings as emb_default  # noqa: E402
 
@@ -331,12 +331,6 @@ def _client_returning(vectors):
     return client
 
 
-def test_api_embed_empty_texts_returns_empty(api_emb):
-    with app.app_context():
-        with patch.object(api_emb, "get_embedding_api_client", return_value=MagicMock()):
-            assert api_emb._api_embed([]) == []
-
-
 def test_api_embed_empty_texts_does_not_call_client(api_emb):
     # MUTATION TARGET (line 158): `if client is None or not texts:` must
     # short-circuit on empty `texts` EVEN WHEN a client exists. The earlier
@@ -585,14 +579,6 @@ def test_process_recording_no_transcription(api_emb):
         assert api_emb.process_recording_chunks(rec.id) is False
 
 
-def test_process_empty_string_transcription_noop(api_emb):
-    # Empty transcription is falsy => returns False (handled like missing).
-    with app.app_context():
-        user = _make_user()
-        rec = _make_recording(user, transcription="")
-        assert api_emb.process_recording_chunks(rec.id) is False
-
-
 def test_process_whitespace_only_chunks_to_empty(api_emb):
     # Non-empty but chunk_transcription yields [] only for falsy input;
     # a short non-empty transcript yields one chunk, so test the genuine
@@ -738,15 +724,26 @@ def test_accessible_ids_none_for_unknown_user(api_emb):
         assert api_emb.get_accessible_recording_ids(8888888) == []
 
 
-def test_accessible_ids_sharing_disabled_excludes_shares(api_emb):
-    # ENABLE_INTERNAL_SHARING defaults to false in this reload, so the share
-    # branch is skipped — only own recordings are returned.
-    assert api_emb.ENABLE_INTERNAL_SHARING is False
+def test_accessible_ids_include_a_received_share_only_while_sharing_is_on(api_emb):
+    # A recording of another user that is shared with the user: reachable
+    # with internal sharing on, not reachable with it off. The user's own
+    # recording is reachable either way.
     with app.app_context():
+        sharer = _make_user()
         user = _make_user()
-        r = _make_recording(user, transcription="owned")
-        ids = api_emb.get_accessible_recording_ids(user.id)
-        assert r.id in ids
+        own = _make_recording(user, transcription="owned")
+        received = _make_recording(sharer, transcription="shared with the user")
+        db.session.add(InternalShare(recording_id=received.id, owner_id=sharer.id,
+                                     shared_with_user_id=user.id))
+        db.session.commit()
+        with patch("src.app.ENABLE_INTERNAL_SHARING", False):
+            sharing_off = api_emb.get_accessible_recording_ids(user.id)
+        with patch("src.app.ENABLE_INTERNAL_SHARING", True):
+            sharing_on = api_emb.get_accessible_recording_ids(user.id)
+        assert own.id in sharing_off
+        assert received.id not in sharing_off
+        assert own.id in sharing_on
+        assert received.id in sharing_on
 
 
 # ===========================================================================

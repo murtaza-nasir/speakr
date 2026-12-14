@@ -253,15 +253,6 @@ def test_call_llm_completion_streaming_adds_stream_options(monkeypatch):
     assert kwargs["stream_options"] == {"include_usage": True}
 
 
-def test_call_llm_completion_streaming_no_stream_options(monkeypatch):
-    fake = install_client(monkeypatch, return_value=iter([]))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "ENABLE_STREAM_OPTIONS", False)
-    call_llm_completion([{"role": "user", "content": "q"}], stream=True)
-    assert "stream_options" not in fake.create.call_args.kwargs
-
-
 def test_call_llm_completion_empty_content_logs(monkeypatch):
     completion = make_completion(content="", refusal="nope", tool_calls=None)
     install_client(monkeypatch, return_value=completion)

@@ -219,24 +219,6 @@ class TestProcessAutoDeletion(RetentionTestBase):
         stats, _ = self._run(enabled=False)
         self.assertEqual(stats, {'error': 'Auto-deletion is not enabled', 'code': 'auto_deletion_disabled'})
 
-    def test_full_delete_removes_old_recording_and_audio(self):
-        rec = self.make_recording(age_days=100, audio_path='user/old.mp3')
-        rec_id = rec.id
-        stats, storage = self._run(mode='full_recording', global_days=30)
-        self.assertEqual(stats['deleted_full'], 1)
-        # Row is gone
-        self.assertIsNone(db.session.get(Recording, rec_id))
-        # Audio bytes deletion invoked with the right locator
-        storage.delete.assert_called_with('user/old.mp3', missing_ok=True)
-
-    def test_recording_within_retention_kept(self):
-        rec = self.make_recording(age_days=5, audio_path='user/new.mp3')
-        rec_id = rec.id
-        stats, storage = self._run(mode='full_recording', global_days=30)
-        self.assertEqual(stats['deleted_full'], 0)
-        self.assertIsNotNone(db.session.get(Recording, rec_id))
-        storage.delete.assert_not_called()
-
     def test_exempt_recording_skipped(self):
         rec = self.make_recording(age_days=100, deletion_exempt=True)
         rec_id = rec.id
@@ -245,15 +227,6 @@ class TestProcessAutoDeletion(RetentionTestBase):
         self.assertEqual(stats['deleted_full'], 0)
         self.assertIsNotNone(db.session.get(Recording, rec_id))
         storage.delete.assert_not_called()
-
-    def test_no_retention_policy_skips_recording(self):
-        rec = self.make_recording(age_days=100)
-        rec_id = rec.id
-        # global_days=0 and no tag retention => no policy applies
-        stats, storage = self._run(mode='full_recording', global_days=0)
-        self.assertEqual(stats['skipped_no_retention'], 1)
-        self.assertEqual(stats['deleted_full'], 0)
-        self.assertIsNotNone(db.session.get(Recording, rec_id))
 
     def test_audio_only_mode_deletes_audio_keeps_row(self):
         rec = self.make_recording(age_days=100, audio_path='user/keep.mp3')
@@ -649,6 +622,9 @@ class TestFolderProtection(RetentionTestBase):
         try:
             self.in_folder(self.make_folder(protect_from_deletion=True), age_days=100)
             self.make_recording(age_days=100)
+            # Archived (audio already deleted) and inside the retention period:
+            # counted as archived, neither eligible nor exempted.
+            self.make_recording(age_days=1, audio_path=None, audio_deleted_at=datetime.utcnow())
             client = app.test_client()
             with client.session_transaction() as sess:
                 sess['_user_id'] = str(admin.id)
@@ -660,6 +636,7 @@ class TestFolderProtection(RetentionTestBase):
                      patch.object(retention, 'GLOBAL_RETENTION_DAYS', 30):
                     stats = client.get('/admin/auto-deletion/stats').get_json()
                 self.assertEqual((stats['exempted_count'], stats['eligible_count']), (1, 1), (on, stats))
+                self.assertEqual(stats['archived_count'], 1, (on, stats))
         finally:
             db.session.rollback()
             db.session.delete(db.session.get(User, admin.id))

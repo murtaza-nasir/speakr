@@ -181,24 +181,6 @@ def test_login_success_sets_session_and_redirects(cleanup_users):
         assert s.get('_user_id') == str(user.id)
 
 
-def test_login_wrong_password_no_session(cleanup_users):
-    user = _mk_user(cleanup_users)
-    client = app.test_client()
-    resp = client.post('/login', data={'email': user.email, 'password': 'wrong-password'})
-    assert resp.status_code == 200  # re-renders login form
-    with client.session_transaction() as s:
-        assert '_user_id' not in s
-
-
-def test_login_unknown_user_no_session(cleanup_users):
-    client = app.test_client()
-    resp = client.post('/login', data={
-        'email': uuid.uuid4().hex[:8] + '@nobody.com', 'password': GOOD_PW})
-    assert resp.status_code == 200
-    with client.session_transaction() as s:
-        assert '_user_id' not in s
-
-
 def test_login_respects_safe_next(cleanup_users):
     user = _mk_user(cleanup_users)
     client = app.test_client()
@@ -295,6 +277,7 @@ def test_login_sso_only_user_gets_the_generic_failure(cleanup_users):
 
 def test_login_unknown_email_runs_one_password_check(cleanup_users):
     resp, check, signed_in = _post_login(uuid.uuid4().hex[:8] + '@nobody.com', GOOD_PW)
+    assert resp.status_code == 200  # the login form again
     assert not signed_in
     assert LOGIN_FAILED in resp.get_data(as_text=True)
     assert check.call_count == 1
@@ -303,6 +286,7 @@ def test_login_unknown_email_runs_one_password_check(cleanup_users):
 def test_login_wrong_password_checks_the_stored_hash(cleanup_users):
     user = _mk_user(cleanup_users)
     resp, check, signed_in = _post_login(user.email, 'wrong-password')
+    assert resp.status_code == 200  # the login form again
     assert not signed_in
     assert LOGIN_FAILED in resp.get_data(as_text=True)
     assert check.call_count == 1
@@ -356,13 +340,6 @@ def test_account_requires_login():
     assert resp.status_code in (302, 401)
     if resp.status_code == 302:
         assert '/login' in resp.headers['Location']
-
-
-def test_account_get_renders_for_logged_in_user(cleanup_users):
-    user = _mk_user(cleanup_users)
-    with _client_logged_in_as(user) as client:
-        resp = client.get('/account')
-        assert resp.status_code == 200
 
 
 def test_account_personal_info_branch_persists_name_fields(cleanup_users):
@@ -448,7 +425,9 @@ def test_account_preferences_keyboard_shortcuts_null_means_on(cleanup_users):
     User.query.filter_by(id=uid).update({'keyboard_shortcuts': None})
     db.session.commit()
     with _client_logged_in_as(user) as client:
-        page = client.get('/account').get_data(as_text=True)
+        resp = client.get('/account')
+    assert resp.status_code == 200
+    page = resp.get_data(as_text=True)
     assert '"enabled": true' in page
     assert 'name="keyboard_shortcuts" checked' in page
 

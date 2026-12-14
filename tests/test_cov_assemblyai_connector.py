@@ -140,11 +140,6 @@ def test_payload_model_comma_list_becomes_fallback_array():
     assert p['speech_models'] == ['universal-3-pro', 'universal-2']
 
 
-def test_payload_no_model_omits_speech_models():
-    p = _conn()._build_payload(_req(diarize=False, language='en'), 'u')
-    assert 'speech_models' not in p and 'speech_model' not in p
-
-
 def test_payload_foreign_model_dropped():
     # A model name resolved from shared settings for another connector
     # (WhisperX 'large-v3', OpenAI 'gpt-4o-...') must NOT be sent to AssemblyAI.

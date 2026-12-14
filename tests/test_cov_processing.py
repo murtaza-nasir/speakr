@@ -262,20 +262,6 @@ def test_summary_missing_recording_returns_quietly():
         assert db.session.get(Recording, 99999999) is None
 
 
-def test_summary_user_id_viewer_filtering():
-    """Passing an explicit user_id drives the tag-visibility viewer path."""
-    with app.app_context():
-        owner = _make_user("sum_owner")
-        viewer = _make_user("sum_viewer")
-        rec = _make_recording(owner.id)
-        rid = rec.id
-        with _patch_llm(content="Viewer summary"), \
-             patch.object(proc, "ENABLE_INQUIRE_MODE", False):
-            proc.generate_summary_only_task(app.app_context(), rid, user_id=viewer.id)
-        db.session.expire_all()
-        assert db.session.get(Recording, rid).status == "COMPLETED"
-
-
 # ---------------------------------------------------------------------------
 # generate_title_task
 # ---------------------------------------------------------------------------

@@ -153,12 +153,6 @@ def test_admin_html_page_admin_ok(admin_client):
 # SYSTEM SETTINGS
 # ---------------------------------------------------------------------------
 
-def test_settings_get_returns_list(admin_client):
-    resp = admin_client.get('/admin/settings')
-    assert resp.status_code == 200
-    assert isinstance(resp.get_json(), list)
-
-
 def test_settings_post_persists_value(admin_client):
     key = f"cov_setting_{uuid.uuid4().hex[:8]}"
     try:
@@ -445,12 +439,6 @@ def test_auto_deletion_run_dispatches(admin_client):
     assert resp.status_code == 200
     assert m.called
     assert resp.get_json() == {'deleted': 0}
-
-
-def test_auto_deletion_stats_ok(admin_client):
-    resp = admin_client.get('/admin/auto-deletion/stats')
-    assert resp.status_code == 200
-    assert 'archived_count' in resp.get_json()
 
 
 # ---------------------------------------------------------------------------

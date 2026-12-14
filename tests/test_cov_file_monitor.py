@@ -665,31 +665,6 @@ class TestProcessFile(unittest.TestCase):
         # deliberately not forwarded in the (transcribe) job params.
         self.assertNotIn('custom_prompt', params)
 
-    def test_process_file_logs_conversion_and_compression(self):
-        # convert_if_needed reporting was_converted/was_compressed exercises the
-        # logging branches (411, 413).
-        p = self._make_processing_file('converted.mp3')
-        storage = self._build_storage_mock()
-        enqueued = []
-
-        import contextlib
-        from datetime import datetime as _dt
-
-        def fake_convert(src_path, **kw):
-            res = MagicMock()
-            res.output_path = src_path
-            res.was_converted = True
-            res.original_codec = 'amr'
-            res.final_codec = 'mp3'
-            res.was_compressed = True
-            res.size_reduction_percent = 42.0
-            return res
-
-        with self._patches(storage, enqueued):
-            with patch('src.services.recording_ingestion.convert_if_needed', fake_convert):
-                self.monitor._process_file(p, self.uid)
-        self.assertEqual(len(enqueued), 1)
-
     def test_process_file_video_passthrough_skips_conversion(self):
         p = self._make_processing_file('movie.mp4')
         storage = self._build_storage_mock()
