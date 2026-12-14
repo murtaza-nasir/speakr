@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import time
 
 import pytest
 
@@ -84,16 +85,33 @@ class Admin:
 
     def open_tab(self):
         page = self.page
-        page.locator("[data-audit-tab]").click()
+        with page.expect_response(lambda r: PAGE_REQUEST.search(r.url)) as answered:
+            page.locator("[data-audit-tab]").click()
+        response = answered.value
+        assert response.ok, f"HTTP {response.status} for {response.url}"
         page.locator(f"{TAB} [data-audit-table]").wait_for(state="visible", timeout=10000)
-        self.loaded()
+        self.loaded(response.json())
 
-    def loaded(self):
-        """The request of the last filter change or page turn was answered."""
-        page = self.page
-        page.wait_for_timeout(450)  # the filters wait 300 ms after the last change
-        page.wait_for_function(
-            "() => !document.querySelector('[data-audit-log] .fa-spinner')", timeout=10000)
+    def loaded(self, data):
+        """The rows on the page are the events of the answer just awaited."""
+        self.page.wait_for_function(
+            """({rows, events, emptyText}) => {
+                if (document.querySelector('[data-audit-log] .fa-spin')) return false;
+                const rendered = [...document.querySelectorAll(rows)];
+                if (rendered.length !== events.length) return false;
+                if (!events.length) {
+                    const empty = document.querySelector('[data-audit-log] [data-audit-empty]');
+                    return !!empty && !empty.querySelector('.fa-spinner')
+                        && empty.innerText.trim() === emptyText;
+                }
+                return rendered.every((tr, i) => {
+                    const code = tr.querySelectorAll('td')[2]?.querySelector('code');
+                    return !!code && code.textContent.trim() === events[i];
+                });
+            }""",
+            arg={"rows": ROWS, "events": [row["event"] for row in data["events"]],
+                 "emptyText": en("auditLog.empty")},
+            timeout=10000)
 
     def rows(self):
         """The rows on the page as (user, event, result)."""
@@ -119,7 +137,7 @@ class Admin:
                 control.fill(value)
         response = answered.value
         assert response.ok, f"HTTP {response.status} for {response.url}"
-        self.loaded()
+        self.loaded(response.json())
 
     def check(self, step, utilities=True):
         """No failed request, script error or template text. The probe of the
@@ -141,8 +159,9 @@ class Admin:
             control.click()
         response = answered.value
         assert response.ok, f"HTTP {response.status} for {response.url}"
-        ids = [row["id"] for row in response.json()["events"]]
-        self.loaded()
+        data = response.json()
+        ids = [row["id"] for row in data["events"]]
+        self.loaded(data)
         return response.url, ids
 
     def no_sideways_scroll(self, step):
@@ -188,8 +207,19 @@ def admin(browser):
     # Setting changes, one audit row each: the label is cleared every time.
     for _ in range(CHANGES):
         session.setting("help_center_label", "")
-    # Rows of the queue are written within a second.
-    session.page.wait_for_timeout(2500)
+    # Each read writes the queued events first, for up to 0.25 s. Ask until
+    # the log holds the changes of the fixture: the notice setting and the
+    # label changes, CHANGES + 1 rows. No other admin.setting.changed event
+    # exists on a fresh instance.
+    deadline = time.monotonic() + 10
+    while True:
+        response = session.api("GET", "/admin/audit-log?event=admin.setting.changed&limit=500")
+        assert response.ok, f"could not read the audit log: HTTP {response.status}"
+        events = response.json()["events"]
+        if len(events) >= CHANGES + 1:
+            break
+        assert time.monotonic() < deadline, f"the audit log holds {len(events)} of {CHANGES + 1} setting changes"
+        session.page.wait_for_timeout(100)
     session.open_admin()
     yield session
     session.setting(NOTICE_SETTING, "false", "boolean")
@@ -206,9 +236,9 @@ def test_the_tab_lists_events_newest_first(admin):
     assert heads == [en(f"auditLog.{key}").lower() for key in ("time", "user", "event", "recording", "address", "result")]
     rows = admin.rows()
     assert len(rows) == 50, f"{len(rows)} rows on the first page"
-    # The setting changes of the fixture fill most of the page. A sign-in or
-    # a read of the log can lie between them: such an event is written by
-    # the background writer up to a second after it happened.
+    # The setting changes of the fixture fill most of the page; the fixture
+    # waits until they are written. A read of the log is itself an event and
+    # can be the newest row.
     changes = [row for row in rows if row["event"] == "admin.setting.changed"]
     assert len(changes) >= 40, [row["event"] for row in rows]
     assert all(row["result"] == en("auditLog.outcomes.success") for row in changes)
@@ -234,8 +264,8 @@ def test_the_notice_names_what_is_recorded(admin):
 
 def test_a_row_opens_to_its_details(admin):
     page = admin.page
-    # A setting change of the fixture; a sign-in written a moment later by
-    # the background writer can be the newest row.
+    # A setting change of the fixture; the audit.viewed row of an earlier
+    # read of the log can be the newest row.
     first = page.locator(ROWS, has_text="admin.setting.changed").first
     assert first.get_attribute("aria-expanded") == "false"
     first.click()
@@ -293,13 +323,11 @@ def test_older_and_newer_page_through_the_log(admin):
     older = page.locator(f"{TAB} [data-audit-older]")
     newer = page.locator(f"{TAB} [data-audit-newer]")
     assert older.is_enabled() and newer.is_disabled()
-    older.click()
-    admin.loaded()
+    admin.turn(older)
     second = admin.rows()
     assert 1 <= len(second) <= 50 and newer.is_enabled()
     assert len(first) + len(second) >= CHANGES
-    newer.click()
-    admin.loaded()
+    admin.turn(newer)
     assert admin.rows() == first and newer.is_disabled()
     admin.turn(page.locator(f"{TAB} [data-audit-clear]"))
     admin.check("paging")
@@ -394,9 +422,12 @@ def test_view_activity_opens_the_tab_for_one_user(admin):
     username = row.locator("td").nth(1).inner_text().strip()
     action = row.locator("[data-audit-view-activity]")
     assert action.get_attribute("title") == en("auditLog.viewActivity")
-    action.click()
+    with page.expect_response(lambda r: PAGE_REQUEST.search(r.url)) as answered:
+        action.click()
+    response = answered.value
+    assert response.ok, f"HTTP {response.status} for {response.url}"
     page.locator(f"{TAB} [data-audit-table]").wait_for(state="visible", timeout=10000)
-    admin.loaded()
+    admin.loaded(response.json())
     assert page.locator(f'{TAB} [data-audit-filter="user"]').input_value() == user_id
     rows = admin.rows()
     # The account as actor, or as the target of an event without an account
