@@ -76,7 +76,16 @@ jobs:
           # test_postgres_migrations.py reads TEST_DATABASE_URI separately so it
           # exercises real PostgreSQL compatibility against the service above.
           TEST_DATABASE_URI: postgresql://speakr:speakr@localhost:5432/speakr_test
-        run: pytest tests/ -q -n 4 --dist loadfile --cov=src --cov-report=term-missing
+        run: pytest tests/ -q -n 4 --dist loadfile --durations=15 --cov=src --cov-report=term-missing --cov-report=markdown:coverage.md
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python-tests
+          path: coverage.md
+          if-no-files-found: warn
+          retention-days: 7
 
   # The same suite on PostgreSQL, the database of most deployments. SQLite
   # does not enforce column lengths or foreign keys the way PostgreSQL does,
@@ -133,7 +142,16 @@ jobs:
           # The migration tests read TEST_DATABASE_URI, which is not set
           # here, so they cannot drop the suite's tables.
           PYTEST_DATABASE_URI: postgresql://speakr:speakr@localhost:5432/speakr_suite
-        run: pytest tests/ -q -p no:cacheprovider --timeout=120 -n 4 --dist loadfile --durations=15
+        run: pytest tests/ -q -p no:cacheprovider --timeout=120 -n 4 --dist loadfile --durations=15 --cov=src --cov-report=term-missing --cov-report=markdown:coverage.md --cov-fail-under=0
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python-tests-postgres
+          path: coverage.md
+          if-no-files-found: warn
+          retention-days: 7
 
   # Speakr and whisperx-asr-service set up exactly as their docs describe
   # (config/env.whisperx.example; the service's docker-compose.yml plus its
