@@ -104,6 +104,10 @@ Set `SSO_DISABLE_PASSWORD_LOGIN=true` to enforce SSO-only authentication for reg
 
 This is useful for organizations that want to enforce SSO for all users while keeping emergency admin access available.
 
+## PKCE
+
+Speakr sends a PKCE code challenge (`S256`, RFC 7636) with every authorization request and the matching verifier at the token exchange. Nothing needs to be configured for it. Providers that enforce PKCE for confidential clients, such as kanidm in its default mode, accept the login; providers that ignore PKCE are unaffected.
+
 ## Security note
 
 When a user logs in via SSO with an email that matches an existing Speakr account, the accounts are automatically linked. This is convenient for most setups but relies on trusting your IdP to provide accurate email information.

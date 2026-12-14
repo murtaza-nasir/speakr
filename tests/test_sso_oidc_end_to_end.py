@@ -7,6 +7,7 @@ header must still sign in (#298), and forged or mismatched ID tokens must
 not.
 """
 import base64
+import hashlib
 import json
 import threading
 import time
@@ -71,8 +72,9 @@ class Provider:
 
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
-                self.rfile.read(length)
+                body = self.rfile.read(length).decode()
                 if self.path == "/token":
+                    provider.last_token_request = parse_qs(body)
                     self._json({"access_token": "at", "token_type": "Bearer", "expires_in": 300,
                                 "id_token": provider.id_token()})
                 else:
@@ -158,6 +160,24 @@ def _sign_in(provider, **token):
 
 def test_valid_id_token_signs_in(sso):
     assert _sign_in(sso)
+
+
+def test_pkce_challenge_and_verifier_are_sent(sso):
+    """RFC 7636: the authorize request carries an S256 challenge and the token
+    exchange the verifier it was derived from. IdPs that enforce PKCE (kanidm
+    by default) refuse the login without it."""
+    client = app.test_client()
+    body = client.get("/auth/sso/login").get_data(as_text=True)
+    url = body.split('url=', 1)[1].split('"', 1)[0].replace("&amp;", "&")
+    query = parse_qs(urlparse(url).query)
+    assert query["code_challenge_method"] == ["S256"]
+    challenge = query["code_challenge"][0]
+    sso.nonce = query["nonce"][0]
+    sso.last_token_request = None
+    client.get(f"/auth/sso/callback?code=c&state={query['state'][0]}")
+    verifier = sso.last_token_request["code_verifier"][0]
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    assert _b64(digest) == challenge
 
 
 def test_client_id_in_the_jws_header_still_signs_in(sso):

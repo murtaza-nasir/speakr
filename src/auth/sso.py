@@ -89,7 +89,15 @@ def init_sso_client(app) -> Optional[OAuth]:
         server_metadata_url=cfg["discovery_url"],
         client_id=cfg["client_id"],
         client_secret=cfg["client_secret"],
-        client_kwargs={"scope": "openid email profile"},
+        client_kwargs={
+            "scope": "openid email profile",
+            # PKCE (RFC 7636). Authlib derives the verifier per login and
+            # sends code_challenge/code_challenge_method on the authorize
+            # request; IdPs that enforce PKCE for confidential clients
+            # (kanidm by default, Keycloak and Authentik when configured)
+            # otherwise refuse the login before the callback.
+            "code_challenge_method": "S256",
+        },
     )
     _oauth = oauth
     app.logger.info("SSO client initialized with discovery URL %s", cfg["discovery_url"])
