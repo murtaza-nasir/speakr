@@ -761,8 +761,17 @@ def _seed_chunks(emb, user, rec, texts):
 
 
 def test_basic_search_no_accessible_recordings(api_emb):
+    # Another user's chunk matches the query. A user without recordings must
+    # not get it; the owner does (so the chunk is findable at all).
     with app.app_context():
-        assert api_emb.basic_text_search_chunks(7777777, "anything") == []
+        other = _make_user()
+        rec = _make_recording(other, transcription="seed")
+        _seed_chunks(api_emb, other, rec, ["the zebraquartz budget review"])
+        without_recordings = _make_user()
+        assert api_emb.basic_text_search_chunks(without_recordings.id, "zebraquartz") == []
+        assert api_emb.basic_text_search_chunks(7777777, "zebraquartz") == []
+        found = api_emb.basic_text_search_chunks(other.id, "zebraquartz")
+        assert [chunk.content for chunk, _score in found] == ["the zebraquartz budget review"]
 
 
 def test_basic_search_ranks_by_match_count(api_emb):

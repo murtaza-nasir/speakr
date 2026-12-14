@@ -207,7 +207,7 @@ def test_summary_inquire_chunk_error_is_swallowed():
 
 def test_summary_custom_prompt_override_replaces():
     with app.app_context():
-        user = _make_user("sum_override")
+        user = _make_user("sum_override", summary_prompt="SAVED-PROMPT-MARKER: write minutes")
         rec = _make_recording(user.id)
         rid = rec.id
         with _patch_llm(content="Overridden summary") as mock_call, \
@@ -219,11 +219,14 @@ def test_summary_custom_prompt_override_replaces():
         # The custom override text must appear in the user prompt sent to the LLM.
         sent = mock_call.call_args.kwargs["messages"][1]["content"]
         assert "ONLY follow these instructions" in sent
+        # It replaces the saved prompt, and it is not added as appended context.
+        assert "SAVED-PROMPT-MARKER" not in sent
+        assert "Additional context for this recording" not in sent
 
 
 def test_summary_custom_prompt_append():
     with app.app_context():
-        user = _make_user("sum_append")
+        user = _make_user("sum_append", summary_prompt="SAVED-PROMPT-MARKER: write minutes")
         rec = _make_recording(user.id)
         rid = rec.id
         with _patch_llm(content="Appended summary") as mock_call, \
@@ -234,8 +237,10 @@ def test_summary_custom_prompt_append():
                 custom_prompt_append=True,
             )
         sent = mock_call.call_args.kwargs["messages"][1]["content"]
-        assert "Additional context for this recording" in sent
-        assert "EXTRA agenda context" in sent
+        # The saved prompt stays, and the appended text follows it.
+        assert "SAVED-PROMPT-MARKER: write minutes" in sent
+        assert sent.index("SAVED-PROMPT-MARKER") < sent.index("Additional context for this recording")
+        assert "Additional context for this recording:\nEXTRA agenda context" in sent
 
 
 def test_summary_event_extraction_invoked_when_user_extract_events():

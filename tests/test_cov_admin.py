@@ -406,11 +406,14 @@ def test_delete_user_removes_from_db(admin_client):
 # STATS
 # ---------------------------------------------------------------------------
 
-def test_stats_ok(admin_client):
+def test_stats_ok(admin_client, normal_user):
+    # normal_user: an account that is not an admin also counts.
     resp = admin_client.get('/admin/stats')
     assert resp.status_code == 200
     data = resp.get_json()
-    assert 'total_users' in data and 'top_users' in data
+    assert data['total_users'] == User.query.count()
+    assert data['total_users'] >= 2
+    assert 'top_users' in data
 
 
 def test_token_stats_ok(admin_client):
@@ -481,11 +484,49 @@ def test_inquire_process_recordings_dispatch(admin_client):
     assert m.call_count == eligible
 
 
-def test_inquire_status_ok(admin_client):
+def test_inquire_status_ok(admin_client, admin_user):
+    # The suite shares one database, so the counts are compared before and
+    # after five recordings are added: two finished with a transcript and no
+    # chunk, one finished with two chunks, one finished with an empty
+    # transcript, and one with a transcript that is not finished.
+    counted = ('total_completed_recordings', 'recordings_with_transcriptions',
+               'processed_for_inquire', 'need_processing', 'total_chunks')
     resp = admin_client.get('/admin/inquire/status')
     assert resp.status_code == 200
-    data = resp.get_json()
-    assert 'total_chunks' in data and 'embeddings_available' in data
+    before = resp.get_json()
+    assert 'embeddings_available' in before
+
+    recordings, chunks = [], []
+    try:
+        for status, transcription in (('COMPLETED', 'indexed'), ('COMPLETED', 'not indexed yet'),
+                                      ('COMPLETED', 'not indexed either'), ('COMPLETED', ''),
+                                      ('PENDING', 'still running')):
+            r = _mk_recording(admin_user, status=status)
+            r.transcription = transcription
+            recordings.append(r)
+        db.session.commit()
+        for i in range(2):
+            chunk = TranscriptChunk(recording_id=recordings[0].id, user_id=admin_user.id,
+                                    chunk_index=i, content=f'chunk {i}')
+            db.session.add(chunk)
+            chunks.append(chunk)
+        db.session.commit()
+
+        resp = admin_client.get('/admin/inquire/status')
+        assert resp.status_code == 200
+        after = resp.get_json()
+        assert {key: after[key] - before[key] for key in counted} == {
+            'total_completed_recordings': 4,
+            'recordings_with_transcriptions': 3,
+            'processed_for_inquire': 1,
+            'need_processing': 2,
+            'total_chunks': 2,
+        }
+    finally:
+        db.session.rollback()
+        for row in chunks + recordings:
+            db.session.delete(row)
+        db.session.commit()
 
 
 def test_discover_models_route_is_gone(admin_client):

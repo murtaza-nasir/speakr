@@ -256,16 +256,31 @@ def test_service_init_defaults():
     assert svc.chunk_stats == []
 
 
-def test_needs_chunking_disabled_returns_false(monkeypatch):
+def _file_over_one_megabyte(tmp_path):
+    """A real file of 2 MB: over CHUNK_LIMIT=1MB, so needs_chunking answers
+    True for it unless a guard returns first."""
+    path = tmp_path / "big.mp3"
+    path.write_bytes(b"\0" * (2 * 1024 * 1024))
+    return str(path)
+
+
+def test_needs_chunking_disabled_returns_false(monkeypatch, tmp_path):
+    big = _file_over_one_megabyte(tmp_path)
+    monkeypatch.setenv("CHUNK_LIMIT", "1MB")
+    svc = AudioChunkingService()
+    assert svc.needs_chunking(big) is True
     monkeypatch.setenv("ENABLE_CHUNKING", "false")
-    svc = AudioChunkingService()
-    assert svc.needs_chunking("/nonexistent.mp3") is False
+    assert svc.needs_chunking(big) is False
 
 
-def test_needs_chunking_legacy_asr_endpoint(monkeypatch):
-    # Default config is enabled, but legacy use_asr_endpoint short-circuits.
+def test_needs_chunking_legacy_asr_endpoint(monkeypatch, tmp_path):
+    # The config is enabled and the file is over the limit, but the legacy
+    # use_asr_endpoint argument short-circuits.
+    big = _file_over_one_megabyte(tmp_path)
+    monkeypatch.setenv("CHUNK_LIMIT", "1MB")
     svc = AudioChunkingService()
-    assert svc.needs_chunking("/whatever.mp3", use_asr_endpoint=True) is False
+    assert svc.needs_chunking(big) is True
+    assert svc.needs_chunking(big, use_asr_endpoint=True) is False
 
 
 def test_needs_chunking_size_mode_over_limit(monkeypatch):
@@ -756,7 +771,7 @@ def test_merge_overlapping_text_empty_sentences():
     svc = AudioChunkingService()
     # new_text has no sentence-y content -> falls back to concatenation branch.
     out = svc._merge_overlapping_text("existing text.", "   ", new_start_time=5, prev_end_time=10)
-    assert "existing text." in out
+    assert out == "existing text.\n   "
 
 
 # ---------------------------------------------------------------------------
@@ -914,9 +929,15 @@ def test_extract_speaker_samples_no_valid_segments(tmp_path):
     segments = [
         {"speaker": "Unknown", "start_time": 0, "end_time": 5},
         {"speaker": "A", "start_time": None, "end_time": 5},
+        {"speaker": "B", "start_time": 0, "end_time": None},
     ]
-    out = extract_speaker_samples(str(tmp_path / "a.mp3"), segments, str(tmp_path))
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"audio")
+    with mock.patch("subprocess.run") as run:
+        out = extract_speaker_samples(str(audio), segments, str(tmp_path))
     assert out == {}
+    # No segment is usable, so ffmpeg is not started for any speaker.
+    run.assert_not_called()
 
 
 def test_extract_speaker_samples_success(tmp_path):
@@ -981,8 +1002,18 @@ def test_extract_speaker_samples_ffmpeg_failure(tmp_path):
     audio = tmp_path / "a.mp3"
     audio.write_bytes(b"audio")
     segments = [{"speaker": "A", "start_time": 1.0, "end_time": 6.0}]
-    with mock.patch("subprocess.run", return_value=completed(returncode=1, stderr="fail")):
+
+    def failing_run(cmd, **kwargs):
+        # ffmpeg can leave a partial output file behind when it fails; the
+        # exit status alone must decide that there is no sample.
+        with open(cmd[-1], "wb") as f:
+            f.write(b"partial")
+        return completed(returncode=1, stderr="fail")
+
+    with mock.patch("subprocess.run", side_effect=failing_run) as run, \
+         mock.patch.object(ac, "get_audio_duration_ffprobe", return_value=5.0):
         out = extract_speaker_samples(str(audio), segments, str(tmp_path))
+    assert run.call_count == 1
     assert out == {}
 
 
