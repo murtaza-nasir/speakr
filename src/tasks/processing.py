@@ -1229,7 +1229,7 @@ For each event found, extract:
 - End date/time: When the event ends (if mentioned, in ISO format, default to 1 hour after start if not specified)
 - Location: Where the event will take place (if mentioned)
 - Attendees: List of people who should attend (if mentioned)
-- Reminder minutes: How how long before to remind (default 1 day)
+- Reminder minutes: How many minutes before the event to remind (default 15)
 
 {events_source}
 
