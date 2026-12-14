@@ -10,7 +10,7 @@ and community demand, not strict priority.
 
 ## Shipped releases
 
-Speakr v0.11 is the current release. The notes of v0.11 and of every earlier
+Speakr v0.12.1 is the current release. The notes of v0.12.1 and of every earlier
 release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
 
 ### v0.10 and v0.11 in brief
@@ -26,7 +26,7 @@ release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speak
 
 The first non-patch release in the v0.8 line. Everything in this
 section is released and available. Full detail in the
-[v0.9.0 release notes](https://github.com/murtaza-nasir/speakr/blob/master/release_notes_v0.9.0.md).
+[v0.9.0 release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.9.0-alpha).
 
 ### Recording and capture
 
@@ -105,12 +105,15 @@ section is released and available. Full detail in the
   speaker labelling now respects the user-configured confidence
   threshold rather than a hard-coded default.
 
-**Known follow-up — debounce `recording.updated`.** Rapid edits
-(notes autosave, retitling, tag changes) currently emit one
-`recording.updated` event per mutation. A 30s per-recording debounce
-window was in the original design and is planned for a later release.
-Receivers that want to deduplicate today can group on
-`(recording_id, fields_changed)` within a short window.
+**Debounce of `recording.updated`.** Rapid edits (notes autosave,
+retitling, tag changes) are folded into a pending `recording.updated`
+delivery for the same recording and `fields_changed` when one has
+not been attempted yet, so an autosave burst gives one delivery.
+After a delivery has been attempted, further edits emit their own
+event. A 30s per-recording debounce window was in the original
+design but has not been implemented. Receivers that want to
+deduplicate can group on `(recording_id, fields_changed)` within a
+short window.
 
 ## Open ideas (not yet designed)
 

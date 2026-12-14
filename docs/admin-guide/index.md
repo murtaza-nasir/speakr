@@ -139,7 +139,7 @@ Welcome to the Speakr Admin Guide! As an administrator, you control the heart of
 <div class="help-section">
   <div class="help-item">
     <span class="help-icon">📖</span>
-    <span>Review the detailed <a href="../troubleshooting.md">Troubleshooting Guide</a></span>
+    <span>Review the detailed <a href="../troubleshooting/">Troubleshooting Guide</a></span>
   </div>
   <div class="help-item">
     <span class="help-icon">🐛</span>
