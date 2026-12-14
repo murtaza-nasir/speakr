@@ -12,11 +12,6 @@ Folders are disabled by default. An administrator must enable the feature before
 2. Find the `enable_folders` setting and set it to `true`
 3. Save changes
 
-Or set the environment variable:
-```bash
-ENABLE_FOLDERS=true
-```
-
 Once enabled, all users will see folder management options in their Account Settings and folder selectors throughout the interface.
 
 ## Creating Folders

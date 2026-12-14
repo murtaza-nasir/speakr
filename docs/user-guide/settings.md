@@ -65,7 +65,7 @@ Below your custom prompt area, you'll see the default prompt that applies when y
 
 ### Prompt Hierarchy
 
-Understanding prompt precedence helps you use this feature effectively. Tag prompts have the highest priority - when you tag a recording with "Legal" or "Sales," any prompts associated with those tags override everything else. Your personal custom prompt comes next, applying to all recordings without tag-specific prompts. Below that sits the admin default set by your Speakr administrator, with a system fallback ensuring summaries always generate.
+Understanding prompt precedence helps you use this feature effectively. Tag prompts have the highest priority - when you tag a recording with "Legal" or "Sales," any prompts associated with those tags override everything else. Next comes the folder prompt when the recording is in a folder with one and its owner is the viewer; your personal custom prompt comes after that, applying to all recordings without tag or folder prompts. Below that sits the admin default set by your Speakr administrator, with a system fallback ensuring summaries always generate.
 
 ### Prompt Stacking
 
@@ -140,7 +140,7 @@ A new account starts with the theme and color scheme that your administrator set
 
 Three language settings shape your Speakr experience. The interface language dropdown immediately transforms all menus, buttons, and messages to your chosen language; the transcription language field sets a default ISO 639-1 code that the recognition service uses to optimise accuracy when auto-detect is too slow or ambiguous; and the preferred output language controls the language of titles, summaries, and chat responses regardless of the source audio's language. Leaving the transcription language on **Auto-detect** is the right default for multilingual content.
 
-The interface language also applies to the notices shown after account actions, such as signing in, saving settings or changing a password, and to the email verification and password reset messages. Error messages returned by the API are still in English. Text without a translation for the selected language is shown in English. Dates, times, numbers and file sizes are formatted for the interface language, independent of the browser language: month and weekday names, the decimal separator and the 12- or 24-hour clock all follow the selected language. File sizes in exported Markdown follow it as well.
+The interface language also applies to the notices shown after account actions, such as signing in, saving settings or changing a password, and to the email verification and password reset messages. Error messages returned by the API follow the interface language as well, while their error codes stay the same in every language. Text without a translation for the selected language is shown in English. Dates, times, numbers and file sizes are formatted for the interface language, independent of the browser language: month and weekday names, the decimal separator and the 12- or 24-hour clock all follow the selected language. File sizes in exported Markdown follow it as well.
 
 These settings used to live on the Account Information tab. They moved here so all preferences that affect your day-to-day Speakr experience live in one place.
 
@@ -329,7 +329,7 @@ A tag or folder saved before this section existed may hold a plain model name, s
 
 ### Managing Tags
 
-Edit and delete buttons on each card provide full control. Edit to refine prompts based on results, adjust colors for better organization, or update ASR defaults as meeting patterns change. Delete removes tags no longer needed, though this doesn't affect recordings already tagged - they retain their labels for historical accuracy.
+Edit and delete buttons on each card provide full control. Edit to refine prompts based on results, adjust colors for better organization, or update ASR defaults as meeting patterns change. Deleting a tag removes it from the recordings that carry it, along with the shares the tag made; the recordings themselves stay.
 
 ## API Tokens Tab
 
@@ -340,7 +340,7 @@ The API Tokens tab enables programmatic access to your Speakr instance through p
 Click the **Create token** button to generate a new token. You'll provide a descriptive name (like "n8n automation" or "CLI scripts") and choose an expiration period, which is set to 90 days by default (**Never expires** can still be selected). The token value is shown only once after creation - copy it immediately and store it securely.
 
 !!! warning "Token Security"
-    Treat API tokens like passwords. They provide full access to your account. Never share tokens publicly, commit them to version control, or expose them in client-side code.
+    Treat API tokens like passwords. A token without scopes provides full access to your account; a scoped token is limited to its scopes. Never share tokens publicly, commit them to version control, or expose them in client-side code.
 
 ### Token Display
 

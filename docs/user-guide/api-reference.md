@@ -531,7 +531,7 @@ This adapter accepts the multipart webhook format sent by the Android **ASR Voic
 | `duration` | number | no | Accepted for compatibility but ignored; Speakr measures duration from the media |
 | `note` | string | no | Stored as the recording's notes |
 
-A session cookie or normal API Authorization header does not replace `secret` on this endpoint. Create a dedicated, expiring token for the recorder because Speakr API tokens currently provide full access to their owner's account. The endpoint limits each source IP by both request count and total declared upload size; HTTP 429 means ASR should retry later. Multi-worker deployments using Flask-Limiter's in-memory storage should also enforce an aggregate upload rate at the reverse proxy.
+A session cookie or normal API Authorization header does not replace `secret` on this endpoint. Create a dedicated, expiring token with the `upload` scope for the recorder; a scoped token without `upload` is refused on this endpoint. The endpoint limits each source IP by both request count and total declared upload size; HTTP 429 means ASR should retry later. Multi-worker deployments using Flask-Limiter's in-memory storage should also enforce an aggregate upload rate at the reverse proxy.
 
 When saving the webhook destination, ASR first sends an authenticated connection test without a file or recording metadata. Speakr returns HTTP 200 with `{"status":"ok","connection_test":true}` and does not create a recording. Completed deliveries still require the `file` field.
 
@@ -1014,7 +1014,7 @@ The remaining fields refer to the recording's waiting or running job and are `nu
 
 | Field | Meaning |
 |-------|---------|
-| `processing_stage` | `queued`, `converting`, `assembling`, `joining`, `transcribing`, `titling` or `summarizing`. The title of an upload is generated inside the transcription job, so `stage` is `transcription` while `processing_stage` is `titling`. The summary that follows runs as a job of its own on the summary queue, with `stage` `summary`. |
+| `processing_stage` | `queued`, `converting`, `assembling`, `joining`, `transcribing`, `titling`, `summarizing` or `downloading` (`processing` for a job type with no mapped stage). The title of an upload is generated inside the transcription job, so `stage` is `transcription` while `processing_stage` is `titling`. The summary that follows runs as a job of its own on the summary queue, with `stage` `summary`. |
 | `stage_detail` | The step reported by the transcription service: `waiting`, `preparing`, `transcribing`, `aligning` or `diarizing`; `null` when nothing is reported. |
 | `progress` | `{"done": 3, "total": 8}` for a chunked transcription, `{"fraction": 0.42}` for a fraction measured by the transcription service, `null` when no measured number exists. No estimate is reported. |
 | `progress_kind` | `chunks`, `fraction` or `null`. |
