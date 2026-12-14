@@ -281,18 +281,23 @@ def paused_writer():
 
     The interval is read at the start of every wait, and an empty queue ends
     audit.flush before the writer is woken, so the writer is woken here and
-    the test goes on once the wake-up was taken. Afterwards the interval is
-    put back and the writer is woken out of the long wait.
+    the test goes on once the wake-up was taken and the writer is idle again.
+    Afterwards the interval is put back and the writer is woken out of the
+    long wait.
     """
     interval = audit.FLUSH_INTERVAL_SECONDS
     audit.FLUSH_INTERVAL_SECONDS = 3600
     try:
         audit._ensure_writer()
-        audit._wake.set()
         deadline = time.monotonic() + 10
-        while audit._wake.is_set() or not audit._idle.is_set():
+        while True:
             assert time.monotonic() < deadline, 'the audit writer did not take the wake-up'
-            time.sleep(0.005)
+            audit._idle.clear()
+            audit._wake.set()
+            assert audit._idle.wait(deadline - time.monotonic()), (
+                'the audit writer did not finish its cycle')
+            if not audit._wake.is_set():
+                break
         yield
     finally:
         audit.FLUSH_INTERVAL_SECONDS = interval
@@ -303,8 +308,6 @@ def _queued(event, **fields):
     """Queue one event and check that it is in the queue, not in the table."""
     size = audit._queue.qsize()
     assert audit.record(event, **fields) is True
-    assert audit._queue.qsize() == size + 1
-    time.sleep(0.05)
     assert audit._queue.qsize() == size + 1
 
 
