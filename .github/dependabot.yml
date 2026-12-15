@@ -20,6 +20,12 @@
 # sentence-transformers (embeddings image) stays on 2.x until the move to
 # transformers 5, also planned for January 2027 (see the transformers entries
 # in scripts/audit-exceptions.txt); both are upgraded and tested together.
+# huggingface-hub 1.0 and later is not accepted by transformers 4, so its major
+# updates wait for the same move.
+#
+# numpy 2.5 and later requires Python 3.12, and the base image stays on Python
+# 3.11; remove the numpy entry when the base image moves. scipy is held on the
+# 1.17 series in constraints.txt for the same reason (1.18 requires Python 3.12).
 version: 2
 updates:
   - package-ecosystem: pip
@@ -37,6 +43,10 @@ updates:
         versions: [">=2.1"]
       - dependency-name: sentence-transformers
         update-types: ["version-update:semver-major"]
+      - dependency-name: huggingface-hub
+        update-types: ["version-update:semver-major"]
+      - dependency-name: numpy
+        versions: [">=2.5"]
   - package-ecosystem: docker
     directory: /
     schedule:
