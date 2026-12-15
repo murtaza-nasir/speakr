@@ -235,6 +235,8 @@ class TranscriptionSegment:
     end_time: Optional[float] = None
     confidence: Optional[float] = None
     words: Optional[List[Dict[str, Any]]] = None
+    # Enrolled identity, independent of the anonymous label local to a chunk.
+    identified_speaker: Optional[str] = None
 
 
 @dataclass
@@ -326,7 +328,7 @@ class TranscriptionResponse:
         if self.segments:
             return json.dumps([
                 {
-                    'speaker': seg.speaker or 'Unknown Speaker',
+                    'speaker': seg.identified_speaker or seg.speaker or 'Unknown Speaker',
                     'sentence': seg.text,
                     'start_time': seg.start_time,
                     'end_time': seg.end_time
@@ -340,7 +342,7 @@ class TranscriptionResponse:
         """Check if this response contains diarization data."""
         if not self.segments:
             return False
-        return any(seg.speaker for seg in self.segments)
+        return any(seg.speaker or seg.identified_speaker for seg in self.segments)
 
 
 class BaseTranscriptionConnector(ABC):

@@ -26,7 +26,17 @@ diarization toggle off still hides speaker labels in Speakr. Use `16k_zh_en_2.0`
 to disable provider-side separation too. Language is determined by the selected
 engine, not the UI language hint. Speaker count hints are not supported by these
 16 kHz engines. Segments include sentence timestamps and anonymous speaker labels;
-this does not identify people's names.
+unmatched speakers keep their anonymous labels.
+
+For a personal or shared-roster installation, set `TENCENT_ASR_VOICEPRINT_IDS`
+to a comma-separated list of voiceprint IDs previously enrolled in your Tencent
+account. The list applies to every diarized recording using this connector and
+the meeting engine. Only include people who agreed to enrollment. Tencent's
+[role recognition](https://cloud.tencent.com/document/product/1093/37823)
+is an optional paid service. Matched segments display the enrolled name across
+recordings and chunks. The default empty list keeps ordinary diarization.
+Enrollment and removal are managed in Tencent; this setting does not enroll
+any Speakr recording or synchronize Speakr voice profiles.
 
 Comma-separated UI hotwords are sent with weight 5. Tencent accepts up to 128
 words of at most 30 UTF-8 bytes each (10 Chinese characters), without `|`;

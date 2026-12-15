@@ -380,6 +380,7 @@ class ConnectorRegistry:
                 'timeout': os.environ.get('TENCENT_ASR_TIMEOUT', '1800'),
                 'poll_interval': os.environ.get('TENCENT_ASR_POLL_INTERVAL', '5'),
                 'hotword_id': os.environ.get('TENCENT_ASR_HOTWORD_ID', ''),
+                'voiceprint_ids': os.environ.get('TENCENT_ASR_VOICEPRINT_IDS', ''),
                 'staging_prefix': os.environ.get('TENCENT_ASR_STAGING_PREFIX', 'tencent-asr'),
                 'diarize': os.environ.get('ASR_DIARIZE', 'true').lower() == 'true',
             }

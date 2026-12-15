@@ -56,6 +56,8 @@ class TencentASRConnector(BaseTranscriptionConnector):
         if not (0 < self.poll_interval <= self.poll_timeout <= 10800):
             raise ConfigurationError('Tencent requires 0 < poll_interval <= timeout <= 10800 seconds')
         self.hotword_id = self.config.get('hotword_id', '').strip()
+        ids = self.config.get('voiceprint_ids') or ''
+        self.voiceprint_ids = {value.strip() for value in ids.split(',') if value.strip()}
         self.default_diarize = self.config.get('diarize', True)
         self.staging_prefix = (self.config.get('staging_prefix') or 'tencent-asr').strip('/')
         if not self.staging_prefix or '..' in self.staging_prefix.split('/'):
@@ -116,6 +118,9 @@ class TencentASRConnector(BaseTranscriptionConnector):
         model = request.model if request.model in MODELS else self.model
         params = {'EngineModelType': model, 'ChannelNum': 1, 'ResTextFormat': 3,
                   'SpeakerDiarization': int(request.diarize or model == MODELS[0])}
+        if request.diarize and model == '16k_zh_en_meeting' and self.voiceprint_ids:
+            params['SpeakerDiarization'] = 3
+            params['SpeakerRoles'] = [{'VoicePrintId': value} for value in sorted(self.voiceprint_ids)]
         words = []
         if request.hotwords:
             given = list(dict.fromkeys(w.strip() for w in request.hotwords.split(',') if w.strip()))
@@ -279,7 +284,12 @@ class TencentASRConnector(BaseTranscriptionConnector):
                 continue
             speaker_id = item.get('SpeakerId')
             speaker = f'SPEAKER_{speaker_id:02d}' if diarize and isinstance(speaker_id, int) and speaker_id >= 0 else None
+            name = item.get('SpeakerRoleName')
+            matched = (diarize and model == '16k_zh_en_meeting'
+                       and item.get('SpeakerVoicePrintId') in self.voiceprint_ids
+                       and isinstance(name, str) and name.strip())
             segments.append(TranscriptionSegment(text=text, speaker=speaker,
+                            identified_speaker=name.strip() if matched else None,
                             start_time=item['StartMs'] / 1000 if item.get('StartMs') is not None else None,
                             end_time=item['EndMs'] / 1000 if item.get('EndMs') is not None else None))
         return TranscriptionResponse(
@@ -301,6 +311,8 @@ class TencentASRConnector(BaseTranscriptionConnector):
                 'secret_key': {'type': 'string', 'writeOnly': True, 'description': 'Tencent SecretKey'},
                 'model': {'type': 'string', 'enum': list(MODELS), 'default': MODELS[0],
                           'description': 'Tencent ASR engine model'},
+                'voiceprint_ids': {'type': 'string', 'default': '',
+                                   'description': 'Comma-separated enrolled voiceprint IDs for meeting-engine role recognition'},
                 'hotword_id': {'type': 'string', 'default': '', 'description': 'Hotword list id'},
                 'timeout': {'type': 'number', 'default': 1800, 'description': 'Request timeout in seconds'},
                 'poll_interval': {'type': 'number', 'default': 5, 'description': 'Seconds between status polls'},
