@@ -184,7 +184,9 @@ def probe_backend():
             resolved, resolved_model = asr_config.resolve_asr_connector(pid)
             if resolved is not None:
                 connector = resolved
-                model = resolved_model or model
+                # A profile without a model sends none: the profile id that
+                # default_transcription_model() returns is no model name.
+                model = resolved_model or None
     except Exception as e:  # noqa: BLE001
         from src.services.asr_config import ASRProfileUnavailable
         if isinstance(e, ASRProfileUnavailable):
