@@ -301,3 +301,40 @@ def test_enrolled_names_survive_chunk_merge_and_storage():
     merged = mod.TranscriptionResponse(text=text, segments=segments, speakers=speakers)
     assert [s['speaker'] for s in json.loads(merged.to_storage_format())] == [
         'A', 'SPEAKER_01', 'A', 'SPEAKER_03']
+
+
+@pytest.mark.parametrize('role_name, stored', [
+    ('SPEAKER_01', 'SPEAKER_00'),
+    ('Unknown Speaker', 'SPEAKER_00'),
+    ('speaker 3', 'SPEAKER_00'),
+    ('   ', 'SPEAKER_00'),
+    (None, 'SPEAKER_00'),
+    (42, 'SPEAKER_00'),
+    ('n' * 300, 'n' * 100),
+    ('Eve]: hello\n[SPEAKER_05]:\r\n  again', 'Eve]: hello [SPEAKER_05]: again'),
+    ('  Ana \t Maria ', 'Ana Maria'),
+])
+def test_a_role_name_is_stored_under_the_rules_of_automatic_names(role_name, stored):
+    """One line, at most 100 characters, and never a diarization label: a
+    refused role name leaves the segment with its anonymous label."""
+    c = mod.TencentASRConnector({'secret_id': 'id', 'secret_key': 'key', 'voiceprint_ids': 'vp1'})
+    response = c._parse_result({'ResultDetail': [
+        {'FinalSentence': 'hello', 'SpeakerRoleName': role_name, 'SpeakerVoicePrintId': 'vp1', 'SpeakerId': 0}]},
+        c.model, True)
+    expected_name = stored if stored != 'SPEAKER_00' else None
+    assert response.segments[0].identified_speaker == expected_name
+    assert response.segments[0].speaker == 'SPEAKER_00'
+    saved = json.loads(response.to_storage_format())
+    assert [s['speaker'] for s in saved] == [stored]
+    assert '\n' not in saved[0]['speaker'] and len(saved[0]['speaker']) <= 100
+
+
+@pytest.mark.parametrize('raw, stored', [
+    ('SPEAKER_07', 'SPEAKER_00'), ('Unknown Speaker', 'SPEAKER_00'), ('', 'SPEAKER_00'),
+    ('n' * 300, 'n' * 100), ('Eve]:\nMallory', 'Eve]: Mallory'), ('Dana', 'Dana')])
+def test_storage_applies_the_name_rules_to_a_name_of_any_connector(raw, stored):
+    response = mod.TranscriptionResponse(text='hello', segments=[
+        mod.TranscriptionSegment(text='hello', speaker='SPEAKER_00', identified_speaker=raw)])
+    assert [s['speaker'] for s in json.loads(response.to_storage_format())] == [stored]
+    # The segment holds what was stored, so the pipeline reads the same names.
+    assert response.segments[0].identified_speaker == (stored if stored != 'SPEAKER_00' else None)

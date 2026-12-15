@@ -16,7 +16,7 @@ import httpx
 
 from ..base import (BaseTranscriptionConnector, ConnectorSpecifications,
                     TranscriptionCapability, TranscriptionResponse, TranscriptionSegment,
-                    upload_timeout)
+                    provider_speaker_name, upload_timeout)
 from ..exceptions import ConfigurationError, ProviderError, TranscriptionError
 
 logger = logging.getLogger(__name__)
@@ -296,12 +296,12 @@ class TencentASRConnector(BaseTranscriptionConnector):
                 continue
             speaker_id = item.get('SpeakerId')
             speaker = f'SPEAKER_{speaker_id:02d}' if diarize and isinstance(speaker_id, int) and speaker_id >= 0 else None
-            name = item.get('SpeakerRoleName')
             matched = (diarize and model == '16k_zh_en_meeting'
-                       and item.get('SpeakerVoicePrintId') in self.voiceprint_ids
-                       and isinstance(name, str) and name.strip())
+                       and item.get('SpeakerVoicePrintId') in self.voiceprint_ids)
+            # A role name that is not a name (empty, a diarization label)
+            # leaves the segment with its anonymous label.
             segments.append(TranscriptionSegment(text=text, speaker=speaker,
-                            identified_speaker=name.strip() if matched else None,
+                            identified_speaker=provider_speaker_name(item.get('SpeakerRoleName')) if matched else None,
                             start_time=item['StartMs'] / 1000 if item.get('StartMs') is not None else None,
                             end_time=item['EndMs'] / 1000 if item.get('EndMs') is not None else None))
         return TranscriptionResponse(

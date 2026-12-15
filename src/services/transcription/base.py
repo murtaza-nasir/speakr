@@ -226,6 +226,22 @@ class TranscriptionRequest:
     should_cancel: Optional[Callable[[], bool]] = None
 
 
+def provider_speaker_name(name):
+    """A speaker name returned by a transcription service, in the form that is
+    stored, or None when the value is not a name.
+
+    The rules of the other automatic names apply: whitespace and line breaks
+    are collapsed to one space, the name is cut to the column width
+    (clip_speaker_name), and a diarization label such as SPEAKER_01 or
+    "Unknown Speaker" is refused (is_real_speaker_name).
+    """
+    from src.utils.speaker_labels import clip_speaker_name, is_real_speaker_name
+    if not isinstance(name, str):
+        return None
+    name = clip_speaker_name(' '.join(name.split()))
+    return name if is_real_speaker_name(name) else None
+
+
 @dataclass
 class TranscriptionSegment:
     """Single segment of transcription with optional metadata."""
@@ -311,7 +327,10 @@ class TranscriptionResponse:
         The speaker labels are normalized first (normalize_speaker_labels),
         in place: every stored transcript passes through this method, so the
         segments, `speakers` and `speaker_embeddings` of this result carry
-        the stored labels afterwards.
+        the stored labels afterwards. A name of the service
+        (`identified_speaker`) is stored in place of the label after
+        provider_speaker_name(); a value that is not a name is removed from
+        the segment, which keeps its label.
 
         Returns a JSON string in the format expected by the existing codebase:
         [
@@ -325,6 +344,9 @@ class TranscriptionResponse:
         ]
         """
         self.normalize_speaker_labels()
+        for seg in self.segments or []:
+            if seg.identified_speaker is not None:
+                seg.identified_speaker = provider_speaker_name(seg.identified_speaker)
         if self.segments:
             return json.dumps([
                 {
