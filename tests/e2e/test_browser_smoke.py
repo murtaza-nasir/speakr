@@ -480,6 +480,44 @@ def test_inquire_page(browser_page):
     _check_common(page, problems, "/inquire")
 
 
+def test_the_empty_panel_waits_for_the_first_list(browser_page):
+    """While the first list of recordings is on its way, neither landing
+    panel is shown: "Record or upload" was visible for a moment on every
+    page load, also for a user with recordings."""
+    page, problems = browser_page
+    held = []
+
+    def hold(route):
+        held.append(route)
+
+    pattern = re.compile(r"/api/recordings\?")
+    page.route(pattern, hold)
+    try:
+        page.goto(f"{BASE}/", wait_until="domcontentloaded")
+        page.wait_for_function("() => document.querySelector('[data-v-app]')", timeout=20000)
+        page.wait_for_function("() => !document.body.innerText.includes('emptyState.')", timeout=10000)
+        deadline = 100
+        while not held and deadline:
+            page.wait_for_timeout(100)
+            deadline -= 1
+        assert held, "/: the list of recordings was not requested"
+        page.wait_for_timeout(300)
+        panels = page.locator("main h2").filter(
+            has_text=re.compile(r"^(Record or upload|Select a recording)$"))
+        assert panels.count() == 0, (
+            f"/: a landing panel is shown before the list arrived: {panels.all_inner_texts()}")
+    finally:
+        # Released before the handler is removed: a later request must not
+        # be added to the list while the list is read.
+        while held:
+            held.pop().continue_()
+        page.unroute(pattern, hold)
+    page.locator("main h2").filter(
+        has_text=re.compile(r"^(Record or upload|Select a recording)$")).first.wait_for(
+            state="visible", timeout=15000)
+    problems.reset()
+
+
 def test_a_recording_detail_view(browser_page):
     page, problems = browser_page
     listing = page.request.get(f"{BASE}/api/recordings?per_page=1")

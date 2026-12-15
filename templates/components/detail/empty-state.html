@@ -21,8 +21,13 @@
 <div v-if="currentView !== 'recording' && currentView !== 'meeting' && !(currentView === 'detail' && selectedRecording)"
      class="flex-1 flex items-center justify-center p-6 min-h-[60vh]">
     <div class="max-w-md w-full text-center">
+        <!-- FIRST LOAD IN PROGRESS: the list is not known yet, so neither
+             panel is shown. Without this the "no recordings" panel was
+             visible for a moment on every page load. -->
+        <template v-if="isLoadingRecordings && (!recordings || recordings.length === 0)"></template>
+
         <!-- TRULY EMPTY (no recordings at all) -->
-        <template v-if="!recordings || recordings.length === 0">
+        <template v-else-if="!recordings || recordings.length === 0">
             <div class="mx-auto mb-6 w-20 h-20 rounded-full flex items-center justify-center"
                  style="background: var(--bg-tertiary);">
                 <i class="fas fa-microphone text-3xl" style="color: var(--text-accent);"></i>
