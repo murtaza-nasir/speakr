@@ -119,6 +119,7 @@ def needs_conversion_for_upload(
     connector_specs: Optional[Any] = None,
     keep_start: Optional[int] = None,
     keep_end: Optional[int] = None,
+    stored_extension: Optional[str] = None,
 ) -> bool:
     """Whether ``convert_if_needed`` would change the upload.
 
@@ -127,6 +128,11 @@ def needs_conversion_for_upload(
     same. It is conservative: any condition it cannot rule out returns True,
     and only a file ``convert_if_needed`` would certainly keep unchanged
     returns False.
+
+    ``stored_extension`` is the extension the stored file will have, which is
+    the one the convert job sees. The staging path can lack it: a name
+    written only in non-ASCII letters keeps no extension there. Without it
+    the extension of ``filepath`` is read.
     """
     try:
         real_cut = bool(keep_start) or keep_end is not None
@@ -144,7 +150,9 @@ def needs_conversion_for_upload(
         if not audio_codec:
             return True
 
-        file_ext = os.path.splitext(filepath)[1].lower()
+        if stored_extension is None:
+            stored_extension = os.path.splitext(filepath)[1]
+        file_ext = stored_extension.lower()
         container = codec_info.get('format_name') or ''
         container_names = {part.strip().lower() for part in container.split(',') if part.strip()}
         is_webm_container = not container_names or bool(container_names & {'webm', 'matroska'})

@@ -60,6 +60,45 @@ def _mark_cut_applied():
     job.params = json.dumps(stored)
 
 
+def conversion_settings(local_path):
+    """The connector specifications and the chunking need the convert job decides with.
+
+    Returns ``(connector_specs, needs_chunking)``. The upload request reads
+    the same pair before it skips the convert job, so a job is skipped only
+    when the job itself would have left the file as it is.
+    """
+    from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE, chunking_service
+
+    use_asr_endpoint = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
+    connector_specs = None
+    if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
+        try:
+            from src.services.transcription import get_registry
+            connector = get_registry().get_active_connector()
+            if connector:
+                connector_specs = connector.specifications
+        except Exception as e:
+            current_app.logger.warning(f"Could not get connector specs for conversion: {e}")
+    needs_chunking = bool(
+        chunking_service and chunking_service.needs_chunking(local_path, use_asr_endpoint, connector_specs)
+    )
+    return connector_specs, needs_chunking
+
+
+def probe_still_describes(codec_info):
+    """Whether the upload probe can stand for a file whose size and time are unchanged.
+
+    An MP3 is the one file the conversion rewrites in place (the remux that
+    adds a VBR header). A job that runs again after that remux, before its
+    commit, finds the size and time it started with, while the duration the
+    upload read was the estimate the remux corrected. The probe of an MP3,
+    and of a file whose codec the probe did not name, is therefore not
+    reused.
+    """
+    audio_codec = (codec_info or {}).get('audio_codec')
+    return bool(audio_codec) and audio_codec != 'mp3'
+
+
 def convert_uploaded_recording(recording_id, params):
     """Convert a recording's stored upload, then queue its transcription.
 
@@ -67,7 +106,8 @@ def convert_uploaded_recording(recording_id, params):
     ('transcribe') and, when only the extracted audio of a video has to fit
     the upload limit, that limit in MB ('extracted_audio_limit_mb'). It may
     also carry the upload probe's 'codec_info' and 'duration', so the job
-    need not probe the file again when the stored bytes stay the same. A real
+    need not probe the file again when the stored bytes stay the same
+    (see :func:`probe_still_describes` for the one exception). A real
     cut also carries 'trim_start' and/or 'trim_end', whole seconds. The
     encode keeps that span; a range that is the whole file carries neither.
     'retain_video' stores that span as a video, so playback and the
@@ -79,7 +119,6 @@ def convert_uploaded_recording(recording_id, params):
     because the transcription could not be queued) converts nothing and only
     queues the transcription.
     """
-    from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE, chunking_service
     from src.services.job_queue import job_queue
     from src.services.recording_trim import TrimError
     from src.services.storage import get_storage_service
@@ -108,22 +147,10 @@ def convert_uploaded_recording(recording_id, params):
     with storage.materialize(old_locator) as materialized:
         local_path = materialized.local_path
         before = os.stat(local_path)
-        use_asr_endpoint = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
         # AAC is converted for an ASR endpoint chosen by the active connector,
         # not only by the deprecated USE_ASR_ENDPOINT flag (#754).
         from src.services.transcription.registry import asr_endpoint_in_use
-        connector_specs = None
-        if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
-            try:
-                from src.services.transcription import get_registry
-                connector = get_registry().get_active_connector()
-                if connector:
-                    connector_specs = connector.specifications
-            except Exception as e:
-                current_app.logger.warning(f"Could not get connector specs for conversion: {e}")
-        needs_chunking = bool(
-            chunking_service and chunking_service.needs_chunking(local_path, use_asr_endpoint, connector_specs)
-        )
+        connector_specs, needs_chunking = conversion_settings(local_path)
         try:
             if already_cut:
                 output_path = local_path
@@ -178,16 +205,20 @@ def convert_uploaded_recording(recording_id, params):
             mime_type = _stored_mime(output_path) if converted else stored_mime
             duration = None
             reused_duration = None
-            if not already_cut and not converted and not stat_changed:
+            # The upload probe describes this file only when its bytes are
+            # unchanged and it was not cut before this run. An unchanged
+            # size and time do not show that for an MP3 remuxed in place by
+            # an earlier run of this job (probe_still_describes).
+            probe_reusable = (not already_cut and not converted and not stat_changed
+                              and probe_still_describes(params.get('codec_info')))
+            if probe_reusable:
                 reused_duration = params.get('duration')
             if reused_duration is not None:
                 duration = reused_duration
             else:
                 try:
-                    # The upload probe describes this file only when its bytes
-                    # are unchanged and it was not cut before this run.
                     duration_codec_info = None
-                    if not already_cut and not converted and not stat_changed:
+                    if probe_reusable:
                         duration_codec_info = params.get('codec_info')
                     if duration_codec_info is not None:
                         duration = get_duration(output_path, timeout=30, codec_info=duration_codec_info)

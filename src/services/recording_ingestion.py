@@ -1433,15 +1433,29 @@ def ingest(
         # goes straight to transcription. A retained video cut keeps its job.
         if conversion_deferred and not retain_video:
             from src.services.transcription.registry import asr_endpoint_in_use
-            if not needs_conversion_for_upload(
-                filepath,
+            from src.services.upload_conversion import conversion_settings
+            gate = dict(
                 codec_info=codec_info,
-                needs_chunking=needs_chunking_for_processing,
                 is_asr_endpoint=asr_endpoint_in_use(),
-                connector_specs=connector_specs,
                 keep_start=(trim_params or {}).get('trim_start'),
                 keep_end=(trim_params or {}).get('trim_end'),
-            ):
+                # The staging name can lack the extension the stored file
+                # keeps (secure_filename drops a name without ASCII letters),
+                # and the convert job reads the stored one.
+                stored_extension=os.path.splitext(_stored_file_name(original_filename, filepath))[1],
+            )
+            needs_convert_job = needs_conversion_for_upload(
+                filepath, needs_chunking=needs_chunking_for_processing,
+                connector_specs=connector_specs, **gate)
+            if not needs_convert_job:
+                # This request read the default model's connector; the
+                # convert job reads the environment's. The job is skipped
+                # only when it would leave the file unchanged under both.
+                job_specs, job_chunking = conversion_settings(filepath)
+                if job_specs != connector_specs or job_chunking != needs_chunking_for_processing:
+                    needs_convert_job = needs_conversion_for_upload(
+                        filepath, needs_chunking=job_chunking, connector_specs=job_specs, **gate)
+            if not needs_convert_job:
                 current_app.logger.info(
                     f"Upload {loggable_path(filepath)} needs no conversion; queueing transcription directly")
                 conversion_deferred = False
