@@ -15,6 +15,25 @@ from .exceptions import ConfigurationError
 logger = logging.getLogger(__name__)
 
 
+def transcription_api_key_from_env() -> str:
+    """Read the shared transcription key when building a connector or an environment profile."""
+    key = os.environ.get('TRANSCRIPTION_API_KEY', '')
+    path = os.environ.get('TRANSCRIPTION_API_KEY_FILE')
+    if key or not path:
+        return key
+
+    try:
+        with open(path, encoding='utf-8') as stream:
+            for line in stream:
+                value = line.strip()
+                if value and not value.startswith('#'):
+                    return value
+    except (OSError, ValueError):
+        # A path or a decoding error can contain part of the credential.
+        raise ConfigurationError("Could not read TRANSCRIPTION_API_KEY_FILE") from None
+    raise ConfigurationError("TRANSCRIPTION_API_KEY_FILE contains no key")
+
+
 class ConnectorRegistry:
     """
     Registry for managing transcription connectors.
@@ -258,7 +277,7 @@ class ConnectorRegistry:
                 base_url = base_url.split('#')[0].strip()
 
             return {
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 'base_url': base_url,
                 'model': os.environ.get('TRANSCRIPTION_MODEL', 'gpt-4o-transcribe')
             }
@@ -276,7 +295,7 @@ class ConnectorRegistry:
                         endpoint = endpoint[:-len(suffix)]
 
             return {
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 'endpoint': endpoint,
                 'deployment_name': os.environ.get('AZURE_DEPLOYMENT_NAME', os.environ.get('TRANSCRIPTION_MODEL', 'gpt-4o-transcribe')),
                 'api_version': os.environ.get('AZURE_API_VERSION', '2025-04-01-preview'),
@@ -289,7 +308,7 @@ class ConnectorRegistry:
                 base_url = base_url.split('#')[0].strip()
 
             return {
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 'base_url': base_url or 'https://api.mistral.ai',
                 'model': os.environ.get('TRANSCRIPTION_MODEL', 'voxtral-mini-latest'),
             }
@@ -302,7 +321,7 @@ class ConnectorRegistry:
             return {
                 'base_url': base_url,
                 'model': os.environ.get('TRANSCRIPTION_MODEL', 'microsoft/VibeVoice-ASR'),
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
             }
 
         elif connector_name == 'funasr':
@@ -349,7 +368,7 @@ class ConnectorRegistry:
                 base_url = base_url.split('#')[0].strip()
 
             return {
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 'base_url': base_url or 'https://api.mosi.cn',
                 'model': os.environ.get('TRANSCRIPTION_MODEL', 'moss-transcribe-diarize'),
             }
@@ -374,7 +393,7 @@ class ConnectorRegistry:
             base_url = os.environ.get('ASSEMBLYAI_BASE_URL', '').split('#')[0].strip()
 
             return {
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 'base_url': base_url or 'https://api.assemblyai.com',
                 # Dedicated model var (NOT the shared TRANSCRIPTION_MODEL, which
                 # is often a leftover model name from another connector that
@@ -393,7 +412,7 @@ class ConnectorRegistry:
             base_url = os.environ.get('TRANSCRIPTION_BASE_URL', 'http://127.0.0.1:8080')
             if base_url:
                 base_url = base_url.split('#')[0].strip()
-            api_key = os.environ.get('TRANSCRIPTION_API_KEY', '')
+            api_key = transcription_api_key_from_env()
             model = os.environ.get('TRANSCRIPTION_MODEL', '')
             diarize = (os.environ.get('ASR_DIARIZE') or 'false').lower() == 'true'
             timeout = self._env_asr_timeout()
@@ -422,7 +441,7 @@ class ConnectorRegistry:
                 'base_url': base_url,
                 # Optional: audio.cpp itself checks no key, a proxy in front
                 # of it (LocalAI, llama-swap) may.
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 # The id of a model in the audiocpp_server config.
                 'model': os.environ.get('TRANSCRIPTION_MODEL', ''),
                 # On when the model assigns speaker labels (VibeVoice ASR, Nemotron 3
@@ -442,7 +461,7 @@ class ConnectorRegistry:
             model = os.environ.get('TRANSCRIPTION_MODEL', '') or os.environ.get('WHISPER_MODEL', 'whisper-1')
 
             return {
-                'api_key': os.environ.get('TRANSCRIPTION_API_KEY', ''),
+                'api_key': transcription_api_key_from_env(),
                 'base_url': base_url or None,
                 'model': model
             }

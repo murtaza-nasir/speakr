@@ -8,7 +8,6 @@ import sys
 from src.audio_chunking import AudioChunkingService
 from src.config.version import get_version
 
-transcription_api_key = os.environ.get("TRANSCRIPTION_API_KEY", "")
 transcription_base_url = os.environ.get("TRANSCRIPTION_BASE_URL", "")
 if transcription_base_url:
     transcription_base_url = transcription_base_url.split('#')[0].strip()
@@ -190,7 +189,8 @@ def _validate_legacy_transcription_config(app):
             sys.exit(1)
         app.logger.info(f"Using ASR endpoint: {ASR_BASE_URL}")
     else:
-        if not transcription_base_url or not transcription_api_key:
+        from src.services.transcription.registry import transcription_api_key_from_env
+        if not transcription_base_url or not transcription_api_key_from_env():
             app.logger.error("ERROR: No transcription service configured!")
             sys.exit(1)
         app.logger.info(f"Using Whisper API: {transcription_base_url}")

@@ -8,11 +8,12 @@ import pytest
 from src.app import app, db
 from src.models import SystemSetting
 from src.services import asr_config as ac
+from src.services.transcription.exceptions import ConfigurationError
 from src.services.transcription.registry import get_registry
 
 
 ENV_NAMES = (
-    "TRANSCRIPTION_CONNECTOR", "TRANSCRIPTION_BASE_URL", "TRANSCRIPTION_API_KEY",
+    "TRANSCRIPTION_CONNECTOR", "TRANSCRIPTION_BASE_URL", "TRANSCRIPTION_API_KEY", "TRANSCRIPTION_API_KEY_FILE",
     "TRANSCRIPTION_MODEL", "ASR_BASE_URL", "ASR_API_KEY", "ASR_DIARIZE",
     "USE_ASR_ENDPOINT", "WHISPER_MODEL",
 )
@@ -494,6 +495,67 @@ def test_migrate_keeps_legacy_keys(ctx, clean_env):
 
 
 # ---------------------------------------------------------------- environment
+
+
+@pytest.mark.parametrize("connector", [
+    "openai_whisper", "openai_transcribe", "azure_openai_transcribe", "mistral",
+    "vibevoice", "mossland", "assemblyai", "openasr", "audiocpp",
+])
+def test_shared_transcription_key_can_come_from_a_file(clean_env, tmp_path, connector):
+    path = tmp_path / "transcription-key"
+    clean_env.setenv("TRANSCRIPTION_API_KEY_FILE", str(path))
+    build = get_registry()._build_config_from_env
+    # The direct key wins even if the path is missing.
+    assert build(connector)["api_key"] == "env-key"
+    clean_env.setenv("TRANSCRIPTION_API_KEY", "")
+    path.write_text("\n  # project key\n  file-key\n", encoding="utf-8")
+    assert build(connector)["api_key"] == "file-key"
+
+
+@pytest.mark.parametrize("content", [None, b"", b"\n# empty\n", b"private-value\xff"])
+def test_bad_transcription_key_file_reports_only_the_setting(clean_env, tmp_path, content):
+    path = tmp_path / "private-path"
+    if content is not None:
+        path.write_bytes(content)
+    clean_env.delenv("TRANSCRIPTION_API_KEY")
+    clean_env.setenv("TRANSCRIPTION_API_KEY_FILE", str(path))
+    with pytest.raises(ConfigurationError, match="TRANSCRIPTION_API_KEY_FILE") as error:
+        get_registry()._build_config_from_env("openai_transcribe")
+    assert "private-" not in str(error.value)
+
+
+def test_asr_endpoint_ignores_the_shared_transcription_key_file(clean_env, tmp_path):
+    clean_env.delenv("TRANSCRIPTION_API_KEY")
+    clean_env.setenv("TRANSCRIPTION_API_KEY_FILE", str(tmp_path / "missing"))
+    clean_env.setenv("ASR_API_KEY", "endpoint-key")
+    assert get_registry()._build_config_from_env("asr_endpoint")["api_key"] == "endpoint-key"
+
+
+def test_legacy_transcription_validation_accepts_the_same_key_file(clean_env, tmp_path):
+    from src.config import app_config
+
+    path = tmp_path / "key"
+    path.write_text("file-key\n", encoding="utf-8")
+    clean_env.delenv("TRANSCRIPTION_API_KEY")
+    clean_env.setenv("TRANSCRIPTION_API_KEY_FILE", str(path))
+    clean_env.setattr(app_config, "USE_ASR_ENDPOINT", False)
+    clean_env.setattr(app_config, "transcription_base_url", "http://env.lan/v1")
+    app_config._validate_legacy_transcription_config(app)
+    clean_env.delenv("TRANSCRIPTION_API_KEY_FILE")
+    with pytest.raises(SystemExit):
+        app_config._validate_legacy_transcription_config(app)
+
+
+def test_environment_profile_masks_the_file_key_and_import_reads_it_again(ctx, clean_env, tmp_path):
+    path = tmp_path / "key"
+    path.write_text("first-key\n", encoding="utf-8")
+    clean_env.delenv("TRANSCRIPTION_API_KEY")
+    clean_env.setenv("TRANSCRIPTION_API_KEY_FILE", str(path))
+    assert ac.environment_profile()["config"]["api_key"] == ac.MASKED_API_KEY
+    profile = _stored(ac.import_from_environment().profile["id"])
+    assert "first-key" not in json.dumps(profile)
+    path.write_text("second-key\n", encoding="utf-8")
+    assert ac.runtime_config(profile)["api_key"] == "second-key"
 
 
 def test_environment_profile_id_is_env_connector_model(clean_env):
