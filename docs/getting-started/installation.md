@@ -112,6 +112,8 @@ The connector automatically detects that you want the OpenAI Transcribe connecto
 - `gpt-4o-mini-transcribe` - Cost-effective option
 - `whisper-1` - Legacy model (uses Whisper connector)
 
+If your recordings often mix languages, edit the OpenAI Transcribe model in **System Settings → Transcription models** and enter two-letter codes in [**Language hints**](../assets/images/screenshots/asr-language-hints.png) under **Advanced options**. For example, use `zh, en` for Mandarin and English. With **Auto** selected, `gpt-transcribe` receives the [list of expected languages](https://developers.openai.com/api/docs/guides/transcription). An explicit transcription language takes precedence. Leave the list empty to keep automatic detection without hints. Other models ignore this field.
+
 > **Note:** OpenAI shuts down `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `gpt-4o-transcribe-diarize` on 26 February 2027. Before then, set `TRANSCRIPTION_MODEL=gpt-transcribe`; no other setting needs to change. `gpt-transcribe` does not identify speakers. For speaker identification, use a [self-hosted ASR endpoint](#for-self-hosted-asr-endpoint-recommended-for-best-quality).
 
 > **Note:** For longer files (over ~23 minutes) using `gpt-4o-transcribe-diarize`, speaker tracking across chunks supports up to 4 speakers. Recordings with more speakers may have inconsistent labels across sections.

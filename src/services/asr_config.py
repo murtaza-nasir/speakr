@@ -367,6 +367,12 @@ def _validate_config_for_connector(connector_name, config):
     if unknown:
         raise ASRConfigError(
             f"Unknown config field(s) for {connector_name}: {', '.join(unknown)}")
+    if connector_name == 'openai_transcribe' and 'language_hints' in config:
+        from src.services.transcription.exceptions import ConfigurationError
+        try:
+            config['language_hints'] = connector_class.normalize_language_hints(config['language_hints'])
+        except ConfigurationError as error:
+            raise ASRConfigError(str(error)) from error
     return None
 
 
