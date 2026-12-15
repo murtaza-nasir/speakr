@@ -10,8 +10,9 @@ Duplicate detection:
 
 * :func:`lookup_duplicate` hashes the staged upload and finds an earlier
   recording of the same bytes and the same kept span.
-* :func:`handle_duplicate_replay` answers a retried upload
-  (``reuse_duplicate``) with the recording it already created.
+* :func:`handle_duplicate_replay` answers an upload that repeats an earlier
+  one with that recording: API v1 retries always, and every other upload
+  unless it passes ``allow_duplicate=true`` or is a join part.
 
 Size policy:
 
@@ -130,7 +131,9 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
     range. A different span is a different recording. With reuse_duplicate the
     match must also have the same source, filename, notes and meeting date
     (or, without a meeting date, be under a day old). duplicate_warning is set
-    only when reuse_duplicate is off. ``file_hash`` is the hash of the file as
+    only when reuse_duplicate is off, for callers that store a new copy anyway
+    (``allow_duplicate=true`` or a join part); a default upload replays the
+    existing recording instead. ``file_hash`` is the hash of the file as
     received, when the caller took it before the probe could repair the file
     (#340); without it the staged file is hashed here. A failure to hash or
     query is logged and leaves the remaining fields None.
@@ -169,7 +172,8 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
     except Exception as e:
         current_app.logger.warning(f"Could not compute file hash or check duplicates: {loggable_error(e)}")
 
-    # A replay (reuse_duplicate) is answered by handle_duplicate_replay instead.
+    # Callers that store a new copy anyway (allow_duplicate, a join part)
+    # answer with this warning; a default upload replays the recording instead.
     if existing and not reuse_duplicate:
         duplicate_warning = {
             'existing_recording_id': existing.id,
@@ -1347,7 +1351,21 @@ def ingest(
         file_hash = duplicate.file_hash
         duplicate_warning = duplicate.duplicate_warning
 
-        if duplicate.existing and reuse_duplicate:
+        allow_duplicate = str(form.get('allow_duplicate') or '').strip().lower() == 'true'
+        if duplicate.existing and (reuse_duplicate or (not join and not allow_duplicate)):
+            # An API upload with an idempotency key keeps its keyed replay
+            # answer (200) when the earlier recording of the same bytes
+            # holds this key; a new key still gets the default replay below.
+            if on_conflict is not None:
+                # The earlier recording may have been loaded while its upload
+                # was still in flight (status PENDING, job not yet queued).
+                # Expire it so the keyed replay, like the post-conflict
+                # rollback replay it replaces, answers with its current state.
+                db.session.expire(duplicate.existing)
+                keyed_replay = on_conflict()
+                if keyed_replay is not None:
+                    _discard_staging(filepath)
+                    return keyed_replay
             return handle_duplicate_replay(
                 duplicate.existing,
                 owner=owner,

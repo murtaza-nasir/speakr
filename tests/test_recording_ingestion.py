@@ -122,8 +122,13 @@ def test_lookup_without_a_match(owner, staged):
 
 def test_lookup_matches_on_hash_and_warns(owner, staged):
     with app.app_context():
-        rec = _recording(owner, created_at=datetime(2026, 1, 2, 3, 4, 5))
-        result = _lookup(owner, staged, processing_source="api_v1", original_filename="other.wav")
+        rec = _recording(owner, created_at=datetime(2026, 1, 2, 3, 4, 5), notes="original",
+                         meeting_date=datetime(2025, 12, 31, 8, 0, 0))
+        result = _lookup(
+            owner, staged,
+            form={"notes": "different", "meeting_date": "2030-01-01T00:00:00Z"},
+            processing_source="api_v1", original_filename="other.wav",
+        )
         assert result.file_hash == PAYLOAD_HASH
         assert result.existing.id == rec.id
         assert result.duplicate_warning == {

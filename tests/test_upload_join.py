@@ -231,6 +231,31 @@ def test_a_user_title_is_kept(ctx):
 
 # ------------------------------------------------------------ retries and races
 
+def test_join_parts_do_not_replay_an_existing_recording_of_the_same_bytes(ctx):
+    user = _user()
+    c, group = _client(user), _group()
+    payload = b"same-join-bytes" * 128
+    with _upload_mocks(ctx) as (storage, enqueue, webhook):
+        plain = c.post("/upload", data={"file": (io.BytesIO(payload), "single.mp3")},
+                       content_type="multipart/form-data")
+        assert plain.status_code == 202, plain.data
+        existing_id = plain.get_json()["id"]
+
+        pending = _part(c, group, 0, 2, payload=payload).get_json()
+        assert pending["join_pending"] and pending["received"] == 1
+        assert "idempotent_replay" not in pending
+
+        joined = _part(c, group, 1, 2, payload=payload)
+        assert joined.status_code == 202, joined.data
+        body = joined.get_json()
+        assert body["id"] != existing_id
+        assert body["joined_parts"] == 2
+        assert body["duplicate_warning"]["existing_recording_id"] == existing_id
+
+    assert Recording.query.filter_by(user_id=user.id).count() == 2
+    assert enqueue.call_count == 2
+
+
 def test_retrying_a_part_after_the_join_returns_the_same_recording(ctx):
     user = _user()
     c, group = _client(user), _group()

@@ -426,6 +426,7 @@ Upload a recording as multipart form-data and immediately queue transcription.
 | `external_refs` | string | no | JSON array of [external references](#external-references) without `id` |
 | `idempotency_key` | string | no | 1 to 100 characters; see below |
 | `strict` | boolean | no | `true`: a tag or folder you cannot use is an error (`400`). Default `false`: it is dropped and reported in `ignored`. |
+| `allow_duplicate` | boolean | no | `true`: store a new recording even when the same bytes and kept span already exist, and include `duplicate_warning` in the response. Default `false`: replay the existing recording. |
 | `language` | string | no | Language hint (ISO 639-1) |
 | `min_speakers`, `max_speakers` | integer | no | Speaker count limits |
 | `hotwords`, `initial_prompt` | string | no | Transcription hints |
@@ -440,6 +441,8 @@ The meeting date is chosen in this order: `meeting_date`, a date in the file nam
 `trim_start` and `trim_end` are optional. Omit both, or send empty strings, and Speakr stores and transcribes the whole file. `trim_start` alone drops the head and keeps through the real end. `trim_end` alone drops the tail and keeps from the start. Together they keep that span. A range that still covers the whole file (start at 0, end omitted or at or beyond the duration) is stored with no cut. The upload is answered before the encode. The cut runs in the conversion that already happens before transcription, so the Transcript starts at the beginning of the kept audio and the Summary is of that Transcript. The size limit and the storage quota judge the file that was uploaded. After the kept media replaces it, the Recording's size and the Owner's quota follow the kept media.
 
 **Idempotent uploads.** Send an `idempotency_key` (for example a message id and attachment number) when a client may retry. A repeat with the same key by the same user within 24 hours returns the recording the first call created, with `200` and `"idempotent_replay": true`; the file is not stored again and no second transcription is queued. Keys are per user.
+
+**Duplicate uploads.** An upload whose bytes and kept span match a recording you already own is not stored again either: the existing recording is returned with `202` and `"idempotent_replay": true`, and no second transcription is queued. The filename, notes, source and meeting date do not change that match. A different kept span (`trim_start`/`trim_end` after resolving the file duration) is a different recording. Send `allow_duplicate=true` to store a new recording anyway; its response includes `duplicate_warning` naming the earlier recording.
 
 **Response:**
 
