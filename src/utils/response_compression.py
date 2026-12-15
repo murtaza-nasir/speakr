@@ -3,12 +3,24 @@
 The response is compressed in an after_request hook so the app-level output is
 compressed even without a reverse proxy. Media, fonts and already encoded
 responses are left alone. Streaming responses (server-sent events) are never
-buffered.
+buffered. A response with ``Cache-Control: no-transform`` is not changed, and
+a body above COMPRESS_MAX_BYTES is passed through as it is.
+
+RESPONSE_COMPRESSION=false turns the feature off for a deployment behind a
+proxy that compresses on its own (brotli, zstd) or that rewrites bodies. The
+variable is read once at startup: when it is off, the hook is not registered
+and the responses have the headers they had without this module (no Vary
+change, the strong ETag of send_file).
 """
 
 import gzip
+import os
 
 from flask import request
+
+from src.utils import system_settings
+
+ENV_SWITCH = 'RESPONSE_COMPRESSION'
 
 # The MIME types whose bodies are worth compressing. ``text/javascript`` is
 # what Werkzeug serves .js files as; both spellings are accepted.
@@ -24,6 +36,12 @@ COMPRESSIBLE_MIMETYPES = frozenset({
 
 COMPRESS_LEVEL = 6
 COMPRESS_MIN_BYTES = 500
+# The whole body is in memory while it is compressed: for a send_file
+# response the file is read first, and gzip.compress holds the input and the
+# output together. No text response of the app comes near 8 MB today (the
+# largest are the JavaScript bundle and the locale files); the bound keeps a
+# future large JSON or HTML send_file from being buffered in a worker.
+COMPRESS_MAX_BYTES = 8 * 1024 * 1024
 VARY_HEADER = 'Accept-Encoding'
 
 
@@ -70,9 +88,18 @@ def _weak_etag(response):
         response.headers['ETag'] = f'W/{etag}'
 
 
+def _no_transform(response):
+    """Whether the response forbids a change of its body (RFC 9111, 5.2.2.6)."""
+    header = response.headers.get('Cache-Control') or ''
+    return any(part.strip().lower() == 'no-transform' for part in header.split(','))
+
+
 def compress_response(response):
     """Compress a finished response when the client accepts gzip."""
     if response.mimetype not in COMPRESSIBLE_MIMETYPES:
+        return response
+    if _no_transform(response):
+        # One representation for every client: no Vary, no ETag change.
         return response
     _add_vary(response)
 
@@ -91,11 +118,16 @@ def compress_response(response):
         return response
 
     if response.direct_passthrough:
-        # A send_file response: reading it into memory is safe for these
-        # text MIME types and closes the wrapped file.
+        # A send_file response. Its size is known from Content-Length before
+        # anything is read: a file outside the bounds, or of unknown size,
+        # stays a passthrough response and is not read into memory here.
+        length = response.content_length
+        if length is None or not COMPRESS_MIN_BYTES <= length <= COMPRESS_MAX_BYTES:
+            return response
+        # Reading it into memory closes the wrapped file.
         response.direct_passthrough = False
     body = response.get_data()
-    if len(body) < COMPRESS_MIN_BYTES:
+    if not COMPRESS_MIN_BYTES <= len(body) <= COMPRESS_MAX_BYTES:
         return response
 
     compressed = gzip.compress(body, compresslevel=COMPRESS_LEVEL, mtime=0)
@@ -106,5 +138,15 @@ def compress_response(response):
     return response
 
 
+def enabled_from_env():
+    """RESPONSE_COMPRESSION: on unless it is set to something other than true, 1 or yes."""
+    raw = os.environ.get(ENV_SWITCH)
+    return True if raw is None else system_settings.parse_bool(raw)
+
+
 def init_app(app):
-    app.after_request(compress_response)
+    """Register the hook unless RESPONSE_COMPRESSION is off; returns whether it is on."""
+    enabled = enabled_from_env()
+    if enabled:
+        app.after_request(compress_response)
+    return enabled

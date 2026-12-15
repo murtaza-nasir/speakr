@@ -1328,8 +1328,14 @@ with app.app_context():
     _cleanup_incognito_temp()
 
 # --- Response compression ---------------------------------------------------
-# Registered before the header hooks below so it runs after them (Flask runs
-# after_request callbacks in reverse registration order) and sees their headers.
+# Flask runs after_request callbacks in reverse registration order. This hook
+# is registered before the four header hooks below (no-crawl, static release,
+# query-token deprecation, security headers), so it runs after them and sees
+# their headers. It is registered after js_bundle's immutable_bundle_headers
+# (js_bundle.init_app above), so it runs before that hook: the Cache-Control
+# of a hashed bundle file is set on the already compressed response, which is
+# fine, since that hook only sets Cache-Control and this one only reads
+# no-transform, which a view sets. RESPONSE_COMPRESSION=false: not registered.
 from src.utils import response_compression as _response_compression
 _response_compression.init_app(app)
 
