@@ -7,6 +7,7 @@ with auto-detection from environment variables for backwards compatibility.
 
 import os
 import logging
+from contextlib import contextmanager
 from typing import Dict, Any, Optional, Type, List
 
 from .base import BaseTranscriptionConnector, TranscriptionRequest, TranscriptionResponse
@@ -47,6 +48,8 @@ class ConnectorRegistry:
     _initialized: bool = False
     # (environment signature, message) of the last failed initialize_from_env().
     _environment_failure: Optional[tuple] = None
+    # True inside failures_reported_by_caller().
+    _caller_reports: bool = False
 
     def __new__(cls):
         if cls._instance is None:
@@ -150,6 +153,22 @@ class ConnectorRegistry:
             })
         return result
 
+    @contextmanager
+    def failures_reported_by_caller(self):
+        """Inside the block a failed initialize_from_env() is logged at debug
+        level only, whoever asked: the caller of the block reports the state.
+
+        The start uses this for the steps before its own transcription
+        check, so that an instance without a transcription service has one
+        error line and not a second one from the first step that asked.
+        """
+        previous = self._caller_reports
+        self._caller_reports = True
+        try:
+            yield
+        finally:
+            self._caller_reports = previous
+
     @staticmethod
     def _environment_signature() -> int:
         """A value that changes when the environment or a secret file changes."""
@@ -192,7 +211,7 @@ class ConnectorRegistry:
                 message = f"Failed to initialize the transcription connector: {message}"
             known = repeated and failure[1] == message
             self._environment_failure = (signature, message)
-            if log_failure and not known:
+            if log_failure and not known and not self._caller_reports:
                 logger.error(message)
             else:
                 logger.debug(message)

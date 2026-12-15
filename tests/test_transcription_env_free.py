@@ -212,6 +212,29 @@ def test_a_legacy_model_name_still_runs_on_the_environment_connector(registry_re
     assert model == 'whisper-large'
 
 
+def test_a_step_before_the_start_check_leaves_the_report_to_the_start(nothing, caplog):
+    """The first start of a new database runs the configuration migration
+    before the transcription check. The migration asks for the environment
+    connector; the missing connector is then reported by the check alone
+    (the log had two error lines for the one state)."""
+    registry = registry_module.get_registry()
+    with caplog.at_level(logging.DEBUG, logger='src.services.transcription.registry'):
+        with registry.failures_reported_by_caller():
+            with pytest.raises(ConfigurationError):
+                registry.get_active_connector()
+            assert ac.default_connector() is None
+        assert registry._caller_reports is False
+        # The same environment later: known, so still no error line.
+        assert ac.default_connector() is None
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING], caplog.text
+    # Outside the block a new state is reported as before.
+    nothing.setenv('TRANSCRIPTION_CONNECTOR', 'no_such_connector')
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG, logger='src.services.transcription.registry'):
+        assert ac.default_connector() is None
+    assert [r.levelno for r in caplog.records].count(logging.ERROR) == 1
+
+
 def test_the_registry_reports_a_missing_environment_once(nothing, caplog):
     registry = registry_module.get_registry()
     with caplog.at_level(logging.DEBUG, logger='src.services.transcription.registry'):

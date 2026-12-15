@@ -1240,7 +1240,11 @@ with app.app_context():
     # asr_config_json document. Best effort: a failure must not stop startup.
     try:
         from src.services import asr_config as _asr_config
-        _asr_config.ensure_migrated()
+        from src.services.transcription import get_registry as _get_registry
+        # The migration reads the environment connector. An environment
+        # without one is reported once, by initialize_config() below.
+        with _get_registry().failures_reported_by_caller():
+            _asr_config.ensure_migrated()
     except Exception as _asr_migration_error:  # noqa: BLE001
         app.logger.warning('ASR configuration migration failed: %s', _asr_migration_error)
 
