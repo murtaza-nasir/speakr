@@ -2007,6 +2007,23 @@ def _remove_derived_temp_files(filepath, *derived):
                 pass
 
 
+def _resolve_transcription_connector(model):
+    """Resolve a job's choice before consulting the environment.
+
+    With no choice or saved default, let the caller get its usual
+    environment connector. A profile id is never a provider model name.
+    """
+    from src.services import asr_config
+
+    chosen = model or asr_config.default_profile_id()
+    if chosen:
+        connector, resolved_model = asr_config.resolve_asr_connector(chosen)
+        return connector, resolved_model or None
+    environment = asr_config.environment_profile() or {}
+    name = (environment.get('config') or {}).get('model')
+    return None, name.strip() if isinstance(name, str) and name.strip() else None
+
+
 def transcribe_with_connector(app_context, recording_id, filepath, original_filename, start_time, mime_type=None, language=None, diarize=None, min_speakers=None, max_speakers=None, tag_id=None, hotwords=None, initial_prompt=None, transcription_model=None):
     """
     Transcribe audio using the new connector-based architecture.
@@ -2037,7 +2054,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
         initial_prompt: Optional initial prompt to steer transcription
     """
     from src.services.transcription import (
-        get_connector, get_registry, TranscriptionRequest
+        get_connector, TranscriptionRequest
     )
     from src.utils.language import normalize_language_code
 
@@ -2064,6 +2081,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
         transcript_stored = False
         will_auto_summarize = None
         summary_outcome = None
+        connector = None
         try:
             current_app.logger.info(f"Starting connector-based transcription for recording {recording_id}...")
             recording.status = 'PROCESSING'
@@ -2076,26 +2094,9 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             transcription_start_time = time.time()
             db.session.commit()
 
-            # Resolve the connector from the chosen transcription model when it
-            # names a configured ASR profile (or a legacy model name). With no
-            # explicit model, the marked default profile applies if there is
-            # one; otherwise the environment connector (and its model) is used,
-            # keeping the get_connector() seam for callers that replace it.
-            connector = None
             from src.services import asr_config
             try:
-                chosen = transcription_model or asr_config.default_profile_id()
-                if chosen:
-                    resolved_connector, resolved_model = asr_config.resolve_asr_connector(chosen)
-                    if resolved_connector is not None:
-                        connector = resolved_connector
-                    if resolved_model:
-                        transcription_model = resolved_model
-                else:
-                    environment = asr_config.environment_profile() or {}
-                    environment_model = (environment.get('config') or {}).get('model')
-                    if isinstance(environment_model, str) and environment_model.strip():
-                        transcription_model = environment_model.strip()
+                connector, transcription_model = _resolve_transcription_connector(transcription_model)
             except asr_config.ASRProfileUnavailable as error:
                 # The chosen model is misconfigured: a retry cannot change
                 # that, and the environment must not stand in for it.
@@ -2396,10 +2397,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             current_app.logger.info(f"Chunked transcription completed: {len(transcription_text)} characters")
                     else:
                         # Build the transcription request for single file
-                        funasr_active = bool(
-                            recording
-                            and get_registry().get_active_connector_name() == 'funasr'
-                        )
+                        funasr_active = bool(recording and connector_name == 'funasr')
                         if funasr_active:
                             from src.services.transcription.connectors.alibaba_funasr import (
                                 cleanup_funasr_staging,
@@ -2810,10 +2808,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # transcription connector (#684).
             if "timed out" in error_msg.lower() or "timeout" in error_msg.lower() or "Timeout" in error_type:
                 try:
-                    from src.services.transcription import get_registry
-                    registry = get_registry()
-                    # Get timeout from connector config if available
-                    connector_timeout = getattr(registry.get_active_connector(), 'timeout', None)
+                    connector_timeout = getattr(connector, 'timeout', None)
                     if connector_timeout:
                         current_app.logger.error(f"Timeout details - configured connector timeout: {connector_timeout}s")
                     else:
@@ -2948,17 +2943,6 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
     _incognito_derived_files = []
 
     try:
-        # Get the active connector
-        registry = get_registry()
-        connector = registry.get_active_connector()
-
-        if not connector:
-            raise Exception("No transcription connector available")
-
-        connector_specs = connector.specifications
-        connector_name = type(connector).__name__
-        incognito_log.info(f"[Incognito] Using transcription connector: {connector_name}")
-
         # The monthly transcription budget applies to an incognito request as
         # to any other. The route checks it before the upload is saved; this
         # check covers every other caller.
@@ -2970,6 +2954,40 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
                 result['error'] = exceeded.message
                 result['error_code'] = 'transcription_budget_exceeded'
                 return result
+
+        # Same settings chain as an upload (#412 audit P14): request value, then
+        # ASR speaker-count env defaults, the user's defaults and the admin
+        # defaults. Incognito has no tags or folder. An empty language falls
+        # through to the user's language, as on upload ("auto" forces detection).
+        from src.services.transcription_defaults import resolve_transcription_params
+        _resolved = resolve_transcription_params(
+            None,
+            {'language': language, 'min_speakers': min_speakers, 'max_speakers': max_speakers,
+             'hotwords': hotwords, 'initial_prompt': initial_prompt,
+             'transcription_model': transcription_model},
+            tags=[], folder=None, owner=user)
+        language = _resolved['language']
+        min_speakers, max_speakers = _resolved['min_speakers'], _resolved['max_speakers']
+        hotwords, initial_prompt = _resolved['hotwords'], _resolved['initial_prompt']
+        transcription_model = _resolved['transcription_model']
+
+        # The selected connector also determines conversion, chunking and
+        # diarization. It can be the only configured connector.
+        from src.services import asr_config
+        try:
+            connector, transcription_model = _resolve_transcription_connector(transcription_model)
+        except asr_config.ASRProfileUnavailable:
+            raise
+        except Exception:
+            connector = None
+        if connector is None:
+            connector = get_registry().get_active_connector()
+        if not connector:
+            raise Exception("No transcription connector available")
+
+        connector_specs = connector.specifications
+        connector_name = type(connector).__name__
+        incognito_log.info(f"[Incognito] Using transcription connector: {connector_name}")
 
         # Determine mime type from the real filename, but use an anonymized
         # name (extension only) everywhere downstream: the shared conversion
@@ -3074,48 +3092,6 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
 
         # Determine diarization settings (respects ASR_DIARIZE env var)
         should_diarize = getattr(connector, 'default_diarize', connector.supports_diarization)
-
-        # Same settings chain as an upload (#412 audit P14): request value, then
-        # ASR speaker-count env defaults, the user's defaults and the admin
-        # defaults. Incognito has no tags or folder. An empty language falls
-        # through to the user's language, as on upload ("auto" forces detection).
-        from src.services.transcription_defaults import resolve_transcription_params
-        _resolved = resolve_transcription_params(
-            None,
-            {'language': language, 'min_speakers': min_speakers, 'max_speakers': max_speakers,
-             'hotwords': hotwords, 'initial_prompt': initial_prompt,
-             'transcription_model': transcription_model},
-            tags=[], folder=None, owner=user)
-        language = _resolved['language']
-        min_speakers, max_speakers = _resolved['min_speakers'], _resolved['max_speakers']
-        hotwords, initial_prompt = _resolved['hotwords'], _resolved['initial_prompt']
-        transcription_model = _resolved['transcription_model']
-
-        # Resolve the connector from the chosen transcription model (profile id
-        # or legacy model name). With no explicit model, only an explicitly
-        # marked default profile replaces the connector chosen above; otherwise
-        # the environment connector and its model apply.
-        try:
-            from src.services import asr_config
-            chosen = transcription_model or asr_config.default_profile_id()
-            if chosen:
-                resolved_connector, resolved_model = asr_config.resolve_asr_connector(chosen)
-                if resolved_connector is not None:
-                    connector = resolved_connector
-                    connector_specs = getattr(connector, 'specifications', connector_specs)
-                if resolved_model:
-                    transcription_model = resolved_model
-            else:
-                environment = asr_config.environment_profile() or {}
-                environment_model = (environment.get('config') or {}).get('model')
-                if isinstance(environment_model, str) and environment_model.strip():
-                    transcription_model = environment_model.strip()
-        except Exception as error:  # noqa: BLE001
-            from src.services import asr_config as _asr_config
-            if isinstance(error, _asr_config.ASRProfileUnavailable):
-                # The chosen model is misconfigured; the environment must not
-                # stand in for it.
-                raise
 
         # Normalize at the boundary — legacy values like "français" must
         # become "fr" before the connector receives them (issue #256).

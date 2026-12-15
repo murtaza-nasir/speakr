@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.app import app, db
-from src.models import Recording, SystemSetting, User
+from src.models import Recording, SystemSetting, TranscriptionUsage, User
 from src.services import asr_config as ac
 from src.services import voice_embedding_check as vec
 from src.services import recording_ingestion
@@ -149,6 +149,45 @@ def _run_transcription(recording, path, **kwargs):
 # ----------------------------------------------------------------- runtime
 
 
+def _remove_environment_key(monkeypatch):
+    from src.config import app_config
+    from src.services.transcription import get_registry
+
+    monkeypatch.delenv('TRANSCRIPTION_API_KEY')
+    monkeypatch.setattr(app_config, 'USE_ASR_ENDPOINT', False)
+    monkeypatch.setattr(app_config, 'transcription_base_url', '')
+    registry = get_registry()
+    monkeypatch.setattr(registry, '_active_connector', None)
+    monkeypatch.setattr(registry, '_connector_name', '')
+
+
+def test_recording_uses_saved_default_without_environment_credentials(clean_env, tmp_path):
+    from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
+    from src.services.transcription import TranscriptionResponse
+
+    user = _user()
+    recording = _recording(user)
+    path = tmp_path / "clip.mp3"
+    path.write_bytes(b"audio")
+    try:
+        ac.set_default(ac.create_profile(_profile()).model['id'])
+        _remove_environment_key(clean_env)
+        with patch.object(OpenAIWhisperConnector, 'transcribe', autospec=True,
+                          return_value=TranscriptionResponse(text="saved model")) as send:
+            _run_transcription(recording, str(path))
+        send.assert_called_once()
+        connector, request = send.call_args.args
+        assert connector.config['api_key'] == 'profile-key'
+        assert request.model == 'small'
+        db.session.refresh(recording)
+        assert recording.transcription == 'saved model'
+    finally:
+        TranscriptionUsage.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+        Recording.query.filter_by(id=recording.id).delete()
+        User.query.filter_by(id=user.id).delete()
+        db.session.commit()
+
+
 def test_transcribe_uses_profile_connector_and_model(ctx, clean_env):
     user = _user()
     recording = _recording(user)
@@ -239,6 +278,7 @@ def test_incognito_uses_profile(ctx, clean_env, tmp_path):
             str(wav), 'incognito.wav', language='en', transcription_model='m_x')
 
     assert seen['model'] == 'small'
+    registry.get_active_connector.assert_not_called()
     env_connector.transcribe.assert_not_called()
     assert result['transcription'] == 'hello incognito'
 
