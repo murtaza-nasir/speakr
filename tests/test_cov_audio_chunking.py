@@ -940,8 +940,6 @@ def test_extract_speaker_samples_no_valid_segments(tmp_path):
 def test_extract_speaker_samples_success(tmp_path):
     audio = tmp_path / "a.mp3"
     audio.write_bytes(b"audio")
-    # Use non-zero start times: the code reads `start_time or start`, so 0.0 is
-    # treated as missing.
     segments = [
         {"speaker": "A", "start_time": 1.0, "end_time": 6.0},
         {"speaker": "B", "start_time": 7.0, "end_time": 12.0},
@@ -1034,12 +1032,64 @@ def test_extract_speaker_samples_combines_short_segments(tmp_path):
     assert "A" in out
 
 
+@pytest.mark.parametrize("interruption", ["B", "Unknown", None])
+def test_reference_does_not_bridge_an_interruption(tmp_path, interruption):
+    # Two 1.1 s parts would make a 3 s reference including someone else's 0.8 s.
+    segments = [
+        {"speaker": "A", "start_time": 1.9, "end_time": 3.0},
+        {"speaker": interruption, "start_time": 1.1, "end_time": 1.9},
+        {"speaker": "A", "start_time": 0, "end_time": 1.1},
+    ]
+    with mock.patch("subprocess.run") as run:
+        assert extract_speaker_samples("a.mp3", segments, str(tmp_path), min_duration=2.0) == {}
+        run.assert_not_called()
+
+
+def test_only_isolated_parts_can_be_reference_samples(tmp_path):
+    segments = [
+        {"speaker": "A", "start": 0, "end": 6},
+        {"speaker": "B", "start": 2, "end": 4},
+        {"speaker": "A", "start": 7, "end": 11},
+        SimpleNamespace(speaker="C", start_time=10, end_time=14),
+        {"speaker": "C", "start": 11, "end": 13},
+    ]
+    with mock.patch("subprocess.run", return_value=completed(returncode=1)) as run:
+        extract_speaker_samples("a.mp3", segments, str(tmp_path))
+    # B only speaks over A. A's best uncontested turn is 7-10, C's is 11-14.
+    ranges = [(float(c.args[0][c.args[0].index("-ss") + 1]),
+               float(c.args[0][c.args[0].index("-t") + 1])) for c in run.call_args_list]
+    assert ranges == [(7, 3), (11, 3)]
+
+
+def test_fully_overlapping_speakers_supply_no_references(tmp_path):
+    segments = [{"speaker": s, "start": 0, "end": 5} for s in ("A", "B")]
+    with mock.patch("subprocess.run") as run:
+        assert extract_speaker_samples("a.mp3", segments, str(tmp_path)) == {}
+        run.assert_not_called()
+
+
+def test_reference_needs_enough_speech_and_can_start_after_a_gap():
+    segments = [{"speaker": "A", "start": start, "end": end}
+                for start, end in [(0, 0.9), (1.4, 2.2), (4, 5), (5.3, 6.6)]]
+    assert ac._reference_windows(segments[:2], 2, 10) == {}
+    assert ac._reference_windows(segments, 2, 10)["A"] == pytest.approx((4, 2.6))
+
+
+def test_reference_trims_a_long_solo_turn_and_ignores_invalid_times():
+    segments = [{"speaker": "A", "start": 0, "end": 28},
+                {"speaker": "B", "start": 0, "end": 4},
+                {"speaker": "B", "start": 10, "end": 8},
+                {"speaker": "B", "start": 5, "end": float("inf")},
+                {"speaker": "B", "start": "?", "end": 11}]
+    assert ac._reference_windows(segments, 2, 9) == {"A": (4, 9)}
+
+
 def test_extract_speaker_samples_max_speakers(tmp_path):
     audio = tmp_path / "a.mp3"
     audio.write_bytes(b"audio")
     segments = [
-        {"speaker": s, "start_time": 1.0, "end_time": 6.0}
-        for s in ["A", "B", "C", "D", "E", "F"]
+        {"speaker": s, "start_time": i * 5.0, "end_time": (i + 1) * 5.0}
+        for i, s in enumerate(["A", "B", "C", "D", "E", "F"])
     ]
 
     def fake_run(cmd, **kwargs):

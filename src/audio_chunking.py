@@ -12,7 +12,10 @@ import subprocess
 import logging
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
+from operator import itemgetter
 from typing import List, Dict, Any, Optional, Tuple, TYPE_CHECKING
 
 from src.utils.ffmpeg_utils import convert_to_mp3, decode_ffmpeg_output, FFmpegError, FFmpegNotFoundError
@@ -1050,6 +1053,71 @@ def get_audio_duration_ffprobe(file_path: str) -> Optional[float]:
         return None
 
 
+def _reference_spans(segments):
+    """Return solo turns in time order. None marks speech that blocks a join."""
+    events = []
+    for seg in segments:
+        if not isinstance(seg, dict):
+            seg = {k: getattr(seg, k, None) for k in ('speaker', 'start_time', 'start', 'end_time', 'end')}
+        speaker = seg.get('speaker')
+        if not isinstance(speaker, str) or not speaker or speaker == 'Unknown':
+            speaker = None
+        try:
+            start = float(seg['start_time'] if seg.get('start_time') is not None else seg.get('start'))
+            end = float(seg['end_time'] if seg.get('end_time') is not None else seg.get('end'))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+            events.extend(((start, speaker, 1), (end, speaker, -1)))
+
+    # Count overlapping segments of the same speaker as one voice. Apply all
+    # changes at a timestamp together so two turns may share an endpoint.
+    spans = []
+    active = Counter()
+    previous = 0.0
+    for time, changes in groupby(sorted(events, key=itemgetter(0)), key=itemgetter(0)):
+        if active:
+            speaker = next(iter(active)) if len(active) == 1 else None
+            if spans and spans[-1][0] == speaker and spans[-1][2] == previous:
+                spans[-1] = (speaker, spans[-1][1], time)
+            else:
+                spans.append((speaker, previous, time))
+        for _, speaker, delta in changes:
+            active[speaker] += delta
+            if not active[speaker]:
+                del active[speaker]
+        previous = time
+    return spans
+
+
+def _reference_windows(segments, min_duration, max_duration):
+    """Prefer a single clean turn. Only bridge a short pause without other speech."""
+    best, trimmed, combined = {}, {}, {}
+    previous = None
+    first_start = last_end = speech = 0.0
+    for speaker, start, end in _reference_spans(segments):
+        if speaker is None:
+            previous = None
+            continue
+        duration = end - start
+        if min_duration <= duration <= max_duration:
+            if speaker not in best or duration > best[speaker][1]:
+                best[speaker] = (start, duration)
+        elif duration > max_duration:
+            trimmed.setdefault(speaker, (start, max_duration))
+
+        # Only consecutive turns of this speaker can be joined. A pause is
+        # part of the clip but does not count towards the speech minimum.
+        if previous != speaker or start - last_end >= 1.0 or end - first_start > max_duration:
+            first_start, speech = start, 0.0
+        speech += duration
+        if speech >= min_duration and end - first_start <= max_duration:
+            combined.setdefault(speaker, (first_start, end - first_start))
+        previous, last_end = speaker, end
+
+    return {**combined, **trimmed, **best}
+
+
 def extract_speaker_samples(
     audio_path: str,
     segments: List[Dict[str, Any]],
@@ -1079,100 +1147,17 @@ def extract_speaker_samples(
     OPENAI_MIN_DURATION = 1.2
     OPENAI_MAX_DURATION = 10.0
 
-    # Group segments by speaker
-    speaker_segments: Dict[str, List[Dict]] = {}
-    for seg in segments:
-        # Handle both dict and object segments
-        if isinstance(seg, dict):
-            speaker = seg.get('speaker', 'Unknown')
-            # Use explicit None checks: a literal 0.0 start (segment at the very
-            # beginning) is valid and must not be treated as missing.
-            start = seg.get('start_time')
-            if start is None:
-                start = seg.get('start')
-            end = seg.get('end_time')
-            if end is None:
-                end = seg.get('end')
-        else:
-            speaker = getattr(seg, 'speaker', 'Unknown')
-            start = getattr(seg, 'start_time', None)
-            if start is None:
-                start = getattr(seg, 'start', None)
-            end = getattr(seg, 'end_time', None)
-            if end is None:
-                end = getattr(seg, 'end', None)
-
-        if speaker == 'Unknown' or start is None or end is None:
-            continue
-
-        if speaker not in speaker_segments:
-            speaker_segments[speaker] = []
-        speaker_segments[speaker].append({'start': start, 'end': end})
-
-    if not speaker_segments:
-        logger.warning("No valid speaker segments found for sample extraction")
+    windows = _reference_windows(segments, min_duration, max_duration)
+    if not windows:
+        logger.warning("No suitable solo speech found for sample extraction")
         return {}
 
-    # Sort speakers to get consistent ordering (A, B, C, D...)
-    sorted_speakers = sorted(speaker_segments.keys())[:max_speakers]
+    # Apply the provider's limit after excluding speakers with no clean clip.
+    sorted_speakers = sorted(windows)[:max_speakers]
     logger.info(f"Extracting samples for {len(sorted_speakers)} speakers: {sorted_speakers}")
-
     speaker_samples = {}
-
     for speaker in sorted_speakers:
-        segs = speaker_segments[speaker]
-
-        # Find the best segment for this speaker (ideally 1.5-9 seconds)
-        best_segment = None
-        best_duration = 0
-
-        for seg in segs:
-            duration = seg['end'] - seg['start']
-
-            # Prefer segments in the ideal range
-            if min_duration <= duration <= max_duration:
-                if duration > best_duration:
-                    best_segment = seg
-                    best_duration = duration
-
-        # If no segment in ideal range, try to find one we can trim
-        if not best_segment:
-            for seg in segs:
-                duration = seg['end'] - seg['start']
-                if duration >= min_duration:
-                    # Trim to max_duration if needed
-                    best_segment = {
-                        'start': seg['start'],
-                        'end': min(seg['end'], seg['start'] + max_duration)
-                    }
-                    best_duration = best_segment['end'] - best_segment['start']
-                    break
-
-        # Still no segment? Try combining multiple short segments
-        if not best_segment and len(segs) > 1:
-            # Sort by start time and try to find consecutive segments
-            sorted_segs = sorted(segs, key=lambda x: x['start'])
-            combined_start = sorted_segs[0]['start']
-            combined_end = sorted_segs[0]['end']
-
-            for i in range(1, len(sorted_segs)):
-                # If segments are close (within 1 second), combine them
-                if sorted_segs[i]['start'] - combined_end < 1.0:
-                    combined_end = sorted_segs[i]['end']
-                    if combined_end - combined_start >= min_duration:
-                        break
-
-            combined_duration = combined_end - combined_start
-            if combined_duration >= min_duration:
-                best_segment = {
-                    'start': combined_start,
-                    'end': min(combined_end, combined_start + max_duration)
-                }
-                best_duration = best_segment['end'] - best_segment['start']
-
-        if not best_segment:
-            logger.warning(f"Could not find suitable segment for speaker {speaker}")
-            continue
+        start, best_duration = windows[speaker]
 
         # Extract the audio sample using ffmpeg
         sample_filename = f"speaker_{speaker}_sample.mp3"
@@ -1181,7 +1166,7 @@ def extract_speaker_samples(
         try:
             cmd = [
                 'ffmpeg', '-i', audio_path,
-                '-ss', str(best_segment['start']),
+                '-ss', str(start),
                 '-t', str(best_duration),
                 '-acodec', 'libmp3lame',
                 '-b:a', '128k',
@@ -1215,7 +1200,7 @@ def extract_speaker_samples(
 
                 speaker_samples[speaker] = sample_path
                 logger.info(f"Extracted {actual_duration:.1f}s sample for speaker {speaker} "
-                           f"(from {best_segment['start']:.1f}s to {best_segment['end']:.1f}s)")
+                           f"(from {start:.1f}s to {start + best_duration:.1f}s)")
             else:
                 logger.warning(f"Sample file not created for speaker {speaker}")
 

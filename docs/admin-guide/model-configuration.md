@@ -989,6 +989,8 @@ The active embedding identifier (provider plus model) is recorded in `system_set
 
 ## Speaker labels across audio chunks
 
+For connectors that accept known speaker references, Speakr can send up to four short voice clips from the first chunk with subsequent chunks. It selects intervals where only that speaker is labelled as talking. Short turns can be joined across a pause of less than a second. An interruption, an unknown speaker or overlapping speakers break the clip. A speaker without a suitable clip is left out of the references.
+
 When a recording is split into chunks, the speakers can be numbered again from the start in each chunk by the transcription service. If speaker embeddings are returned with each chunk, the voices are compared across the chunks of that recording, and a speaker keeps the label given in an earlier chunk. For a compatible WhisperX endpoint, set `ASR_ENABLE_CHUNKING=true`, `ASR_DIARIZE=true` and `ASR_RETURN_SPEAKER_EMBEDDINGS=true`.
 
 A voice keeps its earlier label when its cosine similarity to that label reaches the match threshold and exceeds the next best match by more than 0.05. The threshold is the calibrated threshold of the voice profiles for the embedding model in use, and never less than 0.70. Each earlier label can be used once per chunk. A label with less than 15 seconds of speech in a chunk (`VOICE_PROFILE_MIN_SPEECH_SECONDS`) is not compared, and labels with missing, invalid or ambiguous embeddings are given separate numbers. Only the service's response is used, and no extra requests are made.
