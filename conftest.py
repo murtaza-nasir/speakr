@@ -97,7 +97,19 @@ os.environ["USE_ASR_ENDPOINT"] = "false"
 # service is set; these are harmless placeholders that are never reached.
 os.environ["TEXT_MODEL_API_KEY"] = "test-key"
 os.environ["TRANSCRIPTION_API_KEY"] = "test-key"
-os.environ["TRANSCRIPTION_API_KEY_FILE"] = ""
+# No secret file of the host either: a NAME_FILE variable from a developer's .env
+# names a path of the container (/run/secrets/...), and a file that is not
+# there would stop the import of src.app (app_config.initialize_config).
+# The names are those of SECRET_NAMES in src/utils/secret_env.py, which is not
+# imported here: the src.utils package reads the environment at import.
+SECRET_FILE_BASE_NAMES = (
+    "ADMIN_PASSWORD", "TEXT_MODEL_API_KEY", "CHAT_MODEL_API_KEY", "TRANSLATION_MODEL_API_KEY",
+    "TRANSCRIPTION_API_KEY", "ASR_API_KEY", "TENCENT_SECRET_KEY", "EMBEDDING_API_KEY",
+    "SMTP_PASSWORD", "SSO_CLIENT_SECRET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY",
+    "S3_SESSION_TOKEN", "MEETING_BOT_API_KEY", "MEETING_BOT_WEBHOOK_SECRET",
+)
+for _var in SECRET_FILE_BASE_NAMES:
+    os.environ[_var + "_FILE"] = ""
 os.environ["TRANSCRIPTION_BASE_URL"] = "https://api.openai.com/v1"
 
 # --- Quiet, deterministic defaults for tests --------------------------------

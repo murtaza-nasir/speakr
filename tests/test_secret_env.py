@@ -237,6 +237,17 @@ def test_only_the_listed_secrets_have_the_file_form(env, tmp_path):
     assert len(set(SECRET_NAMES)) == len(SECRET_NAMES)
 
 
+def test_the_test_suite_clears_every_secret_file_variable():
+    """A NAME_FILE of a developer's .env would stop the import of src.app in the tests."""
+    import ast
+    with open(os.path.join(ROOT, 'conftest.py'), encoding='utf-8') as f:
+        text = f.read()
+    start = text.index('SECRET_FILE_BASE_NAMES = (') + len('SECRET_FILE_BASE_NAMES = ')
+    names = ast.literal_eval(text[start:text.index(')', start) + 1])
+    assert names == tuple(SECRET_NAMES)
+    assert 'os.environ[_var + "_FILE"] = ""' in text
+
+
 # --------------------------------------------------- one read path per secret
 
 
