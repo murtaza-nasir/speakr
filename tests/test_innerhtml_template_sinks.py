@@ -24,7 +24,7 @@ PLAIN_STRING = re.compile(r"""^(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`$\\]*`
 
 # Sinks that take a value which is not built from data, each reviewed
 REVIEWED_SINKS = {
-    ('templates/account.html', 'original'): 'the button markup read from innerHTML before a busy state',
+    ('static/js/account/main.js', 'original'): 'the button markup read from innerHTML before a busy state',
     ('static/js/modules/assistant/chat.js', 'original'): 'the button markup read from innerHTML before a copy',
     ('static/js/modules/composables/chat.js', 'originalContent'): 'the button markup read from innerHTML before a copy',
     ('static/js/global-header.js', 'serverRendered'): 'the header markup read from innerHTML before the Vue mount',
@@ -253,7 +253,7 @@ def test_no_value_in_an_inline_event_handler():
 
 
 def test_account_scripts_have_no_escape_helpers_of_their_own():
-    for rel in ('templates/account.html', 'static/js/account-webhooks.js'):
+    for rel in ('static/js/account/main.js', 'static/js/account-webhooks.js'):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as f:
             src = f.read()
         assert 'function escapeHtml' not in src, rel
@@ -261,15 +261,14 @@ def test_account_scripts_have_no_escape_helpers_of_their_own():
 
 
 def _account():
-    with open(os.path.join(ROOT, 'templates', 'account.html'), encoding='utf-8') as f:
+    with open(os.path.join(ROOT, 'static', 'js', 'account', 'main.js'), encoding='utf-8') as f:
         return f.read()
 
 
 def test_formatinstant_and_identifiers_are_inside_safe_html():
     """The values named in #692 are interpolated only inside safeHtml literals."""
     src = _account()
-    start, stop = [(m.start(1), m.end(1)) for m in
-                   re.finditer(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', src, re.S)][1]
+    start, stop = 0, len(src)
     inside = []
     for literal in _walk(_parse(src, start, stop)):
         if _tag(src, literal) == 'safeHtml':

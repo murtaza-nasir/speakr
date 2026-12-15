@@ -330,6 +330,67 @@ def test_other_pages_version_the_shared_assets(german_client, path):
         assert f'/static/{asset}{query}"' in html, (path, asset)
 
 
+SCRIPT_TAG = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S)
+
+
+def test_account_and_admin_templates_carry_only_bootstrap_json_and_a_module():
+    for rel, bootstrap_id, module in (
+        ("account.html", "account-bootstrap", "account/main.js"),
+        ("admin.html", "admin-bootstrap", "admin/main.js"),
+    ):
+        text = _read(rel)
+        inline = []
+        for match in SCRIPT_TAG.finditer(text):
+            attrs, body = match.group(1), match.group(2)
+            if re.search(r"\bsrc=", attrs):
+                assert not body.strip(), (rel, match.group(0)[:120])
+                continue
+            assert 'type="application/json"' in attrs, (rel, attrs)
+            assert f'id="{bootstrap_id}"' in attrs, (rel, attrs)
+            assert "| tojson" in body, rel
+            inline.append(body)
+        assert len(inline) == 1, (rel, len(inline))
+        assert f"js_module_url('{module}')" in text, (rel, module)
+
+
+@pytest.mark.parametrize(
+    "path,bootstrap_id,module,fields",
+    [
+        ("/account", "account-bootstrap", "account/main.js",
+         ("userLanguage", "accountUrl", "urlRoot", "nowYear", "enableInternalSharing",
+          "enableAutoDeletion", "userAdminGroups", "meetingBotModuleUrl")),
+        ("/admin", "admin-bootstrap", "admin/main.js",
+         ("userLanguage", "nowYear", "isGroupAdminOnly", "inquireModeEnabled",
+          "globalRetentionDays", "asrModelsModuleUrl", "jobsModuleUrl")),
+    ],
+)
+def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, bootstrap_id, module, fields):
+    import json
+    html = english_client.get(path).get_data(as_text=True)
+    match = re.search(
+        rf'<script type="application/json" id="{bootstrap_id}">(.*?)</script>', html, re.S)
+    assert match, (path, bootstrap_id)
+    payload = match.group(1)
+    assert "</" not in payload
+    data = json.loads(payload)
+    for field in fields:
+        assert field in data, (path, field)
+    assert data["userLanguage"] == "en"
+    assert isinstance(data["nowYear"], int)
+    for field in fields:
+        value = data[field]
+        if isinstance(value, str):
+            assert "{{" not in value and "{%" not in value, (path, field, value)
+    module_urls = [data[k] for k in fields if k.endswith("ModuleUrl")]
+    assert all(
+        # Source modules carry ?v=<app version>; bundled entries are hashed
+        # file names. Both end in .js once the query is dropped.
+        url.startswith("/static/") and "/modules/" in url and url.split("?", 1)[0].endswith(".js")
+        for url in module_urls
+    ), (path, module_urls)
+    assert f"js_module_url('{module}')" in _read("account.html" if path == "/account" else "admin.html")
+
+
 WORKER_SCRIPT = re.compile(r'<script src="/static/js/service-worker-client\.js\?v=[^"]+"( data-register)?></script>')
 
 
