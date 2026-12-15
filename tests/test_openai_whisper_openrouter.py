@@ -20,6 +20,7 @@ import openai
 import pytest
 
 from src.services.transcription.base import TranscriptionCapability, TranscriptionRequest
+from src.services.transcription.connectors import openai_whisper
 from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
 from src.services.transcription.exceptions import TranscriptionError
 from src.services.transcription.registry import ConnectorRegistry
@@ -288,6 +289,83 @@ def test_an_unusable_answer_to_a_diarized_request_is_a_transcription_error(provi
         connector(provider, diarize=True).transcribe(request(diarize=True))
     assert str(raised.value).startswith("Whisper transcription failed: ")
     assert fragment in str(raised.value)
+
+
+# A model that cannot label speakers: OpenRouter's answer to `diarize`.
+REFUSAL = {"error": {"message": "The selected model does not support diarize. Remove the field "
+                                "or choose a model whose provider supports it.", "code": 400}}
+
+
+class Refusing(Provider):
+    """Answers a request with `diarize` with the refusal, any other with plain text."""
+
+    def __init__(self, status=400, body=None):
+        super().__init__()
+        self.refusal = (status, body or REFUSAL)
+
+    def __call__(self, request):
+        request.read()
+        self.requests.append(request)
+        if b'name="diarize"' in request.content:
+            return httpx.Response(self.refusal[0], json=self.refusal[1])
+        return httpx.Response(200, json=PLAIN)
+
+
+@pytest.fixture(autouse=True)
+def _no_remembered_refusals():
+    openai_whisper._DIARIZE_REFUSED.clear()
+    yield
+    openai_whisper._DIARIZE_REFUSED.clear()
+
+
+@pytest.mark.parametrize("status", [400, 422])
+def test_a_model_that_refuses_diarize_is_transcribed_without_speaker_labels(status, caplog):
+    provider = Refusing(status=status)
+    whisper = connector(provider, diarize=True, model="openai/whisper-large-v3", hotwords_as_keyterms=True)
+    with caplog.at_level("WARNING"):
+        result = whisper.transcribe(request(diarize=True, hotwords="Speakr, Ambrose", language="en"))
+    assert result.text == "hello there" and not result.segments and not result.speakers
+    assert len(provider.requests) == 2
+    # The repeat is the request of the model without the speaker option:
+    # no diarize, no response_format, and the other fields as they were.
+    names = [name for name, _ in provider.parts()]
+    assert "diarize" not in names and "response_format" not in names
+    assert names.count("keyterms[]") == 2 and ("language", "en") in provider.parts()
+    assert b"RIFF-not-really-audio" in provider.last.content, "the audio was not sent again from its start"
+    assert "does not accept diarize" in caplog.text and "openai/whisper-large-v3" in caplog.text
+
+
+def test_the_refusal_is_remembered_for_that_model_only():
+    provider = Refusing()
+    whisper = connector(provider, diarize=True, model="openai/whisper-large-v3")
+    whisper.transcribe(request(diarize=True))
+    assert len(provider.requests) == 2
+    # The next recording of the same model, also from a new instance, is one request.
+    connector(provider, diarize=True, model="openai/whisper-large-v3").transcribe(request(diarize=True))
+    assert len(provider.requests) == 3
+    assert b'name="diarize"' not in provider.last.content
+    # Another model, and the same model at another address, still ask for speakers.
+    other = Provider(SEGMENT_SPEAKERS)
+    assert connector(other, diarize=True, model="microsoft/mai-transcribe-2").transcribe(
+        request(diarize=True)).speakers == ["SPEAKER_00", "SPEAKER_01"]
+    elsewhere = Provider(SEGMENT_SPEAKERS)
+    connector(elsewhere, diarize=True, model="openai/whisper-large-v3",
+              base_url="https://example.test/v1").transcribe(request(diarize=True))
+    assert b'name="diarize"' in elsewhere.last.content
+
+
+@pytest.mark.parametrize("status,body", [
+    (400, {"error": {"message": "Audio file is too short", "code": 400}}),   # a 400 that does not name the field
+    (401, {"error": {"message": "No auth for diarize requests", "code": 401}}),
+    (500, {"error": {"message": "diarize backend failed", "code": 500}}),
+])
+def test_any_other_error_of_a_diarized_request_is_not_repeated(status, body):
+    provider = Refusing(status=status, body=body)
+    whisper = connector(provider, diarize=True, model="some/model", max_retries=0)
+    with pytest.raises(TranscriptionError):
+        whisper.transcribe(request(diarize=True))
+    assert all(b'name="diarize"' in sent.content for sent in provider.requests)
+    assert not openai_whisper._DIARIZE_REFUSED
 
 
 def test_the_capability_belongs_to_the_instance():

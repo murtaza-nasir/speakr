@@ -26,7 +26,7 @@ import dataclasses
 import json
 import logging
 import httpx
-from openai import OpenAI
+from openai import APIStatusError, OpenAI
 from typing import Dict, Any, List, Optional, Set
 from urllib.parse import urlparse
 
@@ -48,6 +48,23 @@ from src.utils.error_text import log_failure
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_FILE_SIZE_MB = 25
+
+# (base URL, model) pairs that refused a request with `diarize`. Kept for the
+# life of the process, so one recording pays for the refused request and the
+# later ones are sent without the field.
+_DIARIZE_REFUSED: Set[tuple] = set()
+
+
+def _refuses_diarize(error: Exception) -> bool:
+    """True for the 400 or 422 of an endpoint whose model does not accept `diarize`.
+
+    OpenRouter answers 400 with "The selected model does not support diarize".
+    Any other error status, and a 400 that does not name the field, is not
+    repeated.
+    """
+    if getattr(error, 'status_code', None) not in (400, 422):
+        return False
+    return 'diariz' in str(error).lower()
 
 # OpenRouter lists chat and audio models together; this query of its models
 # listing returns the transcription models only.
@@ -305,20 +322,39 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
                 params["temperature"] = request.temperature
 
             diarize = bool(self.diarize and request.diarize)
-            if diarize:
-                # Speakers are returned in the verbose format only.
-                params["response_format"] = "verbose_json"
-                extra_fields["diarize"] = True
+            refused_key = (self.config.get('base_url') or '', effective_model)
+            if diarize and refused_key in _DIARIZE_REFUSED:
+                # This model refused the field before (see below).
+                diarize = False
+            plain_params = dict(params)
             if extra_fields:
-                params["extra_body"] = extra_fields
+                plain_params["extra_body"] = dict(extra_fields)
 
             logger.info(f"Sending request to Whisper API with model: {effective_model}")
             if diarize:
-                # The body is read as it was sent: the SDK's response model
-                # does not define the speaker fields.
-                raw = self.client.audio.transcriptions.with_raw_response.create(**params)
-                return self._parse_verbose(raw.text, effective_model)
-            transcript = self.client.audio.transcriptions.create(**params)
+                # Speakers are returned in the verbose format only.
+                params["response_format"] = "verbose_json"
+                params["extra_body"] = {**extra_fields, "diarize": True}
+                try:
+                    # The body is read as it was sent: the SDK's response
+                    # model does not define the speaker fields.
+                    raw = self.client.audio.transcriptions.with_raw_response.create(**params)
+                    return self._parse_verbose(raw.text, effective_model)
+                except APIStatusError as error:
+                    if not _refuses_diarize(error):
+                        raise
+                    # The model cannot label speakers. The recording is
+                    # transcribed without speaker labels, and later requests
+                    # for this model are sent without the field from the
+                    # start, until the next restart.
+                    _DIARIZE_REFUSED.add(refused_key)
+                    logger.warning(
+                        f"The model {effective_model} does not accept diarize; the request is "
+                        "repeated without speaker labels. Turn off the speaker label option of "
+                        "this transcription model, or choose a model that labels speakers.")
+                    if hasattr(request.audio_file, 'seek'):
+                        request.audio_file.seek(0)
+            transcript = self.client.audio.transcriptions.create(**plain_params)
 
             return TranscriptionResponse(
                 text=transcript.text,

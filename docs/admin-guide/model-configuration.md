@@ -912,7 +912,7 @@ Endpoints with an OpenAI-style `/audio/transcriptions` API, such as OpenRouter, 
 
 With the option on, a transcription with speaker labels is requested with `diarize=true` and `response_format=verbose_json`. Speakers are read from the segments of the answer, or from its words when only the words have a speaker, and are stored as `SPEAKER_00`, `SPEAKER_01` and so on.
 
-Support depends on the model and on the provider that serves the request at OpenRouter. Some models return a speaker for every segment, some only for every word, and some return none; an answer without speakers is stored as plain text. A model that does not accept `diarize` can reject the request, and the recording then fails with the message of the endpoint. The result for a model can be checked with a short test recording of two voices.
+Support depends on the model and on the provider that serves the request at OpenRouter. Some models return a speaker for every segment, some only for every word, and some return none; an answer without speakers is stored as plain text. When a model does not accept `diarize`, the request is refused by the endpoint and is repeated once without speaker labels: the recording is transcribed as plain text, and a warning is logged. Later recordings of that model are sent without the field until the next restart. The result for a model can be checked with a short test recording of two voices.
 
 The other options of the entry:
 
