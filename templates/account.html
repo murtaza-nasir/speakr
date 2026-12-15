@@ -29,17 +29,6 @@
     <!-- Loading overlay to prevent FOUC -->
     {% include 'includes/loading_overlay.html' %}
 
-    <script type="application/json" id="account-bootstrap">{{ {
-        'userLanguage': user_language,
-        'accountUrl': url_for('auth.account'),
-        'urlRoot': request.url_root,
-        'nowYear': now.year,
-        'enableInternalSharing': enable_internal_sharing,
-        'enableAutoDeletion': enable_auto_deletion,
-        'userAdminGroups': user_admin_groups,
-        'meetingBotModuleUrl': js_module_url('modules/utils/meeting-bot.js'),
-    } | tojson }}</script>
-    <script type="module" src="{{ js_module_url('account/main.js') }}"></script>
     <style>
         /* Make the page take full height */
         html, body {
@@ -232,6 +221,20 @@
     <script src="{{ url_for('static', filename='js/timezone-sync.js', v=app_version) }}" defer></script>
 </head>
 <body class="bg-[var(--bg-primary)] text-[var(--text-primary)] h-full flex flex-col overflow-hidden">
+    <script type="application/json" id="account-bootstrap">{{ {
+        'userLanguage': user_language,
+        'accountUrl': url_for('auth.account'),
+        'urlRoot': request.url_root,
+        'nowYear': now.year,
+        'enableInternalSharing': enable_internal_sharing,
+        'enableAutoDeletion': enable_auto_deletion,
+        'userAdminGroups': user_admin_groups,
+    } | tojson }}</script>
+    <!-- The page's script: the bundle of static/dist when it is built, else
+         the source module (src/utils/js_bundle.py). In <body>, so the preload
+         links stay out of <head>. -->
+    {{ js_module_preload('account/main.js') }}
+    <script type="module" src="{{ js_module_url('account/main.js') }}"></script>
     {% set page_label = 'Account' %}
     {% set page_label_key = 'nav.account' %}
     {% include 'components/page-header.html' %}
@@ -452,7 +455,10 @@
                                     {% if has_password %}
                                     <form method="POST" action="{{ url_for('auth.sso_unlink') }}">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                        <button type="submit" data-confirm-sso-unlink class="btn btn--ghost w-full">
+                                        {# type="button": the form is sent only by the page script, after the
+                                           confirmation (static/js/account/main.js). A page whose
+                                           script did not load unlinks nothing. #}
+                                        <button type="button" data-confirm-sso-unlink class="btn btn--ghost w-full">
                                             <i class="fas fa-unlink"></i><span data-i18n="account.ssoUnlinkAccount" data-i18n-params='{"provider": "{{ sso_provider_name }}"}'>Unlink {{ sso_provider_name }} account</span>
                                         </button>
                                     </form>

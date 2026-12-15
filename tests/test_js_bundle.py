@@ -61,14 +61,16 @@ META = {
             "imports": [{"path": "static/dist/chunks/chunk-DDDD4444.js", "kind": "import-statement"}],
         },
         "static/dist/share-page-GGGG7777.js": {"entryPoint": "static/js/share-page.js", "imports": []},
-        "static/dist/account/main-LLLL1111.js": {"entryPoint": "static/js/account/main.js", "imports": []},
+        # The page scripts of /account and /admin import their modules
+        # statically (the name rule of the meeting bot is in a shared chunk);
+        # the Jobs tab is an entry of its own, imported when the page starts.
+        "static/dist/account/main-LLLL1111.js": {
+            "entryPoint": "static/js/account/main.js",
+            "imports": [{"path": "static/dist/chunks/chunk-DDDD4444.js", "kind": "import-statement"}],
+        },
         "static/dist/admin/main-MMMM2222.js": {"entryPoint": "static/js/admin/main.js", "imports": []},
-        "static/dist/modules/admin/asr-models-HHHH8888.js": {
-            "entryPoint": "static/js/modules/admin/asr-models.js", "imports": []},
         "static/dist/modules/admin/jobs-JJJJ9999.js": {
             "entryPoint": "static/js/modules/admin/jobs.js", "imports": []},
-        "static/dist/modules/utils/meeting-bot-KKKK0000.js": {
-            "entryPoint": "static/js/modules/utils/meeting-bot.js", "imports": []},
     },
 }
 
@@ -77,11 +79,9 @@ PAGES = {
     "/": [("app.modular.js", "dist/app.modular-AAAA1111.js")],
     "/admin": [("global-header.js", "dist/global-header-EEEE5555.js"),
                ("admin/main.js", "dist/admin/main-MMMM2222.js"),
-               ("modules/admin/asr-models.js", "dist/modules/admin/asr-models-HHHH8888.js"),
                ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js")],
     "/account": [("global-header.js", "dist/global-header-EEEE5555.js"),
-                 ("account/main.js", "dist/account/main-LLLL1111.js"),
-                 ("modules/utils/meeting-bot.js", "dist/modules/utils/meeting-bot-KKKK0000.js")],
+                 ("account/main.js", "dist/account/main-LLLL1111.js")],
     "/inquire": [("inquire-modules.js", "dist/inquire-modules-FFFF6666.js")],
     "share": [("share-page.js", "dist/share-page-GGGG7777.js")],
 }
@@ -152,7 +152,7 @@ def test_the_metafile_gives_each_entry_its_file_and_its_static_chunks():
                                          ("dist/chunks/chunk-BBBB2222.js", "dist/chunks/chunk-DDDD4444.js"))
     # A dynamic import is not preloaded; it loads when the feature is used.
     assert "dist/chunks/pane-CCCC3333.js" not in entries["app.modular.js"][1]
-    assert entries["modules/admin/asr-models.js"] == ("dist/modules/admin/asr-models-HHHH8888.js", ())
+    assert entries["modules/admin/jobs.js"] == ("dist/modules/admin/jobs-JJJJ9999.js", ())
     assert not any(name.endswith(".map") for name, _ in entries.values())
 
 
@@ -170,6 +170,15 @@ def test_a_page_loads_the_bundle_when_it_is_built(world, manifest, path):
         assert preloads == ["/static/dist/app.modular-AAAA1111.js", "/static/dist/chunks/chunk-BBBB2222.js",
                             "/static/dist/chunks/chunk-DDDD4444.js"]
         assert body.index("modulepreload") < body.index('src="/static/dist/app.modular-AAAA1111.js"')
+    # The page scripts of /account and /admin are preloaded with their chunks.
+    for page, entry, chunks in (("/account", "/static/dist/account/main-LLLL1111.js",
+                                 ["/static/dist/chunks/chunk-DDDD4444.js"]),
+                                ("/admin", "/static/dist/admin/main-MMMM2222.js", [])):
+        if path == page:
+            body = html.split("</head>", 1)[1]
+            preloads = re.findall(r'<link rel="modulepreload" href="([^"]+)">', body)
+            assert preloads[:1 + len(chunks)] == [entry] + chunks, (path, preloads)
+            assert body.index(f'<link rel="modulepreload" href="{entry}">') < body.index(f'src="{entry}"')
     # No preload in <head>: the compiled stylesheet stays its last <link> (test_page_assets.py).
     assert "modulepreload" not in html.split("</head>", 1)[0], path
 

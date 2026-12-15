@@ -59,16 +59,6 @@
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23aaa' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
         }
     </style>
-    <script type="application/json" id="admin-bootstrap">{{ {
-        'userLanguage': user_language,
-        'nowYear': now.year,
-        'isGroupAdminOnly': is_group_admin_only,
-        'inquireModeEnabled': inquire_mode_enabled,
-        'globalRetentionDays': global_retention_days,
-        'asrModelsModuleUrl': js_module_url('modules/admin/asr-models.js'),
-        'jobsModuleUrl': js_module_url('modules/admin/jobs.js'),
-    } | tojson }}</script>
-    <script type="module" src="{{ js_module_url('admin/main.js') }}"></script>
     <!-- Tailwind utilities, compiled at build time (scripts/build_css.sh). Last in
          <head> so that, as with the former runtime build, they follow the page's
          own stylesheets in the cascade. -->
@@ -76,6 +66,19 @@
     {% include 'includes/ui_theme.html' %}
 </head>
 <body class="bg-[var(--bg-primary)] text-[var(--text-primary)] h-full flex flex-col overflow-hidden">
+    <script type="application/json" id="admin-bootstrap">{{ {
+        'userLanguage': user_language,
+        'nowYear': now.year,
+        'isGroupAdminOnly': is_group_admin_only,
+        'inquireModeEnabled': inquire_mode_enabled,
+        'globalRetentionDays': global_retention_days,
+        'jobsModuleUrl': js_module_url('modules/admin/jobs.js'),
+    } | tojson }}</script>
+    <!-- The page's script: the bundle of static/dist when it is built, else
+         the source module (src/utils/js_bundle.py). In <body>, so the preload
+         links stay out of <head>. -->
+    {{ js_module_preload('admin/main.js') }}
+    <script type="module" src="{{ js_module_url('admin/main.js') }}"></script>
     {% set page_label = ('Team Management' if is_team_admin and not current_user.is_admin else 'Admin') %}
     {% set page_label_key = ('nav.groupManagement' if is_team_admin and not current_user.is_admin else 'admin.title') %}
     {% include 'components/page-header.html' %}

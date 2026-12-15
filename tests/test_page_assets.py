@@ -358,10 +358,10 @@ def test_account_and_admin_templates_carry_only_bootstrap_json_and_a_module():
     [
         ("/account", "account-bootstrap", "account/main.js",
          ("userLanguage", "accountUrl", "urlRoot", "nowYear", "enableInternalSharing",
-          "enableAutoDeletion", "userAdminGroups", "meetingBotModuleUrl")),
+          "enableAutoDeletion", "userAdminGroups")),
         ("/admin", "admin-bootstrap", "admin/main.js",
          ("userLanguage", "nowYear", "isGroupAdminOnly", "inquireModeEnabled",
-          "globalRetentionDays", "asrModelsModuleUrl", "jobsModuleUrl")),
+          "globalRetentionDays", "jobsModuleUrl")),
     ],
 )
 def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, bootstrap_id, module, fields):
@@ -389,6 +389,73 @@ def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, 
         for url in module_urls
     ), (path, module_urls)
     assert f"js_module_url('{module}')" in _read("account.html" if path == "/account" else "admin.html")
+
+
+@pytest.mark.parametrize("page, script, statement", [
+    ("account.html", "account/main.js",
+     "import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from '../modules/utils/meeting-bot.js';"),
+    ("admin.html", "admin/main.js", "import * as AsrModels from '../modules/admin/asr-models.js';"),
+])
+def test_the_page_scripts_import_their_modules_statically(page, script, statement):
+    """A module that cannot be fetched then fires "error" on the page's
+    module script element, which the startup supervisor of
+    includes/loading_overlay.html answers with a reload (#712). A dynamic
+    import that fails rejects a promise only, and the supervisor sees nothing.
+    The Jobs tab of /admin is the one dynamic import, as it was in the page."""
+    source = open(os.path.join(ROOT, "static", "js", script), encoding="utf-8").read()
+    assert statement in source, script
+    dynamic = re.findall(r"\bimport\(([^)]*)\)", source)
+    assert dynamic == (["pageData.jobsModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
+    # The relative path names a file, in the source tree and for esbuild alike.
+    target = re.search(r"from '(\.\./[^']+)'", statement).group(1)
+    assert os.path.isfile(os.path.normpath(os.path.join(ROOT, "static", "js", os.path.dirname(script), target)))
+    # The page loads the supervisor before the script, and no module URL of
+    # these two modules is left in the page data.
+    text = _read(page)
+    assert text.index("{% include 'includes/loading_overlay.html' %}") < text.index(f"js_module_url('{script}')")
+    assert "asrModelsModuleUrl" not in text and "meetingBotModuleUrl" not in text
+    assert "window.t =" not in source  # no script or handler of the pages reads a global t
+
+
+def test_the_sso_unlink_button_sends_nothing_without_the_page_script():
+    """The confirmation of "Unlink SSO account" is in static/js/account/main.js.
+    The button is type="button" with no handler of its own, so a page whose
+    script did not load sends no unlink request; the script sends the form
+    (with its CSRF field) after the confirmation."""
+    with app.app_context():
+        s = uuid.uuid4().hex[:8]
+        user = User(username=f"pa_{s}", email=f"pa_{s}@local.test", password="x", ui_language="en",
+                    sso_provider="Keycloak", sso_subject=f"sub-{s}")
+        db.session.add(user)
+        db.session.commit()
+        try:
+            client = _Client(app, app.response_class)
+            with client.session_transaction() as sess:
+                sess["_user_id"] = str(user.id)
+                sess["_fresh"] = True
+            with patch("src.api.auth.is_sso_enabled", return_value=True), patch("src.api.auth.init_sso_client"):
+                html = client.get("/account").get_data(as_text=True)
+        finally:
+            db.session.delete(db.session.get(User, user.id))
+            db.session.commit()
+    form = re.search(r'<form method="POST" action="/auth/sso/unlink">(.*?)</form>', html, re.S)
+    assert form, "the unlink form is not in the page"
+    controls = re.findall(r"<(?:button|input)\b[^>]*>", form.group(1))
+    assert len(controls) == 2, controls
+    assert 'type="hidden"' in controls[0] and 'name="csrf_token"' in controls[0]
+    button = controls[1]
+    assert button.startswith("<button") and "data-confirm-sso-unlink" in button
+    assert 'type="button"' in button
+    # Nothing in the form sends it: no submit control, no inline handler.
+    assert not re.search(r'type="(?:submit|image)"', form.group(1))
+    assert not re.search(r"\son\w+=", form.group(1))
+    # The page script asks first and sends the button's form on "yes" only.
+    source = open(os.path.join(ROOT, "static", "js", "account", "main.js"), encoding="utf-8").read()
+    start = source.index("document.querySelectorAll('[data-confirm-sso-unlink]')")
+    handler = source[start:source.index("document.addEventListener('DOMContentLoaded'", start)]
+    assert "const form = button.form;" in handler and "confirmDialog({" in handler
+    assert ".then((ok) => { if (ok && form) form.submit(); });" in handler
+    assert handler.count("submit(") == 1
 
 
 WORKER_SCRIPT = re.compile(r'<script src="/static/js/service-worker-client\.js\?v=[^"]+"( data-register)?></script>')

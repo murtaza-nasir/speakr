@@ -1,6 +1,13 @@
 // Admin dashboard behaviour, extracted from templates/admin.html.
 // The template carries only the bootstrap JSON below and loads this module.
 
+// Pure schema, label and payload helpers for the Transcription models
+// panel, in a module so static/js tests can import the same file. A static
+// import: when the file cannot be fetched, this module's script element
+// fires "error", which the startup supervisor of
+// templates/includes/loading_overlay.html answers with a reload (#712).
+import * as AsrModels from '../modules/admin/asr-models.js';
+
 const pageData = JSON.parse(document.getElementById('admin-bootstrap').textContent);
 
         // Initialize i18n
@@ -53,14 +60,7 @@ const pageData = JSON.parse(document.getElementById('admin-bootstrap').textConte
         });
     
 
-// Pure schema, label and payload helpers for the Transcription models
-// panel. Loaded as a module so static/js tests can import the same file.
-// Its failure must not keep the rest of the admin page from mounting.
-import(pageData.asrModelsModuleUrl).then((AsrModels) => {
-    window.AsrModels = AsrModels;
-}).catch((error) => {
-    console.error('Error loading transcription models module:', error);
-});
+window.AsrModels = AsrModels;
 
         const { createApp, ref, computed, onMounted, watch, nextTick } = Vue
         

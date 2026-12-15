@@ -1,6 +1,11 @@
 // Account page behaviour, extracted from templates/account.html.
 // The template carries only the bootstrap JSON below and loads this module.
 
+// A static import: when the file cannot be fetched, this module's script
+// element fires "error", which the startup supervisor of
+// templates/includes/loading_overlay.html answers with a reload (#712).
+import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from '../modules/utils/meeting-bot.js';
+
 const pageData = JSON.parse(document.getElementById('account-bootstrap').textContent);
 
         // Initialize i18n
@@ -279,9 +284,6 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 }
             }
         }
-
-        // Keep t available to inline handlers after the page is translated.
-        window.t = (key, params) => t(key, params);
 
         document.querySelectorAll('[data-confirm-sso-unlink]').forEach((button) => {
             button.addEventListener('click', (event) => {
@@ -5714,7 +5716,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
         // sent only when the feature is on for this account. An empty name
         // means the name the administrator set; any other name follows the
         // rule the form of "Record a meeting" and the server apply.
-        import(pageData.meetingBotModuleUrl).then(({ NAME_MAX_LENGTH, nameProblem, nameProblemKey }) => {
+        {
             const box = document.getElementById('meetingBotPrefs');
             const input = document.getElementById('meeting_bot_name');
             const error = document.getElementById('meetingBotNameError');
@@ -5742,7 +5744,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     .catch(() => { /* the section stays hidden */ });
             }
     
-        });
+        }
 
         // Timezone select (#412): every zone the browser knows; "Automatic"
         // follows this device. The detected zone goes with the form.
