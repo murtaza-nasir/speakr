@@ -16,7 +16,7 @@ import pytest
 from src.database import db
 from tests.ingestion_char_support import check, knobs, media, needs_ffmpeg, world  # noqa: F401
 
-pytestmark = needs_ffmpeg
+pytestmark = [needs_ffmpeg, pytest.mark.slow]
 
 INLINE = {"convert_workers": 0}
 DEFERRED = {"convert_workers": 1}

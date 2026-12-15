@@ -405,6 +405,7 @@ def _db_look(work, username):
         con.close()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("extra,expected", [({}, ("cards", "emerald", "top")),
                                             ({"DEFAULT_UI_THEME": "desk", "DEFAULT_COLOR_SCHEME": "teal",
                                               "DEFAULT_AUDIO_PLAYER_POSITION": "bottom"},
@@ -422,6 +423,7 @@ def test_the_admin_from_the_environment_gets_the_defaults(extra, expected):
         shutil.rmtree(work, ignore_errors=True)
 
 
+@pytest.mark.slow
 def test_the_interactive_admin_script_writes_the_defaults():
     work = tempfile.mkdtemp(prefix="speakr-newtheme-")
     try:
