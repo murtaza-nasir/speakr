@@ -23,7 +23,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import Recording, User
+from src.models import ProcessingJob, Recording, TranscriptionUsage, User
 import src.tasks.processing as proc
 from src.services.transcription.base import (
     ConnectorSpecifications, TranscriptionResponse, TranscriptionSegment,
@@ -360,9 +360,20 @@ def recording():
         path = os.path.join(app.config['UPLOAD_FOLDER'], f'dln_{rec.id}.mp3')
         with open(path, 'wb') as handle:
             handle.write(b'\x00' * 1024)
-        yield SimpleNamespace(id=rec.id, path=path)
-        if os.path.exists(path):
-            os.remove(path)
+        recording_id, user_id = rec.id, user.id
+        try:
+            yield SimpleNamespace(id=recording_id, path=path)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+            # Each call to the real worker records two minutes for the fake
+            # file. Do not change the baseline of later usage/overview tests.
+            db.session.rollback()
+            ProcessingJob.query.filter_by(recording_id=recording_id).delete()
+            TranscriptionUsage.query.filter_by(user_id=user_id).delete()
+            Recording.query.filter_by(id=recording_id).delete()
+            User.query.filter_by(id=user_id).delete()
+            db.session.commit()
 
 
 def _ingest(recording, connector, needs_chunking=False, task=None):
