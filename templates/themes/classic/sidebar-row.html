@@ -15,10 +15,13 @@
                             <!-- Selection checkbox: absolutely positioned in
                                  the top-right corner so it doesn't reflow
                                  the title or change card heights when the
-                                 user toggles selection mode. -->
+                                 user toggles selection mode. Its stacking
+                                 order is below the sticky group header and
+                                 the sticky "Select all" row, so the checkbox
+                                 is hidden under them like the rest of the row. -->
                             <div v-if="selectionMode"
                                  @click.stop="handleRecordingClick(recording, $event, visibleRecordingIds)"
-                                 class="absolute top-2 right-2 z-10">
+                                 class="absolute top-2 right-2 z-[1]">
                                 <input type="checkbox"
                                        :checked="isSelected(recording.id)"
                                        class="selection-checkbox"

@@ -1997,16 +1997,27 @@ body {
     outline-offset: 2px;
 }
 
+:root { --select-master-height: 44px; }
+
 /* Selection mode, above the list: the count on the left and the master
    checkbox on the right. --select-col-inset is the distance of the row
    checkboxes from the edge of the sidebar, so the master checkboxes are in
    the same column; a theme with other row margins sets the variable. */
 .select-master {
+    /* Stays at the top of the list while the list scrolls; the sticky
+       header of a date group is then below this row, at
+       --select-master-height. */
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    box-sizing: border-box;
+    height: var(--select-master-height);
+    background: var(--select-master-bg, var(--bg-secondary));
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    padding: 8px var(--select-col-inset, 8px) 8px var(--sp-3);
+    padding: 0 var(--select-col-inset, 8px) 0 var(--sp-3);
     border-bottom: 1px solid var(--border-primary);
 }
 

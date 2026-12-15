@@ -1069,3 +1069,9 @@ html[data-ui-theme="cards"] .ph-pane--transcript .speaker-run { padding: 10px 14
    checkboxes, and the count has the inset of the group titles. */
 html[data-ui-theme="cards"] .select-master { padding-inline: 20px 21px; }
 html[data-ui-theme="cards"] .recording-group-header .recording-group-header__select { inset-inline-end: 21px; }
+
+/* Selection mode: the "Select all" row is sticky at the top of the list,
+   and the sticky header of a date group is below that row. */
+html[data-ui-theme="cards"] .select-master { --select-master-bg: var(--sb-bg); }
+html[data-ui-theme="cards"] body .sidebar .recording-group-header.is-selecting,
+html[data-ui-theme="cards"] body .recording-group-header.is-selecting { top: var(--select-master-height); }

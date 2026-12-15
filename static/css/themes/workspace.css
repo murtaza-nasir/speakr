@@ -1697,3 +1697,9 @@ html[data-ui-theme="workspace"] .select-master__all { flex-direction: row-revers
 html[data-ui-theme="workspace"] .sidebar .recording-group-header.is-selecting,
 html[data-ui-theme="workspace"] .recording-group-header.is-selecting { padding-inline-start: calc(14px + 28px); }
 html[data-ui-theme="workspace"] .recording-group-header .recording-group-header__select { inset-inline-start: 14px; inset-inline-end: auto; }
+
+/* Selection mode: the "Select all" row is sticky at the top of the list,
+   and the sticky header of a date group is below that row. */
+html[data-ui-theme="workspace"] .select-master { --select-master-bg: var(--bg-secondary); }
+html[data-ui-theme="workspace"] body .sidebar .recording-group-header.is-selecting,
+html[data-ui-theme="workspace"] body .recording-group-header.is-selecting { top: var(--select-master-height); }

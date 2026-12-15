@@ -1123,3 +1123,12 @@ html[data-ui-theme="classic"] .ph-pane .prose-flush { font-size: 15px; }
    checkboxes, and the count has the inset of the group titles. */
 html[data-ui-theme="classic"] .select-master { padding-inline: 20px 15px; }
 html[data-ui-theme="classic"] .recording-group-header .recording-group-header__select { inset-inline-end: 15px; }
+
+/* Selection mode: the "Select all" row is sticky at the top of the list,
+   and the sticky header of a date group is below that row. */
+html[data-ui-theme="classic"] .select-master { --select-master-bg: var(--bg); }
+html[data-ui-theme="classic"] body .sidebar .recording-group-header.is-selecting,
+html[data-ui-theme="classic"] body .recording-group-header.is-selecting { top: var(--select-master-height); }
+@media (max-width: 1023px) {
+    html[data-ui-theme="classic"] .select-master { --select-master-bg: var(--surface); }
+}

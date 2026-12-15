@@ -203,3 +203,66 @@ def test_a_master_checkbox_selects_its_recordings_and_shows_a_partial_state(sess
     state = read()
     assert state["allState"] == "none" and state["countText"].startswith("0"), state
     assert not problems.errors, problems.errors
+
+
+# One scroll position of the list: where the sticky parts are, and every row
+# checkbox whose middle is under a sticky part but is drawn over that part.
+SCROLLED = """(top) => {
+    const list = document.querySelector('.sidebar-list');
+    list.scrollTop = top;
+    const rect = (el) => el.getBoundingClientRect();
+    const bar = rect(document.querySelector('[data-select-master]'));
+    const headers = [...document.querySelectorAll('.recording-group-header')].map(rect);
+    const covers = [bar, ...headers];
+    let under = 0; const over = [];
+    for (const box of document.querySelectorAll('[data-recording-id] .selection-checkbox')) {
+        const r = rect(box); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (!covers.some((c) => y > c.top + 1 && y < c.bottom - 1 && x > c.left && x < c.right)) continue;
+        under += 1;
+        if (document.elementFromPoint(x, y) === box) over.push({x: Math.round(x), y: Math.round(y)});
+    }
+    return {scrollTop: list.scrollTop, max: list.scrollHeight - list.clientHeight, listTop: Math.round(rect(list).top),
+            barTop: Math.round(bar.top), barBottom: Math.round(bar.bottom),
+            headerTops: headers.map((h) => Math.round(h.top)), under, over};
+}"""
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_the_select_all_row_stays_at_the_top_and_no_row_checkbox_is_drawn_over_it(session, theme):
+    """While the list scrolls in selection mode, the row with the count and
+    "Select all" stays at the top, a sticky group header stays below that
+    row, and the checkbox of a row that passes under either is hidden like
+    the rest of the row (two checkboxes were visible side by side before)."""
+    page, problems = session
+    _set_theme(page, theme)
+    problems.reset()
+    try:
+        # A window low enough for the three seeded recordings to scroll; the
+        # rows of the compact themes need a lower one.
+        for height in (420, 320, 260):
+            page.set_viewport_size({"width": 1400, "height": height})
+            _selection_mode(page, theme)
+            page.locator("[data-select-all]").click()
+            first = page.evaluate(SCROLLED, 0)
+            if first["max"] >= 40:
+                break
+        if first["max"] < 40:
+            precondition_unmet(f"{theme}: the list does not scroll at this height ({first})")
+        under = stuck = 0
+        for top in range(0, first["max"] + 4, 4):
+            at = page.evaluate(SCROLLED, top)
+            assert at["barTop"] == first["listTop"], f"{theme}: the Select all row moved with the list: {at}"
+            assert not at["over"], f"{theme}: a row checkbox is drawn over a sticky part at scroll {top}: {at}"
+            under += at["under"]
+            # A sticky header rests directly below the row (a header at the
+            # end of its group then leaves upward, under the row).
+            stuck += sum(1 for h in at["headerTops"] if abs(h - at["barBottom"]) <= 1) if top >= 8 else 0
+        assert under, f"{theme}: no row checkbox passed under a sticky part, so nothing was checked"
+        if theme != "default":  # the group headers of the default theme are not sticky
+            assert stuck, f"{theme}: no group header stayed below the Select all row"
+        # The master checkbox is in reach at the end of the list.
+        page.locator("[data-select-all]").click()
+        assert page.evaluate(f"({STATE})().allState") == "none"
+    finally:
+        page.set_viewport_size({"width": 1400, "height": 900})
+    assert not problems.errors, problems.errors

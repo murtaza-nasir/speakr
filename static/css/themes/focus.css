@@ -1268,3 +1268,9 @@ html[data-ui-theme="focus"] .ph-tabs { background: var(--f-surface); border-top:
 html[data-ui-theme="focus"] .ph-pane__body { padding-inline: max(20px, var(--ph-safe-l)) max(20px, var(--ph-safe-r)); }
 html[data-ui-theme="focus"] body .ph-pane .prose-flush { padding-inline: 0 !important; }
 html[data-ui-theme="focus"] .ph-sheet__title { font-size: 19px; }
+
+/* Selection mode: the "Select all" row is sticky at the top of the list,
+   and the sticky header of a date group is below that row. */
+html[data-ui-theme="focus"] .select-master { --select-master-bg: var(--f-bg); }
+html[data-ui-theme="focus"] body .sidebar .recording-group-header.is-selecting,
+html[data-ui-theme="focus"] body .recording-group-header.is-selecting { top: var(--select-master-height); }
