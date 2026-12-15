@@ -20,6 +20,7 @@ from typing import List, Dict, Any, Optional, Tuple, TYPE_CHECKING
 
 from src.utils.ffmpeg_utils import convert_to_mp3, decode_ffmpeg_output, FFmpegError, FFmpegNotFoundError
 from src.utils.log_filters import loggable_error, loggable_path
+from src.utils.speaker_labels import is_unidentified_speaker
 
 if TYPE_CHECKING:
     from src.services.transcription.base import ConnectorSpecifications
@@ -1060,7 +1061,7 @@ def _reference_spans(segments):
         if not isinstance(seg, dict):
             seg = {k: getattr(seg, k, None) for k in ('speaker', 'start_time', 'start', 'end_time', 'end')}
         speaker = seg.get('speaker')
-        if not isinstance(speaker, str) or not speaker or speaker == 'Unknown':
+        if is_unidentified_speaker(speaker):
             speaker = None
         try:
             start = float(seg['start_time'] if seg.get('start_time') is not None else seg.get('start'))

@@ -1045,6 +1045,17 @@ def test_reference_does_not_bridge_an_interruption(tmp_path, interruption):
         run.assert_not_called()
 
 
+@pytest.mark.parametrize("placeholder", ["UNKNOWN_SPEAKER", "Unknown Speaker 2", "unidentified #3",
+                                         "   ", "speaker", "Spk"])
+def test_unknown_labels_block_other_samples_but_never_get_a_reference(placeholder):
+    # The ASR endpoint uses UNKNOWN_SPEAKER for an unlabelled first turn.
+    # Do not let a placeholder use one of the four reference slots.
+    segments = [{"speaker": placeholder, "start": 0, "end": 5},
+                {"speaker": "A", "start": 4, "end": 6},
+                {"speaker": "Unknown Mortal", "start": 6, "end": 10}]
+    assert ac._reference_windows(segments, 2, 10) == {"Unknown Mortal": (6, 4)}
+
+
 def test_only_isolated_parts_can_be_reference_samples(tmp_path):
     segments = [
         {"speaker": "A", "start": 0, "end": 6},

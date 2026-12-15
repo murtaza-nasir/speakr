@@ -62,6 +62,12 @@ def normalize_label(name):
     return " ".join(unicodedata.normalize("NFKC", name).split()).lower()
 
 
+def is_unidentified_speaker(name):
+    """A missing label or placeholder, as distinct from a numbered voice."""
+    text = normalize_label(name)
+    return not text or text in _BARE or bool(_UNKNOWN.match(text))
+
+
 def is_generic_speaker_label(name):
     """True when `name` is a diarization label, False for a name a person gave.
 
