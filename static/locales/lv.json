@@ -945,6 +945,7 @@
       "channel_id": "Kanāli",
       "boost_param": "Vārdu pastiprināšanas stiprums",
       "hotword_id": "Atslēgvārdu saraksta ID",
+      "voiceprint_ids": "Reģistrēto balss nospiedumu ID",
       "staging_prefix": "Pagaidu prefikss",
       "model_diarizes": "Modelis piešķir runātāju etiķetes",
       "max_duration_seconds": "Maksimālais audio ilgums vienā pieprasījumā (sekundes)",

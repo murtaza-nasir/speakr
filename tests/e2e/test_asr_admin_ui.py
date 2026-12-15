@@ -431,6 +431,57 @@ def test_whisper_options_for_compatible_endpoints_are_off_until_set(admin):
     admin.check()
 
 
+def test_tencent_voiceprint_ids_are_entered_saved_reopened_and_cleared(admin):
+    """The Tencent connector has a text field for the voiceprint IDs enrolled
+    in the Tencent account (#822). The text is saved, is shown again when the
+    model is reopened, and an emptied field is saved as empty."""
+    page = admin.page
+    label = "Tencent with voiceprints"
+    field = "#asr-field-voiceprint_ids"
+
+    def show_field():
+        if not page.locator(field).count():
+            page.locator(ADVANCED).click()
+        page.locator(field).wait_for(state="visible", timeout=10000)
+
+    def stored():
+        return next(m for m in admin.document()["models"] if m["label"] == label)
+
+    admin.open_panel()
+    admin.open_add()
+    admin.choose("tencent_asr")
+    if page.locator(DIALOG).is_visible():
+        admin.confirm(accept=True)
+    show_field()
+    assert page.locator(field).input_value() == ""
+    wrapper = page.locator('[data-asr-field="voiceprint_ids"]')
+    assert en("adminDashboard.asrFields.voiceprint_ids") in wrapper.locator("label").inner_text()
+    assert "Tencent" in wrapper.inner_text()
+    page.locator("#asr-field-secret_id").fill("AKIDtest")
+    page.locator("#asr-field-secret_key").fill("tencent-secret")
+    page.locator(field).fill("vp-ana, vp-ben")
+    page.locator(LABEL).fill(label)
+    admin.save()
+    try:
+        assert stored()["connector"] == "tencent_asr"
+        assert stored()["config"]["voiceprint_ids"] == "vp-ana, vp-ben"
+
+        admin.open_edit(label)
+        show_field()
+        assert page.locator(field).input_value() == "vp-ana, vp-ben"
+        page.locator(field).fill("")
+        admin.save()
+        assert stored()["config"]["voiceprint_ids"] == ""
+
+        admin.open_edit(label)
+        show_field()
+        assert page.locator(field).input_value() == ""
+        admin.close_modal()
+    finally:
+        admin.delete(stored()["id"])
+    admin.check()
+
+
 def test_asr_model_hint_lists_whisperx_models(admin):
     page = admin.page
     admin.open_panel()

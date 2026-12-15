@@ -324,7 +324,9 @@ class TencentASRConnector(BaseTranscriptionConnector):
                 'model': {'type': 'string', 'enum': list(MODELS), 'default': MODELS[0],
                           'description': 'Tencent ASR engine model'},
                 'voiceprint_ids': {'type': 'string', 'default': '',
-                                   'description': 'Comma-separated enrolled voiceprint IDs for meeting-engine role recognition'},
+                                   'description': 'Comma-separated IDs of voiceprints enrolled in the Tencent account. '
+                                                  'For these voices the meeting engine returns the enrolled name. '
+                                                  'Role recognition is billed by Tencent.'},
                 'hotword_id': {'type': 'string', 'default': '', 'description': 'Hotword list id'},
                 'timeout': {'type': 'number', 'default': 1800, 'description': 'Request timeout in seconds'},
                 'poll_interval': {'type': 'number', 'default': 5, 'description': 'Seconds between status polls'},

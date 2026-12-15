@@ -387,3 +387,31 @@ def test_role_recognition_from_the_request_to_the_stored_transcript(monkeypatch,
         assert [s['speaker'] for s in json.loads(result.to_storage_format())] == stored
     else:
         assert [(s.speaker, s.identified_speaker) for s in result.segments] == [(None, None)] * 3
+
+
+@pytest.mark.parametrize('locale', ['en', 'de', 'es', 'fr', 'lv', 'pt-BR', 'ru', 'zh'])
+def test_every_option_has_a_label_in_every_language(locale):
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, 'static', 'locales', f'{locale}.json'), encoding='utf-8') as handle:
+        labels = json.load(handle)['adminDashboard']['asrFields']
+    for name in mod.TencentASRConnector.get_config_schema()['properties']:
+        assert labels.get(name, '').strip(), f'{locale}: no label for {name}'
+
+
+def test_the_form_has_an_english_label_for_every_option():
+    import os
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, 'static', 'js', 'modules', 'admin', 'asr-models.js'), encoding='utf-8') as handle:
+        source = handle.read()
+    block = source[source.index('export const FIELD_LABELS'):]
+    block = block[:block.index('});')]
+    for name in mod.TencentASRConnector.get_config_schema()['properties']:
+        assert re.search(rf"^\s*{name}: '", block, re.M), f'FIELD_LABELS has no {name}'
+
+
+def test_the_voiceprint_option_is_a_text_field_with_a_description():
+    option = mod.TencentASRConnector.get_config_schema()['properties']['voiceprint_ids']
+    assert (option['type'], option['default']) == ('string', '')
+    assert 'Tencent' in option['description'] and 'TENCENT_' not in option['description']

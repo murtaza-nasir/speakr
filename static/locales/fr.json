@@ -945,6 +945,7 @@
       "channel_id": "Canaux",
       "boost_param": "Intensité du renforcement des mots",
       "hotword_id": "ID de la liste de mots-clés",
+      "voiceprint_ids": "ID des empreintes vocales enregistrées",
       "staging_prefix": "Préfixe de transit",
       "model_diarizes": "Le modèle attribue des étiquettes de locuteur",
       "max_duration_seconds": "Audio le plus long par requête (secondes)",

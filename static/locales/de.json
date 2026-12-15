@@ -945,6 +945,7 @@
       "channel_id": "Kanäle",
       "boost_param": "Stärke der Wortverstärkung",
       "hotword_id": "Hotword-Listen-ID",
+      "voiceprint_ids": "Registrierte Stimmabdruck-IDs",
       "staging_prefix": "Staging-Präfix",
       "model_diarizes": "Modell vergibt Sprecherlabels",
       "max_duration_seconds": "Längstes Audio pro Anfrage (Sekunden)",

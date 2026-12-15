@@ -945,6 +945,7 @@
       "channel_id": "Canais",
       "boost_param": "Intensidade do reforço de palavras",
       "hotword_id": "ID da lista de palavras-chave",
+      "voiceprint_ids": "IDs das impressões de voz registradas",
       "staging_prefix": "Prefixo de preparação",
       "model_diarizes": "O modelo atribui rótulos de falante",
       "max_duration_seconds": "Áudio mais longo por solicitação (segundos)",

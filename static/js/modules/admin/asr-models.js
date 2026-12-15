@@ -53,6 +53,7 @@ export const FIELD_LABELS = Object.freeze({
   channel_id: 'Channels',
   boost_param: 'Word boost strength',
   hotword_id: 'Hotword list ID',
+  voiceprint_ids: 'Enrolled voiceprint IDs',
   staging_prefix: 'Staging prefix',
   model_diarizes: 'Model assigns speaker labels',
   max_duration_seconds: 'Longest audio per request (seconds)',

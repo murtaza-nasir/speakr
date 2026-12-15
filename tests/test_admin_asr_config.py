@@ -293,6 +293,57 @@ def test_update_clear_secrets_removes_the_stored_key(admin_client, clean_env):
     assert ac.get_model(created['id'], reveal_key=True)['config']['api_key'] == ''
 
 
+def test_tencent_voiceprint_ids_are_entered_saved_read_back_and_cleared(admin_client, clean_env):
+    """The admin form holds the option as one text field with commas. The
+    text is stored as typed, is returned to the form, reaches the connector
+    as a list, and an emptied field removes the IDs."""
+    schema = next(c for c in admin_client.get('/admin/asr-config').get_json()['connectors']
+                  if c['name'] == 'tencent_asr')['config_schema']
+    assert schema['properties']['voiceprint_ids']['type'] == 'string'
+
+    payload = _tencent_payload()
+    payload['config']['voiceprint_ids'] = ' vp-ana, vp-ben ,vp-ana'
+    response = admin_client.post('/admin/asr-config/models', json=payload)
+    assert response.status_code == 201, response.get_json()
+    profile_id = response.get_json()['model']['id']
+
+    def shown():
+        models = admin_client.get('/admin/asr-config').get_json()['models']
+        return next(m for m in models if m['id'] == profile_id)['config'].get('voiceprint_ids')
+
+    assert shown() == ' vp-ana, vp-ben ,vp-ana'
+    assert ac.get_connector(profile_id).voiceprint_ids == ['vp-ana', 'vp-ben']
+
+    # A save of another field keeps the IDs.
+    response = admin_client.post(f'/admin/asr-config/models/{profile_id}', json={'config': {'timeout': 900}})
+    assert response.status_code == 200
+    assert shown() == ' vp-ana, vp-ben ,vp-ana'
+
+    response = admin_client.post(f'/admin/asr-config/models/{profile_id}',
+                                 json={'config': {'voiceprint_ids': 'vp-cy'}})
+    assert response.status_code == 200
+    assert shown() == 'vp-cy'
+    assert ac.get_connector(profile_id).voiceprint_ids == ['vp-cy']
+
+    # The emptied text field is sent as an empty string.
+    response = admin_client.post(f'/admin/asr-config/models/{profile_id}',
+                                 json={'config': {'voiceprint_ids': ''}})
+    assert response.status_code == 200
+    assert shown() == ''
+    assert ac.get_connector(profile_id).voiceprint_ids == []
+
+
+def test_tencent_voiceprint_ids_of_a_wrong_type_are_an_invalid_config(admin_client, clean_env):
+    payload = _tencent_payload()
+    payload['config']['voiceprint_ids'] = 7
+    response = admin_client.post('/admin/asr-config/test', json={
+        'connector': 'tencent_asr', 'config': payload['config']})
+    assert response.status_code == 400
+    body = response.get_json()
+    assert body['code'] == 'invalid_asr_config'
+    assert 'voiceprint' in (body.get('detail') or '').lower()
+
+
 def test_update_missing_404(admin_client, clean_env):
     response = admin_client.post('/admin/asr-config/models/m_missing', json={'label': 'X'})
     assert response.status_code == 404

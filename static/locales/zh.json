@@ -945,6 +945,7 @@
       "channel_id": "声道",
       "boost_param": "热词增强强度",
       "hotword_id": "热词表 ID",
+      "voiceprint_ids": "已注册的声纹 ID",
       "staging_prefix": "暂存前缀",
       "model_diarizes": "模型分配说话人标签",
       "max_duration_seconds": "单次请求最长音频（秒）",
