@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.2-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.3-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -238,7 +238,19 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.2)
+## Latest Release (v0.12.3)
+
+- Speakr can be started without transcription variables in `.env`. A default transcription model can be set in Admin > System settings > Transcription models, and administrators see a notice until a model is set.
+- OpenAI-compatible endpoints such as OpenRouter: speaker labels can be requested for a model of the OpenAI Whisper connector, hotwords can be sent as `keyterms`, and the largest file per request can be set. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
+- Chunked recordings: speakers are matched across chunks with the voice embeddings returned by the transcription service. The matching can be turned off with `MATCH_SPEAKERS_ACROSS_CHUNKS=false` or in System settings.
+- Chat: when a system message after the first position is rejected, later system messages are sent as user notes. With `FOLD_SYSTEM_MESSAGES=true` this form is used from the first request.
+- Secrets from files: every secret of the environment can be read from a file named in a `NAME_FILE` variable.
+- Duplicate uploads: with the new setting `replay_duplicate_uploads`, when an uploaded file already has a usable recording, that recording is returned. The setting is off by default.
+- Faster loading: text responses are compressed with gzip, the static files of a release are cached for 30 days, recording details are answered with ETags, and the conversion step is skipped when the uploaded file would be unchanged.
+- Selection mode: all recordings of the list or of a date group can be selected with one checkbox, and the row with the count is kept visible while the list is scrolled.
+- Fixed: stale speaker data after the retranscription of a chunked recording, and the "Record or upload" panel that was visible for a moment on every page load.
+
+### v0.12.2
 
 - API: `POST /api/v1/speakers/identify` returns the name and ID of the saved speaker that matches a voice embedding computed by a client. The endpoint is off by default, and a token with the new `voice` scope is required; see the [API reference](https://murtaza-nasir.github.io/speakr/user-guide/api-reference).
 - In the speaker dialog, the voice match is shown under the name field when a different name is entered for a speaker with a saved voice.
@@ -253,14 +265,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - The meeting time and the participants of a recording are included in the context of its summary.
 - A Word download no longer fails when formatted text contains a link.
 
-### v0.12.0
 
-- You can send a bot to a Teams, Zoom, Google Meet or Webex meeting to record the audio, and take notes in the meeting view while it records. The audio is stored as a new recording and is transcribed and summarized like an upload. A self-hosted Vexa or Attendee service and a permission for each user are required; see the [admin guide](https://murtaza-nasir.github.io/speakr/admin-guide/meeting-bots/).
-- While a recording is transcribed, the Transcript tab shows the stage, the progress or the elapsed time, and the same bar as the processing queue.
-- While the transcript is made, the Generate summary button is hidden on the Summary tab.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.2) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.3) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
