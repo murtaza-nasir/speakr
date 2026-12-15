@@ -956,8 +956,12 @@ def inject_app_version():
 # built, else the source modules under static/js (#725).
 from src.utils import js_bundle as _js_bundle
 _js_bundle.init_app(app, _app_version)
+# Versioned static files (?v=<app version>) of a built release are kept by
+# the browser for 30 days; STATIC_IMMUTABLE_CACHE=false: not registered.
+# Registered after js_bundle's hook, so it runs before it, and the one-year
+# header of a hashed bundle file is set last.
 from src.utils import static_cache as _static_cache
-_static_cache.init_app(app, _app_version)
+_static_cache.init_app(app)
 
 from src.utils.assistant_limits import MAX_QUESTION_CHARS as _max_question_chars
 

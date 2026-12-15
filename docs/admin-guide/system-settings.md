@@ -474,6 +474,10 @@ When a password is changed, reset by email, or set by an administrator, the acco
 
 **RESPONSE_COMPRESSION**: When `true`, text responses (HTML, CSS, JavaScript, JSON, SVG) of 500 bytes or more are compressed with gzip by the app for browsers that accept gzip. Set it to `false` behind a reverse proxy that compresses with brotli or zstd, or that rewrites response bodies; see [Using a Reverse Proxy for SSL](../getting-started/installation.md#using-a-reverse-proxy-for-ssl). Read at startup. Default: `true`.
 
+### Static file caching
+
+**STATIC_IMMUTABLE_CACHE**: When `true`, a static file that is requested with the running release in its address (`?v=<version>`) is answered with `Cache-Control: public, max-age=2592000, immutable`, so it is not requested again for 30 days. The header is set only in a built release (the JavaScript bundle is present and in use, the version is known, and the app is not in debug mode); a source checkout keeps revalidating every file. The service worker file, `manifest.json` and the offline recorder page are always revalidated. Set it to `false` when static files are patched or mounted without a version change. Read at startup. Default: `true`.
+
 ### Public Share Page Rendering
 
 **READABLE_PUBLIC_LINKS**: When `true`, a public share page also carries the whole transcript as plain HTML (in a `<noscript>` block: a heading per speaker turn, a paragraph per segment), so that LLMs, scrapers and other readers that do not run JavaScript can read it. A browser shows the interactive transcript either way. When `false`, the transcript is in the page only as data for that view. Default: `false`.
