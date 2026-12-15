@@ -190,6 +190,11 @@ def test_schema_reaches_the_current_model(upgraded):
     assert expected - set(columns) == set()
 
 
+def test_existing_accounts_start_without_transcript_corrections(upgraded):
+    with sqlite3.connect(upgraded['path']) as con:
+        assert con.execute('SELECT transcription_corrections FROM "user" WHERE id = 1').fetchone() == (None,)
+
+
 def test_password_ends_up_nullable(upgraded):
     """SSO and LDAP provisioning depend on this, and it is what #379 blocked."""
     with upgraded["app"].app_context():

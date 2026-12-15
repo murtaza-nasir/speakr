@@ -1,0 +1,180 @@
+"""Account corrections run once on the owner's final ASR result.
+
+SHARED-DB: use the recording fixture's own user. Do not change global defaults.
+"""
+
+import json
+import time
+from unittest.mock import patch
+
+import pytest
+from sqlalchemy import select
+
+import src.tasks.processing as proc
+from src.app import app, db
+from src.models import Recording, User
+from src.services import transcript_corrections as rules
+from src.services.transcription import TranscriptionResponse, TranscriptionSegment
+from tests.test_chunk_voice_matching import _run_chunked
+from tests.test_diarization_label_normalization import (  # noqa: F401
+    _FakeConnector, _chunks, _incognito, _ingest, recording,
+)
+
+
+def plain(text, value):
+    return rules.correct_transcript(text, value, segmented=False)
+
+
+def test_rules_accept_windows_line_endings_and_ignore_blank_lines_and_outer_whitespace():
+    assert rules.parse_rules('  A  =>  Alpha \r\n\r\n A B => AB \r\n') == {'A': 'Alpha', 'A B': 'AB'}
+    assert rules.parse_rules(None) == {}
+    assert rules.parse_rules(' \n\t') == {}
+
+
+@pytest.mark.parametrize('line', [
+    'missing delimiter', 'x =>', ' => y', 'x => y => z', 'a\x00b => c', 'a => b\u2028c',
+    'A => duplicate', 'a' * 121 + ' => b', 'a => ' + 'b' * 121,
+])
+def test_validation_reports_the_physical_line_without_echoing_personal_terms(line):
+    with pytest.raises(rules.InvalidCorrection) as caught:
+        rules.parse_rules('A => first\n\n' + line)
+    assert caught.value.line == 3
+    assert line not in str(caught.value)
+
+
+def test_limits_are_inclusive_and_checked_on_the_server():
+    hundred = '\n'.join(f'key{i} => value' for i in range(100))
+    assert len(rules.parse_rules(hundred)) == 100
+    assert rules.parse_rules('a=>b' + ' ' * 7996) == {'a': 'b'}
+    with pytest.raises(rules.InvalidCorrection):
+        rules.parse_rules(hundred + '\nextra => value')
+    with pytest.raises(rules.InvalidCorrection):
+        rules.parse_rules('a=>b' + ' ' * 7997)
+
+
+def test_literal_longest_match_is_used_once_regardless_of_rule_order():
+    lines = ['Acme => Acme Labs', 'Acme Labs => Northwind', r'C++ => C\1$', '.* => literal']
+    for order in (lines, reversed(lines)):
+        assert plain('Acme Labs, Acme. C++ .*', '\n'.join(order)) == r'Northwind, Acme Labs. C\1$ literal'
+    assert plain('Ann Bob ANN', 'Ann => Bob\nBob => Ann') == 'Bob Ann ANN'
+
+
+def test_word_edges_protect_names_accents_and_identifiers_but_allow_continuous_text():
+    assert plain('Ann, Anna, JoAnn, ann, Ann2, Ann_dev.', 'Ann => Anne') == 'Anne, Anna, JoAnn, ann, Ann2, Ann_dev.'
+    assert plain('e e\u0301 élève', 'e => E') == 'E e\u0301 élève'
+    assert plain('请李名用AI开会。', '李名 => 李明\nAI => 人工智能') == '请李明用人工智能开会。'
+    assert plain('スピカで会議', 'スピカ => Speakr') == 'Speakrで会議'
+    assert plain('Мария, Марияна', 'Мария => Маша') == 'Маша, Марияна'
+
+
+def test_no_matching_rule_preserves_the_exact_serialization():
+    original = '[ { "speaker":"Ann", "sentence":"other", "start_time":1.0 } ]'
+    for value in (None, '', 'Ann => Anne'):
+        assert rules.correct_transcript(original, value, segmented=True) == original
+    assert plain(original, 'Ann => Anne') == original.replace('Ann', 'Anne')
+
+
+def test_bound_expansion_across_segments_and_keep_all_or_none(monkeypatch):
+    monkeypatch.setattr(rules, 'MAX_ADDED_CHARACTERS', 3)
+    text = json.dumps([{'sentence': 'a'}, {'sentence': 'a'}])
+    assert rules.correct_transcript(text, 'a => abc', segmented=True) == text
+    assert plain('a a', 'a => abc') == 'a a'
+    assert plain('a', 'a => abcd') == 'abcd'
+
+
+def test_an_invalid_stored_value_fails_open_without_logging_the_text(caplog):
+    assert plain('private speech', 'private rule') == 'private speech'
+    assert 'private' not in caplog.text
+
+
+def _set_rules(recording, value):
+    row = db.session.get(Recording, recording.id)
+    db.session.get(User, row.user_id).transcription_corrections = value
+    db.session.commit()
+
+
+def _stored_text(recording):
+    db.session.expire_all()
+    return db.session.get(Recording, recording.id).transcription
+
+
+def _reply(label, sentence):
+    return TranscriptionResponse(text=sentence, speakers=[label], segments=[
+        TranscriptionSegment(sentence, label, start_time=1.5, end_time=4.25)])
+
+
+def test_stored_plain_text_is_corrected_before_the_summary_and_never_sent_back_to_asr(recording):
+    class Capture(_FakeConnector):
+        def transcribe(self, request):
+            self.sent = request.hotwords, request.prompt
+            return super().transcribe(request)
+
+    _set_rules(recording, 'Kora => Cora\nCora => Cassandra')
+    response = TranscriptionResponse(text='Kora will speak.')
+    connector = Capture(response)
+    seen = []
+
+    def queue(recording_id):
+        # A different connection sees the committed transcript.
+        with db.engine.connect() as conn:
+            seen.append(conn.scalar(select(Recording.transcription).where(Recording.id == recording_id)))
+
+    with patch.object(proc, '_auto_summary_decision', return_value=(True, 'test')), \
+            patch.object(proc, 'queue_auto_summary', side_effect=queue):
+        _ingest(recording, connector)
+    assert seen == ['Cora will speak.']
+    assert _stored_text(recording) == 'Cora will speak.'
+    assert len(connector.requests) == 1 and connector.sent == (None, None)
+    assert response.text == 'Kora will speak.'
+
+
+def test_segmented_text_keeps_speaker_keys_embeddings_and_times(recording):
+    _set_rules(recording, 'Kora => Cora\nSPEAKER_00 => other\n1 => one')
+    response = _reply('A', 'Kora, 1 minute.')
+    response.speaker_embeddings = {'A': [.4, .8]}
+    _ingest(recording, _FakeConnector(response))
+    assert json.loads(_stored_text(recording)) == [{
+        'speaker': 'SPEAKER_00', 'sentence': 'Cora, one minute.', 'start_time': 1.5, 'end_time': 4.25}]
+    assert db.session.get(Recording, recording.id).speaker_embeddings == {'SPEAKER_00': [.4, .8]}
+
+
+def test_merged_segments_apply_once_with_no_match_across_speakers(recording, tmp_path, monkeypatch):
+    monkeypatch.setattr(proc.time, 'sleep', lambda duration: None)
+    _set_rules(recording, 'Kora => Cora\nCora => Cassandra\nAcme Labs => Northwind')
+    _run_chunked(recording, tmp_path, _reply('A', 'Kora Acme'), _reply('A', 'Labs Kora'))
+    assert json.loads(_stored_text(recording)) == [
+        {'speaker': 'SPEAKER_00', 'sentence': 'Cora Acme', 'start_time': 1.5, 'end_time': 4.25},
+        {'speaker': 'SPEAKER_01', 'sentence': 'Labs Cora', 'start_time': 11.5, 'end_time': 14.25}]
+
+
+def test_plain_chunks_use_the_final_merged_text_once(recording, tmp_path, monkeypatch):
+    monkeypatch.setattr(proc.time, 'sleep', lambda duration: None)
+    _set_rules(recording, 'Acme Labz => Acme Labs\nAcme Labs => wrong')
+    connector = _FakeConnector(TranscriptionResponse(text='Acme'), TranscriptionResponse(text='Labz'))
+    connector.default_diarize = False
+
+    def run(chunker):
+        chunker.create_chunks.return_value = _chunks(tmp_path, 2)
+        chunker.merge_transcriptions.side_effect = lambda parts: ' '.join(p['transcription'] for p in parts)
+        return proc.transcribe_with_connector(
+            app.app_context(), recording.id, recording.path, 'labels.mp3', time.time(), mime_type='audio/mpeg')
+
+    _ingest(recording, connector, needs_chunking=True, task=run)
+    assert len(connector.requests) == 2
+    assert _stored_text(recording) == 'Acme Labs'
+
+
+def test_changing_rules_only_affects_the_next_asr_run(recording):
+    _set_rules(recording, 'Kora => Cora')
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+    _set_rules(recording, None)
+    assert _stored_text(recording) == 'Cora'
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+    assert _stored_text(recording) == 'Kora'
+
+
+def test_incognito_does_not_apply_rules(tmp_path):
+    with patch.object(rules, 'correct_transcript') as correct:
+        result = _incognito(tmp_path, _FakeConnector(TranscriptionResponse(text='Kora')))
+    assert result['error'] is None and result['transcription'] == 'Kora'
+    correct.assert_not_called()

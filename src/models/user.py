@@ -107,6 +107,8 @@ class User(db.Model, UserMixin):
     # Transcription hints (hotwords and initial prompt for improving ASR accuracy)
     transcription_hotwords = db.Column(db.Text, nullable=True)
     transcription_initial_prompt = db.Column(db.Text, nullable=True)
+    # Literal corrections to ASR output. Never sent to the transcription provider.
+    transcription_corrections = db.Column(db.Text, nullable=True)
 
     # Parse meeting date from the uploaded filename (#342). When enabled,
     # a date extracted from the filename takes precedence over file

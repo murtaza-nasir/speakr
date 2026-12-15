@@ -603,6 +603,44 @@ def test_account_prompts_branch_persists_summary_prompt(cleanup_users):
     assert refreshed.transcription_hotwords == 'Speakr'
 
 
+def test_transcript_rules_belong_to_one_account_and_only_an_explicit_clear_removes_them(cleanup_users):
+    user = _mk_user(cleanup_users)
+    other = _mk_user(cleanup_users, transcription_corrections='Kora => Different')
+    value = 'Kora => Cora\r\nAcme => </textarea><b>Labs</b>'
+    with _client_logged_in_as(user) as client:
+        saved = client.post('/account', data={'summary_prompt': '', 'transcription_corrections': value})
+        assert saved.status_code == 302 and saved.headers['Location'].endswith('#prompts')
+        html = client.get('/account').get_data(as_text=True)
+        assert 'Kora =&gt; Cora' in html and '&lt;/textarea&gt;&lt;b&gt;Labs' in html
+        assert 'Kora =&gt; Different' not in html
+        client.post('/account', data={'summary_prompt': 'An older client'})
+        db.session.expire_all()
+        assert user.transcription_corrections == value.replace('\r\n', '\n')
+        client.post('/account', data={'summary_prompt': '', 'transcription_corrections': '   \n'})
+        db.session.expire_all()
+        assert user.transcription_corrections is None
+        assert other.transcription_corrections == 'Kora => Different'
+
+
+@pytest.mark.parametrize('value,detail', [
+    ('one => 1\n\none => private', '3'),
+    ('bad => ', '1'),
+    ('x' * 8001, '8000'),
+])
+def test_invalid_rules_reject_the_whole_form_in_the_account_language(cleanup_users, value, detail):
+    user = _mk_user(cleanup_users, ui_language='zh', summary_prompt='keep', transcription_corrections='a => b')
+    with _client_logged_in_as(user) as client:
+        response = client.post('/account', data={
+            'summary_prompt': 'changed', 'transcription_corrections': value,
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+        assert response.status_code == 400
+        message = response.get_json()['error']
+        assert '纠正' in message and detail in message and 'private' not in message
+        db.session.expire_all()
+        assert user.summary_prompt == 'keep'
+        assert user.transcription_corrections == 'a => b'
+
+
 def test_account_ajax_returns_json(cleanup_users):
     user = _mk_user(cleanup_users)
     with _client_logged_in_as(user) as client:

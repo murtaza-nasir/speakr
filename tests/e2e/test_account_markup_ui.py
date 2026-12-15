@@ -360,3 +360,50 @@ def test_the_tabs_in_every_theme(browser, theme):
     finally:
         account.api("POST", "/api/user/preferences", {"ui_theme": saved[0], "dark_mode": saved[1]})
         account.close()
+
+
+def test_transcript_corrections_save_once_and_validation_keeps_the_edit(browser):
+    """A bad rule must not cause a second POST, a reload or a success toast."""
+    context = browser.new_context(viewport=DESKTOP, service_workers="block")
+    page = context.new_page()
+    login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
+    page.goto(f"{BASE}/account#prompts", wait_until="networkidle")
+    field = page.locator("#transcription_corrections")
+    previous = field.input_value()
+    posts = []
+
+    def is_save(request):
+        return request.method == "POST" and request.url == f"{BASE}/account"
+
+    page.on("request", lambda request: posts.append(request) if is_save(request) else None)
+
+    def save(value):
+        field.fill(value)
+        count = len(posts)
+        with page.expect_response(lambda reply: is_save(reply.request)) as saved:
+            page.locator('button[form="customPromptsForm"]').click()
+        response = saved.value
+        response.finished()
+        playwright_api.expect(page.locator('button[form="customPromptsForm"]')).to_be_enabled()
+        assert len(posts) == count + 1
+        return response
+
+    try:
+        good = "Acme Labz => Acme Labs\nKora Lin => Cora Lin"
+        assert save(good).status == 200
+        page.reload(wait_until="networkidle")
+        playwright_api.expect(field).to_have_value(good)
+        bad = good + "\nKora Lin => K. Lin"
+        rejected = save(bad)
+        assert rejected.status == 400
+        message = rejected.json()["error"]
+        assert "3" in message
+        page.get_by_text(message, exact=True).first.wait_for(state="visible")
+        playwright_api.expect(field).to_have_value(bad)
+        page.reload(wait_until="networkidle")
+        playwright_api.expect(field).to_have_value(good)
+    finally:
+        try:
+            assert save(previous).status == 200
+        finally:
+            context.close()

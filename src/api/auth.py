@@ -1053,6 +1053,25 @@ def account():
 
         # Check if this is the custom prompts form (has summary_prompt field)
         elif 'summary_prompt' in request.form:
+            # Validate before modifying any other setting on this form.
+            # An older client omitting the field must keep the owner's rules.
+            if 'transcription_corrections' in request.form:
+                from src.services.transcript_corrections import (
+                    InvalidCorrection, MAX_CHARACTERS, MAX_RULES, MAX_TERM, parse_rules)
+                corrections = request.form['transcription_corrections'].replace('\r\n', '\n')
+                try:
+                    rules = parse_rules(corrections)
+                except InvalidCorrection as error:
+                    if error.line is not None:
+                        message = translate('server.flash.correctionLine', line=error.line, length=MAX_TERM)
+                    else:
+                        message = translate('server.flash.correctionLimit', count=MAX_RULES, length=MAX_CHARACTERS)
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json':
+                        return jsonify({'success': False, 'error': message}), 400
+                    flash(message, 'error')
+                    return redirect(url_for('auth.account') + '#prompts')
+                current_user.transcription_corrections = corrections.strip() if rules else None
+
             # Handle custom prompt updates
             summary_prompt_text = request.form.get('summary_prompt')
             current_user.summary_prompt = summary_prompt_text if summary_prompt_text else None

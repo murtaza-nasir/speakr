@@ -652,6 +652,7 @@ def _run_migrations(app, engine):
         # Transcription hints (hotwords and initial prompt for improving ASR accuracy)
         add_column('user', 'transcription_hotwords', 'TEXT')
         add_column('user', 'transcription_initial_prompt', 'TEXT')
+        add_column('user', 'transcription_corrections', 'TEXT')
 
         # Per-feature transcript timestamp settings (#304)
         add_column('user', 'summary_include_timestamps', 'BOOLEAN DEFAULT 0')

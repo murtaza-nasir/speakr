@@ -2118,11 +2118,10 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             // + FormData so the page doesn't reload and the active tab
             // is preserved. Falls back to the browser's native submit
             // if fetch fails (network down etc.) so the user never
-            // loses their edit. The existing top-right notification
-            // ("Preferences saved" / "Settings saved") rendered
-            // elsewhere in the page handles success feedback — this
-            // handler doesn't add its own.
-            function wireAjaxFormSubmit(formId) {
+            // loses their edit. Give Prompt options its success message
+            // here so a second submit handler cannot post the same form
+            // again or report success after a validation error.
+            function wireAjaxFormSubmit(formId, successMessage) {
                 const form = document.getElementById(formId);
                 if (!form) return;
                 form.addEventListener('submit', async (e) => {
@@ -2163,6 +2162,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                         if (!response.ok) {
                             throw new Error(`HTTP ${response.status}`);
                         }
+                        if (successMessage) showToast(successMessage, 'success');
                     } catch (err) {
                         console.error('[settings save]', err);
                         // Network failure: fall back to a real submit
@@ -2175,7 +2175,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
             wireAjaxFormSubmit('accountInfoForm');
             wireAjaxFormSubmit('preferencesForm');
-            wireAjaxFormSubmit('customPromptsForm');
+            wireAjaxFormSubmit('customPromptsForm', tf('account.preferencesSaved', 'Preferences saved'));
             
             // Update footer with version. Writes the resolved string to
             // the --footer-version-text CSS variable on :root so every
@@ -3876,32 +3876,6 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             });
         }
 
-        // AJAX form submission for Custom Prompts
-        const customPromptsForm = document.getElementById('customPromptsForm');
-        if (customPromptsForm) {
-            customPromptsForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                
-                const formData = new FormData(customPromptsForm);
-                
-                try {
-                    const response = await fetch('/account', {
-                        method: 'POST',
-                        body: formData
-                    });
-                    
-                    if (response.ok) {
-                        showToast(tf('account.customPromptSaved', 'Custom prompt saved'), 'success');
-                    } else {
-                        const text = await response.text();
-                        showToast(tf('account.customPromptSaveFailed', 'Couldn\'t save custom prompt'), 'error');
-                    }
-                } catch (error) {
-                    showToast(tf('account.networkErrorWithMessage', 'Network error: ' + error.message, { error: error.message }), 'error');
-                }
-            });
-        }
-        
         // Check for stored tab preference (from language change reload)
         const storedTab = localStorage.getItem('activeAccountTab');
         if (storedTab) {
