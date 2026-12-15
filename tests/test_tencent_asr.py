@@ -258,3 +258,28 @@ def test_webm_pipeline_preserves_original_even_when_compression_enabled(tmp_path
     assert result.output_path==str(p)
     assert not result.was_compressed and not result.was_converted
     assert p.read_bytes()==b'original webm bytes'
+
+def test_enrolled_roles_require_meeting_engine_and_diarization():
+    c = mod.TencentASRConnector({'secret_id': 'id', 'secret_key': 'key',
+                                'voiceprint_ids': ' first,second,first '})
+    params = c._parameters(request(diarize=True))
+    assert params['SpeakerRoles'] == [{'VoicePrintId': 'first'}, {'VoicePrintId': 'second'}]
+    assert params['SpeakerDiarization'] == 3
+    for req in (request(diarize=False), request(diarize=True, model='16k_zh_en_2.0')):
+        params = c._parameters(req)
+        assert params['SpeakerDiarization'] != 3 and 'SpeakerRoles' not in params
+
+
+def test_enrolled_names_survive_chunk_merge_and_storage():
+    from src.tasks.processing import merge_diarized_chunks
+    c = mod.TencentASRConnector({'secret_id': 'id', 'secret_key': 'key', 'voiceprint_ids': 'vp1'})
+    detail = [{'FinalSentence': 'hello', 'SpeakerRoleName': 'A', 'SpeakerVoicePrintId': 'vp1', 'SpeakerId': 0},
+              {'FinalSentence': 'hello', 'SpeakerRoleName': 'Other', 'SpeakerVoicePrintId': 'vp2', 'SpeakerId': 1}]
+    response = c._parse_result({'ResultDetail': detail}, c.model, True)
+    assert [s['speaker'] for s in json.loads(response.to_storage_format())] == ['A', 'SPEAKER_01']
+    chunks = [dict(index=i, start_time=10*i, segments=response.segments, speakers=response.speakers,
+                   transcription=response.text) for i in range(2)]
+    text, segments, speakers = merge_diarized_chunks(chunks)
+    merged = mod.TranscriptionResponse(text=text, segments=segments, speakers=speakers)
+    assert [s['speaker'] for s in json.loads(merged.to_storage_format())] == [
+        'A', 'SPEAKER_01', 'A', 'SPEAKER_03']

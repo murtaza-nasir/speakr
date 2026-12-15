@@ -322,7 +322,7 @@ def _sanitize_identified_map(identified_map, speaker_labels, candidate_names=Non
     return sanitized
 
 
-def apply_contextual_auto_labels(recording, user):
+def apply_contextual_auto_labels(recording, user, identified_speakers=()):
     """Opt-in contextual speaker labelling for recordings without embeddings.
 
     Called from the transcription pipeline only when the recording has no voice
@@ -364,6 +364,9 @@ def apply_contextual_auto_labels(recording, user):
     if not isinstance(transcription_data, list):
         return {}
 
+    if identified_speakers and all(s.get('speaker') in identified_speakers for s in transcription_data):
+        return {}
+
     # Tells this recording from a later upload that received its id.
     loaded_created_at = getattr(recording, "created_at", None)
     try:
@@ -384,7 +387,7 @@ def apply_contextual_auto_labels(recording, user):
         )
         return {}
 
-    speaker_map = {label: name for label, name in speaker_map.items() if name}
+    speaker_map = {label: name for label, name in speaker_map.items() if name and label not in identified_speakers}
     if not speaker_map:
         current_app.logger.info(
             "[Auto-Identify] No saved speaker matched recording %s contextually", recording.id

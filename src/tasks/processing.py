@@ -1711,6 +1711,8 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
             merged_segments.append(TranscriptionSegment(
                 text=text,
                 speaker=remapped_speaker,
+                identified_speaker=(getattr(seg, 'identified_speaker', None) if hasattr(seg, 'speaker')
+                                    else seg.get('identified_speaker')),
                 start_time=adjusted_start,
                 end_time=adjusted_end
             ))
@@ -2368,6 +2370,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # 'transcribing' is the stage of a transcription job until its
             # worker reports another one, so nothing is written here.
             job = job_control.current()
+            identified_speakers = set()
             for attempt in range(max_attempts):
                 try:
                     # A safe point: nothing was sent to the service yet.
@@ -2395,6 +2398,8 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         if hasattr(chunk_result, 'segments') and chunk_result.segments and chunk_result.has_diarization():
                             # Diarized response - store with segments for click-to-seek and speaker identification
                             recording.transcription = chunk_result.to_storage_format()
+                            identified_speakers = {seg.identified_speaker for seg in chunk_result.segments
+                                                   if getattr(seg, 'identified_speaker', None)}
                             current_app.logger.info(f"Chunked diarized transcription completed: {len(chunk_result.text)} characters, {len(chunk_result.segments)} segments")
                         else:
                             # Plain text response
@@ -2475,6 +2480,8 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             # response itself, so the embeddings stored below
                             # carry the same keys as the segments.
                             recording.transcription = response.to_storage_format()
+                            identified_speakers = {seg.identified_speaker for seg in response.segments
+                                                   if getattr(seg, 'identified_speaker', None)}
                             current_app.logger.info(f"Transcription completed with {len(response.segments)} segments and {len(response.speakers or [])} speakers")
                         else:
                             # Store as plain text (ensure it's a string)
@@ -2701,7 +2708,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                     try:
                         from src.services.speaker_identification import apply_contextual_auto_labels
                         current_app.logger.info(f"Applying contextual auto speaker labelling for recording {recording.id}")
-                        contextual_map = apply_contextual_auto_labels(recording, label_user)
+                        contextual_map = apply_contextual_auto_labels(recording, label_user, identified_speakers)
                         if not contextual_map:
                             current_app.logger.info(f"No saved speaker matched recording {recording.id} contextually")
                     except Exception as auto_label_err:

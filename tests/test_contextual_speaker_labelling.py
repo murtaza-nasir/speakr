@@ -180,7 +180,7 @@ def test_apply_applies_only_saved_matches_and_creates_snippets():
         "src.models.Speaker", _speaker_model(["Jael", "Maha", "Siva"])
     ), patch(
         "src.services.speaker_identification.identify_speakers_from_transcript",
-        return_value={"S01": "Maha", "S02": ""},
+        return_value={"S01": "Maha", "S02": "Siva"},
     ) as ident, patch(
         "src.services.speaker_embedding_matcher.apply_speaker_names_to_transcription",
         return_value=True,
@@ -189,7 +189,7 @@ def test_apply_applies_only_saved_matches_and_creates_snippets():
     ) as snippets, patch(
         "src.tasks.processing._recording_deleted", return_value=False
     ):
-        result = apply_contextual_auto_labels(recording, user)
+        result = apply_contextual_auto_labels(recording, user, identified_speakers={"S02"})
     assert result == {"S01": "Maha"}
     assert ident.call_args.kwargs["candidate_names"] == ["Jael", "Maha", "Siva"]
     apply_names.assert_called_once_with(recording, {"S01": "Maha"})
