@@ -947,7 +947,9 @@
       "hotword_id": "热词表 ID",
       "staging_prefix": "暂存前缀",
       "model_diarizes": "模型分配说话人标签",
-      "max_duration_seconds": "单次请求最长音频（秒）"
+      "max_duration_seconds": "单次请求最长音频（秒）",
+      "hotwords_as_keyterms": "将热词作为 keyterms 发送",
+      "max_file_size_mb": "单次请求最大文件（MB）"
     },
     "copyAsModel": "复制为模型",
     "serverDefault": "服务器默认",

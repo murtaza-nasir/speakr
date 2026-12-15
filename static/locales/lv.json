@@ -947,7 +947,9 @@
       "hotword_id": "Atslēgvārdu saraksta ID",
       "staging_prefix": "Pagaidu prefikss",
       "model_diarizes": "Modelis piešķir runātāju etiķetes",
-      "max_duration_seconds": "Maksimālais audio ilgums vienā pieprasījumā (sekundes)"
+      "max_duration_seconds": "Maksimālais audio ilgums vienā pieprasījumā (sekundes)",
+      "hotwords_as_keyterms": "Sūtīt atslēgvārdus kā keyterms",
+      "max_file_size_mb": "Lielākais fails vienā pieprasījumā (MB)"
     },
     "copyAsModel": "Kopēt kā modeli",
     "serverDefault": "Servera noklusējums",

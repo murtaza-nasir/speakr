@@ -382,6 +382,45 @@ def test_diarize_is_on_by_default_where_supported(admin):
     admin.check()
 
 
+def test_whisper_options_for_compatible_endpoints_are_off_until_set(admin):
+    """The OpenAI Whisper connector has options for OpenAI-compatible
+    endpoints such as OpenRouter (#717). A new model starts without them, and
+    the speaker option, once checked, is saved and gives the capability."""
+    page = admin.page
+    label = "Whisper with speakers"
+    admin.open_panel()
+    admin.open_add()
+    assert page.locator(CONNECTOR).input_value() == "openai_whisper"
+    if not page.locator("#asr-field-diarize").count():
+        page.locator(ADVANCED).click()
+        page.locator("#asr-field-diarize").wait_for(state="visible", timeout=10000)
+    assert not page.locator("#asr-field-diarize").is_checked()
+    assert not page.locator("#asr-field-hotwords_as_keyterms").is_checked()
+    assert page.locator("#asr-field-max_file_size_mb").input_value() == "25"
+    assert page.locator("#asr-field-timeout").input_value() == ""
+    modal = page.locator(MODAL).inner_text()
+    for key in ("diarize", "hotwords_as_keyterms", "max_file_size_mb", "timeout"):
+        assert en(f"adminDashboard.asrFields.{key}") in modal, key
+    page.locator("#asr-field-base_url").fill("https://openrouter.ai/api/v1")
+    page.locator("#asr-field-api_key").fill("sk-or-test")
+    page.locator("#asr-field-model").fill("openai/whisper-large-v3")
+    page.locator("#asr-field-diarize").check()
+    page.locator(LABEL).fill(label)
+    admin.save()
+
+    profile = next(m for m in admin.document()["models"] if m["label"] == label)
+    try:
+        assert profile["connector"] == "openai_whisper"
+        assert profile["config"]["diarize"] is True
+        assert profile["config"]["hotwords_as_keyterms"] is False
+        assert profile["config"]["max_file_size_mb"] == 25
+        assert "timeout" not in profile["config"]
+        assert profile["capabilities"]["diarization"] is True
+    finally:
+        admin.delete(profile["id"])
+    admin.check()
+
+
 def test_asr_model_hint_lists_whisperx_models(admin):
     page = admin.page
     admin.open_panel()

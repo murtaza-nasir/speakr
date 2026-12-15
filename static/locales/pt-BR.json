@@ -947,7 +947,9 @@
       "hotword_id": "ID da lista de palavras-chave",
       "staging_prefix": "Prefixo de preparação",
       "model_diarizes": "O modelo atribui rótulos de falante",
-      "max_duration_seconds": "Áudio mais longo por solicitação (segundos)"
+      "max_duration_seconds": "Áudio mais longo por solicitação (segundos)",
+      "hotwords_as_keyterms": "Enviar palavras-chave como keyterms",
+      "max_file_size_mb": "Maior arquivo por solicitação (MB)"
     },
     "copyAsModel": "Copiar como modelo",
     "serverDefault": "Padrão do servidor",

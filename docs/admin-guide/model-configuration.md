@@ -901,6 +901,29 @@ Labels are shown verbatim, in every UI language. Model identifiers are brand nam
 
 The Docker/`.env` list from earlier releases, `TRANSCRIPTION_MODELS_AVAILABLE` with `TRANSCRIPTION_MODEL_LABELS`, is no longer the way to publish models: the table in the admin settings replaces it. On first start, an installation that still sets those variables, or that has a visible list in the admin settings, gets those models migrated once into visible entries that keep their models and labels and use the environment's key. A saved default model stays the default, as an entry when it is not the environment model, and the environment model becomes an entry of its own when another model is the default, so every model users could pick before stays selectable. When the environment provider cannot be read at that first start, nothing is stored and the next start tries again. The environment row is always listed as the fallback.
 
+### OpenRouter with speaker labels
+
+Endpoints with an OpenAI-style `/audio/transcriptions` API, such as OpenRouter, are configured with the **OpenAI Whisper** connector. Speaker labels are an option of the entry and are off by default.
+
+1. Under **System settings -> Transcription models**, add a model with the **OpenAI Whisper** connector.
+2. Set **Base URL** to `https://openrouter.ai/api/v1` and enter the OpenRouter API key.
+3. Set **Model name** to the id of a transcription model at OpenRouter, for example `openai/whisper-large-v3`. With **Discover models**, the transcription models of OpenRouter are listed.
+4. Under the advanced fields, turn on **Diarize by default**.
+
+With the option on, a transcription with speaker labels is requested with `diarize=true` and `response_format=verbose_json`. Speakers are read from the segments of the answer, or from its words when only the words have a speaker, and are stored as `SPEAKER_00`, `SPEAKER_01` and so on.
+
+Support depends on the model and on the provider that serves the request at OpenRouter. Some models return a speaker for every segment, some only for every word, and some return none; an answer without speakers is stored as plain text. A model that does not accept `diarize` can reject the request, and the recording then fails with the message of the endpoint. The result for a model can be checked with a short test recording of two voices.
+
+The other options of the entry:
+
+| Field | Default | Meaning |
+|---|---|---|
+| **Send hotwords as keyterms** | off | Hotwords are sent as `keyterms[]` form fields and are left out of the prompt. For endpoints that accept keyterms, OpenRouter included. |
+| **Largest file per request (MB)** | 25 | Recordings above this size are split into chunks. OpenRouter accepts uploads of up to 25 MB. |
+| **Request timeout (seconds)** | empty | An empty field keeps the timeout of the OpenAI SDK (600 seconds). |
+
+These options are settings of a saved entry; no environment variable sets them. An entry without them sends the same request as before. When a recording is split into chunks, the speakers are numbered again in each chunk, as described under [Speaker labels across audio chunks](#speaker-labels-across-audio-chunks).
+
 ## Configurable Embedding Model
 
 Ask Ambrose (semantic search) uses [sentence-transformers](https://www.sbert.net/) to embed transcript chunks locally by default. The default model is `all-MiniLM-L6-v2` (384-dim vectors), which is fast, small, and sufficient for most use cases.

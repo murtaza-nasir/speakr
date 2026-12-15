@@ -947,7 +947,9 @@
       "hotword_id": "ID de la lista de palabras clave",
       "staging_prefix": "Prefijo de preparación",
       "model_diarizes": "El modelo asigna etiquetas de hablante",
-      "max_duration_seconds": "Audio más largo por solicitud (segundos)"
+      "max_duration_seconds": "Audio más largo por solicitud (segundos)",
+      "hotwords_as_keyterms": "Enviar palabras clave como keyterms",
+      "max_file_size_mb": "Archivo más grande por solicitud (MB)"
     },
     "copyAsModel": "Copiar como modelo",
     "serverDefault": "Predeterminado del servidor",

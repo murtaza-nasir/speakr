@@ -1,20 +1,41 @@
 """
-OpenAI Whisper API connector (whisper-1 model).
+OpenAI Whisper API connector (whisper-1 model), also used for every other
+endpoint with an OpenAI-style `POST {base_url}/audio/transcriptions`, such as
+OpenRouter, Groq or a LiteLLM proxy.
 
-This is the legacy Whisper API connector that supports the whisper-1 model.
-It returns plain text transcriptions without speaker diarization.
+Without options the request and the result are those of the Whisper API:
+`file`, `model` and the optional `language`, `prompt` and `temperature`, and
+plain text without speaker labels.
+
+Four optional settings of a model, all off by default, cover what such
+endpoints add to that API (#717):
+
+- `diarize`: for a request that asks for speaker labels, `diarize=true` and
+  `response_format=verbose_json` are sent, and the speakers of the answer are
+  read from its segments or, when only the words have one, from its words.
+- `hotwords_as_keyterms`: hotwords are sent as repeated `keyterms[]` form
+  parts and stay out of the prompt.
+- `max_file_size_mb`: the largest file of one request (default 25).
+- `timeout`: the request timeout in seconds (default: that of the OpenAI SDK).
+
+This is the one connector for OpenAI-compatible endpoints. A second generic
+connector is not added (tests/test_openai_whisper_openrouter.py guards that).
 """
 
+import dataclasses
+import json
 import logging
 import httpx
 from openai import OpenAI
-from typing import Dict, Any, Set
+from typing import Dict, Any, List, Optional, Set
+from urllib.parse import urlparse
 
 from ..base import (
     BaseTranscriptionConnector,
     TranscriptionCapability,
     TranscriptionRequest,
     TranscriptionResponse,
+    TranscriptionSegment,
     ConnectorSpecifications,
     PROBE_TIMEOUT_SECONDS,
     ProbeResult,
@@ -25,6 +46,127 @@ from ..exceptions import TranscriptionError, ConfigurationError
 
 from src.utils.error_text import log_failure
 logger = logging.getLogger(__name__)
+
+DEFAULT_MAX_FILE_SIZE_MB = 25
+
+# OpenRouter lists chat and audio models together; this query of its models
+# listing returns the transcription models only.
+OPENROUTER_DOMAIN = 'openrouter.ai'
+OPENROUTER_MODELS_QUERY = {'output_modalities': 'transcription'}
+
+
+def _is_openrouter(base_url: Optional[str]) -> bool:
+    """True when the host of `base_url` is openrouter.ai or a subdomain of it."""
+    try:
+        host = (urlparse(base_url or '').hostname or '').lower()
+    except ValueError:
+        return False
+    return host == OPENROUTER_DOMAIN or host.endswith('.' + OPENROUTER_DOMAIN)
+
+
+def _flag(value: Any) -> bool:
+    """A boolean setting; the text 'true' counts as on, any other text as off."""
+    if isinstance(value, str):
+        return value.strip().lower() == 'true'
+    return bool(value)
+
+
+def _positive_int(value: Any) -> Optional[int]:
+    """`value` as a whole number above zero, or None."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _seconds(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _speaker_of(item: Dict[str, Any]) -> Optional[str]:
+    """The speaker of a segment or word as text, or None when it has none.
+
+    `speaker` is an index (0, 1) with most providers; some providers put a
+    `speaker_label` on words instead.
+    """
+    for key in ('speaker', 'speaker_label'):
+        value = item.get(key)
+        if isinstance(value, bool) or value is None:
+            continue
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        text = str(value).strip()
+        if text:
+            return text
+    return None
+
+
+def _join_words(words: List[Any]) -> str:
+    """Join word tokens; tokens that have their own spacing keep it."""
+    tokens = [word for word in words if isinstance(word, str) and word]
+    if any(token[:1].isspace() for token in tokens):
+        return ''.join(tokens).strip()
+    return ' '.join(token.strip() for token in tokens if token.strip())
+
+
+def _segments_with_speakers(data: Dict[str, Any]) -> List[TranscriptionSegment]:
+    """The segments of an answer, when at least one of them has a speaker."""
+    items = [item for item in data.get('segments') or [] if isinstance(item, dict)]
+    if not any(_speaker_of(item) for item in items):
+        return []
+    segments = []
+    for item in items:
+        text = item.get('text').strip() if isinstance(item.get('text'), str) else ''
+        if not text:
+            continue
+        segments.append(TranscriptionSegment(
+            text=text,
+            speaker=_speaker_of(item),
+            start_time=_seconds(item.get('start')),
+            end_time=_seconds(item.get('end')),
+        ))
+    return segments
+
+
+def _turns_from_words(data: Dict[str, Any]) -> List[TranscriptionSegment]:
+    """Speaker turns built from the words of an answer whose segments have no speaker.
+
+    Consecutive words of one speaker form one turn, from the start of its
+    first word to the end of its last. A word without a speaker (some
+    providers leave punctuation unlabeled) stays in the turn it stands in.
+    """
+    words = [word for word in data.get('words') or [] if isinstance(word, dict)]
+    if not any(_speaker_of(word) for word in words):
+        return []
+    turns: List[Dict[str, Any]] = []
+    current: Optional[Dict[str, Any]] = None
+    for word in words:
+        speaker = _speaker_of(word)
+        if current is None or (speaker and current['speaker'] and speaker != current['speaker']):
+            current = {'speaker': speaker, 'words': [], 'start': None, 'end': None}
+            turns.append(current)
+        elif speaker and not current['speaker']:
+            current['speaker'] = speaker
+        token = word.get('word') if isinstance(word.get('word'), str) else word.get('text')
+        current['words'].append(token)
+        start, end = _seconds(word.get('start')), _seconds(word.get('end'))
+        if current['start'] is None:
+            current['start'] = start
+        if end is not None:
+            current['end'] = end
+    segments = []
+    for turn in turns:
+        text = _join_words(turn['words'])
+        if text:
+            segments.append(TranscriptionSegment(
+                text=text, speaker=turn['speaker'],
+                start_time=turn['start'], end_time=turn['end']))
+    return segments
 
 
 class OpenAIWhisperConnector(BaseTranscriptionConnector):
@@ -63,8 +205,31 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
                 - base_url: API base URL (optional)
                 - model: Model name (default: whisper-1)
                 - http_client: Optional httpx.Client instance
+                - diarize: the model labels speakers (default: False)
+                - hotwords_as_keyterms: send hotwords as keyterms[] (default: False)
+                - max_file_size_mb: largest file of one request (default: 25)
+                - timeout: request timeout in seconds (default: the SDK's)
         """
         super().__init__(config)
+
+        # The options of an OpenAI-compatible endpoint (#717). Each instance
+        # has its own capabilities and specifications; the class keeps those
+        # of the Whisper API.
+        self.diarize = _flag(config.get('diarize', False))
+        # Speakr reads this attribute when no per-recording choice was made.
+        self.default_diarize = self.diarize
+        self.hotwords_as_keyterms = _flag(config.get('hotwords_as_keyterms', False))
+        if self.diarize:
+            self.CAPABILITIES = self.CAPABILITIES | {TranscriptionCapability.DIARIZATION}
+        max_mb = _positive_int(config.get('max_file_size_mb')) or DEFAULT_MAX_FILE_SIZE_MB
+        if max_mb != DEFAULT_MAX_FILE_SIZE_MB:
+            self.SPECIFICATIONS = dataclasses.replace(
+                type(self).SPECIFICATIONS, max_file_size_bytes=max_mb * 1024 * 1024)
+        self._openrouter = _is_openrouter(config.get('base_url'))
+        if self._openrouter:
+            # The listing is already limited to transcription models, and
+            # their ids need not contain "whisper".
+            self.MODEL_FILTERS = ()
 
         # Set up HTTP client with custom headers
         http_client = config.get('http_client')
@@ -76,10 +241,17 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
             }
             http_client = httpx.Client(verify=True, headers=app_headers)
 
+        client_options = {}
+        self.timeout = _positive_int(config.get('timeout'))
+        if self.timeout:
+            # Without the setting the SDK keeps its own timeout, as before.
+            client_options['timeout'] = httpx.Timeout(float(self.timeout), connect=5.0)
+
         self.client = OpenAI(
             api_key=config['api_key'],
             base_url=config.get('base_url') or None,
-            http_client=http_client
+            http_client=http_client,
+            **client_options
         )
         self.model = config.get('model', 'whisper-1')
 
@@ -96,7 +268,9 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
             request: Standardized transcription request
 
         Returns:
-            TranscriptionResponse with plain text (no diarization)
+            TranscriptionResponse with plain text, or with speaker segments
+            when `diarize` is on, the request asks for speaker labels and
+            the answer has them
         """
         try:
             effective_model = self._effective_model(request)
@@ -112,17 +286,38 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
             # Combine initial prompt and hotwords into a single prompt
             # OpenAI Whisper uses prompt for both steering and vocabulary hints
             prompt_parts = []
+            # Form fields the Whisper API does not define. The SDK adds them
+            # to the multipart body, a list as repeated `name[]` parts.
+            extra_fields: Dict[str, Any] = {}
             if request.prompt:
                 prompt_parts.append(request.prompt)
             if request.hotwords:
-                prompt_parts.append(request.hotwords)
+                if self.hotwords_as_keyterms:
+                    keyterms = [term.strip() for term in request.hotwords.split(',') if term.strip()]
+                    if keyterms:
+                        extra_fields["keyterms"] = list(dict.fromkeys(keyterms))
+                else:
+                    prompt_parts.append(request.hotwords)
             if prompt_parts:
                 params["prompt"] = ". ".join(prompt_parts)
 
             if request.temperature is not None:
                 params["temperature"] = request.temperature
 
+            diarize = bool(self.diarize and request.diarize)
+            if diarize:
+                # Speakers are returned in the verbose format only.
+                params["response_format"] = "verbose_json"
+                extra_fields["diarize"] = True
+            if extra_fields:
+                params["extra_body"] = extra_fields
+
             logger.info(f"Sending request to Whisper API with model: {effective_model}")
+            if diarize:
+                # The body is read as it was sent: the SDK's response model
+                # does not define the speaker fields.
+                raw = self.client.audio.transcriptions.with_raw_response.create(**params)
+                return self._parse_verbose(raw.text, effective_model)
             transcript = self.client.audio.transcriptions.create(**params)
 
             return TranscriptionResponse(
@@ -136,17 +331,64 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
             log_failure(logger, logging.ERROR, "Whisper transcription failed", e)
             raise TranscriptionError(f"Whisper transcription failed: {error_msg}") from e
 
+    def _parse_verbose(self, body: str, model: str) -> TranscriptionResponse:
+        """Turn a verbose_json answer to a diarized request into a response.
+
+        Providers differ: the speaker is on the segments, only on the words,
+        or absent. Without any speaker the result is plain text, as for a
+        request without diarization.
+        """
+        try:
+            data = json.loads(body)
+        except ValueError as error:
+            raise ValueError("the endpoint did not return JSON for a verbose_json request") from error
+        if not isinstance(data, dict):
+            raise ValueError("the endpoint returned JSON that is not an object")
+
+        segments = _segments_with_speakers(data) or _turns_from_words(data)
+        text = data.get('text') if isinstance(data.get('text'), str) else ''
+        if not text.strip() and segments:
+            text = ' '.join(segment.text for segment in segments)
+        language = data.get('language') if isinstance(data.get('language'), str) else None
+        if not segments:
+            return TranscriptionResponse(
+                text=text,
+                language=language,
+                provider=self.PROVIDER_NAME,
+                model=model,
+            )
+
+        response = TranscriptionResponse(
+            text=text,
+            segments=segments,
+            language=language,
+            duration=_seconds(data.get('duration')),
+            speakers=list(dict.fromkeys(s.speaker for s in segments if s.speaker)) or None,
+            provider=self.PROVIDER_NAME,
+            model=model,
+            raw_response=data,
+        )
+        # Indexes 0, 1 become SPEAKER_00, SPEAKER_01, the labels the speaker
+        # dialog and the merge of chunks work with.
+        response.normalize_speaker_labels()
+        return response
+
     def list_models(self):
         """Return audio-relevant models from OpenAI's /v1/models.
 
         Filters the full catalog to entries whose id contains 'whisper'.
+        OpenRouter is asked for its transcription models instead, and every
+        model of that answer is kept.
         """
         try:
-            resp = self.client.models.list()
+            if self._openrouter:
+                resp = self.client.models.list(extra_query=dict(OPENROUTER_MODELS_QUERY))
+            else:
+                resp = self.client.models.list()
             audio = []
             for m in resp.data:
                 mid = getattr(m, 'id', '')
-                if mid and 'whisper' in mid.lower():
+                if mid and (self._openrouter or 'whisper' in mid.lower()):
                     audio.append({
                         'id': mid,
                         'label': mid,
@@ -164,11 +406,13 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
     def probe(self) -> ProbeResult:
         base_url = (self.config.get('base_url') or 'https://api.openai.com/v1').rstrip('/')
         headers = {'Authorization': f"Bearer {self.config.get('api_key', '')}"}
+        options = {'params': dict(OPENROUTER_MODELS_QUERY)} if self._openrouter else {}
         try:
             response = httpx.get(
                 f'{base_url}/models',
                 headers=headers,
                 timeout=PROBE_TIMEOUT_SECONDS,
+                **options,
             )
         except httpx.HTTPError as error:
             return probe_failure(error)
@@ -195,6 +439,30 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
                     "type": "string",
                     "default": "whisper-1",
                     "description": "Whisper model to use"
+                },
+                "diarize": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": ("Turn on when the model can label speakers (for example through "
+                                    "OpenRouter). Speaker labels are then requested with diarize=true "
+                                    "and response_format=verbose_json. The endpoint may reject the "
+                                    "request when the model cannot.")
+                },
+                "hotwords_as_keyterms": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": ("Send hotwords as a keyterms list. When off, they are added to the "
+                                    "prompt. Turn on only when the endpoint accepts keyterms.")
+                },
+                "max_file_size_mb": {
+                    "type": "integer",
+                    "default": DEFAULT_MAX_FILE_SIZE_MB,
+                    "description": "Largest audio file per request in MB; larger recordings are split"
+                },
+                "timeout": {
+                    "type": "integer",
+                    "description": ("Request timeout in seconds. When empty, the timeout of the "
+                                    "OpenAI SDK applies (600).")
                 }
             }
         }

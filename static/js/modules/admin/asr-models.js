@@ -56,6 +56,8 @@ export const FIELD_LABELS = Object.freeze({
   staging_prefix: 'Staging prefix',
   model_diarizes: 'Model assigns speaker labels',
   max_duration_seconds: 'Longest audio per request (seconds)',
+  hotwords_as_keyterms: 'Send hotwords as keyterms',
+  max_file_size_mb: 'Largest file per request (MB)',
 });
 
 export function envConnectorName(connector) {

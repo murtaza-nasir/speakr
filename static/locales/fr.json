@@ -947,7 +947,9 @@
       "hotword_id": "ID de la liste de mots-clés",
       "staging_prefix": "Préfixe de transit",
       "model_diarizes": "Le modèle attribue des étiquettes de locuteur",
-      "max_duration_seconds": "Audio le plus long par requête (secondes)"
+      "max_duration_seconds": "Audio le plus long par requête (secondes)",
+      "hotwords_as_keyterms": "Envoyer les mots-clés comme keyterms",
+      "max_file_size_mb": "Fichier le plus volumineux par requête (Mo)"
     },
     "copyAsModel": "Copier comme modèle",
     "serverDefault": "Valeur par défaut du serveur",
