@@ -247,7 +247,7 @@ You'll need a vLLM server with the VibeVoice model loaded. The bf16 model requir
 ```bash
 TRANSCRIPTION_CONNECTOR=vibevoice
 TRANSCRIPTION_BASE_URL=http://your-vllm-server:8000
-TRANSCRIPTION_MODEL=microsoft/VibeVoice-ASR
+TRANSCRIPTION_MODEL=vibevoice
 ```
 
 If your vLLM server requires authentication, also set `TRANSCRIPTION_API_KEY`. Configure the text generation model as described above for summaries and chat features.

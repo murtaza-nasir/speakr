@@ -10,7 +10,7 @@ and community demand, not strict priority.
 
 ## Shipped releases
 
-Speakr v0.12.1 is the current release. The notes of v0.12.1 and of every earlier
+Speakr v0.12 is the current release. The notes of v0.12 and of every earlier
 release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
 
 ### v0.10 and v0.11 in brief
