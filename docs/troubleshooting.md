@@ -217,6 +217,14 @@ Since v0.10.4-alpha the stock image runs threaded gunicorn workers (3 processes 
 
 If a chat or Inquire response stops abruptly with a note that the output token limit was reached, the model hit the configured `CHAT_MAX_TOKENS` ceiling (default 2000). This is common with reasoning models, whose hidden reasoning tokens share the same budget as the visible answer. Ask the model to continue from where it stopped, raise `CHAT_MAX_TOKENS` in your `.env`, or lower the model's reasoning effort with `TEXT_MODEL_EXTRA_BODY` (or `CHAT_MODEL_EXTRA_BODY` for a separate chat model), as described in [Provider-Specific Request Parameters](admin-guide/model-configuration.md#provider-specific-request-parameters). Before v0.10.3-alpha these truncated responses were displayed as if they had completed normally; they are now flagged explicitly.
 
+### "System message must be at the beginning" from the language model
+
+Some chat templates accept a system message only as the first message of a request. Stock Qwen 3.5, 3.6 and 3.8 on vLLM are examples. A chat or Inquire request with a later system message, such as the note about citation numbers after an answer with sources, is refused by such a server with status 400 and the text `System message must be at the beginning.`
+
+A request that is refused with this text is repeated once automatically. In the repeated request, system messages directly after the first are joined to the first, and every other later system message is sent as a user message that starts with the line `[System note]`. The model and its server are then remembered until the next restart, and later requests to that model are sent in this form from the first attempt. One line at INFO level in the log names the model when this mode is turned on.
+
+To send the messages in this form from the first request for every model, turn on `fold_system_messages` in System Settings or set `FOLD_SYSTEM_MESSAGES=true` in `.env`. With the setting off, the messages of all other models are sent unchanged.
+
 ### Speaker Identification Not Working
 
 [Speaker diarization](features.md#speaker-diarization) requires the [ASR endpoint](getting-started.md#required-transcription-service), not standard Whisper API. Configure speaker settings in [system settings](admin-guide/system-settings.md). Verify you've configured ASR settings correctly in your environment file. The ASR_BASE_URL should point to a valid ASR service that supports diarization.

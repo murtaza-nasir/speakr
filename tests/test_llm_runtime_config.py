@@ -33,7 +33,7 @@ ENV_NAMES = (
     'CHAT_GPT5_FORCE_MODE', 'CHAT_GPT5_REASONING_EFFORT', 'CHAT_GPT5_VERBOSITY',
     'TRANSLATION_GPT5_FORCE_MODE', 'TRANSLATION_GPT5_REASONING_EFFORT',
     'TRANSLATION_GPT5_VERBOSITY',
-    'ENABLE_STREAM_OPTIONS',
+    'ENABLE_STREAM_OPTIONS', 'FOLD_SYSTEM_MESSAGES',
 )
 
 
@@ -63,6 +63,7 @@ def ctx(monkeypatch):
         db.session.rollback()
         _clear()
         SystemSetting.query.filter_by(key='enable_stream_options').delete()
+        SystemSetting.query.filter_by(key='fold_system_messages').delete()
         db.session.commit()
 
 
@@ -225,6 +226,25 @@ def test_a_hot_streaming_setting_applies_to_the_next_call(ctx):
     SystemSetting.set_setting('enable_stream_options', 'true')
     llm.call_llm_completion(_messages(), stream=True)
     assert client.create.call_args.kwargs['stream_options'] == {'include_usage': True}
+
+
+def test_the_hot_system_message_setting_applies_to_the_next_call(ctx):
+    client = _FakeClient()
+    ctx.setattr(llm, 'client', client)
+    messages = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': 'q1'},
+                {'role': 'assistant', 'content': 'a1'}, {'role': 'system', 'content': 'note'}]
+
+    llm.call_llm_completion(messages)
+    assert client.create.call_args.kwargs['messages'] is messages
+
+    SystemSetting.set_setting('fold_system_messages', 'true')
+    llm.call_llm_completion(messages)
+    assert client.create.call_args.kwargs['messages'] == messages[:3] + [
+        {'role': 'user', 'content': '[System note]\nnote'}]
+
+    SystemSetting.set_setting('fold_system_messages', 'false')
+    llm.call_llm_completion(messages)
+    assert client.create.call_args.kwargs['messages'] is messages
 
 
 def test_token_tracking_records_the_resolved_model(ctx):

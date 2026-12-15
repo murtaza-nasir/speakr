@@ -346,6 +346,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `enable_public_sharing` | `ENABLE_PUBLIC_SHARING` |
 | `enable_stream_options` | `ENABLE_STREAM_OPTIONS` |
 | `enable_voice_identify` | `ENABLE_VOICE_IDENTIFY` |
+| `fold_system_messages` | `FOLD_SYSTEM_MESSAGES` |
 | `global_retention_days` | `GLOBAL_RETENTION_DAYS` |
 | `help_center_label` | `HELP_CENTER_LABEL` |
 | `help_center_url` | `HELP_CENTER_URL` |

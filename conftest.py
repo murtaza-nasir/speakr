@@ -179,6 +179,7 @@ def _drop_llm_overrides():
     if llm is not None:
         for name in llm.DYNAMIC_ATTRIBUTES:
             llm.__dict__.pop(name, None)
+        llm.forget_fold_pairs()
     llm_config = sys.modules.get("src.services.llm_config")
     if llm_config is not None:
         llm_config.clear_client_cache()

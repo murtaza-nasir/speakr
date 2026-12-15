@@ -780,6 +780,7 @@ RUNTIME_SETTINGS = {
     'connect_timeout': 'llm_connect_timeout',
     'write_timeout': 'llm_write_timeout',
     'enable_stream_options': 'enable_stream_options',
+    'fold_system_messages': 'fold_system_messages',
 }
 
 
@@ -790,10 +791,13 @@ class RuntimeSettings:
     connect_timeout: float
     write_timeout: float
     enable_stream_options: bool
+    # Not part of client_signature: the setting changes the messages of a
+    # request, not the connection.
+    fold_system_messages: bool
 
 
 def runtime_settings():
-    """Timeouts, retries and streaming behavior in effect right now."""
+    """Timeouts, retries, streaming and message behavior in effect right now."""
     return RuntimeSettings(**{name: system_settings.get(key) for name, key in RUNTIME_SETTINGS.items()})
 
 

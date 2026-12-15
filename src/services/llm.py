@@ -5,8 +5,11 @@ LLM API integration services (OpenAI/OpenRouter).
 import json
 import logging
 import os
+import re
 import sys
+import threading
 import time
+from urllib.parse import urlsplit
 
 import httpx
 from openai import APITimeoutError, BadRequestError
@@ -20,6 +23,7 @@ from src.services.budget import TokenBudgetExceeded  # noqa: F401
 
 from src.services import budget, llm_config
 from src.utils import system_settings
+from src.services.system_message_fold import fold_system_messages, has_later_system_message
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
 
@@ -130,6 +134,7 @@ _ROLE_ATTRIBUTES = {
 _RUNTIME_ATTRIBUTES = {system_settings.setting(key).env: name
                        for name, key in llm_config.RUNTIME_SETTINGS.items()}
 _STREAM_OPTIONS = system_settings.setting('enable_stream_options').env
+_FOLD_SYSTEM_MESSAGES = system_settings.setting('fold_system_messages').env
 _CLIENT_ATTRIBUTES = {'client': 'text', 'chat_client': 'chat', 'translation_client': 'translation'}
 # Every name __getattr__ computes. An attribute of that name set on the module
 # shadows the live value until it is deleted again: pytest's monkeypatch
@@ -306,6 +311,44 @@ def is_using_openai_api():
 
 
 
+# Chat templates that accept a system message only as the first message
+# (stock Qwen 3.5 on vLLM) reject a request with a later one: 400 with this
+# text (#810). Such a request is repeated once with the later system messages
+# folded (src/services/system_message_fold.py), and the (base URL, model) pair
+# is remembered for the life of the process, so that its later requests are
+# folded before they are sent.
+_SYSTEM_MESSAGE_REFUSED = re.compile(r'system message must be at the beginning', re.IGNORECASE)
+_fold_pairs = set()
+_fold_pairs_lock = threading.Lock()
+
+
+def _refuses_later_system_message(error):
+    return (isinstance(error, BadRequestError)
+            and getattr(error, 'status_code', 400) == 400
+            and bool(_SYSTEM_MESSAGE_REFUSED.search(str(error))))
+
+
+def _remember_fold_pair(base_url, model_name):
+    with _fold_pairs_lock:
+        if (base_url, model_name) in _fold_pairs:
+            return
+        _fold_pairs.add((base_url, model_name))
+    try:
+        server = urlsplit(base_url).hostname or 'default'
+    except ValueError:
+        server = 'unknown'
+    logger.info(
+        f"Later system messages are now sent as user notes for model={model_name} on "
+        f"server={server}: a system message after the first was refused by the chat template."
+    )
+
+
+def forget_fold_pairs():
+    """Drop the remembered (base URL, model) pairs (tests)."""
+    with _fold_pairs_lock:
+        _fold_pairs.clear()
+
+
 class LLMNotConfiguredError(ValueError):
     """No text model is configured; the API answers with text_model_not_configured."""
 
@@ -349,6 +392,12 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
             bool(settings['gpt5_force'])
             or (is_gpt5_model(model_name) and 'api.openai.com' in base_url)
         )
+
+        # Only where the setting or an earlier refusal asks for it; the
+        # messages of every other request are sent as they were passed in.
+        if ((_cfg(_FOLD_SYSTEM_MESSAGES) or (base_url, model_name) in _fold_pairs)
+                and has_later_system_message(messages)):
+            messages = fold_system_messages(messages)
 
         completion_args = {
             "model": model_name,
@@ -400,7 +449,16 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
         )
 
         request_started_at = time.monotonic()
-        response = client.chat.completions.create(**completion_args)
+        try:
+            response = client.chat.completions.create(**completion_args)
+        except BadRequestError as e:
+            if not (_refuses_later_system_message(e) and has_later_system_message(messages)):
+                raise
+            # Repeated once: the folded messages have no later system message.
+            completion_args["messages"] = fold_system_messages(messages)
+            request_started_at = time.monotonic()
+            response = client.chat.completions.create(**completion_args)
+            _remember_fold_pair(base_url, model_name)
 
         # Track usage for non-streaming calls
         if user_id and operation_type and not stream and response.usage:

@@ -33,7 +33,7 @@ ENV_NAMES = (
     'TRANSLATION_GPT5_FORCE_MODE', 'TRANSLATION_GPT5_REASONING_EFFORT',
     'TRANSLATION_GPT5_VERBOSITY',
     'LLM_REQUEST_TIMEOUT', 'LLM_MAX_RETRIES', 'LLM_CONNECT_TIMEOUT', 'LLM_WRITE_TIMEOUT',
-    'ENABLE_STREAM_OPTIONS',
+    'ENABLE_STREAM_OPTIONS', 'FOLD_SYSTEM_MESSAGES',
 )
 
 
@@ -629,6 +629,15 @@ def test_a_changed_connection_setting_rebuilds_the_client(ctx, clean_env, fake_o
     second = llm_config.get_client('text')
     assert first is not second
     assert len(fake_openai.instances) == 2
+
+
+def test_the_system_message_setting_keeps_the_client(ctx, clean_env, fake_openai):
+    _text_env(clean_env)
+    first = llm_config.get_client('text')
+    clean_env.setenv('FOLD_SYSTEM_MESSAGES', 'true')
+    assert llm_config.runtime_settings().fold_system_messages is True
+    assert llm_config.get_client('text') is first
+    assert len(fake_openai.instances) == 1
 
 
 def test_a_profile_change_rebuilds_the_client(ctx, clean_env, fake_openai):

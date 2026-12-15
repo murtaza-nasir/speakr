@@ -31,6 +31,7 @@ SETTINGS = (
     ("llm_connect_timeout", "LLM_CONNECT_TIMEOUT", 30.0, "float"),
     ("llm_write_timeout", "LLM_WRITE_TIMEOUT", 30.0, "float"),
     ("enable_stream_options", "ENABLE_STREAM_OPTIONS", True, "boolean"),
+    ("fold_system_messages", "FOLD_SYSTEM_MESSAGES", False, "boolean"),
     ("prefix_cache_optimized_prompts", "PREFIX_CACHE_OPTIMIZED_PROMPTS", False, "boolean"),
     ("text_model_cache_breakpoints", "TEXT_MODEL_CACHE_BREAKPOINTS", False, "boolean"),
 )
@@ -135,6 +136,7 @@ def test_the_environment_applies_while_no_value_is_saved(ctx):
     ctx.setenv("LLM_CONNECT_TIMEOUT", "4.5")
     ctx.setenv("LLM_WRITE_TIMEOUT", "6.5")
     ctx.setenv("ENABLE_STREAM_OPTIONS", "false")
+    ctx.setenv("FOLD_SYSTEM_MESSAGES", "true")
 
     settings = llm_config.runtime_settings()
 
@@ -143,6 +145,14 @@ def test_the_environment_applies_while_no_value_is_saved(ctx):
     assert settings.connect_timeout == 4.5
     assert settings.write_timeout == 6.5
     assert settings.enable_stream_options is False
+    assert settings.fold_system_messages is True
+
+
+def test_system_messages_are_not_folded_unless_the_setting_is_on(ctx):
+    assert llm_config.runtime_settings().fold_system_messages is False
+
+    _save("fold_system_messages", "true")
+    assert llm_config.runtime_settings().fold_system_messages is True
 
 
 def test_a_saved_value_wins_over_the_environment(ctx):
@@ -204,6 +214,17 @@ def test_a_changed_connection_setting_rebuilds_the_client(fake_openai, key, valu
 
     assert second is not first
     assert len(fake_openai.instances) == 2
+
+
+def test_the_system_message_setting_keeps_the_client(fake_openai):
+    # It changes the messages of a request, not the connection.
+    first = llm_config.get_client("text")
+
+    _save("fold_system_messages", "true")
+    assert llm_config.runtime_settings().fold_system_messages is True
+
+    assert llm_config.get_client("text") is first
+    assert len(fake_openai.instances) == 1
 
 
 def test_an_unchanged_connection_setting_reuses_the_client(fake_openai):
