@@ -338,3 +338,52 @@ def test_storage_applies_the_name_rules_to_a_name_of_any_connector(raw, stored):
     assert [s['speaker'] for s in json.loads(response.to_storage_format())] == [stored]
     # The segment holds what was stored, so the pipeline reads the same names.
     assert response.segments[0].identified_speaker == (stored if stored != 'SPEAKER_00' else None)
+
+
+ROLE_DETAIL = [
+    {'FinalSentence': 'hello', 'SpeakerRoleName': 'A', 'SpeakerVoicePrintId': 'vp1', 'SpeakerId': 0},
+    {'FinalSentence': 'hi', 'SpeakerRoleName': 'Other', 'SpeakerVoicePrintId': 'vp2', 'SpeakerId': 1},
+    {'FinalSentence': 'yes', 'SpeakerRoleName': 'A', 'SpeakerId': 2}]
+
+
+@pytest.mark.parametrize('model, diarize, names, labels', [
+    ('16k_zh_en_meeting', True, ['A', None, None], ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_02']),
+    ('16k_zh_en_2.0', True, [None, None, None], ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_02']),
+    ('16k_zh_en_meeting', False, [None, None, None], [None, None, None]),
+    ('16k_zh_en_2.0', False, [None, None, None], [None, None, None])])
+def test_a_role_name_is_read_only_from_a_diarized_meeting_engine_result(model, diarize, names, labels):
+    """The name of a sentence is taken when the request was diarized, the
+    engine is the meeting engine and the voiceprint ID is one of the option."""
+    c = mod.TencentASRConnector({'secret_id': 'id', 'secret_key': 'key', 'voiceprint_ids': 'vp1'})
+    response = c._parse_result({'ResultDetail': ROLE_DETAIL}, model, diarize)
+    assert [s.identified_speaker for s in response.segments] == names
+    assert [s.speaker for s in response.segments] == labels
+    assert response.has_diarization() is diarize
+
+
+def test_role_names_are_ignored_without_voiceprint_ids():
+    c = mod.TencentASRConnector({'secret_id': 'id', 'secret_key': 'key'})
+    response = c._parse_result({'ResultDetail': ROLE_DETAIL}, c.model, True)
+    assert [s.identified_speaker for s in response.segments] == [None, None, None]
+    assert 'SpeakerRoles' not in c._parameters(request(diarize=True))
+
+
+@pytest.mark.parametrize('diarize, mode, stored', [
+    (True, 3, ['A', 'SPEAKER_01', 'SPEAKER_02']),
+    (False, 1, None)])
+def test_role_recognition_from_the_request_to_the_stored_transcript(monkeypatch, diarize, mode, stored):
+    """With diarization off no voiceprint ID is sent, so the paid option is
+    not requested, and a role name in the answer is not used."""
+    c = mod.TencentASRConnector({'secret_id': 'id', 'secret_key': 'key', 'voiceprint_ids': 'vp1, vp9',
+                                'poll_interval': .001, 'timeout': .5})
+    calls = transport(monkeypatch, [{'Data': {'TaskId': 7}},
+                                    {'Data': {'Status': 2, 'ResultDetail': ROLE_DETAIL}}])
+    result = c.transcribe(request(diarize=diarize))
+    payload = calls[0][1]
+    assert payload['SpeakerDiarization'] == mode
+    assert payload.get('SpeakerRoles') == ([{'VoicePrintId': 'vp1'}, {'VoicePrintId': 'vp9'}] if diarize else None)
+    assert result.has_diarization() is diarize
+    if diarize:
+        assert [s['speaker'] for s in json.loads(result.to_storage_format())] == stored
+    else:
+        assert [(s.speaker, s.identified_speaker) for s in result.segments] == [(None, None)] * 3

@@ -265,6 +265,24 @@ def test_no_model_is_asked_when_the_service_gave_every_saved_name():
     ident.assert_not_called()
 
 
+def test_no_model_is_asked_when_the_service_named_every_speaker():
+    transcript = [{"speaker": "Dana", "sentence": "Good morning."},
+                  {"speaker": "Ravi", "sentence": "Good morning."},
+                  {"speaker": "Dana", "sentence": "Shall we begin?"}]
+    recording = SimpleNamespace(id=9, transcription=json.dumps(transcript))
+    user = SimpleNamespace(id=1, auto_speaker_labelling=True)
+    with Flask(__name__).app_context(), patch(
+        "src.models.Speaker", _speaker_model(["Jael", "Maha"])
+    ), patch(
+        "src.services.speaker_identification.identify_speakers_from_transcript"
+    ) as ident, patch(
+        "src.services.speaker_embedding_matcher.apply_speaker_names_to_transcription"
+    ) as apply_names:
+        assert apply_contextual_auto_labels(recording, user, identified_speakers={"Dana", "Ravi"}) == {}
+    ident.assert_not_called()
+    apply_names.assert_not_called()
+
+
 def test_apply_failure_is_isolated():
     recording = SimpleNamespace(id=9, transcription=json.dumps(TRANSCRIPT))
     user = SimpleNamespace(id=1, auto_speaker_labelling=True)

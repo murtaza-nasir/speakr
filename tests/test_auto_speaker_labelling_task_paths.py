@@ -46,8 +46,10 @@ def transcribed(tmp_path):
     the prompts the language model received."""
     made = {}
     with app.app_context():
-        def run(embeddings, model_reply):
-            user = make_user("aslp", auto_speaker_labelling=True)
+        def run(embeddings, model_reply, named=None, chunked=False, auto=True):
+            # named: {label: name} for the voices the transcription service
+            # named itself. chunked: the result arrives through the chunked call.
+            user = make_user("aslp", auto_speaker_labelling=auto)
             made["user"] = user.id
             db.session.add(Speaker(user_id=user.id, name="Maha Raj"))
             recording = Recording(user_id=user.id, original_filename="talk.wav",
@@ -62,12 +64,14 @@ def transcribed(tmp_path):
                           TranscriptionSegment("Yes, go ahead.", "SPEAKER_01", 1.0, 2.0)],
                 speakers=["SPEAKER_00", "SPEAKER_01"], speaker_embeddings=embeddings,
                 provider="test-connector", model="test-model")
+            for segment in response.segments:
+                segment.identified_speaker = (named or {}).get(segment.speaker)
             connector = MagicMock(PROVIDER_NAME="test-connector", model="test-model",
                                   supports_diarization=True, default_diarize=True, SUPPORTS_TASK_RESUME=False)
             connector.specifications = ConnectorSpecifications()
             connector.transcribe.return_value = response
             chunking = MagicMock()
-            chunking.needs_chunking.return_value = False
+            chunking.needs_chunking.return_value = chunked
             chunking.get_audio_duration.return_value = 2.0
             asked = []
 
@@ -88,6 +92,7 @@ def transcribed(tmp_path):
                     ("src.tasks.processing.generate_title_task", {}),
                     ("src.tasks.processing.generate_summary_only_task", {}),
                     ("src.services.llm.call_llm_completion", dict(side_effect=completion)),
+                    ("src.tasks.processing.transcribe_chunks_with_connector", dict(return_value=response)),
                 ):
                     patches.enter_context(patch(target, **kwargs))
                 proc.transcribe_with_connector(app.app_context(), recording.id, str(path), "talk.wav", time.time())
@@ -129,3 +134,56 @@ def test_with_voice_embeddings_the_language_model_is_not_asked_for_names(transcr
     assert asked == []
     assert _speakers(row) == ["SPEAKER_00", "SPEAKER_01"]
     assert set(row.speaker_embeddings) == {"SPEAKER_00", "SPEAKER_01"}
+
+
+# --------------------------------------------------------------------------- #
+# Names the transcription service gave (#822)
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_a_voice_the_service_named_keeps_that_name_and_the_model_names_only_the_other_voice(transcribed, chunked):
+    """The name of the service reaches the contextual labelling from the single
+    call and from the chunked call: an answer of the model for that voice is
+    not applied."""
+    row, asked = transcribed(None, {"SPEAKER_00": "Maha Raj", "SPEAKER_01": "Maha Raj"},
+                             named={"SPEAKER_00": "Dana Lee"}, chunked=chunked)
+
+    assert len(asked) == 1
+    assert _speakers(row) == ["Dana Lee", "Maha Raj"]
+    assert row.participants == "Dana Lee, Maha Raj"
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_no_model_is_asked_when_the_service_named_every_voice_and_the_names_are_participants(transcribed, chunked):
+    row, asked = transcribed(None, {"SPEAKER_00": "Maha Raj", "SPEAKER_01": "Maha Raj"},
+                             named={"SPEAKER_00": "Dana Lee", "SPEAKER_01": "Ravi Iyer"}, chunked=chunked)
+
+    assert asked == []
+    assert _speakers(row) == ["Dana Lee", "Ravi Iyer"]
+    assert row.participants == "Dana Lee, Ravi Iyer"
+
+
+def test_the_saved_name_of_a_voice_the_service_named_is_not_given_to_the_other_voice(transcribed):
+    """The only saved speaker is "Maha Raj" and the service named a voice
+    "Maha Raj": no candidate is left, so no model is asked."""
+    row, asked = transcribed(None, {"SPEAKER_00": "Maha Raj", "SPEAKER_01": "Maha Raj"},
+                             named={"SPEAKER_00": "Maha Raj"})
+
+    assert asked == []
+    assert _speakers(row) == ["Maha Raj", "SPEAKER_01"]
+    assert row.participants == "Maha Raj"
+
+
+def test_names_of_the_service_are_participants_without_automatic_labelling(transcribed):
+    row, asked = transcribed(None, {}, named={"SPEAKER_01": "Dana Lee"}, auto=False)
+
+    assert asked == []
+    assert _speakers(row) == ["SPEAKER_00", "Dana Lee"]
+    assert row.participants == "Dana Lee"
+
+
+def test_a_transcript_without_a_name_of_the_service_has_no_participants(transcribed):
+    row, _ = transcribed(None, {"SPEAKER_00": "", "SPEAKER_01": ""})
+
+    assert _speakers(row) == ["SPEAKER_00", "SPEAKER_01"]
+    assert not row.participants
