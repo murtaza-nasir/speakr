@@ -20,6 +20,7 @@ to date from the samples for the code and API fields that still read them.
 """
 
 import logging
+import math
 import os
 import time
 from datetime import datetime
@@ -185,8 +186,7 @@ def speech_seconds_by_label(segments):
     of a transcription response. Returns None when the segments carry no
     usable timing, so callers can tell "no timing" from "no speech".
     """
-    totals = {}
-    timed = False
+    intervals = {}
     for seg in segments or []:
         if not isinstance(seg, dict):
             seg = {'speaker': getattr(seg, 'speaker', None), 'start_time': getattr(seg, 'start_time', None),
@@ -196,12 +196,26 @@ def speech_seconds_by_label(segments):
         if not spk or start is None or end is None:
             continue
         try:
-            dur = max(0.0, float(end) - float(start))
-        except (TypeError, ValueError):
+            start, end = float(start), float(end)
+        except (TypeError, ValueError, OverflowError):
             continue
-        timed = True
-        totals[spk] = totals.get(spk, 0.0) + dur
-    return totals if timed else None
+        turns = intervals.setdefault(spk, [])
+        if math.isfinite(start) and math.isfinite(end) and end > start:
+            turns.append((start, end))
+    if not intervals:
+        return None
+
+    # A repeated or overlapping turn must not push a short voice over the
+    # speech minimum. Different speakers can still talk at the same time.
+    totals = {}
+    for speaker, turns in intervals.items():
+        covered_until = seconds = 0.0
+        for start, end in sorted(turns):
+            if end > covered_until:
+                seconds += end - max(start, covered_until)
+                covered_until = end
+        totals[speaker] = seconds
+    return totals
 
 
 def enough_speech(seconds_by_label, label):

@@ -123,6 +123,25 @@ def test_speech_seconds_per_label():
     assert vp.speech_seconds_by_label([{"speaker": "A", "sentence": "x"}]) is None
 
 
+def test_speech_is_the_time_covered_by_each_label_independently():
+    # Out of order, nested, repeated and touching intervals, with a gap.
+    segs = [{"speaker": "A", "startTime": "12", "endTime": "15"},
+            {"speaker": "A", "start_time": 0, "end_time": 8},
+            {"speaker": "B", "start_time": 1, "end_time": 6},
+            {"speaker": "A", "start_time": 2, "end_time": 4},
+            {"speaker": "A", "start_time": 0, "end_time": 8},
+            {"speaker": "A", "start_time": 7, "end_time": 10},
+            {"speaker": "A", "start_time": 15, "end_time": 16}]
+    assert vp.speech_seconds_by_label(segs) == {"A": 14.0, "B": 5.0}
+
+
+def test_bad_intervals_cannot_extend_a_voice_sample():
+    segs = [{"speaker": "A", "start_time": start, "end_time": end}
+            for start, end in [(0, 4), (1, float('inf')), (float('nan'), 5), (10, 8), ("bad", 20)]]
+    assert vp.speech_seconds_by_label(segs) == {"A": 4.0}
+    assert vp.speech_seconds_by_label([{"speaker": "A", "start_time": 2, "end_time": 2}]) == {"A": 0.0}
+
+
 def test_any_dimension_works_end_to_end(ctx):
     user = _user()
     ana = person(192)

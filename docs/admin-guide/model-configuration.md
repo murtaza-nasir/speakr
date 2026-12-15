@@ -993,6 +993,8 @@ When a recording is split into chunks, the speakers can be numbered again from t
 
 A voice keeps its earlier label when its cosine similarity to that label reaches the match threshold and exceeds the next best match by more than 0.05. The threshold is the calibrated threshold of the voice profiles for the embedding model in use, and never less than 0.70. Each earlier label can be used once per chunk. A label with less than 15 seconds of speech in a chunk (`VOICE_PROFILE_MIN_SPEECH_SECONDS`) is not compared, and labels with missing, invalid or ambiguous embeddings are given separate numbers. Only the service's response is used, and no extra requests are made.
 
+For both chunk matching and voice profiles, overlapping turns of the same speaker count once toward the speech minimum. For example, turns from 0 to 9 seconds and from 2 to 11 seconds cover 11 seconds. Two different speakers can each get credit for the same time.
+
 Two people who were given one label by a wrong match cannot be separated afterwards. If that happens, turn off `match_speakers_across_chunks` in System Settings, or set `MATCH_SPEAKERS_ACROSS_CHUNKS=false` in `.env`, and reprocess the recording. With the setting off, the speakers of each chunk are numbered separately and no speaker embeddings are stored for a chunked recording.
 
 ## Mistral Voxtral Chunking

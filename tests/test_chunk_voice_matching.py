@@ -228,6 +228,19 @@ def test_the_gate_is_the_minimum_speech_of_the_voice_profiles(calibrated, monkey
     assert _merge(chunks[0], turns)[0] == ['SPEAKER_00'] + ['SPEAKER_01'] * 3
 
 
+def test_overlapping_turns_cannot_push_a_short_voice_past_the_gate(calibrated, monkeypatch):
+    monkeypatch.setattr(vp, 'MIN_SPEECH_SECONDS', 15.0)
+    first = _chunk(0, {'SPEAKER_00': [1, 0]})
+    second = _chunk(1, {'SPEAKER_00': _at(0.80)}, seconds={'SPEAKER_00': 9})
+    # 0-9 and 2-11 cover 11 seconds even though their lengths add up to 18.
+    second['segments'].append(TranscriptionSegment('more', 'SPEAKER_00', 2, 11))
+    order, _, embeddings = _merge(first, second)
+    assert order == ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_01']
+    assert embeddings == {'SPEAKER_00': [1, 0]}
+    second['segments'][-1].end_time = 15
+    assert _merge(first, second)[0] == ['SPEAKER_00'] * 3
+
+
 def test_a_short_label_in_the_first_chunk_starts_no_voice(calibrated):
     first = _chunk(0, {'SPEAKER_00': [1, 0], 'SPEAKER_01': [0, 1]}, seconds={'SPEAKER_00': SHORT})
     order, _, embeddings = _merge(first, _chunk(1, {'SPEAKER_00': [1, 0], 'SPEAKER_01': [0, 1]}))
