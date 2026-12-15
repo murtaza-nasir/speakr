@@ -2669,6 +2669,19 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
             _stop_if_recording_replaced(recording_id, loaded_created_at)
 
+            # Names the transcription service gave are participants, as the
+            # names of the labelling below are. The labelling writes the
+            # field again when it names a further speaker.
+            if identified_speakers:
+                try:
+                    from src.services.speaker import participants_from_segments
+                    recording.participants = participants_from_segments(json.loads(recording.transcription))
+                    db.session.commit()
+                except Exception as participants_err:
+                    db.session.rollback()
+                    current_app.logger.warning(
+                        f"Failed to list the named speakers of recording {recording.id} as participants: {participants_err}")
+
             # Apply opt-in speaker labelling. Voice embeddings are the preferred
             # path; when the recording has none (an embedding-less connector, or
             # a chunked file whose chunks came without embeddings or were merged
