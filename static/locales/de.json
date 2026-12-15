@@ -544,7 +544,8 @@
       "meetingBotMaxConcurrentDesc": "Gleichzeitig aktive Bots auf diesem Server. Jede Person kann einen zur gleichen Zeit haben.",
       "meetingBotDefaultNameDesc": "Der Name des Bots, mit dem das Formular beginnt. Er muss ein Wort wie „Aufnahme“ enthalten.",
       "enableVoiceIdentifyDesc": "Wenn aktiviert, können API-Clients Stimm-Embeddings senden und erhalten den Namen des passenden gespeicherten Sprechers. Jedes Konto braucht außerdem die Berechtigung im Benutzerdialog und jedes Token den Bereich voice. Stimmprofile werden nie zurückgegeben.",
-      "meetingBotImageDesc": "Das Speakr-Bild als Kamerabild des Bots zeigen, wo der Dienst es unterstützt."
+      "meetingBotImageDesc": "Das Speakr-Bild als Kamerabild des Bots zeigen, wo der Dienst es unterstützt.",
+      "matchSpeakersAcrossChunksDesc": "Wenn aktiviert, behält ein Sprecher einer in Abschnitten transkribierten Aufnahme die Bezeichnung aus einem früheren Abschnitt, sofern die vom Transkriptionsdienst gelieferten Stimm-Embeddings übereinstimmen. Deaktivieren, um die Sprecher jedes Abschnitts getrennt zu nummerieren."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",

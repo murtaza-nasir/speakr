@@ -544,7 +544,8 @@
       "meetingBotMaxConcurrentDesc": "Vienlaikus sapulcēs esošie roboti šajā serverī. Katram lietotājam var būt viens vienlaikus.",
       "meetingBotDefaultNameDesc": "Robota nosaukums, ar kuru sākas veidlapa. Tajā jābūt vārdam, piemēram, „ieraksts”.",
       "enableVoiceIdentifyDesc": "Ja ieslēgts, API klienti var sūtīt balss iegulumus un saņemt atbilstošā saglabātā runātāja vārdu. Katram kontam vajadzīga arī atļauja lietotāja dialogā, un katram tokenam tvērums voice. Balss profili nekad netiek atgriezti.",
-      "meetingBotImageDesc": "Rādīt Speakr attēlu kā robota kameras attēlu, kur pakalpojums to atbalsta."
+      "meetingBotImageDesc": "Rādīt Speakr attēlu kā robota kameras attēlu, kur pakalpojums to atbalsta.",
+      "matchSpeakersAcrossChunksDesc": "Ja ieslēgts, pa daļām transkribēta ieraksta runātājs saglabā iepriekšējās daļas apzīmējumu, ja transkripcijas pakalpojuma atgrieztie balss iegulumi sakrīt. Izslēdziet, lai katras daļas runātājus numurētu atsevišķi."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",

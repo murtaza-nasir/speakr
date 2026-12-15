@@ -52,7 +52,9 @@ LEGACY_MAX_WEIGHT = 5.0
 DEFAULT_SUGGESTION_THRESHOLD = 0.60
 DEFAULT_AUTO_LABEL_THRESHOLDS = {'low': 0.3, 'medium': 0.6, 'high': 0.8}
 AMBIGUITY_MARGIN = 0.05
-# Within one recording, compare each chunk with the voices heard so far.
+# Within one recording, compare each chunk with the voices heard so far. This
+# is the lowest similarity ever taken as the same voice; chunk_match_threshold()
+# raises it to the calibrated threshold of the embedding space.
 CHUNK_MATCH_SIMILARITY = 0.70
 
 SETTING_CURRENT_SPACE = 'voice_space_current'
@@ -89,12 +91,38 @@ def cosine(a, b):
     return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 
-def match_chunk_voices(labels, embeddings, voice_sums):
+def chunk_match_threshold():
+    """Similarity from which a chunk label is taken for a voice of an earlier chunk.
+
+    A wrong match puts two people under one label, and that cannot be split
+    afterwards; a missed match leaves one label too many, which can be merged
+    by hand. The rule is therefore the stricter of two values: the threshold
+    calibrated from the samples of the current embedding space, which is the
+    value an automatic profile match uses at the medium level (not the lower
+    suggestion threshold), and CHUNK_MATCH_SIMILARITY. Without a calibration,
+    or when the space cannot be read, CHUNK_MATCH_SIMILARITY applies.
+    """
+    try:
+        calibrated = calibrated_threshold(current_space_id())
+    except Exception as err:
+        logger.debug(f"No calibrated threshold for chunk voice matching: {err}")
+        calibrated = None
+    return max(CHUNK_MATCH_SIMILARITY, calibrated or 0.0)
+
+
+def match_chunk_voices(labels, embeddings, voice_sums, threshold=CHUNK_MATCH_SIMILARITY,
+                       seconds_by_label=None):
     """Return prior labels we can reuse and the unit vectors for this chunk.
 
     Score the whole chunk against the same snapshot. Two distinct labels in
     this chunk must never collapse into one, even if both sound like the same
     earlier voice. Nothing here reads or trains a person's saved profile.
+
+    threshold is the lowest similarity that counts as the same voice (see
+    chunk_match_threshold). seconds_by_label is the speech per label in this
+    chunk, from speech_seconds_by_label(): a label below MIN_SPEECH_SECONDS
+    has a noisy embedding, so it is neither matched nor returned as a vector,
+    and the caller gives it a new number and leaves every centroid as it is.
     """
     vectors, matches = {}, {}
     if not isinstance(embeddings, dict) or not embeddings:
@@ -104,6 +132,8 @@ def match_chunk_voices(labels, embeddings, voice_sums):
     dimension = next((v.size for v in centers.values()), None)
     candidates = []
     for label in sorted(labels):
+        if not enough_speech(seconds_by_label, label):
+            continue
         value = embeddings.get(label)
         if not isinstance(value, (list, tuple)) or not value:
             continue
@@ -120,7 +150,7 @@ def match_chunk_voices(labels, embeddings, voice_sums):
         dimension = vector.size
         vectors[label] = vector
         scores = sorted(((float(vector @ center), name) for name, center in centers.items()), reverse=True)
-        if not scores or scores[0][0] < CHUNK_MATCH_SIMILARITY:
+        if not scores or scores[0][0] < threshold:
             continue
         if len(scores) > 1 and scores[0][0] - scores[1][0] <= AMBIGUITY_MARGIN:
             continue
@@ -151,12 +181,16 @@ def load_embeddings(recording):
 def speech_seconds_by_label(segments):
     """Seconds of speech per speaker value in a JSON transcript.
 
-    Returns None when the segments carry no usable timing, so callers can
-    tell "no timing" from "no speech".
+    The segments are the dicts of a stored transcript or the segment objects
+    of a transcription response. Returns None when the segments carry no
+    usable timing, so callers can tell "no timing" from "no speech".
     """
     totals = {}
     timed = False
     for seg in segments or []:
+        if not isinstance(seg, dict):
+            seg = {'speaker': getattr(seg, 'speaker', None), 'start_time': getattr(seg, 'start_time', None),
+                   'end_time': getattr(seg, 'end_time', None)}
         start, end = seg.get('start_time', seg.get('startTime')), seg.get('end_time', seg.get('endTime'))
         spk = seg.get('speaker')
         if not spk or start is None or end is None:

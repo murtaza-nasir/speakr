@@ -544,7 +544,8 @@
       "meetingBotMaxConcurrentDesc": "Bots en réunion en même temps sur ce serveur. Chaque utilisateur peut en avoir un à la fois.",
       "meetingBotDefaultNameDesc": "Le nom du bot proposé par le formulaire. Il doit contenir un mot comme « enregistreur ».",
       "enableVoiceIdentifyDesc": "Si activé, les clients de l'API peuvent envoyer des embeddings de voix et recevoir le nom de l'intervenant enregistré correspondant. Chaque compte a aussi besoin de l'autorisation dans sa boîte de dialogue utilisateur, et chaque jeton de la portée voice. Les profils vocaux ne sont jamais renvoyés.",
-      "meetingBotImageDesc": "Afficher l'image de Speakr comme image de caméra du bot, là où le service le permet."
+      "meetingBotImageDesc": "Afficher l'image de Speakr comme image de caméra du bot, là où le service le permet.",
+      "matchSpeakersAcrossChunksDesc": "Si activé, un intervenant d'un enregistrement transcrit par segments garde l'étiquette d'un segment précédent lorsque les embeddings de voix renvoyés par le service de transcription correspondent. Désactivez pour numéroter séparément les intervenants de chaque segment."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",

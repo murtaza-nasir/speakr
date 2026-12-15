@@ -480,8 +480,12 @@ def test_chunk_merge_returns_normalized_text_and_speakers(tmp_path, monkeypatch)
 
 def _merge_voices(tmp_path, *embeddings):
     connector = _FakeConnector(*(_letters_response(tuple(chunk), chunk) for chunk in embeddings))
+    # The turns of these responses are one second long: the speech gate of
+    # the match is lowered, and the calibration of the shared database is left out.
     with app.app_context(), patch.object(proc, 'chunking_service') as chunker, \
          patch('src.audio_chunking.extract_speaker_samples', return_value={}), \
+         patch('src.services.voice_profiles.MIN_SPEECH_SECONDS', 0.5), \
+         patch('src.services.voice_profiles.calibrated_threshold', return_value=None), \
          patch.object(proc.time, 'sleep'):
         chunker.create_chunks.return_value = _chunks(tmp_path, len(embeddings))
         return proc.transcribe_chunks_with_connector(

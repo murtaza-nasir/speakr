@@ -1571,6 +1571,11 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
     on each chunk. Reuse a prior label only for a clear voice match and
     allocate a fresh number for every other speaker.
 
+    Voices are compared only for chunks that came with speaker embeddings and
+    while the match_speakers_across_chunks setting is on. Otherwise every
+    chunk after the first is numbered after the chunks before it, and
+    embeddings_out stays empty.
+
     Args:
         chunk_results: List of chunk results with 'transcription', 'segments', 'start_time'
         embeddings_out: Optional dict to receive unit vectors keyed by the merged labels.
@@ -1579,7 +1584,8 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
         Tuple of (merged_text, merged_segments, all_speakers)
     """
     from src.services.transcription import TranscriptionSegment
-    from src.services.voice_profiles import match_chunk_voices, normalize
+    from src.services.voice_profiles import (
+        chunk_match_threshold, match_chunk_voices, normalize, speech_seconds_by_label)
 
     if not chunk_results:
         return "", [], []
@@ -1591,6 +1597,10 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
     merged_segments = []
     all_speakers = set()
     voice_sums = {}
+    # The setting and the threshold are read at most once per merge, and only
+    # when a chunk came with embeddings.
+    match_voices = None
+    threshold = None
     next_speaker_number = 0  # Track the next available speaker number
 
     for chunk_idx, chunk in enumerate(sorted_chunks):
@@ -1610,8 +1620,20 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
         # Metadata-only labels can reserve a number, but should not take a
         # voice match away from a speaker with segments.
         chunk_speakers.discard('Unknown')
-        speaker_remap, vectors = match_chunk_voices(
-            chunk_speakers, chunk.get('speaker_embeddings'), voice_sums)
+        speaker_remap, vectors = {}, {}
+        chunk_embeddings = chunk.get('speaker_embeddings')
+        if isinstance(chunk_embeddings, dict) and chunk_embeddings:
+            if match_voices is None:
+                match_voices = bool(_self.MATCH_SPEAKERS_ACROSS_CHUNKS)
+            if match_voices:
+                if threshold is None and voice_sums:
+                    threshold = chunk_match_threshold()
+                # With no earlier voice there is nothing to compare, and the
+                # threshold is not used.
+                speaker_remap, vectors = match_chunk_voices(
+                    chunk_speakers, chunk_embeddings, voice_sums,
+                    threshold=threshold if threshold is not None else 1.0,
+                    seconds_by_label=speech_seconds_by_label(chunk_segments))
         if chunk.get('speakers'):
             for s in chunk['speakers']:
                 if s and s != 'Unknown':
@@ -2638,7 +2660,8 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
             # Apply opt-in speaker labelling. Voice embeddings are the preferred
             # path; when the recording has none (an embedding-less connector, or
-            # a chunked file whose embeddings were dropped) we fall back to a
+            # a chunked file whose chunks came without embeddings or were merged
+            # with match_speakers_across_chunks off) we fall back to a
             # contextual LLM match constrained to the user's saved speaker names.
             # The branch is per recording, not per connector, so it also covers
             # embedding-capable connectors that happened to return none.
@@ -3402,6 +3425,7 @@ _self, __getattr__ = module_attributes(
     'ENABLE_INTERNAL_SHARING',
     'PREFIX_CACHE_OPTIMIZED_PROMPTS',
     'TEXT_MODEL_CACHE_BREAKPOINTS',
+    'MATCH_SPEAKERS_ACROSS_CHUNKS',
     'VIDEO_RETENTION',
     'VIDEO_PASSTHROUGH_ASR',
 )

@@ -357,6 +357,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `llm_max_retries` | `LLM_MAX_RETRIES` |
 | `llm_request_timeout` | `LLM_REQUEST_TIMEOUT` |
 | `llm_write_timeout` | `LLM_WRITE_TIMEOUT` |
+| `match_speakers_across_chunks` | `MATCH_SPEAKERS_ACROSS_CHUNKS` |
 | `max_concurrent_uploads` | `MAX_CONCURRENT_UPLOADS` |
 | `prefix_cache_optimized_prompts` | `PREFIX_CACHE_OPTIMIZED_PROMPTS` |
 | `recording_tombstone_days` | `RECORDING_TOMBSTONE_DAYS` |

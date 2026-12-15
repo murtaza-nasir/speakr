@@ -544,7 +544,8 @@
       "meetingBotMaxConcurrentDesc": "Bots en reuniones al mismo tiempo en este servidor. Cada usuario puede tener uno a la vez.",
       "meetingBotDefaultNameDesc": "El nombre del bot con el que empieza el formulario. Debe incluir una palabra como «grabadora».",
       "enableVoiceIdentifyDesc": "Si está activado, los clientes de la API pueden enviar embeddings de voz y recibir el nombre del hablante guardado que coincide. Cada cuenta necesita además el permiso en su diálogo de usuario, y cada token el alcance voice. Los perfiles de voz nunca se devuelven.",
-      "meetingBotImageDesc": "Mostrar la imagen de Speakr como imagen de cámara del bot, donde el servicio lo admita."
+      "meetingBotImageDesc": "Mostrar la imagen de Speakr como imagen de cámara del bot, donde el servicio lo admita.",
+      "matchSpeakersAcrossChunksDesc": "Si está activado, un hablante de una grabación transcrita por fragmentos conserva la etiqueta de un fragmento anterior cuando coinciden los embeddings de voz devueltos por el servicio de transcripción. Desactívelo para numerar por separado a los hablantes de cada fragmento."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",

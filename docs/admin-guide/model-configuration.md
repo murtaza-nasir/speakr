@@ -972,9 +972,11 @@ The active embedding identifier (provider plus model) is recorded in `system_set
 
 ## Speaker labels across audio chunks
 
-When Speakr splits a recording, a transcription service can start numbering speakers again in each part. If the service returns speaker embeddings, Speakr compares them across parts of that recording. For a compatible WhisperX endpoint, enable `ASR_ENABLE_CHUNKING=true`, `ASR_DIARIZE=true` and `ASR_RETURN_SPEAKER_EMBEDDINGS=true`.
+When a recording is split into chunks, the speakers can be numbered again from the start in each chunk by the transcription service. If speaker embeddings are returned with each chunk, the voices are compared across the chunks of that recording, and a speaker keeps the label given in an earlier chunk. For a compatible WhisperX endpoint, set `ASR_ENABLE_CHUNKING=true`, `ASR_DIARIZE=true` and `ASR_RETURN_SPEAKER_EMBEDDINGS=true`.
 
-A voice keeps its earlier label when the cosine similarity is at least 0.70 and exceeds the next best match by more than 0.05. Each earlier label can be used once per chunk. Missing, invalid or ambiguous embeddings leave the speakers with separate numbers. This comparison uses only the service's response and makes no extra requests.
+A voice keeps its earlier label when its cosine similarity to that label reaches the match threshold and exceeds the next best match by more than 0.05. The threshold is the calibrated threshold of the voice profiles for the embedding model in use, and never less than 0.70. Each earlier label can be used once per chunk. A label with less than 15 seconds of speech in a chunk (`VOICE_PROFILE_MIN_SPEECH_SECONDS`) is not compared, and labels with missing, invalid or ambiguous embeddings are given separate numbers. Only the service's response is used, and no extra requests are made.
+
+Two people who were given one label by a wrong match cannot be separated afterwards. If that happens, turn off `match_speakers_across_chunks` in System Settings, or set `MATCH_SPEAKERS_ACROSS_CHUNKS=false` in `.env`, and reprocess the recording. With the setting off, the speakers of each chunk are numbered separately and no speaker embeddings are stored for a chunked recording.
 
 ## Mistral Voxtral Chunking
 

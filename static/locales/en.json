@@ -544,7 +544,8 @@
       "meetingBotMaxConcurrentDesc": "Bots in meetings at the same time on this server. Each user can have one at a time.",
       "meetingBotDefaultNameDesc": "The bot name the form starts with. It must include a word such as \"recorder\".",
       "enableVoiceIdentifyDesc": "When enabled, API clients can send voice embeddings and get the name of the matching saved speaker. Each account also needs the permission in its user dialog, and each token the voice scope. Voice profiles are never returned.",
-      "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it."
+      "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it.",
+      "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
