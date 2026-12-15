@@ -1327,6 +1327,12 @@ from src.services.incognito_temp import cleanup_stale as _cleanup_incognito_temp
 with app.app_context():
     _cleanup_incognito_temp()
 
+# --- Response compression ---------------------------------------------------
+# Registered before the header hooks below so it runs after them (Flask runs
+# after_request callbacks in reverse registration order) and sees their headers.
+from src.utils import response_compression as _response_compression
+_response_compression.init_app(app)
+
 # --- No-Crawl System: HTTP Headers ---
 @app.after_request
 def add_no_crawl_headers(response):
