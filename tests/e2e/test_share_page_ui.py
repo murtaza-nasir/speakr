@@ -622,11 +622,26 @@ def test_the_speaker_turns_are_those_of_the_ui_theme(browser, long_link, segment
         # Nothing of the owner's page: no hint to edit, and a double click opens nothing
         line = session.segment(2)
         assert line.get_attribute("title") is None
+        # The lines are a few milliseconds long, so the line that is playing when the
+        # pause arrives depends on the load of the machine. The position of each seek
+        # is read at the seek itself, and the marked line is compared with the position
+        # at which the player stopped.
+        page.evaluate(f"""() => {{ window.__seeks = [];
+            ({MEDIA}).addEventListener('seeking', (e) => window.__seeks.push(e.target.currentTime)); }}""")
         line.dblclick()
-        page.wait_for_function(f"(time) => Math.abs(({MEDIA}).currentTime - time) < 0.5", arg=segments[2]["start_time"], timeout=10000)
+        page.wait_for_function("() => window.__seeks.length > 0", timeout=10000)
+        page.wait_for_function(f"() => !({MEDIA}).paused", timeout=10000)
         page.evaluate(f"() => ({MEDIA}).pause()")
         assert page.locator(".modal-overlay").count() == 0
-        assert session.playing() == 2
+        seeks = page.evaluate("() => window.__seeks")
+        half_a_line = (segments[3]["start_time"] - segments[2]["start_time"]) / 2
+        assert all(abs(time - segments[2]["start_time"]) < half_a_line for time in seeks), seeks
+        stopped_at = page.evaluate(f"() => ({MEDIA}).currentTime")
+        stopped_on = max(i for i, segment in enumerate(segments) if segment["start_time"] <= stopped_at)
+        assert stopped_on >= 2
+        page.wait_for_function(
+            """(index) => { const el = document.querySelector('[data-tv-list] .active-playing-segment');
+                return !!el && Number(el.dataset.segmentIndex) === index; }""", arg=stopped_on, timeout=10000)
         session.scroll_to(1)
         session.scroll_to(1)
         end = session.state()
