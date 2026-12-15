@@ -2054,7 +2054,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
         initial_prompt: Optional initial prompt to steer transcription
     """
     from src.services.transcription import (
-        get_connector, TranscriptionRequest
+        get_connector, TranscriptionNotConfigured, TranscriptionRequest
     )
     from src.utils.language import normalize_language_code
 
@@ -2106,7 +2106,13 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             except Exception as error:  # noqa: BLE001
                 current_app.logger.debug(f"ASR profile resolution failed, using env connector: {error}")
             if connector is None:
-                connector = get_connector()
+                try:
+                    connector = get_connector()
+                except TranscriptionNotConfigured as error:
+                    # No default model is saved and the environment configures
+                    # no service: a retry cannot change that either.
+                    current_app.logger.error(f"Recording {recording_id}: {error}")
+                    return _fail_without_retry(recording, sanitize_error_message(str(error)))
             connector_name = getattr(connector, 'PROVIDER_NAME', None) or ''
             current_app.logger.info(f"Using transcription connector: {connector_name}")
 
@@ -2924,7 +2930,9 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
         dict with transcription, title, processing_time, etc.
     """
     import time
-    from src.services.transcription import get_registry, TranscriptionRequest
+    from src.services.transcription import (
+        get_connector, TranscriptionNotConfigured, TranscriptionRequest
+    )
 
     start_time = time.time()
     result = {
@@ -2976,14 +2984,13 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
         from src.services import asr_config
         try:
             connector, transcription_model = _resolve_transcription_connector(transcription_model)
-        except asr_config.ASRProfileUnavailable:
+        except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
             raise
         except Exception:
             connector = None
         if connector is None:
-            connector = get_registry().get_active_connector()
-        if not connector:
-            raise Exception("No transcription connector available")
+            # The default connector; TranscriptionNotConfigured without one.
+            connector = get_connector()
 
         connector_specs = connector.specifications
         connector_name = type(connector).__name__
@@ -3179,6 +3186,10 @@ def transcribe_incognito(filepath, original_filename, language=None, min_speaker
         elif isinstance(e, FFmpegError):
             result['error'] = AUDIO_DECODE_FAILED_MESSAGE
             result['error_code'] = 'audio_decode_failed'
+        elif isinstance(e, TranscriptionNotConfigured):
+            # The text names the cause and holds no upstream detail.
+            result['error'] = str(e)
+            result['error_type'] = 'configuration'
         else:
             # The service's own text can carry upstream detail. The answer is
             # the plain explanation a failed job shows for a known kind of

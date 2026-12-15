@@ -363,7 +363,7 @@ def test_size_policy_reads_the_connector_specs():
     registry = MagicMock()
     registry.get_active_connector.return_value.specifications = specs
     with app.app_context(), patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
-            patch("src.services.transcription.get_registry", return_value=registry), \
+            patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch("src.api.recordings.chunking_service", None):
         policy = resolve_size_policy(file=io.BytesIO(b"abc"), form={}, original_filename="a.wav",
                                      enforce_upload_limits=True)
@@ -372,7 +372,7 @@ def test_size_policy_reads_the_connector_specs():
 
 def test_size_policy_logs_a_connector_lookup_failure():
     with app.app_context(), patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
-            patch("src.services.transcription.get_registry", side_effect=RuntimeError("no registry")), \
+            patch("src.services.transcription.registry.get_registry", side_effect=RuntimeError("no registry")), \
             patch("src.api.recordings.chunking_service", None), \
             patch.object(app.logger, "warning") as warning:
         policy = resolve_size_policy(file=io.BytesIO(b"abc"), form={}, original_filename="a.wav",

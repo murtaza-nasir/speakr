@@ -103,14 +103,12 @@ def backend_fingerprint():
     """
     try:
         from src.services import asr_config
-        from src.services.transcription.registry import get_registry
-        registry = get_registry()
-        connector, _ = asr_config.resolve_saved_default()
+        connector = asr_config.default_connector()
         if connector is None:
-            connector = registry.get_active_connector()
+            raise LookupError('no transcription model is configured')
         provider_name = getattr(connector, 'PROVIDER_NAME', None)
         if not isinstance(provider_name, str):
-            provider_name = registry.get_active_connector_name()
+            provider_name = asr_config.default_connector_name()
         base_url = getattr(connector, 'base_url', None)
         if not isinstance(base_url, str):
             base_url = ''
@@ -133,10 +131,9 @@ def embeddings_supported():
     try:
         from src.services.transcription.base import TranscriptionCapability
         from src.services import asr_config
-        from src.services.transcription.registry import get_registry
-        connector, _ = asr_config.resolve_saved_default()
+        connector = asr_config.default_connector()
         if connector is None:
-            connector = get_registry().get_active_connector()
+            return False
         return bool(connector.supports(TranscriptionCapability.SPEAKER_EMBEDDINGS))
     except Exception as e:
         logger.debug(f"Could not determine speaker-embedding support: {e}")
@@ -152,7 +149,6 @@ def probe_backend():
     """
     from src.services.transcription.base import TranscriptionRequest
     from src.services.transcription.provider_tasks import audio_task_key
-    from src.services.transcription.registry import get_registry
 
     if not os.path.exists(CANARY_PATH):
         raise CanaryUnavailable(f'canary clip missing at {CANARY_PATH}')
@@ -161,15 +157,18 @@ def probe_backend():
     # to probing a different backend (#380, #409).
     from src.services import asr_config
     try:
-        connector, model = asr_config.resolve_saved_default()
-        if connector is None:
-            connector = get_registry().get_active_connector()
+        saved_default = asr_config.default_profile_id() is not None
+        connector, model = asr_config.resolve_default()
     except asr_config.ASRProfileUnavailable as e:
         raise CanaryUnavailable(str(e)) from e
     except Exception as e:
         raise CanaryUnavailable(f'no active transcription connector: {e}') from e
-    # A profile without a model sends none.
-    model = model or None
+    if connector is None:
+        from src.services.transcription.exceptions import NOT_CONFIGURED_MESSAGE
+        raise CanaryUnavailable(NOT_CONFIGURED_MESSAGE)
+    # A profile without a model sends none, and the environment connector
+    # has its own model.
+    model = (model or None) if saved_default else None
 
     try:
         with open(CANARY_PATH, 'rb') as f:

@@ -21,6 +21,7 @@ It runs only with SPEAKR_BROWSER_SMOKE=1 against SPEAKR_BASE_URL.
 
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -42,7 +43,10 @@ _example = read_example()
 ADMIN_EMAIL = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
 ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 
+SHOTS = os.environ.get("SPEAKR_E2E_SHOTS")
+
 PANEL = "#asr-models"
+NOTICE = "[data-asr-not-configured]"
 ROW = "[data-asr-row]"
 ENV_ROW = "[data-asr-environment]"
 MODAL = "[data-asr-modal]"
@@ -66,7 +70,7 @@ PANEL_KEYS = (
     "label", "labelHelp", "connector", "connectorHelp", "modelName", "modelNameHelp",
     "baseUrl", "apiKey", "apiKeyPlaceholder", "apiKeyHelp", "apiKeyKept", "clearApiKey",
     "apiKeyClearedOnUrlChange", "visible", "visibleHelp", "default", "actions",
-    "environment", "defaultNote",
+    "environment", "defaultNote", "noDefaultModel",
     "noModels", "noModelsHelp", "modelLimitReached", "noKey",
     "always", "defaultVisibleHint", "discover", "discovering", "discoveryEmpty",
     "pickDiscoveredModel", "otherModel", "test", "testing", "testSuccess",
@@ -663,6 +667,52 @@ def test_delete_confirm_and_environment_fallback(admin):
         assert page.locator(ENV_ROW).count() == 1
         assert en("adminDashboard.environment") in page.locator(ENV_ROW).inner_text()
         admin.check()
+
+
+def test_notice_when_no_default_connector_exists(admin):
+    """No default model is marked and the environment configures no service.
+
+    The instance of this suite has an environment connector, so the answer of
+    /admin/asr-config is changed on its way to the page: configured is false
+    and there is no environment, as the server answers in that state
+    (tests/test_transcription_env_free.py).
+    """
+    page = admin.page
+    admin.clear_profiles()
+    admin.open_panel()
+    assert page.locator(NOTICE).count() == 0
+
+    def without_connector(route):
+        response = route.fetch()
+        body = response.json()
+        body["configured"] = False
+        body["environment"] = None
+        route.fulfill(response=response, json=body)
+
+    pattern = re.compile(r"/admin/asr-config$")
+    page.route(pattern, without_connector)
+    try:
+        open_page(page, admin.problems, BASE, "/admin")
+        notice = page.locator(NOTICE)
+        notice.wait_for(state="visible", timeout=15000)
+        assert en("adminDashboard.noDefaultModel") in notice.inner_text()
+        # Above the tabs: shown on the tab the page opens with, not only in System settings.
+        assert not page.locator(PANEL).is_visible()
+        if SHOTS:
+            os.makedirs(SHOTS, exist_ok=True)
+            page.screenshot(path=os.path.join(SHOTS, "asr-not-configured.png"))
+        notice.locator("[data-asr-not-configured-open]").click()
+        page.locator(PANEL).wait_for(state="visible", timeout=15000)
+        page.locator(f"{PANEL} [data-asr-empty]").wait_for(state="visible", timeout=15000)
+        assert page.locator(ENV_ROW).count() == 0
+        assert notice.is_visible()
+        if SHOTS:
+            page.screenshot(path=os.path.join(SHOTS, "asr-not-configured-panel.png"))
+        admin.check()
+    finally:
+        page.unroute(pattern, without_connector)
+    admin.open_panel()
+    assert page.locator(NOTICE).count() == 0
 
 
 def test_no_js_errors_no_4xx_5xx_no_raw_template_text(admin):

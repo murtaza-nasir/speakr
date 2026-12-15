@@ -850,9 +850,9 @@ setting is turned off.
 
 ## Per-Upload, Per-Tag, Per-Folder Transcription Models
 
-By default Speakr transcribes with the ASR provider configured through environment variables. An administrator can add more providers, with their own credentials, in **System settings -> Transcription models**, and publish them to users at upload time.
+By default Speakr transcribes with the ASR provider configured through environment variables. An administrator can add more providers, with their own credentials, in **System settings -> Transcription models**, and publish them to users at upload time. Transcription can also be configured in this section alone, with no transcription variable in `.env`: see [Transcription without environment variables](#transcription-without-environment-variables).
 
-The section always lists the environment row, built from `TRANSCRIPTION_CONNECTOR`, `TRANSCRIPTION_BASE_URL` (or `ASR_BASE_URL`), `TRANSCRIPTION_API_KEY` and `TRANSCRIPTION_MODEL`. **Add model** opens the form for one connector: a label, the connector, the fields that connector needs, and its options under **Advanced**. **Test connection** makes a real request to the provider, and **Discover models** lists what the provider reports from its OpenAI-compatible `/v1/models` endpoint. **Import from environment** stores the environment row as an entry.
+When the environment configures a transcription service, the section lists the environment row, built from `TRANSCRIPTION_CONNECTOR`, `TRANSCRIPTION_BASE_URL` (or `ASR_BASE_URL`), `TRANSCRIPTION_API_KEY` and `TRANSCRIPTION_MODEL`. **Add model** opens the form for one connector: a label, the connector, the fields that connector needs, and its options under **Advanced**. **Test connection** makes a real request to the provider, and **Discover models** lists what the provider reports from its OpenAI-compatible `/v1/models` endpoint. **Import from environment** stores the environment row as an entry.
 
 For connectors that use `TRANSCRIPTION_API_KEY`, the key can also be given in a mounted read-only file: `TRANSCRIPTION_API_KEY_FILE` is set to the path of the file inside the container, for example `/run/secrets/transcription_api_key`, and `TRANSCRIPTION_API_KEY` is left unset or empty, since a non-empty value takes precedence. `ASR_API_KEY`, `TENCENT_SECRET_KEY` and the keys of the text, chat and translation models have the same file form; the rules and the full list are under [Secrets from files](system-settings.md#secrets-from-files). The container is to be recreated after a mounted key is rotated, so that the active connector gets the new value. A key file of the environment is not used for a separately configured model with a key of its own.
 
@@ -862,7 +862,20 @@ Credentials are write-only. The table shows `********` when an entry stores a ke
 
 One entry can be marked **Default**. With no marked default the environment is used; the first entry is never picked implicitly. The default entry cannot be hidden, and deleting it leaves the environment as the default.
 
-If you manage transcription through System settings, you can remove the environment key after saving a default with its own credentials. At startup Speakr checks that it can build the saved default when the environment connector is unavailable. This check makes no request to the provider. Use **Test connection** to verify access before removing the old key. An imported entry that still reads the environment key needs that key to remain available.
+### Transcription without environment variables
+
+Transcription can be configured entirely in this section. `TRANSCRIPTION_API_KEY`, `ASR_BASE_URL` and the other transcription variables are optional in `.env`.
+
+- **A new installation.** Start Speakr without transcription variables, sign in as an administrator, add a model under **System settings -> Transcription models** and mark it **Default**. No restart is needed.
+- **An existing installation.** Save a default entry with its own credentials, verify it with **Test connection**, then remove the transcription variables from `.env` and recreate the container. An entry taken from the environment (by the upgrade, by **Import from environment**, or by saving the environment row without typing a key) stores no copy of the key, so it needs the key to remain in the environment, or a key of its own typed into the form.
+
+Recordings without a chosen model, the upload form, the size and conversion rules for uploads, incognito mode, the check of voice embeddings and the API all read the same default: the entry marked **Default**, else the environment.
+
+When no entry is marked **Default** and the environment configures no transcription service, Speakr starts and logs one error (`No default transcription model is configured ...`). The administration page shows a notice above its tabs, and the list has no environment row. A recording without a chosen model then fails with the message "No default transcription model is configured. An administrator can set one in Admin > System settings > Transcription models." A model chosen at upload, or by a tag or a folder, is still used. Marking a default ends this state without a restart, and the failed recordings can be reprocessed.
+
+The same holds for a partly set environment, for example `USE_ASR_ENDPOINT=true` without `ASR_BASE_URL`, or a `TRANSCRIPTION_CONNECTOR` that names no connector: Speakr starts, the log names the cause, and a default entry is used when one is marked. A key file (`TRANSCRIPTION_API_KEY_FILE`, `ASR_API_KEY_FILE`) that is set and gives no key still stops the start, as described under [Secrets from files](system-settings.md#secrets-from-files).
+
+A default entry that cannot be built (for example an entry that lost its key) is never replaced by the environment: recordings fail with an error that names the entry, in the log at startup as well.
 
 !!! note "Environment entries"
     The environment row itself is not an entry. Editing it copies its connector and configuration into a new entry with the label prefilled; the new entry keeps using the environment's key unless another key is typed. A stored entry whose configuration is the environment's can also be addressed as `env:<connector>:<model>`, which resolves to the environment credentials with that model.

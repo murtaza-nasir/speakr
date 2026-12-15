@@ -237,7 +237,7 @@ def run_incognito_video(video_path, *, passthrough, max_chunk_seconds=None):
 
     with app.app_context(), \
             patch.object(proc, "VIDEO_PASSTHROUGH_ASR", passthrough), \
-            patch("src.services.transcription.get_registry", return_value=registry), \
+            patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch("src.tasks.processing.extract_audio_from_video", side_effect=extract), \
             patch("src.tasks.processing.convert_if_needed", side_effect=convert), \
             patch("src.tasks.processing.chunking_service", new=chunking), \

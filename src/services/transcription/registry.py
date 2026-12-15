@@ -10,8 +10,8 @@ import logging
 from typing import Dict, Any, Optional, Type, List
 
 from .base import BaseTranscriptionConnector, TranscriptionRequest, TranscriptionResponse
-from .exceptions import ConfigurationError
-from src.utils.secret_env import SecretFileError, secret_from_env
+from .exceptions import ConfigurationError, TranscriptionNotConfigured
+from src.utils.secret_env import SECRET_NAMES, SecretFileError, file_variable, secret_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,8 @@ class ConnectorRegistry:
     _active_connector: Optional[BaseTranscriptionConnector] = None
     _connector_name: str = ""
     _initialized: bool = False
+    # (environment signature, message) of the last failed initialize_from_env().
+    _environment_failure: Optional[tuple] = None
 
     def __new__(cls):
         if cls._instance is None:
@@ -148,9 +150,61 @@ class ConnectorRegistry:
             })
         return result
 
-    def initialize_from_env(self) -> BaseTranscriptionConnector:
+    @staticmethod
+    def _environment_signature() -> int:
+        """A value that changes when the environment or a secret file changes."""
+        files = []
+        for name in SECRET_NAMES:
+            path = os.environ.get(file_variable(name))
+            if not path:
+                continue
+            try:
+                status = os.stat(path)
+                files.append((path, status.st_mtime_ns, status.st_size))
+            except OSError:
+                files.append((path, None, None))
+        return hash((frozenset(os.environ.items()), tuple(files)))
+
+    def initialize_from_env(self, log_failure: bool = True) -> BaseTranscriptionConnector:
         """
         Initialize the active connector from environment variables.
+
+        An environment that configures no usable connector is a
+        ConfigurationError. The failure is kept with a signature of the
+        environment. Every call makes a new attempt, and a failure that
+        repeats in the same environment is logged at debug level only: the
+        request paths that ask for the environment connector therefore do
+        not fill the log on an instance that is configured in System settings
+        only. ``log_failure=False`` leaves the report of a failure to the
+        caller.
+
+        Returns:
+            The initialized connector
+        """
+        signature = self._environment_signature()
+        failure = self._environment_failure
+        repeated = failure is not None and failure[0] == signature
+        try:
+            connector = self._initialize_from_env(repeated)
+        except Exception as e:
+            message = str(e)
+            if not isinstance(e, ConfigurationError):
+                message = f"Failed to initialize the transcription connector: {message}"
+            known = repeated and failure[1] == message
+            self._environment_failure = (signature, message)
+            if log_failure and not known:
+                logger.error(message)
+            else:
+                logger.debug(message)
+            if isinstance(e, ConfigurationError):
+                raise
+            raise ConfigurationError(message) from e
+        self._environment_failure = None
+        return connector
+
+    def _initialize_from_env(self, repeated: bool = False) -> BaseTranscriptionConnector:
+        """
+        Build the active connector from environment variables.
 
         Auto-detection priority:
         1. TRANSCRIPTION_CONNECTOR - explicit connector name
@@ -161,9 +215,14 @@ class ConnectorRegistry:
         5. TRANSCRIPTION_MODEL is set - use OpenAI Whisper with that model
         6. Default to OpenAI Whisper (whisper-1)
 
+        ``repeated`` is True for a new attempt in an environment that gave no
+        connector before: the detection lines are then written at debug level.
+
         Returns:
             The initialized connector
         """
+        info = logger.debug if repeated else logger.info
+        warning = logger.debug if repeated else logger.warning
         connector_name = os.environ.get('TRANSCRIPTION_CONNECTOR', '').lower().strip()
 
         if not connector_name:
@@ -175,7 +234,7 @@ class ConnectorRegistry:
 
             # Deprecation warning for legacy USE_ASR_ENDPOINT flag
             if use_asr_flag:
-                logger.warning(
+                warning(
                     "USE_ASR_ENDPOINT=true is deprecated. "
                     "Set ASR_BASE_URL instead for auto-detection, or use TRANSCRIPTION_CONNECTOR=asr_endpoint"
                 )
@@ -183,33 +242,33 @@ class ConnectorRegistry:
             # Priority 2: FunASR - auto-detect from ASR_BASE_URL containing dashscope
             if asr_base_url and 'dashscope.aliyuncs.com' in asr_base_url:
                 connector_name = 'funasr'
-                logger.info("Auto-detected FunASR from ASR_BASE_URL")
+                info("Auto-detected FunASR from ASR_BASE_URL")
             # Priority 3: Other ASR endpoint - check ASR_BASE_URL or legacy flag
             elif asr_base_url or use_asr_flag:
                 connector_name = 'asr_endpoint'
                 if asr_base_url:
-                    logger.info("Auto-detected ASR endpoint from ASR_BASE_URL")
+                    info("Auto-detected ASR endpoint from ASR_BASE_URL")
             # Priority 3.5: Azure OpenAI - check for Azure endpoint URL
             elif self._is_azure_endpoint():
                 connector_name = 'azure_openai_transcribe'
-                logger.info("Auto-detected Azure OpenAI from TRANSCRIPTION_BASE_URL")
+                info("Auto-detected Azure OpenAI from TRANSCRIPTION_BASE_URL")
             # Priority 4: Model-based detection
             # (only a model the connector knows: any other name would stop
             # the connector at startup, so it goes to the Whisper connector)
             elif transcription_model and self._is_openai_transcribe_model(transcription_model):
                 connector_name = 'openai_transcribe'
-                logger.info(f"Auto-detected OpenAI Transcribe from TRANSCRIPTION_MODEL={transcription_model}")
+                info(f"Auto-detected OpenAI Transcribe from TRANSCRIPTION_MODEL={transcription_model}")
             # Priority 5 & 6: OpenAI Whisper (with custom or default model)
             else:
                 if transcription_model and any(m in transcription_model.lower() for m in ('gpt-4o', 'gpt-transcribe')):
                     from .connectors.openai_transcribe import OpenAITranscribeConnector
-                    logger.warning(
+                    warning(
                         f"TRANSCRIPTION_MODEL={transcription_model} is not one of the OpenAI Transcribe "
                         f"models ({', '.join(m for m in OpenAITranscribeConnector.MODELS if not m.startswith('whisper'))}), so the OpenAI Whisper "
                         f"connector is used. Set the exact model name to use OpenAI Transcribe.")
                 connector_name = 'openai_whisper'
                 model = transcription_model or whisper_model or 'whisper-1'
-                logger.info(f"Using OpenAI Whisper connector with model: {model}")
+                info(f"Using OpenAI Whisper connector with model: {model}")
 
         config = self._build_config_from_env(connector_name)
 
@@ -223,7 +282,6 @@ class ConnectorRegistry:
             return self._active_connector
 
         except Exception as e:
-            logger.error(f"Failed to initialize connector '{connector_name}': {e}")
             raise ConfigurationError(f"Failed to initialize connector '{connector_name}': {e}") from e
 
     @staticmethod
@@ -495,6 +553,7 @@ class ConnectorRegistry:
         """
         self._active_connector = None
         self._connector_name = ""
+        self._environment_failure = None
         return self.initialize_from_env()
 
 
@@ -513,18 +572,49 @@ def get_registry() -> ConnectorRegistry:
 def asr_endpoint_in_use() -> bool:
     """Whether uploads go to an ASR endpoint (whisper-asr-webservice, WhisperX).
 
-    The active connector decides, so an instance configured with ASR_BASE_URL
-    or TRANSCRIPTION_CONNECTOR=asr_endpoint counts. The deprecated
-    USE_ASR_ENDPOINT flag still counts on its own (#754).
+    The default connector decides: the default model saved in System
+    settings, else the environment. An instance configured with ASR_BASE_URL
+    or TRANSCRIPTION_CONNECTOR=asr_endpoint therefore counts, and so does a
+    saved default on the ASR endpoint connector with no ASR variable in the
+    environment. The deprecated USE_ASR_ENDPOINT flag still counts on its own
+    (#754) while the environment is the default. With no connector at all the
+    answer is False.
     """
-    if os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true':
-        return True
+    from src.services import asr_config
     try:
         from .connectors.asr_endpoint import ASREndpointConnector
-        return isinstance(get_registry().get_active_connector(), ASREndpointConnector)
+        if (os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
+                and asr_config.default_profile_id() is None):
+            return True
+        return isinstance(asr_config.default_connector(), ASREndpointConnector)
     except Exception as e:
-        logger.warning(f"Could not determine the active transcription connector: {e}")
+        logger.warning(f"Could not determine the default transcription connector: {e}")
         return False
+
+
+def _default_connector() -> BaseTranscriptionConnector:
+    """The connector of a transcription without a chosen model.
+
+    The default model saved in System settings, else the environment
+    (asr_config.default_connector). A saved default that cannot be built
+    raises ASRProfileUnavailable. With no connector at all the error is
+    TranscriptionNotConfigured, whose text names the cause for the user.
+    """
+    from src.services import asr_config
+    try:
+        connector = asr_config.default_connector()
+    except asr_config.ASRProfileUnavailable:
+        raise
+    except Exception:  # noqa: BLE001
+        # The saved configuration cannot be read (a call outside an
+        # application context, for example): the environment is left.
+        try:
+            connector = get_registry().get_active_connector()
+        except Exception:  # noqa: BLE001
+            connector = None
+    if connector is None:
+        raise TranscriptionNotConfigured()
+    return connector
 
 
 # Convenience aliases
@@ -537,7 +627,9 @@ def transcribe(request: TranscriptionRequest) -> TranscriptionResponse:
 
     When the request carries a model that names a configured ASR profile (or a
     legacy model name), the connector is resolved through ``asr_config``;
-    otherwise the environment connector is used, exactly as before.
+    otherwise the default connector is used: the default model saved in
+    System settings, else the environment. With no connector at all the error
+    is TranscriptionNotConfigured.
     """
     from src.services import asr_config
 
@@ -547,23 +639,24 @@ def transcribe(request: TranscriptionRequest) -> TranscriptionResponse:
         connector, resolved_model = asr_config.resolve_asr_connector(model)
         if resolved_model and hasattr(request, 'model'):
             request.model = resolved_model
-    except asr_config.ASRProfileUnavailable:
+    except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
         # A chosen profile that cannot be built is an error, never the
-        # environment connector.
+        # environment connector. So is an instance without any connector.
         raise
     except Exception:  # noqa: BLE001
         connector = None
     if connector is None:
-        connector = get_registry().get_active_connector()
+        connector = _default_connector()
     return connector.transcribe(request)
 
 
 def get_connector(profile_id=None) -> BaseTranscriptionConnector:
     """Get a transcription connector.
 
-    Without an argument (or with None) this returns the environment connector,
-    preserving the historical behaviour. With a profile id it resolves the
-    configured profile through ``asr_config``.
+    Without an argument (or with None) this returns the default connector:
+    the default model saved in System settings, else the environment. With a
+    profile id it resolves the configured profile through ``asr_config``.
+    With no connector at all the error is TranscriptionNotConfigured.
     """
     if profile_id:
         from src.services import asr_config
@@ -571,13 +664,17 @@ def get_connector(profile_id=None) -> BaseTranscriptionConnector:
             connector, _ = asr_config.resolve_asr_connector(profile_id)
             if connector is not None:
                 return connector
-        except asr_config.ASRProfileUnavailable:
+        except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
             raise
         except Exception:  # noqa: BLE001
             pass
-    return get_registry().get_active_connector()
+    return _default_connector()
 
 
 def supports_diarization() -> bool:
-    """Check if the active connector supports diarization."""
-    return get_registry().get_active_connector().supports_diarization
+    """Whether the default connector supports diarization (False with no connector)."""
+    try:
+        return bool(_default_connector().supports_diarization)
+    except Exception as e:
+        logger.warning(f"Could not determine the default transcription connector: {e}")
+        return False

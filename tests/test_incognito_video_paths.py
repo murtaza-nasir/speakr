@@ -66,7 +66,7 @@ def test_an_extraction_without_ffmpeg_or_out_of_time_is_answered_with_its_own_co
     registry = MagicMock()
     registry.get_active_connector.return_value = connector
     with app.app_context(), \
-            patch("src.services.transcription.get_registry", return_value=registry), \
+            patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch.object(proc, "get_codec_info", return_value={"has_video": True, "has_audio": True,
                                                               "audio_codec": "aac"}), \
             patch.object(proc, "VIDEO_PASSTHROUGH_ASR", False), \
@@ -87,7 +87,7 @@ def test_an_extraction_that_fails_outside_ffmpeg_is_answered_without_the_text_of
     registry = MagicMock()
     registry.get_active_connector.return_value = connector
     with app.app_context(), \
-            patch("src.services.transcription.get_registry", return_value=registry), \
+            patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch.object(proc, "get_codec_info", return_value={"has_video": True, "has_audio": True}), \
             patch.object(proc, "VIDEO_PASSTHROUGH_ASR", False), \
             patch.object(proc, "extract_audio_from_video",

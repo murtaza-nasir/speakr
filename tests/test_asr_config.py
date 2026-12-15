@@ -540,10 +540,10 @@ def test_legacy_transcription_validation_accepts_the_same_key_file(clean_env, tm
     clean_env.setenv("TRANSCRIPTION_API_KEY_FILE", str(path))
     clean_env.setattr(app_config, "USE_ASR_ENDPOINT", False)
     clean_env.setattr(app_config, "transcription_base_url", "http://env.lan/v1")
-    app_config._validate_legacy_transcription_config(app)
+    assert app_config._validate_legacy_transcription_config(app) is None
     clean_env.delenv("TRANSCRIPTION_API_KEY_FILE")
-    with pytest.raises(SystemExit):
-        app_config._validate_legacy_transcription_config(app)
+    # A missing key is reported to the caller; the start continues (#809).
+    assert "TRANSCRIPTION_API_KEY" in app_config._validate_legacy_transcription_config(app)
 
 
 def test_environment_profile_masks_the_file_key_and_import_reads_it_again(ctx, clean_env, tmp_path):

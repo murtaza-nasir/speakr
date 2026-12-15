@@ -377,7 +377,7 @@ def _world(asr, fake_llm, chunked=False):
     registry = type("Registry", (), {"get_active_connector": lambda self: connector})()
     patches = _llm(fake_llm) + [
         patch.object(rec_api, "ENABLE_INCOGNITO_MODE", True),
-        patch("src.services.transcription.get_registry", return_value=registry),
+        patch("src.services.transcription.registry.get_registry", return_value=registry),
         patch("src.services.transcription.connectors.asr_endpoint._sleep", lambda s: None),
     ]
     if chunked:

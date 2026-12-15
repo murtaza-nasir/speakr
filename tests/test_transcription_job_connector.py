@@ -15,6 +15,7 @@ SHARED-DB: each test removes its own users, recordings and ASR settings.
 
 import logging
 import os
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,7 +24,7 @@ from src.app import db
 from src.models import Recording, TranscriptionUsage, User
 from src.services import asr_config as ac
 from src.services import voice_embedding_check as vec
-from src.services.transcription import TranscriptionResponse
+from src.services.transcription import TranscriptionResponse, get_registry
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
 from src.tasks import processing as proc
 from tests.test_asr_runtime import (  # noqa: F401  (ctx and clean_env are fixtures)
@@ -67,9 +68,9 @@ def _incognito(tmp_path, env_connector, **kwargs):
     chunker = MagicMock()
     chunker.needs_chunking.return_value = False
     chunker.get_audio_duration.return_value = 1.0
-    registry = MagicMock()
-    registry.get_active_connector.return_value = env_connector
-    with patch('src.services.transcription.get_registry', return_value=registry), \
+    # The connector of the environment is the active connector of the registry.
+    # The registry itself stays, so a saved profile still builds its own connector.
+    with patch.object(get_registry(), 'get_active_connector', return_value=env_connector) as active, \
          patch.object(proc, 'convert_if_needed', return_value=converted) as convert, \
          patch.object(proc, 'chunking_service', chunker), \
          patch.object(proc, 'get_codec_info', return_value={}), \
@@ -77,7 +78,7 @@ def _incognito(tmp_path, env_connector, **kwargs):
          patch.object(proc, 'transcription_tracker') as tracker:
         tracker.check_budget.return_value = (True, 0, None)
         result = proc.transcribe_incognito(str(wav), 'incognito.wav', language='en', **kwargs)
-    return result, convert, chunker, registry
+    return result, convert, chunker, SimpleNamespace(get_active_connector=active)
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +154,7 @@ def test_funasr_staging_follows_the_connector_of_the_job(job, job_provider, envi
     registry.get_active_connector_name.return_value = environment
     urls = ['https://bucket.test/staged.mp3']
     with patch('src.services.asr_config.resolve_asr_connector', return_value=(connector, 'small')), \
-         patch('src.services.transcription.get_registry', return_value=registry), \
+         patch('src.services.transcription.registry.get_registry', return_value=registry), \
          patch('src.services.transcription.connectors.alibaba_funasr.prepare_funasr_file_url',
                return_value=(True, urls)) as prepare, \
          patch('src.services.transcription.connectors.alibaba_funasr.cleanup_funasr_staging') as cleanup:
@@ -180,7 +181,7 @@ def test_a_timeout_logs_the_timeout_of_the_connector_of_the_job(job, caplog):
     registry.get_active_connector.return_value = environment
     with caplog.at_level(logging.ERROR), \
          patch('src.services.asr_config.resolve_asr_connector', return_value=(connector, 'small')), \
-         patch('src.services.transcription.get_registry', return_value=registry):
+         patch('src.services.transcription.registry.get_registry', return_value=registry):
         try:
             _run_transcription(recording, path, transcription_model='m_x')
         except Exception:  # noqa: BLE001  (the job runner retries a failed job)

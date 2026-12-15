@@ -103,6 +103,17 @@
                     {% endif %}
                 {% endwith %}
 
+                <!-- No default transcription model: no default is marked in
+                     System settings and the environment configures no
+                     transcription service. -->
+                <div v-if="!isTeamAdminOnly && !asrConfigured" class="px-4 sm:px-6 pt-3 flex-shrink-0">
+                    <div class="banner banner--danger w-full" role="alert" data-asr-not-configured>
+                        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                        <span class="flex-1">${ t('adminDashboard.noDefaultModel') }</span>
+                        <button type="button" class="btn btn--sm btn--ghost" data-asr-not-configured-open @click="showAsrModels">${ t('adminDashboard.transcriptionModels') }</button>
+                    </div>
+                </div>
+
                 <!-- Primary tabs strip using the shared .tabs primitive
                      + .tabs-scroller wrapper so the horizontal chevron
                      buttons appear when the strip overflows. Tab IDs

@@ -345,7 +345,7 @@ def test_the_incognito_service_refuses_with_the_owners_message(spent):
     registry.get_active_connector.return_value = connector
     for user in spent:
         expected = budget.check_budget(user.id, budget.TRANSCRIPTION)
-        with patch("src.services.transcription.get_registry", return_value=registry):
+        with patch("src.services.transcription.registry.get_registry", return_value=registry):
             result = proc.transcribe_incognito("/nonexistent.wav", "b.wav", user=user)
         assert result["error"] == expected.message
         assert result["error_code"] == "transcription_budget_exceeded"

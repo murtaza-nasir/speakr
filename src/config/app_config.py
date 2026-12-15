@@ -165,7 +165,7 @@ def initialize_config(app):
         try:
             from src.services.transcription import get_registry
             registry = get_registry()
-            connector = registry.initialize_from_env()
+            connector = registry.initialize_from_env(log_failure=False)
             connector_name = registry.get_active_connector_name()
             capabilities = [c.name for c in connector.get_capabilities()]
             app.logger.info(f"Transcription connector initialized: {connector_name}")
@@ -181,39 +181,75 @@ def initialize_config(app):
                 app.logger.info("Speaker diarization: ENABLED")
 
         except Exception as e:
-            from src.services.transcription import ConfigurationError
-            if isinstance(e, ConfigurationError) and _saved_default_available(app):
-                app.logger.warning("Environment transcription connector unavailable. "
-                                   "Using the saved default transcription model.")
-            else:
-                app.logger.error(f"Failed to initialize transcription connector: {e}")
-                app.logger.error("Falling back to legacy transcription configuration validation")
-                _validate_legacy_transcription_config(app)
+            _report_environment_without_connector(app, str(e))
     else:
         # Legacy configuration validation
-        _validate_legacy_transcription_config(app)
+        cause = _validate_legacy_transcription_config(app)
+        if cause:
+            _report_environment_without_connector(app, cause)
 
     return chunking_service, version
 
 
-def _saved_default_available(app):
-    """Build the default exactly as a job would, without contacting the provider."""
-    from src.services import asr_config
+# The one error line of a start without any transcription connector.
+NO_DEFAULT_TRANSCRIPTION_MODEL = (
+    "No default transcription model is configured. Add one in Admin > System settings > "
+    "Transcription models and mark it as default, or set TRANSCRIPTION_API_KEY "
+    "(ASR_BASE_URL for a self-hosted service) in .env. Recordings without a chosen "
+    "model cannot be transcribed until then."
+)
 
-    with app.app_context():
-        try:
-            connector, _ = asr_config.resolve_saved_default()
-            return connector is not None
-        except asr_config.ASRProfileUnavailable:
-            return False
+
+def _report_environment_without_connector(app, cause):
+    """Log what recordings use when the environment configures no connector.
+
+    The start continues in every case, so that an administrator can add or
+    correct a transcription model in System settings:
+
+    - a default model saved in System settings is used (one info line);
+    - a saved default that cannot be built is one error line that names it;
+    - with no saved default, one error line says that no transcription
+      model is configured.
+
+    ``cause`` is the reason the environment gave no connector. A NAME_FILE
+    secret file that gives no secret is a different error and still stops
+    the start.
+    """
+    secret_errors = secret_file_errors(('TRANSCRIPTION_API_KEY', 'ASR_API_KEY'))
+    if secret_errors:
+        for message in secret_errors:
+            app.logger.error(f"ERROR: {message}")
+        sys.exit(1)
+
+    from src.services import asr_config
+    try:
+        with app.app_context():
+            # Built exactly as a job builds it, without a request to the provider.
+            connector = asr_config.default_connector()
+    except asr_config.ASRProfileUnavailable as error:
+        app.logger.error(f"{error} The environment configures no transcription service ({cause}).")
+        return
+    except Exception as error:
+        app.logger.error(f"{NO_DEFAULT_TRANSCRIPTION_MODEL} The saved transcription models "
+                         f"could not be read ({error}). Environment: {cause}")
+        return
+    if connector is not None:
+        app.logger.info("The environment configures no transcription service "
+                        f"({cause}). The default transcription model saved in System settings is used.")
+        return
+    app.logger.error(f"{NO_DEFAULT_TRANSCRIPTION_MODEL} Environment: {cause}")
 
 
 def _validate_legacy_transcription_config(app):
-    """Validate legacy transcription configuration (backwards compatibility)."""
+    """Validate legacy transcription configuration (backwards compatibility).
+
+    Returns None for a usable configuration, else the reason as text: the
+    caller reports it and the start continues. Only a
+    TRANSCRIPTION_API_KEY_FILE that gives no key stops the start.
+    """
     if USE_ASR_ENDPOINT:
         if not ASR_BASE_URL:
-            app.logger.error("ERROR: ASR enabled but ASR_BASE_URL not configured!")
-            sys.exit(1)
+            return "USE_ASR_ENDPOINT is true and ASR_BASE_URL is not set"
         app.logger.info(f"Using ASR endpoint: {ASR_BASE_URL}")
     else:
         from src.services.transcription.exceptions import ConfigurationError
@@ -226,9 +262,9 @@ def _validate_legacy_transcription_config(app):
             app.logger.error(f"ERROR: {e}")
             sys.exit(1)
         if not transcription_base_url or not api_key:
-            app.logger.error("ERROR: No transcription service configured!")
-            sys.exit(1)
+            return "TRANSCRIPTION_BASE_URL or TRANSCRIPTION_API_KEY is not set"
         app.logger.info(f"Using Whisper API: {transcription_base_url}")
+    return None
 
 
 # Hot-applied System Settings (high priority) with environment fallback.

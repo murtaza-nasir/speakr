@@ -291,7 +291,7 @@ def test_incognito_uses_the_admin_default_model(ctx, tmp_path, chunked):
     chunker = MagicMock()
     chunker.needs_chunking.return_value = chunked
     chunker.get_audio_duration.return_value = 1
-    with patch('src.services.transcription.get_registry') as reg, \
+    with patch('src.services.transcription.registry.get_registry') as reg, \
          patch('src.services.asr_config.resolve_asr_connector',
                return_value=(_Conn(), 'large-v3')), \
          patch.object(processing, 'convert_if_needed', side_effect=_passthrough), \

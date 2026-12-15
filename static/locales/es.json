@@ -921,6 +921,7 @@
     "defaultVisibleHint": "El modelo predeterminado siempre está visible. Para ocultar este modelo, elija antes otro predeterminado.",
     "connectorChangeConfirm": "Si se cambia el conector, sus campos se restablecen a los valores predeterminados. ¿Continuar?",
     "defaultNote": "Las grabaciones sin un modelo elegido se transcriben con el modelo predeterminado.",
+    "noDefaultModel": "No hay ningún modelo de transcripción predeterminado configurado. Las grabaciones sin un modelo elegido no se pueden transcribir. Añade un modelo y márcalo como predeterminado, o define las variables de transcripción en .env.",
     "asrFields": {
       "base_url": "URL base",
       "endpoint": "Punto de conexión",

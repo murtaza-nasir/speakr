@@ -921,6 +921,7 @@
     "defaultVisibleHint": "Le modèle par défaut est toujours visible. Pour masquer ce modèle, choisissez d’abord un autre modèle par défaut.",
     "connectorChangeConfirm": "Si le connecteur est modifié, ses champs sont réinitialisés à leurs valeurs par défaut. Continuer ?",
     "defaultNote": "Les enregistrements sans modèle choisi sont transcrits avec le modèle par défaut.",
+    "noDefaultModel": "Aucun modèle de transcription par défaut n'est configuré. Les enregistrements sans modèle choisi ne peuvent pas être transcrits. Ajoutez un modèle et marquez-le comme modèle par défaut, ou définissez les variables de transcription dans .env.",
     "asrFields": {
       "base_url": "URL de base",
       "endpoint": "Point de terminaison",

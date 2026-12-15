@@ -51,6 +51,7 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import urlsplit
 
+from src.services.transcription.exceptions import TranscriptionNotConfigured
 from src.utils import secret_env
 
 logger = logging.getLogger(__name__)
@@ -981,18 +982,16 @@ def _environment_config(reg, connector_name):
 
 
 def _env_connector():
-    reg = _registry()
+    """The registry name of the environment connector.
+
+    Empty when the environment configures no usable connector: the registry
+    then has no active connector and no name for one.
+    """
     try:
-        name = reg.get_active_connector_name()
+        name = _registry().get_active_connector_name()
     except Exception:  # noqa: BLE001
-        name = ''
-    if not name:
-        try:
-            reg.initialize_from_env()
-            name = reg.get_active_connector_name()
-        except Exception:  # noqa: BLE001
-            name = ''
-    return name
+        return ''
+    return name if isinstance(name, str) else ''
 
 
 def environment_profile(reveal_key=False):
@@ -1311,41 +1310,67 @@ def _create_connector(connector_name, config):
 
 
 def _environment_connector():
+    """The (connector, model) of the environment.
+
+    (None, None) when the environment configures no usable connector, which
+    is the normal state of an instance configured in System settings only.
+    The connector is the active connector of the registry, built once from
+    the environment; the model is the one the environment names. This is the
+    one place where this module reads the connector of the environment.
+    """
     reg = _registry()
-    name = _env_connector()
-    config = {}
     try:
-        config = _environment_config(reg, name)
-    except Exception:  # noqa: BLE001
-        config = {}
-    try:
-        connector = reg.create_connector(name, config)
-    except Exception:  # noqa: BLE001
         connector = reg.get_active_connector()
-    model = config.get('model', '')
+    except Exception:  # noqa: BLE001
+        return None, None
+    if connector is None:
+        return None, None
+    name = _env_connector()
+    config = None
+    if name:
+        try:
+            config = _environment_config(reg, name)
+        except Exception:  # noqa: BLE001
+            config = None
+    model = config.get('model', '') if isinstance(config, Mapping) else ''
     if not isinstance(model, str):
         model = '' if model is None else str(model)
-    return connector, str(model).strip()
+    return connector, model.strip()
 
 
 _PROFILE_ID = re.compile(r'm_[0-9a-f]{8}')
 
 
 def _legacy_connector(model_value):
-    """The environment connector with a legacy model name as the model."""
+    """The environment connector with a legacy model name as the model.
+
+    (None, None) when the environment configures no usable connector.
+    """
+    environment, _ = _environment_connector()
+    if environment is None:
+        return None, None
     reg = _registry()
     name = _env_connector()
+    if not name:
+        return environment, model_value
     try:
         config = _environment_config(reg, name)
     except Exception:  # noqa: BLE001
         config = {}
-    config = dict(config or {})
+    config = dict(config or {}) if isinstance(config, Mapping) else {}
     config['model'] = model_value
     try:
         connector = reg.create_connector(name, config)
     except Exception:  # noqa: BLE001
-        connector = reg.get_active_connector()
+        connector = environment
     return connector, model_value
+
+
+def _default_without_environment(value):
+    """The default for a value that names the environment, which configures no service."""
+    logger.warning('%r names the environment, which configures no transcription service; '
+                   'the default model is used', value)
+    return resolve_asr_connector(None)
 
 
 def resolve_asr_connector(value=None):
@@ -1358,6 +1383,10 @@ def resolve_asr_connector(value=None):
     A profile chosen by id or as the default whose connector cannot be built
     raises ASRProfileUnavailable; only a transcription with no choice and no
     default runs on the environment.
+
+    When the environment configures no usable connector, an environment id
+    and a legacy model name get the default profile. With no default profile
+    either, the error is TranscriptionNotConfigured.
     """
     document = load_document()
     profiles = document['models']
@@ -1386,7 +1415,9 @@ def resolve_asr_connector(value=None):
                         connector = _create_connector(connector_name, config)
                     except Exception:  # noqa: BLE001
                         logger.warning('Failed to create connector for env profile %s', value)
-                        return _environment_connector()
+                        connector, model = _environment_connector()
+                        if connector is None:
+                            return _default_without_environment(value)
                     return connector, model
 
         if _PROFILE_ID.fullmatch(value):
@@ -1396,14 +1427,20 @@ def resolve_asr_connector(value=None):
             return resolve_asr_connector(None)
 
         logger.warning('ASR profile %r not found; falling back to the environment', value)
-        return _legacy_connector(value)
+        connector, model = _legacy_connector(value)
+        if connector is None:
+            return _default_without_environment(value)
+        return connector, model
 
     pid = default_profile_id()
     if pid is not None:
         for profile in profiles:
             if profile['id'] == pid:
                 return _profile_connector(profile), _profile_model(profile)
-    return _environment_connector()
+    connector, model = _environment_connector()
+    if connector is None:
+        raise TranscriptionNotConfigured()
+    return connector, model
 
 
 def _profile_connector(profile):
@@ -1423,14 +1460,56 @@ def get_connector(profile_id=None):
     return connector
 
 
-def resolve_saved_default():
-    """Resolve only an explicitly saved default, leaving the environment lazy.
+def resolve_default():
+    """The (connector, model) of a transcription without a chosen model.
 
-    Callers with an environment fallback must be able to use a configured
-    profile even when the environment connector cannot be constructed.
+    This is the one answer to "which connector do recordings use by default":
+
+    - the default model saved in System settings, when one is marked. A
+      saved default whose connector cannot be built is ASRProfileUnavailable,
+      never the environment;
+    - else the connector of the environment;
+    - else (None, None): no default is saved and the environment configures
+      no transcription service. This state is not an error here.
+
+    Every caller outside this module and the connector registry asks this
+    function (or default_connector()), not the registry, so that an instance
+    without transcription variables in the environment behaves the same in
+    every place (tests/test_default_connector_guard.py).
     """
+    try:
+        return resolve_asr_connector(None)
+    except TranscriptionNotConfigured:
+        return None, None
+
+
+def default_connector():
+    """The connector of a transcription without a chosen model, or None (resolve_default)."""
+    return resolve_default()[0]
+
+
+def default_connector_name():
+    """The registry name of the default connector ('asr_endpoint', ...), or None."""
     pid = default_profile_id()
-    return resolve_asr_connector(pid) if pid else (None, None)
+    if pid is not None:
+        profile = get_model(pid)
+        return profile['connector'] if profile else None
+    connector, _ = _environment_connector()
+    if connector is None:
+        return None
+    return _env_connector() or None
+
+
+def transcription_configured():
+    """Whether a transcription without a chosen model has a connector.
+
+    False when no default is saved and the environment configures no
+    service. A saved default that cannot be built counts as configured: its
+    own error names the model to correct.
+    """
+    if default_profile_id() is not None:
+        return True
+    return _environment_connector()[0] is not None
 
 
 # ---------------------------------------------------------------- probe

@@ -92,7 +92,7 @@ def _page(user, connector, path):
     with client.session_transaction() as s:
         s['_user_id'] = str(user.id)
         s['_fresh'] = True
-    with mock.patch('src.services.transcription.get_registry') as reg:
+    with mock.patch('src.services.transcription.registry.get_registry') as reg:
         reg.return_value.get_active_connector.return_value = connector
         reg.return_value.get_active_connector_name.return_value = 'stub'
         resp = client.get(path)

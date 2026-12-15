@@ -1196,19 +1196,21 @@ def index(recording_id=None, label_name=None):
     enable_audio_removed_filter = ((_self.ENABLE_AUTO_DELETION and _self.DELETION_MODE == 'audio_only')
                                    or may_delete_recordings(current_user))
 
-    # Get connector capabilities (new architecture)
-    # Defaults to USE_ASR_ENDPOINT for backwards compatibility
-    connector_supports_diarization = USE_ASR_ENDPOINT
-    connector_supports_speaker_count = USE_ASR_ENDPOINT  # ASR endpoint supports min/max speakers
+    # The capabilities of the default connector: the default model saved in
+    # System settings, else the environment. Without a connector every
+    # capability is off. The deprecated flag decides only with
+    # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
+    legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+    connector_supports_diarization = legacy_asr
+    connector_supports_speaker_count = legacy_asr  # ASR endpoint supports min/max speakers
     connector_supports_exact_speaker_count = False  # Exact-N connectors (openasr) declare it (#362)
-    connector_supports_hotwords = USE_ASR_ENDPOINT
-    connector_supports_initial_prompt = USE_ASR_ENDPOINT
-    connector_supports_language = USE_ASR_ENDPOINT
+    connector_supports_hotwords = legacy_asr
+    connector_supports_initial_prompt = legacy_asr
+    connector_supports_language = legacy_asr
     if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
         try:
-            from src.services.transcription import get_registry
-            registry = get_registry()
-            connector = registry.get_active_connector()
+            from src.services import asr_config
+            connector = asr_config.default_connector()
             if connector:
                 connector_supports_diarization = connector.supports_diarization
                 connector_supports_speaker_count = connector.supports_speaker_count_control

@@ -194,7 +194,7 @@ def _transcribe(user, response, tmp_path, model):
     connector.transcribe.return_value = response
     registry = MagicMock()
     registry.get_active_connector.return_value = connector
-    with patch("src.services.transcription.get_registry", return_value=registry), \
+    with patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch("src.services.asr_config.default_profile_id", return_value=None), \
             patch.object(proc, "convert_if_needed", return_value=MagicMock(was_converted=False, output_path=str(audio),
                                                                            mime_type="audio/mpeg")), \

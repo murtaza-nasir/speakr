@@ -2899,7 +2899,13 @@ def admin_get_asr_config():
         'model_limit': _ac.MAX_MODELS,
         'default': _ac.default_profile_id(),
         'connectors': _asr_connectors(),
+        # None when the environment configures no usable transcription
+        # service: the panel then shows no environment row.
         'environment': _ac.environment_profile(),
+        # False when a recording without a chosen model has no connector: no
+        # default is marked and the environment configures no service. The
+        # page shows a notice in that state.
+        'configured': _ac.transcription_configured(),
     })
 
 

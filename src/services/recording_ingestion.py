@@ -532,10 +532,7 @@ def resolve_size_policy(*, file, form, original_filename, enforce_upload_limits)
     if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
         try:
             from src.services import asr_config
-            from src.services.transcription import get_registry
-            connector, _ = asr_config.resolve_saved_default()
-            if connector is None:
-                connector = get_registry().get_active_connector()
+            connector = asr_config.default_connector()
             if connector:
                 connector_specs = connector.specifications
         except Exception as e:

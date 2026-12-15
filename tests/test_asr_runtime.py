@@ -173,21 +173,8 @@ def test_startup_accepts_an_independent_saved_default(clean_env, connector):
     assert ac.environment_profile() is None
 
 
-@pytest.mark.parametrize('case', ['none', 'unselected', 'broken', 'imported'])
-def test_startup_still_requires_a_usable_default_without_environment_credentials(clean_env, case):
-    from src.config.app_config import initialize_config
-
-    if case == 'unselected':
-        ac.create_profile(_profile())
-    elif case == 'broken':
-        ac.set_default(_broken_profile()['id'])
-    elif case == 'imported':
-        ac.set_default(ac.import_from_environment().profile['id'])
-    db.session.commit()
-    _remove_environment_key(clean_env)
-    with pytest.raises(SystemExit) as stopped:
-        initialize_config(app)
-    assert stopped.value.code == 1
+# A start without a usable default and without the environment continues
+# with a logged error: tests/test_transcription_env_free.py.
 
 
 def test_recording_uses_saved_default_without_environment_credentials(clean_env, tmp_path):
@@ -295,7 +282,7 @@ def test_incognito_uses_profile(ctx, clean_env, tmp_path):
 
     registry = MagicMock()
     registry.get_active_connector.return_value = env_connector
-    with patch("src.services.transcription.get_registry", return_value=registry), \
+    with patch("src.services.transcription.registry.get_registry", return_value=registry), \
          patch("src.services.asr_config.resolve_asr_connector",
                return_value=(profile_connector, "small")), \
          patch.object(proc, "convert_if_needed", return_value=conv), \

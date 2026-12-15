@@ -295,6 +295,10 @@ window.AsrModels = AsrModels;
                 const asrConnectors = ref([]);
                 const asrEnvironment = ref(null);
                 const asrModelLimit = ref(12);
+                // False when a recording without a chosen model has no
+                // connector: no default is marked and the environment
+                // configures no transcription service.
+                const asrConfigured = ref(true);
                 const asrLoading = ref(true);
                 const asrStatus = ref('');
                 const asrStatusError = ref(false);
@@ -1273,11 +1277,19 @@ window.AsrModels = AsrModels;
                         asrConnectors.value = body.connectors || [];
                         asrEnvironment.value = body.environment || null;
                         asrModelLimit.value = body.model_limit || 12;
+                        asrConfigured.value = body.configured !== false;
                     } catch (error) {
                         asrSetStatus(t('adminDashboard.loadFailed'), true);
                     } finally {
                         asrLoading.value = false;
                     }
+                };
+                // The notice above the tabs leads to the Transcription models panel.
+                const showAsrModels = () => {
+                    activeTab.value = 'settings';
+                    nextTick(() => {
+                        document.getElementById('asr-models')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
                 };
                 const isLoadingUsers = ref(true);
                 const isLoadingSettings = ref(false);
@@ -3766,6 +3778,8 @@ window.AsrModels = AsrModels;
                     asrConnectors,
                     asrEnvironment,
                     asrModelLimit,
+                    asrConfigured,
+                    showAsrModels,
                     asrLoading,
                     asrStatus,
                     asrStatusError,

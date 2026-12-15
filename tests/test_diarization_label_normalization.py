@@ -543,7 +543,7 @@ def _incognito(tmp_path, connector, needs_chunking=False, chunker=None):
                             was_compressed=False, original_size=1, final_size=1,
                             original_codec='mp3', final_codec='mp3')
     with app.app_context(), \
-         patch('src.services.transcription.get_registry', return_value=registry), \
+         patch('src.services.transcription.registry.get_registry', return_value=registry), \
          patch.object(proc, 'convert_if_needed', return_value=same), \
          patch.object(proc.llm_config, 'is_configured', return_value=False), \
          patch.object(proc, 'chunking_service', chunker or MagicMock()) as service:

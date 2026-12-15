@@ -53,7 +53,7 @@ def _run(tmp_path, was_converted, was_compressed):
     connector = _Connector()
     registry = SimpleNamespace(get_active_connector=lambda: connector)
     with app.app_context(), \
-         patch("src.services.transcription.get_registry", return_value=registry), \
+         patch("src.services.transcription.registry.get_registry", return_value=registry), \
          patch.object(proc, "convert_if_needed", side_effect=convert), \
          patch.object(proc.chunking_service, "needs_chunking", return_value=False), \
          patch.object(proc.llm_config, "is_configured", return_value=False):

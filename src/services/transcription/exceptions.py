@@ -13,6 +13,23 @@ class ConfigurationError(TranscriptionError):
     pass
 
 
+NOT_CONFIGURED_MESSAGE = (
+    'No default transcription model is configured. An administrator can set one '
+    'in Admin > System settings > Transcription models.'
+)
+
+
+class TranscriptionNotConfigured(ConfigurationError):
+    """No connector exists for a transcription without a chosen model.
+
+    No default model is saved in System settings, and the environment
+    configures no transcription service.
+    """
+
+    def __init__(self, message: str = NOT_CONFIGURED_MESSAGE):
+        super().__init__(message)
+
+
 class ProviderError(TranscriptionError):
     """Provider/API errors."""
 

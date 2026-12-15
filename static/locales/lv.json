@@ -921,6 +921,7 @@
     "defaultVisibleHint": "Noklusējuma modelis vienmēr ir redzams. Lai paslēptu šo modeli, vispirms izvēlieties citu noklusējuma modeli.",
     "connectorChangeConfirm": "Ja savienotājs tiek mainīts, tā lauki tiek atiestatīti uz noklusējuma vērtībām. Turpināt?",
     "defaultNote": "Ieraksti bez izvēlēta modeļa tiek transkribēti ar noklusējuma modeli.",
+    "noDefaultModel": "Nav konfigurēts noklusējuma transkripcijas modelis. Ierakstus bez izvēlēta modeļa nevar transkribēt. Pievienojiet modeli un atzīmējiet to kā noklusējuma modeli vai iestatiet transkripcijas mainīgos failā .env.",
     "asrFields": {
       "base_url": "Bāzes URL",
       "endpoint": "Galapunkts",

@@ -921,6 +921,7 @@
     "defaultVisibleHint": "O modelo padrão está sempre visível. Para ocultar este modelo, escolha antes outro padrão.",
     "connectorChangeConfirm": "Se o conector for alterado, seus campos voltam aos valores padrão. Continuar?",
     "defaultNote": "Gravações sem um modelo escolhido são transcritas com o modelo padrão.",
+    "noDefaultModel": "Nenhum modelo de transcrição padrão está configurado. Gravações sem um modelo escolhido não podem ser transcritas. Adicione um modelo e marque-o como padrão, ou defina as variáveis de transcrição no .env.",
     "asrFields": {
       "base_url": "URL base",
       "endpoint": "Endpoint",

@@ -1371,7 +1371,7 @@ def test_incognito_mode_sends_a_key_for_the_user_and_the_audio(clock, tmp_path, 
     monkeypatch.setattr(proc, 'convert_if_needed', passthrough)
     monkeypatch.setattr(proc, 'is_video_file', lambda *a, **k: False)
     user = Mock(id=77, transcription_language=None)
-    with app.app_context(), patch('src.services.transcription.get_registry') as registry:
+    with app.app_context(), patch('src.services.transcription.registry.get_registry') as registry:
         registry.return_value.get_active_connector.return_value = _connector(fake)
         for _ in range(2):
             result = proc.transcribe_incognito(str(path), 'incognito.wav', language='en', user=user)

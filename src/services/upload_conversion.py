@@ -69,12 +69,16 @@ def conversion_settings(local_path):
     """
     from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE, chunking_service
 
+    # The deprecated flag is the chunking fallback only while no connector
+    # specifications are known (AudioChunkingService.needs_chunking).
     use_asr_endpoint = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
     connector_specs = None
     if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
         try:
-            from src.services.transcription import get_registry
-            connector = get_registry().get_active_connector()
+            # The default connector: the default model saved in System
+            # settings, else the environment, else None.
+            from src.services import asr_config
+            connector = asr_config.default_connector()
             if connector:
                 connector_specs = connector.specifications
         except Exception as e:

@@ -579,7 +579,7 @@ class TestProcessFile(unittest.TestCase):
         # origin modules (for any late imports inside ingest)
         cm.enter_context(patch('src.services.storage.get_storage_service', lambda: storage))
         cm.enter_context(patch('src.services.job_queue.job_queue', job_queue_mock))
-        cm.enter_context(patch('src.services.transcription.get_registry', lambda: registry_mock))
+        cm.enter_context(patch('src.services.transcription.registry.get_registry', lambda: registry_mock))
         cm.enter_context(patch('src.utils.ffprobe.get_codec_info', lambda *a, **kw: {'audio_codec': 'mp3', 'has_video': False}))
         cm.enter_context(patch('src.utils.ffprobe.get_creation_date', lambda *a, **kw: None))
         cm.enter_context(patch('src.utils.ffprobe.get_duration', lambda *a, **kw: 12.5))

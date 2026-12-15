@@ -201,35 +201,46 @@ def get_system_info():
         # Use the same version detection logic as startup
         version = get_version()
 
-        # Get transcription connector info
+        # The default connector: the default model saved in System settings,
+        # else the environment. 'unknown' with every capability off when
+        # there is none. The deprecated flag decides only with
+        # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
+        legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
         transcription_info = {
             'connector': 'unknown',
             'model': None,
-            'supports_diarization': USE_ASR_ENDPOINT,  # Backwards compatible default
+            'supports_diarization': legacy_asr,
             'supports_speaker_embeddings': False,
         }
+        saved_default_endpoint = None
 
         if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
             try:
-                from src.services.transcription import get_registry
-                registry = get_registry()
-                connector = registry.get_active_connector()
+                from src.services import asr_config
+                connector = asr_config.default_connector()
                 if connector:
                     transcription_info = {
-                        'connector': registry.get_active_connector_name(),
+                        'connector': asr_config.default_connector_name() or 'unknown',
                         'model': getattr(connector, 'model', None),  # Model name if available
                         'supports_diarization': connector.supports_diarization,
                         'supports_speaker_embeddings': connector.supports(TranscriptionCapability.SPEAKER_EMBEDDINGS),
                     }
+                    if asr_config.default_profile_id() is not None:
+                        base_url = getattr(connector, 'base_url', None)
+                        saved_default_endpoint = base_url if isinstance(base_url, str) else None
             except Exception as e:
                 current_app.logger.warning(f"Could not get connector info: {e}")
 
-        # Determine ASR status from connector (new arch) or env var (legacy)
+        # ASR status: the default connector, or the deprecated flag with the
+        # legacy architecture.
         is_asr_connector = transcription_info.get('connector') == 'asr_endpoint'
-        asr_enabled = is_asr_connector or USE_ASR_ENDPOINT
+        asr_enabled = is_asr_connector or legacy_asr
 
-        # Determine the active transcription endpoint based on which connector is in use
-        if asr_enabled:
+        # The address transcriptions go to. A saved default has its own; the
+        # environment variables describe the environment connector only.
+        if saved_default_endpoint is not None:
+            active_endpoint = saved_default_endpoint
+        elif asr_enabled:
             active_endpoint = ASR_BASE_URL
         else:
             active_endpoint = os.environ.get('TRANSCRIPTION_BASE_URL', 'https://api.openai.com/v1')
@@ -344,31 +355,34 @@ def get_config():
         # when the user can remove audio by hand (same right as deleting).
         enable_audio_removed_filter = (_self.ENABLE_AUTO_DELETION and _self.DELETION_MODE == 'audio_only') or can_delete
 
-        # Get connector capabilities (new architecture)
-        # Defaults to USE_ASR_ENDPOINT for backwards compatibility
-        connector_supports_diarization = USE_ASR_ENDPOINT
-        connector_supports_speaker_count = USE_ASR_ENDPOINT  # ASR endpoint supports min/max speakers
+        # The capabilities of the default connector: the default model saved
+        # in System settings, else the environment. Without a connector every
+        # capability is off. The deprecated flag decides only with
+        # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
+        legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+        connector_supports_diarization = legacy_asr
+        connector_supports_speaker_count = legacy_asr  # ASR endpoint supports min/max speakers
         connector_supports_exact_speaker_count = False  # Exact-N connectors (openasr) declare it (#362)
-        connector_supports_hotwords = USE_ASR_ENDPOINT
-        connector_supports_initial_prompt = USE_ASR_ENDPOINT
+        connector_supports_hotwords = legacy_asr
+        connector_supports_initial_prompt = legacy_asr
         is_asr_connector = False
         if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
             try:
-                from src.services.transcription import get_registry
-                registry = get_registry()
-                connector = registry.get_active_connector()
+                from src.services import asr_config
+                connector = asr_config.default_connector()
                 if connector:
                     connector_supports_diarization = connector.supports_diarization
                     connector_supports_speaker_count = connector.supports_speaker_count_control
                     connector_supports_exact_speaker_count = connector.supports_exact_speaker_count
                     connector_supports_hotwords = connector.supports_hotwords
                     connector_supports_initial_prompt = connector.supports_initial_prompt
-                    is_asr_connector = registry.get_active_connector_name() == 'asr_endpoint'
+                    is_asr_connector = asr_config.default_connector_name() == 'asr_endpoint'
             except Exception as e:
                 current_app.logger.warning(f"Could not get connector capabilities: {e}")
 
-        # Derive ASR status from connector or legacy env var
-        asr_enabled = is_asr_connector or USE_ASR_ENDPOINT
+        # ASR status: the default connector, or the deprecated flag with the
+        # legacy architecture.
+        asr_enabled = is_asr_connector or legacy_asr
 
         # Get user's default transcription language if authenticated
         user_transcription_language = ''

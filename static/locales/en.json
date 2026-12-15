@@ -921,6 +921,7 @@
     "defaultVisibleHint": "The default model is always visible. To hide this model, choose another default first.",
     "connectorChangeConfirm": "If the connector is changed, its fields are reset to their defaults. Continue?",
     "defaultNote": "Recordings without a chosen model are transcribed with the default model.",
+    "noDefaultModel": "No default transcription model is configured. Recordings without a chosen model cannot be transcribed. Add a model and mark it as default, or set the transcription variables in .env.",
     "asrFields": {
       "base_url": "Base URL",
       "endpoint": "Endpoint",

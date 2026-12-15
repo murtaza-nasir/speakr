@@ -921,6 +921,7 @@
     "defaultVisibleHint": "默认模型始终可见。要隐藏此模型，请先选择其他默认模型。",
     "connectorChangeConfirm": "更改连接器后，其字段将重置为默认值。是否继续？",
     "defaultNote": "未选择模型的录音使用默认模型转写。",
+    "noDefaultModel": "未配置默认转写模型。未选择模型的录音无法转写。请添加模型并将其设为默认，或在 .env 中设置转写变量。",
     "asrFields": {
       "base_url": "基础 URL",
       "endpoint": "端点",

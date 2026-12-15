@@ -65,7 +65,7 @@ For OpenAI's latest GPT-5 models (`gpt-5`, `gpt-5-mini`, `gpt-5-nano`), you must
 
 ### Required: Transcription Service
 
-Choose ONE of the following options:
+Choose ONE of the following options. The transcription service can also be configured after the first start, in **Admin -> System settings -> Transcription models**, with no transcription variable in `.env`; see [Transcription without environment variables](admin-guide/model-configuration.md#transcription-without-environment-variables). Until a default model exists, recordings fail with the message "No default transcription model is configured".
 
 **Option A: OpenAI Transcribe (Recommended for a quick start)**
 ```bash

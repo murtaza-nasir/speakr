@@ -921,6 +921,7 @@
     "defaultVisibleHint": "Das Standardmodell ist immer sichtbar. Um dieses Modell auszublenden, wählen Sie zuerst ein anderes Standardmodell.",
     "connectorChangeConfirm": "Wenn der Connector geändert wird, werden seine Felder auf die Standardwerte zurückgesetzt. Fortfahren?",
     "defaultNote": "Aufnahmen ohne ausgewähltes Modell werden mit dem Standardmodell transkribiert.",
+    "noDefaultModel": "Es ist kein Standard-Transkriptionsmodell konfiguriert. Aufnahmen ohne ausgewähltes Modell können nicht transkribiert werden. Füge ein Modell hinzu und markiere es als Standard, oder setze die Transkriptionsvariablen in .env.",
     "asrFields": {
       "base_url": "Basis-URL",
       "endpoint": "Endpunkt",

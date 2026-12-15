@@ -52,10 +52,10 @@ def test_api_reports_the_connector_default():
         connector = MagicMock(supports_diarization=supports, default_diarize=default)
         registry = MagicMock()
         registry.get_active_connector.return_value = connector
-        with app.app_context(), patch("src.services.transcription.get_registry", return_value=registry):
+        with app.app_context(), patch("src.services.transcription.registry.get_registry", return_value=registry):
             assert api_v1._effective_diarize() is expected
 
 
 def test_api_reports_false_when_no_connector_is_available():
-    with app.app_context(), patch("src.services.transcription.get_registry", side_effect=RuntimeError("none")):
+    with app.app_context(), patch("src.services.transcription.registry.get_registry", side_effect=RuntimeError("none")):
         assert api_v1._effective_diarize() is False

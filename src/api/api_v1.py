@@ -2963,12 +2963,14 @@ def get_recording_status(recording_id):
 # =============================================================================
 
 def _effective_diarize():
-    """Whether recordings are diarized: the active connector's default (the
-    processing task passes no per-user preference)."""
+    """Whether recordings are diarized: the default of the default connector
+    (the processing task passes no per-user preference). The default
+    connector is the default model saved in System settings, else the
+    environment; with no connector the answer is False."""
     try:
-        from src.services.transcription import get_registry
-        connector = get_registry().get_active_connector()
-        return bool(connector.supports_diarization and connector.default_diarize)
+        from src.services import asr_config
+        connector = asr_config.default_connector()
+        return bool(connector and connector.supports_diarization and connector.default_diarize)
     except Exception:
         return False
 
@@ -3560,11 +3562,14 @@ def get_transcription_info():
     connector_name = None
     connector = None
     default_profile = None
+    # Without a connector the provider capabilities are off. The deprecated
+    # flag decides only with USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
+    legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
     capabilities = {
-        'diarization': USE_ASR_ENDPOINT,
-        'speaker_count_control': USE_ASR_ENDPOINT,
-        'hotwords': USE_ASR_ENDPOINT,
-        'initial_prompt': USE_ASR_ENDPOINT,
+        'diarization': legacy_asr,
+        'speaker_count_control': legacy_asr,
+        'hotwords': legacy_asr,
+        'initial_prompt': legacy_asr,
         'timestamps': True,
         'language_detection': True,
         'chunking': False,
@@ -3590,11 +3595,12 @@ def get_transcription_info():
             current_app.logger.warning(f"Could not build the default ASR connector: {e}")
     elif USE_NEW_TRANSCRIPTION_ARCHITECTURE:
         try:
-            from src.services.transcription import get_registry
-            registry = get_registry()
-            connector_name = registry.get_active_connector_name()
-            connector = registry.get_active_connector()
+            from src.services import asr_config
+            # No default profile here, so this is the environment connector,
+            # or None when the environment configures no service.
+            connector = asr_config.default_connector()
             if connector:
+                connector_name = asr_config.default_connector_name()
                 capabilities = {
                     'diarization': connector.supports_diarization,
                     'speaker_count_control': connector.supports_speaker_count_control,

@@ -5,8 +5,9 @@ binaries and the real local storage:
 
 * a name without ASCII letters has no extension in the staging path, while
   the stored file keeps it, and the convert job reads the stored one;
-* the request reads the default model's connector and the convert job the
-  environment's, so the job is skipped only when both leave the file as it is;
+* the request and the convert job both read the connector of the default
+  model (asr_config.default_connector), so the connector of the environment
+  does not decide while a default model is saved;
 * a convert job that runs again after an in-place MP3 remux does not reuse the
   duration read at upload.
 
@@ -46,7 +47,7 @@ def _connectors(*, default_model=PLAIN, environment=PLAIN):
     registry = SimpleNamespace(get_active_connector=lambda: SimpleNamespace(specifications=environment))
     with patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
             patch("src.config.app_config.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
-            patch("src.services.transcription.get_registry", return_value=registry), \
+            patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch("src.services.asr_config.default_profile_id", return_value="asr_default"), \
             patch("src.services.asr_config.resolve_asr_connector",
                   return_value=(SimpleNamespace(specifications=default_model), None)), \
@@ -113,8 +114,10 @@ def _upload_with_connectors(world, media, *, default_model, environment):
     return _first_job(world).job_type
 
 
-def test_the_convert_job_is_kept_when_only_the_environment_connector_would_convert(world, media):
-    assert _upload_with_connectors(world, media, default_model=PLAIN, environment=NO_MP3) == "convert"
+def test_the_environment_connector_does_not_decide_while_a_default_model_is_saved(world, media):
+    # The convert job read the environment connector on its own (#809): the
+    # request then kept a job that the recording's connector did not need.
+    assert _upload_with_connectors(world, media, default_model=PLAIN, environment=NO_MP3) == "transcribe"
 
 
 def test_the_convert_job_is_kept_when_only_the_default_model_connector_would_convert(world, media):
