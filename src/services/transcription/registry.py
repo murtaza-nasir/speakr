@@ -11,27 +11,26 @@ from typing import Dict, Any, Optional, Type, List
 
 from .base import BaseTranscriptionConnector, TranscriptionRequest, TranscriptionResponse
 from .exceptions import ConfigurationError
+from src.utils.secret_env import SecretFileError, secret_from_env
 
 logger = logging.getLogger(__name__)
 
 
+def _secret_from_env(name: str) -> str:
+    """A secret of the environment or of its NAME_FILE file (src/utils/secret_env.py).
+
+    A file that gives no secret is a ConfigurationError whose text names the
+    variable only.
+    """
+    try:
+        return secret_from_env(name, strict=True)
+    except SecretFileError as error:
+        raise ConfigurationError(str(error)) from None
+
+
 def transcription_api_key_from_env() -> str:
     """Read the shared transcription key when building a connector or an environment profile."""
-    key = os.environ.get('TRANSCRIPTION_API_KEY', '')
-    path = os.environ.get('TRANSCRIPTION_API_KEY_FILE')
-    if key or not path:
-        return key
-
-    try:
-        with open(path, encoding='utf-8') as stream:
-            for line in stream:
-                value = line.strip()
-                if value and not value.startswith('#'):
-                    return value
-    except (OSError, ValueError):
-        # A path or a decoding error can contain part of the credential.
-        raise ConfigurationError("Could not read TRANSCRIPTION_API_KEY_FILE") from None
-    raise ConfigurationError("TRANSCRIPTION_API_KEY_FILE contains no key")
+    return _secret_from_env('TRANSCRIPTION_API_KEY')
 
 
 class ConnectorRegistry:
@@ -265,7 +264,7 @@ class ConnectorRegistry:
 
             return {
                 'base_url': base_url,
-                'api_key': os.environ.get('ASR_API_KEY', ''),
+                'api_key': _secret_from_env('ASR_API_KEY'),
                 'timeout': self._env_asr_timeout(),
                 'diarize': os.environ.get('ASR_DIARIZE', 'true').lower() == 'true',
                 'return_speaker_embeddings': os.environ.get('ASR_RETURN_SPEAKER_EMBEDDINGS', 'false').lower() == 'true'
@@ -328,7 +327,7 @@ class ConnectorRegistry:
             base_url = os.environ.get('ASR_BASE_URL', '')
             if base_url:
                 base_url = base_url.split('#')[0].strip()
-            api_key = os.environ.get('ASR_API_KEY', '')
+            api_key = _secret_from_env('ASR_API_KEY')
             model = os.environ.get('ASR_MODEL', 'fun-asr') or 'fun-asr'
 
             timeout = self._env_asr_timeout()
@@ -376,7 +375,7 @@ class ConnectorRegistry:
         elif connector_name == 'tencent_asr':
             return {
                 'secret_id': os.environ.get('TENCENT_SECRET_ID', ''),
-                'secret_key': os.environ.get('TENCENT_SECRET_KEY', ''),
+                'secret_key': _secret_from_env('TENCENT_SECRET_KEY'),
                 'model': os.environ.get('TENCENT_ASR_MODEL', '16k_zh_en_meeting'),
                 'timeout': os.environ.get('TENCENT_ASR_TIMEOUT', '1800'),
                 'poll_interval': os.environ.get('TENCENT_ASR_POLL_INTERVAL', '5'),

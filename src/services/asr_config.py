@@ -51,6 +51,8 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import urlsplit
 
+from src.utils import secret_env
+
 logger = logging.getLogger(__name__)
 
 SETTING_KEY = 'asr_config_json'
@@ -963,6 +965,21 @@ def default_profile_id():
 # ---------------------------------------------------------------- environment
 
 
+def _environment_config(reg, connector_name):
+    """The connector config of the environment, as it is read while the app runs.
+
+    The start refuses a NAME_FILE secret file that cannot be read
+    (app_config.initialize_config). When the file becomes unreadable later,
+    the registry would raise here, and the callers below would go on with an
+    empty config: a connector with an optional key (openasr, audiocpp) would
+    then be built without the base URL and the model of the environment. So
+    the read is lenient: a warning that names the variable is logged, and the
+    config is the one of an unset key.
+    """
+    with secret_env.unreadable_files_as_unset():
+        return reg._build_config_from_env(connector_name)
+
+
 def _env_connector():
     reg = _registry()
     try:
@@ -989,7 +1006,7 @@ def environment_profile(reveal_key=False):
         name = _env_connector()
         if not name:
             return None
-        config = reg._build_config_from_env(name)
+        config = _environment_config(reg, name)
     except Exception:  # noqa: BLE001
         return None
     if not isinstance(config, Mapping):
@@ -1298,7 +1315,7 @@ def _environment_connector():
     name = _env_connector()
     config = {}
     try:
-        config = reg._build_config_from_env(name)
+        config = _environment_config(reg, name)
     except Exception:  # noqa: BLE001
         config = {}
     try:
@@ -1319,7 +1336,7 @@ def _legacy_connector(model_value):
     reg = _registry()
     name = _env_connector()
     try:
-        config = reg._build_config_from_env(name)
+        config = _environment_config(reg, name)
     except Exception:  # noqa: BLE001
         config = {}
     config = dict(config or {})
@@ -1359,7 +1376,7 @@ def resolve_asr_connector(value=None):
                 model = parts[2].strip()
                 if connector_name:
                     try:
-                        config = _registry()._build_config_from_env(connector_name)
+                        config = _environment_config(_registry(), connector_name)
                     except Exception:  # noqa: BLE001
                         config = {}
                     config = dict(config or {})

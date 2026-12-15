@@ -11,6 +11,8 @@ merge-only fragments of env.example.
 import os
 import re
 
+from src.utils.secret_env import SECRET_NAMES, file_variable
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TEMPLATES = ("config/env.transcription.example", "config/env.asr.example",
@@ -27,6 +29,9 @@ DOCUMENTED_ELSEWHERE = {
     # Read by the Hugging Face libraries.
     "HF_HOME", "HF_HUB_OFFLINE",
 }
+# secret_env.py builds {NAME}_FILE for every secret of SECRET_NAMES.
+SECRET_FILE_NAMES = {file_variable(name) for name in SECRET_NAMES}
+DOCUMENTED_ELSEWHERE |= SECRET_FILE_NAMES
 
 # Names the code reads that are left out of env.example on purpose.
 NOT_DOCUMENTED = {
@@ -106,6 +111,12 @@ def test_every_name_the_code_reads_is_documented():
             read |= set(_ENV_READ.findall(text))
     missing = read - _names(_read("config/env.example")) - NOT_DOCUMENTED
     assert not missing, f"read by the code but missing from config/env.example: {sorted(missing)}"
+
+
+def test_every_secret_file_variable_is_documented_and_nothing_else_has_the_file_form():
+    documented = {name for name in _names(_read("config/env.example")) if name.endswith("_FILE")}
+    # SECRET_KEY_FILE is the path of the generated session key, not a secret file.
+    assert documented - {"SECRET_KEY_FILE"} == SECRET_FILE_NAMES
 
 
 def test_the_starting_configuration_is_that_of_the_unified_template():

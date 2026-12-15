@@ -39,6 +39,7 @@ import httpx
 from openai import OpenAI
 
 from src.utils import system_settings
+from src.utils.secret_env import SECRET_NAMES, secret_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -597,7 +598,16 @@ def clear_assignment(role):
 
 
 def _env(name, default=None):
-    raw = os.environ.get(name)
+    """A text value of the environment, or ``default`` when unset or blank.
+
+    The API keys also have the NAME_FILE form (src/utils/secret_env.py). The
+    file is read on every call, like the variable, so the masking of
+    resolve_config and the client cache see one value from either source.
+    """
+    if name in SECRET_NAMES:
+        raw = secret_from_env(name, None)
+    else:
+        raw = os.environ.get(name)
     if raw is None:
         return default
     value = raw.strip()

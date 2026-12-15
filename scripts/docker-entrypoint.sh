@@ -16,7 +16,8 @@ else
 fi
 
 # Check if we need to create an admin user (regardless of whether the database exists)
-if [ -n "$ADMIN_USERNAME" ] && [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
+# The password is ADMIN_PASSWORD, or the content of the file named by ADMIN_PASSWORD_FILE.
+if [ -n "$ADMIN_USERNAME" ] && [ -n "$ADMIN_EMAIL" ] && { [ -n "$ADMIN_PASSWORD" ] || [ -n "$ADMIN_PASSWORD_FILE" ]; }; then
     echo "Creating admin user using environment variables..."
     cd /app && python scripts/docker_create_admin.py
 fi

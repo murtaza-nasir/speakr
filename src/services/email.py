@@ -22,6 +22,7 @@ from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 from flask import current_app, url_for
 
 from src.utils.localization import match_language, translate
+from src.utils.secret_env import secret_from_env
 from src.utils.titles import TITLE_MAX_LENGTH
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ def get_email_config():
         'smtp_host': os.environ.get('SMTP_HOST', ''),
         'smtp_port': int(os.environ.get('SMTP_PORT', '587')),
         'smtp_username': os.environ.get('SMTP_USERNAME', ''),
-        'smtp_password': os.environ.get('SMTP_PASSWORD', ''),
+        'smtp_password': secret_from_env('SMTP_PASSWORD'),
         'smtp_use_tls': os.environ.get('SMTP_USE_TLS', 'true').lower() == 'true',
         'smtp_use_ssl': os.environ.get('SMTP_USE_SSL', 'false').lower() == 'true',
         'from_address': os.environ.get('SMTP_FROM_ADDRESS', 'noreply@yourdomain.com'),

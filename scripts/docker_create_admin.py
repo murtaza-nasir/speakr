@@ -30,7 +30,7 @@ def create_admin_user_from_env():
     Required environment variables:
     - ADMIN_USERNAME
     - ADMIN_EMAIL
-    - ADMIN_PASSWORD
+    - ADMIN_PASSWORD, or ADMIN_PASSWORD_FILE (the path of a file that holds the password)
     """
     print("Creating admin user for Speakr application from environment variables")
     print("=================================================================")
@@ -38,11 +38,17 @@ def create_admin_user_from_env():
     # Get values from environment variables
     username = os.environ.get('ADMIN_USERNAME')
     email = User.normalize_email(os.environ.get('ADMIN_EMAIL'))
-    password = os.environ.get('ADMIN_PASSWORD')
+    from src.utils.secret_env import SecretFileError, secret_from_env
+    try:
+        password = secret_from_env('ADMIN_PASSWORD', None, strict=True)
+    except SecretFileError as e:
+        # The text names the variable only, never the path or the content.
+        print(f"Error: {e}")
+        sys.exit(1)
     
     # Validate required environment variables
     if not username or not email or not password:
-        print("Error: ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD environment variables must be set.")
+        print("Error: ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE) environment variables must be set.")
         sys.exit(1)
     
     # Validate username

@@ -8,6 +8,7 @@ from flask import current_app
 from src.database import db
 from src.models import User
 from src.utils.localization import translate
+from src.utils.secret_env import secret_from_env
 
 # Keep a single OAuth client instance
 _oauth: Optional[OAuth] = None
@@ -36,7 +37,7 @@ def get_sso_config() -> Dict[str, Optional[str]]:
         "enabled": _str_to_bool(os.environ.get("ENABLE_SSO", "false")),
         "provider_name": os.environ.get("SSO_PROVIDER_NAME", "SSO"),
         "client_id": os.environ.get("SSO_CLIENT_ID"),
-        "client_secret": os.environ.get("SSO_CLIENT_SECRET"),
+        "client_secret": secret_from_env("SSO_CLIENT_SECRET", None),
         "discovery_url": os.environ.get("SSO_DISCOVERY_URL"),
         "redirect_uri": os.environ.get("SSO_REDIRECT_URI"),
         "auto_register": _str_to_bool(os.environ.get("SSO_AUTO_REGISTER", "true")),

@@ -43,6 +43,7 @@ from src.database import db
 from src.models import Folder, MeetingBot, Recording, Tag, User
 from src.models.meeting_bot import ACTIVE_STATES, ENDED_STATES, LIVE_STATES, RETENTION_DAYS, STATES
 from src.services.meeting_bots import branding
+from src.utils.secret_env import secret_from_env
 from src.services.meeting_bots.attendee import AttendeeAdapter
 from src.services.meeting_bots.base import NotReady, ProviderError
 from src.services.meeting_bots.platforms import MeetingUrlError, PLATFORMS
@@ -119,14 +120,14 @@ def get_adapter():
     name = provider_name()
     if not is_configured():
         raise MeetingBotRefused('not_configured', 503)
-    secret = (os.environ.get('MEETING_BOT_WEBHOOK_SECRET') or '').strip()
+    secret = secret_from_env('MEETING_BOT_WEBHOOK_SECRET').strip()
     callback = None
     from src.services.email import get_app_base_url
     base = get_app_base_url()
     if base and secret:
         callback = base + webhook_path(name)
     return PROVIDERS[name](os.environ.get('MEETING_BOT_API_URL', '').strip(),
-                           (os.environ.get('MEETING_BOT_API_KEY') or '').strip(),
+                           secret_from_env('MEETING_BOT_API_KEY').strip(),
                            webhook_secret=secret, callback_url=callback)
 
 

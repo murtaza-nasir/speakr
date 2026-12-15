@@ -513,6 +513,66 @@ Default: `mp3`.
 
 **AUDIO_BITRATE**: Bitrate for lossy codecs (MP3, Opus). Common values: `64k`, `128k`, `192k`. Ignored for FLAC. Default: `128k`.
 
+### Secrets from files
+
+Each secret in the table below can be given in two ways: as the value of its variable, or as the path of a file in a second variable with the suffix `_FILE`. The file form is intended for Docker and Kubernetes secrets, which are mounted into the container as files, so that no key is written in `.env` or in the compose file.
+
+| Secret | File variable | Used for |
+|--------|---------------|----------|
+| `ADMIN_PASSWORD` | `ADMIN_PASSWORD_FILE` | Password of the first Site admin |
+| `TEXT_MODEL_API_KEY` | `TEXT_MODEL_API_KEY_FILE` | Text model |
+| `CHAT_MODEL_API_KEY` | `CHAT_MODEL_API_KEY_FILE` | Chat model |
+| `TRANSLATION_MODEL_API_KEY` | `TRANSLATION_MODEL_API_KEY_FILE` | Translation model |
+| `TRANSCRIPTION_API_KEY` | `TRANSCRIPTION_API_KEY_FILE` | Shared key of the transcription connectors |
+| `ASR_API_KEY` | `ASR_API_KEY_FILE` | Provider-specific transcription key (FunASR) |
+| `TENCENT_SECRET_KEY` | `TENCENT_SECRET_KEY_FILE` | Tencent Cloud ASR |
+| `EMBEDDING_API_KEY` | `EMBEDDING_API_KEY_FILE` | Embedding endpoint |
+| `SMTP_PASSWORD` | `SMTP_PASSWORD_FILE` | Outgoing mail |
+| `SSO_CLIENT_SECRET` | `SSO_CLIENT_SECRET_FILE` | OIDC client |
+| `S3_ACCESS_KEY_ID` | `S3_ACCESS_KEY_ID_FILE` | S3-compatible storage |
+| `S3_SECRET_ACCESS_KEY` | `S3_SECRET_ACCESS_KEY_FILE` | S3-compatible storage |
+| `S3_SESSION_TOKEN` | `S3_SESSION_TOKEN_FILE` | S3-compatible storage |
+| `MEETING_BOT_API_KEY` | `MEETING_BOT_API_KEY_FILE` | Meeting-bot service |
+| `MEETING_BOT_WEBHOOK_SECRET` | `MEETING_BOT_WEBHOOK_SECRET_FILE` | Signature of the meeting-bot webhooks |
+
+The rules are the same for every row:
+
+- A non-empty `NAME` takes precedence. `NAME_FILE` is used only when `NAME` is unset or empty.
+- The file is expected in UTF-8. The secret is the first line that is neither blank nor a comment starting with `#`, without surrounding whitespace. A byte-order mark at the start of the file is ignored. A secret that begins with `#` or that needs leading or trailing spaces can only be given through `NAME`.
+- A file that is missing, unreadable, not UTF-8 or without a value at startup is a configuration error. The variable is named in the log, and the start is refused. The path and the content of the file are never written to the log.
+- A file that becomes unreadable while the app is running is reported once as a warning, and the secret is treated as unset until the file can be read again.
+- Some secrets are read once at startup (the S3 credentials, the embedding key, the OIDC client secret, the transcription connector of the environment). The container is to be recreated after a secret file is replaced.
+- A secret from a file is masked in the admin pages and in API output exactly like a secret from `.env`, and it is not copied into the database.
+
+`SECRET_KEY_FILE` is not part of this table. It is the path where the generated session key is stored, and that file is created when it is missing.
+
+A compose file with two secrets:
+
+```yaml
+services:
+  app:
+    image: learnedmachine/speakr:latest
+    env_file:
+      - .env
+    environment:
+      TEXT_MODEL_API_KEY_FILE: /run/secrets/text_model_api_key
+      TRANSCRIPTION_API_KEY_FILE: /run/secrets/transcription_api_key
+    secrets:
+      - text_model_api_key
+      - transcription_api_key
+    volumes:
+      - ./uploads:/data/uploads
+      - ./instance:/data/instance
+
+secrets:
+  text_model_api_key:
+    file: ./secrets/text_model_api_key.txt
+  transcription_api_key:
+    file: ./secrets/transcription_api_key.txt
+```
+
+With this file, `TEXT_MODEL_API_KEY` and `TRANSCRIPTION_API_KEY` are left out of `.env` or left empty. The secret files must be readable by the user of the container.
+
 ### Configuration Example
 
 ```bash

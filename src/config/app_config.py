@@ -7,6 +7,7 @@ import sys
 
 from src.audio_chunking import AudioChunkingService
 from src.config.version import get_version
+from src.utils.secret_env import secret_file_errors, secret_from_env
 
 transcription_base_url = os.environ.get("TRANSCRIPTION_BASE_URL", "")
 if transcription_base_url:
@@ -99,9 +100,9 @@ if S3_ENDPOINT_URL and not S3_ENDPOINT_URL.startswith(('http://', 'https://')):
 S3_INTRANET_ENDPOINT_URL = os.environ.get('S3_INTRANET_ENDPOINT_URL', '').strip() or None
 if S3_INTRANET_ENDPOINT_URL and not S3_INTRANET_ENDPOINT_URL.startswith(('http://', 'https://')):
     S3_INTRANET_ENDPOINT_URL = f'https://{S3_INTRANET_ENDPOINT_URL}'
-S3_ACCESS_KEY_ID = os.environ.get('S3_ACCESS_KEY_ID', '').strip() or None
-S3_SECRET_ACCESS_KEY = os.environ.get('S3_SECRET_ACCESS_KEY', '').strip() or None
-S3_SESSION_TOKEN = os.environ.get('S3_SESSION_TOKEN', '').strip() or None
+S3_ACCESS_KEY_ID = secret_from_env('S3_ACCESS_KEY_ID').strip() or None
+S3_SECRET_ACCESS_KEY = secret_from_env('S3_SECRET_ACCESS_KEY').strip() or None
+S3_SESSION_TOKEN = secret_from_env('S3_SESSION_TOKEN').strip() or None
 S3_USE_PATH_STYLE = os.environ.get('S3_USE_PATH_STYLE', 'false').lower() == 'true'
 S3_VERIFY_SSL = os.environ.get('S3_VERIFY_SSL', 'true').lower() == 'true'
 S3_PRESIGN_TTL_SECONDS = int(os.environ.get('S3_PRESIGN_TTL_SECONDS', '900'))
@@ -117,7 +118,7 @@ AUDIO_UNSUPPORTED_CODECS = {c.strip().lower() for c in _unsupported_codecs_str.s
 SMTP_HOST = os.environ.get('SMTP_HOST', '')
 SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
 SMTP_USERNAME = os.environ.get('SMTP_USERNAME', '')
-SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
+SMTP_PASSWORD = secret_from_env('SMTP_PASSWORD')
 SMTP_USE_TLS = os.environ.get('SMTP_USE_TLS', 'true').lower() == 'true'
 SMTP_USE_SSL = os.environ.get('SMTP_USE_SSL', 'false').lower() == 'true'
 SMTP_FROM_ADDRESS = os.environ.get('SMTP_FROM_ADDRESS', 'noreply@yourdomain.com')
@@ -132,6 +133,16 @@ chunking_service = AudioChunkingService(CHUNK_SIZE_MB, CHUNK_OVERLAP_SECONDS)
 
 def initialize_config(app):
     """Initialize application configuration."""
+    # A NAME_FILE variable that is in use and gives no secret (file missing,
+    # unreadable, not UTF-8, or without a value) stops the start here, like
+    # the other configuration errors below. The message names the variable
+    # only: the path and the file content can hold part of a credential.
+    secret_errors = secret_file_errors()
+    if secret_errors:
+        for message in secret_errors:
+            app.logger.error(f"ERROR: {message}")
+        sys.exit(1)
+
     try:
         from src.services import llm_config
         # This runs at import time, outside a Flask app context, so the
@@ -189,8 +200,16 @@ def _validate_legacy_transcription_config(app):
             sys.exit(1)
         app.logger.info(f"Using ASR endpoint: {ASR_BASE_URL}")
     else:
+        from src.services.transcription.exceptions import ConfigurationError
         from src.services.transcription.registry import transcription_api_key_from_env
-        if not transcription_base_url or not transcription_api_key_from_env():
+        try:
+            api_key = transcription_api_key_from_env()
+        except ConfigurationError as e:
+            # TRANSCRIPTION_API_KEY_FILE gives no key: a configuration error
+            # with the usual exit, not a traceback.
+            app.logger.error(f"ERROR: {e}")
+            sys.exit(1)
+        if not transcription_base_url or not api_key:
             app.logger.error("ERROR: No transcription service configured!")
             sys.exit(1)
         app.logger.info(f"Using Whisper API: {transcription_base_url}")

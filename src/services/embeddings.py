@@ -34,6 +34,7 @@ from src.models import Recording, TranscriptChunk, RecordingTag
 from src.services.recording_scope import get_accessible_recording_ids
 from src.utils.search import LIKE_ESCAPE, contains_pattern
 from src.utils.error_text import describe_error
+from src.utils.secret_env import secret_from_env
 
 
 # Embedding model used to generate semantic-search vectors. By default Speakr
@@ -45,7 +46,7 @@ from src.utils.error_text import describe_error
 # in src/init_db.py and the docs for guidance.
 EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', 'all-MiniLM-L6-v2').strip() or 'all-MiniLM-L6-v2'
 EMBEDDING_BASE_URL = os.environ.get('EMBEDDING_BASE_URL', '').strip()
-EMBEDDING_API_KEY = os.environ.get('EMBEDDING_API_KEY', '').strip()
+EMBEDDING_API_KEY = secret_from_env('EMBEDDING_API_KEY').strip()
 _dim_raw = os.environ.get('EMBEDDING_DIMENSIONS', '').strip()
 try:
     EMBEDDING_DIMENSIONS = int(_dim_raw) if _dim_raw else None
