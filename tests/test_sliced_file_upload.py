@@ -245,11 +245,13 @@ def test_finalize_upload_answers_before_hashing_or_probing():
 
 
 def test_finalize_upload_of_duplicate_bytes_replays_the_existing_recording():
-    """The reassembled bytes match an earlier recording, so the queued ingest
-    replays it, removes the placeholder and settles the session on the
-    recording that already exists."""
+    """With replay_duplicate_uploads on, the reassembled bytes match an
+    earlier recording, so the queued ingest replays it, removes the
+    placeholder and settles the session on the recording that already
+    exists."""
+    from tests.duplicate_replay_support import replay_setting
     upload_folder = _tmp_upload_folder()
-    with app.app_context():
+    with app.app_context(), replay_setting(True):
         app.config["UPLOAD_FOLDER"] = upload_folder
         user = _mk_user("slice_duplicate")
         client = app.test_client()

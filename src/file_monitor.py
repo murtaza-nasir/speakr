@@ -490,6 +490,9 @@ class FileMonitor:
                     success_status=202,
                     prepare=_prepare,
                     enforce_upload_limits=False,
+                    # A file put in the watch folder is always imported: its
+                    # owner has no way to ask for a copy there.
+                    replay_duplicates=False,
                 )
 
                 # ingest returns a Flask response tuple.

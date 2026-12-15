@@ -426,7 +426,7 @@ Upload a recording as multipart form-data and immediately queue transcription.
 | `external_refs` | string | no | JSON array of [external references](#external-references) without `id` |
 | `idempotency_key` | string | no | 1 to 100 characters; see below |
 | `strict` | boolean | no | `true`: a tag or folder you cannot use is an error (`400`). Default `false`: it is dropped and reported in `ignored`. |
-| `allow_duplicate` | boolean | no | `true`: store a new recording even when the same bytes and kept span already exist, and include `duplicate_warning` in the response. Default `false`: replay the existing recording. |
+| `allow_duplicate` | boolean | no | Used only while the System Setting `replay_duplicate_uploads` is on. `true`: the file is stored as a new recording although you already have a recording of the same bytes and kept span, and the response includes `duplicate_warning`. While the setting is off, every upload is stored and this field changes nothing. |
 | `language` | string | no | Language hint (ISO 639-1) |
 | `min_speakers`, `max_speakers` | integer | no | Speaker count limits |
 | `hotwords`, `initial_prompt` | string | no | Transcription hints |
@@ -442,7 +442,20 @@ The meeting date is chosen in this order: `meeting_date`, a date in the file nam
 
 **Idempotent uploads.** Send an `idempotency_key` (for example a message id and attachment number) when a client may retry. A repeat with the same key by the same user within 24 hours returns the recording the first call created, with `200` and `"idempotent_replay": true`; the file is not stored again and no second transcription is queued. Keys are per user.
 
-**Duplicate uploads.** An upload whose bytes and kept span match a recording you already own is not stored again either: the existing recording is returned with `202` and `"idempotent_replay": true`, and no second transcription is queued. The filename, notes, source and meeting date do not change that match. A different kept span (`trim_start`/`trim_end` after resolving the file duration) is a different recording. Send `allow_duplicate=true` to store a new recording anyway; its response includes `duplicate_warning` naming the earlier recording.
+**Duplicate uploads.** By default, an upload whose bytes and kept span match a recording you already own is stored again as a new recording, and the response includes `duplicate_warning` with the id, title and creation time of the earlier recording.
+
+An administrator can turn on the System Setting `replay_duplicate_uploads` (`REPLAY_DUPLICATE_UPLOADS`, default `false`). With the setting on, such an upload is answered with the earlier recording: status `202`, `"duplicate_replay": true` and `"duplicate_of": <id>`. The file is not stored again and no second transcription is queued. `idempotent_replay` is not set in this answer: it keeps its one meaning, a match of the `idempotency_key`.
+
+The match is made on the bytes as received and on the kept span (`trim_start`/`trim_end` after the file duration is resolved), among your own recordings only. The filename, notes, source and meeting date are not part of the match. When several earlier recordings match, the newest usable one is returned. A recording that is still queued or being processed is returned as it is.
+
+The file is stored as a new recording, with `duplicate_warning`, in each of these cases:
+
+- `allow_duplicate=true` was sent.
+- The earlier recording failed, is archived, or its audio was removed or is missing.
+- The upload names `language`, `min_speakers`, `max_speakers`, `hotwords`, `initial_prompt`, `transcription_model`, `prompt_variables` or `keep_audio_only` with a value other than the one the earlier recording was made with. A field that is left out matches any earlier value. Once the transcription job of the earlier recording has been removed from the job list, only `language`, `hotwords` and `initial_prompt` can still be compared, and any other named option stores a new recording.
+- The kept span differs.
+
+A replay returns the earlier recording unchanged. The `title`, `notes`, `meeting_date`, `participants`, `external_refs`, tags and folder of the second upload are not stored, and `ignored` names them: `{"tag_ids": [3], "folder_id": 7, "fields": ["title", "notes"]}`. The `idempotency_key` of a replayed upload is not stored either.
 
 **Response:**
 

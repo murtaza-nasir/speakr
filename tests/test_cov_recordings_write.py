@@ -122,6 +122,9 @@ class _FakeStorage:
         self.uploaded.append((local_path, key))
         return _FakeStoredObject(locator=f"local://{key}", key=key)
 
+    def exists(self, locator):
+        return any(locator == f"local://{key}" for _path, key in self.uploaded)
+
 
 @contextmanager
 def _upload_mocks(staging_dir, has_video=False, audio_codec="mp3", patch_enqueue=True):

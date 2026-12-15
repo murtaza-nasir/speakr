@@ -530,6 +530,7 @@
       "maxAudioOnlyVideoSizeDesc": "仅音频模式下视频上传的最大文件大小（MB）。仅保留提取出的音频，因此上传文件本身可以大于常规限制。",
       "disableAutoTranslationDesc": "启用后，录音只会进行转录，用户必须手动触发翻译。禁用后，每位用户可以选择在转录完成后自动翻译新录音。",
       "disableBrowserRecordingDesc": "开启后，「录制」标签页将被隐藏，浏览器中的麦克风和屏幕捕获将被禁止。上传文件和会议机器人不受影响。",
+      "replayDuplicateUploadsDesc": "开启后，用户已上传过的文件不会再次存储：将返回现有录音，用户可以要求存储新副本。关闭时，文件会再次存储并标记为重复。监视文件夹中的文件和会议机器人的录音始终会存储。",
       "ssoApiTokensEnabledDesc": "启用后，通过与 Speakr 相同的 SSO 提供方登录用户的应用可以使用用户的 SSO 访问令牌调用 API，并将其换取 API 令牌。必须已配置 SSO，并且至少允许一个客户端。",
       "ssoApiAllowedClientsDesc": "以逗号分隔的 OIDC 客户端 ID，其访问令牌会被接受，与 aud 或 azp 声明比对。留空表示不接受任何访问令牌。",
       "ssoApiScopesDesc": "以逗号分隔的范围，即携带 SSO 访问令牌的请求所具有的范围。换取的令牌只能具有这些范围。默认值：read。",
@@ -3001,6 +3002,8 @@
     "open": "打开录音",
     "remove": "从列表中移除",
     "duplicate": "重复文件",
+    "alreadyUploaded": "已上传过。已保留现有录音。",
+    "uploadAsCopy": "作为新副本上传",
     "emptyHint": "新的上传和重新处理任务会显示在这里。",
     "cancelConfirm": {
       "title": "取消转录？",

@@ -332,28 +332,61 @@ def test_retry_replay_expires_after_a_day(user):
     row.recording_created_at = row.recording_created_at - timedelta(hours=25)
     db.session.commit()
     db.session.expunge_all()
-    again = _upload(user, upload_id, payload=AUDIO + b'\x01')[0]
+    again = _upload(user, upload_id)[0]
     assert again.status_code == 202
     assert again.get_json()['id'] != first_id
     assert not again.get_json().get('idempotent_replay')
     assert len(_recordings(user)) == 2
 
 
-def test_two_queue_items_with_the_same_file_replay_by_default(user):
-    first, _ = _upload(user, _upload_id())
-    second, webhook = _upload(user, _upload_id())
+def test_with_duplicate_replay_on_an_expired_retry_is_answered_as_a_duplicate(user):
+    """replay_duplicate_uploads on. The retry window of the upload id still
+    ends after a day: the answer is no idempotent_replay. The bytes are those
+    of the recording the user already has, so the answer is that recording
+    as a duplicate replay, and other bytes are a new recording."""
+    from tests.duplicate_replay_support import replay_setting
+    upload_id = _upload_id()
+    with replay_setting(True):
+        first_id = _upload(user, upload_id)[0].get_json()['id']
+        row = ClientUpload.query.filter_by(user_id=user, client_upload_id=upload_id).one()
+        row.created_at = datetime.utcnow() - timedelta(hours=25)
+        row.recording_created_at = row.recording_created_at - timedelta(hours=25)
+        db.session.commit()
+        db.session.expunge_all()
+        again = _upload(user, upload_id)[0]
+        other_bytes = _upload(user, _upload_id(), payload=AUDIO + b'\x01')[0]
+    assert again.status_code == 202
+    body = again.get_json()
+    assert body['id'] == first_id
+    assert not body.get('idempotent_replay')
+    assert body['duplicate_replay'] is True and body['duplicate_of'] == first_id
+    assert other_bytes.get_json()['id'] != first_id
+    assert not other_bytes.get_json().get('duplicate_replay')
+    assert len(_recordings(user)) == 2
+
+
+def test_with_duplicate_replay_on_two_queue_items_with_the_same_file_are_one_recording(user):
+    from tests.duplicate_replay_support import replay_setting
+    with replay_setting(True):
+        first, _ = _upload(user, _upload_id())
+        second, webhook = _upload(user, _upload_id())
+        third = _upload(user, _upload_id(), allow_duplicate='true')[0]
     assert first.status_code == 202 and second.status_code == 202
     assert second.get_json()['id'] == first.get_json()['id']
-    assert second.get_json()['idempotent_replay'] is True
+    assert second.get_json()['duplicate_replay'] is True
+    assert not second.get_json().get('idempotent_replay')
     assert not second.get_json().get('duplicate_warning')
-    assert len(_recordings(user)) == 1
-    assert _jobs(user) == 1
     assert _events(webhook) == []
+    # allow_duplicate asks for a copy
+    assert third.get_json()['id'] != first.get_json()['id']
+    assert third.get_json()['duplicate_warning']['existing_recording_id'] == first.get_json()['id']
+    assert len(_recordings(user)) == 2
+    assert _jobs(user) == 2
 
 
-def test_two_queue_items_with_the_same_file_store_two_recordings_when_allowed(user):
+def test_two_queue_items_with_the_same_file_still_store_two_recordings(user):
     first = _upload(user, _upload_id())[0]
-    second = _upload(user, _upload_id(), allow_duplicate='true')[0]
+    second = _upload(user, _upload_id())[0]
     assert first.status_code == 202 and second.status_code == 202
     assert first.get_json()['id'] != second.get_json()['id']
     assert len(_recordings(user)) == 2

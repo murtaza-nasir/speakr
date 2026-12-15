@@ -376,6 +376,35 @@ def test_ready_audio_creates_one_recording_and_the_fetch_fills_it(users, provide
     assert listed['state'] == 'done' and listed['recording_id'] == rec.id
 
 
+@pytest.mark.parametrize('replay_on', [False, True])
+def test_meeting_audio_the_user_already_uploaded_still_fills_the_bot_recording(users, provider, mp3, replay_on):
+    """replay_duplicate_uploads never applies to a bot: its recording exists
+    before the audio does, and a replay would leave it STITCHING for good."""
+    import io
+    from tests.duplicate_replay_support import replay_setting
+    uid = users()
+    with replay_setting(replay_on):
+        uploaded = _client(uid).post('/upload', data={'file': (io.BytesIO(mp3), 'meeting.mp3')},
+                                     content_type='multipart/form-data')
+        assert uploaded.status_code == 202, uploaded.get_data(as_text=True)
+        uploaded_id = uploaded.get_json()['id']
+        bot_id = _send(uid, title='Board meeting').get_json()['bot']['id']
+        assert _post_attendee_webhook(ATT['webhook_recording']).status_code == 200
+        _ended(provider, mp3)
+        assert _post_attendee_webhook(ATT['webhook_ended']).status_code == 200
+        with app.app_context():
+            rec_id = _bot(bot_id).recording_id
+            assert rec_id != uploaded_id
+            job = _run_job(rec_id)
+            assert job.status == 'completed', job.error_message
+            rec = db.session.get(Recording, rec_id)
+            assert rec.status in ('QUEUED', 'PENDING') and rec.audio_path
+            assert rec.file_hash == db.session.get(Recording, uploaded_id).file_hash
+            assert rec.title == 'Board meeting'
+            assert _bot(bot_id).state == 'done'
+            assert Recording.query.filter_by(user_id=uid).count() == 2
+
+
 def test_notes_written_in_the_meeting_become_the_notes_of_the_recording(users, provider, mp3):
     uid = users()
     bot_id = _send(uid, title='Board meeting').get_json()['bot']['id']

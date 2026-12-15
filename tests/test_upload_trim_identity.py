@@ -1,11 +1,10 @@
-"""Duplicate uploads match the received bytes and the resolved kept span.
+"""The same uploaded bytes are a different recording when the kept span differs.
 
-The same bytes and kept span replay the existing recording by default;
-allow_duplicate=true stores a new copy with a duplicate warning, and
-voice-recorder reuse keeps its strict metadata match. An API idempotency key
-still returns the first recording for 24 hours, whatever range the retry
-names. The upload cut and a later trim in the transcript editor leave that
-key as the client sent it.
+The duplicate warning, the replay of replay_duplicate_uploads and
+voice-recorder reuse match the file hash and the resolved kept span. An API
+idempotency key still returns the first recording
+for 24 hours, whatever range the retry names. The upload cut and a later trim
+in the transcript editor leave that key as the client sent it.
 """
 import io
 import json
@@ -59,11 +58,27 @@ def test_the_same_bytes_with_another_kept_span_are_a_new_recording(user, tmp_pat
         assert rec.file_hash == db.session.get(Recording, first_id).file_hash
 
 
-@pytest.mark.parametrize("allow_form", [{}, {"allow_duplicate": ""}, {"allow_duplicate": "false"}])
-def test_the_same_bytes_with_the_same_kept_span_replay_the_existing_recording(
-        user, tmp_path, allow_form):
+def test_the_same_bytes_with_the_same_kept_span_warn_about_the_duplicate(user, tmp_path):
     payload = _two_tone_mp3(tmp_path / "two.mp3")
     with app.app_context():
+        first = _post_upload(user, payload, "two.mp3", {"trim_start": "2", "trim_end": "4"})
+        assert first.status_code == 202
+        first_id = first.get_json()["id"]
+
+        second = _post_upload(user, payload, "two.mp3", {"trim_start": "2", "trim_end": "4"})
+        assert second.status_code == 202
+        body = second.get_json()
+        assert body["id"] != first_id
+        assert body["duplicate_warning"]["existing_recording_id"] == first_id
+        assert _count(user) == 2
+
+
+@pytest.mark.parametrize("allow_form", [{}, {"allow_duplicate": ""}, {"allow_duplicate": "false"}])
+def test_with_replay_on_the_same_bytes_and_kept_span_return_the_existing_recording(
+        user, tmp_path, allow_form):
+    from tests.duplicate_replay_support import replay_setting
+    payload = _two_tone_mp3(tmp_path / "two.mp3")
+    with app.app_context(), replay_setting(True):
         first = _post_upload(user, payload, "two.mp3", {"trim_start": "2", "trim_end": "4"})
         assert first.status_code == 202
         first_id = first.get_json()["id"]
@@ -76,18 +91,27 @@ def test_the_same_bytes_with_the_same_kept_span_replay_the_existing_recording(
         assert second.status_code == 202
         body = second.get_json()
         assert body["id"] == first_id
-        assert body["idempotent_replay"] is True
+        assert body["duplicate_replay"] is True and body["duplicate_of"] == first_id
+        assert "idempotent_replay" not in body
         assert "duplicate_warning" not in body
+        assert body["ignored"]["fields"] == ["notes", "meeting_date"]
         assert _count(user) == 1
         assert ProcessingJob.query.filter_by(user_id=user).count() == 1
         first_rec = db.session.get(Recording, first_id)
         assert first_rec.original_filename == "two.mp3"
         assert first_rec.notes is None
 
+        # The same bytes with another kept span are still another recording.
+        other = _post_upload(user, payload, "two.mp3", {"trim_start": "1", "trim_end": "4"})
+        assert other.status_code == 202 and other.get_json()["id"] != first_id
+        assert "duplicate_replay" not in other.get_json()
+        assert _count(user) == 2
 
-def test_allow_duplicate_stores_a_new_copy_and_warns(user, tmp_path):
+
+def test_with_replay_on_allow_duplicate_stores_a_new_copy_and_warns(user, tmp_path):
+    from tests.duplicate_replay_support import replay_setting
     payload = _two_tone_mp3(tmp_path / "two.mp3")
-    with app.app_context():
+    with app.app_context(), replay_setting(True):
         first = _post_upload(user, payload, "two.mp3", {"trim_start": "2", "trim_end": "4"})
         assert first.status_code == 202
         first_id = first.get_json()["id"]
@@ -100,7 +124,7 @@ def test_allow_duplicate_stores_a_new_copy_and_warns(user, tmp_path):
         body = second.get_json()
         assert body["id"] != first_id
         assert body["duplicate_warning"]["existing_recording_id"] == first_id
-        assert not body.get("idempotent_replay")
+        assert not body.get("idempotent_replay") and not body.get("duplicate_replay")
         assert _count(user) == 2
         assert ProcessingJob.query.filter_by(user_id=user).count() == 2
 
@@ -132,6 +156,7 @@ def test_voice_recorder_reuses_only_the_same_bytes_and_span(user, tmp_path):
             assert same.get_json()["idempotent_replay"] is True
             assert _count(user) == 1
 
+            # allow_duplicate does not change the rule of this endpoint.
             same_with_opt_out = post(
                 {"trim_start": "1", "trim_end": "4", "allow_duplicate": "true"})
             assert same_with_opt_out.status_code == 200

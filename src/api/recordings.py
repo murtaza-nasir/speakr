@@ -2213,6 +2213,7 @@ def ingest_uploaded_recording(
     enforce_upload_limits=True,
     existing_recording=None,
     recorded_in_app=None,
+    replay_duplicates=True,
 ):
     """Run an uploaded file through Speakr's standard ingestion pipeline.
 
@@ -2233,6 +2234,9 @@ def ingest_uploaded_recording(
     writes into it through exactly the same pipeline. recorded_in_app is the
     storage-quota exemption decided by the request that answered before the
     ingest, for the same reason.
+
+    replay_duplicates=False always stores the file, also while the System
+    Setting replay_duplicate_uploads is on (the file monitor, meeting bots).
     """
     return ingest(
         owner=owner,
@@ -2248,6 +2252,7 @@ def ingest_uploaded_recording(
         enforce_upload_limits=enforce_upload_limits,
         existing_recording=existing_recording,
         recorded_in_app=recorded_in_app,
+        replay_duplicates=replay_duplicates,
     )
 
 

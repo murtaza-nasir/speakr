@@ -156,7 +156,7 @@ def test_upload_unparseable_meeting_date_and_prompt_variables(world, media):
 
 @pytest.mark.parametrize("mode", ["inline", "deferred"])
 def test_upload_duplicate(world, media, mode):
-    """The same bytes twice: the second upload replays the first recording."""
+    """The same bytes twice: both stored, the second carries a duplicate warning."""
     with knobs(**(DEFERRED if mode == "deferred" else INLINE)):
         first = world.post_upload(media["wav"], "memo.wav")
         second = world.post_upload(media["wav"], "memo-again.wav")

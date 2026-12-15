@@ -600,6 +600,8 @@ def run_fetch(recording, params):
                 # not lost at the end, as a recording made in the browser.
                 recorded_in_app=True,
                 enforce_upload_limits=False,
+                # The audio fills the recording this bot already has.
+                replay_duplicates=False,
             )
         finally:
             source.close()

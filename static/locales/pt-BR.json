@@ -530,6 +530,7 @@
       "maxAudioOnlyVideoSizeDesc": "Tamanho máximo (em MB) para envios de vídeo em modo apenas-áudio. Apenas o áudio extraído é armazenado, portanto o envio em si pode ser maior que o limite habitual.",
       "disableAutoTranslationDesc": "Quando habilitado, as gravações são apenas transcritas e os usuários precisam iniciar a tradução manualmente. Quando desabilitado, cada usuário pode ativar a tradução automática de novas gravações após a transcrição.",
       "disableBrowserRecordingDesc": "Quando ativado, a aba Gravar fica oculta, e o microfone e a captura de tela ficam bloqueados no navegador. Os envios de arquivos e os bots de reuniões não são afetados.",
+      "replayDuplicateUploadsDesc": "Quando ativado, um arquivo que o usuário já enviou não é armazenado novamente: a gravação existente é retornada, e o usuário pode pedir uma nova cópia. Quando desativado, o arquivo é armazenado novamente e marcado como duplicado. Arquivos da pasta monitorada e gravações de bots de reunião são sempre armazenados.",
       "ssoApiTokensEnabledDesc": "Quando ativado, apps que fazem login dos usuários pelo mesmo provedor SSO do Speakr podem chamar a API com o token de acesso SSO do usuário e trocá-lo por um token de API. O SSO deve estar configurado e pelo menos um cliente deve ser permitido.",
       "ssoApiAllowedClientsDesc": "IDs de cliente OIDC separados por vírgula cujos tokens de acesso são aceitos, comparados com a claim aud ou azp. Vazio significa que nenhum token de acesso é aceito.",
       "ssoApiScopesDesc": "Escopos separados por vírgula que uma requisição com um token de acesso SSO tem. Um token trocado só pode ter esses escopos. Padrão: read.",
@@ -3001,6 +3002,8 @@
     "open": "Abrir gravação",
     "remove": "Remover da lista",
     "duplicate": "Arquivo duplicado",
+    "alreadyUploaded": "Já enviado. A gravação existente foi mantida.",
+    "uploadAsCopy": "Enviar como nova cópia",
     "emptyHint": "Novos envios e reprocessamentos aparecem aqui.",
     "cancelConfirm": {
       "title": "Cancelar a transcrição?",

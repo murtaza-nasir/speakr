@@ -636,7 +636,7 @@ OPENAPI_SPEC = {
                                     "tag_ids[0]": {"type": "integer"},
                                     "tag_ids[1]": {"type": "integer"},
                                     "keep_audio_only": {"type": "boolean", "description": "If true, the server discards the video stream and stores only the extracted audio. Allows uploads up to max_audio_only_video_size_mb (vs max_file_size_mb) for video files, as long as the extracted audio still fits the regular limit."},
-                                    "allow_duplicate": {"type": "boolean", "description": "If true, store a new recording even when the same bytes and kept span already exist, and include duplicate_warning in the response. Default false: the existing recording is returned with idempotent_replay true and no new job is queued."},
+                                    "allow_duplicate": {"type": "boolean", "description": "Used only while the System Setting replay_duplicate_uploads is on. If true, the file is stored as a new recording although the user already has a recording of the same bytes and kept span, and the response includes duplicate_warning. While the setting is off (the default), every upload is stored and this field changes nothing."},
                                     "trim_start": {"type": "integer", "description": "Optional whole second to keep from. Absent, blank, or 0 with no earlier end keeps the start of the file. The cut runs in the conversion after this response."},
                                     "trim_end": {"type": "integer", "description": "Optional whole second to keep through. Absent, blank, or at or beyond the file duration keeps through the real end."}
                                 }
@@ -644,7 +644,7 @@ OPENAPI_SPEC = {
                         }
                     }
                 },
-                "responses": {"202": {"description": "Upload accepted and queued, or an earlier recording of the same bytes and kept span returned with idempotent_replay true"}, "400": {"description": "Invalid parameters (code invalid_trim_range, or trim_too_short for a kept span under one second), or a file that cannot be ingested (code empty_file or audio_decode_failed). A trim sent with a duration that cannot be read is audio_decode_failed."}, "507": {"description": "The upload would exceed the user's storage quota (code storage_quota_exceeded, with used_bytes, quota_bytes and file_bytes). The quota judges the uploaded file, not the kept span."}}
+                "responses": {"202": {"description": "Upload accepted and queued. A file the user already has (same bytes and kept span) is stored again with duplicate_warning. With the System Setting replay_duplicate_uploads on, the earlier recording is returned instead, with duplicate_replay true and duplicate_of set to its id, unless allow_duplicate is true, the earlier recording failed, is archived or has no audio, or the upload names a transcription option (language, min_speakers, max_speakers, hotwords, initial_prompt, transcription_model, prompt_variables, keep_audio_only) with another value. A replay stores no field of the second upload; ignored lists the tags, the folder and the fields it sent. idempotent_replay is set only when the idempotency_key matched (200)."}, "400": {"description": "Invalid parameters (code invalid_trim_range, or trim_too_short for a kept span under one second), or a file that cannot be ingested (code empty_file or audio_decode_failed). A trim sent with a duration that cannot be read is audio_decode_failed."}, "507": {"description": "The upload would exceed the user's storage quota (code storage_quota_exceeded, with used_bytes, quota_bytes and file_bytes). The quota judges the uploaded file, not the kept span."}}
             }
         },
         "/integrations/asr-voice-recorder/upload": {
@@ -4889,9 +4889,10 @@ def upload_recording():
       - external_refs (optional, JSON array of references)
       - idempotency_key (optional, 1 to 100 characters)
       - strict (optional, true: a tag or folder you cannot use is an error)
-      - allow_duplicate (optional, true: store a new copy with a
-        duplicate_warning instead of replaying an earlier recording of the
-        same bytes and kept span)
+      - allow_duplicate (optional, used only while the System Setting
+        replay_duplicate_uploads is on; true: store a new copy with a
+        duplicate_warning where the earlier recording of the same bytes and
+        kept span would be returned with duplicate_replay and duplicate_of)
       - trim_start (optional, whole seconds): keep from this second through
         the real end. An empty string is the same as omitting it.
       - trim_end (optional, whole seconds): keep from the start through this
@@ -5003,6 +5004,10 @@ def upload_recording():
         data = body.get_json() or {}
         if data.get('id'):
             data['external_refs'] = [r.to_dict() for r in xr.refs_for(data['id'], current_user.id)]
-        data['ignored'] = {'tag_ids': ignored_tags, 'folder_id': ignored_folder}
+        if not data.get('duplicate_replay'):
+            data['ignored'] = {'tag_ids': ignored_tags, 'folder_id': ignored_folder}
+        # A duplicate replay returned an earlier recording as it is: its
+        # `ignored` (set by the pipeline) names every tag, the folder and the
+        # fields this upload sent, none of which was stored.
         return jsonify(data), status
     return response

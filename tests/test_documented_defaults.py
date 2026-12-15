@@ -378,7 +378,7 @@ def test_every_recording_path(service, admin_default):
             # API v1 upload.
             asr.reset()
             r = client.post("/api/v1/recordings/upload",
-                            data={"file": (io.BytesIO(_wav_bytes(freq=440)), "api.wav")},
+                            data={"file": (io.BytesIO(_wav_bytes()), "api.wav")},
                             content_type="multipart/form-data")
             assert r.status_code < 300, r.get_data(as_text=True)
             body = r.get_json()

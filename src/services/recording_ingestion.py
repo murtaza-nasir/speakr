@@ -11,8 +11,14 @@ Duplicate detection:
 * :func:`lookup_duplicate` hashes the staged upload and finds an earlier
   recording of the same bytes and the same kept span.
 * :func:`handle_duplicate_replay` answers an upload that repeats an earlier
-  one with that recording: API v1 retries always, and every other upload
-  unless it passes ``allow_duplicate=true`` or is a join part.
+  one with that recording. The voice-recorder endpoint always asks for it
+  (``reuse_duplicate``). Every other upload is stored again as a new
+  recording with a ``duplicate_warning``, unless the administrator turned
+  on ``replay_duplicate_uploads``: then :func:`find_replayable_duplicate`
+  picks the earlier recording to answer with, if one is usable and was made
+  with the same options. The file monitor and the meeting bots never
+  replay, and neither does a join part or an upload with
+  ``allow_duplicate=true``.
 
 Size policy:
 
@@ -131,9 +137,8 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
     range. A different span is a different recording. With reuse_duplicate the
     match must also have the same source, filename, notes and meeting date
     (or, without a meeting date, be under a day old). duplicate_warning is set
-    only when reuse_duplicate is off, for callers that store a new copy anyway
-    (``allow_duplicate=true`` or a join part); a default upload replays the
-    existing recording instead. ``file_hash`` is the hash of the file as
+    only when reuse_duplicate is off, for the uploads that store a new copy.
+    ``file_hash`` is the hash of the file as
     received, when the caller took it before the probe could repair the file
     (#340); without it the staged file is hashed here. A failure to hash or
     query is logged and leaves the remaining fields None.
@@ -172,8 +177,8 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
     except Exception as e:
         current_app.logger.warning(f"Could not compute file hash or check duplicates: {loggable_error(e)}")
 
-    # Callers that store a new copy anyway (allow_duplicate, a join part)
-    # answer with this warning; a default upload replays the recording instead.
+    # A replay (reuse_duplicate, or replay_duplicate_uploads) is answered by
+    # handle_duplicate_replay instead.
     if existing and not reuse_duplicate:
         duplicate_warning = {
             'existing_recording_id': existing.id,
@@ -223,11 +228,197 @@ def upload_recorded_in_app(owner, form):
     return bool(reserved) and not _self.DISABLE_BROWSER_RECORDING
 
 
-def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_status):
-    """Answer a retried upload with the recording it already created.
+# The upload fields that change what the transcription or the summary
+# produce. An upload that names one of them with another value than the
+# earlier recording was made with is a new recording, never a replay.
+RESULT_OPTIONS = ('language', 'min_speakers', 'max_speakers', 'hotwords', 'initial_prompt',
+                  'transcription_model')
+# The upload fields that only describe or file the recording. They do not
+# prevent a replay. A replay stores none of them and names them in `ignored`.
+ORGANIZING_FIELDS = ('title', 'notes', 'meeting_date', 'participants', 'external_refs')
 
-    Removes the retry's staging copy and queues the transcription again if
+
+def read_prompt_variables(form):
+    """The upload's prompt variables: a sanitized dict, or None.
+
+    Sent as a JSON string so several values fit in one form field. The
+    sanitizer enforces identifier-shaped keys and the size limits per value
+    and in total, so an arbitrary JSON blob cannot bloat the column.
+    """
+    from src.utils.prompt_variables import sanitize_variable_values
+    raw = form.get('prompt_variables')
+    if not raw:
+        return None
+    try:
+        return sanitize_variable_values(json.loads(raw))
+    except (TypeError, ValueError):
+        current_app.logger.warning(
+            f"Could not parse prompt_variables form field as JSON ({len(raw)} characters)"
+        )
+        return None
+
+
+def replayable_recording(recording, storage):
+    """Whether a duplicate upload may be answered with this earlier recording.
+
+    The one definition of a usable recording for replay_duplicate_uploads:
+    the person who uploads the file again must find a recording that is in
+    the main list and has, or will have, its audio and its transcript.
+
+    * Not FAILED. A failed recording has no transcript, and uploading the
+      file again is the usual way to try once more.
+    * Not archived. An archived recording is hidden from the main list.
+    * The audio was not removed (``audio_deleted_at``, set by retention or by
+      the user) and the stored file still exists.
+
+    A recording that still waits or is being processed is usable: the upload
+    is answered with it, and it completes as it would have. A deleted
+    recording has no row, so it never matches. A STITCHING placeholder has
+    no file hash, so it never matches either.
+    """
+    if recording.status == 'FAILED' or recording.is_archived:
+        return False
+    if recording.audio_deleted_at is not None or not recording.audio_path:
+        return False
+    try:
+        return bool(storage.exists(recording.audio_path))
+    except Exception as e:
+        current_app.logger.warning(
+            f"Could not check the stored file of recording {recording.id}: {loggable_error(e)}")
+        return False
+
+
+def _named(form, name):
+    """The value an upload gives a field, or None when it leaves it out or empty."""
+    value = form.get(name)
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value or None
+
+
+def _same_option(name, named, stored):
+    if name in ('min_speakers', 'max_speakers'):
+        try:
+            return stored is not None and int(named) == int(stored)
+        except (TypeError, ValueError):
+            return False
+    return stored is not None and named.casefold() == str(stored).strip().casefold()
+
+
+def result_options_differ(form, recording, *, effective_audio_only):
+    """Whether the upload names an option the earlier recording was not made with.
+
+    Only an option the upload names counts: a field left out or empty asks
+    for nothing in particular, and the earlier recording answers it. A named
+    option is compared with the parameters of the recording's transcription
+    job. Without that job (completed jobs are removed after some days) the
+    language, the hotwords and the prompt are read from the recording, and
+    any other named option counts as different, because it can no longer be
+    shown to be the same. ``keep_audio_only`` and ``prompt_variables`` are
+    compared with the recording's own columns.
+    """
+    named = {name: _named(form, name) for name in RESULT_OPTIONS}
+    named = {name: value for name, value in named.items() if value is not None}
+    if named.get('transcription_model'):
+        from src.services.transcription_defaults import resolve_transcription_model
+        named['transcription_model'] = resolve_transcription_model(named['transcription_model'])
+        if named['transcription_model'] is None:
+            # Not a model a user may pick: the upload would run on the default.
+            del named['transcription_model']
+    if named:
+        job = (ProcessingJob.query
+               .filter(ProcessingJob.recording_id == recording.id,
+                       ProcessingJob.job_type.in_(('transcribe', 'convert')))
+               .order_by(ProcessingJob.id.desc()).first())
+        stored = None
+        if job is not None:
+            try:
+                stored = json.loads(job.params) if job.params else {}
+            except (TypeError, ValueError):
+                stored = None
+            if stored is not None and job.job_type == 'convert':
+                stored = stored.get('transcribe') or {}
+        if stored is None:
+            stored = {
+                'language': recording.transcription_requested_language,
+                'hotwords': recording.resolved_hotwords,
+                'initial_prompt': recording.resolved_initial_prompt,
+            }
+        for name, value in named.items():
+            if not _same_option(name, value, stored.get(name)):
+                return True
+    if _named(form, 'keep_audio_only') is not None \
+            and bool(effective_audio_only) != bool(recording.keep_audio_only):
+        return True
+    if _named(form, 'prompt_variables') is not None \
+            and (read_prompt_variables(form) or None) != (recording.prompt_variables or None):
+        return True
+    return False
+
+
+def find_replayable_duplicate(*, owner, file_hash, trim_start, trim_end, form, storage,
+                              effective_audio_only):
+    """The earlier recording a duplicate upload is answered with, or None.
+
+    The newest recording of the same owner with the same bytes and the same
+    kept span that is usable (:func:`replayable_recording`) and was made
+    with the options this upload names (:func:`result_options_differ`).
+    Another user's recording of the same file never matches.
+    """
+    if not file_hash:
+        return None
+    candidates = (Recording.query
+                  .filter_by(user_id=owner.id, file_hash=file_hash,
+                             upload_trim_start=trim_start, upload_trim_end=trim_end)
+                  .order_by(Recording.id.desc()).all())
+    for candidate in candidates:
+        if not replayable_recording(candidate, storage):
+            continue
+        if result_options_differ(form, candidate, effective_audio_only=effective_audio_only):
+            continue
+        return candidate
+    return None
+
+
+def unapplied_on_replay(form):
+    """What a replayed upload asked for and the replay did not store.
+
+    A replay returns the earlier recording as it is. The tags, the folder and
+    the describing fields of the second upload are not applied to it: adding
+    a group's tag or folder shares the recording, and an upload of a file is
+    no request to share an older recording. They are named here, so that the
+    answer does not claim them.
+    """
+    tag_ids = []
+    index = 0
+    while form.get(f'tag_ids[{index}]'):
+        tag_ids.append(form.get(f'tag_ids[{index}]'))
+        index += 1
+    if not tag_ids and form.get('tag_id'):
+        tag_ids.append(form.get('tag_id'))
+    as_id = lambda raw: int(raw) if str(raw).isdigit() else raw  # noqa: E731
+    folder_id = form.get('folder_id')
+    return {
+        'tag_ids': [as_id(raw) for raw in tag_ids],
+        'folder_id': as_id(folder_id) if folder_id else None,
+        'fields': [name for name in ORGANIZING_FIELDS if _named(form, name) is not None],
+    }
+
+
+def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_status,
+                            duplicate_form=None):
+    """Answer an upload with the recording an earlier upload of the file created.
+
+    Removes this upload's staging copy and queues the transcription again if
     the recording is still waiting without a job. Returns the response.
+
+    A retry of the voice-recorder endpoint is marked ``idempotent_replay``.
+    With ``duplicate_form`` (the form of an upload answered under
+    replay_duplicate_uploads) the answer has ``duplicate_replay`` and
+    ``duplicate_of`` instead, and ``ignored`` names what the upload asked
+    for and the replay did not store. ``idempotent_replay`` keeps its one
+    meaning: the idempotency key or the client's upload id matched.
     """
     # The existing recording already owns the durable media object, so
     # the retry's staging copy is never needed for job recovery. Remove
@@ -253,11 +444,16 @@ def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_sta
             is_new_upload=True,
         )
     current_app.logger.info(
-        f"Idempotent upload replay for user {owner.id}: "
+        f"{'Duplicate' if duplicate_form is not None else 'Idempotent'} upload replay for user {owner.id}: "
         f"hash={file_hash[:12]}... matches recording {existing.id}"
     )
     response_data = existing.to_dict(viewer_user=owner)
-    response_data['idempotent_replay'] = True
+    if duplicate_form is not None:
+        response_data['duplicate_replay'] = True
+        response_data['duplicate_of'] = existing.id
+        response_data['ignored'] = unapplied_on_replay(duplicate_form)
+    else:
+        response_data['idempotent_replay'] = True
     return jsonify(response_data), success_status
 
 
@@ -1145,10 +1341,14 @@ def ingest(
     enforce_upload_limits=True,
     existing_recording=None,
     recorded_in_app=None,
+    replay_duplicates=True,
 ):
     """Run an upload through every step above; ``ingest_uploaded_recording`` is its facade.
 
     Takes the facade's arguments and returns its answer (see its docstring).
+    ``replay_duplicates=False`` stores the file whatever replay_duplicate_uploads
+    says: a file dropped in the watch folder has no way to ask for a copy,
+    and the audio of a meeting bot fills the recording the bot already has.
     ``existing_recording`` fills that placeholder row instead of creating
     one, and ``recorded_in_app`` carries the quota exemption decided by the
     request that answered before the ingest. The outer error handling stays
@@ -1351,21 +1551,7 @@ def ingest(
         file_hash = duplicate.file_hash
         duplicate_warning = duplicate.duplicate_warning
 
-        allow_duplicate = str(form.get('allow_duplicate') or '').strip().lower() == 'true'
-        if duplicate.existing and (reuse_duplicate or (not join and not allow_duplicate)):
-            # An API upload with an idempotency key keeps its keyed replay
-            # answer (200) when the earlier recording of the same bytes
-            # holds this key; a new key still gets the default replay below.
-            if on_conflict is not None:
-                # The earlier recording may have been loaded while its upload
-                # was still in flight (status PENDING, job not yet queued).
-                # Expire it so the keyed replay, like the post-conflict
-                # rollback replay it replaces, answers with its current state.
-                db.session.expire(duplicate.existing)
-                keyed_replay = on_conflict()
-                if keyed_replay is not None:
-                    _discard_staging(filepath)
-                    return keyed_replay
+        if duplicate.existing and reuse_duplicate:
             return handle_duplicate_replay(
                 duplicate.existing,
                 owner=owner,
@@ -1373,6 +1559,45 @@ def ingest(
                 file_hash=file_hash,
                 success_status=success_status,
             )
+        # With replay_duplicate_uploads on, an upload of a file the owner
+        # already has is answered with that recording. Off (the default) it
+        # is stored again with duplicate_warning, and allow_duplicate is
+        # accepted and changes nothing.
+        allow_duplicate = str(form.get('allow_duplicate') or '').strip().lower() == 'true'
+        if (duplicate.existing and replay_duplicates and not join and not allow_duplicate
+                and _self.REPLAY_DUPLICATE_UPLOADS):
+            replayed = find_replayable_duplicate(
+                owner=owner,
+                file_hash=file_hash,
+                trim_start=(trim_params or {}).get('trim_start'),
+                trim_end=(trim_params or {}).get('trim_end'),
+                form=form,
+                storage=storage,
+                effective_audio_only=effective_audio_only,
+            )
+            if replayed is not None:
+                # An API upload with an idempotency key keeps its keyed replay
+                # answer (200) when the earlier recording of the same bytes
+                # holds this key.
+                if on_conflict is not None:
+                    # The earlier recording may have been loaded while its
+                    # upload was still in flight (status PENDING, job not yet
+                    # queued). Expire it so the keyed replay, like the
+                    # post-conflict rollback replay, answers with its
+                    # current state.
+                    db.session.expire(replayed)
+                    keyed_replay = on_conflict()
+                    if keyed_replay is not None:
+                        _discard_staging(filepath)
+                        return keyed_replay
+                return handle_duplicate_replay(
+                    replayed,
+                    owner=owner,
+                    filepath=filepath,
+                    file_hash=file_hash,
+                    success_status=success_status,
+                    duplicate_form=form,
+                )
         conversion = decide_conversion(
             codec_info=codec_info,
             has_video=has_video,
@@ -1567,21 +1792,8 @@ def ingest(
         initial_prompt = form.get('initial_prompt', '').strip() or None
         transcription_model = form.get('transcription_model', '').strip() or None
 
-        # Per-recording prompt-template variables. Sent as a JSON string from
-        # the upload form so multiple values fit in a single form field. The
-        # sanitiser enforces identifier-shaped keys and per-value / total
-        # size caps so an arbitrary JSON blob cannot bloat the column.
-        from src.utils.prompt_variables import sanitize_variable_values
-        prompt_variables = None
-        raw_prompt_variables = form.get('prompt_variables')
-        if raw_prompt_variables:
-            try:
-                parsed_vars = json.loads(raw_prompt_variables)
-                prompt_variables = sanitize_variable_values(parsed_vars)
-            except (TypeError, ValueError):
-                current_app.logger.warning(
-                    f"Could not parse prompt_variables form field as JSON ({len(raw_prompt_variables)} characters)"
-                )
+        # Per-recording prompt-template variables (read_prompt_variables).
+        prompt_variables = read_prompt_variables(form)
 
         # Convert to int if provided
         if min_speakers:
@@ -1790,4 +2002,4 @@ def ingest(
 from src.utils import system_settings
 from src.utils.system_settings import module_attributes
 _self, __getattr__ = module_attributes(__name__, 'VIDEO_RETENTION', 'VIDEO_PASSTHROUGH_ASR',
-                                       'DISABLE_BROWSER_RECORDING')
+                                       'DISABLE_BROWSER_RECORDING', 'REPLAY_DUPLICATE_UPLOADS')

@@ -233,6 +233,7 @@ The settings in this section were added for deployments with regulated data. The
 | `auto_export_delete_with_recording` | `AUTO_EXPORT_DELETE_WITH_RECORDING` | `false` | `true`: the automatically exported file is deleted together with its recording. |
 | `incognito_temp_max_age_hours` | `INCOGNITO_TEMP_MAX_AGE_HOURS` | `6` | Hours after the last write at which a leftover temporary file of an incognito request is removed. |
 | `disable_browser_recording` | `DISABLE_BROWSER_RECORDING` | `false` | `true`: recording in the browser is disabled. The "Record" tab of the new-recording dialog is hidden, and the microphone and screen capture are blocked in the browser with `Permissions-Policy: microphone=(), display-capture=()`. New recorder sessions are refused with 403 `browser_recording_disabled`, and no upload is exempt from the storage quota as an in-app recording. A recording left unfinished before the setting was turned on can still be saved or discarded. Uploads and meeting bots are unaffected. |
+| `replay_duplicate_uploads` | `REPLAY_DUPLICATE_UPLOADS` | `false` | `true`: an upload of a file the same user already has is answered with the existing recording, and the file is not stored again. The user can still store a copy with "Upload as a new copy" in the processing queue, or with `allow_duplicate=true` through the API. An earlier recording that failed, is archived or has no audio is not reused, and neither is one made with other transcription options. `false`: the file is stored again as a new recording and marked "Duplicate file". Files from the watch folder and meeting bot recordings are always stored. See [Duplicate uploads](../user-guide/api-reference.md#upload-recording). |
 | `audit_log_enabled` | `AUDIT_LOG_ENABLED` | `true` | `false`: no event is recorded in the audit log, except changes of the audit log settings and the reading, export and pruning of the log. |
 | `audit_log_retention_days` | `AUDIT_LOG_RETENTION_DAYS` | `365` | Days after which a row of the audit log is removed. `0`: the rows are kept without limit. |
 | `audit_log_store_ip` | `AUDIT_LOG_STORE_IP` | `full` | `full`, `truncated` (the `/24` network of an IPv4 address, the `/48` network of an IPv6 address) or `off`. |
@@ -362,6 +363,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `prefix_cache_optimized_prompts` | `PREFIX_CACHE_OPTIMIZED_PROMPTS` |
 | `recording_tombstone_days` | `RECORDING_TOMBSTONE_DAYS` |
 | `registration_allowed_domains` | `REGISTRATION_ALLOWED_DOMAINS` |
+| `replay_duplicate_uploads` | `REPLAY_DUPLICATE_UPLOADS` |
 | `require_email_verification` | `REQUIRE_EMAIL_VERIFICATION` |
 | `session_idle_timeout_minutes` | `SESSION_IDLE_TIMEOUT_MINUTES` |
 | `show_usernames_in_ui` | `SHOW_USERNAMES_IN_UI` |

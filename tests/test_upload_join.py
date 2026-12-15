@@ -231,11 +231,13 @@ def test_a_user_title_is_kept(ctx):
 
 # ------------------------------------------------------------ retries and races
 
-def test_join_parts_do_not_replay_an_existing_recording_of_the_same_bytes(ctx):
+@pytest.mark.parametrize("replay_on", [False, True])
+def test_join_parts_do_not_replay_an_existing_recording_of_the_same_bytes(ctx, replay_on):
+    from tests.duplicate_replay_support import replay_setting
     user = _user()
     c, group = _client(user), _group()
     payload = b"same-join-bytes" * 128
-    with _upload_mocks(ctx) as (storage, enqueue, webhook):
+    with _upload_mocks(ctx) as (storage, enqueue, webhook), replay_setting(replay_on):
         plain = c.post("/upload", data={"file": (io.BytesIO(payload), "single.mp3")},
                        content_type="multipart/form-data")
         assert plain.status_code == 202, plain.data
