@@ -181,15 +181,31 @@ def initialize_config(app):
                 app.logger.info("Speaker diarization: ENABLED")
 
         except Exception as e:
-            app.logger.error(f"Failed to initialize transcription connector: {e}")
-            app.logger.error("Falling back to legacy transcription configuration validation")
-            # Fall through to legacy validation
-            _validate_legacy_transcription_config(app)
+            from src.services.transcription import ConfigurationError
+            if isinstance(e, ConfigurationError) and _saved_default_available(app):
+                app.logger.warning("Environment transcription connector unavailable. "
+                                   "Using the saved default transcription model.")
+            else:
+                app.logger.error(f"Failed to initialize transcription connector: {e}")
+                app.logger.error("Falling back to legacy transcription configuration validation")
+                _validate_legacy_transcription_config(app)
     else:
         # Legacy configuration validation
         _validate_legacy_transcription_config(app)
 
     return chunking_service, version
+
+
+def _saved_default_available(app):
+    """Build the default exactly as a job would, without contacting the provider."""
+    from src.services import asr_config
+
+    with app.app_context():
+        try:
+            connector, _ = asr_config.resolve_saved_default()
+            return connector is not None
+        except asr_config.ASRProfileUnavailable:
+            return False
 
 
 def _validate_legacy_transcription_config(app):

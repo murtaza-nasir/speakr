@@ -102,18 +102,12 @@ def backend_fingerprint():
     decides; this only says when it is worth running one.
     """
     try:
+        from src.services import asr_config
         from src.services.transcription.registry import get_registry
         registry = get_registry()
-        connector = registry.get_active_connector()
-        try:
-            from src.services import asr_config
-            pid = asr_config.default_profile_id()
-            if pid:
-                c2, _ = asr_config.resolve_asr_connector(pid)
-                if c2 is not None:
-                    connector = c2
-        except Exception:  # noqa: BLE001
-            pass
+        connector, _ = asr_config.resolve_saved_default()
+        if connector is None:
+            connector = registry.get_active_connector()
         provider_name = getattr(connector, 'PROVIDER_NAME', None)
         if not isinstance(provider_name, str):
             provider_name = registry.get_active_connector_name()
@@ -138,17 +132,11 @@ def embeddings_supported():
     """Whether the active connector returns speaker embeddings at all."""
     try:
         from src.services.transcription.base import TranscriptionCapability
+        from src.services import asr_config
         from src.services.transcription.registry import get_registry
-        connector = get_registry().get_active_connector()
-        try:
-            from src.services import asr_config
-            pid = asr_config.default_profile_id()
-            if pid:
-                c2, _ = asr_config.resolve_asr_connector(pid)
-                if c2 is not None:
-                    connector = c2
-        except Exception:  # noqa: BLE001
-            pass
+        connector, _ = asr_config.resolve_saved_default()
+        if connector is None:
+            connector = get_registry().get_active_connector()
         return bool(connector.supports(TranscriptionCapability.SPEAKER_EMBEDDINGS))
     except Exception as e:
         logger.debug(f"Could not determine speaker-embedding support: {e}")
@@ -169,31 +157,19 @@ def probe_backend():
     if not os.path.exists(CANARY_PATH):
         raise CanaryUnavailable(f'canary clip missing at {CANARY_PATH}')
 
+    # Use the same default as a recording. A broken profile must not lead
+    # to probing a different backend (#380, #409).
+    from src.services import asr_config
     try:
-        connector = get_registry().get_active_connector()
+        connector, model = asr_config.resolve_saved_default()
+        if connector is None:
+            connector = get_registry().get_active_connector()
+    except asr_config.ASRProfileUnavailable as e:
+        raise CanaryUnavailable(str(e)) from e
     except Exception as e:
-        raise CanaryUnavailable(f'no active transcription connector: {e}')
-
-    # The probe must use the configuration recordings actually use: the
-    # explicitly marked default profile, else the environment (#380, #409).
-    model = default_transcription_model()
-    try:
-        from src.services import asr_config
-        pid = asr_config.default_profile_id()
-        if pid:
-            resolved, resolved_model = asr_config.resolve_asr_connector(pid)
-            if resolved is not None:
-                connector = resolved
-                # A profile without a model sends none: the profile id that
-                # default_transcription_model() returns is no model name.
-                model = resolved_model or None
-    except Exception as e:  # noqa: BLE001
-        from src.services.asr_config import ASRProfileUnavailable
-        if isinstance(e, ASRProfileUnavailable):
-            # The default model is misconfigured: probing the environment
-            # instead would judge a backend recordings do not use.
-            raise CanaryUnavailable(str(e))
-        logger.debug(f'Could not resolve the default ASR profile for the canary: {e}')
+        raise CanaryUnavailable(f'no active transcription connector: {e}') from e
+    # A profile without a model sends none.
+    model = model or None
 
     try:
         with open(CANARY_PATH, 'rb') as f:
