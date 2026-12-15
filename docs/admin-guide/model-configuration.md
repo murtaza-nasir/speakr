@@ -907,8 +907,8 @@ Endpoints with an OpenAI-style `/audio/transcriptions` API, such as OpenRouter, 
 
 1. Under **System settings -> Transcription models**, add a model with the **OpenAI Whisper** connector.
 2. Set **Base URL** to `https://openrouter.ai/api/v1` and enter the OpenRouter API key.
-3. Set **Model name** to the id of a transcription model at OpenRouter, for example `openai/whisper-large-v3`. With **Discover models**, the transcription models of OpenRouter are listed.
-4. Under the advanced fields, turn on **Diarize by default**.
+3. Set **Model name** to the id of a transcription model at OpenRouter. With **Discover models**, the transcription models of OpenRouter are listed.
+4. For a model that returns speaker labels, turn on **Diarize by default** under the advanced fields. For any other model, such as `openai/whisper-large-v3`, leave the option off.
 
 With the option on, a transcription with speaker labels is requested with `diarize=true` and `response_format=verbose_json`. Speakers are read from the segments of the answer, or from its words when only the words have a speaker, and are stored as `SPEAKER_00`, `SPEAKER_01` and so on.
 
