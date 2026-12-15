@@ -309,6 +309,9 @@ def _queued(event, **fields):
     size = audit._queue.qsize()
     assert audit.record(event, **fields) is True
     assert audit._queue.qsize() == size + 1
+    # Still queued a moment later: the writer is paused, not about to drain
+    time.sleep(0.05)
+    assert audit._queue.qsize() == size + 1
 
 
 def test_page_includes_an_event_that_is_still_queued(created, paused_writer):
