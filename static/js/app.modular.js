@@ -3925,6 +3925,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             existing.clientId = upload.clientId;
                             existing.file = upload.file;
                             existing.duplicateWarning = upload.duplicateWarning || null;
+                            existing.duplicateReplay = !!upload.duplicateReplay;
                             // If still uploading, override job status with upload status
                             if (upload.status === 'uploading') {
                                 existing.status = 'uploading';
@@ -4002,6 +4003,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         // A recording refused for a full storage (#744)
                         quotaBlocked: upload.status === 'failed' ? (upload.quotaBlocked || null) : null,
                         duplicateWarning: upload.duplicateWarning || null,
+                        // Answered with an earlier recording of the same file
+                        duplicateReplay: !!upload.duplicateReplay,
                         file: upload.file,
                         source: 'upload'
                     });

@@ -123,6 +123,12 @@
                     <span v-else-if="item.view.since" class="queue-row__num" data-queue-elapsed
                           :data-queue-since="item.view.since" :title="t('progressQueue.elapsed')"></span>
                 </div>
+                <!-- The user already has this file (replay_duplicate_uploads): the row is the earlier recording -->
+                <div v-if="item.duplicateReplay" class="queue-row__line queue-row__line--replayed">
+                    <span class="queue-row__reason is-full" data-queue-replayed v-text="t('progressQueue.alreadyUploaded')"></span>
+                    <button v-if="item.file && item.clientId" type="button" class="queue-tbtn" data-queue-upload-copy
+                            @click.stop="uploadAsNewCopy(item.clientId)" v-text="t('progressQueue.uploadAsCopy')"></button>
+                </div>
                 <div v-if="item.view.progress.kind === 'percent' || item.view.progress.kind === 'count'" class="queue-bar"
                      role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="item.view.progress.percent"
                      :aria-label="item.view.stage" data-queue-bar="real">

@@ -484,6 +484,40 @@ async function settleUnfinishedFinalize(sessionId, formData, tokenRef, options, 
 }
 
 /**
+ * The recording a finalized sliced upload ended up in.
+ *
+ * The finalize answers with a placeholder recording before the file is
+ * checked. With the System Setting replay_duplicate_uploads on, the check
+ * can find that the user already has the file: the placeholder is then
+ * removed and the session names the earlier recording. This reads the
+ * session until the server has ingested the file and resolves to
+ * `finalized_recording_id`, or to null when the session failed, is gone,
+ * was canceled or did not settle in `maxWaitMs`.
+ */
+export async function followSlicedUpload(sessionId, options = {}) {
+    const wait = options.wait || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    const deadline = Date.now() + (options.maxWaitMs ?? 30 * 60 * 1000);
+    let delay = options.firstDelayMs ?? 1500;
+    while (Date.now() < deadline) {
+        await wait(delay);
+        if (options.isCanceled?.()) return null;
+        let session;
+        try {
+            session = await readSessionStatus(sessionId, await getUploadCsrfToken());
+        } catch (_) {
+            // The status could not be read: that says nothing about the upload.
+            delay = Math.min(delay * 2, 10000);
+            continue;
+        }
+        if (!session) return null;
+        if (session.status === 'finalized') return session.finalized_recording_id ?? null;
+        if (session.status !== 'finalizing') return null;
+        delay = Math.min(Math.round(delay * 1.5), 10000);
+    }
+    return null;
+}
+
+/**
  * Upload `file` in slices and finalize with `formData` (the same form the
  * single-shot path builds, minus the file part). Resolves to the created
  * recording, matching what POST /upload returns.
@@ -496,6 +530,7 @@ async function settleUnfinishedFinalize(sessionId, formData, tokenRef, options, 
  * server. `onXhr` receives each in-flight XHR so a caller can cancel.
  * `isCanceled` returns true once the user canceled: the caller aborts the
  * XHR, and the upload then stops without a retry and removes its session.
+ * `onSession` receives the id of the upload session (followSlicedUpload).
  */
 export async function uploadFileInSlices(file, formData, options = {}) {
     const tokenRef = { token: await getUploadCsrfToken() };
@@ -516,6 +551,7 @@ export async function uploadFileInSlices(file, formData, options = {}) {
         sliceBytes = Math.min(SLICE_BYTES, created.max_chunk_bytes || SLICE_BYTES);
         rememberSession(file, sessionId, sliceBytes);
     }
+    options.onSession?.(sessionId);
 
     try {
         let index = (resumed?.chunkCount || 0) + 1;

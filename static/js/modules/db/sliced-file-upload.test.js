@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { SLICE_BYTES, shouldSliceUpload, uploadFileInSlices } from './sliced-file-upload.js';
+import { SLICE_BYTES, followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from './sliced-file-upload.js';
 
 const MB = 1024 * 1024;
 
@@ -807,5 +807,54 @@ describe('canceling an upload', () => {
         await assertion;
         expect(deleteCalls()).toHaveLength(0);
         expect(Object.keys(rememberedSessions())).toHaveLength(1);
+    });
+});
+
+describe('following a finalized upload to its recording (replay_duplicate_uploads)', () => {
+    const noWait = { wait: async () => {} };
+
+    beforeEach(() => { _installMocks(); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('reads the session until the file is ingested and returns the recording it names', async () => {
+        sessionStatus = [
+            { status: 'finalizing', finalized_recording_id: 42 },
+            { status: 'finalizing', finalized_recording_id: 42 },
+            // The check found an earlier recording of the file: the placeholder 42 is gone.
+            { status: 'finalized', finalized_recording_id: 7 },
+        ];
+        expect(await followSlicedUpload('sess-1', noWait)).toBe(7);
+        expect(fetchCalls.filter((c) => !c.options.method)).toHaveLength(3);
+        expect(fetchCalls[0].url).toContain('/upload/session/sess-1');
+    });
+
+    it('returns the placeholder itself when the upload was stored as a new recording', async () => {
+        sessionStatus = [{ status: 'finalized', finalized_recording_id: 42 }];
+        expect(await followSlicedUpload('sess-1', noWait)).toBe(42);
+    });
+
+    it('returns null for a failed session and for one the server no longer has', async () => {
+        sessionStatus = [{ status: 'finalizing' }, { status: 'failed', error_message: 'no audio' }];
+        expect(await followSlicedUpload('sess-1', noWait)).toBeNull();
+        sessionStatus = null;
+        expect(await followSlicedUpload('sess-1', noWait)).toBeNull();
+    });
+
+    it('keeps reading after a status that could not be read', async () => {
+        sessionStatus = [{ httpStatus: 502 }, { status: 'finalized', finalized_recording_id: 7 }];
+        expect(await followSlicedUpload('sess-1', noWait)).toBe(7);
+    });
+
+    it('stops when the upload was canceled and when the time is up', async () => {
+        sessionStatus = [{ status: 'finalizing' }];
+        expect(await followSlicedUpload('sess-1', { ...noWait, isCanceled: () => true })).toBeNull();
+        expect(fetchCalls.filter((c) => !c.options.method)).toHaveLength(0);
+        expect(await followSlicedUpload('sess-1', { ...noWait, maxWaitMs: 0 })).toBeNull();
+    });
+
+    it('tells the caller the session id of the upload', async () => {
+        const seen = [];
+        await uploadFileInSlices(fakeFile(20 * MB), new Map(), { onSession: (id) => seen.push(id) });
+        expect(seen).toEqual(['sess-1']);
     });
 });

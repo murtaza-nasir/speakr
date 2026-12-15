@@ -7,9 +7,10 @@ import * as FailedUploads from '../db/failed-uploads.js';
 import * as IncognitoStorage from '../db/incognito-storage.js';
 import * as RecordingDB from '../db/recording-persistence.js';
 import { getUploadCsrfToken, isCsrfRejection } from '../csrf.js';
-import { shouldSliceUpload, uploadFileInSlices } from '../db/sliced-file-upload.js';
+import { followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from '../db/sliced-file-upload.js';
 import { computeUploadTimeout } from '../utils/upload-timeout.js';
 import { recorderInUse } from '../utils/recorder-state.js';
+import { isInProgressStatus } from '../utils/recording-status.js';
 import { confirmDialog } from '../utils/dialogs.js';
 import { getFriendlyError, quotaRefusal } from '../utils/upload-errors.js';
 import { uploadCancelPlan } from '../utils/upload-cancel.js';
@@ -732,6 +733,9 @@ export function useUpload(state, utils) {
 
             // Names this upload for POST /upload/cancel (cancelUpload below).
             formData.append('client_upload_id', fileItem.clientId);
+            // "Upload as a new copy" on a row that was answered with an
+            // earlier recording of the same file (replay_duplicate_uploads).
+            if (fileItem.allowDuplicate) formData.append('allow_duplicate', 'true');
             appendQueueTrim(formData, fileItem);
 
             // Use XMLHttpRequest for per-file upload progress. XHR bypasses
@@ -848,6 +852,7 @@ export function useUpload(state, utils) {
                     },
                     onXhr: (xhr) => { fileItem._xhr = xhr; },
                     isCanceled: () => !!fileItem.uploadCanceled,
+                    onSession: (sessionId) => { fileItem.uploadSessionId = sessionId; },
                 });
             } else {
                 // Refresh the token right before sending, and retry exactly once
@@ -916,6 +921,12 @@ export function useUpload(state, utils) {
             fileItem.recordingId = data.id;
             fileItem.progress = 100;
 
+            // The user already has this file (replay_duplicate_uploads): the
+            // answer is the earlier recording, and the row stands for it.
+            if (data.duplicate_replay) markDuplicateReplay(fileItem, data);
+            // A sliced upload learns that only after its answer.
+            else if (sliced && fileItem.uploadSessionId && !fileItem.join) followSlicedPlaceholder(fileItem, data.id);
+
             // If this was a resurfaced retry (#313), drop its IndexedDB record
             // now that it's safely on the server so it isn't retried again.
             if (fileItem._failedUploadId) {
@@ -951,8 +962,9 @@ export function useUpload(state, utils) {
                 }
             }
 
-            // Add to recordings list (a replayed retry may be listed already)
-            if (!recordings.value.some(r => r.id === data.id)) {
+            // Add to recordings list (a replayed retry may be listed already).
+            // An earlier recording returned for a duplicate keeps its place.
+            if (!data.duplicate_replay && !recordings.value.some(r => r.id === data.id)) {
                 recordings.value.unshift(data);
                 totalRecordings.value++;
             }
@@ -1177,6 +1189,71 @@ export function useUpload(state, utils) {
         Promise.allSettled(uploadPromises).then(() => {
             console.log('All uploads settled.');
         });
+    };
+
+    // ---- a file the user already has (replay_duplicate_uploads) ------------
+
+    // The row now stands for the earlier recording: its title, its state,
+    // and a notice with "Upload as a new copy". The File stays in the item
+    // for that button.
+    const markDuplicateReplay = (fileItem, existing) => {
+        fileItem.duplicateReplay = true;
+        fileItem.serverProcessing = false;
+        if (existing) {
+            fileItem.recordingId = existing.id;
+            fileItem.displayName = existing.title || fileItem.displayName;
+        }
+        // A recording still in work is completed by its job (allJobs).
+        fileItem.status = existing && isInProgressStatus(existing.status) ? 'pending' : 'completed';
+        showToast(t('progressQueue.alreadyUploaded'), 'fa-clone');
+    };
+
+    // A sliced upload is answered with a placeholder before its file is
+    // checked. When the check finds an earlier recording of the file, the
+    // placeholder is removed on the server and the upload session names that
+    // recording: the row and the list follow it there.
+    const followSlicedPlaceholder = async (fileItem, placeholderId) => {
+        let finalId = null;
+        try {
+            finalId = await followSlicedUpload(fileItem.uploadSessionId, {
+                isCanceled: () => !!fileItem.uploadCanceled,
+            });
+        } catch (_) {
+            return;
+        }
+        if (!finalId || finalId === placeholderId || fileItem.recordingId !== placeholderId) return;
+        let existing = null;
+        try {
+            const response = await fetch(`/api/recordings/${finalId}`);
+            if (response.ok) existing = await response.json();
+        } catch (_) { /* the row still opens the earlier recording */ }
+        const index = recordings.value.findIndex(r => r.id === placeholderId);
+        if (index !== -1) {
+            recordings.value.splice(index, 1);
+            totalRecordings.value = Math.max(0, totalRecordings.value - 1);
+        }
+        if (selectedRecording.value?.id === placeholderId) selectedRecording.value = existing;
+        fileItem.recordingId = finalId;
+        markDuplicateReplay(fileItem, existing);
+    };
+
+    // "Upload as a new copy" in the queue row: the same file again, stored
+    // as a second recording.
+    const uploadAsNewCopy = (clientId) => {
+        const item = uploadQueue.value.find((i) => i.clientId === clientId && i.duplicateReplay);
+        if (!item || !item.file) return false;
+        item.duplicateReplay = false;
+        item.allowDuplicate = true;
+        item.recordingId = null;
+        item.displayName = null;
+        item.uploadSessionId = null;
+        // A new upload for the server, not a retry of the one it answered.
+        item.clientId = `client-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        item.status = 'ready';
+        item.error = null;
+        item.progress = 0;
+        startProcessingQueue();
+        return true;
     };
 
     // Keep backward-compat aliases
@@ -1802,6 +1879,7 @@ export function useUpload(state, utils) {
         resurfaceFailedUploads,
         uploadQuotaBlockedAgain,
         saveQuotaBlockedToDownloads,
+        uploadAsNewCopy,
         retryQuotaBlockedUploads,
         pendingUploadCovers,
         removeOtherAccountsCopies,

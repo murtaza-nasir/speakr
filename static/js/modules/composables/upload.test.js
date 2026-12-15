@@ -58,9 +58,11 @@ vi.mock('../csrf.js', () => ({
     getUploadCsrfToken: vi.fn(async () => 'token'),
     isCsrfRejection: () => false,
 }));
+const sliced = { on: false };
 vi.mock('../db/sliced-file-upload.js', () => ({
-    shouldSliceUpload: () => false,
+    shouldSliceUpload: () => sliced.on,
     uploadFileInSlices: vi.fn(),
+    followSlicedUpload: vi.fn(),
 }));
 const confirmDialog = vi.fn(async () => false);
 vi.mock('../utils/dialogs.js', () => ({ confirmDialog: (...args) => confirmDialog(...args) }));
@@ -68,11 +70,13 @@ vi.mock('../utils/dialogs.js', () => ({ confirmDialog: (...args) => confirmDialo
 const FailedUploads = await import('../db/failed-uploads.js');
 const RecordingDB = await import('../db/recording-persistence.js');
 const ServerSessions = await import('../db/server-recording-sessions.js');
+const SlicedUpload = await import('../db/sliced-file-upload.js');
 
 // ---- a server behind a fake XMLHttpRequest ------------------------------
 
 const server = {
-    mode: 'ok',          // 'ok' | 'network' | 'timeout' | 'hang' | 'quota'
+    mode: 'ok',          // 'ok' | 'network' | 'timeout' | 'hang' | 'quota' | 'replay'
+    existing: { id: 55, title: 'Board meeting', status: 'COMPLETED' },   // the recording a 'replay' answers with
     quota: { used: 900, quota: 1000, file: 300 },   // the numbers of a 'quota' refusal
     stored: [],          // client_upload_id of each recording the server keeps
     sends: [],           // every request: { clientId, fromRecorder, recordingSessionId }
@@ -87,7 +91,7 @@ class FakeXHR {
     send(form) {
         const clientId = form.get('client_upload_id');
         server.sends.push({ clientId, fromRecorder: form.get('from_recorder'),
-            recordingSessionId: form.get('recording_session_id') });
+            recordingSessionId: form.get('recording_session_id'), allowDuplicate: form.get('allow_duplicate') });
         const mode = server.mode;
         queueMicrotask(() => {
             if (mode === 'hang') return;
@@ -99,6 +103,17 @@ class FakeXHR {
                 this.responseText = JSON.stringify({
                     error: 'This upload would exceed your storage quota.', code: 'storage_quota_exceeded',
                     used_bytes: server.quota.used, quota_bytes: server.quota.quota, file_bytes: server.quota.file,
+                });
+                this.onload?.();
+                return;
+            }
+            if (mode === 'replay' && form.get('allow_duplicate') !== 'true') {
+                // replay_duplicate_uploads: the user already has this file
+                this.upload.onload?.();
+                this.status = 202;
+                this.responseText = JSON.stringify({
+                    ...server.existing, duplicate_replay: true, duplicate_of: server.existing.id,
+                    ignored: { tag_ids: [], folder_id: null, fields: [] },
                 });
                 this.onload?.();
                 return;
@@ -171,7 +186,9 @@ beforeEach(() => {
     store.clear();
     nextId = 1;
     Object.assign(server, { mode: 'ok', stored: [], sends: [], nextRecordingId: 100,
-        quota: { used: 900, quota: 1000, file: 300 } });
+        quota: { used: 900, quota: 1000, file: 300 },
+        existing: { id: 55, title: 'Board meeting', status: 'COMPLETED' } });
+    sliced.on = false;
     globalThis.XMLHttpRequest = FakeXHR;
     Object.defineProperty(globalThis, 'navigator', {
         value: { onLine: true },
@@ -636,5 +653,178 @@ describe('a recording refused because the storage is full (#744)', () => {
         await flush();
         expect(FailedUploads.updateRetryCount).toHaveBeenCalledWith(id, 1, expect.any(String));
         expect(store.get(id)).toMatchObject({ retryCount: 1, reason: null });
+    });
+});
+
+describe('a file the user already has (replay_duplicate_uploads)', () => {
+    const fileItem = (overrides = {}) => recordingItem({
+        file: new File([new Uint8Array(16)], 'board.mp3', { type: 'audio/mpeg' }),
+        fromInProgressRecording: false, recordingSessionStartTime: null, ...overrides,
+    });
+
+    it('turns the row into the earlier recording and keeps the file for a copy', async () => {
+        const { state, utils, upload } = makeComposable();
+        state.recordings.value = [{ id: 55, title: 'Board meeting' }, { id: 54, title: 'Other' }];
+        state.totalRecordings.value = 2;
+        server.mode = 'replay';
+        const item = fileItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+
+        expect(item.duplicateReplay).toBe(true);
+        expect(item.status).toBe('completed');
+        expect(item.recordingId).toBe(55);
+        expect(item.displayName).toBe('Board meeting');
+        expect(item.file.name).toBe('board.mp3');
+        expect(item.duplicateWarning).toBeUndefined();
+        // Nothing new in the list, and the count is the one before
+        expect(state.recordings.value.map((r) => r.id)).toEqual([55, 54]);
+        expect(state.totalRecordings.value).toBe(2);
+        expect(utils.showToast).toHaveBeenCalledWith('progressQueue.alreadyUploaded', 'fa-clone');
+        expect(store.size).toBe(0);
+    });
+
+    it('does not put an earlier recording that is not on the loaded page at the top of the list', async () => {
+        const { state, upload } = makeComposable();
+        state.recordings.value = [{ id: 54, title: 'Other' }];
+        state.totalRecordings.value = 9;
+        server.mode = 'replay';
+        state.uploadQueue.value.push(fileItem());
+        upload.startProcessingQueue();
+        await flush();
+        expect(state.recordings.value.map((r) => r.id)).toEqual([54]);
+        expect(state.totalRecordings.value).toBe(9);
+    });
+
+    it('leaves a recording that is still in work to its job', async () => {
+        const { state, upload } = makeComposable();
+        server.mode = 'replay';
+        server.existing = { id: 55, title: 'Board meeting', status: 'PROCESSING' };
+        const item = fileItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        expect(item.duplicateReplay).toBe(true);
+        expect(item.status).toBe('pending');
+        expect(item.recordingId).toBe(55);
+    });
+
+    it('Upload as a new copy sends the same file again with allow_duplicate and stores a second recording', async () => {
+        const { state, upload } = makeComposable();
+        state.recordings.value = [{ id: 55, title: 'Board meeting' }];
+        state.totalRecordings.value = 1;
+        server.mode = 'replay';
+        const item = fileItem();
+        const file = item.file;
+        const firstClientId = item.clientId;
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        expect(server.sends).toHaveLength(1);
+        expect(server.sends[0].allowDuplicate).toBeNull();
+
+        expect(upload.uploadAsNewCopy(firstClientId)).toBe(true);
+        await flush();
+        expect(server.sends).toHaveLength(2);
+        expect(server.sends[1].allowDuplicate).toBe('true');
+        // A new upload for the server, not a retry of the first one
+        expect(server.sends[1].clientId).not.toBe(firstClientId);
+        expect(item.clientId).toBe(server.sends[1].clientId);
+        expect(item.file).toBe(file);
+        expect(item.duplicateReplay).toBe(false);
+        expect(item.recordingId).toBe(100);
+        expect(item.status).toBe('pending');
+        expect(state.recordings.value.map((r) => r.id)).toEqual([100, 55]);
+        expect(state.totalRecordings.value).toBe(2);
+        // The button is for a replayed row only
+        expect(upload.uploadAsNewCopy(item.clientId)).toBe(false);
+        expect(server.sends).toHaveLength(2);
+    });
+
+    it('does nothing for a row that was not answered as a duplicate', async () => {
+        const { state, upload } = makeComposable();
+        const item = fileItem();
+        state.uploadQueue.value.push(item);
+        upload.startProcessingQueue();
+        await flush();
+        expect(item.duplicateReplay).toBeUndefined();
+        expect(upload.uploadAsNewCopy(item.clientId)).toBe(false);
+        expect(server.sends).toHaveLength(1);
+    });
+
+    describe('sent in slices', () => {
+        const placeholder = { id: 200, title: 'board.mp3', status: 'STITCHING' };
+        const existing = { id: 55, title: 'Board meeting', status: 'COMPLETED' };
+
+        beforeEach(() => {
+            sliced.on = true;
+            SlicedUpload.uploadFileInSlices.mockImplementation(async (file, form, options) => {
+                options.onSession('sess-9');
+                return { ...placeholder };
+            });
+            globalThis.fetch = vi.fn(async (url) => ({
+                ok: url === '/api/recordings/55', status: url === '/api/recordings/55' ? 200 : 404,
+                json: async () => ({ ...existing }),
+            }));
+        });
+        afterEach(() => { delete globalThis.fetch; });
+
+        it('follows the upload from its placeholder to the earlier recording, without a request for the placeholder', async () => {
+            let settle;
+            SlicedUpload.followSlicedUpload.mockImplementation(() => new Promise((resolve) => { settle = resolve; }));
+            const { state, upload } = makeComposable();
+            state.totalRecordings.value = 1;
+            state.recordings.value = [{ ...existing }];
+            const item = fileItem();
+            state.uploadQueue.value.push(item);
+            upload.startProcessingQueue();
+            await flush();
+
+            // The answer of the finalize: a placeholder at the top of the list
+            expect(item.recordingId).toBe(200);
+            expect(state.recordings.value.map((r) => r.id)).toEqual([200, 55]);
+            expect(state.totalRecordings.value).toBe(2);
+            expect(SlicedUpload.followSlicedUpload).toHaveBeenCalledWith('sess-9', expect.any(Object));
+            state.selectedRecording.value = state.recordings.value[0];
+
+            // The server found the earlier recording and removed the placeholder
+            settle(55);
+            await flush();
+            expect(item.recordingId).toBe(55);
+            expect(item.duplicateReplay).toBe(true);
+            expect(item.status).toBe('completed');
+            expect(item.displayName).toBe('Board meeting');
+            expect(state.recordings.value.map((r) => r.id)).toEqual([55]);
+            expect(state.totalRecordings.value).toBe(1);
+            expect(state.selectedRecording.value.id).toBe(55);
+            expect(globalThis.fetch.mock.calls.map((call) => call[0])).toEqual(['/api/recordings/55']);
+        });
+
+        it('changes nothing when the upload was stored in its placeholder', async () => {
+            SlicedUpload.followSlicedUpload.mockResolvedValue(200);
+            const { state, upload } = makeComposable();
+            const item = fileItem();
+            state.uploadQueue.value.push(item);
+            upload.startProcessingQueue();
+            await flush();
+            expect(item.recordingId).toBe(200);
+            expect(item.duplicateReplay).toBeUndefined();
+            expect(item.status).toBe('pending');
+            expect(state.recordings.value.map((r) => r.id)).toEqual([200]);
+            expect(globalThis.fetch).not.toHaveBeenCalled();
+        });
+
+        it('changes nothing when the session failed or could not be followed', async () => {
+            SlicedUpload.followSlicedUpload.mockResolvedValue(null);
+            const { state, upload } = makeComposable();
+            const item = fileItem();
+            state.uploadQueue.value.push(item);
+            upload.startProcessingQueue();
+            await flush();
+            expect(item.recordingId).toBe(200);
+            expect(item.duplicateReplay).toBeUndefined();
+            expect(state.recordings.value.map((r) => r.id)).toEqual([200]);
+        });
     });
 });

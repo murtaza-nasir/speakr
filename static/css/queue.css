@@ -286,6 +286,8 @@
 .queue-row__detail { flex: 0 100 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .queue-row__num { flex: none; margin-inline-start: auto; padding-inline-start: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .queue-row__line--failed { flex-direction: column; align-items: stretch; gap: 1px; }
+/* A file the user already has: the notice in full, its button under it */
+.queue-row__line--replayed { flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 2px; }
 .queue-row__error { color: var(--type-error-fg); font-weight: 600; }
 .queue-row__reason {
     display: -webkit-box;
