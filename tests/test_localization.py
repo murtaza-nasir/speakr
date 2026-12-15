@@ -474,9 +474,17 @@ def test_unguarded_i18n_call_scanner(snippet, matches):
 PERCENT_TEXT = re.compile(r"""\$\{[^}]*\}\s*%|(?:v-text|:title|:aria-label)="[^"]*\+\s*'%""")
 
 
+# The page scripts of /account and /admin (static/js/account/main.js,
+# static/js/admin/main.js) were inline scripts of their templates and are
+# scanned as before.
+PERCENT_TEXT_SCRIPTS = ('static/js/account/main.js', 'static/js/admin/main.js')
+
+
 def test_no_percentage_text_ignores_the_interface_locale():
     offenders = []
-    for path in _walk('templates', '.html'):
+    scripts = [os.path.join(REPO, rel) for rel in PERCENT_TEXT_SCRIPTS]
+    assert all(os.path.isfile(path) for path in scripts), scripts
+    for path in list(_walk('templates', '.html')) + scripts:
         text = open(path, encoding='utf-8').read()
         for m in PERCENT_TEXT.finditer(text):
             line = text[text.rfind(chr(10), 0, m.start()) + 1:text.find(chr(10), m.end())]
