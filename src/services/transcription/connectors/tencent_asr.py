@@ -56,12 +56,24 @@ class TencentASRConnector(BaseTranscriptionConnector):
         if not (0 < self.poll_interval <= self.poll_timeout <= 10800):
             raise ConfigurationError('Tencent requires 0 < poll_interval <= timeout <= 10800 seconds')
         self.hotword_id = self.config.get('hotword_id', '').strip()
-        ids = self.config.get('voiceprint_ids') or ''
-        self.voiceprint_ids = {value.strip() for value in ids.split(',') if value.strip()}
+        self.voiceprint_ids = self._voiceprint_ids(self.config.get('voiceprint_ids'))
         self.default_diarize = self.config.get('diarize', True)
         self.staging_prefix = (self.config.get('staging_prefix') or 'tencent-asr').strip('/')
         if not self.staging_prefix or '..' in self.staging_prefix.split('/'):
             raise ConfigurationError('Tencent staging prefix must be a nonempty object prefix without ..')
+
+    @staticmethod
+    def _voiceprint_ids(value):
+        """The voiceprint IDs of the option: trimmed, without empty entries
+        and repeats, in the order given. The option is a comma-separated
+        string (the admin form and stored profiles) or a list of strings."""
+        if value is None:
+            return []
+        if isinstance(value, str):
+            value = value.split(',')
+        if not isinstance(value, (list, tuple)) or not all(isinstance(item, str) for item in value):
+            raise ConfigurationError('Tencent voiceprint IDs must be a comma-separated string or a list of strings')
+        return list(dict.fromkeys(item.strip() for item in value if item.strip()))
 
     def _headers(self, action, body, timestamp):
         date = datetime.fromtimestamp(timestamp, timezone.utc).strftime('%Y-%m-%d')
@@ -120,7 +132,7 @@ class TencentASRConnector(BaseTranscriptionConnector):
                   'SpeakerDiarization': int(request.diarize or model == MODELS[0])}
         if request.diarize and model == '16k_zh_en_meeting' and self.voiceprint_ids:
             params['SpeakerDiarization'] = 3
-            params['SpeakerRoles'] = [{'VoicePrintId': value} for value in sorted(self.voiceprint_ids)]
+            params['SpeakerRoles'] = [{'VoicePrintId': value} for value in self.voiceprint_ids]
         words = []
         if request.hotwords:
             given = list(dict.fromkeys(w.strip() for w in request.hotwords.split(',') if w.strip()))

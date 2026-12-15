@@ -69,10 +69,28 @@ def test_off_toggle_and_model_override(connector):
 @pytest.mark.parametrize('config', [{}, {'secret_id': 'a'},
     {'secret_id': 'a', 'secret_key': 'b', 'model': 'whisper'},
     {'secret_id': 'a', 'secret_key': 'b', 'timeout': 'nan'},
-    {'secret_id': 'a', 'secret_key': 'b', 'poll_interval': 0}])
+    {'secret_id': 'a', 'secret_key': 'b', 'poll_interval': 0},
+    {'secret_id': 'a', 'secret_key': 'b', 'voiceprint_ids': 7},
+    {'secret_id': 'a', 'secret_key': 'b', 'voiceprint_ids': True},
+    {'secret_id': 'a', 'secret_key': 'b', 'voiceprint_ids': {'vp1': 'A'}},
+    {'secret_id': 'a', 'secret_key': 'b', 'voiceprint_ids': ['vp1', 2]},
+    {'secret_id': 'a', 'secret_key': 'b', 'voiceprint_ids': ['vp1', None]}])
 def test_invalid_config(config):
     with pytest.raises(ConfigurationError):
         mod.TencentASRConnector(config)
+
+
+@pytest.mark.parametrize('value, ids', [
+    (None, []), ('', []), (' , ,', []), ([], []),
+    (' b , a,b,, c ', ['b', 'a', 'c']),
+    ([' b ', 'a', 'b', '', 'c'], ['b', 'a', 'c']),
+    (('a', 'a'), ['a'])])
+def test_voiceprint_ids_are_trimmed_and_kept_once_in_the_order_given(value, ids):
+    c = mod.TencentASRConnector({'secret_id': 'a', 'secret_key': 'b', 'voiceprint_ids': value})
+    assert c.voiceprint_ids == ids
+    params = c._parameters(request(diarize=True))
+    assert params.get('SpeakerRoles', []) == [{'VoicePrintId': i} for i in ids]
+    assert params['SpeakerDiarization'] == (3 if ids else 1)
 
 
 @pytest.mark.parametrize('words, kept', [
