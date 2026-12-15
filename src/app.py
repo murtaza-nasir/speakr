@@ -956,6 +956,8 @@ def inject_app_version():
 # built, else the source modules under static/js (#725).
 from src.utils import js_bundle as _js_bundle
 _js_bundle.init_app(app, _app_version)
+from src.utils import static_cache as _static_cache
+_static_cache.init_app(app, _app_version)
 
 from src.utils.assistant_limits import MAX_QUESTION_CHARS as _max_question_chars
 
