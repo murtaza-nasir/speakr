@@ -1974,6 +1974,70 @@ body {
     animation: checkmarkDraw 0.2s ease-out;
 }
 
+/* Some, not all, of a list or group selected: a dash. */
+.selection-checkbox:indeterminate {
+    background-color: var(--bg-button);
+    border-color: var(--bg-button);
+}
+
+.selection-checkbox:indeterminate::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 2.5px;
+    border-radius: 1px;
+    background: var(--text-button);
+    transform: translate(-50%, -50%);
+}
+
+.selection-checkbox:focus-visible {
+    outline: 2px solid var(--border-focus, var(--border-accent));
+    outline-offset: 2px;
+}
+
+/* Selection mode, above the list: the count on the left and the master
+   checkbox on the right. --select-col-inset is the distance of the row
+   checkboxes from the edge of the sidebar, so the master checkboxes are in
+   the same column; a theme with other row margins sets the variable. */
+.select-master {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: 8px var(--select-col-inset, 8px) 8px var(--sp-3);
+    border-bottom: 1px solid var(--border-primary);
+}
+
+.select-master__count {
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+}
+
+.select-master__all {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    font-size: var(--fs-label);
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.select-master__all:hover { color: var(--text-primary); }
+
+/* The master checkbox of a date group, at the end of its header. */
+.recording-group-header.is-selecting { position: relative; }
+
+.recording-group-header .recording-group-header__select {
+    position: absolute;
+    inset-inline-end: var(--select-col-inset, 8px);
+    top: calc(50% - 9px);
+}
+
 /* Vue transition for slide-up (bulk action bar) */
 .slide-up-enter-active,
 .slide-up-leave-active {

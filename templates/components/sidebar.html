@@ -96,14 +96,19 @@
 
             <div v-if="recordings.length > 0" class="space-y-2">
                 <!-- Selection Mode Controls -->
-                <div v-if="selectionMode" class="flex items-center justify-between px-1 py-2 mb-2 border-b border-[var(--border-primary)]">
-                    <div class="flex items-center gap-3">
-                        <button @click="allVisibleSelected ? clearSelection() : selectAll()"
-                                class="text-xs text-[var(--text-accent)] hover:underline">
-                            ${ allVisibleSelected ? t('common.clearAll') : t('common.selectAll') }
-                        </button>
-                        <span class="text-xs text-[var(--text-muted)]" v-text="t('bulkActions.selectedCount', {count: selectedCount})"></span>
-                    </div>
+                <!-- The count on the left; the master checkbox on the
+                     right, in the column of the checkboxes of the rows.
+                     The checkbox is partly filled when some of the loaded
+                     recordings are selected. -->
+                <div v-if="selectionMode" class="select-master" data-select-master>
+                    <span class="select-master__count" v-text="t('bulkActions.selectedCount', {count: selectedCount})"></span>
+                    <label class="select-master__all">
+                        <span v-text="t('common.selectAll')"></span>
+                        <input type="checkbox" class="selection-checkbox" data-select-all
+                               :checked="allSelectionState === 'all'"
+                               :indeterminate="allSelectionState === 'some'"
+                               @click="toggleAllSelection()">
+                    </label>
                 </div>
 
                 <!-- Section group. Section header runs the full sidebar
@@ -115,8 +120,17 @@
                      active background, hover background, and hairline
                      divider all extend edge-to-edge. -->
                 <div v-for="group in groupedRecordings" :key="group.title">
-                    <h3 class="recording-group-header">
+                    <!-- In selection mode the header has a master checkbox
+                         for the recordings of its group. -->
+                    <h3 class="recording-group-header" :class="{ 'is-selecting': selectionMode }">
                         ${group.title}
+                        <input v-if="selectionMode" type="checkbox"
+                               class="selection-checkbox recording-group-header__select" data-group-select
+                               :checked="groupSelectionState(group.items) === 'all'"
+                               :indeterminate="groupSelectionState(group.items) === 'some'"
+                               :aria-label="t('bulkActions.selectAllIn', { group: group.title })"
+                               :title="t('bulkActions.selectAllIn', { group: group.title })"
+                               @click.stop="toggleGroupSelection(group.items)">
                     </h3>
                     <div class="recording-group">
                         {% with ui_slot = 'sidebar-row' %}{% include 'themes/slot.html' %}{% endwith %}

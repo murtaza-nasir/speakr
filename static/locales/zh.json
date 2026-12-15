@@ -1497,6 +1497,7 @@
     "exitSelection": "退出选择模式",
     "reprocess": "重新处理",
     "selectedCount": "已选择 {{count}} 项",
+    "selectAllIn": "全选“{{group}}”中的录音",
     "star": "收藏",
     "selectMultipleHint": "多选（或在列表中按住 Ctrl 或 Shift 点击）",
     "aboutToDelete": "永久删除：",

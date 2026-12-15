@@ -1497,6 +1497,7 @@
     "exitSelection": "Exit selection mode",
     "reprocess": "Reprocess",
     "selectedCount": "{{count}} selected",
+    "selectAllIn": "Select all in {{group}}",
     "star": "Star",
     "selectMultipleHint": "Select several (or Ctrl-click or Shift-click in the list)",
     "aboutToDelete": "Permanently delete:",

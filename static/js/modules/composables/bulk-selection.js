@@ -4,6 +4,7 @@
  */
 
 import { applyListClick } from '../utils/selection-range.js';
+import { groupSelectionState as stateOfIds, toggleGroup } from '../utils/selection-group.js';
 
 const { computed } = Vue;
 
@@ -25,6 +26,15 @@ export function useBulkSelection({
         if (recordings.value.length === 0) return false;
         return recordings.value.every(r => selectedRecordingIds.value.has(r.id));
     });
+
+    // The master checkbox of the whole list: 'none', 'some' or 'all' of the
+    // loaded recordings.
+    const allSelectionState = computed(() =>
+        stateOfIds(recordings.value.map(r => r.id), selectedRecordingIds.value));
+
+    // The master checkbox in the header of a date group.
+    const groupSelectionState = (items) =>
+        stateOfIds((items || []).map(r => r.id), selectedRecordingIds.value);
 
     const isSelected = (id) => {
         return selectedRecordingIds.value.has(id);
@@ -92,6 +102,18 @@ export function useBulkSelection({
         selectedRecordingIds.value = new Set();
     };
 
+    // A click on a master checkbox: a list or group that is selected in
+    // full is cleared, any other is selected in full.
+    const toggleAllSelection = () => {
+        selectedRecordingIds.value = toggleGroup(
+            recordings.value.map(r => r.id), selectedRecordingIds.value);
+    };
+
+    const toggleGroupSelection = (items) => {
+        selectedRecordingIds.value = toggleGroup(
+            (items || []).map(r => r.id), selectedRecordingIds.value);
+    };
+
     // Keyboard handler for selection mode
     const handleSelectionKeyboard = (event) => {
         if (!selectionMode.value) return;
@@ -129,6 +151,7 @@ export function useBulkSelection({
         selectedCount,
         selectedRecordings,
         allVisibleSelected,
+        allSelectionState,
 
         // Methods
         isSelected,
@@ -138,6 +161,9 @@ export function useBulkSelection({
         handleRecordingClick,
         selectAll,
         clearSelection,
+        groupSelectionState,
+        toggleAllSelection,
+        toggleGroupSelection,
 
         // Keyboard
         initSelectionKeyboardListeners,

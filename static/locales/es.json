@@ -1497,6 +1497,7 @@
     "exitSelection": "Salir del modo de selección",
     "reprocess": "Reprocesar",
     "selectedCount": "{{count}} seleccionados",
+    "selectAllIn": "Seleccionar todo en {{group}}",
     "star": "Destacar",
     "selectMultipleHint": "Seleccionar varias (o Ctrl-clic o Mayús-clic en la lista)",
     "aboutToDelete": "Eliminar permanentemente:",

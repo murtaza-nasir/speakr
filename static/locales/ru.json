@@ -1497,6 +1497,7 @@
     "exitSelection": "Выйти из режима выбора",
     "reprocess": "Повторить",
     "selectedCount": "Выбрано: {{count}}",
+    "selectAllIn": "Выбрать всё в группе «{{group}}»",
     "star": "В избранное",
     "selectMultipleHint": "Выбрать несколько (или Ctrl-щелчок либо Shift-щелчок в списке)",
     "aboutToDelete": "Безвозвратно удалить:",

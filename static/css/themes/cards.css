@@ -1064,3 +1064,8 @@ html[data-ui-theme="cards"] {
 }
 html[data-ui-theme="cards"] .ph-fab { box-shadow: var(--c-e2); }
 html[data-ui-theme="cards"] .ph-pane--transcript .speaker-run { padding: 10px 14px 4px; }
+
+/* Selection mode: the master checkboxes are in the column of the row
+   checkboxes, and the count has the inset of the group titles. */
+html[data-ui-theme="cards"] .select-master { padding-inline: 20px 21px; }
+html[data-ui-theme="cards"] .recording-group-header .recording-group-header__select { inset-inline-end: 21px; }

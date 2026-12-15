@@ -1118,3 +1118,8 @@ html[data-ui-theme="classic"] {
 }
 html[data-ui-theme="classic"] .ph-bar { min-height: 60px; }
 html[data-ui-theme="classic"] .ph-pane .prose-flush { font-size: 15px; }
+
+/* Selection mode: the master checkboxes are in the column of the row
+   checkboxes, and the count has the inset of the group titles. */
+html[data-ui-theme="classic"] .select-master { padding-inline: 20px 15px; }
+html[data-ui-theme="classic"] .recording-group-header .recording-group-header__select { inset-inline-end: 15px; }

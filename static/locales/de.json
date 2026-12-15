@@ -1497,6 +1497,7 @@
     "exitSelection": "Auswahlmodus beenden",
     "reprocess": "Neu verarbeiten",
     "selectedCount": "{{count}} ausgewählt",
+    "selectAllIn": "Alle in „{{group}}“ auswählen",
     "star": "Zu Favoriten hinzufügen",
     "selectMultipleHint": "Mehrere auswählen (oder in der Liste mit Strg-Klick oder Umschalt-Klick)",
     "aboutToDelete": "Endgültig löschen:",

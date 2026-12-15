@@ -1497,6 +1497,7 @@
     "exitSelection": "Quitter le mode sélection",
     "reprocess": "Retraiter",
     "selectedCount": "{{count}} sélectionnés",
+    "selectAllIn": "Tout sélectionner dans {{group}}",
     "star": "Ajouter aux favoris",
     "selectMultipleHint": "Sélectionner plusieurs (ou Ctrl-clic ou Maj-clic dans la liste)",
     "aboutToDelete": "Supprimer définitivement :",

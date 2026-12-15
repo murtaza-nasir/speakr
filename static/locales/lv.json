@@ -1497,6 +1497,7 @@
     "exitSelection": "Iziet no atlases režīma",
     "reprocess": "Atkārtoti apstrādāt",
     "selectedCount": "Atlasīti: {{count}}",
+    "selectAllIn": "Atlasīt visu grupā “{{group}}”",
     "star": "Atzīmēt ar zvaigznīti",
     "selectMultipleHint": "Atlasiet vairākus (vai sarakstā noklikšķiniet, turot Ctrl vai Shift)",
     "aboutToDelete": "Neatgriezeniski dzēst:",

@@ -1689,3 +1689,11 @@ html[data-ui-theme="workspace"] .ph-acct__avatar { border-radius: 6px; }
 /* New-recording dialog: the pill tab bar sits under the header with the
    body inset. */
 html[data-ui-theme="workspace"] .upload-tabs { margin: 12px 16px 0; padding: 2px; }
+
+/* Selection mode: the rows of this theme have their checkbox at the start,
+   so the master checkboxes are at the start too, before their labels. */
+html[data-ui-theme="workspace"] .select-master { flex-direction: row-reverse; padding-inline: 14px var(--sp-3); }
+html[data-ui-theme="workspace"] .select-master__all { flex-direction: row-reverse; }
+html[data-ui-theme="workspace"] .sidebar .recording-group-header.is-selecting,
+html[data-ui-theme="workspace"] .recording-group-header.is-selecting { padding-inline-start: calc(14px + 28px); }
+html[data-ui-theme="workspace"] .recording-group-header .recording-group-header__select { inset-inline-start: 14px; inset-inline-end: auto; }

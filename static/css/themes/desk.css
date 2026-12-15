@@ -993,3 +993,11 @@ html[data-ui-theme="desk"] .ph-sheet__head { padding-top: 6px; border-bottom: 1p
 html[data-ui-theme="desk"] .ph-ps__play { border-radius: var(--r-3); }
 html[data-ui-theme="desk"] .ph-acct__avatar { border-radius: var(--r-3); }
 html[data-ui-theme="desk"] .ph-fab { height: 48px; }
+
+/* Selection mode: the rows of this theme have their checkbox at the start,
+   so the master checkboxes are at the start too, before their labels. */
+html[data-ui-theme="desk"] .select-master { flex-direction: row-reverse; padding-inline: 14px var(--sp-3); }
+html[data-ui-theme="desk"] .select-master__all { flex-direction: row-reverse; }
+html[data-ui-theme="desk"] .sidebar .recording-group-header.is-selecting,
+html[data-ui-theme="desk"] .recording-group-header.is-selecting { padding-inline-start: calc(14px + 28px); }
+html[data-ui-theme="desk"] .recording-group-header .recording-group-header__select { inset-inline-start: 14px; inset-inline-end: auto; }
