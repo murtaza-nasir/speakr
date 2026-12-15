@@ -338,9 +338,19 @@ def test_common_fields_from_schema(admin):
     assert page.locator("#asr-field-api_key").count() == 1
     assert page.locator("#asr-field-base_url").count() == 1
     assert page.locator("#asr-field-model").count() == 1
-    assert page.locator(ADVANCED).count() == 0
+    # The Whisper connector has advanced options since #717 (speaker labels,
+    # keyterms, file size, timeout).
+    assert page.locator(ADVANCED).count() == 1
     assert page.locator("#asr-field-api_key").get_attribute("type") == "password"
     assert en("adminDashboard.apiKey") in page.locator(f'[data-asr-field="api_key"] label').inner_text()
+    # A connector whose schema has the common fields only shows no advanced section.
+    admin.choose("openai_transcribe")
+    if page.locator(DIALOG).is_visible():
+        admin.confirm(accept=True)
+    assert page.locator("#asr-field-api_key").count() == 1
+    assert page.locator("#asr-field-base_url").count() == 1
+    assert page.locator("#asr-field-model").count() == 1
+    assert page.locator(ADVANCED).count() == 0
     admin.close_modal()
     admin.check()
 
