@@ -22,6 +22,13 @@ COPY requirements.lock requirements-embeddings.lock ./
 RUN if [ "$LIGHTWEIGHT" = "0" ]; then LOCK=requirements-embeddings.lock; else LOCK=requirements.lock; fi && \
     pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r "$LOCK"
 
+# Opt-in only. Supply the model separately as a read-only mount at runtime.
+ARG LOCAL_SPEAKER_EMBEDDINGS=0
+COPY requirements-voice.lock ./
+RUN if [ "$LOCAL_SPEAKER_EMBEDDINGS" = "1" ]; then \
+        pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r requirements-voice.lock; \
+    fi
+
 # Download vendor assets (JS/CSS/fonts)
 RUN mkdir -p /app/static/vendor
 COPY scripts/download_offline_deps.py scripts/

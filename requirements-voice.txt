@@ -1,0 +1,2 @@
+# Optional CPU inference for local speaker embeddings. Weights are operator supplied.
+sherpa-onnx==2.0.3

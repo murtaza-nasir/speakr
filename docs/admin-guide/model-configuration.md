@@ -995,6 +995,20 @@ A voice keeps its earlier label when its cosine similarity to that label reaches
 
 Two people who were given one label by a wrong match cannot be separated afterwards. If that happens, turn off `match_speakers_across_chunks` in System Settings, or set `MATCH_SPEAKERS_ACROSS_CHUNKS=false` in `.env`, and reprocess the recording. With the setting off, the speakers of each chunk are numbered separately and no speaker embeddings are stored for a chunked recording.
 
+### Optional local speaker embeddings
+
+Some connectors label *who spoke when* but return no voice vectors. You can compute those vectors on the Speakr host for voice profiles and matching across chunks. This option is off by default and applies to **all users** of the instance. It creates biometric data. Review how you handle consent, stored voice samples, recordings and backups before enabling it.
+
+1. Build from the Speakr repository with `docker build --build-arg LOCAL_SPEAKER_EMBEDDINGS=1 -t speakr-with-voice .`. This also works with `--build-arg LIGHTWEIGHT=1`. For an installation outside Docker, install `requirements-voice.lock` with `pip install --require-hashes --no-deps -r requirements-voice.lock` in the Speakr environment.
+2. Obtain [the 16 kHz CAM++ model](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx) from the [sherpa-onnx model release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models). Save it as `campplus.onnx`. Speakr checks its SHA-256 before loading it. The expected value is `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`.
+3. Use the new image, mount `./campplus.onnx:/models/campplus.onnx:ro` under the service's `volumes` and set `LOCAL_SPEAKER_EMBEDDING_MODEL=/models/campplus.onnx` in the worker environment. Recreate the service. Enable diarization and transcribe a new recording.
+
+The extractor runs on CPU after transcription and adds processing time. It makes no network request. Your existing transcription and summary services still receive their usual inputs. No models are downloaded at startup. Incognito jobs skip the extractor. If any chunk contains provider vectors, the entire recording stays with that provider. Disabling cross-chunk matching also disables local extraction for chunked recordings.
+
+Only fully timed results qualify. The worker skips overlapping turns and takes up to eight turns and 24 seconds per label, for at most 12 labels per file or chunk. The speech minimum above applies, with a two-second lower bound. A higher minimum than 24 seconds disables local samples. If a file cannot be decoded, the model is missing or no usable speech remains, Speakr keeps the transcript and the usual behaviour for missing vectors.
+
+Local vectors have a separate embedding space. Existing provider samples cannot identify a speaker in that space. Assign a person to a label on a recording with local vectors to start building their local profile. The transcription backend check and its legacy profiles are unchanged. Unset `LOCAL_SPEAKER_EMBEDDING_MODEL` to stop new extraction. This leaves existing recordings and profiles in place.
+
 ## Mistral Voxtral Chunking
 
 Voxtral handles up to 3 hours per request natively, but the cloud API can time out near that limit on long meeting recordings. To opt into app-side chunking for the Mistral connector:
@@ -1005,7 +1019,7 @@ MISTRAL_ENABLE_CHUNKING=true
 MISTRAL_MAX_DURATION_SECONDS=7200   # 2 hours; chunks at 80% of this
 ```
 
-Diarization across chunks: Mistral doesn't return voice embeddings, so speakers are remapped per chunk (`SPEAKER_00` in chunk 1 ≠ `SPEAKER_00` in chunk 2). If you need consistent speaker identity across an entire long recording, use `gpt-4o-transcribe-diarize` (uses known-speaker references) or `whisperx-asr-service` with embeddings enabled.
+Mistral does not return voice embeddings, so by default speakers are remapped per chunk (`SPEAKER_00` in chunk 1 ≠ `SPEAKER_00` in chunk 2). For consistent labels, consider [local speaker embeddings](#optional-local-speaker-embeddings), `gpt-4o-transcribe-diarize` with known-speaker references, or `whisperx-asr-service` with embeddings enabled.
 
 ## Troubleshooting
 
