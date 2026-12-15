@@ -142,7 +142,10 @@ class Admin:
         open_page(self.page, self.problems, BASE, "/admin")
         self.page.locator("nav.tabs button.tab", has_text=en("adminDashboard.systemSettings")).first.click()
         self.page.locator(PANEL).wait_for(state="visible", timeout=15000)
-        self.page.wait_for_timeout(800)
+        self.page.wait_for_function(
+            "() => !!document.querySelector("
+            "'#asr-models [data-asr-environment], #asr-models [data-asr-row], #asr-models [data-asr-empty]')",
+            timeout=15000)
         return self.page.locator(PANEL)
 
     def open_add(self):
@@ -170,8 +173,16 @@ class Admin:
         return self.page.locator(f"#asr-field-{key}")
 
     def choose(self, connector):
+        label_before = self.page.locator(LABEL).input_value()
         self.page.locator(CONNECTOR).select_option(connector)
-        self.page.wait_for_timeout(200)
+        self.page.wait_for_function(
+            """({connector, before}) => {
+                if (document.querySelector('[data-app-dialog]')) return true;
+                const select = document.querySelector('[data-asr-connector]');
+                const label = document.querySelector('[data-asr-label]');
+                return !!select && select.value === connector && !!label && label.value !== before;
+            }""",
+            arg={"connector": connector, "before": label_before}, timeout=10000)
 
     def confirm(self, accept=True):
         self.page.locator(DIALOG).wait_for(state="visible", timeout=10000)
@@ -246,14 +257,17 @@ def test_env_row_edit_snapshots_into_profile_with_default_label(admin):
     assert en("adminDashboard.addModel") in page.locator(f"{MODAL} h3").inner_text()
     # While the label is untouched, choosing a model completes the suggestion.
     page.locator("#asr-field-model").fill("large-v3")
-    page.wait_for_timeout(300)
-    assert page.locator(LABEL).input_value() == expected.rstrip(":") + ":large-v3"
+    expected_label = expected.rstrip(":") + ":large-v3"
+    page.wait_for_function(
+        "(label) => document.querySelector('[data-asr-label]').value === label",
+        arg=expected_label, timeout=10000)
+    assert page.locator(LABEL).input_value() == expected_label
     # The label is editable: once written by hand it stops following the model,
     # and "Save model" fills a dangling colon with the chosen model name.
     page.locator(LABEL).fill(expected.rstrip(":") + ":")
     assert page.locator(LABEL).input_value().endswith(":")
     page.locator("#asr-field-model").fill("small")
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(300)  # negative absence: a hand-edited label must not be rewritten
     assert page.locator(LABEL).input_value() == expected.rstrip(":") + ":"
     admin.save()
     document = admin.document()
@@ -287,7 +301,7 @@ def test_label_stops_autofilling_after_edit(admin):
     admin.open_add()
     page.locator(LABEL).fill("My provider")
     page.locator("#asr-field-model").fill("large-v3")
-    page.wait_for_timeout(200)
+    page.wait_for_timeout(200)  # negative absence: a hand-edited label must stay unchanged
     assert page.locator(LABEL).input_value() == "My provider"
     admin.close_modal()
     admin.check()
@@ -338,7 +352,7 @@ def test_advanced_fields_azure_tencent_funasr(admin):
         assert page.locator(ADVANCED).count() == 1, connector
         if not page.locator(f'[data-asr-field="{key}"]').count():
             page.locator(ADVANCED).click()
-            page.wait_for_timeout(200)
+            page.locator(f'[data-asr-field="{key}"]').wait_for(state="visible", timeout=10000)
         assert page.locator(f'[data-asr-field="{key}"]').count() == 1, connector
     admin.close_modal()
     admin.check()
@@ -358,7 +372,7 @@ def test_diarize_is_on_by_default_where_supported(admin):
             admin.confirm(accept=True)
         if not page.locator(f'[data-asr-field="{key}"]').count():
             page.locator(ADVANCED).click()
-            page.wait_for_timeout(200)
+            page.locator(f"#asr-field-{key}").wait_for(state="visible", timeout=10000)
         assert page.locator(f"#asr-field-{key}").is_checked(), connector
     admin.close_modal()
     admin.check()
@@ -426,7 +440,7 @@ def test_api_key_url_change_warning(admin):
             admin.open_edit("Url warning")
             assert page.locator("[data-asr-url-warning]").count() == 0
             page.locator("#asr-field-base_url").fill(fake.url + "/other")
-            page.wait_for_timeout(200)
+            page.locator("[data-asr-url-warning]").wait_for(state="visible", timeout=10000)
             assert page.locator("[data-asr-url-warning]").count() == 1
             admin.close_modal()
             admin.check()
@@ -512,7 +526,9 @@ def test_discovery_populates_dropdown_and_other_option(admin):
         assert any("small" in text for text in options)
         assert any(text == en("adminDashboard.otherModel") for text in options)
         page.locator(DISCOVERED).select_option("large-v3")
-        page.wait_for_timeout(300)
+        page.wait_for_function(
+            "() => document.querySelector('[data-asr-label]').value === 'whisper-asr:large-v3'",
+            timeout=10000)
         assert page.locator(LABEL).input_value() == "whisper-asr:large-v3"
         admin.close_modal()
         admin.check()

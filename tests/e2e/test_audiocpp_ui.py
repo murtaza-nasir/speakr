@@ -109,7 +109,9 @@ def test_an_audiocpp_model_transcribes_with_speakers(admin):
         page.locator("[data-asr-add]").click()
         page.locator(MODAL).wait_for(state="visible", timeout=10000)
         page.locator("[data-asr-connector]").select_option("audiocpp")
-        page.wait_for_timeout(300)
+        page.wait_for_function(
+            "() => document.querySelector('[data-asr-label]').value === 'audiocpp:'",
+            timeout=10000)
         page.locator("#asr-field-base_url").fill(fake.url)
         # The optional key of a proxy in front of the server (LocalAI, llama-swap).
         page.locator("#asr-field-api_key").fill(API_KEY)
@@ -119,10 +121,12 @@ def test_an_audiocpp_model_transcribes_with_speakers(admin):
         options = discovered.locator("option").all_inner_texts()
         assert any("vibevoice-asr" in text for text in options), options
         discovered.select_option("vibevoice-asr")
-        page.wait_for_timeout(300)
+        page.wait_for_function(
+            "() => document.querySelector('[data-asr-label]').value === 'audiocpp:vibevoice-asr'",
+            timeout=10000)
         if not page.locator("#asr-field-model_diarizes").count():
             page.locator("[data-asr-advanced-toggle]").click()
-            page.wait_for_timeout(200)
+            page.locator("#asr-field-model_diarizes").wait_for(state="visible", timeout=10000)
         page.locator("#asr-field-model_diarizes").check()
         page.locator("[data-asr-label]").fill(LABEL)
         page.locator("[data-asr-test]").click()

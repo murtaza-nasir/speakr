@@ -64,8 +64,9 @@ def test_a_queued_range_is_checked_in_the_browser_and_kept_by_the_server(browser
     recording_id = None
     try:
         login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
-        page.wait_for_timeout(1500)
-        page.locator("#app > header").get_by_role("button", name=en("nav.newRecording")).first.click()
+        new_recording = page.locator("#app > header").get_by_role("button", name=en("nav.newRecording")).first
+        new_recording.wait_for(state="visible", timeout=WAIT)
+        new_recording.click()
         page.locator('input[type="file"]').first.set_input_files(path)
 
         # The control appears once the browser has read the file's length
@@ -86,7 +87,8 @@ def test_a_queued_range_is_checked_in_the_browser_and_kept_by_the_server(browser
         button = _start_button(page)
         button.wait_for(state="visible", timeout=WAIT)
         button.click()
-        page.wait_for_timeout(1500)
+        page.locator("#toastContainer .toast-message",
+                    has_text=en("server.apiError.trim_invalid_range")).wait_for(state="visible", timeout=WAIT)
         assert sent == [], f"a range the server refuses was sent: {sent}"
         assert page.locator("[data-upload-trim-start]").count() == 1, "the file left the queue"
         if SHOTS:
