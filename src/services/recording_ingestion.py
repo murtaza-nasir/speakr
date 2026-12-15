@@ -80,7 +80,7 @@ from src.services.recording_create import announce_created, new_recording, fill_
 from src.services.tag_apply import attach_tags, tag_use_error
 from src.services.job_queue import CONVERT_WORKERS, job_queue
 from src.services.transcription_defaults import resolve_transcription_params
-from src.utils.audio_conversion import convert_if_needed
+from src.utils.audio_conversion import convert_if_needed, needs_conversion_for_upload
 from src.utils.dates import MeetingDateError, parse_meeting_date, to_utc_naive
 from src.utils.log_filters import loggable_error, loggable_locator, loggable_path
 from src.utils.ffmpeg_utils import FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError
@@ -1050,7 +1050,8 @@ def build_ingestion_response(recording, *, owner, duplicate_warning, reuse_dupli
 
 
 def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_deferred,
-                           extracted_audio_limit_mb, trim_params=None, retain_video=False):
+                           extracted_audio_limit_mb, trim_params=None, retain_video=False,
+                           codec_info=None, duration=None):
     """Queue the committed recording's first job and emit its recording.created event.
 
     A deferred conversion queues the convert job, which carries the
@@ -1094,6 +1095,10 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
             convert_params.update(trim_params)
         if retain_video:
             convert_params['retain_video'] = True
+        if codec_info is not None:
+            convert_params['codec_info'] = codec_info
+        if duration is not None:
+            convert_params['duration'] = duration
         job_queue.enqueue(
             user_id=owner_id,
             recording_id=recording_id,
@@ -1250,7 +1255,16 @@ def ingest(
                 current_app.logger.info(f"Upload refused for user {owner.id}: {quota_error}")
                 return quota_error.response()
 
-        file.save(filepath)
+        # Stage the bytes and compute their SHA-256 in the same pass, before
+        # any conversion/compression or probe repair can change them. Lossy
+        # re-encoding (e.g. FLAC to MP3) produces different bytes each run, so
+        # hashing after conversion would miss duplicates (#340).
+        save_and_hash = getattr(file, 'save_and_hash', None)
+        if callable(save_and_hash):
+            received_hash = save_and_hash(filepath)
+        else:
+            file.save(filepath)
+            received_hash = hash_received_file(filepath)
         current_app.logger.info(f"File saved to {loggable_path(filepath)} for user {owner.id}")
         current_app.logger.debug(f"File saved to {filepath} (original filename {original_filename!r})")
 
@@ -1269,12 +1283,9 @@ def ingest(
             _discard_staging(filepath)
             return jsonify(api_error('empty_file')), 400
 
-        # Compute file hash on the ORIGINAL upload before any conversion/compression.
-        # Lossy re-encoding (e.g. FLAC→MP3) produces different bytes each run,
-        # so hashing after conversion would miss duplicates. The probe below
-        # can also repair a malformed WebM in place (#340). The duplicate
-        # lookup itself waits for the kept span, which needs the probe.
-        received_hash = hash_received_file(filepath)
+        # The upload was hashed as it was staged, before the probe below can
+        # repair a malformed WebM in place (#340). The duplicate lookup itself
+        # waits for the kept span, which needs the probe.
 
         # --- Convert files only when chunking is needed ---
 
@@ -1418,6 +1429,23 @@ def ingest(
                 return converted.error_response
             filepath = converted.filepath
 
+        # A deferred conversion that would leave the stored bytes unchanged
+        # goes straight to transcription. A retained video cut keeps its job.
+        if conversion_deferred and not retain_video:
+            from src.services.transcription.registry import asr_endpoint_in_use
+            if not needs_conversion_for_upload(
+                filepath,
+                codec_info=codec_info,
+                needs_chunking=needs_chunking_for_processing,
+                is_asr_endpoint=asr_endpoint_in_use(),
+                connector_specs=connector_specs,
+                keep_start=(trim_params or {}).get('trim_start'),
+                keep_end=(trim_params or {}).get('trim_end'),
+            ):
+                current_app.logger.info(
+                    f"Upload {loggable_path(filepath)} needs no conversion; queueing transcription directly")
+                conversion_deferred = False
+
         # Get final file size (of original or converted file)
         final_file_size = os.path.getsize(filepath)
 
@@ -1450,11 +1478,14 @@ def ingest(
         # This avoids later S3 materialization just to serialize API responses.
         audio_duration_seconds = None
         try:
-            detected_duration = get_duration(filepath, timeout=30)
+            # Reuse the upload probe while the file is still the probed one.
+            duration_codec_info = codec_info if filepath == probed_filepath else None
+            detected_duration = get_duration(filepath, timeout=30, codec_info=duration_codec_info)
             if detected_duration is not None and detected_duration > 0:
                 audio_duration_seconds = float(detected_duration)
         except Exception as e:
             current_app.logger.warning(f"Could not determine duration for upload {loggable_path(filepath)}: {loggable_error(e, filepath)}")
+        probed_duration = audio_duration_seconds
         # A deferred cut still has the whole file here. Store the span the
         # player will have, so a video does not show its full length and
         # then jump when the convert job replaces the file. A cut that
@@ -1672,6 +1703,8 @@ def ingest(
             extracted_audio_limit_mb=extracted_audio_limit_mb,
             trim_params=trim_params,
             retain_video=retain_video and conversion_deferred,
+            codec_info=codec_info if conversion_deferred else None,
+            duration=probed_duration if conversion_deferred else None,
         )
 
         return build_ingestion_response(

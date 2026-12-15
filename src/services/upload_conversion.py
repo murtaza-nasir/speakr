@@ -65,7 +65,9 @@ def convert_uploaded_recording(recording_id, params):
 
     params holds the transcription parameters resolved at upload time
     ('transcribe') and, when only the extracted audio of a video has to fit
-    the upload limit, that limit in MB ('extracted_audio_limit_mb'). A real
+    the upload limit, that limit in MB ('extracted_audio_limit_mb'). It may
+    also carry the upload probe's 'codec_info' and 'duration', so the job
+    need not probe the file again when the stored bytes stay the same. A real
     cut also carries 'trim_start' and/or 'trim_end', whole seconds. The
     encode keeps that span; a range that is the whole file carries neither.
     'retain_video' stores that span as a video, so playback and the
@@ -134,6 +136,7 @@ def convert_uploaded_recording(recording_id, params):
                 result = convert_if_needed(
                     local_path,
                     original_filename=original_filename,
+                    codec_info=params.get('codec_info'),
                     needs_chunking=needs_chunking,
                     is_asr_endpoint=asr_endpoint_in_use(),
                     delete_original=False,
@@ -170,14 +173,28 @@ def convert_uploaded_recording(recording_id, params):
             # file itself: a local file is already stored, a downloaded copy
             # is stored again.
             after = os.stat(output_path)
-            changed_copy = (not converted and materialized.cleanup_required
-                            and (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns))
+            stat_changed = (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns)
+            changed_copy = (not converted and materialized.cleanup_required and stat_changed)
             mime_type = _stored_mime(output_path) if converted else stored_mime
             duration = None
-            try:
-                duration = get_duration(output_path, timeout=30)
-            except Exception as e:
-                current_app.logger.warning(f"Could not determine duration of converted recording {recording_id}: {loggable_error(e, output_path, local_path, recording_id=recording_id)}")
+            reused_duration = None
+            if not already_cut and not converted and not stat_changed:
+                reused_duration = params.get('duration')
+            if reused_duration is not None:
+                duration = reused_duration
+            else:
+                try:
+                    # The upload probe describes this file only when its bytes
+                    # are unchanged and it was not cut before this run.
+                    duration_codec_info = None
+                    if not already_cut and not converted and not stat_changed:
+                        duration_codec_info = params.get('codec_info')
+                    if duration_codec_info is not None:
+                        duration = get_duration(output_path, timeout=30, codec_info=duration_codec_info)
+                    else:
+                        duration = get_duration(output_path, timeout=30)
+                except Exception as e:
+                    current_app.logger.warning(f"Could not determine duration of converted recording {recording_id}: {loggable_error(e, output_path, local_path, recording_id=recording_id)}")
 
             if converted or changed_copy:
                 stem = os.path.splitext(original_filename)[0] or 'recording'

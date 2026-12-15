@@ -20,6 +20,7 @@ from src.services.storage import get_storage_service
 from src.services.transcription import get_registry
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
 from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
+from tests.test_upload_conversion_job import _jobs
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -116,11 +117,30 @@ def test_the_upload_request_converts_aac_for_the_asr_endpoint(asr_endpoint, user
         assert db.session.get(Recording, rid).audio_path.endswith(".mp3")
 
 
+def _stored_bytes(locator):
+    storage = get_storage_service()
+    with storage.materialize(locator) as materialized:
+        with open(materialized.local_path, "rb") as f:
+            return f.read()
+
+
 def test_an_mp3_is_left_alone_for_the_asr_endpoint(asr_endpoint, user, tmp_path):
-    with app.app_context():
-        assert _stored_after_convert_job(user, _mp3(tmp_path), "talk.mp3").endswith(".mp3")
+    with app.app_context(), patch("src.services.recording_ingestion.CONVERT_WORKERS", 1):
+        payload = _mp3(tmp_path)
+        rid = _upload(user, payload, "talk.mp3")
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_path.endswith(".mp3")
+        assert _jobs(rid) == [("transcribe", "queued")]
+        assert ProcessingJob.query.filter_by(recording_id=rid, job_type="convert").count() == 0
+        assert _stored_bytes(rec.audio_path) == payload
 
 
 def test_aac_is_kept_for_a_connector_that_accepts_it(openai_whisper, user, tmp_path):
-    with app.app_context():
-        assert _stored_after_convert_job(user, _aac(tmp_path), "talk.m4a").endswith(".m4a")
+    with app.app_context(), patch("src.services.recording_ingestion.CONVERT_WORKERS", 1):
+        payload = _aac(tmp_path)
+        rid = _upload(user, payload, "talk.m4a")
+        rec = db.session.get(Recording, rid)
+        assert rec.audio_path.endswith(".m4a")
+        assert _jobs(rid) == [("transcribe", "queued")]
+        assert ProcessingJob.query.filter_by(recording_id=rid, job_type="convert").count() == 0
+        assert _stored_bytes(rec.audio_path) == payload

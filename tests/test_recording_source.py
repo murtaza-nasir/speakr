@@ -1,3 +1,4 @@
+import hashlib
 import os
 import tempfile
 import unittest
@@ -26,6 +27,98 @@ class TestFileStorageSource(unittest.TestCase):
         with open(dst, 'rb') as f:
             self.assertEqual(f.read(), b'hello')
         os.remove(dst)
+
+
+class TestSaveAndHash(unittest.TestCase):
+    def test_filestorage_save_and_hash_stages_and_hashes_in_one_pass(self):
+        payload = b'hello world' * 100
+        fs = FileStorage(stream=BytesIO(payload), filename='a.mp3')
+        src = FileStorageSource(fs)
+        dst = tempfile.mktemp()
+        try:
+            digest = src.save_and_hash(dst)
+            self.assertEqual(digest, hashlib.sha256(payload).hexdigest())
+            with open(dst, 'rb') as f:
+                self.assertEqual(f.read(), payload)
+            self.assertEqual(fs.stream.tell(), len(payload))
+        finally:
+            if os.path.exists(dst):
+                os.remove(dst)
+
+    def test_filestorage_save_and_hash_falls_back_for_a_wrapped_source(self):
+        class Wrapped:
+            filename = 'x.wav'
+
+            def __init__(self):
+                self.saved = []
+
+            def save(self, destination, **kwargs):
+                self.saved.append((destination, kwargs))
+                with open(destination, 'wb') as f:
+                    f.write(b'wrapped-bytes')
+
+        wrapped = Wrapped()
+        src = FileStorageSource(wrapped)
+        dst = tempfile.mktemp()
+        try:
+            digest = src.save_and_hash(dst)
+            self.assertEqual(digest, hashlib.sha256(b'wrapped-bytes').hexdigest())
+            self.assertEqual(wrapped.saved[0][0], dst)
+            with open(dst, 'rb') as f:
+                self.assertEqual(f.read(), b'wrapped-bytes')
+        finally:
+            if os.path.exists(dst):
+                os.remove(dst)
+
+    def test_filestorage_save_and_hash_falls_back_for_a_filestorage_subclass(self):
+        # A subclass with its own save() (ReassembledUpload moves the joined
+        # file to the destination path) must keep that contract: staging goes
+        # through save() with the path and the staged copy is hashed.
+        import shutil
+
+        class Moving(FileStorage):
+            def __init__(self, path):
+                super().__init__(stream=open(path, 'rb'), filename='moved.wav')
+                self._path = path
+
+            def save(self, dst, buffer_size=None):
+                self.close()
+                shutil.move(self._path, dst)
+
+        payload = b'moved-bytes' * 100
+        fd, path = tempfile.mkstemp()
+        os.write(fd, payload)
+        os.close(fd)
+        src = FileStorageSource(Moving(path))
+        dst = tempfile.mktemp()
+        try:
+            digest = src.save_and_hash(dst)
+            self.assertEqual(digest, hashlib.sha256(payload).hexdigest())
+            with open(dst, 'rb') as f:
+                self.assertEqual(f.read(), payload)
+            self.assertFalse(os.path.exists(path))
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+            if os.path.exists(dst):
+                os.remove(dst)
+    def test_path_source_save_and_hash_copies_and_hashes(self):
+        payload = b'path-bytes' * 1000
+        fd, path = tempfile.mkstemp()
+        os.write(fd, payload)
+        os.close(fd)
+        dst = tempfile.mktemp()
+        try:
+            src = PathSource(path)
+            digest = src.save_and_hash(dst)
+            self.assertEqual(digest, hashlib.sha256(payload).hexdigest())
+            with open(dst, 'rb') as f:
+                self.assertEqual(f.read(), payload)
+            src.close()
+        finally:
+            os.remove(path)
+            if os.path.exists(dst):
+                os.remove(dst)
 
 
 class TestPathSource(unittest.TestCase):

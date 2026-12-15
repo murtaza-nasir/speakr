@@ -16,13 +16,19 @@ Adapters
 * :class:`FileStorageSource` - wraps a Werkzeug ``FileStorage`` (HTTP upload).
 * :class:`PathSource` - wraps a path on disk (auto-process monitor).
 
+Both stage the bytes and compute their SHA-256 in one pass
+(:meth:`RecordingSource.save_and_hash`).
+
 The protocol is structural, so callers may pass either an adapter or a raw
 ``FileStorage``; :func:`coerce_source` normalises the latter.
 """
 
+import hashlib
 import os
 import shutil
 from typing import Protocol
+
+from werkzeug.datastructures import FileStorage
 
 # Werkzeug copies an upload in 16 KiB pieces by default. 1 MiB pieces (#711)
 # stage a large upload several times faster on Docker Desktop bind mounts and
@@ -46,6 +52,28 @@ class RecordingSource(Protocol):
     def save(self, destination: str) -> None:
         """Copy the full source bytes into ``destination`` (a filesystem path)."""
 
+    def save_and_hash(self, destination: str) -> str:
+        """Copy the full source bytes into ``destination`` and return their SHA-256.
+
+        Hashing while the bytes are staged avoids reading the whole upload a
+        second time before it is probed.
+        """
+
+
+class _HashingWriter:
+    """File-like wrapper that updates a SHA-256 digest as bytes are written."""
+
+    def __init__(self, target, digest):
+        self._target = target
+        self._digest = digest
+
+    def write(self, data):
+        self._digest.update(data)
+        return self._target.write(data)
+
+    def flush(self):
+        return self._target.flush()
+
 
 class FileStorageSource:
     """Adapter around a Werkzeug ``FileStorage`` (the HTTP upload case)."""
@@ -65,6 +93,22 @@ class FileStorageSource:
 
     def save(self, destination):
         self._file.save(destination, buffer_size=UPLOAD_BUFFER_BYTES)
+
+    def save_and_hash(self, destination):
+        # Exactly FileStorage: a subclass may override save() with its own
+        # contract (ReassembledUpload moves the joined file to the given
+        # path), which a hashing writer would break.
+        if type(self._file) is FileStorage:
+            digest = hashlib.sha256()
+            with open(destination, 'wb') as target:
+                self._file.save(_HashingWriter(target, digest), buffer_size=UPLOAD_BUFFER_BYTES)
+            return digest.hexdigest()
+        # A duck-typed wrapped source, or a FileStorage subclass with its
+        # own save(), may only accept a path, so stage it and hash the
+        # staged copy.
+        self.save(destination)
+        from src.utils.file_hash import compute_file_sha256
+        return compute_file_sha256(destination)
 
 
 class PathSource:
@@ -92,6 +136,19 @@ class PathSource:
     def save(self, destination):
         # Copy the whole file; the ingestion pipeline then owns the staging copy.
         shutil.copyfile(self._path, destination)
+
+    def save_and_hash(self, destination):
+        from src.utils.file_hash import HASH_CHUNK_BYTES
+
+        digest = hashlib.sha256()
+        with open(self._path, 'rb') as source, open(destination, 'wb') as target:
+            while True:
+                chunk = source.read(HASH_CHUNK_BYTES)
+                if not chunk:
+                    break
+                digest.update(chunk)
+                target.write(chunk)
+        return digest.hexdigest()
 
     def close(self):
         if self._handle is not None and not self._handle.closed:
