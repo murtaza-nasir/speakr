@@ -475,6 +475,59 @@ def test_chunk_merge_returns_normalized_text_and_speakers(tmp_path, monkeypatch)
     assert merged.text == '[SPEAKER_01]: turn 0\n[SPEAKER_02]: turn 1\n[SPEAKER_03]: turn 0'
     assert [s['speaker'] for s in json.loads(merged.to_storage_format())] == [
         'SPEAKER_01', 'SPEAKER_02', 'SPEAKER_03']
+    assert merged.speaker_embeddings is None
+
+
+def _merge_voices(tmp_path, *embeddings):
+    connector = _FakeConnector(*(_letters_response(tuple(chunk), chunk) for chunk in embeddings))
+    with app.app_context(), patch.object(proc, 'chunking_service') as chunker, \
+         patch('src.audio_chunking.extract_speaker_samples', return_value={}), \
+         patch.object(proc.time, 'sleep'):
+        chunker.create_chunks.return_value = _chunks(tmp_path, len(embeddings))
+        return proc.transcribe_chunks_with_connector(
+            connector, str(tmp_path / 'long.mp3'), 'long.mp3', 'audio/mpeg', 'en', diarize=True)
+
+
+def test_chunk_voice_match_handles_swapped_labels_and_a_new_voice(tmp_path):
+    merged = _merge_voices(tmp_path, {'A': [2, 0, 0], 'B': [0, 1, 0]},
+                          {'A': [0, 3, 0], 'B': [4, 0, 0], 'C': [0, 0, 1]})
+    expected = ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_01', 'SPEAKER_00', 'SPEAKER_02']
+    assert _stored_speakers(merged) == expected
+    assert [line.split(']')[0][1:] for line in merged.text.splitlines()] == expected
+    assert [s.start_time for s in merged.segments] == [0, 1, 10, 11, 12]
+    assert merged.speakers == ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_02']
+    assert merged.speaker_embeddings == {
+        'SPEAKER_00': [1, 0, 0], 'SPEAKER_01': [0, 1, 0], 'SPEAKER_02': [0, 0, 1]}
+
+
+def test_chunk_voice_match_uses_each_prior_label_once_and_averages_unit_vectors(tmp_path):
+    merged = _merge_voices(tmp_path, {'A': [10, 0]}, {'A': [1, 0.5], 'B': [4, 1]})
+    assert _stored_speakers(merged) == ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_00']
+    assert merged.speaker_embeddings['SPEAKER_00'] == pytest.approx([0.992508, 0.122183], abs=1e-6)
+
+
+def test_chunk_voice_match_rejects_a_close_runner_up(tmp_path):
+    merged = _merge_voices(tmp_path, {'A': [1, 0], 'B': [0, 1]}, {'A': [1, 1]})
+    assert _stored_speakers(merged) == ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_02']
+
+
+def test_chunk_voice_match_ignores_metadata_only_labels():
+    first = {'segments': [{'speaker': 'SPEAKER_00', 'text': 'one'}],
+             'speaker_embeddings': {'SPEAKER_00': [1, 0]}}
+    later = {'segments': [{'speaker': 'SPEAKER_01', 'text': 'two'}], 'start_time': 10,
+             'speakers': ['SPEAKER_00', 'SPEAKER_01'],
+             'speaker_embeddings': {'SPEAKER_00': [1, 0], 'SPEAKER_01': [4, 1]}}
+    _, segments, labels = proc.merge_diarized_chunks([later, first])
+    assert labels == ['SPEAKER_00']
+    assert [s.speaker for s in segments] == ['SPEAKER_00', 'SPEAKER_00']
+
+
+@pytest.mark.parametrize('bad', [None, [], [0, 0], [float('nan'), 1], [float('inf'), 0],
+                                 [1, 0, 0], '1', [[1, 0]], ['bad', 0]])
+def test_bad_chunk_vector_leaves_a_gap_in_voice_data_only(tmp_path, bad):
+    merged = _merge_voices(tmp_path, {'A': [1, 0]}, {'A': bad}, {'A': [1, 0]})
+    assert _stored_speakers(merged) == ['SPEAKER_00', 'SPEAKER_01', 'SPEAKER_00']
+    assert merged.speaker_embeddings == {'SPEAKER_00': [1, 0]}
 
 
 def _incognito(tmp_path, connector, needs_chunking=False, chunker=None):

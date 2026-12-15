@@ -970,6 +970,12 @@ API mode does not require sentence-transformers to be installed, so the lightwei
 
 The active embedding identifier (provider plus model) is recorded in `system_setting` on first startup. If you later change `EMBEDDING_MODEL` or `EMBEDDING_BASE_URL`, Speakr logs a warning at startup and Ask Ambrose will return wrong results until you reprocess affected recordings, because chunks embedded with the previous configuration occupy a different vector space. To rebuild embeddings after a change, use **Re-Embed All** in Admin → Vector Store, which re-embeds every completed recording through the new configuration.
 
+## Speaker labels across audio chunks
+
+When Speakr splits a recording, a transcription service can start numbering speakers again in each part. If the service returns speaker embeddings, Speakr compares them across parts of that recording. For a compatible WhisperX endpoint, enable `ASR_ENABLE_CHUNKING=true`, `ASR_DIARIZE=true` and `ASR_RETURN_SPEAKER_EMBEDDINGS=true`.
+
+A voice keeps its earlier label when the cosine similarity is at least 0.70 and exceeds the next best match by more than 0.05. Each earlier label can be used once per chunk. Missing, invalid or ambiguous embeddings leave the speakers with separate numbers. This comparison uses only the service's response and makes no extra requests.
+
 ## Mistral Voxtral Chunking
 
 Voxtral handles up to 3 hours per request natively, but the cloud API can time out near that limit on long meeting recordings. To opt into app-side chunking for the Mistral connector:
