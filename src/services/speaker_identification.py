@@ -333,6 +333,10 @@ def apply_contextual_auto_labels(recording, user, identified_speakers=()):
     snippets for the matched speakers. Returns the applied {SPEAKER_XX: name}
     map (empty dict when nothing was applied). Never raises: any failure is
     logged and swallowed so it cannot fail the transcription.
+
+    identified_speakers holds the names the transcription service gave to
+    voices of this recording. Such a speaker keeps the name, and the name is
+    not offered for the anonymous speakers.
     """
     if not user.auto_speaker_labelling or not recording.transcription:
         return {}
@@ -365,6 +369,17 @@ def apply_contextual_auto_labels(recording, user, identified_speakers=()):
         return {}
 
     if identified_speakers and all(s.get('speaker') in identified_speakers for s in transcription_data):
+        return {}
+
+    # A name the service gave to one voice is not offered for another voice,
+    # so two speakers of a recording cannot end with the same name.
+    given = {str(name).strip().casefold() for name in identified_speakers or ()}
+    candidates = [name for name in candidates if name.strip().casefold() not in given]
+    if not candidates:
+        current_app.logger.info(
+            "[Auto-Identify] Every saved speaker profile of user %s is already named in recording %s; "
+            "skipping contextual labelling", user.id, recording.id,
+        )
         return {}
 
     # Tells this recording from a later upload that received its id.

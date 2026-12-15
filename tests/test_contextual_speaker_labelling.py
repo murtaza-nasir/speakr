@@ -180,7 +180,7 @@ def test_apply_applies_only_saved_matches_and_creates_snippets():
         "src.models.Speaker", _speaker_model(["Jael", "Maha", "Siva"])
     ), patch(
         "src.services.speaker_identification.identify_speakers_from_transcript",
-        return_value={"S01": "Maha", "S02": "Siva"},
+        return_value={"S01": "Maha", "S02": ""},
     ) as ident, patch(
         "src.services.speaker_embedding_matcher.apply_speaker_names_to_transcription",
         return_value=True,
@@ -189,11 +189,80 @@ def test_apply_applies_only_saved_matches_and_creates_snippets():
     ) as snippets, patch(
         "src.tasks.processing._recording_deleted", return_value=False
     ):
-        result = apply_contextual_auto_labels(recording, user, identified_speakers={"S02"})
+        result = apply_contextual_auto_labels(recording, user)
     assert result == {"S01": "Maha"}
     assert ident.call_args.kwargs["candidate_names"] == ["Jael", "Maha", "Siva"]
     apply_names.assert_called_once_with(recording, {"S01": "Maha"})
     snippets.assert_called_once_with(9, {"S01": {"name": "Maha", "isMe": False}})
+
+
+def test_apply_keeps_a_speaker_the_service_named():
+    """A speaker value in identified_speakers is a name the transcription
+    service gave: an answer of the model for that speaker is not applied."""
+    transcript = [{"speaker": "Dana", "sentence": "Maha, can you review this?"},
+                  {"speaker": "SPEAKER_01", "sentence": "Yes, I will send it today."}]
+    recording = SimpleNamespace(id=9, transcription=json.dumps(transcript))
+    user = SimpleNamespace(id=1, auto_speaker_labelling=True)
+    with Flask(__name__).app_context(), patch(
+        "src.models.Speaker", _speaker_model(["Jael", "Maha", "Siva"])
+    ), patch(
+        "src.services.speaker_identification.identify_speakers_from_transcript",
+        return_value={"Dana": "Siva", "SPEAKER_01": "Maha"},
+    ) as ident, patch(
+        "src.services.speaker_embedding_matcher.apply_speaker_names_to_transcription",
+        return_value=True,
+    ) as apply_names, patch(
+        "src.services.speaker_snippets.create_speaker_snippets"
+    ) as snippets, patch(
+        "src.tasks.processing._recording_deleted", return_value=False
+    ):
+        result = apply_contextual_auto_labels(recording, user, identified_speakers={"Dana"})
+    assert result == {"SPEAKER_01": "Maha"}
+    assert ident.call_args.kwargs["candidate_names"] == ["Jael", "Maha", "Siva"]
+    apply_names.assert_called_once_with(recording, {"SPEAKER_01": "Maha"})
+    snippets.assert_called_once_with(9, {"SPEAKER_01": {"name": "Maha", "isMe": False}})
+
+
+def test_a_name_the_service_gave_is_not_offered_for_an_anonymous_speaker(monkeypatch):
+    """The service named one voice "Maha", a saved profile "Maha" exists, and
+    the model answers "Maha" for the anonymous voice. The answer is not a
+    candidate, so the second voice keeps its label."""
+    monkeypatch.delenv("AUTO_IDENTIFY_RESPONSE_SCHEMA", raising=False)
+    transcript = [{"speaker": "Maha", "sentence": "Good morning, this is Maha."},
+                  {"speaker": "SPEAKER_01", "sentence": "Maha here, I will send it today."}]
+    recording = SimpleNamespace(id=9, transcription=json.dumps(transcript))
+    user = SimpleNamespace(id=1, auto_speaker_labelling=True)
+    with Flask(__name__).app_context(), patch(
+        "src.models.Speaker", _speaker_model(["Jael", "Maha"])
+    ), patch(
+        "src.services.llm.call_llm_completion",
+        return_value=_completion('{"SPEAKER_00":"Maha","SPEAKER_01":"Maha"}'),
+    ) as call_llm, patch(
+        "src.models.SystemSetting.get_setting", side_effect=_settings()
+    ), patch(
+        "src.services.speaker_embedding_matcher.apply_speaker_names_to_transcription"
+    ) as apply_names, patch(
+        "src.tasks.processing._recording_deleted", return_value=False
+    ):
+        result = apply_contextual_auto_labels(recording, user, identified_speakers={"Maha"})
+    assert result == {}
+    apply_names.assert_not_called()
+    prompt = call_llm.call_args.kwargs["messages"][1]["content"]
+    assert "Known speaker profiles you may assign: Jael\n" in prompt
+
+
+def test_no_model_is_asked_when_the_service_gave_every_saved_name():
+    transcript = [{"speaker": "Maha", "sentence": "Good morning."},
+                  {"speaker": "SPEAKER_01", "sentence": "Good morning."}]
+    recording = SimpleNamespace(id=9, transcription=json.dumps(transcript))
+    user = SimpleNamespace(id=1, auto_speaker_labelling=True)
+    with Flask(__name__).app_context(), patch(
+        "src.models.Speaker", _speaker_model(["maha "])
+    ), patch(
+        "src.services.speaker_identification.identify_speakers_from_transcript"
+    ) as ident:
+        assert apply_contextual_auto_labels(recording, user, identified_speakers={"Maha"}) == {}
+    ident.assert_not_called()
 
 
 def test_apply_failure_is_isolated():
