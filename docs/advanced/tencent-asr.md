@@ -25,18 +25,7 @@ The meeting engine requires provider-side speaker separation; switching the UI
 diarization toggle off still hides speaker labels in Speakr. Use `16k_zh_en_2.0`
 to disable provider-side separation too. Language is determined by the selected
 engine, not the UI language hint. Speaker count hints are not supported by these
-16 kHz engines. Segments include sentence timestamps and anonymous speaker labels;
-unmatched speakers keep their anonymous labels.
-
-For a personal or shared-roster installation, set `TENCENT_ASR_VOICEPRINT_IDS`
-to a comma-separated list of voiceprint IDs previously enrolled in your Tencent
-account. The list applies to every diarized recording using this connector and
-the meeting engine. Only include people who agreed to enrollment. Tencent's
-[role recognition](https://cloud.tencent.com/document/product/1093/37823)
-is an optional paid service. Matched segments display the enrolled name across
-recordings and chunks. The default empty list keeps ordinary diarization.
-Enrollment and removal are managed in Tencent; this setting does not enroll
-any Speakr recording or synchronize Speakr voice profiles.
+16 kHz engines. Segments include sentence timestamps and anonymous speaker labels.
 
 Comma-separated UI hotwords are sent with weight 5. Tencent accepts up to 128
 words of at most 30 UTF-8 bytes each (10 Chinese characters), without `|`;
@@ -45,6 +34,44 @@ other words are left out of the request and noted in the log. Alternatively set
 precedence. Optional
 `TENCENT_ASR_TIMEOUT=1800` and `TENCENT_ASR_POLL_INTERVAL=5` control polling
 in seconds (maximum timeout 10800).
+
+## Enrolled speaker names
+
+With Tencent's [role recognition](https://cloud.tencent.com/document/product/1093/37823),
+the enrolled name is returned for a voice whose voiceprint is registered in the
+Tencent account. The option belongs to a transcription model and has no
+environment variable.
+
+1. Open **Admin > System settings > Transcription models** and edit the Tencent
+   model. For a Tencent service that is configured through environment
+   variables, use **Copy as a model** on the environment row first and mark
+   the copy **Default**.
+2. Open **Advanced options** and enter the voiceprint IDs in **Enrolled
+   voiceprint IDs**, separated by commas, for example `vp-1001, vp-1002`.
+3. Save the model. An empty field returns the model to ordinary diarization.
+
+The following rules apply:
+
+- **Source of the IDs and names.** The IDs are those of voiceprints already
+  enrolled in the Tencent account, and the name shown in a transcript is the
+  name enrolled there. Enrollment and removal are done in Tencent. No recording
+  is enrolled from Speakr, and the saved speakers of Speakr users are not
+  synchronized with Tencent.
+- **Requests.** The list is sent with every diarized recording that is
+  transcribed with this model and the `16k_zh_en_meeting` engine. No ID is sent
+  with diarization off or with `16k_zh_en_2.0`.
+- **Cost.** Role recognition is an optional paid service and is billed by
+  Tencent.
+- **Stored names.** The segments of a matched voice are stored with the enrolled
+  name, and the name is listed among the participants of the recording. Line breaks and repeated spaces are removed
+  from a name, and a name longer than 100 characters is cut. A name that is a
+  generic label, such as `SPEAKER_01` or `Unknown Speaker`, is not used.
+- **Other speakers.** A voice without a match keeps its `SPEAKER_NN` label.
+  With automatic speaker labelling on, such a voice can still receive the name
+  of a saved speaker, except for a name that Tencent already returned for
+  another voice of the same recording.
+- **Consent.** Only the voiceprints of people who agreed to enrollment belong in
+  the list.
 
 ## Large files and storage
 
