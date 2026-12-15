@@ -30,6 +30,21 @@ PLAY_CDN = re.compile(r"tailwind\.min\.js|cdn\.tailwindcss\.com")
 
 
 
+
+def fetch_unconditional(route):
+    """Fetch an intercepted request without its If-None-Match header.
+
+    The web app revalidates the recording list and the recording detail with
+    an ETag, and a 304 has no body a test could rewrite. Without the header
+    the server answers 200 every time, so what an interceptor changes in the
+    body reaches the page on every request, also when the change differs
+    from the one made on the request before.
+    """
+    headers = {name: value for name, value in route.request.headers.items()
+               if name.lower() != "if-none-match"}
+    return route.fetch(headers=headers)
+
+
 def precondition_unmet(message):
     """Stop the test: the instance lacks what run_speakr.py gives it.
 

@@ -422,7 +422,15 @@ def conditional(request, etag, build):
     return response
 
 
-def list_etag_response(response, total):
+# The web app revalidates from its own script and keeps the last answer in
+# memory (static/js/modules/composables/recordings.js), so the browser has no
+# reason to keep a copy: with no-store a transcript is not written to the
+# HTTP cache on disk. An API client keeps its own copy as before.
+WEB_CACHE_CONTROL = 'private, no-store'
+API_CACHE_CONTROL = 'private, no-cache'
+
+
+def list_etag_response(response, total, cache_control=API_CACHE_CONTROL):
     """Weak ETag and If-None-Match for a page of recordings.
 
     The tag holds the caller, every query parameter (page, per_page, sort,
@@ -443,11 +451,11 @@ def list_etag_response(response, total):
     if etag_matches(request, etag):
         response = make_response('', 304)
     response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = 'private, no-cache'
+    response.headers['Cache-Control'] = cache_control
     return response
 
 
-def detail_etag_response(response, prefix, recording_id, recording):
+def detail_etag_response(response, prefix, recording_id, recording, cache_control=API_CACHE_CONTROL):
     """Weak ETag and If-None-Match for a GET on one recording.
 
     The tag holds a prefix, the recording id, its updated_at and a hash of the
@@ -463,7 +471,7 @@ def detail_etag_response(response, prefix, recording_id, recording):
     if etag_matches(request, etag):
         response = make_response('', 304)
     response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = 'private, no-cache'
+    response.headers['Cache-Control'] = cache_control
     return response
 
 

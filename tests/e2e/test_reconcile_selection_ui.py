@@ -34,7 +34,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, en, login, precondition_unmet  # noqa: E402
+from browser_checks import PageProblems, en, fetch_unconditional, login, precondition_unmet  # noqa: E402
 from seed_recordings import TITLES  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
@@ -82,11 +82,9 @@ class Session:
                       body=json.dumps({"server_time": None, "jobs": self.jobs}))
 
     def _listing(self, route):
-        response = route.fetch()
-        if response.status == 304:
-            # Revalidation: the client already holds the filtered copy served
-            # last time, and a 304 has no body to filter again.
-            return route.fulfill(response=response)
+        # Without the validator: the recording left out can change between
+        # two requests of one page.
+        response = fetch_unconditional(route)
         body = response.json()
         if self.hidden is not None and isinstance(body, dict):
             body["recordings"] = [r for r in body.get("recordings", []) if r.get("id") != self.hidden]

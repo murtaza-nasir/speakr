@@ -1717,8 +1717,8 @@ def get_recordings_paginated():
                 'has_prev': has_prev
             }
         })
-        from src.services.recording_changes import list_etag_response
-        return list_etag_response(response, total_count)
+        from src.services.recording_changes import WEB_CACHE_CONTROL, list_etag_response
+        return list_etag_response(response, total_count, cache_control=WEB_CACHE_CONTROL)
 
     except Exception as e:
         current_app.logger.error(f"Error fetching paginated recordings: {e}")
@@ -2892,7 +2892,7 @@ def _owner_username_for_recipient(owner):
 
 @recordings_bp.route('/api/recordings/<int:recording_id>', methods=['GET'])
 @login_required
-@audit.access('recording.viewed', dedup=audit.DEDUP_VIEW)
+@audit.access('recording.viewed', dedup=audit.DEDUP_VIEW, not_modified=True)
 def get_recording_detail(recording_id):
     """Get full details for a specific recording including markdown HTML."""
     try:
@@ -2953,8 +2953,8 @@ def get_recording_detail(recording_id):
         enrich_recording_dict_with_user_status(rec_dict, recording, current_user)
 
         response = jsonify(rec_dict)
-        from src.services.recording_changes import detail_etag_response
-        return detail_etag_response(response, 'r', recording_id, recording)
+        from src.services.recording_changes import WEB_CACHE_CONTROL, detail_etag_response
+        return detail_etag_response(response, 'r', recording_id, recording, cache_control=WEB_CACHE_CONTROL)
     except Exception as e:
         current_app.logger.error(f"Error fetching recording detail: {e}")
         return internal_error(e)

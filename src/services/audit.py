@@ -893,7 +893,7 @@ def media_event():
 MEDIA_EVENTS = ('recording.media.played', 'recording.media.downloaded')
 
 
-def access(event, *, dedup=None, details=None, recording_of=None, also=()):
+def access(event, *, dedup=None, details=None, recording_of=None, also=(), not_modified=False):
     """Record a read of a recording after the view answered.
 
     event: the event name, or a callable returning (name, dedup) for a view
@@ -905,6 +905,11 @@ def access(event, *, dedup=None, details=None, recording_of=None, also=()):
     A 403 or 404 for a recording that exists and that the caller cannot
     access records it with outcome denied, once per minute. Placed directly
     under login_required, above a decorator that can turn the answer into 304.
+
+    A 304 records nothing, because the client received no content. With
+    not_modified=True it records the event as a 200 does: the web app answers
+    a 304 from the copy it holds and shows the recording, so the view took
+    place.
     """
     names = [event] if isinstance(event, str) else list(also)
     for name in names:
@@ -919,7 +924,8 @@ def access(event, *, dedup=None, details=None, recording_of=None, also=()):
             from flask import current_app
             response = current_app.make_response(view(*args, **kwargs))
             try:
-                _record_access(event, dedup, details, recording_of, kwargs, response.status_code)
+                _record_access(event, dedup, details, recording_of, kwargs, response.status_code,
+                               not_modified=not_modified)
             except Exception as exc:
                 if _strict():
                     raise
@@ -930,8 +936,10 @@ def access(event, *, dedup=None, details=None, recording_of=None, also=()):
     return decorator
 
 
-def _record_access(event, dedup, details, recording_of, view_args, status):
-    if status >= 500 or status == 304 or status in (400, 401, 409, 429):
+def _record_access(event, dedup, details, recording_of, view_args, status, not_modified=False):
+    if status >= 500 or status in (400, 401, 409, 429):
+        return
+    if status == 304 and not not_modified:
         return
     ok = status < 400
     if not ok and status not in (403, 404):

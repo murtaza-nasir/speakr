@@ -22,12 +22,12 @@ def test_list_answers_304_until_a_recording_changes(world):
     first = client.get("/api/recordings")
     etag = first.headers.get("ETag")
     assert first.status_code == 200 and etag and etag.startswith('W/"')
-    assert first.headers["Cache-Control"] == "private, no-cache"
+    assert first.headers["Cache-Control"] == "private, no-store"
 
     again = client.get("/api/recordings", headers={"If-None-Match": etag})
     assert again.status_code == 304 and again.get_data() == b""
     assert again.headers["ETag"] == etag
-    assert again.headers["Cache-Control"] == "private, no-cache"
+    assert again.headers["Cache-Control"] == "private, no-store"
 
     _rename(world["rec"], "Sync, renamed")
     after = client.get("/api/recordings", headers={"If-None-Match": etag})
@@ -51,7 +51,7 @@ def test_detail_answers_304_until_the_recording_changes(world):
     first = client.get(url)
     etag = first.headers.get("ETag")
     assert first.status_code == 200 and etag and etag.startswith('W/"')
-    assert first.headers["Cache-Control"] == "private, no-cache"
+    assert first.headers["Cache-Control"] == "private, no-store"
 
     again = client.get(url, headers={"If-None-Match": etag})
     assert again.status_code == 304 and again.get_data() == b""

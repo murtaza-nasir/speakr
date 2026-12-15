@@ -36,7 +36,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, login, open_page, precondition_unmet  # noqa: E402
+from browser_checks import PageProblems, fetch_unconditional, login, open_page, precondition_unmet  # noqa: E402
 from seed_recordings import TITLES  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
@@ -108,10 +108,9 @@ def test_the_players_load_a_replaced_file_at_the_same_position(browser):
             route.fulfill(response=response, json=data)
 
         def recording(route):
-            response = route.fetch()
-            if response.status == 304:
-                # Revalidation: the client reuses the body served last time.
-                return route.fulfill(response=response)
+            # Without the validator: the revision changes while the stored
+            # recording, and so its ETag, stays the same.
+            response = fetch_unconditional(route)
             data = response.json()
             data["audio_revision"] = state["revision"]
             route.fulfill(response=response, json=data)

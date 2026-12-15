@@ -36,16 +36,50 @@ export function useRecordings(state, utils, reprocessComposable) {
     // endpoint. Reused by the sidebar list (loadRecordings) and by the merge
     // picker's server-side search so neither downloads the whole list. Only
     // non-empty params are sent. Returns { recordings, pagination }.
+    //
+    // Both fetches below revalidate with the ETag the server sent. The cache
+    // keeps the response text, never an object the app can reach: every 200
+    // and every 304 parses a new object. The app changes what it is handed
+    // (an upload is put at the top of the list, a title or the notes are
+    // edited in place), and none of that may come back on the next 304.
+    // cache: 'no-store' keeps the answers out of the browser's HTTP cache;
+    // the If-None-Match header is this code's own, so the 304 arrives here.
     const MAX_PAGE_ETAGS = 50;
     const MAX_DETAIL_ETAGS = 20;
-    const rememberEtag = (map, key, entry, limit) => {
-        if (!entry) {
-            map.delete(key);
-            return;
-        }
+    // The details hold whole transcripts: their texts together stay under
+    // this many characters, and a longer one is not kept at all.
+    const MAX_DETAIL_CHARS = 8 * 1024 * 1024;
+    const rememberEtag = (map, key, entry, limit, maxChars = Infinity) => {
         map.delete(key);
+        if (!entry || entry.text.length > maxChars) return;
         map.set(key, entry);
-        while (map.size > limit) map.delete(map.keys().next().value);
+        const chars = () => {
+            let total = 0;
+            for (const kept of map.values()) total += kept.text.length;
+            return total;
+        };
+        while (map.size > limit || chars() > maxChars) map.delete(map.keys().next().value);
+    };
+    // Returns { response, data }. data is a new object on a 304 and on a 200
+    // with an ETag; otherwise it is null and the caller reads the response.
+    const fetchRevalidated = async (url, map, key, limit, maxChars) => {
+        const cached = map.get(key);
+        const options = { cache: 'no-store' };
+        if (cached) options.headers = { 'If-None-Match': cached.etag };
+        const response = await fetch(url, options);
+        if (response.status === 304 && cached) {
+            rememberEtag(map, key, cached, limit, maxChars);
+            return { response, data: JSON.parse(cached.text) };
+        }
+        const etag = response.ok ? response.headers?.get?.('ETag') : null;
+        if (!etag || typeof response.text !== 'function') {
+            rememberEtag(map, key, null, limit);
+            return { response, data: null };
+        }
+        const text = await response.text();
+        const data = JSON.parse(text);
+        rememberEtag(map, key, { etag, text }, limit, maxChars);
+        return { response, data };
     };
     const pageEtags = new Map();
     const fetchRecordingsPage = async (params = {}) => {
@@ -60,15 +94,10 @@ export function useRecordings(state, utils, reprocessComposable) {
             if (zone) qs.set('tz', zone);
         } catch (e) { /* the account timezone applies */ }
         const url = `/api/recordings?${qs.toString()}`;
-        const cached = pageEtags.get(url);
-        const response = cached
-            ? await fetch(url, { headers: { 'If-None-Match': cached.etag } })
-            : await fetch(url);
-        if (response.status === 304 && cached) return cached.data;
+        const { response, data: revalidated } = await fetchRevalidated(url, pageEtags, url, MAX_PAGE_ETAGS);
+        if (revalidated) return revalidated;
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || t('errors.loadRecordingsFailed'));
-        const etag = response.headers?.get?.('ETag');
-        rememberEtag(pageEtags, url, etag ? { etag, data } : null, MAX_PAGE_ETAGS);
         return data;
     };
 
@@ -76,20 +105,11 @@ export function useRecordings(state, utils, reprocessComposable) {
     // reuses the last full body instead of downloading the transcript again.
     const detailEtags = new Map();
     const fetchRecordingDetail = async (id) => {
-        const key = String(id);
-        const cached = detailEtags.get(key);
-        const response = cached
-            ? await fetch(`/api/recordings/${id}`, { headers: { 'If-None-Match': cached.etag } })
-            : await fetch(`/api/recordings/${id}`);
-        if (response.status === 304 && cached) return cached.data;
-        if (!response.ok) {
-            rememberEtag(detailEtags, key, null, MAX_DETAIL_ETAGS);
-            return null;
-        }
-        const data = await response.json();
-        const etag = response.headers?.get?.('ETag');
-        rememberEtag(detailEtags, key, etag ? { etag, data } : null, MAX_DETAIL_ETAGS);
-        return data;
+        const { response, data } = await fetchRevalidated(
+            `/api/recordings/${id}`, detailEtags, String(id), MAX_DETAIL_ETAGS, MAX_DETAIL_CHARS);
+        if (data) return data;
+        if (!response.ok) return null;
+        return await response.json();
     };
 
     const loadRecordings = async (page = 1, append = false, searchQueryParam = '') => {
