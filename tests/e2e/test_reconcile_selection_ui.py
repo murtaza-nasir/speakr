@@ -83,6 +83,10 @@ class Session:
 
     def _listing(self, route):
         response = route.fetch()
+        if response.status == 304:
+            # Revalidation: the client already holds the filtered copy served
+            # last time, and a 304 has no body to filter again.
+            return route.fulfill(response=response)
         body = response.json()
         if self.hidden is not None and isinstance(body, dict):
             body["recordings"] = [r for r in body.get("recordings", []) if r.get("id") != self.hidden]

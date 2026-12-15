@@ -36,6 +36,18 @@ export function useRecordings(state, utils, reprocessComposable) {
     // endpoint. Reused by the sidebar list (loadRecordings) and by the merge
     // picker's server-side search so neither downloads the whole list. Only
     // non-empty params are sent. Returns { recordings, pagination }.
+    const MAX_PAGE_ETAGS = 50;
+    const MAX_DETAIL_ETAGS = 20;
+    const rememberEtag = (map, key, entry, limit) => {
+        if (!entry) {
+            map.delete(key);
+            return;
+        }
+        map.delete(key);
+        map.set(key, entry);
+        while (map.size > limit) map.delete(map.keys().next().value);
+    };
+    const pageEtags = new Map();
     const fetchRecordingsPage = async (params = {}) => {
         const qs = new URLSearchParams();
         Object.entries(params).forEach(([k, v]) => {
@@ -47,9 +59,36 @@ export function useRecordings(state, utils, reprocessComposable) {
             const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
             if (zone) qs.set('tz', zone);
         } catch (e) { /* the account timezone applies */ }
-        const response = await fetch(`/api/recordings?${qs.toString()}`);
+        const url = `/api/recordings?${qs.toString()}`;
+        const cached = pageEtags.get(url);
+        const response = cached
+            ? await fetch(url, { headers: { 'If-None-Match': cached.etag } })
+            : await fetch(url);
+        if (response.status === 304 && cached) return cached.data;
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || t('errors.loadRecordingsFailed'));
+        const etag = response.headers?.get?.('ETag');
+        rememberEtag(pageEtags, url, etag ? { etag, data } : null, MAX_PAGE_ETAGS);
+        return data;
+    };
+
+    // Full detail of one recording, revalidated with its weak ETag. A 304
+    // reuses the last full body instead of downloading the transcript again.
+    const detailEtags = new Map();
+    const fetchRecordingDetail = async (id) => {
+        const key = String(id);
+        const cached = detailEtags.get(key);
+        const response = cached
+            ? await fetch(`/api/recordings/${id}`, { headers: { 'If-None-Match': cached.etag } })
+            : await fetch(`/api/recordings/${id}`);
+        if (response.status === 304 && cached) return cached.data;
+        if (!response.ok) {
+            rememberEtag(detailEtags, key, null, MAX_DETAIL_ETAGS);
+            return null;
+        }
+        const data = await response.json();
+        const etag = response.headers?.get?.('ETag');
+        rememberEtag(detailEtags, key, etag ? { etag, data } : null, MAX_DETAIL_ETAGS);
         return data;
     };
 
@@ -283,8 +322,7 @@ export function useRecordings(state, utils, reprocessComposable) {
                 if (hydrated) {
                     fullRecording = recording;
                 } else {
-                    const response = await fetch(`/api/recordings/${recording.id}`);
-                    if (response.ok) fullRecording = await response.json();
+                    fullRecording = await fetchRecordingDetail(recording.id);
                 }
                 if (fullRecording) {
                     if (selection !== selectionCount) return;
@@ -351,9 +389,9 @@ export function useRecordings(state, utils, reprocessComposable) {
             return true;
         }
         try {
-            const resp = await fetch(`/api/recordings/${id}`);
-            if (resp.ok) {
-                await selectRecording(await resp.json(), { hydrated: true });
+            const full = await fetchRecordingDetail(id);
+            if (full) {
+                await selectRecording(full, { hydrated: true });
                 return true;
             }
         } catch (_) { /* unknown / inaccessible id — stay on the list */ }

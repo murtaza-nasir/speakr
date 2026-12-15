@@ -109,6 +109,9 @@ def test_the_players_load_a_replaced_file_at_the_same_position(browser):
 
         def recording(route):
             response = route.fetch()
+            if response.status == 304:
+                # Revalidation: the client reuses the body served last time.
+                return route.fulfill(response=response)
             data = response.json()
             data["audio_revision"] = state["revision"]
             route.fulfill(response=response, json=data)
