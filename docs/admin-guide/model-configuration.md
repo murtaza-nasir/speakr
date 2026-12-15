@@ -692,17 +692,17 @@ TEXT_MODEL_API_KEY=your_api_key_here
 # Required: Model identifier
 TEXT_MODEL_NAME=gpt-5-mini
 
-# Optional: Maximum tokens for summaries (default: 8000)
+# Optional: Maximum tokens for summaries (default: 3000)
 SUMMARY_MAX_TOKENS=8000
 
 # Optional: Maximum tokens for chat responses (default: 2000)
 CHAT_MAX_TOKENS=2000
 
-# Optional: Maximum tokens for AI title generation (default: 100)
+# Optional: Maximum tokens for AI title generation (default: 5000)
 # Bump for reasoning models (o1, Kimi 2.5, etc.) that consume budget on hidden thinking tokens
 TITLE_MAX_TOKENS=200
 
-# Optional: Maximum tokens for event extraction from transcripts (default: 4000)
+# Optional: Maximum tokens for event extraction from transcripts (default: 3000)
 EVENT_MAX_TOKENS=4000
 
 # Optional: Prefix-cache-friendly title/summary prompts (default: false). See below.
@@ -968,7 +968,7 @@ API mode does not require sentence-transformers to be installed, so the lightwei
 
 ### Compatibility Note
 
-The active embedding identifier (provider plus model) is recorded in `system_setting` on first startup. If you later change `EMBEDDING_MODEL` or `EMBEDDING_BASE_URL`, Speakr logs a warning at startup and Ask Ambrose will return wrong results until you reprocess affected recordings, because chunks embedded with the previous configuration occupy a different vector space. To rebuild embeddings after a change, reprocess each recording.
+The active embedding identifier (provider plus model) is recorded in `system_setting` on first startup. If you later change `EMBEDDING_MODEL` or `EMBEDDING_BASE_URL`, Speakr logs a warning at startup and Ask Ambrose will return wrong results until you reprocess affected recordings, because chunks embedded with the previous configuration occupy a different vector space. To rebuild embeddings after a change, use **Re-Embed All** in Admin → Vector Store, which re-embeds every completed recording through the new configuration.
 
 ## Mistral Voxtral Chunking
 

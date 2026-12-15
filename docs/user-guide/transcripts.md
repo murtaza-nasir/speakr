@@ -209,7 +209,7 @@ The summary is designed to save you time by highlighting the most important info
 
 ### Customizing Summary Prompts
 
-Speakr provides multiple levels of customization for summary generation, allowing you to tailor the AI's output to your specific needs. The summary prompt can be customized at three different levels:
+Speakr provides multiple levels of customization for summary generation, allowing you to tailor the AI's output to your specific needs. The summary prompt can be customized at four different levels:
 
 **Admin Level**: System administrators can set a default summary prompt that applies to all users who haven't configured their own. This is configured in the Admin Dashboard under Default Prompts and serves as the baseline for the entire system.
 
@@ -217,17 +217,21 @@ Speakr provides multiple levels of customization for summary generation, allowin
 
 **Tag Level**: Each tag can have its own custom prompt configured. When creating or editing a tag, you can specify a summary prompt that will be used for any recording with that tag. This is particularly powerful for different types of content - for example, a "Legal Meeting" tag might focus on compliance issues and risk factors, while a "Product Planning" tag might emphasize features and timelines.
 
+**Folder Level**: Each folder can have its own custom prompt, set in the folder's settings. When a recording is in a folder with a prompt and its owner is the viewer, that prompt is used unless a tag prompt applies.
+
 ### Prompt Precedence and Stacking
 
 When generating a summary, Speakr follows a clear precedence order to determine which prompt to use:
 
 1. **Tag Custom Prompts** (highest priority): If a recording has tags with custom prompts, these take precedence. When multiple tags with custom prompts are applied to a recording, Speakr intelligently combines them in the order the tags were added. This creates a sophisticated stacking effect where you can have a base tag like "Meeting" with general instructions, then add modifier tags like "Client-Facing" or "Technical Discussion" that add specific requirements. The prompts are seamlessly merged to create comprehensive instructions for the AI.
 
-2. **User Summary Prompt**: If no tag prompts are present, the system uses your personal summary prompt configured in your account settings.
+2. **Folder Summary Prompt**: If no tag prompts are present and the recording's owner is the viewer, the prompt of the recording's folder is used when the folder has one.
 
-3. **Admin Default Prompt**: When neither tag nor user prompts are configured, the system falls back to the administrator-configured default prompt.
+3. **User Summary Prompt**: If no tag or folder prompts apply, the system uses your personal summary prompt configured in your account settings.
 
-4. **System Fallback**: If no custom prompts exist at any level, Speakr uses a built-in default that generates sections for key issues, decisions, and action items.
+4. **Admin Default Prompt**: When no tag, folder or user prompts are configured, the system falls back to the administrator-configured default prompt.
+
+5. **System Fallback**: If no custom prompts exist at any level, Speakr uses a built-in default that generates sections for key issues, decisions, and action items.
 
 ### Summary Quality Factors
 

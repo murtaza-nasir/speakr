@@ -220,13 +220,12 @@ Group admins can perform these actions within their groups:
 
 Group admins cannot:
 
-- Create new groups
-- Delete groups
+- Create groups without the create-groups permission, or delete a group they did not create
 - Manage groups they're not admins of
 - Access system-wide admin features (users, settings, statistics)
 - Grant themselves admin access to other groups
 
-This scoped access lets you distribute group management responsibility to group admins without granting full administrative access. Group admins can manage their groups independently while you maintain control over instance-wide settings and group creation.
+This scoped access lets you distribute group management responsibility to group admins without granting full administrative access. Group admins can manage their groups independently while you maintain control over instance-wide settings.
 
 ### Security Boundaries
 
@@ -272,26 +271,26 @@ Groups use several database tables that work together:
 - `id`: Primary key
 - `name`: Group name (max 100 chars)
 - `description`: Optional group description
-- `created_by`: User ID of creator (full admin)
+- `created_by`: User ID of creator
 - `created_at`: Creation timestamp
 
-**TeamMembership Table**:
+**GroupMembership Table**:
 
 - `id`: Primary key
-- `team_id`: References Group
+- `group_id`: References Group
 - `user_id`: References User
 - `role`: "admin" or "member"
 - `joined_at`: Membership timestamp
 
 **Tag Table** (Extended):
 
-- `team_id`: References Group (null for personal tags)
+- `group_id`: References Group (null for personal tags)
 - `retention_days`: Custom retention override (null uses global)
 - `protect_from_deletion`: Boolean protection flag
 - `auto_share_on_apply`: Boolean (share with all members)
-- `share_with_team_lead`: Boolean (share with group admins only)
+- `share_with_group_lead`: Boolean (share with group admins only)
 
-Cascade deletion is configured so deleting a group deletes its tags and memberships, but preserves recordings and shares.
+Cascade deletion is configured so deleting a group deletes its tags and memberships, preserves recordings, and removes the shares made through its tags and folders.
 
 ## Troubleshooting
 

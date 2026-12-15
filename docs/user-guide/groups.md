@@ -31,7 +31,7 @@ In your tag management interface, group tags show the group name and cannot be d
 
 Applying a group tag works exactly like applying a personal tag - open a recording, click the tags button, and select from your available tags. The difference happens behind the scenes: the moment you apply a group tag, Speakr automatically creates internal shares for every group member.
 
-This automatic sharing grants group members both view and edit access. They can read transcriptions and summaries, listen to audio, modify notes and metadata, and add their own tags. However, even with edit access, only the recording's original owner can delete it. This balance enables collaboration while protecting content ownership.
+This automatic sharing grants group members access according to their role: group admins get view and edit access, other members get view (read) access. Admins can read transcriptions and summaries, listen to audio, modify notes and metadata, and add their own tags. However, even with edit access, only the recording's original owner can delete it. This balance enables collaboration while protecting content ownership.
 
 The automatic sharing is intelligent. If a group member already has access through a previous share, Speakr doesn't create duplicates. If someone is added to the group later, they don't automatically gain access to old recordings - only recordings tagged after they join. This prevents retroactive access leakage while maintaining security.
 
@@ -71,7 +71,7 @@ The **From others** filter in the sidebar isolates recordings others have shared
 
 ### Your Permissions on Group Recordings
 
-As a group member, you receive edit permissions on recordings with group tags. This means you can modify the title to add clarity, update the participant list with correct names, adjust the meeting date if needed, edit notes to add context or corrections, and add tags for better organization.
+As a group member, you receive read access to recordings with group tags; group admins also receive edit permissions on them. With edit access, you can modify the title to add clarity, update the participant list with correct names, adjust the meeting date if needed, edit notes to add context or corrections, and add tags for better organization.
 
 Your edit capabilities come with important limitations. You cannot delete group recordings even with edit access - only the original owner can delete content. This prevents accidental data loss while enabling collaborative enhancement. You also cannot share group recordings with users outside the group without re-share permissions, which are typically reserved for group administrators.
 
@@ -107,7 +107,7 @@ Group admins have additional responsibilities. They can add or remove group memb
 
 ### Leaving Groups
 
-When you leave a group (either voluntarily or through admin action), several things happen automatically. You lose access to group tags, so they disappear from your tag selectors. Your access to group-shared recordings continues if you received them before leaving, but you won't receive new group recordings going forward. Any personal notes you created on group recordings are preserved if you retain access through other sharing mechanisms.
+When you leave a group (either voluntarily or through admin action), several things happen automatically. You lose access to group tags, so they disappear from your tag selectors. Your access through the group ends: recordings shared with you through the group's tags and folders stop being accessible, and you won't receive new group recordings going forward. Access you have through a share made by hand, or through another group, stays. Any personal notes you created on group recordings are preserved if you retain access through other sharing mechanisms.
 
 ## Group Administration for Group Admins
 
@@ -125,7 +125,7 @@ Adding members to your group makes them immediately eligible to receive group-ta
 
 Changing roles between member and admin adjusts capabilities. Promoting a member to admin grants them group management abilities, useful for distributing administrative workload. Demoting an admin to member removes management capabilities while preserving their group access.
 
-Removing members cuts off their access to future group recordings. They keep access to recordings they've already received, but new group tags won't share with them anymore. If you need to fully revoke access to existing content, you'll need to manually revoke those internal shares.
+Removing members ends the access the group's tags and folders gave them, including recordings they already received through the group, and new group tags will not share with them anymore. A share the owner made by hand stays, as does access through another group.
 
 ### Creating and Managing Group Tags
 

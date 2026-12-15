@@ -13,9 +13,18 @@ src/services/transcription/
 ├── exceptions.py        # Custom exceptions
 └── connectors/
     ├── __init__.py
-    ├── openai_whisper.py    # OpenAI Whisper connector
-    ├── openai_transcribe.py # OpenAI GPT-4o transcribe connector
-    └── asr_endpoint.py      # Self-hosted ASR connector
+    ├── openai_whisper.py              # OpenAI Whisper connector
+    ├── openai_transcribe.py           # OpenAI GPT-4o transcribe connector
+    ├── azure_openai_transcribe.py     # Azure OpenAI transcribe connector
+    ├── mistral.py                     # Mistral Voxtral connector
+    ├── vibevoice.py                   # VibeVoice ASR connector
+    ├── alibaba_funasr.py              # Alibaba FunASR connector
+    ├── mossland.py                    # Mossland connector
+    ├── assemblyai.py                  # AssemblyAI connector
+    ├── tencent_asr.py                 # Tencent Cloud ASR connector
+    ├── openasr.py                     # OpenASR connector
+    ├── audiocpp.py                    # audio.cpp connector
+    └── asr_endpoint.py                # Self-hosted ASR connector
 ```
 
 ## Base Classes
@@ -36,6 +45,9 @@ class TranscriptionCapability(Enum):
     KNOWN_SPEAKERS = auto()        # Support for known speaker references
     SPEAKER_EMBEDDINGS = auto()    # Return speaker embeddings
     SPEAKER_COUNT_CONTROL = auto() # Support for min/max speaker count
+    EXACT_SPEAKER_COUNT = auto()   # Accepts exactly-N speakers only (no range)
+    HOTWORDS = auto()              # Hotword/keyword biasing (or prompt-based equivalent)
+    INITIAL_PROMPT = auto()        # Free-text initial prompt / context hint
     STREAMING = auto()             # Real-time streaming transcription
 ```
 

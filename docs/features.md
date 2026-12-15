@@ -87,7 +87,7 @@ Ambrose, the assistant, answers questions about a recording from its full transc
 
 Search across all your recordings using natural language questions instead of keywords through [Ask Ambrose](user-guide/inquire-mode.md). The [vector store](admin-guide/vector-store.md) must be configured for this feature to work. The semantic search understands meaning and context, finding relevant content even when exact words don't match. Ask questions like "When did we discuss the budget increase?" and get results from any recording that covered that topic, regardless of the specific terminology used.
 
-An optional [agentic mode](user-guide/inquire-mode.md#agent-mode-beta) (opt-in beta, `ENABLE_INQUIRE_AGENT=true`) replaces the single retrieval pass with an AI agent that searches, lists, and reads your recordings iteratively until it can answer. The interface shows each step live with a stop button, keeps a collapsible activity record on every answer, and cites sources as numbered markers with timestamps; clicking a citation opens the recording and starts playback at the cited moment. Per-user privacy settings control what the agent may read: transcripts are always available, while summaries and private notes are individual opt-ins enforced by removing the corresponding capability from the agent entirely.
+An optional [agentic mode](user-guide/inquire-mode.md#agent-mode-beta) (opt-in beta, `ENABLE_INQUIRE_AGENT=true`) replaces the single retrieval pass with an AI agent that searches, lists, and reads your recordings iteratively until it can answer. The interface shows each step live with a stop button, keeps a collapsible activity record on every answer, and cites sources as numbered markers with timestamps; clicking a citation opens the recording and starts playback at the cited moment. Per-user privacy settings control what the agent may read: transcripts are always available, while summaries are allowed by default and private notes are not, unless the user changes either setting, enforced by removing the corresponding capability from the agent entirely.
 
 ## Organization and Management
 
@@ -106,7 +106,7 @@ Organize recordings into folders for clean, project-based organization. Each rec
 Folders complement tags rather than replacing them. Use folders for primary organization (by project, client, or meeting type) and tags for cross-cutting categorization (status, topics, follow-ups).
 
 !!! note "Enabling Folders"
-    Folders are disabled by default. Administrators must set `enable_folders` to `true` in System Settings or set `ENABLE_FOLDERS=true` in the environment.
+    Folders are disabled by default. Administrators must set `enable_folders` to `true` in System Settings.
 
 See the [Folders Guide](user-guide/folders.md) for detailed usage instructions.
 
@@ -175,7 +175,7 @@ Share recordings directly with other users in your Speakr instance through secur
 
 Recipients with view access can read transcriptions, review summaries and notes, listen to audio, and use the AI chat feature to explore content. Edit permissions add the ability to modify metadata, update notes, and manage tags. Re-share permissions enable recipients to share with additional users and manage those downstream shares.
 
-Each user can maintain completely private personal notes on shared recordings. These notes remain invisible to the recording owner and other recipients, providing a secure space for individual observations and follow-ups. Access revocation is immediate and thorough - when you revoke someone's access, they lose all capabilities and their personal notes are automatically removed.
+Each user can maintain completely private personal notes on shared recordings. These notes remain invisible to the recording owner and other recipients, providing a secure space for individual observations and follow-ups. Access revocation is immediate: they lose all capabilities at once, while their personal notes on the recording are kept for a later share.
 
 The centralized share management interface shows all current shares with each recipient's permission level and share creation date. Modify permissions or revoke access instantly, maintaining complete control over collaborative access throughout the recording's lifecycle. Read more in the [Sharing & Collaboration guide](user-guide/sharing.md).
 
@@ -229,7 +229,7 @@ On the desktop, the recording list, the open recording and the player can be use
 
 Speakr provides [API token authentication](user-guide/api-tokens.md) for programmatic access to your recordings. Create personal access tokens from your Account Settings to authenticate automation tools, scripts, and custom integrations without sharing your password.
 
-Tokens are sent in the standard Authorization Bearer header or in the custom X-API-Token or API-Token headers. Each token is tied to your user account and provides the same access as logging in through the web interface.
+Tokens are sent in the standard Authorization Bearer header or in the custom X-API-Token or API-Token headers. Each token is tied to your user account. A token created without scopes provides the same access as logging in through the web interface; a scoped token can call only the operations within its scopes.
 
 ### Integration Support
 

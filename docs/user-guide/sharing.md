@@ -47,7 +47,7 @@ The unified share modal shows everyone who has access to a recording, making it 
 
 To change a person's permissions, click **Change permissions** (the user-gear icon) beside their name, check or clear **Allow editing** and **Allow re-sharing**, and click **Save**. The colored labels (Edit, Reshare, View) show the current permissions and are not buttons. The recording stays in the recipient's list with their personal notes. You can turn on a permission only if you hold it yourself, and only for shares you made. Turning off re-sharing does not remove the shares that person has already made; revoke their access to remove those. Shares made through a group tag or group folder follow the group and cannot be changed here.
 
-Revoking access is immediate and thorough. When you revoke someone's access, they lose the ability to view the recording, and any personal notes they created on the shared recording are removed. This ensures complete separation when collaboration ends.
+Revoking access is immediate. When you revoke someone's access, they lose the ability to view the recording. Their personal notes on it are kept, so if you share it with them again they find their notes as they left them.
 
 ### Personal Notes on Shared Recordings
 
@@ -60,7 +60,7 @@ One of internal sharing's most powerful features is support for personal notes. 
 
 This separation means you can freely annotate shared recordings with your own thoughts and action items without cluttering the shared content or requiring special permissions. The owner maintains control over the official summary while everyone can maintain their own personal notes.
 
-Personal notes persist until access is revoked. If the owner removes your access, your personal notes are automatically deleted since you no longer need notes on content you can't access. This automatic cleanup prevents orphaned data and maintains security.
+Personal notes survive a revocation. If the owner removes your access, you can no longer see the recording, but your personal notes are kept and are there again if the recording is shared with you later.
 
 ### Independent Inbox and Favorite Status
 

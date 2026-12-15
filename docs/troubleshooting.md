@@ -8,7 +8,7 @@ When something goes wrong with Speakr, this guide helps you identify and resolve
 
 When your Docker container refuses to start or immediately exits, the problem usually lies in your configuration. Check your [environment file](getting-started.md#step-3-configure-your-api-keys) first - a single typo in API keys or mismatched quotes can prevent startup. Review the [installation guide](getting-started/installation.md) for proper setup. Run `docker compose logs app` to see the actual error messages. Common culprits include port conflicts (another service using 8899), missing volume mounts, or incorrect file permissions on your data directory.
 
-If you see database connection errors, ensure your database file has proper permissions. The container runs as a specific user and needs read/write access to the data directories. On Linux systems, you might need to adjust ownership with `chown -R 1000:1000 ./uploads ./instance`.
+If you see database connection errors, ensure your database file has proper permissions. The stock image runs as root (it sets no user) and needs read/write access to the data directories. If you run the container as another user, adjust ownership on Linux with `chown -R 1000:1000 ./uploads ./instance`, using that user's ids.
 
 ### "table user_new already exists" on Startup (Fixed in v0.10.5-alpha)
 
@@ -227,7 +227,7 @@ To send the messages in this form from the first request for every model, turn o
 
 ### Speaker Identification Not Working
 
-[Speaker diarization](features.md#speaker-diarization) requires the [ASR endpoint](getting-started.md#required-transcription-service), not standard Whisper API. Configure speaker settings in [system settings](admin-guide/system-settings.md). Verify you've configured ASR settings correctly in your environment file. The ASR_BASE_URL should point to a valid ASR service that supports diarization.
+[Speaker diarization](features.md#speaker-diarization) requires a backend that supports it, such as the [ASR endpoint](getting-started.md#required-transcription-service) or OpenAI's `gpt-4o-transcribe-diarize` model, not the standard Whisper API. Configure speaker settings in [system settings](admin-guide/system-settings.md). Verify you've configured ASR settings correctly in your environment file. The ASR_BASE_URL should point to a valid ASR service that supports diarization.
 
 Even with ASR enabled, you must explicitly request diarization when uploading or reprocessing recordings. Speakr should do this by default, but user settings may override this behavior. Check the speaker count settings - if you set min and max speakers to 1, diarization effectively disables. Use reasonable ranges like 2-6 speakers for most recordings.
 
