@@ -25,7 +25,7 @@
                         class="tab"
                         :class="{'is-active': selectedTab === 'notes'}">
                     <span>${ t('notes.materials') }</span>
-                    <span v-if="materialsCount" class="tab__badge" v-text="materialsCount"></span>
+                    <span v-if="materialsCount" :title="materialsHint" class="tab__badge" v-text="materialsCount"></span>
                 </button>
                 <button v-if="hasRecordingStats"
                         @click="selectedTab = 'stats'"

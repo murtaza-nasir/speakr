@@ -2909,6 +2909,12 @@
     "upload": "Hochladen",
     "userProfile": "Benutzerprofil"
   },
+  "attachments": {
+    "title": "Anhänge",
+    "add": "Anhängen",
+    "limit": "{{size}} MB pro Datei",
+    "confirmDelete": "„{{name}}“ für alle mit Zugriff auf diese Aufnahme löschen?"
+  },
   "notes": {
     "materials": "Material",
     "cancelEdit": "Bearbeitung abbrechen",

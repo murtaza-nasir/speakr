@@ -2909,6 +2909,12 @@
     "upload": "上传",
     "userProfile": "用户资料"
   },
+  "attachments": {
+    "title": "附件",
+    "add": "添加附件",
+    "limit": "每个文件限 {{size}} MB",
+    "confirmDelete": "要删除「{{name}}」吗？所有能访问此录音的人都将无法再下载它。"
+  },
   "notes": {
     "materials": "资料",
     "cancelEdit": "取消编辑",

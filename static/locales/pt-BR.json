@@ -2909,6 +2909,12 @@
     "upload": "Enviar",
     "userProfile": "Perfil do usuário"
   },
+  "attachments": {
+    "title": "Anexos",
+    "add": "Anexar",
+    "limit": "{{size}} MB por arquivo",
+    "confirmDelete": "Excluir “{{name}}” para todos que têm acesso a esta gravação?"
+  },
   "notes": {
     "materials": "Materiais",
     "cancelEdit": "Cancelar edição",

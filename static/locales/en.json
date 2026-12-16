@@ -2909,6 +2909,12 @@
     "upload": "Upload",
     "userProfile": "User profile"
   },
+  "attachments": {
+    "title": "Attachments",
+    "add": "Attach files",
+    "limit": "{{size}} MB per file",
+    "confirmDelete": "Delete “{{name}}” for everyone with access to this recording?"
+  },
   "notes": {
     "materials": "Materials",
     "cancelEdit": "Cancel edit",
