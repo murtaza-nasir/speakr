@@ -2142,6 +2142,8 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # after tag/folder/user and admin-default resolution.
             recording.resolved_hotwords = hotwords or None
             recording.resolved_initial_prompt = initial_prompt or None
+            # The count belongs to the transcript this run replaces.
+            recording.transcript_corrections_applied = None
             db.session.commit()
 
             # Refused when the monthly transcription budget is used up
@@ -2555,8 +2557,11 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # before speaker labelling, the summary and indexing read it.
             if corrections:
                 from src.services.transcript_corrections import correct_transcript
-                recording.transcription = correct_transcript(
+                recording.transcription, corrected = correct_transcript(
                     recording.transcription, corrections, segmented=segmented)
+                # The wording was changed before it was saved: the number of
+                # replacements is kept with the recording and shown with its details.
+                recording.transcript_corrections_applied = corrected or None
 
             # Persist/correct audio duration cache when we have local access during processing.
             # Prefer the original job input path for billing consistency, but fall back to the

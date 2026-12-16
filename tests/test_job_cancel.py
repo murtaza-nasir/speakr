@@ -193,7 +193,8 @@ def _reprocess_snapshot(recording, kind='transcription'):
 
 def _completed_recording(user=None):
     recording = _recording(user, status='COMPLETED', transcription=TRANSCRIPT, summary=SUMMARY,
-                           resolved_hotwords='Speakr', transcription_requested_language='en')
+                           resolved_hotwords='Speakr', transcription_requested_language='en',
+                           transcript_corrections_applied=4)
     db.session.add(Event(recording_id=recording.id, title='Launch review',
                          start_datetime=datetime(2026, 12, 1, 9, 30), attendees='["Ada"]'))
     db.session.commit()
@@ -237,6 +238,8 @@ def test_a_waiting_reprocess_puts_the_recording_back(notices):
     assert recording.transcription == TRANSCRIPT
     assert recording.summary == SUMMARY
     assert recording.resolved_hotwords == 'Speakr'
+    # The count of automatic corrections belongs to the transcript that came back.
+    assert recording.transcript_corrections_applied == 4
     assert recording.error_message is None
     events = Event.query.filter_by(recording_id=recording.id).all()
     assert [(e.title, e.start_datetime, e.attendees) for e in events] == [

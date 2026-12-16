@@ -151,6 +151,13 @@ class Recording(db.Model):
     resolved_hotwords = db.Column(db.Text, nullable=True)
     resolved_initial_prompt = db.Column(db.Text, nullable=True)
 
+    # Replacements that the owner's automatic transcript corrections made in
+    # the stored transcript when it was transcribed
+    # (src/services/transcript_corrections.py). The rules changed the wording
+    # before it was saved, so the recording's details show the number. NULL:
+    # none, as for every recording from before the column existed.
+    transcript_corrections_applied = db.Column(db.Integer, nullable=True)
+
     # The prompt that produced the current summary (#584), in its editable
     # form: before {{variable}} substitution and without the instructions
     # added for one run. Source: 'tag', 'tags', 'folder', 'user', 'admin',
@@ -701,6 +708,7 @@ class Recording(db.Model):
             'prompt_variables': self.prompt_variables or {},
             'resolved_hotwords': self.resolved_hotwords,
             'resolved_initial_prompt': self.resolved_initial_prompt,
+            'transcript_corrections_applied': self.transcript_corrections_applied,
             'duplicate_info': duplicate_info,
             'shared_with_count': shared_with_count,
             'public_share_count': public_share_count,

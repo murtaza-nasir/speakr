@@ -58,7 +58,8 @@ _SUMMARY_PROMPT_FIELDS = ('summary_prompt_used', 'summary_prompt_source',
                           'summary_prompt_source_name', 'summary_prompt_user_id')
 _SNAPSHOT_FIELDS = {
     'transcription': ('transcription', 'summary', 'status', 'error_message',
-                      'transcription_requested_language', 'resolved_hotwords', 'resolved_initial_prompt')
+                      'transcription_requested_language', 'resolved_hotwords', 'resolved_initial_prompt',
+                      'transcript_corrections_applied')
                      + _SUMMARY_PROMPT_FIELDS,
     'summary': ('summary', 'status', 'error_message') + _SUMMARY_PROMPT_FIELDS,
 }

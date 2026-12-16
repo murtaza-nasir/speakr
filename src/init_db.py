@@ -509,6 +509,9 @@ def _run_migrations(app, engine):
         add_column('recording', 'resolved_hotwords', 'TEXT')
         add_column('recording', 'resolved_initial_prompt', 'TEXT')
 
+        # Replacements made by the automatic transcript corrections (#828)
+        add_column('recording', 'transcript_corrections_applied', 'INTEGER')
+
         # The prompt that produced the current summary, its source and whose
         # run it was (#584). No backfill: older summaries have none.
         for column, column_type in (('summary_prompt_used', 'TEXT'),

@@ -1824,7 +1824,10 @@
   "detail": {
     "hints": "Hints",
     "hintsUsed": "Transcription hints used for this recording",
-    "more": "More"
+    "more": "More",
+    "corrections": "Automatic corrections",
+    "correctionsApplied": "{{count}} automatic correction applied",
+    "correctionsAppliedPlural": "{{count}} automatic corrections applied"
   },
   "dialogs": {
     "deleteRecording": {

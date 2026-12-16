@@ -23,7 +23,7 @@ from tests.test_diarization_label_normalization import (  # noqa: F401
 
 
 def plain(text, value):
-    return rules.correct_transcript(text, value, segmented=False)
+    return rules.correct_transcript(text, value, segmented=False)[0]
 
 
 def test_rules_accept_windows_line_endings_and_ignore_blank_lines_and_outer_whitespace():
@@ -96,17 +96,33 @@ def test_terms_that_start_inside_and_outside_a_word_keep_the_longest_match():
         assert plain('x+1', value) == 'xplus one'
 
 
+def test_the_number_of_replacements_is_returned_with_the_text():
+    value = 'Kora => Cora\nAnn => Anne'
+    assert rules.correct_transcript('Kora, Kora and Ann.', value, segmented=False) == ('Cora, Cora and Anne.', 3)
+    assert rules.correct_transcript('Nothing to do.', value, segmented=False) == ('Nothing to do.', 0)
+    assert rules.correct_transcript('Kora', None, segmented=False) == ('Kora', 0)
+    text = json.dumps([{'speaker': 'Kora', 'sentence': 'Kora Kora'}, {'speaker': 'B', 'sentence': 'Ann'},
+                       {'speaker': 'B', 'sentence': 'none'}])
+    corrected, count = rules.correct_transcript(text, value, segmented=True)
+    assert count == 3
+    assert [(s['speaker'], s['sentence']) for s in json.loads(corrected)] == [
+        ('Kora', 'Cora Cora'), ('B', 'Anne'), ('B', 'none')]
+    # A rule with the same text on both sides changes nothing and counts nothing.
+    assert rules.correct_transcript('Kora Ann', 'Kora => Kora\nAnn => Anne', segmented=False) == ('Kora Anne', 1)
+    assert rules.correct_transcript(text, 'Kora => Kora', segmented=True) == (text, 0)
+
+
 def test_no_matching_rule_preserves_the_exact_serialization():
     original = '[ { "speaker":"Ann", "sentence":"other", "start_time":1.0 } ]'
     for value in (None, '', 'Ann => Anne'):
-        assert rules.correct_transcript(original, value, segmented=True) == original
+        assert rules.correct_transcript(original, value, segmented=True) == (original, 0)
     assert plain(original, 'Ann => Anne') == original.replace('Ann', 'Anne')
 
 
 def test_bound_expansion_across_segments_and_keep_all_or_none(monkeypatch):
     monkeypatch.setattr(rules, 'MAX_ADDED_CHARACTERS', 3)
     text = json.dumps([{'sentence': 'a'}, {'sentence': 'a'}])
-    assert rules.correct_transcript(text, 'a => abc', segmented=True) == text
+    assert rules.correct_transcript(text, 'a => abc', segmented=True) == (text, 0)
     assert plain('a a', 'a => abc') == 'a a'
     assert plain('a', 'a => abcd') == 'abcd'
 
@@ -125,7 +141,7 @@ def test_any_failure_keeps_the_transcript_without_logging_the_text(monkeypatch, 
     monkeypatch.setattr(rules, '_pattern', fail)
     text = json.dumps([{'sentence': 'Kora speaks'}])
     assert plain('Kora speaks', 'Kora => Cora') == 'Kora speaks'
-    assert rules.correct_transcript(text, 'Kora => Cora', segmented=True) == text
+    assert rules.correct_transcript(text, 'Kora => Cora', segmented=True) == (text, 0)
     assert 'Kora' not in caplog.text and 'private' not in caplog.text
 
 
@@ -204,6 +220,36 @@ def test_plain_chunks_use_the_final_merged_text_once(recording, tmp_path, monkey
     _ingest(recording, connector, needs_chunking=True, task=run)
     assert len(connector.requests) == 2
     assert _stored_text(recording) == 'Acme Labs'
+
+
+def _applied(recording):
+    db.session.expire_all()
+    row = db.session.get(Recording, recording.id)
+    return row.transcript_corrections_applied, row.to_dict(include_html=False)['transcript_corrections_applied']
+
+
+def test_the_number_of_replacements_is_kept_with_the_recording(recording):
+    _set_rules(recording, 'Kora => Cora\nAnn => Anne')
+    _ingest(recording, _FakeConnector(_reply('A', 'Kora, Ann and Kora.')))
+    assert _applied(recording) == (3, 3)
+    # A transcription in which no rule matches has no count, and neither has
+    # the next one after the rules are removed.
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='Nobody of that name.')))
+    assert _applied(recording) == (None, None)
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+    assert _applied(recording) == (1, 1)
+    _set_rules(recording, None)
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+    assert _applied(recording) == (None, None)
+
+
+def test_a_failed_transcription_has_no_count_of_the_transcript_it_replaced(recording):
+    _set_rules(recording, 'Kora => Cora')
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+    assert _applied(recording) == (1, 1)
+    _ingest(recording, _FakeConnector(TranscriptionResponse(text='')))
+    assert _stored_text(recording) is None
+    assert _applied(recording) == (None, None)
 
 
 def test_changing_rules_only_affects_the_next_asr_run(recording):

@@ -110,42 +110,45 @@ def _pattern(terms):
 
 
 def correct_transcript(text, value, *, segmented):
-    """Match once, longest first at a position. Leave labels and timestamps alone.
+    """Return the corrected text and the number of replacements made.
+
+    Match once, longest first at a position. Leave labels and timestamps alone.
+    After a failure the text is returned as given, with a count of 0.
 
     The caller knows which storage format it used. Plain speech can itself
     resemble JSON. Do not infer the format from what someone said.
     """
     if not text or not value:
-        return text
+        return text, 0
     try:
         rules = parse_rules(value)
         if not rules:
-            return text
+            return text, 0
         pattern = _pattern(rules)
-        added = 0
+        added = count = 0
 
         def replace(match):
-            nonlocal added
+            nonlocal added, count
             original = match.group()
             replacement = rules[original]
             added += max(0, len(replacement) - len(original))
             if added > MAX_ADDED_CHARACTERS:
                 raise ValueError('Too much transcript expansion')
+            count += replacement != original
             return replacement
 
         if not segmented:
-            return pattern.sub(replace, text)
+            return pattern.sub(replace, text), count
 
         segments = json.loads(text)
-        changed = False
         for segment in segments:
             sentence = segment.get('sentence')
             if isinstance(sentence, str):
                 segment['sentence'] = pattern.sub(replace, sentence)
-                changed |= segment['sentence'] != sentence
-        return json.dumps(segments, ensure_ascii=False) if changed else text
+        # Without a replacement the text is returned in its exact serialization.
+        return (json.dumps(segments, ensure_ascii=False), count) if count else (text, 0)
     except Exception:
         # Whatever goes wrong, a transcript is never lost or partially
         # rewritten. The text and the rules stay out of the log.
         logger.warning('Skipped transcript corrections, keeping the original transcription')
-        return text
+        return text, 0

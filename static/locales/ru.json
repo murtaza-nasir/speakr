@@ -1824,7 +1824,10 @@
   "detail": {
     "hints": "Подсказки",
     "hintsUsed": "Подсказки транскрипции, использованные для этой записи",
-    "more": "Ещё"
+    "more": "Ещё",
+    "corrections": "Автоматические исправления",
+    "correctionsApplied": "{{count}} автоматическое исправление",
+    "correctionsAppliedPlural": "Автоматических исправлений: {{count}}"
   },
   "dialogs": {
     "deleteRecording": {

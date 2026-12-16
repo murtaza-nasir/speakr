@@ -1824,7 +1824,10 @@
   "detail": {
     "hints": "提示",
     "hintsUsed": "本次录音使用的转录提示",
-    "more": "更多"
+    "more": "更多",
+    "corrections": "自动纠正",
+    "correctionsApplied": "已自动纠正 {{count}} 处",
+    "correctionsAppliedPlural": "已自动纠正 {{count}} 处"
   },
   "dialogs": {
     "deleteRecording": {

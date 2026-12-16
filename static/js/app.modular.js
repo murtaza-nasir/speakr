@@ -3415,6 +3415,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                 }
 
+                // The owner's automatic corrections changed the wording of
+                // this transcript before it was saved (#828).
+                if (recording.transcript_corrections_applied > 0) {
+                    metadata.push({
+                        icon: 'fas fa-right-left',
+                        text: tc('detail.correctionsApplied', recording.transcript_corrections_applied)
+                    });
+                }
+
                 if (recording.original_filename) {
                     const maxLength = 30;
                     const truncated = recording.original_filename.length > maxLength

@@ -186,6 +186,7 @@
         </template>
         <div v-if="selectedRecording.resolved_hotwords"><dt v-text="t('form.hotwords')"></dt><dd dir="auto" class="whitespace-pre-wrap" v-text="selectedRecording.resolved_hotwords"></dd></div>
         <div v-if="selectedRecording.resolved_initial_prompt"><dt v-text="t('form.initialPrompt')"></dt><dd dir="auto" class="whitespace-pre-wrap" v-text="selectedRecording.resolved_initial_prompt"></dd></div>
+        <div v-if="selectedRecording.transcript_corrections_applied > 0" data-phone-info-corrections><dt v-text="t('detail.corrections')"></dt><dd v-text="tc('detail.correctionsApplied', selectedRecording.transcript_corrections_applied)"></dd></div>
     </dl>
     <button v-if="selectedRecording.duplicate_info" type="button" class="ph-row ph-row--warn" data-phone-action="duplicates"
             @click="closePhoneSheet(); openDuplicatesModal(selectedRecording.duplicate_info)">

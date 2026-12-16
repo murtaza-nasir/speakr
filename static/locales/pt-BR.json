@@ -1824,7 +1824,10 @@
   "detail": {
     "hints": "Dicas",
     "hintsUsed": "Dicas de transcrição usadas nesta gravação",
-    "more": "Mais"
+    "more": "Mais",
+    "corrections": "Correções automáticas",
+    "correctionsApplied": "{{count}} correção automática aplicada",
+    "correctionsAppliedPlural": "{{count}} correções automáticas aplicadas"
   },
   "dialogs": {
     "deleteRecording": {

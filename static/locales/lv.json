@@ -1824,7 +1824,10 @@
   "detail": {
     "hints": "Palīglīdzekļi",
     "hintsUsed": "Šim ierakstam izmantotie transkripcijas palīglīdzekļi",
-    "more": "Vairāk"
+    "more": "Vairāk",
+    "corrections": "Automātiskie labojumi",
+    "correctionsApplied": "{{count}} automātisks labojums",
+    "correctionsAppliedPlural": "Automātiski labojumi: {{count}}"
   },
   "dialogs": {
     "deleteRecording": {
