@@ -42,7 +42,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, check_common, en, login, open_page  # noqa: E402
+from browser_checks import PageProblems, check_common, en, login, open_page, precondition_unmet  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
 BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
@@ -701,7 +701,7 @@ def test_a_recording_shows_the_number_of_automatic_corrections(browser, count, t
         login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
         listing = page.request.get(f"{BASE}/api/recordings?per_page=50").json()["recordings"]
         if not listing:
-            pytest.skip("no seeded recordings on this instance (tests/e2e/seed_recordings.py)")
+            precondition_unmet("no seeded recordings on this instance (tests/e2e/seed_recordings.py)")
         rid = listing[0]["id"]
 
         def recording(route):
