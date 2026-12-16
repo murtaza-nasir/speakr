@@ -1,6 +1,9 @@
 """Recording files, their access boundary and the actual bytes charged."""
 
 import io
+import json
+import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import quote
@@ -9,7 +12,7 @@ import pytest
 
 from src.api import attachments
 from src.app import app, db
-from src.models import InternalShare, Recording, RecordingAttachment, SystemSetting, User
+from src.models import InternalShare, Recording, RecordingAttachment, Share, SystemSetting, User
 from src.services import storage_quota
 from src.services.storage import StorageService
 from src.services.storage.factory import StorageSettings
@@ -25,7 +28,8 @@ def files(world, tmp_path, monkeypatch):
         backend='local', local_root=str(tmp_path), key_prefix='custom', staging_dir=str(tmp_path / '_staging'),
         presign_ttl_seconds=60, presign_public_ttl_seconds=60, s3_bucket_name='bucket'))
     monkeypatch.setattr(attachments, 'get_storage_service', lambda: storage)
-    keys = ('enable_attachments', 'max_attachment_size_mb', 'enable_internal_sharing')
+    keys = ('enable_attachments', 'max_attachment_size_mb', 'enable_internal_sharing',
+            'enable_public_sharing', 'allow_public_attachments')
     with app.app_context():
         saved = {row.key: row.value for row in SystemSetting.query.filter(SystemSetting.key.in_(keys))}
         for key in keys:
@@ -37,6 +41,7 @@ def files(world, tmp_path, monkeypatch):
     yield world
     with app.app_context():
         db.session.rollback()
+        Share.query.filter_by(user_id=world['owner']).delete()
         for model in (RecordingAttachment, InternalShare):
             model.query.filter_by(recording_id=world['rec']).delete()
         db.session.commit()
@@ -211,3 +216,82 @@ def test_s3_download_is_proxied_and_the_temporary_copy_is_removed(files):
     assert not Path(path).exists()
     assert files['owner_client'].delete(url).status_code == 204
     client.delete_object.assert_called_once_with(Bucket=bucket, Key=key)
+
+
+def _link(files, **flags):
+    return files['owner_client'].post(f"/api/recording/{files['rec']}/share", json=flags,
+                                      base_url='https://localhost')
+
+
+def _public_data(visitor, url):
+    page = visitor.get(url)
+    assert page.status_code == 200
+    return json.loads(re.search(r'id="share-data">(.*?)</script>', page.text, re.S).group(1))
+
+
+def test_links_opt_in_independently_of_notes_and_recheck_every_download(files):
+    owner, visitor = files['owner_client'], app.test_client()
+    link = _link(files, share_notes=False).json['share']
+    assert link['share_attachments'] is False
+    item = upload(files, name='private.pdf').json
+    page = f"/share/{link['public_id']}"
+    download = f"/share/attachments/{link['public_id']}/{item['id']}"
+    update = f"/api/share/{link['id']}"
+    assert 'private.pdf' not in visitor.get(page).text
+    assert visitor.get(download).status_code == 404
+    assert owner.put(update, json={'share_attachments': 'maybe'}).status_code == 400
+    assert owner.put(update, json={'share_attachments': True}).status_code == 200
+    data = _public_data(visitor, page)
+    assert data['attachments'] == [item] and data['notes'] is None
+    assert owner.put(update, json={'share_summary': False}).json['share']['share_attachments']
+    with visitor.get(download) as response:
+        assert response.data == b'content'
+        assert response.headers['Content-Disposition'].startswith('attachment;')
+        assert response.cache_control.no_store
+    assert owner.put(update, json={'share_attachments': 'false'}).status_code == 200
+    assert visitor.get(download).status_code == 404
+    assert _link(files, share_attachments=True).json['share']['id'] == link['id']
+    assert owner.delete(update).status_code == 200
+    assert visitor.get(download).status_code == 404
+
+
+@pytest.mark.parametrize('switch', ['allow_public_attachments', 'enable_attachments'])
+def test_admin_restricts_even_an_existing_link(files, switch):
+    visitor = app.test_client()
+    link = _link(files, share_attachments=True).json['share']
+    item = upload(files, name='later.pdf').json
+    page = f"/share/{link['public_id']}"
+    url = f"/share/attachments/{link['public_id']}/{item['id']}"
+    assert _public_data(visitor, page)['attachments'] == [item]
+    with app.app_context():
+        system_settings.save(switch, 'false')
+    assert 'later.pdf' not in visitor.get(page).text
+    assert visitor.get(url).status_code == 404
+    assert _link(files, force_new=True, share_attachments=True).status_code == 403
+    c = files['owner_client']
+    assert not c.get('/api/permissions/can-share-publicly').json['can_share_attachments']
+    assert c.put(f"/api/share/{link['id']}", json={'share_attachments': True}).status_code == 403
+    assert c.post(f"/api/v1/recordings/{files['rec']}/share", json={'share_attachments': True},
+                  base_url='https://localhost').status_code == 403
+    if switch == 'allow_public_attachments':
+        with c.get(files['url'] + '/' + item['id']) as response:
+            assert response.data == b'content'
+
+
+@pytest.mark.parametrize('reason', ['expired', 'permission', 'sharing_off', 'another_recording'])
+def test_public_download_needs_an_active_link_for_this_recording(files, reason):
+    item = upload(files).json
+    link = _link(files, share_attachments=True).json['share']
+    with app.app_context():
+        share = db.session.get(Share, link['id'])
+        if reason == 'expired':
+            share.expires_at = datetime.utcnow() - timedelta(seconds=1)
+        elif reason == 'permission':
+            share.user.can_share_publicly = False
+        elif reason == 'sharing_off':
+            system_settings.save('enable_public_sharing', 'false')
+        else:
+            share.recording = Recording(user_id=files['owner'], title='Other')
+        db.session.commit()
+    url = f"/share/attachments/{link['public_id']}/{item['id']}"
+    assert app.test_client().get(url).status_code == 404

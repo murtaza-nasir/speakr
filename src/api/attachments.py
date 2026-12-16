@@ -4,7 +4,7 @@ import os
 from contextlib import ExitStack
 from uuid import uuid4
 
-from flask import Blueprint, current_app, jsonify, request, send_file
+from flask import Blueprint, abort, current_app, jsonify, request, send_file
 from flask_login import current_user, login_required
 from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -12,6 +12,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from src.database import db
 from src.models import RecordingAttachment
 from src.services import audit, recording_access, storage_quota
+from src.services.public_shares import active_share_or_404, link_includes_attachments
 from src.services.storage import get_storage_service
 from src.utils import system_settings
 from src.utils.filenames import clean_download_name, content_disposition, download_fallback_name, shorten_filename
@@ -143,7 +144,22 @@ def _download(recording_id, attachment_id):
     except FileNotFoundError:
         return jsonify(api_error('not_found')), 404
     except Exception as exc:
-        return internal_error(exc)
+        # A public download path contains the link secret.
+        current_app.logger.error("Attachment download failed for recording %s: %s",
+                                 recording_id, type(exc).__name__)
+        return jsonify(api_error('unexpected_error')), 500
+
+
+@attachments_bp.get('/share/attachments/<string:public_id>/<string:attachment_id>')
+def download_shared_attachment(public_id, attachment_id):
+    share = active_share_or_404(public_id)
+    if not link_includes_attachments(share):
+        abort(404)
+    response = current_app.make_response(_download(share.recording_id, attachment_id))
+    if response.status_code == 200:
+        audit.record('recording.downloaded', actor_kind='public_link', recording_id=share.recording_id,
+                     recording_owner_id=share.user_id, details={'part': 'attachment'})
+    return response
 
 
 @attachments_bp.get(FILES + '/<string:attachment_id>')

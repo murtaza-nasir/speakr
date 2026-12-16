@@ -113,8 +113,8 @@ EVENTS = {
     'share.internal.changed': ('share', frozenset({
         'share_id', 'can_edit', 'can_reshare', 'old_can_edit', 'old_can_reshare', 'imported'})),
     'share.internal.revoked': ('share', frozenset({'share_id', 'cascade', 'imported'})),
-    'share.public.created': ('share', frozenset({'share_id', 'share_summary', 'share_notes', 'expires'})),
-    'share.public.changed': ('share', frozenset({'share_id', 'share_summary', 'share_notes', 'expires'})),
+    'share.public.created': ('share', frozenset({'share_id', 'share_summary', 'share_notes', 'share_attachments', 'expires'})),
+    'share.public.changed': ('share', frozenset({'share_id', 'share_summary', 'share_notes', 'share_attachments', 'expires'})),
     'share.public.revoked': ('share', frozenset({'share_id'})),
     'share.public.opened': ('share', frozenset({'share_id'})),
     'share.public.media.played': ('share', frozenset({'share_id'})),

@@ -102,12 +102,16 @@ class TestDatabaseMigrations(unittest.TestCase):
         with self.app.app_context():
             tables = self._get_table_names()
             expected_tables = [
-                'user', 'recording', 'transcript_chunk', 'tag',
+                'user', 'recording', 'recording_attachment', 'transcript_chunk', 'tag',
                 'folder', 'share', 'internal_share', 'system_setting',
                 'speaker', 'processing_job', 'group', 'group_membership',
             ]
             for table in expected_tables:
                 self.assertIn(table, tables, f"Missing table: {table}")
+
+    def test_public_link_attachment_permission(self):
+        with self.app.app_context():
+            self.assertIn('share_attachments', self._get_column_names('share'))
 
     def test_user_migration_columns(self):
         """Verify columns added by migrations exist on the user table."""

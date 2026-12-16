@@ -23,6 +23,7 @@ class Share(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     share_summary = db.Column(db.Boolean, default=True)
     share_notes = db.Column(db.Boolean, default=True)
+    share_attachments = db.Column(db.Boolean, default=False, nullable=False, server_default=db.false())
     # After this time the public link answers 404 (API v1 expires_in_days).
     expires_at = db.Column(db.DateTime, nullable=True)
 
@@ -36,6 +37,10 @@ class Share(db.Model):
         db.Index('ix_share_user_id', 'user_id'),
     )
 
+    def content_flags(self):
+        return {'share_summary': bool(self.share_summary), 'share_notes': bool(self.share_notes),
+                'share_attachments': bool(self.share_attachments)}
+
     def to_dict(self, sharing_enabled=None):
         """Convert model to dictionary representation.
 
@@ -46,8 +51,7 @@ class Share(db.Model):
             'public_id': self.public_id,
             'recording_id': self.recording_id,
             'created_at': self.created_at.isoformat() if self.created_at else None,
-            'share_summary': self.share_summary,
-            'share_notes': self.share_notes,
+            **self.content_flags(),
             'recording_title': self.recording.title if self.recording else "N/A",
             'audio_available': self.recording.audio_deleted_at is None if self.recording else True,
             'expires_at': self.expires_at.isoformat() if self.expires_at else None,
