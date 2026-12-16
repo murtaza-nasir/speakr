@@ -7,6 +7,8 @@ Speakr stores recording audio on one of two backends, selected with a single env
 
 The backend is set with `FILE_STORAGE_BACKEND`. Local remains the default, so an existing deployment is unaffected until it opts in.
 
+[Recording attachments](system-settings.md#recording-attachments) use the selected backend too. Include them in your backups. Speakr checks access on each download and serves the file itself, using temporary disk space for S3 downloads. Removing the audio keeps the attachments. Full recording deletion removes them from storage.
+
 ## When to use object storage
 
 Object storage is worth adopting when one or more of the following applies:

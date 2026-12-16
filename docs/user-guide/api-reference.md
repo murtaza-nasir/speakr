@@ -1140,7 +1140,7 @@ POST /api/v1/recordings/{id}/delete-audio
 
 **Scope:** `delete`
 
-Deletes the recording's media file (the video, for a recording with retained video) and keeps the transcript, summary and notes. Requires the same permission as deleting the recording. Returns `409` when the audio is already removed or the recording is still processing.
+Deletes the recording's media file (the video, for a recording with retained video) and keeps the transcript, summary, notes and attachments. Requires the same permission as deleting the recording. Returns `409` when the audio is already removed or the recording is still processing.
 
 **Response:**
 
@@ -1183,13 +1183,14 @@ POST /api/v1/recordings/{id}/share
 Only the recording's owner can create a link. Without `force_new`, the newest link of the recording is reused.
 
 ```json
-{"share_summary": true, "share_notes": false, "force_new": false, "update_existing": false, "expires_in_days": 30}
+{"share_summary": true, "share_notes": false, "share_attachments": false, "force_new": false, "update_existing": false, "expires_in_days": 30}
 ```
 
 | Field | Default | Meaning |
 |-------|---------|---------|
 | `share_summary` | `true` | Show the summary on the shared page |
 | `share_notes` | `false` | Show the owner's notes. Off unless asked (the web dialog defaults to on). |
+| `share_attachments` | `false` | Allow downloads of current and future attachments through this link. |
 | `force_new` | `false` | Create a new link even when one exists |
 | `update_existing` | `false` | Give a reused link the flags of this request. Without it a reused link keeps its flags, and `flags_differ` says when they differ from the request. |
 | `expires_in_days` | none | 1 to 3650; after that the link answers `404`. Applied only when a new link is created: a reused link keeps its existing expiration. |
@@ -1201,7 +1202,7 @@ Only the recording's owner can create a link. Without `force_new`, the newest li
   "share_url": "https://speakr.example.com/share/AbC123",
   "existing": true,
   "flags_differ": false,
-  "share": {"id": 31, "share_summary": true, "share_notes": false,
+  "share": {"id": 31, "share_summary": true, "share_notes": false, "share_attachments": false,
             "created_at": "2026-10-02T09:00:00.000000Z", "expires_at": null, "active": true}
 }
 ```
@@ -1211,6 +1212,8 @@ Only the recording's owner can create a link. Without `force_new`, the newest li
 `expires_in_days` is read only on the path that creates a link. Without `force_new`, the answer is an existing link and its `expires_at` is unchanged, even when the request sent a different number of days. To get a link with a new expiration, send `force_new: true`; the earlier link keeps its own expiry and continues to work until it expires or is revoked.
 
 `403` with `code` `feature_disabled` (public sharing is off), `not_permitted` (your account may not create public links) or `https_required` (the link would not be an HTTPS link: when `APP_BASE_URL` is set, its scheme decides and links use that address; otherwise the request must arrive over HTTPS, and behind a reverse proxy Speakr reads `X-Forwarded-Proto`, see `TRUSTED_PROXY_HOPS` and `TRUSTED_PROXIES`). Creation does not check that the instance is reachable from the internet; the link only opens from a network that can reach its address.
+
+Requesting `share_attachments: true` while attachments or public attachment access are disabled returns `403` with `code` `public_attachments_disabled`. The returned flag describes the saved choice. Site settings can block downloads even when the flag is true.
 
 ### List Share Links
 

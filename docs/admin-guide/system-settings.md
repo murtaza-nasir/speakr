@@ -33,6 +33,18 @@ Raising these limits allows longer recordings but requires careful consideration
 
 If users frequently hit the limit, consider whether they really need single recordings that long. Often, splitting long sessions into logical segments produces better results - easier to review, faster to process, and more focused summaries.
 
+## Recording attachments
+
+These settings take effect without a restart. The environment variable sets the default until you save an override in System Settings.
+
+| Setting | Environment variable | Default | Effect |
+|---|---|---|---|
+| `enable_attachments` | `ENABLE_ATTACHMENTS` | `true` | Owners can attach files in [Materials](../user-guide/transcripts.md#attaching-files). People with access inside Speakr can download them. Turning this off hides files and blocks uploads, downloads and individual file deletion. |
+| `max_attachment_size_mb` | `MAX_ATTACHMENT_SIZE_MB` | `10` | Positive whole MB per file (1 MB = 1,048,576 bytes). Lowering this limit affects new uploads only. Allow room for multipart form data in your reverse proxy's request limit. |
+| `allow_public_attachments` | `ALLOW_PUBLIC_ATTACHMENTS` | `true` | Owners may opt in on individual [public links](../user-guide/sharing.md#creating-a-share-link). New and pre-upgrade links exclude files by default. A link with access includes future uploads too. |
+
+Turning off either switch blocks file downloads on existing public links. Turning it back on restores the saved link choices. Stored files still count towards the owner's [storage quota](user-management.md) with attachments disabled.
+
 ## ASR Timeout Settings
 
 The ASR timeout determines how long Speakr will wait for advanced transcription services to complete their work. The default 1,800 seconds (30 minutes) handles most recordings, but you might need to adjust based on your transcription service and typical file sizes.

@@ -21,8 +21,8 @@ or programmatically via the `/api/v1/webhooks` API.
 | `recording.events.extracted` | Calendar event extraction finished and produced at least one event | `recording_id`, `title`, `events_count` |
 | `recording.updated` | A change a user can see, from the web app or the API (see below) | `recording_id`, `title`, `fields_changed` (list of strings), `updated_at` |
 | `recording.deleted` | Recording removed | `recording_id`, `title` |
-| `recording.share.created` | A public share link was created | `recording_id`, `share_id`, `share_summary`, `share_notes` |
-| `recording.share.revoked` | A public share link was revoked | `recording_id`, `share_id`, `share_summary`, `share_notes` |
+| `recording.share.created` | A public share link was created | `recording_id`, `share_id`, `share_summary`, `share_notes`, `share_attachments` |
+| `recording.share.revoked` | A public share link was revoked | `recording_id`, `share_id`, `share_summary`, `share_notes`, `share_attachments` |
 | `meeting_bot.started` | A meeting bot was sent to a meeting | `bot_id`, `platform`, `title`, `state` |
 | `meeting_bot.recording` | A meeting bot started recording | `bot_id`, `platform`, `title`, `state`, `recording_started_at` |
 | `meeting_bot.ended` | A meeting bot left its meeting; `recording.created` follows when the audio is stored | `bot_id`, `platform`, `title`, `state`, `recording_started_at`, `ended_at` |
@@ -69,6 +69,7 @@ app, through API v1 or by a speaker rename or merge. `fields_changed` uses these
 | `events` | extracted calendar events changed |
 | `is_inbox`, `is_highlighted`, `is_archived` | the owner's flags |
 | `audio` | the audio was removed |
+| `attachments` | a file was attached or removed. The event omits the filename and contents. |
 | `deletion_exempt`, `prompt_variables` | that setting |
 
 Status changes during processing fire no `recording.updated`; the lifecycle events above

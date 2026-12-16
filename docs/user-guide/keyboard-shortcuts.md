@@ -52,7 +52,7 @@ The list keys are not handled while the list is hidden or in selection mode. The
 | Key | Action |
 |---|---|
 | `1` | Show the summary |
-| `2` | Show the notes |
+| `2` | Show Materials (notes and attachments) |
 | `3` | Show the speaker stats |
 | `4` | Show the events |
 | `v` | Switch between simple and bubble view |
