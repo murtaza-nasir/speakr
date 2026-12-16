@@ -1015,11 +1015,13 @@ def admin_get_stats():
 
     # Join only recordings with retained files and order by a NULL-safe
     # total so empty accounts cannot outrank them on PostgreSQL (#393).
+    # recordings_count keeps its meaning: recordings whose audio is kept. A
+    # recording joined only for its attachments adds to the storage alone.
     storage_used = storage_total()
     top_users_query = db.session.query(
         User.id,
         User.username,
-        db.func.count(Recording.id).label('recordings_count'),
+        db.func.count(db.case((Recording.audio_deleted_at.is_(None), Recording.id))).label('recordings_count'),
         storage_used.label('storage_used')
     ).join(
         Recording,

@@ -114,7 +114,9 @@ def test_attachments_count_once_even_without_audio(stats_fixture):
     assert top[stats_fixture['tag'] + '_has_files']['storage_used'] == 8030
     other = top[stats_fixture['tag'] + '_also_has']
     assert other['storage_used'] == 9030
-    assert other['recordings_count'] == 2
+    # The count keeps its meaning from before attachments: recordings whose
+    # audio is kept. The recording without audio adds its file to the storage only.
+    assert other['recordings_count'] == 1
 
 
 def test_an_empty_account_reports_zero_rather_than_null(stats_fixture):
