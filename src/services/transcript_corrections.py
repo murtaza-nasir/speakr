@@ -16,10 +16,16 @@ MAX_TERM = 120
 # Bound expansion for the whole recording, including all its segments.
 MAX_ADDED_CHARACTERS = 100_000
 
-# Scripts in which consecutive words commonly touch: Chinese characters and
-# Japanese kana. A term in one of them needs no boundary, so "李名" can match
-# in "请李名发言".
-_CONTINUOUS = r'\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af'
+# Scripts in which consecutive words commonly touch. A term in one of them
+# needs no boundary, so "李名" can match in "请李名发言":
+# - Chinese characters and Japanese kana;
+# - Korean, where a particle is attached to its noun ("김철수는");
+# - Thai, Lao, Myanmar and Khmer, written without spaces between words.
+_CONTINUOUS = (
+    r'\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af'
+    r'\u1100-\u11ff\u3130-\u318f\uac00-\ud7af'
+    r'\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff'
+)
 
 
 @functools.lru_cache(maxsize=1)

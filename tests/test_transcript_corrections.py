@@ -67,6 +67,15 @@ def test_word_edges_protect_names_accents_and_identifiers_but_allow_continuous_t
     assert plain('Мария, Марияна', 'Мария => Маша') == 'Маша, Марияна'
 
 
+def test_korean_particles_and_scripts_without_spaces_need_no_boundary():
+    assert plain('김철수는 김철수가 김철수', '김철수 => 김철호') == '김철호는 김철호가 김철호'
+    assert plain('สวัสดีครับคุณสมชายมาแล้ว', 'สมชาย => สมศักดิ์') == 'สวัสดีครับคุณสมศักดิ์มาแล้ว'
+    # A vowel written above or below still belongs to the consonant before it.
+    assert plain('สมิ สม', 'สม => X') == 'สมิ X'
+    assert plain('ສະບາຍດີ', 'ບາຍ => X') == 'ສະXດີ'
+    assert plain('សួស្តីបងសុខា', 'សុខា => សុភា') == 'សួស្តីបងសុភា'
+
+
 def test_a_combining_mark_continues_a_word_in_every_script():
     """A vowel sign or a point is no letter for \\w, yet the word goes on."""
     assert plain('राम रामायण', 'राम => श्याम') == 'श्याम रामायण'
