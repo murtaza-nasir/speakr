@@ -398,6 +398,35 @@ def test_status_endpoint_never_probes(admin_client):
     probe.assert_not_called()
 
 
+def test_the_status_says_whether_vectors_are_computed_on_this_server(admin_client, monkeypatch, tmp_path):
+    """The admin page reads the state of the local extractor, with the cause
+    in one word when it is not active, and the path it was looked for at."""
+    from src.services import local_voice_embeddings as local
+    client, (admin_id, _) = admin_client
+    _login(client, admin_id)
+    monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS', raising=False)
+    monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDING_MODEL', raising=False)
+    local._checked.clear()
+    body = client.get('/admin/voice-embeddings/status').get_json()
+    assert body['local'] == {'state': 'no_model_path', 'enabled': True, 'model_path': None,
+                             'space_id': body['local']['space_id']}
+    path = str(tmp_path / 'absent.onnx')
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', path)
+    with patch.object(local, 'find_spec', return_value=object()):
+        body = client.get('/admin/voice-embeddings/status').get_json()
+    assert (body['local']['state'], body['local']['model_path']) == ('model_missing', path)
+    local._checked.clear()
+    with patch.object(local, 'find_spec', return_value=None):
+        assert client.get('/admin/voice-embeddings/status').get_json()['local']['state'] == 'package_missing'
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'false')
+    assert client.get('/admin/voice-embeddings/status').get_json()['local']['state'] == 'off'
+    local._checked.clear()
+    # A check that finds no vectors on the service still answers with the spaces.
+    with patch.object(vec, 'embeddings_supported', return_value=False):
+        checked = client.post('/admin/voice-embeddings/check').get_json()
+    assert checked['supported'] is False and checked['local']['state'] == 'off' and 'spaces' in checked
+
+
 def test_a_non_admin_cannot_read_or_change_the_verdict(admin_client):
     client, (_, plain_id) = admin_client
     _login(client, plain_id)

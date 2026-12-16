@@ -15,8 +15,10 @@ embedding. The rules held here:
   every request, so turning either off stops tokens that already exist.
 - The request: at most MAX_EMBEDDINGS embeddings. They are compared, never
   stored and never logged; an error message never quotes a value or a key.
-- The space: embeddings are compared within the embedding space of the
-  transcription backend in use (src/services/voice_profiles.py). An embedding
+- The space: embeddings are compared within the embedding space new
+  recordings are stored in: the space of the transcription backend in use,
+  or the space of the local model when the vectors are computed on this
+  server (storage_space_id in src/services/voice_profiles.py). An embedding
   of another dimension, or a request that names another space, is refused
   with ``409 voice_space_mismatch`` and nothing is compared.
 - The answer: for each key at most one speaker of the token's owner, the best
@@ -131,10 +133,15 @@ def parse_request(data):
 # --- Matching ----------------------------------------------------------------
 
 def _space():
-    """(current space id, effective space id, its dimension or None)."""
+    """(space in use, effective space id, its dimension or None).
+
+    The space in use is the one new recordings are stored in: the space of
+    the transcription backend, or the space of the local model when the
+    vectors are computed on this server.
+    """
     from src.models import VoiceEmbeddingSpace
     from src.services import voice_profiles
-    current = voice_profiles.current_space_id()
+    current = voice_profiles.storage_space_id()
     target = voice_profiles.effective_space(current)
     row = db.session.get(VoiceEmbeddingSpace, target) if target is not None else None
     return current, target, (row.dimension if row is not None else None)

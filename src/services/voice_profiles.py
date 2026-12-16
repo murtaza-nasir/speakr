@@ -251,6 +251,27 @@ def current_space_id():
     return _setting_int(SETTING_CURRENT_SPACE)
 
 
+def storage_space_id():
+    """The space new recordings of this instance are stored in, or None.
+
+    The space of the transcription backend when it returns vectors. When it
+    returns none and vectors are computed on this server, the space of the
+    local model. This is "the model in use" for everything a person sees:
+    the samples counted as their own, the profile summary and suggestions.
+    """
+    current = current_space_id()
+    if current is not None:
+        return current
+    try:
+        from src.services import local_voice_embeddings, voice_embedding_check
+        if voice_embedding_check.embeddings_supported() or not local_voice_embeddings.active():
+            return None
+        return local_voice_embeddings.space_id()
+    except Exception as err:
+        logger.debug(f"Could not read the local voice space: {err}")
+        return None
+
+
 def legacy_space_id():
     """The space everything stored without a space belongs to."""
     return _setting_int(SETTING_LEGACY_SPACE)
@@ -551,8 +572,9 @@ def _trim(speaker, space):
 def refresh_speaker_summary(speaker):
     """Keep the pre-sample columns true to the samples.
 
-    average_embedding: weighted mean of the samples in the current space (or
-    the legacy space when there is no current one), for API fields and any
+    average_embedding: weighted mean of the samples in the space new
+    recordings are stored in (storage_space_id; or the legacy space when
+    there is none), for API fields and any
     code that still reads it. embedding_count: samples in all spaces.
     embeddings_history: the last ten sample sources, which the orphaned-speaker
     cleanup reads. Does not commit.
@@ -565,7 +587,7 @@ def refresh_speaker_summary(speaker):
         speaker.embeddings_history = None
         speaker.confidence_score = None
         return
-    space = current_space_id()
+    space = storage_space_id()
     chosen = samples_for(speaker, space, rows) or samples_for(speaker, None, rows)
     if chosen:
         dims = chosen[0].vector.shape
@@ -587,11 +609,15 @@ def refresh_speaker_summary(speaker):
 
 
 def voice_summary(speaker, rows=None):
-    """Counts for the speakers list: samples and variants per space."""
+    """Counts for the speakers list: samples and variants per space.
+
+    The samples of the space new recordings are stored in (storage_space_id)
+    are the current ones; every other stored sample is from another model.
+    """
     from src.models import SpeakerVoiceSample
     if rows is None:
         rows = SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).all()
-    space = current_space_id()
+    space = storage_space_id()
     current = samples_for(speaker, space, rows)
     stored_current = len([s for s in current if s.row is not None])
     return {

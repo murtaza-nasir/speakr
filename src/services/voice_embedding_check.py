@@ -233,7 +233,22 @@ def get_status(app=None):
         'detail': reference.get('detail'),
         'supported': embeddings_supported(),
         'spaces': spaces_status(),
+        'local': local_status(),
     }
+
+
+def local_status():
+    """Whether voice vectors are computed on this server, for the admin page.
+
+    {'state', 'enabled', 'model_path', 'space_id'}; the states are those of
+    local_voice_embeddings.state(). Never raises.
+    """
+    try:
+        from src.services import local_voice_embeddings
+        return local_voice_embeddings.status()
+    except Exception as e:
+        logger.debug(f"Could not read the state of the local speaker embeddings: {e}")
+        return {'state': 'off', 'enabled': False, 'model_path': None, 'space_id': None}
 
 
 def check_voice_embeddings(app, force=False):
@@ -250,7 +265,8 @@ def check_voice_embeddings(app, force=False):
         _clear_notification(app)
         _spaces(lambda vp: vp.clear_current_space())
         return {'status': STATUS_UNKNOWN, 'supported': False,
-                'detail': 'the active connector does not return speaker embeddings'}
+                'detail': 'the active connector does not return speaker embeddings',
+                'spaces': spaces_status(), 'local': local_status()}
 
     reference = load_reference()
     fingerprint = backend_fingerprint()
@@ -451,11 +467,16 @@ def _initialize_spaces(vp, reference):
 
 
 def spaces_status():
-    """Voice spaces for the admin card: which is current, samples, threshold."""
+    """Voice spaces for the admin card: which is current, samples, threshold.
+
+    current marks the space new recordings are stored in (the backend's, or
+    the local model's when the vectors are computed on this server).
+    """
     try:
         from src.models import SpeakerVoiceSample, VoiceEmbeddingSpace
         from src.services import voice_profiles as vp
-        current, legacy = vp.current_space_id(), vp.legacy_space_id()
+        current, legacy = vp.storage_space_id(), vp.legacy_space_id()
+        local = (local_status() or {}).get('space_id')
         counts = {}
         for (space_id,) in SpeakerVoiceSample.query.with_entities(SpeakerVoiceSample.space_id).all():
             key = vp.effective_space(space_id)
@@ -473,6 +494,10 @@ def spaces_status():
             item = space.to_dict()
             item['current'] = space.id == current
             item['legacy'] = space.id == legacy
+            # A space of a model on this server: it has a fingerprint and no
+            # canary clip, and only the registered one is in use.
+            item['local'] = space.id == local or (
+                not space.canary_embedding and str(space.backend_fingerprint or '').startswith('local:'))
             item['sample_count'] = counts.get(space.id, 0)
             item['calibrated_threshold'] = vp.calibrated_threshold(space.id)
             out.append(item)

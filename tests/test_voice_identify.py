@@ -533,6 +533,30 @@ def test_without_a_registered_space_the_dimensions_of_the_profiles_decide(world)
     assert wrong.status_code == 409 and wrong.get_json()["code"] == "voice_space_mismatch"
 
 
+def test_with_vectors_computed_on_this_server_the_local_space_is_the_one_in_use(world):
+    """The service returns no vectors and the local extractor is active: the
+    samples of the local space are compared, and a request that names the
+    space of a backend is refused."""
+    from src.services import local_voice_embeddings, voice_embedding_check
+    with patch.object(voice_profiles, "current_space_id", lambda: None), \
+         patch.object(voice_profiles, "legacy_space_id", lambda: None), \
+         patch.object(voice_embedding_check, "embeddings_supported", lambda: False), \
+         patch.object(local_voice_embeddings, "active", lambda: True), \
+         patch.object(local_voice_embeddings, "space_id", lambda create=False: world["space"]):
+        ok = identify(world, {"a": unit(0)})
+        named = identify(world, {"a": unit(0)}, space_id=world["space"])
+        other = identify(world, {"a": unit(0)}, space_id=world["space"] + 1000)
+        # Without the extractor nothing is in use: the samples of that space
+        # are not compared with an embedding that names no space.
+        with patch.object(local_voice_embeddings, "active", lambda: False):
+            idle = identify(world, {"a": unit(0)})
+    assert ok.status_code == 200
+    assert ok.get_json()["space_id"] == world["space"] and ok.get_json()["matches"]["a"]["name"] == "Alice"
+    assert named.status_code == 200
+    assert other.status_code == 409 and other.get_json()["code"] == "voice_space_mismatch"
+    assert idle.status_code == 200 and idle.get_json()["matches"]["a"] is None
+
+
 # -------------------------------------------------------------- the transport
 
 @pytest.mark.parametrize("address", ["192.168.1.20", "203.0.113.9"])

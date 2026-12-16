@@ -534,3 +534,147 @@ def test_admin_space_status_counts_old_profiles_in_the_legacy_space(ctx):
         assert status[space]["sample_count"] >= 1
     VoiceEmbeddingSpace.query.filter_by(id=space).delete()
     db.session.commit()
+
+
+# ------------------------------------------- vectors computed on this server
+
+LOCAL_DIM = 192
+
+
+@pytest.fixture
+def local_only(ctx, monkeypatch):
+    """An installation whose transcription service returns no vectors and
+    whose local extractor is active: no current and no legacy space."""
+    from src.services import local_voice_embeddings as local, voice_embedding_check as check
+    saved = SystemSetting.get_setting(vp.SETTING_LOCAL_SPACE, None)
+    _fresh_spaces()
+    SystemSetting.query.filter_by(key=vp.SETTING_LOCAL_SPACE).delete()
+    db.session.commit()
+    fingerprint = 'local:test:' + uuid.uuid4().hex
+    monkeypatch.setattr(local, 'FINGERPRINT', fingerprint)
+    monkeypatch.setattr(local, 'active', lambda: True)
+    monkeypatch.setattr(check, 'embeddings_supported', lambda: False)
+    made = set()
+
+    def space():
+        made.add(local.space_id(create=True))
+        return local.space_id()
+
+    yield space
+    db.session.rollback()
+    SystemSetting.query.filter_by(key=vp.SETTING_LOCAL_SPACE).delete()
+    VoiceEmbeddingSpace.query.filter(VoiceEmbeddingSpace.backend_fingerprint.like('local:test:%')).delete(
+        synchronize_session=False)
+    db.session.commit()
+    if saved:
+        SystemSetting.set_setting(vp.SETTING_LOCAL_SPACE, saved, setting_type='string')
+
+
+def test_the_local_space_is_registered_once_and_is_neither_current_nor_legacy(local_only):
+    from src.services import local_voice_embeddings as local
+    assert local.space_id() is None and vp.storage_space_id() is None
+    first = local_only()
+    assert first is not None and local.space_id(create=True) == first == local.space_id()
+    row = db.session.get(VoiceEmbeddingSpace, first)
+    assert (row.dimension, row.canary_embedding, row.backend_fingerprint) == (LOCAL_DIM, None, local.FINGERPRINT)
+    assert vp.current_space_id() is None and vp.legacy_space_id() is None
+    # A backend of the same dimension gets a space of its own, and the legacy
+    # space is that one: nothing stored before spaces existed is local.
+    with patch.dict(os.environ, {"DISABLE_VOICE_EMBEDDING_CHECK": "false"}):
+        backend = vp.register_space(person(LOCAL_DIM), 'host')
+        assert backend != first and vp.legacy_space_id() == backend and vp.current_space_id() == backend
+        assert local.space_id() == first
+    VoiceEmbeddingSpace.query.filter_by(id=backend).delete()
+    db.session.commit()
+
+
+def test_another_local_model_gets_another_space_and_the_setting_follows(local_only, monkeypatch):
+    from src.services import local_voice_embeddings as local
+    first = local_only()
+    old = local.FINGERPRINT
+    monkeypatch.setattr(local, 'FINGERPRINT', 'local:test:' + uuid.uuid4().hex)
+    assert local.space_id() is None
+    second = local_only()
+    assert second not in (None, first)
+    assert SystemSetting.get_setting(vp.SETTING_LOCAL_SPACE, None) == str(second)
+    # The space of the earlier model is kept with its samples and is not in use.
+    assert db.session.get(VoiceEmbeddingSpace, first) is not None
+    assert vp.local_space(old, LOCAL_DIM) is None
+
+
+def test_the_storage_space_is_the_backend_space_or_else_the_local_one(local_only, monkeypatch):
+    from src.services import local_voice_embeddings as local, voice_embedding_check as check
+    space = local_only()
+    assert vp.storage_space_id() == space
+    # The service returns vectors itself and was never probed: its recordings
+    # have no space, and the local one is not theirs.
+    monkeypatch.setattr(check, 'embeddings_supported', lambda: True)
+    assert vp.storage_space_id() is None
+    monkeypatch.setattr(check, 'embeddings_supported', lambda: False)
+    monkeypatch.setattr(local, 'active', lambda: False)
+    assert vp.storage_space_id() is None
+    monkeypatch.setattr(local, 'active', lambda: True)
+    with patch.object(vp, 'current_space_id', lambda: 4242):
+        assert vp.storage_space_id() == 4242
+
+
+def test_a_local_only_installation_counts_its_samples_as_its_own(local_only):
+    """The summary, the stored average, the sample list and the suggestions."""
+    space = local_only()
+    user = _user()
+    ana = person(LOCAL_DIM)
+    first = _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=space)
+    _save_names(user, first, {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+
+    assert vp.voice_summary(sp) == {'sample_count': 1, 'current_space_samples': 1, 'variant_count': 1,
+                                    'other_space_samples': 0}
+    (row,) = SpeakerVoiceSample.query.filter_by(speaker_id=sp.id).all()
+    assert row.space_id == space
+    assert np.allclose(vp.from_bytes(sp.average_embedding), vp.from_bytes(row.embedding), atol=1e-6)
+
+    body = _client(user).get(f"/speakers/{sp.id}/voice_samples").get_json()
+    assert body["summary"]["current_space_samples"] == 1 and body["summary"]["other_space_samples"] == 0
+    assert [s["in_current_space"] for s in body["samples"]] == [True]
+    listed = next(r for r in _client(user).get("/speakers").get_json() if r["name"] == "Ana")
+    assert listed["voice"]["current_space_samples"] == 1 and listed["voice"]["other_space_samples"] == 0
+
+    # A second recording of the same person suggests the saved name.
+    second = _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=space)
+    assert [m["name"] for m in vp.suggestions_for_recording(second, user.id)["SPEAKER_00"]] == ["Ana"]
+    # The identical vector outside the local space matches nothing.
+    elsewhere = _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=None)
+    assert vp.suggestions_for_recording(elsewhere, user.id)["SPEAKER_00"] == []
+
+
+def test_a_sample_of_another_space_is_still_from_another_model(local_only):
+    space = local_only()
+    user = _user()
+    ana = person(LOCAL_DIM)
+    _save_names(user, _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=space), {"SPEAKER_00": "Ana"})
+    # The same person named in a recording stored before spaces existed.
+    _save_names(user, _recording(user, {"SPEAKER_00": person(256)}, space=None), {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    assert vp.voice_summary(sp) == {'sample_count': 2, 'current_space_samples': 1, 'variant_count': 1,
+                                    'other_space_samples': 1}
+    body = _client(user).get(f"/speakers/{sp.id}/voice_samples").get_json()
+    assert sorted((s["space_id"] == space, s["in_current_space"]) for s in body["samples"]) == [
+        (False, False), (True, True)]
+    # The stored average is the one of the local space: 192 dimensions.
+    assert vp.from_bytes(db.session.get(Speaker, sp.id).average_embedding).shape == (LOCAL_DIM,)
+
+
+def test_the_admin_card_marks_the_local_space_and_shows_it_as_the_one_in_use(local_only):
+    from src.services import voice_embedding_check as check
+    space = local_only()
+    backend = VoiceEmbeddingSpace(dimension=LOCAL_DIM, canary_embedding=[float(x) for x in person(LOCAL_DIM)],
+                                  backend_fingerprint='host')
+    db.session.add(backend)
+    db.session.commit()
+    status = {s["id"]: s for s in check.spaces_status()}
+    assert (status[space]["local"], status[space]["current"], status[space]["legacy"]) == (True, True, False)
+    assert (status[backend.id]["local"], status[backend.id]["current"]) == (False, False)
+    full = check.get_status()
+    assert full["supported"] is False and full["local"]["space_id"] == space
+    db.session.delete(backend)
+    db.session.commit()

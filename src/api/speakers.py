@@ -355,7 +355,7 @@ def get_speaker_recordings(speaker_id):
 def list_voice_samples(speaker_id):
     """The samples a person's voice profile is built from, newest first."""
     from src.models import SpeakerVoiceSample
-    from src.services.voice_profiles import voice_summary, effective_space, current_space_id
+    from src.services.voice_profiles import voice_summary, effective_space, storage_space_id
     speaker = Speaker.query.filter_by(id=speaker_id, user_id=current_user.id).first()
     if not speaker:
         return jsonify(api_error('speaker_not_found')), 404
@@ -366,7 +366,7 @@ def list_voice_samples(speaker_id):
         for rec in Recording.query.filter(Recording.id.in_(rec_ids)).all():
             if has_recording_access(rec, current_user, require_edit=False):
                 titles[rec.id] = rec.title
-    current = effective_space(current_space_id())
+    current = effective_space(storage_space_id())
     samples = []
     if not rows and speaker.average_embedding:
         # A profile from before samples existed: shown as one entry so it can
