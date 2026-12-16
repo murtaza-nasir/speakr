@@ -622,12 +622,12 @@ def test_transcript_rules_belong_to_one_account_and_only_an_explicit_clear_remov
         assert other.transcription_corrections == 'Kora => Different'
 
 
-@pytest.mark.parametrize('value,detail', [
-    ('one => 1\n\none => private', '3'),
-    ('bad => ', '1'),
-    ('x' * 8001, '8000'),
+@pytest.mark.parametrize('value,detail,line', [
+    ('one => 1\n\none => private', '3', 3),
+    ('bad => ', '1', 1),
+    ('x' * 8001, '8000', None),
 ])
-def test_invalid_rules_reject_the_whole_form_in_the_account_language(cleanup_users, value, detail):
+def test_invalid_rules_reject_the_whole_form_in_the_account_language(cleanup_users, value, detail, line):
     user = _mk_user(cleanup_users, ui_language='zh', summary_prompt='keep', transcription_corrections='a => b')
     with _client_logged_in_as(user) as client:
         response = client.post('/account', data={
@@ -636,6 +636,9 @@ def test_invalid_rules_reject_the_whole_form_in_the_account_language(cleanup_use
         assert response.status_code == 400
         message = response.get_json()['error']
         assert '纠正' in message and detail in message and 'private' not in message
+        # The rule editor marks the row of the line.
+        assert response.get_json()['field'] == 'transcription_corrections'
+        assert response.get_json()['line'] == line
         db.session.expire_all()
         assert user.summary_prompt == 'keep'
         assert user.transcription_corrections == 'a => b'
@@ -650,7 +653,7 @@ def test_invalid_rules_of_a_plain_form_post_are_reported_in_red_on_the_tab_that_
         response = client.post('/account', data={'summary_prompt': '', 'transcription_corrections': 'bad'})
         assert response.status_code == 302 and '#' not in response.headers['Location']
         html = client.get('/account').get_data(as_text=True)
-        assert re.search(r'bg-\[var\(--bg-danger-light\)\][^>]*>\s*Check correction line 1\.', html)
+        assert re.search(r'bg-\[var\(--bg-danger-light\)\][^>]*>\s*Check correction rule 1\.', html)
         db.session.expire_all()
         assert user.transcription_corrections == 'a => b'
 

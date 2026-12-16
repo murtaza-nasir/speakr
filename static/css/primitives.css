@@ -676,6 +676,14 @@ html.dark {
     opacity: 0.55;
     cursor: not-allowed;
 }
+/* A field whose value was refused: set aria-invalid="true" on it and put the
+   reason in a line below it (role="alert", color var(--text-danger)). The
+   themes draw their own field borders, some none at all, so the mark is a
+   border and a ring that no theme rule replaces. */
+.field[aria-invalid="true"] {
+    border-color: var(--text-danger) !important;
+    box-shadow: inset 0 0 0 1px var(--text-danger) !important;
+}
 .field--sm {
     padding: var(--sp-1) var(--sp-2);
     font-size: var(--fs-meta);
@@ -703,6 +711,134 @@ select.field {
 }
 html.dark select.field {
     background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23cbd5e1' d='M4.5 5.5L8 9l3.5-3.5L10.75 4.75 8 7.5 5.25 4.75z'/%3E%3C/svg%3E");
+}
+
+
+/* ---- Rule rows (an editable list of pairs) ----------------------------------
+   Rows of two fields with an arrow between them and a remove button, as in
+   Account > Prompt options > Automatic transcript corrections:
+
+       <div class="rule-rows">
+           <p class="rule-rows__empty">No rules yet. ...</p>
+           <div class="rule-rows__head" aria-hidden="true">
+               <span>Left</span><span></span><span>Right</span><span></span>
+           </div>
+           <div class="rule-rows__list">
+               <div class="rule-row">
+                   <div class="rule-row__fields">
+                       <label class="rule-row__label rule-row__label--original" for="a">Left</label>
+                       <input id="a" class="field rule-row__input--original">
+                       <i class="fas fa-arrow-right rule-row__arrow" aria-hidden="true"></i>
+                       <label class="rule-row__label rule-row__label--replacement" for="b">Right</label>
+                       <input id="b" class="field rule-row__input--replacement">
+                       <button type="button" class="btn btn--icon btn--sm rule-row__remove" aria-label="Remove"></button>
+                   </div>
+                   <p class="rule-row__error" role="alert" hidden></p>
+               </div>
+           </div>
+           <div class="rule-rows__foot"><button class="btn btn--ghost btn--sm">Add</button><span>3 of 100</span></div>
+       </div>
+
+   From 640px the column titles of __head name the fields and the labels are
+   for screen readers only. Below 640px the two fields of a row are stacked,
+   each under its own label, and the arrow points down. The columns follow
+   the direction of the page, and the arrow is mirrored in a right-to-left
+   page. */
+
+.rule-rows {
+    --rule-row-arrow: var(--sp-4);
+    --rule-row-action: var(--sp-6);
+}
+.rule-rows__head,
+.rule-row__fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--rule-row-arrow) minmax(0, 1fr) var(--rule-row-action);
+    column-gap: var(--sp-2);
+    align-items: center;
+}
+.rule-rows__head { margin-bottom: var(--sp-1); }
+.rule-rows__head[hidden],
+.rule-rows__empty[hidden],
+.rule-rows__error[hidden],
+.rule-row__error[hidden] { display: none; }
+.rule-rows__list {
+    display: grid;
+    gap: var(--sp-2);
+}
+.rule-rows__empty {
+    padding: var(--sp-3) var(--sp-4);
+    border: var(--border-hairline) dashed var(--border-primary);
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    font-size: var(--fs-meta);
+    line-height: var(--lh-snug);
+}
+.rule-rows__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-4);
+    margin-top: var(--sp-3);
+}
+.rule-rows__error { margin-top: var(--sp-2); }
+.rule-row__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+.rule-row__arrow {
+    justify-self: center;
+    color: var(--text-muted);
+    font-size: var(--fs-label);
+}
+[dir="rtl"] .rule-row__arrow { transform: scaleX(-1); }
+.rule-row__remove { justify-self: end; }
+.rule-row__error {
+    margin-top: var(--sp-1);
+    color: var(--text-danger);
+    font-size: var(--fs-meta);
+    line-height: var(--lh-snug);
+}
+@media (max-width: 639px) {
+    .rule-rows__head { display: none; }
+    .rule-rows__list { gap: 0; }
+    .rule-row { padding: var(--sp-3) 0; border-top: var(--border-hairline) solid var(--border-secondary); }
+    .rule-row:last-child { border-bottom: var(--border-hairline) solid var(--border-secondary); }
+    .rule-row__fields {
+        grid-template-columns: var(--rule-row-arrow) minmax(0, 1fr) var(--rule-row-action);
+        grid-template-areas:
+            "original-label original-label remove"
+            "original original original"
+            "arrow replacement-label replacement-label"
+            "replacement replacement replacement";
+        row-gap: var(--sp-1);
+    }
+    .rule-row__label {
+        position: static;
+        width: auto;
+        height: auto;
+        margin: 0;
+        overflow: visible;
+        clip: auto;
+        white-space: normal;
+        color: var(--text-muted);
+        font-size: var(--fs-meta);
+        font-weight: 500;
+    }
+    .rule-row__label--original { grid-area: original-label; }
+    .rule-row__label--replacement { grid-area: replacement-label; margin-top: var(--sp-1); }
+    .rule-row__input--original { grid-area: original; }
+    .rule-row__input--replacement { grid-area: replacement; }
+    .rule-row__arrow { grid-area: arrow; justify-self: start; margin-top: var(--sp-1); transform: rotate(90deg); }
+    [dir="rtl"] .rule-row__arrow { transform: rotate(90deg); }
+    .rule-row__remove { grid-area: remove; }
 }
 
 

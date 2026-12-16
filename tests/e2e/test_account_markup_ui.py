@@ -12,6 +12,13 @@ themes, light and dark.
 A new API token's expiry, which the server sends as a UTC time without an
 offset, is shown in the browser's time zone.
 
+The rule editor of the automatic transcript corrections on the Prompt options
+tab (#828): rules are added, edited, removed and saved with one request, a
+wrong rule is marked on its row before anything is sent, a rule the server
+refuses is marked on the row of the line it names, the rows fit a phone and
+a right-to-left page, and the administrator's switch removes the section.
+The number of corrections applied to a recording is shown with its details.
+
 With SPEAKR_E2E_SHOTS set, screenshots are saved there, and the markup of
 each tab in the default theme (light) is saved as account-markup-<tab>.html,
 for comparing the rendered markup with that of another version.
@@ -35,7 +42,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, check_common, login, open_page  # noqa: E402
+from browser_checks import PageProblems, check_common, en, login, open_page  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
 BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
@@ -362,48 +369,357 @@ def test_the_tabs_in_every_theme(browser, theme):
         account.close()
 
 
-def test_transcript_corrections_save_once_and_validation_keeps_the_edit(browser):
-    """A bad rule must not cause a second POST, a reload or a success toast."""
-    context = browser.new_context(viewport=DESKTOP, service_workers="block")
-    page = context.new_page()
-    login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
-    page.goto(f"{BASE}/account#prompts", wait_until="networkidle")
-    field = page.locator("#transcription_corrections")
-    previous = field.input_value()
-    posts = []
+# --- Automatic transcript corrections (#828) ------------------------------------
+#
+# The rule editor of Account > Prompt options: rows of "Transcribed as" and
+# "Replace with". The rules are sent with the form of the tab as text, one
+# "original => replacement" per line, in the hidden field.
 
-    def is_save(request):
+RULES = "#correctionRulesList .rule-row"
+
+
+class Rules:
+    """The signed-in admin on the Prompt options tab, with the saves counted."""
+
+    def __init__(self, browser, viewport=DESKTOP):
+        self.context = browser.new_context(viewport=viewport, locale="en-US", service_workers="block")
+        self.page = self.context.new_page()
+        self.posts = []
+        self.page.on("request", lambda request: self.posts.append(request) if self._is_save(request) else None)
+        login(self.page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
+        self.open()
+        self.before = self.stored()
+        self.hotwords = self.page.locator("#transcription_hotwords").input_value()
+
+    @staticmethod
+    def _is_save(request):
         return request.method == "POST" and request.url == f"{BASE}/account"
 
-    page.on("request", lambda request: posts.append(request) if is_save(request) else None)
+    def open(self):
+        # Another page first: a change of the hash alone does not load the page again.
+        self.page.goto("about:blank")
+        self.page.goto(f"{BASE}/account#prompts", wait_until="networkidle")
+        self.page.locator("#correctionRulesAdd").wait_for(state="visible", timeout=15000)
 
-    def save(value):
-        field.fill(value)
-        count = len(posts)
-        with page.expect_response(lambda reply: is_save(reply.request)) as saved:
-            page.locator('button[form="customPromptsForm"]').click()
+    def stored(self):
+        return self.page.locator("#transcription_corrections").input_value()
+
+    def rows(self):
+        return self.page.locator(RULES)
+
+    def field(self, index, side):
+        return self.rows().nth(index).locator(f'[data-rule-side="{side}"]')
+
+    def values(self):
+        return [(self.field(i, "original").input_value(), self.field(i, "replacement").input_value())
+                for i in range(self.rows().count())]
+
+    def error(self, index):
+        return self.rows().nth(index).locator(".rule-row__error")
+
+    def add(self, original, replacement):
+        self.page.locator("#correctionRulesAdd").click()
+        index = self.rows().count() - 1
+        self.field(index, "original").fill(original)
+        self.field(index, "replacement").fill(replacement)
+        return index
+
+    def clear(self):
+        while self.rows().count():
+            self.rows().first.locator("[data-rule-remove]").click()
+
+    def click_save(self):
+        self.page.locator('button[form="customPromptsForm"]').click()
+
+    def save(self):
+        """One click on "Save settings": the answer of the one request it sends."""
+        count = len(self.posts)
+        with self.page.expect_response(lambda reply: self._is_save(reply.request)) as saved:
+            self.click_save()
         response = saved.value
         response.finished()
-        playwright_api.expect(page.locator('button[form="customPromptsForm"]')).to_be_enabled()
-        assert len(posts) == count + 1
+        playwright_api.expect(self.page.locator('button[form="customPromptsForm"]')).to_be_enabled()
+        assert len(self.posts) == count + 1, "one click sent more than one request"
         return response
 
-    try:
-        good = "Acme Labz => Acme Labs\nKora Lin => Cora Lin"
-        assert save(good).status == 200
-        page.reload(wait_until="networkidle")
-        playwright_api.expect(field).to_have_value(good)
-        bad = good + "\nKora Lin => K. Lin"
-        rejected = save(bad)
-        assert rejected.status == 400
-        message = rejected.json()["error"]
-        assert "3" in message
-        page.get_by_text(message, exact=True).first.wait_for(state="visible")
-        playwright_api.expect(field).to_have_value(bad)
-        page.reload(wait_until="networkidle")
-        playwright_api.expect(field).to_have_value(good)
-    finally:
+    def restore(self):
+        """Put the saved rules and hotwords back as they were, through the page."""
         try:
-            assert save(previous).status == 200
+            self.page.unroute_all()
+            self.open()
+            self.clear()
+            for line in filter(None, self.before.split("\n")):
+                self.add(*[part.strip() for part in line.split("=>", 1)])
+            self.page.locator("#transcription_hotwords").fill(self.hotwords)
+            assert self.save().status == 200, "could not restore the rules"
         finally:
-            context.close()
+            self.context.close()
+
+
+def test_correction_rules_are_added_edited_removed_and_saved_with_one_request(browser):
+    rules = Rules(browser)
+    page = rules.page
+    try:
+        rules.clear()
+        playwright_api.expect(page.locator("#correctionRulesEmpty")).to_be_visible()
+        playwright_api.expect(page.locator("#correctionRulesHead")).to_be_hidden()
+        playwright_api.expect(page.locator("#correctionRulesCount")).to_have_text("0 of 100 rules")
+
+        # The first rule with the button, the second with Enter in the last row.
+        rules.add("Acme Labz", "Acme Labs")
+        playwright_api.expect(page.locator("#correctionRulesEmpty")).to_be_hidden()
+        rules.field(0, "replacement").press("Enter")
+        playwright_api.expect(rules.rows()).to_have_count(2)
+        playwright_api.expect(rules.field(1, "original")).to_be_focused()
+        assert not rules.posts, "Enter in a rule sent the form"
+        page.keyboard.type("Kora Lin")
+        page.keyboard.press("Tab")
+        playwright_api.expect(rules.field(1, "replacement")).to_be_focused()
+        page.keyboard.type("Cora Lin")
+        page.keyboard.press("Tab")
+        playwright_api.expect(rules.rows().nth(1).locator("[data-rule-remove]")).to_be_focused()
+        playwright_api.expect(page.locator("#correctionRulesCount")).to_have_text("2 of 100 rules")
+        # Enter in an empty last row adds no further one.
+        rules.field(1, "replacement").press("Enter")
+        rules.field(2, "original").press("Enter")
+        playwright_api.expect(rules.rows()).to_have_count(3)
+
+        # Every field has a name, and the remove buttons name their rule.
+        assert rules.field(1, "original").get_attribute("aria-label") == "Transcribed as, rule 2"
+        assert rules.field(1, "replacement").get_attribute("aria-label") == "Replace with, rule 2"
+        assert rules.field(1, "original").get_attribute("dir") == "auto"
+        assert page.locator(f'label[for="{rules.field(1, "original").get_attribute("id")}"]').count() == 1
+        assert rules.rows().nth(1).locator("[data-rule-remove]").get_attribute("aria-label") == "Remove rule 2"
+
+        # The other fields of the tab are saved by the same request.
+        page.locator("#transcription_hotwords").fill("Acme Labs, Northwind")
+        assert rules.save().status == 200
+        page.get_by_text(en("account.savedSuccess"), exact=True).first.wait_for(state="visible")
+        rules.open()
+        assert rules.stored() == "Acme Labz => Acme Labs\nKora Lin => Cora Lin"
+        assert rules.values() == [("Acme Labz", "Acme Labs"), ("Kora Lin", "Cora Lin")]
+        assert page.locator("#transcription_hotwords").input_value() == "Acme Labs, Northwind"
+        playwright_api.expect(page.locator("#correctionRulesCount")).to_have_text("2 of 100 rules")
+
+        # Edit one rule, remove the other.
+        rules.field(1, "replacement").fill("Cora Lynn")
+        rules.rows().first.locator("[data-rule-remove]").click()
+        playwright_api.expect(rules.field(0, "original")).to_be_focused()
+        assert rules.save().status == 200
+        rules.open()
+        assert rules.values() == [("Kora Lin", "Cora Lynn")]
+
+        # Without rules the field is empty, which turns the corrections off.
+        rules.clear()
+        playwright_api.expect(page.locator("#correctionRulesAdd")).to_be_focused()
+        assert rules.save().status == 200
+        rules.open()
+        assert rules.stored() == "" and rules.rows().count() == 0
+    finally:
+        rules.restore()
+
+
+def test_a_wrong_correction_rule_is_marked_on_its_row_and_nothing_is_sent(browser):
+    rules = Rules(browser)
+    page = rules.page
+    try:
+        rules.clear()
+        rules.add("Kora Lin", "Cora Lin")
+        duplicate = rules.add("Kora Lin", "K. Lin")
+        # The problem shows when the row is left, and the button pressed meanwhile still works.
+        page.locator("#correctionRulesAdd").click()
+        playwright_api.expect(rules.rows()).to_have_count(3)
+        playwright_api.expect(rules.error(duplicate)).to_have_text(en("account.correctionsErrorDuplicate"))
+        assert rules.field(duplicate, "original").get_attribute("aria-invalid") == "true"
+        assert rules.field(duplicate, "replacement").get_attribute("aria-invalid") == "false"
+        playwright_api.expect(rules.error(0)).to_be_hidden()
+
+        # Saving is refused before a request: the row gets the focus, a toast says why.
+        rules.click_save()
+        page.get_by_text(en("account.correctionsErrorFix"), exact=True).first.wait_for(state="visible")
+        playwright_api.expect(rules.field(duplicate, "original")).to_be_focused()
+        page.wait_for_timeout(500)
+        assert not rules.posts, "a wrong rule was sent"
+
+        # The mark goes as soon as the row is right.
+        rules.field(duplicate, "original").fill("Kora Lynn")
+        playwright_api.expect(rules.error(duplicate)).to_be_hidden()
+        assert rules.field(duplicate, "original").get_attribute("aria-invalid") == "false"
+
+        # One empty side, the separator of the stored text, and a side over 120 characters.
+        rules.field(2, "original").fill("Acme")
+        rules.field(0, "replacement").fill("Cora => Lin")
+        rules.field(duplicate, "replacement").fill("x" * 121)
+        rules.click_save()
+        playwright_api.expect(rules.error(0)).to_have_text(en("account.correctionsErrorSeparator"))
+        playwright_api.expect(rules.error(duplicate)).to_have_text(
+            en("account.correctionsErrorTooLong").replace("{{max}}", "120"))
+        playwright_api.expect(rules.error(2)).to_have_text(en("account.correctionsErrorIncomplete"))
+        assert rules.field(2, "replacement").get_attribute("aria-invalid") == "true"
+        playwright_api.expect(rules.field(0, "replacement")).to_be_focused()
+        page.wait_for_timeout(500)
+        assert not rules.posts
+
+        # Corrected, the rules are saved; the empty row is not part of them.
+        rules.field(0, "replacement").fill("Cora Lin")
+        rules.field(duplicate, "replacement").fill("Cora Lynn")
+        rules.field(2, "original").fill("")
+        assert rules.save().status == 200
+        assert rules.stored() == "Kora Lin => Cora Lin\nKora Lynn => Cora Lynn"
+    finally:
+        rules.restore()
+
+
+def test_a_correction_rule_the_server_refuses_is_marked_on_its_row(browser):
+    """The server repeats the checks. Its answer names the line; the page
+    shows the message on that row and keeps the edit."""
+    rules = Rules(browser)
+    page = rules.page
+    try:
+        rules.clear()
+        rules.add("Acme Labz", "Acme Labs")
+        rules.page.locator("#correctionRulesAdd").click()      # an empty row is no line of the stored text
+        rules.add("Kora Lin", "Cora Lin")
+        message = "Check correction rule 2."
+
+        def refuse(route):
+            if route.request.method != "POST":
+                return route.fallback()
+            route.fulfill(status=400, content_type="application/json", body=json.dumps(
+                {"success": False, "error": message, "field": "transcription_corrections", "line": 2}))
+
+        page.route(f"{BASE}/account", refuse)
+        assert rules.save().status == 400
+        playwright_api.expect(rules.error(2)).to_have_text(message)
+        playwright_api.expect(rules.field(2, "original")).to_be_focused()
+        assert rules.field(2, "original").get_attribute("aria-invalid") == "true"
+        assert page.get_by_text(en("account.savedSuccess"), exact=True).count() == 0
+        assert rules.values() == [("Acme Labz", "Acme Labs"), ("", ""), ("Kora Lin", "Cora Lin")]
+        rules.field(2, "original").fill("Kora Linn")
+        playwright_api.expect(rules.error(2)).to_be_hidden()
+        page.unroute(f"{BASE}/account", refuse)
+
+        # The real server: a list it refuses is answered with the line, and nothing is stored.
+        token = page.locator('#customPromptsForm [name=csrf_token]').input_value()
+        reply = page.request.post(f"{BASE}/account", headers={"X-Requested-With": "XMLHttpRequest"}, form={
+            "csrf_token": token, "summary_prompt": "", "transcription_corrections": "a => b\n\na => c"})
+        assert reply.status == 400
+        answer = reply.json()
+        assert answer["field"] == "transcription_corrections" and answer["line"] == 3 and "3" in answer["error"]
+        rules.open()
+        assert rules.stored() == rules.before
+    finally:
+        rules.restore()
+
+
+@pytest.mark.parametrize("width", [390, 1400])
+def test_the_correction_rules_fit_a_phone_and_a_right_to_left_page(browser, width):
+    rules = Rules(browser, viewport={"width": width, "height": 900})
+    page = rules.page
+    try:
+        rules.clear()
+        rules.add("Acme Labz", "Acme Labs")
+        rules.add("Kora Lin", "K" * 121)
+        page.locator("#corrections-title").click()
+        playwright_api.expect(rules.error(1)).to_be_visible()
+        for direction in ("ltr", "rtl"):
+            page.evaluate("(direction) => { document.documentElement.dir = direction; }", direction)
+            box = page.evaluate("""() => {
+                const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+                const row = document.querySelector('#correctionRulesList .rule-row');
+                return {
+                    section: rect(document.getElementById('transcript-corrections')),
+                    original: rect(row.querySelector('[data-rule-side="original"]')),
+                    replacement: rect(row.querySelector('[data-rule-side="replacement"]')),
+                    remove: rect(row.querySelector('[data-rule-remove]')),
+                    label: getComputedStyle(row.querySelector('.rule-row__label')).position,
+                    scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                };
+            }""")
+            where = f"{width}px {direction}"
+            assert box["scroll"] <= 0, f"{where}: the page scrolls sideways"
+            for part in ("original", "replacement", "remove"):
+                assert box[part]["left"] >= box["section"]["left"] - 1 and box[part]["right"] <= box["section"]["right"] + 1, \
+                    f"{where}: {part} leaves the section"
+            if width < 640:
+                # Stacked, each under its label
+                assert box["replacement"]["top"] >= box["original"]["bottom"], f"{where}: the fields are side by side"
+                assert box["label"] == "static"
+            else:
+                assert abs(box["replacement"]["top"] - box["original"]["top"]) < 2, f"{where}: the fields are not in a line"
+                first, second = ("original", "replacement") if direction == "ltr" else ("replacement", "original")
+                assert box[first]["right"] <= box[second]["left"], f"{where}: the fields are in the wrong order"
+                assert box["label"] == "absolute"
+        page.evaluate("() => { document.documentElement.dir = 'ltr'; }")
+    finally:
+        rules.restore()
+
+
+def test_the_admin_switch_removes_the_correction_rules_from_the_page(browser):
+    """With transcript_corrections off in System settings the section is not
+    on the page, the tab still saves, and the saved rules are kept."""
+    rules = Rules(browser)
+    page = rules.page
+
+    def setting(value):
+        token = page.request.get(f"{BASE}/api/csrf-token").json()["csrf_token"]
+        reply = page.request.post(f"{BASE}/admin/settings", data=json.dumps({"key": "transcript_corrections", "value": value}),
+                                  headers={"X-CSRFToken": token, "Content-Type": "application/json"})
+        assert reply.ok, f"could not save the setting: HTTP {reply.status}"
+
+    try:
+        rules.clear()
+        rules.add("Acme Labz", "Acme Labs")
+        assert rules.save().status == 200
+        setting("false")
+        try:
+            page.goto("about:blank")
+            page.goto(f"{BASE}/account#prompts", wait_until="networkidle")
+            page.locator("#transcription_hotwords").wait_for(state="visible", timeout=15000)
+            assert page.locator("#transcript-corrections").count() == 0
+            assert page.locator("#transcription_corrections").count() == 0
+            page.locator("#transcription_hotwords").fill("Northwind")
+            assert rules.save().status == 200
+            page.get_by_text(en("account.savedSuccess"), exact=True).first.wait_for(state="visible")
+        finally:
+            setting("")      # an empty value: the default applies again
+        rules.open()
+        assert rules.values() == [("Acme Labz", "Acme Labs")]
+        assert page.locator("#transcription_hotwords").input_value() == "Northwind"
+    finally:
+        rules.restore()
+
+
+@pytest.mark.parametrize("count,text", [(3, "3 automatic corrections applied"), (1, "1 automatic correction applied"),
+                                        (None, None), (0, None)])
+def test_a_recording_shows_the_number_of_automatic_corrections(browser, count, text):
+    """The count is stored when a recording is transcribed (tests/test_transcript_corrections.py).
+    Here the answer of a seeded recording gets one, so nothing is stored."""
+    context = browser.new_context(viewport=DESKTOP, locale="en-US", service_workers="block")
+    page = context.new_page()
+    try:
+        login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
+        listing = page.request.get(f"{BASE}/api/recordings?per_page=50").json()["recordings"]
+        if not listing:
+            pytest.skip("no seeded recordings on this instance (tests/e2e/seed_recordings.py)")
+        rid = listing[0]["id"]
+
+        def recording(route):
+            if route.request.method != "GET":
+                return route.fallback()
+            response = route.fetch()
+            route.fulfill(response=response, json={**response.json(), "transcript_corrections_applied": count})
+
+        page.route(re.compile(rf"/api/recordings/{rid}$"), recording)
+        page.goto(f"{BASE}/recordings/{rid}", wait_until="networkidle")
+        row = page.locator("[data-meta-row]")
+        row.wait_for(state="visible", timeout=15000)
+        facts = row.locator("[data-meta-fact]")
+        playwright_api.expect(facts.first).to_be_visible()
+        if text:
+            playwright_api.expect(facts.filter(has_text=text)).to_have_count(1)
+            playwright_api.expect(facts.filter(has_text=text)).to_be_visible()
+        else:
+            assert "correction" not in row.inner_text().lower()
+    finally:
+        context.close()

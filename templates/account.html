@@ -809,23 +809,38 @@
                             </div>
 
                             {% if transcript_corrections_enabled %}
+                            <!-- Automatic transcript corrections (#828). The rules are stored
+                                 and sent as text, one "original => replacement" per line, in
+                                 the hidden field. The rows are built from that field and
+                                 written back to it by static/js/account/main.js. -->
                             <div class="mt-8 pt-6 border-t border-[var(--border-secondary)]" id="transcript-corrections">
                                 <h3 class="text-base font-semibold text-[var(--text-primary)] mb-1">
-                                    <i class="fas fa-pen mr-2 text-[var(--text-accent)]" aria-hidden="true"></i>
-                                    <label for="transcription_corrections" data-i18n="account.transcriptionCorrections">Automatic transcript corrections</label>
+                                    <i class="fas fa-right-left mr-2 text-[var(--text-accent)]" aria-hidden="true"></i>
+                                    <span id="corrections-title" data-i18n="account.transcriptionCorrections">Automatic transcript corrections</span>
                                 </h3>
                                 <p id="corrections-description" class="text-xs text-[var(--text-muted)] mb-4" data-i18n="account.transcriptionCorrectionsDesc">
-                                    Replace terms in your new or retranscribed recordings before summarization. Speaker labels stay unchanged.
+                                    The rules are applied to new and retranscribed recordings of this account. Matching is case-sensitive and whole-word. Existing transcripts are not changed.
                                 </p>
-                                <textarea name="transcription_corrections" id="transcription_corrections" rows="4" maxlength="8000"
-                                          aria-describedby="corrections-description corrections-format"
-                                          spellcheck="false" autocapitalize="off" dir="auto"
-                                          data-i18n-placeholder="account.transcriptionCorrectionsPlaceholder"
-                                          placeholder="Acme Labz =&gt; Acme Labs&#10;Kora Lin =&gt; Cora Lin"
-                                          class="w-full px-3 py-2 border border-[var(--border-secondary)] rounded-md shadow-sm focus:outline-none focus:ring-[var(--border-focus)] focus:border-[var(--border-focus)] sm:text-sm bg-[var(--bg-input)] text-[var(--text-primary)]">{{ current_user.transcription_corrections or '' }}</textarea>
-                                <p id="corrections-format" class="text-xs text-[var(--text-light)] mt-1" data-i18n="account.transcriptionCorrectionsHelp">
-                                    One case-sensitive rule per line, up to 100 rules. Use original =&gt; replacement. Clear this field to turn corrections off.
-                                </p>
+                                <textarea name="transcription_corrections" id="transcription_corrections" hidden>{{ current_user.transcription_corrections or '' }}</textarea>
+
+                                <div id="correctionRules" class="rule-rows" role="group" aria-labelledby="corrections-title" aria-describedby="corrections-description">
+                                    <p id="correctionRulesEmpty" class="rule-rows__empty" data-i18n="account.correctionsEmpty" hidden>No rules yet. Add a rule for a name or term that is often transcribed wrong, for example Acme Labz → Acme Labs.</p>
+                                    <div id="correctionRulesHead" class="rule-rows__head text-sm font-medium text-[var(--text-muted)]" aria-hidden="true" hidden>
+                                        <span data-i18n="account.correctionsOriginal">Transcribed as</span>
+                                        <span></span>
+                                        <span data-i18n="account.correctionsReplacement">Replace with</span>
+                                        <span></span>
+                                    </div>
+                                    <div id="correctionRulesList" class="rule-rows__list"></div>
+                                    <div class="rule-rows__foot">
+                                        <button type="button" id="correctionRulesAdd" class="btn btn--ghost btn--sm">
+                                            <i class="fas fa-plus" aria-hidden="true"></i>
+                                            <span data-i18n="account.correctionsAdd">Add rule</span>
+                                        </button>
+                                        <span id="correctionRulesCount" class="text-xs text-[var(--text-light)]"></span>
+                                    </div>
+                                    <p id="correctionRulesError" class="rule-rows__error text-xs text-[var(--text-danger)]" role="alert" hidden></p>
+                                </div>
                             </div>
                             {% endif %}
                         </div>

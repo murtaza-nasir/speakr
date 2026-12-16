@@ -1070,7 +1070,9 @@ def account():
                     else:
                         message = translate('server.flash.correctionLimit', count=MAX_RULES, length=MAX_CHARACTERS)
                     if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json':
-                        return jsonify({'success': False, 'error': message}), 400
+                        # The page marks the row of that line (the rule editor).
+                        return jsonify({'success': False, 'error': message,
+                                        'field': 'transcription_corrections', 'line': error.line}), 400
                     # 'danger' is the category the page shows in red. The
                     # messages are part of the Account tab, so no other tab
                     # is opened.

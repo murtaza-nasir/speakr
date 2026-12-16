@@ -5,6 +5,10 @@
 // element fires "error", which the startup supervisor of
 // templates/includes/loading_overlay.html answers with a reload (#712).
 import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from '../modules/utils/meeting-bot.js';
+import {
+    MAX_CHARACTERS, MAX_RULES, MAX_TERM, canAddRule, countRules, listProblem, parseRules, problemSides,
+    rowOfLine, rowProblems, serializeRules,
+} from '../modules/utils/correction-rules.js';
 
 const pageData = JSON.parse(document.getElementById('account-bootstrap').textContent);
 
@@ -2122,11 +2126,20 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             // here so a second submit handler cannot post the same form
             // again or report success after a validation error. The
             // message is a function, so it is translated when it is shown.
-            function wireAjaxFormSubmit(formId, successMessage) {
+            // hooks.validate() runs before anything is sent and returns
+            // the message of a problem, or nothing. hooks.rejected(data)
+            // gets the JSON of a 4xx answer and returns true when it has
+            // shown the error itself.
+            function wireAjaxFormSubmit(formId, successMessage, hooks = {}) {
                 const form = document.getElementById(formId);
                 if (!form) return;
                 form.addEventListener('submit', async (e) => {
                     e.preventDefault();
+                    const problem = hooks.validate ? hooks.validate() : '';
+                    if (problem) {
+                        showToast(problem, 'error');
+                        return;
+                    }
                     const submitBtn = form.querySelector('[type=submit]')
                         || document.querySelector(`[form="${formId}"][type=submit]`);
                     if (submitBtn) submitBtn.disabled = true;
@@ -2152,6 +2165,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                             try {
                                 const data = await response.json();
                                 if (data && data.error) message = data.error;
+                                if (data && hooks.rejected && hooks.rejected(data)) return;
                             } catch (_) { /* non-JSON body — keep generic message */ }
                             if (typeof showToast === 'function') {
                                 showToast(message, 'error');
@@ -2176,7 +2190,10 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
             wireAjaxFormSubmit('accountInfoForm');
             wireAjaxFormSubmit('preferencesForm');
-            wireAjaxFormSubmit('customPromptsForm', () => tf('account.savedSuccess', 'Settings saved'));
+            wireAjaxFormSubmit('customPromptsForm', () => tf('account.savedSuccess', 'Settings saved'), {
+                validate: () => (correctionRules ? correctionRules.validate() : ''),
+                rejected: (data) => Boolean(correctionRules && correctionRules.rejected(data)),
+            });
             
             // Update footer with version. Writes the resolved string to
             // the --footer-version-text CSS variable on :root so every
@@ -5720,6 +5737,251 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
     
         }
+
+        // Automatic transcript corrections (#828): the rule editor of the
+        // Prompt options tab. The rules are stored as text, one "original =>
+        // replacement" per line, in the hidden field #transcription_corrections,
+        // which goes with the form. The rows are built from that field, and
+        // the field is written again after every change. The checks are
+        // those of modules/utils/correction-rules.js, which the server
+        // repeats. null: the administrator turned the feature off, so the
+        // section is not on the page.
+        const correctionRules = (() => {
+            const box = document.getElementById('correctionRules');
+            const store = document.getElementById('transcription_corrections');
+            if (!box || !store) return null;
+            const list = document.getElementById('correctionRulesList');
+            const head = document.getElementById('correctionRulesHead');
+            const empty = document.getElementById('correctionRulesEmpty');
+            const addButton = document.getElementById('correctionRulesAdd');
+            const counter = document.getElementById('correctionRulesCount');
+            const listError = document.getElementById('correctionRulesError');
+            const SIDES = ['original', 'replacement'];
+            let serial = 0;
+
+            const rowElements = () => Array.from(list.children);
+            const inputOf = (row, side) => row.querySelector(`[data-rule-side="${side}"]`);
+            const readRows = () => rowElements().map((row) => ({
+                original: inputOf(row, 'original').value,
+                replacement: inputOf(row, 'replacement').value,
+            }));
+
+            function problemText(problem) {
+                switch (problem) {
+                    case 'incomplete':
+                        return tf('account.correctionsErrorIncomplete', 'Fill in both sides, or remove the rule.');
+                    case 'separator':
+                        return tf('account.correctionsErrorSeparator', 'A rule cannot contain "=>".');
+                    case 'tooLong':
+                        return tf('account.correctionsErrorTooLong', `Each side can have up to ${MAX_TERM} characters.`, { max: MAX_TERM });
+                    case 'duplicate':
+                        return tf('account.correctionsErrorDuplicate', 'Another rule already has this text under "Transcribed as".');
+                    case 'tooMany':
+                        return tf('account.correctionsErrorTooMany', `There can be up to ${MAX_RULES} rules.`, { max: MAX_RULES });
+                    case 'tooMuch':
+                        return tf('account.correctionsErrorTooMuch', `The rules are too long in total. All rules together can have up to ${MAX_CHARACTERS} characters.`, { max: MAX_CHARACTERS });
+                    default:
+                        return '';
+                }
+            }
+
+            function buildRow(rule) {
+                serial += 1;
+                const row = document.createElement('div');
+                row.className = 'rule-row';
+                const fields = document.createElement('div');
+                fields.className = 'rule-row__fields';
+                const error = document.createElement('p');
+                error.className = 'rule-row__error';
+                error.id = `correction-error-${serial}`;
+                error.setAttribute('role', 'alert');
+                error.hidden = true;
+                const cells = {};
+                for (const side of SIDES) {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.id = `correction-${side}-${serial}`;
+                    input.className = `field rule-row__input--${side}`;
+                    input.dir = 'auto';
+                    input.autocomplete = 'off';
+                    input.spellcheck = false;
+                    input.setAttribute('autocapitalize', 'off');
+                    input.dataset.ruleSide = side;
+                    input.setAttribute('aria-describedby', error.id);
+                    input.value = rule ? rule[side] : '';
+                    const label = document.createElement('label');
+                    label.className = `rule-row__label rule-row__label--${side}`;
+                    label.htmlFor = input.id;
+                    cells[side] = [label, input];
+                }
+                const arrow = document.createElement('i');
+                arrow.className = 'fas fa-arrow-right rule-row__arrow';
+                arrow.setAttribute('aria-hidden', 'true');
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn--icon btn--sm rule-row__remove';
+                remove.dataset.ruleRemove = '';
+                const cross = document.createElement('i');
+                cross.className = 'fas fa-times';
+                cross.setAttribute('aria-hidden', 'true');
+                remove.appendChild(cross);
+                fields.append(...cells.original, arrow, ...cells.replacement, remove);
+                row.append(fields, error);
+                return row;
+            }
+
+            // Numbers, names, problems, the count and the stored text, after
+            // every change. A row shows its problem once it was left, saved
+            // or named by the server, and loses it as soon as it is put right.
+            function refresh() {
+                const rows = readRows();
+                const problems = rowProblems(rows);
+                rowElements().forEach((row, index) => {
+                    const number = index + 1;
+                    const names = {
+                        original: [tf('account.correctionsOriginal', 'Transcribed as'),
+                            tf('account.correctionsOriginalLabel', `Transcribed as, rule ${number}`, { number })],
+                        replacement: [tf('account.correctionsReplacement', 'Replace with'),
+                            tf('account.correctionsReplacementLabel', `Replace with, rule ${number}`, { number })],
+                    };
+                    const problem = row.dataset.checked ? problems[index] : null;
+                    const wrong = row.dataset.serverError ? SIDES : problemSides(rows[index], problem);
+                    for (const side of SIDES) {
+                        const input = inputOf(row, side);
+                        row.querySelector(`.rule-row__label--${side}`).textContent = names[side][0];
+                        input.setAttribute('aria-label', names[side][1]);
+                        input.setAttribute('aria-invalid', wrong.includes(side) ? 'true' : 'false');
+                    }
+                    const remove = row.querySelector('[data-rule-remove]');
+                    const removeName = tf('account.correctionsRemove', `Remove rule ${number}`, { number });
+                    remove.setAttribute('aria-label', removeName);
+                    remove.title = removeName;
+                    const error = row.querySelector('.rule-row__error');
+                    error.textContent = row.dataset.serverError || problemText(problem);
+                    error.hidden = !error.textContent;
+                });
+                const count = countRules(rows);
+                empty.hidden = rows.length > 0;
+                head.hidden = rows.length === 0;
+                counter.textContent = tf('account.correctionsCount', `${count} of ${MAX_RULES} rules`, { count, max: MAX_RULES });
+                addButton.disabled = !canAddRule(rows);
+                const whole = listProblem(rows);
+                listError.textContent = box.dataset.serverError || problemText(whole);
+                listError.hidden = !listError.textContent;
+                store.value = serializeRules(rows);
+                return { rows, problems, whole };
+            }
+
+            function addRow(rule, focus) {
+                if (!canAddRule(readRows())) return;
+                const row = buildRow(rule);
+                list.appendChild(row);
+                refresh();
+                if (focus) inputOf(row, 'original').focus();
+            }
+
+            addButton.addEventListener('click', () => addRow(null, true));
+
+            list.addEventListener('input', (event) => {
+                const row = event.target.closest('.rule-row');
+                if (row) delete row.dataset.serverError;
+                delete box.dataset.serverError;
+                refresh();
+            });
+
+            // A row is checked when the focus leaves it, not while the
+            // second field is still to be filled in. A problem adds a line
+            // below its row and moves what follows down. While a button of
+            // the editor is being pressed, that waits for the release:
+            // otherwise the button would move away under the pointer and
+            // the click on "Add rule" or on a remove button would be lost.
+            let pressing = false;
+            box.addEventListener('pointerdown', (event) => {
+                pressing = Boolean(event.target.closest('button'));
+            });
+            for (const type of ['pointerup', 'pointercancel']) {
+                document.addEventListener(type, () => {
+                    if (!pressing) return;
+                    pressing = false;
+                    setTimeout(refresh, 0);
+                });
+            }
+            list.addEventListener('focusout', (event) => {
+                const row = event.target.closest('.rule-row');
+                if (!row || row.contains(event.relatedTarget) || !row.isConnected) return;
+                row.dataset.checked = '1';
+                if (!pressing) refresh();
+            });
+
+            // Enter never sends the form from a rule: it goes to the next
+            // row, and in the last row it adds one.
+            list.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' || event.isComposing || !event.target.matches('input')) return;
+                event.preventDefault();
+                const rows = rowElements();
+                const index = rows.indexOf(event.target.closest('.rule-row'));
+                if (index < rows.length - 1) {
+                    inputOf(rows[index + 1], 'original').focus();
+                } else if (countRules([readRows()[index]]) > 0) {
+                    addRow(null, true);
+                }
+            });
+
+            list.addEventListener('click', (event) => {
+                const button = event.target.closest('[data-rule-remove]');
+                if (!button) return;
+                const rows = rowElements();
+                const index = rows.indexOf(button.closest('.rule-row'));
+                rows[index].remove();
+                delete box.dataset.serverError;
+                refresh();
+                const next = rowElements()[Math.min(index, rows.length - 2)];
+                if (next) inputOf(next, 'original').focus();
+                else addButton.focus();
+            });
+
+            parseRules(store.value).forEach((rule) => list.appendChild(buildRow(rule)));
+            refresh();
+            // The names of the rows are written here, so they are written
+            // again once the translations have loaded.
+            if (window.i18n && window.i18n.ready) window.i18n.ready.then(refresh);
+            window.addEventListener('i18nReady', refresh);
+
+            return {
+                // Before the form is sent: every row is checked. Returns the
+                // message for the toast when a rule stops the save.
+                validate() {
+                    rowElements().forEach((row) => { row.dataset.checked = '1'; });
+                    const { problems, whole } = refresh();
+                    const first = problems.findIndex(Boolean);
+                    if (first === -1 && !whole) return '';
+                    if (first !== -1) {
+                        const row = rowElements()[first];
+                        (row.querySelector('[aria-invalid="true"]') || inputOf(row, 'original')).focus();
+                    } else {
+                        listError.scrollIntoView({ block: 'nearest' });
+                    }
+                    return tf('account.correctionsErrorFix', 'Check the marked rule. Nothing was saved.');
+                },
+                // A 4xx answer of the server: its message goes to the row of
+                // the line it names, or below the list. Returns true when the
+                // answer was about the rules.
+                rejected(data) {
+                    if (data.field !== 'transcription_corrections') return false;
+                    const row = rowElements()[rowOfLine(readRows(), data.line)];
+                    if (row) {
+                        row.dataset.checked = '1';
+                        row.dataset.serverError = data.error;
+                    } else {
+                        box.dataset.serverError = data.error;
+                    }
+                    refresh();
+                    if (row) inputOf(row, 'original').focus();
+                    else listError.scrollIntoView({ block: 'nearest' });
+                    return true;
+                },
+            };
+        })();
 
         // Timezone select (#412): every zone the browser knows; "Automatic"
         // follows this device. The detected zone goes with the form.
