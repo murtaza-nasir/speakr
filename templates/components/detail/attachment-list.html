@@ -1,16 +1,17 @@
-<div v-if="attachments.length" role="list" class="mt-2">
-    <div v-for="item in attachments" :key="item.id" class="recording-file" role="listitem">
-        <a class="recording-file__download" :href="attachmentUrl(item)" download
-           :aria-label="t('common.download') + ' ' + item.filename" :title="item.filename">
-            <i class="far fa-file-lines" aria-hidden="true"></i>
-            <span class="min-w-0 flex-1">
-                <bdi class="block truncate font-medium" v-text="item.filename"></bdi>
-                <span class="block t-meta" v-text="formatFileSize(item.file_size)"></span>
-            </span>
-            <i class="fas fa-download text-xs" aria-hidden="true"></i>
-        </a>
+{# The rows of the Files section, shared by the recording page and the public
+   share page (public_link: download only). More than filesShown files are
+   folded behind "Show all N files". #}
+<div class="files__list" role="list">
+    <div v-for="item in visibleAttachments" :key="item.id" class="file-row" role="listitem">
+        <i class="far file-row__icon" :class="attachmentIcon(item.filename)" aria-hidden="true"></i>
+        <a class="file-row__name" :href="attachmentUrl(item)" download
+           :aria-label="t('common.download') + ' ' + item.filename" :title="item.filename"><bdi v-text="item.filename"></bdi></a>
+        <span class="file-row__size" v-text="formatFileSize(item.file_size)"></span>
+        <!-- The name is the link a keyboard and a screen reader use; this is the same link as an icon -->
+        <a class="btn btn--icon btn--sm" :href="attachmentUrl(item)" download tabindex="-1" aria-hidden="true"
+           :title="t('common.download')"><i class="fas fa-download" aria-hidden="true"></i></a>
         {% if not public_link %}
-        <button v-if="canManageAttachments" type="button" class="btn btn--icon"
+        <button v-if="canManageAttachments" type="button" class="btn btn--icon btn--sm"
                 :aria-label="t('common.delete') + ' ' + item.filename" :title="t('common.delete')"
                 :disabled="attachmentsBusy" @click="deleteAttachment(item)">
             <i class="fas fa-trash-alt" aria-hidden="true"></i>
@@ -18,3 +19,8 @@
         {% endif %}
     </div>
 </div>
+<button v-if="attachments.length > filesShown" type="button" class="files__more" data-files-more
+        :aria-expanded="filesExpanded ? 'true' : 'false'" @click="filesExpanded = !filesExpanded">
+    <i class="fas fa-chevron-right" aria-hidden="true"></i>
+    <span v-text="filesExpanded ? t('attachments.showFewer') : t('attachments.showAll', { count: attachments.length })"></span>
+</button>

@@ -2,31 +2,48 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAttachments } from './attachments.js';
 
 const ref = (value) => ({ value });
-function setup(recording = {}) {
-    vi.stubGlobal('Vue', { ref, computed: (fn) => ({ get value() { return fn(); } }) });
+const watchers = [];
+function setup(recording = {}, { maxFiles = 20, position = null } = {}) {
+    watchers.length = 0;
+    vi.stubGlobal('Vue', {
+        ref,
+        computed: (fn) => ({ get value() { return fn(); } }),
+        watch: (source, run) => { watchers.push({ source, run, last: source() }); },
+    });
     vi.stubGlobal('fetch', vi.fn());
     const selectedRecording = ref({ id: 1, is_owner: true, attachments: [], ...recording });
     const showToast = vi.fn();
-    const ui = useAttachments({ selectedRecording, csrfToken: ref('csrf'), maxAttachmentSizeMB: ref(1) },
-        { t: (key) => key, showToast });
-    return { ...ui, selectedRecording, showToast };
+    const filesPosition = ref(position);
+    const maxAttachmentsPerRecording = ref(maxFiles);
+    const ui = useAttachments({
+        selectedRecording, csrfToken: ref('csrf'), maxAttachmentSizeMB: ref(1), maxAttachmentsPerRecording, filesPosition,
+    }, { t: (key, params) => (params?.count ? `${key}:${params.count}` : key), showToast });
+    return { ...ui, selectedRecording, showToast, filesPosition, maxAttachmentsPerRecording };
 }
+// What Vue does after a change: run the watchers whose source has a new value
+const flush = () => watchers.forEach((w) => {
+    const now = w.source();
+    if (now !== w.last) { w.last = now; w.run(now); }
+});
 const pick = (...files) => ({ target: { files, value: files[0].name } });
 const slides = () => new File(['slides'], 'slides.pdf');
+const rows = (count) => Array.from({ length: count }, (_, i) => ({ id: `f${i}`, filename: `file-${i}.pdf`, file_size: 10 }));
 afterEach(() => vi.unstubAllGlobals());
 
-describe('recording materials', () => {
-    it('counts the viewer’s note once, and only visible files', () => {
-        const { selectedRecording, materialsCount } = setup({ notes: '  \n ' });
-        expect(materialsCount.value).toBe(0);
-        selectedRecording.value.notes = 'A note with many words';
-        expect(materialsCount.value).toBe(1);
+describe('recording files', () => {
+    it('lists the files of the recording, and none while attachments are off', () => {
+        const { selectedRecording, attachments, canManageAttachments } = setup({ notes: 'A note with many words' });
+        expect(attachments.value).toEqual([]);
         selectedRecording.value.attachments = [{}, {}];
-        expect(materialsCount.value).toBe(3);
-        selectedRecording.value.notes = '';
-        expect(materialsCount.value).toBe(2);
+        expect(attachments.value).toHaveLength(2);
+        expect(canManageAttachments.value).toBe(true);
+        // The server leaves the list out while attachments are turned off
+        selectedRecording.value = { id: 1, is_owner: true, notes: 'A note' };
+        expect(attachments.value).toEqual([]);
+        expect(canManageAttachments.value).toBe(false);
         selectedRecording.value = null;
-        expect(materialsCount.value).toBe(0);
+        expect(attachments.value).toEqual([]);
+        expect(canManageAttachments.value).toBeFalsy();
     });
 
     it.each([{ is_owner: false }, { incognito: true }, { attachments: undefined }])(
@@ -45,10 +62,10 @@ describe('recording materials', () => {
         expect(event.target.value).toBe('');
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(ui.showToast.mock.calls.map(([text]) => text)).toEqual([
-            'large.pdf — errors.fileTooLargeMaxSize', 'slides.pdf — errors.quotaExceeded',
+            'large.pdf: errors.fileTooLargeMaxSize', 'slides.pdf: errors.quotaExceeded',
         ]);
         expect(ui.attachmentsBusy.value).toBe(false);
-        expect(ui.materialsCount.value).toBe(0);
+        expect(ui.attachments.value).toEqual([]);
     });
 
     it('keeps a batch on its original recording even when selection changes', async () => {
@@ -66,5 +83,47 @@ describe('recording materials', () => {
             expect(options.body.get('file').name).toBe('slides.pdf');
         }
         expect(ui.attachments.value).toEqual([]);
+    });
+
+    it('is below the notes unless the account asks for above', () => {
+        const ui = setup();
+        expect(ui.filesAbove.value).toBe(false);
+        ui.filesPosition.value = 'below';
+        expect(ui.filesAbove.value).toBe(false);
+        ui.filesPosition.value = 'above';
+        expect(ui.filesAbove.value).toBe(true);
+    });
+
+    it('shows three files until the list is unfolded, and folds it for the next recording', () => {
+        const ui = setup({ attachments: rows(5) });
+        expect(ui.filesShown).toBe(3);
+        expect(ui.visibleAttachments.value.map((a) => a.id)).toEqual(['f0', 'f1', 'f2']);
+        ui.filesExpanded.value = true;
+        expect(ui.visibleAttachments.value).toHaveLength(5);
+        ui.selectedRecording.value = { id: 2, is_owner: true, attachments: rows(4) };
+        flush();
+        expect(ui.filesExpanded.value).toBe(false);
+        expect(ui.visibleAttachments.value).toHaveLength(3);
+        ui.selectedRecording.value.attachments = rows(3);
+        expect(ui.visibleAttachments.value).toHaveLength(3);
+    });
+
+    it('sends no file past the limit of a recording and says why', async () => {
+        const ui = setup({ attachments: rows(1) }, { maxFiles: 2 });
+        expect(ui.filesFull.value).toBe(false);
+        expect(ui.attachLabel.value).toBe('attachments.add (attachments.limit)');
+        fetch.mockImplementation(async () => Response.json({ id: 'new', filename: 'slides.pdf' }, { status: 201 }));
+        await ui.uploadAttachments(pick(slides(), new File(['b'], 'budget.xlsx')));
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(ui.showToast.mock.calls.map(([text]) => text)).toEqual(['budget.xlsx: attachments.full:2']);
+        expect(ui.attachments.value).toHaveLength(2);
+        expect(ui.filesFull.value).toBe(true);
+        expect(ui.attachLabel.value).toBe('attachments.full:2');
+        // The server's own refusal (another tab attached a file meanwhile) is shown as it is
+        ui.maxAttachmentsPerRecording.value = 5;
+        fetch.mockResolvedValueOnce(Response.json({ error: 'At most 2 files' }, { status: 409 }));
+        await ui.uploadAttachments(pick(slides()));
+        expect(ui.showToast.mock.calls.at(-1)[0]).toBe('slides.pdf: At most 2 files');
+        expect(ui.attachments.value).toHaveLength(2);
     });
 });

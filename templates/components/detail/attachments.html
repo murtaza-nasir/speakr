@@ -1,24 +1,22 @@
-<!-- Files sit outside the click-to-edit notes region. -->
-<section v-if="canManageAttachments || attachments.length" class="recording-files"
-         :class="{'recording-files--empty': !attachments.length && !selectedRecording.notes}"
-         :aria-label="t('attachments.title')" :aria-busy="attachmentsBusy">
-    <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-            <div class="t-label" v-text="t('attachments.title')"></div>
-            <div v-if="canManageAttachments && maxAttachmentSizeMB" class="t-meta"
-                 v-text="t('attachments.limit', {size: maxAttachmentSizeMB})"></div>
-        </div>
-        <template v-if="canManageAttachments">
-            <input type="file" ref="attachmentInput" :key="selectedRecording.id" hidden multiple
-                   :aria-label="t('attachments.add')" @change="uploadAttachments">
-            <button type="button" class="btn btn--sm btn--ghost" :disabled="attachmentsBusy"
-                    @click="$refs.attachmentInput.click()">
-                <i :class="attachmentsBusy ? 'fas fa-spinner fa-spin' : 'fas fa-paperclip'" aria-hidden="true"></i>
-                <span v-text="t('attachments.add')"></span>
-            </button>
-        </template>
+{# The Files section of the Notes tab, above or below the notes (files_place;
+   the account's files_position decides which of the two is rendered). It
+   exists only while the recording has files: with none, the owner attaches
+   the first file from the action row of the tab. A click in the section is
+   not a click on the notes, which opens their editor. #}
+<section v-if="attachments.length && {{ 'filesAbove' if files_place == 'above' else '!filesAbove' }}"
+         class="files{{ ' files--above' if files_place == 'above' else '' }}" data-recording-files="{{ files_place }}"
+         :aria-label="t('attachments.title')" :aria-busy="attachmentsBusy ? 'true' : 'false'" @click.stop>
+    <div class="files__head">
+        <span class="files__title"><span v-text="t('attachments.title')"></span><span class="tab__count" v-text="attachments.length"></span></span>
+        <i v-if="canManageAttachments && (isSharedOut(selectedRecording) || hasPublicLinks(selectedRecording))"
+           class="fas fa-user-group files__shared" role="img" data-files-shared
+           :title="t('attachments.sharedAccess')" :aria-label="t('attachments.sharedAccess')"></i>
+        <span class="files__rule" aria-hidden="true"></span>
+        <button v-if="canManageAttachments" type="button" class="btn btn--icon btn--sm" data-attach-files
+                :aria-label="t('attachments.add')" :title="attachLabel"
+                :disabled="attachmentsBusy || filesFull" @click="$refs.attachmentInput.click()">
+            <i :class="attachmentsBusy ? 'fas fa-spinner fa-spin' : 'fas fa-plus'" aria-hidden="true"></i>
+        </button>
     </div>
-    <p v-if="canManageAttachments && (isSharedOut(selectedRecording) || hasPublicLinks(selectedRecording))"
-       class="t-meta mt-2" v-text="t('attachments.sharedAccess')"></p>
     {% include 'components/detail/attachment-list.html' %}
 </section>

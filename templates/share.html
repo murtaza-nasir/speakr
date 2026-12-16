@@ -131,7 +131,7 @@
                     <div class="flex">
                         <button @click="activeTab = 'transcription'"
                                 :class="[
-                                    'flex-1 min-w-0 px-1 sm:px-4 py-3 text-sm font-medium transition-colors',
+                                    'flex-1 px-4 py-3 text-sm font-medium transition-colors',
                                     activeTab === 'transcription'
                                         ? 'bg-[var(--bg-secondary)] text-[var(--text-accent)] border-b-2 border-[var(--border-focus)]'
                                         : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
@@ -141,7 +141,7 @@
                         {% if recording.summary %}
                         <button @click="activeTab = 'summary'"
                                 :class="[
-                                    'flex-1 min-w-0 px-1 sm:px-4 py-3 text-sm font-medium transition-colors',
+                                    'flex-1 px-4 py-3 text-sm font-medium transition-colors',
                                     activeTab === 'summary'
                                         ? 'bg-[var(--bg-secondary)] text-[var(--text-accent)] border-b-2 border-[var(--border-focus)]'
                                         : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
@@ -149,19 +149,23 @@
                             <i class="fas fa-file-alt mr-2"></i>${ t('summary.title') }
                         </button>
                         {% endif %}
-                        {% set files = recording.get('attachments', []) %}
-                        {% set has_note = (recording.notes_raw or '')|trim %}
-                        {% set materials_count = files|length + (1 if has_note else 0) %}
-                        {% if materials_count %}
-                        <button @click="activeTab = 'notes'"
+                        {# The Notes tab also lists the files of the recording, when the
+                           link includes them. A link with files and no notes shows the
+                           tab under the label "Files". #}
+                        {% set files = recording.get('attachments') or [] %}
+                        {% if recording.notes or files %}
+                        <button @click="activeTab = 'notes'" data-share-notes-tab
                                 :class="[
-                                    'flex-1 min-w-0 px-1 sm:px-4 py-3 text-sm font-medium transition-colors',
+                                    'flex-1 px-4 py-3 text-sm font-medium transition-colors',
                                     activeTab === 'notes'
                                         ? 'bg-[var(--bg-secondary)] text-[var(--text-accent)] border-b-2 border-[var(--border-focus)]'
                                         : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                                 ]">
-                            <i class="fas fa-sticky-note mr-2"></i>${ t('notes.materials') }
-                            <span class="tab__badge">{{ materials_count }}</span>
+                            {% if recording.notes %}
+                            <i class="fas fa-sticky-note mr-2"></i>${ t('notes.title') }
+                            {% else %}
+                            <i class="fas fa-paperclip mr-2"></i>${ t('attachments.title') }
+                            {% endif %}
                         </button>
                         {% endif %}
                     </div>
@@ -249,26 +253,29 @@
                     </div>
                     {% endif %}
 
-                    {% if materials_count %}
-                    <div v-show="activeTab === 'notes'" class="w-full flex-1 overflow-y-auto">
-                        {% if files %}
-                        <section class="recording-files" :aria-label="t('attachments.title')">
-                            <div class="t-label" v-text="t('attachments.title')"></div>
-                            {% with public_link = true %}{% include 'components/detail/attachment-list.html' %}{% endwith %}
-                        </section>
-                        {% endif %}
-                        {% if has_note %}
-                        <div class="share-controls">
-                            <div class="t-label" v-text="t('notes.title')"></div>
+                    {% if recording.notes or files %}
+                    <div v-show="activeTab === 'notes'" class="w-full flex-1 flex flex-col overflow-hidden">
+                        {% if recording.notes %}
+                        <div class="share-controls flex-shrink-0">
                             <div class="share-controls__actions">
                                 <button @click="copyNotes" class="btn btn--ghost btn--sm share-btn">
                                     <i class="fas fa-copy"></i>${ t('buttons.copy') }
                                 </button>
                             </div>
                         </div>
-                        <div class="w-full notes-box" v-pre>
+                        <div class="w-full flex-1 overflow-y-auto notes-box" v-pre>
                             {{ recording.notes|safe }}
                         </div>
+                        {% endif %}
+                        {% if files %}
+                        <!-- The files the link includes, below the notes: download only -->
+                        <section class="files share-files share-print-hide flex-shrink-0" data-recording-files="below" :aria-label="t('attachments.title')">
+                            <div class="files__head">
+                                <span class="files__title"><span v-text="t('attachments.title')"></span><span class="tab__count">{{ files|length }}</span></span>
+                                <span class="files__rule" aria-hidden="true"></span>
+                            </div>
+                            {% with public_link = true %}{% include 'components/detail/attachment-list.html' %}{% endwith %}
+                        </section>
                         {% endif %}
                     </div>
                     {% endif %}

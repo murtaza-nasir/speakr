@@ -427,6 +427,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const progressPopupMinimized = ref(true);
             const maxFileSizeMB = ref(250);
             const maxAttachmentSizeMB = ref(null);
+            const maxAttachmentsPerRecording = ref(null);
             const chunkingEnabled = ref(true);
             const chunkingMode = ref('size');
             const chunkingLimit = ref(20);
@@ -1760,6 +1761,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const showTimestampsSimpleView = ref(false);     // User pref: display timestamps in simple view
             const editorAutosave = ref(false);                // User pref: autosave transcript editor
             const audioPlayerPosition = ref('bottom');        // User pref: 'bottom' or 'top' for desktop player placement
+            const filesPosition = ref('below');               // User pref: the Files section 'below' or 'above' the notes
+            const showSpeakerStats = ref(true);               // User pref: speaker stats under the summary and on the phone
             const currentUserName = ref('');
             const canDeleteRecordings = ref(true);
             const enableInternalSharing = ref(false);
@@ -1819,12 +1822,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const n = _countWords(selectedRecording.value.summary);
                 return n ? _formatCount(n) : '';
             });
+            const notesWordCount = computed(() => {
+                if (!selectedRecording.value) return '';
+                const n = _countWords(selectedRecording.value.notes);
+                return n ? _formatCount(n) : '';
+            });
 
             // ---------------------------------------------------------------
             // Recording stats — per-speaker speaking time, % of audio, turn
             // counts, word counts and WPM, plus a silence row aggregating the
-            // gaps between consecutive segments. Surfaces a Stats tab in the
-            // right rail only when diarized transcript segments with
+            // gaps between consecutive segments. Shown as a folded section
+            // of the Summary tab only when diarized transcript segments with
             // start/end times are available; otherwise empty/null.
             //
             // Pure derivation from processedTranscription.simpleSegments +
@@ -1932,6 +1940,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             const hasRecordingStats = computed(() =>
                 !!recordingStats.value && recordingStats.value.speakerRows.length > 0
             );
+            // Speaker stats are shown where the recording has them and the
+            // account has not turned them off (Account > Preferences): the
+            // folded section under the summary on the desktop, the sheet on a
+            // phone. Whether the section is open is kept in this browser.
+            const showRecordingStats = computed(() => hasRecordingStats.value && showSpeakerStats.value);
+            const statsExpanded = ref(localStorage.getItem('statsExpanded') === 'true');
+            const setStatsExpanded = (open) => {
+                if (statsExpanded.value === !!open) return;
+                statsExpanded.value = !!open;
+                localStorage.setItem('statsExpanded', statsExpanded.value);
+            };
             // Aggregate `{{name}}` variables across the currently selected
             // tags / folder / user / admin prompt chain. The pure helpers
             // live in modules/utils/prompt-variables.js so they can be unit
@@ -2053,12 +2072,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 currentColorScheme, showColorSchemeModal, windowWidth, mobileTab, isMetadataExpanded, expandedSection,
                 showSortOptions, currentLanguage, currentLanguageName, availableLanguages, showLanguageMenu,
                 colorSchemes, isMobileScreen, isMobileDevice,
-                summaryWordCount, recordingStats, hasRecordingStats,
+                summaryWordCount, notesWordCount, recordingStats, hasRecordingStats,
+                showRecordingStats, statsExpanded, setStatsExpanded, filesPosition, showSpeakerStats,
 
                 // Upload
                 uploadQueue, allJobs, currentlyProcessingFile, processingProgress, processingMessage,
                 isProcessingActive, pollInterval, progressPopupMinimized,
-                maxFileSizeMB, maxAttachmentSizeMB, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
+                maxFileSizeMB, maxAttachmentSizeMB, maxAttachmentsPerRecording, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
                 maxConcurrentUploads, recordingDisclaimer, showRecordingDisclaimerModal, pendingRecordingMode,
                 uploadDisclaimer, showUploadDisclaimerModal,
                 whatsNew, dismissWhatsNew,
@@ -4746,6 +4766,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     editorAutosave.value = appElement.dataset.editorAutosave === 'True';
                     const pos = appElement.dataset.audioPlayerPosition;
                     audioPlayerPosition.value = (pos === 'top') ? 'top' : 'bottom';
+                    filesPosition.value = appElement.dataset.filesPosition === 'above' ? 'above' : 'below';
+                    showSpeakerStats.value = appElement.dataset.showSpeakerStats !== 'False';
                     currentUserName.value = appElement.dataset.currentUserName || '';
                     defaultTranslationLanguage.value = appElement.dataset.defaultTranslationLanguage || '';
                     if (!translationTargetLanguage.value) {
@@ -5069,6 +5091,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const config = await response.json();
                         maxFileSizeMB.value = config.max_file_size_mb || 250;
                         maxAttachmentSizeMB.value = config.max_attachment_size_mb;
+                        maxAttachmentsPerRecording.value = config.max_attachments_per_recording;
                         chunkingEnabled.value = config.chunking_enabled !== false;
                         chunkingMode.value = config.chunking_mode || 'size';
                         chunkingLimit.value = config.chunking_limit || 20;
@@ -5377,7 +5400,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const shortcutsComposable = useAppShortcuts({
                 t, currentView, selectedRecording, recordings, visibleRecordingIds, selectedTab, isSidebarCollapsed,
                 showAdvancedFilters, selectionMode, chatPanelState,
-                queuePopupShown, queuePanelOpen, videoFullscreen, hasRecordingStats, processedTranscription,
+                queuePopupShown, queuePanelOpen, videoFullscreen, showRecordingStats, setStatsExpanded, processedTranscription,
                 viewingTranslation, editingSummary, editingNotes, playbackRate, playbackSpeeds, canDeleteRecordings,
                 transcriptFind: transcriptViewComposable.transcriptFind,
                 menus: [isUserMenuOpen, showHeaderFolderMenu, showHeaderReprocessMenu, showHeaderMoreMenu, showSortOptions,

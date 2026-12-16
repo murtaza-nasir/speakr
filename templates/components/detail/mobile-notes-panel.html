@@ -21,11 +21,9 @@
     </div>
 
     <!-- Reading mode: Copy, Download and Edit above the notes. A tap on the
-         notes opens the editor, as before. -->
-    <div v-else class="ph-pane__body flex flex-col">
-        {% include 'components/detail/attachments.html' %}
-        <div v-if="attachments.length || (canManageAttachments && selectedRecording.notes)"
-             class="t-label mt-3" v-text="t('notes.title')"></div>
+         notes opens the editor, as before. The files of the recording are a
+         section above or below the notes. -->
+    <div v-else class="ph-pane__body">
         <div class="ph-acts" data-phone-acts="notes">
             <button v-if="selectedRecording.notes" type="button" class="ph-tbtn" @click="copyNotes" :title="t('buttons.copyNotes')">
                 <i class="fas fa-copy" aria-hidden="true"></i><span v-text="t('buttons.copy')"></span>
@@ -37,11 +35,21 @@
             <button type="button" class="ph-tbtn" @click="toggleEditNotes" :title="t('buttons.editNotes')">
                 <i class="fas fa-pen" aria-hidden="true"></i><span v-text="t('common.edit')"></span>
             </button>
+            <!-- The first file is attached from here; with files, from their section -->
+            <span v-if="canManageAttachments && !attachments.length" class="ph-acts__end">
+                <button type="button" class="ph-ib" data-attach-files :disabled="attachmentsBusy"
+                        @click="$refs.attachmentInput.click()" :aria-label="t('attachments.add')" :title="attachLabel">
+                    <i :class="attachmentsBusy ? 'fas fa-spinner fa-spin' : 'fas fa-paperclip'" aria-hidden="true"></i>
+                </button>
+            </span>
+            {% include 'components/detail/attachment-input.html' %}
         </div>
+        {% with files_place = 'above' %}{% include 'components/detail/attachments.html' %}{% endwith %}
         <div @click="clickToEditNotes">
             {{ phone_empty('notes', "t('help.clickToAddNotes')", "t('notes.markdownSupported')",
                            icon='fa-sticky-note', attrs='v-if="!selectedRecording.notes"') }}
             <div v-else class="prose-flush" v-html="notesHtml"></div>
         </div>
+        {% with files_place = 'below' %}{% include 'components/detail/attachments.html' %}{% endwith %}
     </div>
 </div>

@@ -19,6 +19,7 @@ import { createFollow, createPlaybackIndex, isScrollKey } from './modules/utils/
 import { showToast as toast } from './modules/utils/toast.js';
 import { audioAddress, holdPlayback, replacedRevision, resumePlayback } from './modules/utils/reload-players.js';
 import { isVideoRecording } from './modules/utils/recording-rules.js';
+import { FILES_SHOWN, attachmentIcon, shownAttachments } from './modules/utils/attachment-list.js';
 
 const { createApp, ref, shallowRef, computed, nextTick, onMounted } = Vue;
 
@@ -84,8 +85,12 @@ const app = createApp({
 
         const { transcript: transcriptData, ...details } = readData();
         const recording = ref(details);
+        // The files of the recording, when the link includes them: the same
+        // rows as on the recording page, folded after the first few.
         const attachments = details.attachments || [];
         const attachmentUrl = (item) => `/share/attachments/${details.public_id}/${item.id}`;
+        const filesExpanded = ref(false);
+        const visibleAttachments = computed(() => shownAttachments(attachments, filesExpanded.value));
         const formatFileSize = (bytes) => window.i18n?.formatFileSize?.(bytes) || `${bytes} B`;
         // The transcript stays out of Vue's reactivity: it never changes,
         // and a long one has tens of thousands of segments.
@@ -325,7 +330,7 @@ const app = createApp({
 
         return {
             t,
-            attachments, attachmentUrl, formatFileSize,
+            attachments, visibleAttachments, filesExpanded, filesShown: FILES_SHOWN, attachmentUrl, attachmentIcon, formatFileSize,
             recording, isVideoRecording, activeTab, transcriptionViewMode, isDarkMode, toggleDarkMode,
             audioPlayer, transcriptBox,
             processedTranscription, uiTheme, showTimestampsSimpleView, formatTimestamp: formatAudioTime,

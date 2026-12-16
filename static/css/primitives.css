@@ -260,7 +260,7 @@ html.dark {
  *
  *   <div class="tabs">
  *     <button class="tab is-active">Summary <span class="tab__count">1.8k</span></button>
- *     <button class="tab">Materials <span class="tab__badge">1</span></button>
+ *     <button class="tab">Notes <span class="tab__count">142</span></button>
  *   </div>
  * --------------------------------------------------------------------- */
 
@@ -317,19 +317,10 @@ html.dark {
     color: var(--text-muted);
 }
 
-/* Unlike optional word counts, keep an item badge visible on inactive
-   tabs and in narrow panes so it can be read before opening the tab. */
-.tab__badge {
-    display: inline-block;
-    min-width: 1.5em;
-    padding-inline: 0.4em;
-    border-radius: var(--radius-pill);
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    font-size: var(--fs-meta);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.5;
-    text-align: center;
+/* The number of files beside the word count of the Notes tab. */
+.tab__files > i {
+    margin-inline-end: 3px;
+    font-size: 0.85em;
 }
 
 .tab__dot {
@@ -1729,33 +1720,135 @@ html.dark .modal-overlay {
 }
 
 
-/* ---- Recording attachments -------------------------------------------- */
+/* ---- Sections of a reading pane ----------------------------------------
+ *
+ * A small block inside the Notes or the Summary surface (.prose-flush):
+ * the files of a recording, the speaker stats. Each starts with a quiet
+ * title row that ends in a hairline, as .option-group does, so no card is
+ * drawn around it and the text keeps most of the pane.
+ *
+ *   <section class="files">                 below the notes
+ *   <section class="files files--above">    above the notes
+ *     <div class="files__head"> title, count, rule, add </div>
+ *     <div class="files__list"> <div class="file-row"> … </div> </div>
+ *     <button class="files__more">Show all 5 files</button>
+ *
+ *   <details class="option-group pane-fold"> <summary>…</summary>
+ *     <div class="pane-fold__body"> … </div>
+ * --------------------------------------------------------------------- */
 
-.recording-files {
-    margin-bottom: var(--sp-4);
-    padding-bottom: var(--sp-4);
-    border-bottom: 1px solid var(--border-secondary);
+.files {
+    margin-top: var(--sp-5);
+    font-size: var(--fs-body);
+    line-height: var(--lh-snug);
 }
-.recording-file {
+.files--above {
+    margin-top: 0;
+    margin-bottom: var(--sp-4);
+}
+.files__head {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding-block: var(--sp-1);
+    min-height: 28px;
 }
-.recording-file + .recording-file { border-top: 1px solid var(--border-secondary); }
-.recording-file a.recording-file__download {
+.files__title {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+}
+.files__shared {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+.files__rule {
+    flex: 1 1 auto;
+    height: var(--border-hairline);
+    background: var(--border-primary);
+}
+.files__list {
+    display: flex;
+    flex-direction: column;
+}
+.file-row {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
-    flex: 1;
-    min-height: 44px;
+    gap: var(--sp-2);
     min-width: 0;
-    font-size: var(--fs-body);
+    min-height: 32px;
+}
+.file-row__icon {
+    flex: none;
+    width: 1rem;
+    text-align: center;
+    color: var(--text-muted);
+}
+/* The scope outranks the link color of the notes around the section. */
+.files .file-row .file-row__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-primary);
     text-decoration: none;
 }
-.recording-file__download i { color: var(--text-accent); }
-.recording-file__download:hover bdi { text-decoration: underline; }
+.files .file-row .file-row__name:hover,
+.files .file-row .file-row__name:focus-visible {
+    text-decoration: underline;
+}
+.file-row__size {
+    flex: none;
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--text-muted);
+}
+.file-row > .btn--icon { flex: none; }
+.files__more {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--fs-meta);
+    font-weight: 500;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.files__more:hover { color: var(--text-primary); }
+.files__more:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+.files__more > i {
+    width: 1rem;
+    font-size: 9px;
+    text-align: center;
+    transition: transform var(--t-fast) ease;
+}
+.files__more[aria-expanded="true"] > i { transform: rotate(90deg); }
+
+.pane-fold { margin-top: var(--sp-5); }
+.pane-fold > summary .tab__count { font-weight: 500; }
+.pane-fold__body { padding-top: var(--sp-3); container-type: inline-size; }
+/* The four headline tiles: two rows of two in a narrow pane, where four in a
+   row would break their labels mid-word. */
+.pane-fold__tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-3);
+}
+@container (max-width: 420px) {
+    .pane-fold__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* ---- Prose surfaces (flush) --------------------------------------------
  *
@@ -1792,6 +1885,12 @@ html.dark .modal-overlay {
 .prose-flush > *:first-child {
     margin-top: 0;
 }
+/* The summary text is one child of the surface, before the speaker stats:
+   its first element is the first element of the surface. The scope
+   outranks the heading margins of the themes. */
+html body .prose-flush > .prose-flush__body > :first-child {
+    margin-top: 0;
+}
 .prose-flush h1 { font-size: 1.25rem; letter-spacing: -0.01em; }
 .prose-flush h2 { font-size: 1.125rem; }
 .prose-flush h3 { font-size: 1rem; }
@@ -1820,8 +1919,9 @@ html.dark .modal-overlay {
 
 /* Tables (e.g. the "Next Steps" two-column table in summaries). The
    block + overflow-x lets wide tables scroll instead of overflowing the
-   rail. */
-.prose-flush table {
+   rail. The table of the speaker stats (.pane-fold) and the links of the
+   files (.files) sit inside the surface and keep their own styles. */
+.prose-flush table:not(:where(.pane-fold *)) {
     border-collapse: collapse;
     width: 100%;
     margin: 0 0 var(--sp-3) 0;
@@ -1829,13 +1929,13 @@ html.dark .modal-overlay {
     overflow-x: auto;
     font-size: 0.95em;
 }
-.prose-flush th, .prose-flush td {
+.prose-flush th:not(:where(.pane-fold *)), .prose-flush td:not(:where(.pane-fold *)) {
     border: var(--border-hairline) solid var(--border-secondary);
     padding: var(--sp-2);
     text-align: left;
     vertical-align: top;
 }
-.prose-flush th {
+.prose-flush th:not(:where(.pane-fold *)) {
     background: var(--bg-tertiary);
     font-weight: 600;
 }
@@ -1858,7 +1958,7 @@ html.dark .modal-overlay {
     margin: 0 0 var(--sp-3) 0;
     font-size: 0.9em;
 }
-.prose-flush a {
+.prose-flush a:not(:where(.files *)) {
     color: var(--text-accent);
     text-decoration: underline;
     text-decoration-thickness: 1px;

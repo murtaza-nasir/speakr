@@ -1,0 +1,5 @@
+{# The file picker behind every "Attach files" control of a recording: one
+   per layout (desktop, phone), for the owner only. #}
+<input v-if="canManageAttachments" type="file" ref="attachmentInput" data-attachment-input
+       :key="'files-' + selectedRecording.id" hidden multiple
+       :aria-label="t('attachments.add')" @change="uploadAttachments">

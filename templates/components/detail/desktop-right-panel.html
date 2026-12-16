@@ -1,4 +1,4 @@
-<!-- Desktop Right Panel (Summary/Materials/Chat) — audio player extracted
+<!-- Desktop Right Panel (Summary/Notes/Chat) — audio player extracted
      to a persistent bottom bar (desktop-bottom-player.html) so it
      spans the full content width and stays anchored at the bottom. -->
 <div id="rightMainColumn" class="flex flex-col overflow-hidden" :style="{width: rightColumnWidth + '%'}">
@@ -24,15 +24,10 @@
                 <button @click="selectedTab = 'notes'"
                         class="tab"
                         :class="{'is-active': selectedTab === 'notes'}">
-                    <span>${ t('notes.materials') }</span>
-                    <span v-if="materialsCount" :title="materialsHint" class="tab__badge" v-text="materialsCount"></span>
-                </button>
-                <button v-if="hasRecordingStats"
-                        @click="selectedTab = 'stats'"
-                        class="tab"
-                        :class="{'is-active': selectedTab === 'stats'}">
-                    <span>${ t('stats.title') }</span>
-                    <span class="tab__count">${ recordingStats.total.speakers }</span>
+                    <span>${ t('notes.title') }</span>
+                    <span v-if="notesWordCount" class="tab__count">${ notesWordCount }</span>
+                    <span v-if="attachments.length" class="tab__count tab__files" data-tab-files
+                          :title="t('attachments.title') + ': ' + attachments.length"><i class="fas fa-paperclip" aria-hidden="true"></i>${ attachments.length }</span>
                 </button>
                 <button v-if="selectedRecording.events && selectedRecording.events.length > 0"
                         @click="selectedTab = 'events'"
@@ -95,6 +90,10 @@
                             <button v-if="selectedRecording.notes" class="btn btn--icon" @click="copyNotes" :title="t('buttons.copyNotes')"><i class="fas fa-copy"></i></button>
                             <button v-if="selectedRecording.notes && !selectedRecording.incognito" class="btn btn--icon" @click="downloadNotes" :title="t('buttons.downloadNotes')"><i class="fas fa-download"></i></button>
                             <button class="btn btn--icon" @click="toggleEditNotes" :title="t('buttons.editNotes')"><i class="fas fa-pen"></i></button>
+                            <!-- The first file is attached from here; with files, from their section -->
+                            <button v-if="canManageAttachments && !attachments.length" class="btn btn--icon" data-attach-files
+                                    :disabled="attachmentsBusy" @click="$refs.attachmentInput.click()"
+                                    :title="attachLabel" :aria-label="t('attachments.add')"><i :class="attachmentsBusy ? 'fas fa-spinner fa-spin' : 'fas fa-paperclip'" aria-hidden="true"></i></button>
                         </span>
                         <details class="tabs-bar__more" data-close-outside
                                  @click="$event.target.closest('.tabs-bar__menu button') && $event.currentTarget.removeAttribute('open')"
@@ -104,6 +103,8 @@
                                 <button v-if="selectedRecording.notes" type="button" @click="copyNotes"><i class="fas fa-copy"></i><span v-text="t('buttons.copyNotes')"></span></button>
                                 <button v-if="selectedRecording.notes && !selectedRecording.incognito" type="button" @click="downloadNotes"><i class="fas fa-download"></i><span v-text="t('buttons.downloadNotes')"></span></button>
                                 <button type="button" @click="toggleEditNotes"><i class="fas fa-pen"></i><span v-text="t('buttons.editNotes')"></span></button>
+                                <button v-if="canManageAttachments && !attachments.length" type="button" :disabled="attachmentsBusy"
+                                        @click="$refs.attachmentInput.click()"><i class="fas fa-paperclip"></i><span v-text="t('attachments.add')"></span></button>
                             </div>
                         </details>
                     </template>
@@ -112,14 +113,15 @@
                         <button class="btn btn--sm btn--primary" @click="saveEditNotes">${ t('buttons.save') }</button>
                     </template>
                 </template>
+                {% include 'components/detail/attachment-input.html' %}
             </div>
         </div>
 
-        <!-- Tab Content -->
+        <!-- Tab Content. The speaker stats are a section at the end of the
+             summary tab (desktop-summary-tab.html). -->
         <div class="flex-1 overflow-hidden">
             {% include 'components/detail/desktop-summary-tab.html' %}
             {% include 'components/detail/desktop-notes-tab.html' %}
-            {% include 'components/detail/desktop-stats-tab.html' %}
             {% include 'components/detail/desktop-events-tab.html' %}
         </div>
     </div>

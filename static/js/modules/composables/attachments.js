@@ -1,26 +1,39 @@
-/** Files belong to the recording. Notes and the resulting count are per viewer. */
+/** Files belong to the recording: the owner adds and removes them, every viewer downloads them. */
 import { createApiClient } from '../utils/api.js';
 import { confirmDialog } from '../utils/dialogs.js';
+import { FILES_SHOWN, attachmentIcon, shownAttachments } from '../utils/attachment-list.js';
 
-export function useAttachments({ selectedRecording, csrfToken, maxAttachmentSizeMB }, { t, showToast }) {
-    const { computed, ref } = Vue;
+export function useAttachments(state, { t, showToast }) {
+    const { selectedRecording, csrfToken, maxAttachmentSizeMB, maxAttachmentsPerRecording, filesPosition } = state;
+    const { computed, ref, watch } = Vue;
     const api = createApiClient(csrfToken);
     const pending = ref(new Set());
     const busy = computed(() => pending.value.has(selectedRecording.value?.id));
+    // Without the list in the recording, attachments are turned off: no part
+    // of the page shows a file or a control for one.
     const available = computed(() => {
         const rec = selectedRecording.value;
         return !!rec?.id && !rec.incognito && Array.isArray(rec.attachments);
     });
     const attachments = computed(() => available.value ? selectedRecording.value.attachments : []);
-    const canManageAttachments = computed(() => available.value && selectedRecording.value.is_owner);
-    const noteCount = computed(() => selectedRecording.value?.notes?.trim() ? 1 : 0);
-    const materialsCount = computed(() => noteCount.value + attachments.value.length);
-    const materialsHint = computed(() => available.value
-        ? `${t('notes.title')} ${noteCount.value} · ${t('attachments.title')} ${attachments.value.length}`
-        : t('notes.title'));
+    const canManageAttachments = computed(() => available.value && !!selectedRecording.value.is_owner);
+    const filesAbove = computed(() => filesPosition?.value === 'above');
+    const filesExpanded = ref(false);
+    const visibleAttachments = computed(() => shownAttachments(attachments.value, filesExpanded.value));
+    const filesFull = computed(() => {
+        const max = maxAttachmentsPerRecording?.value;
+        return !!max && attachments.value.length >= max;
+    });
+    // Each recording opens with its list folded.
+    watch(() => selectedRecording.value?.id, () => { filesExpanded.value = false; });
 
     const base = (id) => `/api/recordings/${id}/attachments`;
     const attachmentUrl = (item) => `${base(selectedRecording.value.id)}/${item.id}`;
+    const attachLabel = computed(() => {
+        if (filesFull.value) return t('attachments.full', { count: maxAttachmentsPerRecording.value });
+        const size = maxAttachmentSizeMB.value;
+        return size ? `${t('attachments.add')} (${t('attachments.limit', { size })})` : t('attachments.add');
+    });
     const fail = (message) => showToast(message, 'fa-exclamation-circle', 5000, 'error');
     const errorMessage = async (response) => {
         if (response.status === 507) return t('errors.quotaExceeded');
@@ -33,23 +46,30 @@ export function useAttachments({ selectedRecording, csrfToken, maxAttachmentSize
         event.target.value = ''; // Allow retrying the same file.
         if (!canManageAttachments.value || busy.value || !files.length) return;
         const { id } = selectedRecording.value;
+        const max = maxAttachmentsPerRecording?.value;
+        let count = attachments.value.length;
         pending.value.add(id);
         try {
             // One request per file. A change of selection must not redirect
             // the next file in this batch to a different recording.
             for (const file of files) {
+                if (max && count >= max) {
+                    fail(`${file.name}: ${t('attachments.full', { count: max })}`);
+                    continue;
+                }
                 if (maxAttachmentSizeMB.value && file.size > maxAttachmentSizeMB.value * 1024 * 1024) {
-                    fail(`${file.name} — ${t('errors.fileTooLargeMaxSize', { size: maxAttachmentSizeMB.value })}`);
+                    fail(`${file.name}: ${t('errors.fileTooLargeMaxSize', { size: maxAttachmentSizeMB.value })}`);
                     continue;
                 }
                 const body = new FormData();
                 body.append('file', file);
                 const response = await api.postFormData(base(id), body);
                 if (!response.ok) {
-                    fail(`${file.name} — ${await errorMessage(response)}`);
+                    fail(`${file.name}: ${await errorMessage(response)}`);
                     continue;
                 }
                 const item = await response.json();
+                count += 1;
                 if (selectedRecording.value?.id === id && available.value
                         && !attachments.value.some((a) => a.id === item.id)) {
                     attachments.value.push(item);
@@ -85,7 +105,8 @@ export function useAttachments({ selectedRecording, csrfToken, maxAttachmentSize
     };
 
     return {
-        attachments, canManageAttachments, attachmentsBusy: busy, materialsCount, materialsHint,
-        attachmentUrl, uploadAttachments, deleteAttachment,
+        attachments, visibleAttachments, canManageAttachments, attachmentsBusy: busy,
+        filesAbove, filesExpanded, filesFull, filesShown: FILES_SHOWN, attachLabel,
+        attachmentUrl, attachmentIcon, uploadAttachments, deleteAttachment,
     };
 }

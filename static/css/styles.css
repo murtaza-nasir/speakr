@@ -1690,6 +1690,18 @@ body {
     background: var(--bg-tertiary);
     color: var(--text-primary);
 }
+/* The files a link includes, under the notes of the Notes tab. With many
+   files the list scrolls and the notes keep the larger part; without notes
+   the list has the tab to itself. */
+.share-files {
+    margin-top: 0.75rem;
+    max-height: 45%;
+    overflow-y: auto;
+}
+.share-files:first-child {
+    margin-top: 0;
+    max-height: 100%;
+}
 /* Find opens in the row, to the right of its button */
 .share-find {
     display: flex;
@@ -6546,7 +6558,7 @@ select:disabled {
 /* ---- Recording view: one header row across the two panes ------------------- */
 
 /* The middle pane's bar (Transcription | Translation and its toolbar) and the
-   right pane's bar (Summary | Notes | Stats and its actions) read as one header
+   right pane's bar (Summary | Notes and its actions) read as one header
    row with one border, so neither may wrap onto a second line. When a bar's
    tabs and actions do not fit, static/js/modules/utils/tabs-bar-fit.js steps it
    down: fit-1 drops the Bubble label (icon and tooltip stay) and folds the right
