@@ -452,6 +452,12 @@ jobs:
           for i in $(seq 1 90); do curl -fs -o /dev/null http://127.0.0.1:8899/login && break; sleep 2; done
           curl -fs -o /dev/null http://127.0.0.1:8899/login
 
+      # The package and the model of the local speaker embeddings are part
+      # of the image: the file has the pinned SHA-256, the model loads and
+      # the bundled test clip gives an embedding.
+      - name: Speaker model of the image
+        run: docker exec speakr-smoke python scripts/check_speaker_model.py
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

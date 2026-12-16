@@ -338,6 +338,10 @@ This project is **dual-licensed**:
 
 **You must choose one of these licenses** under which to use, modify, or distribute this software. If you are using or distributing the software without a commercial license agreement, you must adhere to the terms of the AGPLv3.
 
+### Third-party model in the Docker images
+
+The Docker images include the CAM++ speaker model `speech_campplus_sv_zh_en_16k-common_advanced` of the [3D-Speaker](https://github.com/modelscope/3D-Speaker) project, under the Apache License 2.0, for the optional local speaker embeddings. The notice is in [`licenses/speaker-model.NOTICE`](licenses/speaker-model.NOTICE) and, in an image, beside the file in `/opt/speakr/models/`.
+
 ## Contributing
 
 We welcome contributions to Speakr! There are many ways to help:

@@ -22,12 +22,11 @@ COPY requirements.lock requirements-embeddings.lock ./
 RUN if [ "$LIGHTWEIGHT" = "0" ]; then LOCK=requirements-embeddings.lock; else LOCK=requirements.lock; fi && \
     pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r "$LOCK"
 
-# Opt-in only. Supply the model separately as a read-only mount at runtime.
-ARG LOCAL_SPEAKER_EMBEDDINGS=0
+# The speaker model package (sherpa-onnx, CPU only) for the local speaker
+# embeddings, in both image variants. The feature is off until an
+# administrator turns on local_speaker_embeddings in System settings.
 COPY requirements-voice.lock ./
-RUN if [ "$LOCAL_SPEAKER_EMBEDDINGS" = "1" ]; then \
-        pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r requirements-voice.lock; \
-    fi
+RUN pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r requirements-voice.lock
 
 # Download vendor assets (JS/CSS/fonts)
 RUN mkdir -p /app/static/vendor
@@ -144,7 +143,34 @@ COPY static/js static/js
 RUN ESBUILD_BIN=/usr/local/bin/esbuild scripts/build_js.sh
 
 ###############################################################################
-# Stage 5: Runtime — lean final image with only what's needed
+# Stage 5: Speaker model - the CAM++ model of the local speaker embeddings
+# (src/services/local_voice_embeddings.py). One ONNX file for every
+# architecture, from the model release of sherpa-onnx; the file is an export
+# of the 3D-Speaker model speech_campplus_sv_zh_en_16k-common_advanced
+# (Apache License 2.0, https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
+# The release tag is fixed and the SHA-256 is verified. MODEL_SHA256 and
+# BUNDLED_MODEL_PATH of local_voice_embeddings.py hold the same digest and
+# path, and all are updated together. The notice and the license text are
+# placed beside the file.
+###############################################################################
+FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS speaker-model-stage
+
+ARG SPEAKER_MODEL_TAG=speaker-recongition-models
+ARG SPEAKER_MODEL_FILE=3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+ARG SPEAKER_MODEL_SHA256=53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b
+
+COPY licenses/speaker-model.NOTICE /tmp/speaker-model.NOTICE
+RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/speakr/models \
+    && wget -q "https://github.com/k2-fsa/sherpa-onnx/releases/download/${SPEAKER_MODEL_TAG}/${SPEAKER_MODEL_FILE}" -O "/opt/speakr/models/${SPEAKER_MODEL_FILE}" \
+    && echo "${SPEAKER_MODEL_SHA256}  /opt/speakr/models/${SPEAKER_MODEL_FILE}" | sha256sum -c - \
+    && cp /tmp/speaker-model.NOTICE /opt/speakr/models/NOTICE \
+    && cp /usr/share/common-licenses/Apache-2.0 /opt/speakr/models/LICENSE \
+    && chmod -R a+rX /opt/speakr/models
+
+###############################################################################
+# Stage 6: Runtime — lean final image with only what's needed
 ###############################################################################
 FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce
 
@@ -163,6 +189,9 @@ RUN pip uninstall -y -q setuptools
 
 # Copy installed Python packages from builder
 COPY --from=builder /install /usr/local
+
+# The model of the local speaker embeddings, with its notice and license
+COPY --from=speaker-model-stage /opt/speakr/models /opt/speakr/models
 
 # Copy downloaded vendor assets from builder
 COPY --from=builder /app/static/vendor /app/static/vendor
