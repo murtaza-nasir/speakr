@@ -22,6 +22,7 @@ Earlier releases stored the characters of a transcript outside ASCII as `\uXXXX`
 | Transcript passages, their embeddings and the name of the main speaker of each passage when that speaker is named, when Ask Ambrose is enabled (`ENABLE_INQUIRE_MODE=true`) | `transcript_chunk` |
 | Speakers that a user named: name, email address and aliases when entered, voice embeddings, and short quotes of up to 200 characters. Nothing is stored here for an unnamed voice (see [Diarization labels](#diarization-labels)). | `speaker`, `speaker_voice_sample`, `speaker_snippet` |
 | Calendar events extracted from a transcript: title, description, location and attendees | `event` |
+| Files attached to a recording by its owner, when attachments are turned on (`enable_attachments`, off by default): file name, size, time of upload and storage path | `recording_attachment` |
 | Job parameters (including hotwords and initial prompt) and error text of a job | `processing_job` |
 | Public links, with the address part of each link, and internal shares | `share`, `internal_share` |
 | Personal notes of a user on a recording shared with that user, with the inbox, star and archive state | `shared_recording_state` |
@@ -75,7 +76,7 @@ python scripts/generic_speakers_dry_run.py --database-uri sqlite:////path/to/cop
 
 | Location | Content |
 |---|---|
-| `UPLOAD_FOLDER` (default `/data/uploads`), or an S3 bucket when `FILE_STORAGE_BACKEND=s3` | Audio and video of every recording. The path of a file, and the key of an S3 object, end with the original file name. |
+| `UPLOAD_FOLDER` (default `/data/uploads`), or an S3 bucket when `FILE_STORAGE_BACKEND=s3` | Audio and video of every recording. The path of a file, and the key of an S3 object, end with the original file name. The files attached to recordings are stored in the same place, under a random name without the original file name. |
 | `UPLOAD_FOLDER/_sessions/<session id>/` | Chunks of a recording made in the browser, and slices of a large upload, while in progress. The folder is removed when the recording is finalized. A session without a request for `RECORDING_SESSION_TTL_HOURS` (default 24) is handled by the hourly cleanup: a recording with chunks is finished and placed in the library of the user as a recovered recording, and an empty session or an unfinished upload in slices is discarded. |
 | `UPLOAD_FOLDER/_peaks/` | Waveform data per recording, removed together with the audio |
 | `UPLOAD_FOLDER/_staging/` (or `FILE_STORAGE_STAGING_DIR`) | Files in conversion before they are moved to the storage backend |
@@ -184,7 +185,7 @@ No telemetry, analytics or update check is contained in the application. The fol
 | Webhook addresses of users | Recording id, title, original file name, language, durations and error text, depending on the event. No transcript or summary. | All deliveries are stopped with `WEBHOOK_GLOBAL_ENABLED=false`. With `webhook_omit_titles=true`, the title and the original file name are left out. |
 | SMTP server | Verification and password reset messages. For users with the completion email enabled: a message with the recording title in the subject, and a shortened error text after a failure. | No mail is sent without `SMTP_HOST`. |
 | SSO provider (OIDC) | Discovery, token and user information requests during sign-in | `ENABLE_SSO` |
-| S3 storage | Audio and video, under a key that ends with the original file name | Only with `FILE_STORAGE_BACKEND=s3` |
+| S3 storage | Audio and video, under a key that ends with the original file name. Files attached to recordings, under a random key. | Only with `FILE_STORAGE_BACKEND=s3` |
 | Transcription service, at startup | A bundled test clip for the check of voice embeddings. No user data. | Sent only to the configured transcription service. The check is turned off with `DISABLE_VOICE_EMBEDDING_CHECK=true`. |
 
 Requests to these services are made over the scheme of the configured address. With an `http://` address, audio and text cross the network without encryption.

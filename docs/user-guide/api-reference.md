@@ -373,6 +373,8 @@ Returns the authenticated user's profile, preferences, and group memberships. Us
     "show_timestamps_simple_view": false,
     "editor_autosave": true,
     "keyboard_shortcuts": true,
+    "show_speaker_stats": true,
+    "files_position": "below",
     "auto_translation": false,
     "diarize": true
   },

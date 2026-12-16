@@ -162,15 +162,17 @@ On a shorter transcript, Ctrl+F opens the browser's search as usual, because the
 
 ## Recording Stats
 
-A **Stats** tab appears in the right-rail tab strip when the recording has speaker diarisation with per-segment timestamps. The tab shows:
+A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a folded section, headed **Stats** with the number of speakers, at the bottom of the **Summary** tab. Select the heading to unfold the section. The section stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the section is opened and scrolled into view. The section shows:
 
-- **Headline metrics** — Total length of the recording, number of distinct speakers, conversation turns (each speaker switch counts as a turn), and total word count
-- **Per-speaker breakdown** — A table (desktop) or card stack (mobile) showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute (WPM, only when a meaningful sample is present). A slim proportion bar visualises each speaker's share.
-- **Silence row** — Detected silence is shown as its own row / card with the same proportion bar and duration so you can see how much of the meeting was actually quiet.
+- **Headline metrics**: total length of the recording, number of distinct speakers, conversation turns (each speaker switch counts as a turn), and total word count
+- **Per-speaker breakdown**: a table (desktop) or card stack (mobile) with the speaking time of each speaker, percentage of total audio, turn count, words, and words per minute (WPM, only when a meaningful sample is present). A slim proportion bar shows the share of each speaker.
+- **Silence row**: detected silence is shown as its own row or card with the same proportion bar and duration, so the quiet part of the meeting is visible.
 
-![Stats Tab](../assets/images/screenshots/main-view-stats.png)
+![Speaker stats](../assets/images/screenshots/main-view-stats.png)
 
-On mobile the Stats tab lives in the bottom-nav More overflow (alongside Notes and Events). Same data, narrower layout — the table becomes a card stack with each speaker as its own card, and the 4-column headline grid becomes a 2-column grid.
+On a phone the speaker stats are opened as a sheet, from **Actions** or from the button at the right end of the row above the summary. The data is the same in a narrower layout: the table becomes a card stack with one card per speaker, and the four headline tiles are shown in two columns.
+
+To hide the speaker stats on every recording, turn off **Show speaker stats** under **Account → Preferences → Recording page**. The setting is on by default.
 
 ## Audio Synchronization and Follow Mode
 
@@ -327,17 +329,42 @@ These exports are useful when you have used Ambrose to extract specific insights
 
 ## Adding and Managing Notes
 
-Open **Materials** to see your notes and the files attached to a recording. The badge counts one for a nonempty note and one for each file you can access. With meeting notes and two slide decks, the badge reads **3**. It disappears when there is nothing to show.
+The Notes tab is your personal workspace for adding context and thoughts about the recording. These notes are **always private** - only you can see them, whether you own the recording or it's been shared with you. This is different from summaries, which are shared with all users who have access to the recording.
 
-Each person has one searchable Markdown note per recording. You can write your own note even with view-only access. People who share the recording inside Speakr each see their own note. The owner can choose to include their note on a [public link](sharing.md#public-share-links).
+**Important: Notes are Personal, Summaries are Shared**
 
-### Attaching files
+- **Notes**: Always private to each user. You can add and edit your own notes on any recording (owned or shared) without needing any special permissions. Other users cannot see your notes, and you cannot see theirs.
+- **Summary**: Shared content created by the recording owner. Only users with edit permission can modify the summary, and all users with access to the recording see the same summary.
 
-On a saved recording you own, choose **Attach files** in **Materials** and select one or more files. The default limit is **10 MB per file**. Attachments use the owner's storage quota. Select a filename to download it. Speakr does not preview files or send their contents to the transcription or summary service.
+![Notes Tab](../assets/images/screenshots/main-view-notes-tab.png)
 
-Anyone with access to the recording inside Speakr can download the files. Only the owner can add or delete them. Check existing [public links](sharing.md#creating-a-share-link) before uploading. A link with attachment access includes files added later.
+Notes support full markdown formatting, allowing you to create structured documents with headers, lists, links, and emphasis. The markdown editor provides a toolbar with formatting options and supports keyboard shortcuts for efficient note-taking. You can switch between edit and preview modes to see how your formatted notes will appear.
 
-To remove a file for everyone, choose the trash button beside it and confirm. Removing audio keeps the attachments. Deleting the recording removes them.
+Common uses for notes include:
+
+- Personal reflections on the meeting or conversation that you want to keep private
+- Follow-up tasks that you need to complete based on the discussion
+- Additional context about decisions made or why certain topics were discussed
+- Links to related documents or resources mentioned in the recording
+- Questions you want to research or clarify later
+
+Your notes are fully searchable alongside transcriptions, making them valuable for future reference. You can search for a specific term and find it whether it appears in a transcription or in your personal notes. The search will only find results in your own personal notes - you cannot search through other users' notes on shared recordings since notes are always private. Notes are auto-saved as you type, ensuring you never lose your thoughts.
+
+When viewing a shared recording, you can always add and edit your own notes without needing any special permissions. This allows you to annotate shared content with your own thoughts, action items, and follow-ups while keeping them completely private from the recording owner and other users.
+
+### Files
+
+A recording can have files attached to it, such as slides, an agenda or a spreadsheet. The files are listed in the **Notes** tab under the heading **Files**, with the name and the size of each file. Select a name to download the file. On a recording with more than three files the first three are shown, and the list is unfolded with **Show all N files**. Files are not previewed, and their content is not sent to the transcription or summary service.
+
+Attachments are off on a new installation. An administrator turns them on with `enable_attachments` in [System Settings](../admin-guide/system-settings.md#recording-attachments). While attachments are off, the Notes tab has no file controls.
+
+**Attaching files.** Only the owner of a recording attaches files. On a recording without files, select the paperclip button (**Attach files**) in the row of buttons of the Notes tab and choose one or more files. On a recording with files, select the **+** button in the Files heading. The administrator sets the limits: 10 MB per file and 20 files per recording by default. Attached files count toward the storage quota of the owner.
+
+**Access.** Everyone a recording is shared with inside Speakr can download the files of the recording. Only the owner can add or delete files. A [public link](sharing.md#creating-a-share-link) includes the files only when the owner selects **Share files, including files added later** for that link. The files attached after the link was created are included as well, so check the existing public links before attaching a file. A recording whose files other people can download has a people icon in the Files heading.
+
+**Removing files.** Select the trash button beside a file and confirm. The file is removed for everyone. Removing the audio of a recording keeps the files. Deleting the recording deletes them. When recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording.
+
+**Position.** The Files section is below the notes by default. **Account → Preferences → Recording page** has the choice between **Below the notes** and **Above the notes**; the choice is shown while attachments are on. The section is hidden while the notes are edited.
 
 ## Copying and Exporting
 

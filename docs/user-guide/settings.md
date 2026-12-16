@@ -235,6 +235,10 @@ The checkbox only appears when your administrator has enabled automatic translat
 
 **Audio player position (desktop only).** Choose whether the audio player sits at the **top** of a recording's page, under the title, or at the **bottom**, under the transcript and summary. A new account starts with the position that your administrator set for new accounts, by default the top. An account that never picked a position keeps the player at the bottom. The setting is saved on your account and applies to every recording. On a phone, the player always sits between the content and the bottom navigation.
 
+**Show speaker stats.** The [speaker stats](transcripts.md#recording-stats) of a recording are shown in a folded section at the bottom of the Summary tab, and on a phone as a sheet opened from **Actions**. Clear the checkbox to hide the speaker stats on every recording. The setting is on for every account and is saved on the account.
+
+**Position of the files.** Choose whether the [files attached to a recording](transcripts.md#files) are listed **Below the notes** (the default) or **Above the notes** in the Notes tab. The setting is saved on the account and applies to every recording. The choice is shown when the administrator has turned on attachments.
+
 **Recordings list sort.** Choose whether the recordings list opens sorted and grouped by **Date added** (the default) or by **Meeting date**. The setting is saved on your account. It is the starting point for any browser that has not picked a sort yet: choosing a sort from the Sort menu in the list overrides it, and that choice is remembered per browser.
 
 ## Shared Transcripts Tab
@@ -253,7 +257,7 @@ The last two sections appear when internal sharing is enabled. In the user menu 
 
 The Share Summary checkbox determines whether recipients see your AI-generated summary - useful for giving quick overviews without requiring full transcript reading. The Share Notes checkbox controls access to your personal notes, those additional thoughts and context you've added after the recording.
 
-You can change these options without generating a new link. **Share current and future attachments** is off by default. When enabled, anyone with that link can download all attachments, including files added later.
+You can modify these settings anytime without generating new links. Toggle summary or notes on or off, and the change applies immediately to anyone accessing that link. This flexibility lets you adjust sharing based on evolving needs or feedback from recipients. The files toggle, shown when the administrator allows files on public links, is off by default. With the toggle on, anyone with that link can download every file attached to the recording, including files attached later.
 
 ### Revoking Access
 

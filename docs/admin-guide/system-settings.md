@@ -35,15 +35,20 @@ If users frequently hit the limit, consider whether they really need single reco
 
 ## Recording attachments
 
-These settings take effect without a restart. The environment variable sets the default until you save an override in System Settings.
+Owners can attach files, such as slides or an agenda, to their recordings. The files are listed in the Notes tab of a recording (see [Files](../user-guide/transcripts.md#files)). Attachments are off on a new installation. To turn them on, open **Admin → System Settings**, edit `enable_attachments` and save it as on, or set `ENABLE_ATTACHMENTS=true` in `.env`.
+
+These settings take effect without a restart. The environment variable sets the default until an override is saved in System Settings.
 
 | Setting | Environment variable | Default | Effect |
 |---|---|---|---|
-| `enable_attachments` | `ENABLE_ATTACHMENTS` | `true` | Owners can attach files in [Materials](../user-guide/transcripts.md#attaching-files). People with access inside Speakr can download them. Turning this off hides files and blocks uploads, downloads and individual file deletion. |
-| `max_attachment_size_mb` | `MAX_ATTACHMENT_SIZE_MB` | `10` | Positive whole MB per file (1 MB = 1,048,576 bytes). Lowering this limit affects new uploads only. Allow room for multipart form data in your reverse proxy's request limit. |
-| `allow_public_attachments` | `ALLOW_PUBLIC_ATTACHMENTS` | `true` | Owners may opt in on individual [public links](../user-guide/sharing.md#creating-a-share-link). New and pre-upgrade links exclude files by default. A link with access includes future uploads too. |
+| `enable_attachments` | `ENABLE_ATTACHMENTS` | `false` | Owners can attach files to recordings, and everyone with access to a recording inside Speakr can download them. While this setting is off, the recording page has no file controls, existing files are kept and hidden, and uploads and downloads are blocked. An owner can still delete a stored file through the API. |
+| `max_attachment_size_mb` | `MAX_ATTACHMENT_SIZE_MB` | `10` | Positive whole MB per file (1 MB = 1,048,576 bytes). A lower limit applies to new uploads only. Allow room for multipart form data in the request limit of the reverse proxy. |
+| `max_attachments_per_recording` | `MAX_ATTACHMENTS_PER_RECORDING` | `20` | Positive whole number of files on one recording. An upload past the limit is refused with `409` and the code `too_many_attachments`. Files already attached are kept when the limit is lowered. |
+| `allow_public_attachments` | `ALLOW_PUBLIC_ATTACHMENTS` | `true` | Owners may include files on individual [public links](../user-guide/sharing.md#creating-a-share-link). New links and links from before the upgrade exclude files by default. A link that includes files also includes files attached later. This setting has an effect only while `enable_attachments` is on. |
 
-Turning off either switch blocks file downloads on existing public links. Turning it back on restores the saved link choices. Stored files still count towards the owner's [storage quota](user-management.md) with attachments disabled.
+While `enable_attachments` or `allow_public_attachments` is off, file downloads on existing public links are blocked. The choice saved on each link applies again when the setting is turned back on. Stored files still count toward the [storage quota](user-management.md) of the owner while attachments are off.
+
+When recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording.
 
 ## ASR Timeout Settings
 

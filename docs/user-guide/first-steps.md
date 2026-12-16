@@ -58,14 +58,14 @@ Spanning across the top of both the center and right panels, the metadata bar di
 
 ## Right Rail Tabs (Desktop)
 
-The right-rail carries three core tabs (Summary, Materials, Chat) plus two contextual ones that appear when applicable:
+The right-rail carries three core tabs (Summary, Notes, Chat) plus two contextual ones that appear when applicable:
 
 - **Stats** — A per-recording metrics tab with total length, speaker count, conversation turns, word count as headline cards, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The tab only appears when the transcript has speaker diarisation with per-segment timestamps.
 - **Events** — Extracted calendar events from the transcript when present, with export-to-ICS.
 
-Use the toolbar on the right of the tab bar to copy, download or edit the summary or your notes, or to export events to your calendar.
+The tab bar carries an inline action toolbar on the right (copy / download / edit for Summary and Notes; export-to-calendar for Events) so per-tab actions are reachable without leaving the tab.
 
-## Right Panel - Playback, Summary, Materials, and Chat
+## Right Panel - Playback, Summary, Notes, and Chat
 
 The right panel contains three tabbed sections that enhance your transcription with AI-powered features and personal annotations.
 
@@ -79,9 +79,11 @@ If your recording has speaker diarization, clicking on any sentence in the trans
 
 The Summary tab displays an AI-generated overview of your recording. This summary captures the key points, decisions, and action items from your recording, saving you time when reviewing content. The summary is automatically generated after transcription completes but can be regenerated with different settings if needed.
 
-### Materials Tab
+### Notes Tab
 
-Open [Materials](transcripts.md#adding-and-managing-notes) for your Markdown notes and files such as slides or an agenda. The badge counts your note, if any, and each available attachment.
+The Notes tab is your personal workspace for adding context, thoughts, or follow-up items related to the recording. These notes are private to you and searchable, making them perfect for adding meeting outcomes, personal reminders, or additional context that wasn't captured in the recording. The notes support markdown formatting, allowing you to create lists, headers, and formatted text.
+
+When the administrator has turned on attachments, the Notes tab also lists the [files](transcripts.md#files) attached to the recording, such as slides or an agenda.
 
 ### Ambrose, the assistant
 
@@ -161,7 +163,7 @@ For one-off collaborations or sharing with specific people outside your groups:
 
 When someone shares a recording with you, you can add your own private notes that only you can see. This is perfect for tracking your action items or personal observations without cluttering the shared content. Your notes are completely separate from the recording owner's notes and the shared summary.
 
-To add personal notes to a shared recording, simply click on the **Materials** tab and open the notes editor. These notes are yours alone and won't be visible to the recording owner or other people who have access.
+To add personal notes to a shared recording, simply click on the **Notes** tab and start typing. These notes are yours alone and won't be visible to the recording owner or other people who have access.
 
 ### Viewing Recordings Shared With You
 
