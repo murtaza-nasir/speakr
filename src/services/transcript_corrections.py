@@ -1,8 +1,11 @@
 """Literal, per-account corrections to new ASR text, before it is summarized."""
 
+import functools
 import json
 import logging
 import re
+import sys
+import unicodedata
 
 logger = logging.getLogger(__name__)
 
@@ -13,10 +16,41 @@ MAX_TERM = 120
 # Bound expansion for the whole recording, including all its segments.
 MAX_ADDED_CHARACTERS = 100_000
 
-# Require a boundary beside word characters, except for scripts in which
-# consecutive words commonly touch. Thus "Ann" leaves "Anne" alone, and
-# "李名" can match in "请李名发言". Include combining accents in a word.
-_WORD = r'(?:[^\W\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]|[\u0300-\u036f])'
+# Scripts in which consecutive words commonly touch: Chinese characters and
+# Japanese kana. A term in one of them needs no boundary, so "李名" can match
+# in "请李名发言".
+_CONTINUOUS = r'\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af'
+
+
+@functools.lru_cache(maxsize=1)
+def _marks():
+    """Every combining mark (Unicode category M) as the body of a character class.
+
+    \\w has letters and digits but no marks: the vowel signs of Devanagari, the
+    points of Hebrew and Arabic, or an accent written as a separate character.
+    A mark belongs to the letter before it, so it continues a word.
+    """
+    ranges, start, previous = [], None, None
+    for code in range(0x300, sys.maxunicode + 1):
+        if unicodedata.category(chr(code))[0] != 'M':
+            continue
+        if previous is not None and code == previous + 1:
+            previous = code
+            continue
+        if start is not None:
+            ranges.append((start, previous))
+        start = previous = code
+    ranges.append((start, previous))
+    return ''.join(
+        re.escape(chr(first)) if first == last else f'{re.escape(chr(first))}-{re.escape(chr(last))}'
+        for first, last in ranges)
+
+
+@functools.lru_cache(maxsize=1)
+def _word():
+    """A character of a word: a boundary is required beside it. Thus "Ann"
+    leaves "Anne" alone, and "राम" leaves "रामायण" alone."""
+    return rf'(?:[^\W{_CONTINUOUS}]|[{_marks()}])'
 
 
 class InvalidCorrection(ValueError):
@@ -47,8 +81,10 @@ def parse_rules(value):
 
 
 def _literal(term):
-    left = f'(?<!{_WORD})' if re.fullmatch(_WORD, term[0]) else ''
-    right = f'(?!{_WORD})' if re.fullmatch(_WORD, term[-1]) else ''
+    word = _word()
+    left = f'(?<!{word})' if re.fullmatch(word, term[0]) else ''
+    # A mark after the term belongs to its last letter, whatever the script.
+    right = f'(?!{word})' if re.fullmatch(word, term[-1]) else f'(?![{_marks()}])'
     return left + re.escape(term) + right
 
 

@@ -67,6 +67,15 @@ def test_word_edges_protect_names_accents_and_identifiers_but_allow_continuous_t
     assert plain('Мария, Марияна', 'Мария => Маша') == 'Маша, Марияна'
 
 
+def test_a_combining_mark_continues_a_word_in_every_script():
+    """A vowel sign or a point is no letter for \\w, yet the word goes on."""
+    assert plain('राम रामायण', 'राम => श्याम') == 'श्याम रामायण'
+    assert plain('שלום שָׁלוֹם', 'ש => X') == 'שלום שָׁלוֹם'
+    assert plain('كتب كَتَبَ', 'ك => X') == 'كتب كَتَبَ'
+    # Also after a term of a script without spaces: the mark belongs to its last letter.
+    assert plain('か\u3099 か', 'か => カ') == 'か\u3099 カ'
+
+
 def test_no_matching_rule_preserves_the_exact_serialization():
     original = '[ { "speaker":"Ann", "sentence":"other", "start_time":1.0 } ]'
     for value in (None, '', 'Ann => Anne'):
