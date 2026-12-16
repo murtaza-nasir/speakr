@@ -3,7 +3,7 @@
 ###############################################################################
 # The base image is pinned by digest, so a changed image under the same tag is
 # never used unnoticed; Dependabot proposes the update when the tag moves.
-FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS builder
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS builder
 
 ARG PRODUCTION=0
 ARG LIGHTWEIGHT=0
@@ -58,7 +58,7 @@ RUN PRODUCTION=${PRODUCTION} python scripts/download_offline_deps.py && \
 # commit, so it is updated together with BTBN_TAG and FFMPEG_VER
 # (tests/test_third_party_notices_contract.py compares them).
 ###############################################################################
-FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS ffmpeg-stage
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS ffmpeg-stage
 
 ARG BTBN_TAG=autobuild-2026-10-31-12-59
 ARG FFMPEG_VER=n8.1.3-27-g8dca1586f4
@@ -89,7 +89,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget xz-utils \
 # binary's SHA-256 is verified; scripts/build_css.sh holds the same pin for
 # local builds, and both are updated together.
 ###############################################################################
-FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS css-stage
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS css-stage
 
 ARG TAILWIND_VERSION=v3.4.19
 ARG TAILWIND_SHA256_amd64=4af3198c015616ea7d6617974ec3d70d987ecc00c1ca8463b0a30fd65cc7c06e
@@ -124,7 +124,7 @@ RUN tailwindcss -c tailwind.config.js -i static/css/tailwind.input.css -o static
 # builds, and both are updated together. The build itself is the one of
 # scripts/build_js.sh, so the entries and options are kept in one place.
 ###############################################################################
-FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS js-stage
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS js-stage
 
 ARG ESBUILD_VERSION=0.28.2
 ARG ESBUILD_SHA256_amd64=9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6
@@ -160,7 +160,7 @@ RUN ESBUILD_BIN=/usr/local/bin/esbuild scripts/build_js.sh
 # path, and all are updated together. The notice and the license text are
 # placed beside the file.
 ###############################################################################
-FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS speaker-model-stage
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS speaker-model-stage
 
 ARG SPEAKER_MODEL_TAG=speaker-recongition-models
 ARG SPEAKER_MODEL_FILE=3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
@@ -179,7 +179,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 ###############################################################################
 # Stage 6: Runtime — lean final image with only what's needed
 ###############################################################################
-FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 WORKDIR /app
 
