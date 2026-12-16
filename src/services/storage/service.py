@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import BinaryIO, Iterator, Optional
 from uuid import uuid4
 import threading
 
@@ -105,6 +105,11 @@ class StorageService:
             return bool(missing_ok)
         resolved = self._resolve_backend_for_locator(locator_value)
         return resolved.backend.delete(resolved.locator, missing_ok=missing_ok)
+
+    def save_fileobj(self, fileobj: BinaryIO, key: str, *, content_type: Optional[str] = None) -> StoredObject:
+        """Store an already spooled upload without making a second staging copy."""
+        backend = self._resolve_backend_for_locator(self.build_default_locator(key)).backend
+        return backend.save_fileobj(fileobj, key, content_type=content_type)
 
     def upload_local_file(self, local_path: str, key: str, *, content_type: Optional[str] = None, delete_source: bool = False) -> StoredObject:
         if self.settings.backend == 's3':

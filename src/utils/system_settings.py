@@ -64,6 +64,7 @@ class HotSetting:
     choice_error: Optional[Tuple[str, Optional[str]]] = None  # (error code, choices parameter) on save
     env_aliases: Tuple[str, ...] = ()   # older .env names, read after env
     secret: bool = False        # the value is never returned by an API
+    positive: bool = False      # an integer must be greater than zero
     exposed: bool = False       # GET /api/config sends it to every signed-in user
 
 
@@ -89,6 +90,12 @@ SETTINGS = (
     HotSetting('enable_public_sharing', 'ENABLE_PUBLIC_SHARING', BOOLEAN, True,
                'Whether public share links are allowed.',
                consumers=('src.api.shares', 'src.app', 'src.services.public_shares')),
+    HotSetting('enable_attachments', 'ENABLE_ATTACHMENTS', BOOLEAN, True,
+               'Allow recording owners to attach files and viewers to download them.',
+               exposed=True, consumers=('src.api.attachments', 'src.api.recordings', 'src.api.system')),
+    HotSetting('max_attachment_size_mb', 'MAX_ATTACHMENT_SIZE_MB', INTEGER, 10,
+               'Maximum size of each new attachment in MB.',
+               positive=True, exposed=True, consumers=('src.api.attachments', 'src.api.system')),
     HotSetting('enable_internal_sharing', 'ENABLE_INTERNAL_SHARING', BOOLEAN, False,
                'Whether internal sharing between users and groups is allowed.',
                exposed=True,
@@ -407,6 +414,14 @@ def _choice(s: HotSetting, value: str):
     return value if value in s.choices else None
 
 
+def _integer(s: HotSetting, text: str):
+    try:
+        number = int(text)
+    except ValueError:
+        return None
+    return None if s.positive and number <= 0 else number
+
+
 def parse_env(s: HotSetting, raw) -> Any:
     """An .env text as the declared type; None when it does not set a value."""
     if raw is None:
@@ -417,10 +432,7 @@ def parse_env(s: HotSetting, raw) -> Any:
     if not text:
         return None
     if s.type == INTEGER:
-        try:
-            return int(text)
-        except ValueError:
-            return None
+        return _integer(s, text)
     if s.type == FLOAT:
         try:
             return float(text)
@@ -441,12 +453,7 @@ def parse_saved(s: HotSetting, raw) -> Any:
     if isinstance(raw, bool):
         return None
     if s.type == INTEGER:
-        if isinstance(raw, int):
-            return raw
-        try:
-            return int(str(raw).strip())
-        except ValueError:
-            return None
+        return _integer(s, str(raw).strip())
     if s.type == FLOAT:
         if isinstance(raw, (int, float)):
             return float(raw)
@@ -592,13 +599,10 @@ def clean(key: str, raw) -> Optional[str]:
             return 'false'
         raise SettingValueError('invalid_boolean_value')
     if s.type == INTEGER:
-        if isinstance(raw, bool):
-            raise SettingValueError('invalid_integer_value')
-        try:
-            int(str(raw).strip())
-            return str(raw).strip()
-        except ValueError:
-            raise SettingValueError('invalid_integer_value') from None
+        text = str(raw).strip()
+        if _integer(s, text) is None:
+            raise SettingValueError('positive_integer_required' if s.positive else 'invalid_integer_value')
+        return text
     if s.type == FLOAT:
         if isinstance(raw, bool):
             raise SettingValueError('invalid_number_value')
