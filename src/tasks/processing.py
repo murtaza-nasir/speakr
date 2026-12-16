@@ -1944,7 +1944,7 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                 # Wait for the last response before deciding. A backend may
                 # supply vectors for some chunks only. Never mix two spaces.
                 space_id = None
-                if (allow_local_embeddings and os.environ.get('LOCAL_SPEAKER_EMBEDDING_MODEL')
+                if (allow_local_embeddings
                         and not any(part.get('speaker_embeddings') for part in chunk_results)
                         and _self.MATCH_SPEAKERS_ACROSS_CHUNKS):
                     from src.services.local_voice_embeddings import extract

@@ -10,7 +10,9 @@ from the samples, removing a wrongly assigned sample undoes it completely.
 
 Embeddings are only ever compared within one embedding space (one model; see
 models/voice.py and voice_embedding_check.py). A NULL space means the legacy
-space: everything stored before spaces existed.
+space: everything stored before spaces existed. Vectors computed on this
+server (local_voice_embeddings.py) have a space of their own, which is never
+the legacy space and never the space of a transcription backend.
 
 Profiles built before samples existed live in Speaker.average_embedding. They
 are read as one "legacy" sample, weighted by how many recordings built them,
@@ -60,6 +62,7 @@ CHUNK_MATCH_SIMILARITY = 0.70
 
 SETTING_CURRENT_SPACE = 'voice_space_current'
 SETTING_LEGACY_SPACE = 'voice_space_legacy'
+SETTING_LOCAL_SPACE = 'voice_space_local'
 
 
 # ------------------------------------------------------------------- vectors
@@ -292,6 +295,70 @@ def register_space(vector, fingerprint=None, similarity_threshold=0.98):
                               description='Voice embedding space of the transcription backend in use')
     _calibration_cache.clear()
     return space.id
+
+
+class _LocalSpaceTaken(Exception):
+    """Another worker registered the local space first; its row is used."""
+
+
+def local_space(fingerprint, dimension, create=False):
+    """The space of a model that runs on this server, or None.
+
+    Such a space has no canary clip: it is known by the fingerprint of its
+    model, and the voice_space_local setting holds its id. It is neither the
+    current nor the legacy space, and register_space never matches it.
+
+    With create, the space is registered on first use. The row and the
+    setting are written in one short transaction on a connection of their
+    own, so nothing of the caller's session is committed or rolled back. Two
+    workers can register at the same moment: the unique key of the setting
+    lets one of them through, and the other reads the space of the first.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
+    from src.models import SystemSetting, VoiceEmbeddingSpace
+    spaces, settings = VoiceEmbeddingSpace.__table__, SystemSetting.__table__
+
+    def lookup(conn):
+        stored = conn.scalar(select(settings.c.value).where(settings.c.key == SETTING_LOCAL_SPACE))
+        try:
+            space_id = int(stored)
+        except (TypeError, ValueError):
+            return None, stored
+        return conn.scalar(select(spaces.c.id).where(
+            spaces.c.id == space_id, spaces.c.backend_fingerprint == fingerprint)), stored
+
+    with db.engine.connect() as conn:
+        found, stored = lookup(conn)
+        has_setting = conn.scalar(select(settings.c.id).where(settings.c.key == SETTING_LOCAL_SPACE)) is not None
+    if found is not None or not create:
+        return found
+    try:
+        with db.engine.begin() as conn:
+            now = datetime.utcnow()
+            new_id = conn.execute(spaces.insert().values(
+                dimension=dimension, backend_fingerprint=fingerprint,
+                created_at=now, last_seen_at=now)).inserted_primary_key[0]
+            if has_setting:
+                # A space of an earlier local model: replaced only when no
+                # other worker replaced it first.
+                swapped = conn.execute(settings.update().where(
+                    settings.c.key == SETTING_LOCAL_SPACE,
+                    settings.c.value.is_(None) if stored is None else settings.c.value == stored,
+                ).values(value=str(new_id), updated_at=now)).rowcount
+                if not swapped:
+                    raise _LocalSpaceTaken()
+            else:
+                conn.execute(settings.insert().values(
+                    key=SETTING_LOCAL_SPACE, value=str(new_id), setting_type='string',
+                    description='Voice embedding space of the vectors computed on this server',
+                    created_at=now, updated_at=now))
+        logger.info(f"Registered local voice embedding space {new_id} ({dimension} dimensions)")
+        _calibration_cache.clear()
+        return new_id
+    except (IntegrityError, _LocalSpaceTaken):
+        with db.engine.connect() as conn:
+            return lookup(conn)[0]
 
 
 def clear_current_space():

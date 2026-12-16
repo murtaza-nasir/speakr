@@ -4,6 +4,8 @@ SHARED-DB: use a unique local model fingerprint per test. Only the spaces
 created by the test are removed. The backend's settings are read-only here.
 """
 
+import hashlib
+import logging
 import os
 import subprocess
 import uuid
@@ -15,9 +17,11 @@ import pytest
 
 import src.tasks.processing as proc
 from src.app import app, db
-from src.models import Recording, Speaker, VoiceEmbeddingSpace
+from src.models import Recording, Speaker, SystemSetting, VoiceEmbeddingSpace
 from src.services import job_control, local_voice_embeddings as local, voice_embedding_check, voice_profiles as vp
 from src.services.transcription import TranscriptionResponse, TranscriptionSegment
+from src.utils import system_settings
+from src.utils.ffmpeg_utils import FFmpegError
 from tests.test_chunk_voice_matching import _run_chunked
 from tests.test_diarization_label_normalization import (  # noqa: F401
     _FakeConnector, _chunks, _incognito, _ingest, _stored, recording,
@@ -27,22 +31,41 @@ from tests.test_diarization_label_normalization import (  # noqa: F401
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDING_MODEL', raising=False)
+    monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS', raising=False)
     monkeypatch.setattr(local, 'FINGERPRINT', 'local:test:' + uuid.uuid4().hex)
     monkeypatch.setattr(proc.time, 'sleep', lambda seconds: None)
-    yield
+    local._checked.clear()
+    local._models.clear()
+    # The state of the extractor is read from System Settings: every test
+    # runs in an application context, as the worker and the pages do.
     with app.app_context():
+        yield
+    local._checked.clear()
+    local._models.clear()
+    with app.app_context():
+        db.session.rollback()
         for space in VoiceEmbeddingSpace.query.filter_by(backend_fingerprint=local.FINGERPRINT):
             Recording.query.filter_by(speaker_embeddings_space_id=space.id).update({'speaker_embeddings_space_id': None})
             db.session.delete(space)
+        SystemSetting.query.filter_by(key=vp.SETTING_LOCAL_SPACE).delete()
         db.session.commit()
+        system_settings.save('local_speaker_embeddings', None)
 
 
 @pytest.fixture
-def enabled(monkeypatch, tmp_path):
+def model_file(monkeypatch, tmp_path):
+    """A configured path with a file that is not the model."""
     path = tmp_path / 'model.onnx'
     path.write_bytes(b'no real weights')
     monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', str(path))
     return str(path)
+
+
+@pytest.fixture
+def enabled(monkeypatch, model_file):
+    """The extractor as in an image with the package and the expected model."""
+    monkeypatch.setattr(local, '_installation_state', lambda path: (local.STATE_ACTIVE, None))
+    return model_file
 
 
 def _segment(start=0, end=20, label='SPEAKER_00'):
@@ -64,30 +87,74 @@ def test_off_by_default_does_no_work(recording):
         _ingest(recording, connector)
         infer.assert_not_called()
     assert _stored(recording.id) == (['SPEAKER_00'], None)
-    assert not local.configured()
+    with app.app_context():
+        assert not local.active() and local.state() == local.STATE_NO_MODEL_PATH
 
 
-def test_only_complete_uninterrupted_turns_can_contribute():
+def _clips(segments):
+    return dict(local._windows(segments))
+
+
+def test_only_speech_of_one_voice_alone_contributes():
     turns = [_segment(0, 30), _segment(1, 2, None), _segment(5, 29, 'SPEAKER_01'),
              _segment(30, 38), _segment(38, 45), _segment(45, 61, 'Unknown'),
              _segment(61, 90, 'An actual name'), _segment(90, 100, 'SPEAKER_01')]
-    assert list(local._windows(reversed(turns))) == [('SPEAKER_00', [(30, 8), (38, 7)])]
+    # SPEAKER_00 is alone from 29 to 45 (the turn that ends at 30, then two
+    # whole turns) and around the unnamed voice at the start. SPEAKER_01 is
+    # never alone for the speech minimum, and a name is not a diarizer label.
+    assert _clips(reversed(turns)) == {'SPEAKER_00': [(29, 16), (2, 3), (0, 1)]}
 
 
-@pytest.mark.parametrize('start,end', [(None, 5), (0, None), (-1, 10), (5, 4), (0, float('inf')), (float('nan'), 6)])
-def test_missing_or_invalid_times_preclude_reliable_samples(start, end):
-    assert not list(local._windows([_segment(), _segment(start, end, 'SPEAKER_01')]))
+@pytest.mark.parametrize('start,end', [(None, 5), (0, None), (-1, 10), (5, 4), (0, float('inf')),
+                                       (float('nan'), 6), (7, 7)])
+def test_a_segment_without_usable_times_is_skipped_and_the_others_count(start, end):
+    """An untimed, reversed or zero-length segment among timed ones (F10)."""
+    assert _clips([_segment(), _segment(start, end, 'SPEAKER_01'), _segment(30, 50, 'SPEAKER_01')]) == {
+        'SPEAKER_00': [(0, 20)], 'SPEAKER_01': [(30, 20)]}
 
 
-def test_both_the_profile_gate_and_the_decoding_limits_apply(monkeypatch):
-    turns = [_segment(i * 2, (i + 1) * 2) for i in range(12)]
-    assert len(list(local._windows(turns))[0][1]) == local.MAX_TURNS
-    monkeypatch.setattr(vp, 'MIN_SPEECH_SECONDS', 17)
-    assert not list(local._windows(turns))
-    many = [_segment(i * 60, i * 60 + 60, f'SPEAKER_{i:02d}') for i in range(35)]
-    assert len(list(local._windows(many))) == local.MAX_SPEAKERS
+def test_sentence_level_segments_of_one_speaker_get_a_vector():
+    """450 seconds of speech in 1.5-second segments with short pauses."""
+    turns = [_segment(i * 1.6, i * 1.6 + 1.5) for i in range(300)]
+    (clip,) = _clips(turns)['SPEAKER_00']
+    assert clip == (0, local.MAX_SECONDS)
+
+
+def test_sentences_between_other_voices_are_taken_one_by_one_up_to_the_audio_limit():
+    turns = []
+    for i in range(40):
+        turns += [_segment(i * 4, i * 4 + 1.5), _segment(i * 4 + 2, i * 4 + 3.5, 'SPEAKER_01')]
+    clips = _clips(turns)
+    assert len(clips['SPEAKER_00']) == len(clips['SPEAKER_01']) == local.MAX_SECONDS / 1.5
+    assert sum(seconds for _, seconds in clips['SPEAKER_00']) == local.MAX_SECONDS
+
+
+def test_ten_millisecond_overlaps_at_speaker_changes_cost_ten_milliseconds():
+    turns = [_segment(0, 20.01), _segment(20, 40.01, 'SPEAKER_01'), _segment(40, 60)]
+    clips = _clips(turns)
+    assert clips['SPEAKER_01'] == [(pytest.approx(20.01), pytest.approx(19.99))]
+    # The longer stretch first, then the other one up to the audio limit.
+    assert clips['SPEAKER_00'] == [(0, 20), (pytest.approx(40.01), pytest.approx(local.MAX_SECONDS - 20))]
+
+
+def test_the_speech_minimum_and_the_limits_apply(monkeypatch):
+    turns = [_segment(i * 4, i * 4 + 2) for i in range(12)]
+    assert len(_clips(turns)['SPEAKER_00']) == 12
     monkeypatch.setattr(vp, 'MIN_SPEECH_SECONDS', 25)
-    assert not list(local._windows(many))
+    assert not _clips(turns)
+    # A stretch shorter than MIN_CLIP_SECONDS is not decoded.
+    monkeypatch.setattr(vp, 'MIN_SPEECH_SECONDS', 2)
+    assert _clips([_segment(0, 3), _segment(10, 10.5)]) == {'SPEAKER_00': [(0, 3)]}
+
+
+def test_more_speakers_than_the_limit_keep_those_with_the_most_speech(caplog):
+    count = local.MAX_SPEAKERS + 3
+    many = [_segment(i * 100, i * 100 + 20 + i, f'SPEAKER_{i:02d}') for i in range(count)]
+    with caplog.at_level(logging.INFO, logger=local.logger.name):
+        clips = _clips(many)
+    assert len(clips) == local.MAX_SPEAKERS
+    assert set(clips) == {f'SPEAKER_{i:02d}' for i in range(3, count)}
+    assert f'{local.MAX_SPEAKERS} of {count} labels' in caplog.text
 
 
 @pytest.mark.parametrize('amplitude,seconds', [(0, 20), (0.0001, 20), (float('nan'), 20), (0.5, 14)])
@@ -95,7 +162,7 @@ def test_silent_or_short_reads_do_not_reach_the_model(enabled, amplitude, second
     with patch.object(local, '_decode', return_value=np.full(local.SAMPLE_RATE * seconds, amplitude)), \
             patch.object(local, '_extractor') as model:
         assert local.extract([('source', [_segment()])], Mock()) is None
-        model.assert_not_called()
+        model.return_value.create_stream.assert_not_called()
 
 
 @pytest.mark.parametrize('output', [[], [1], [0] * 192, [float('nan')] * 192, [float('inf')] * 192])
@@ -106,9 +173,116 @@ def test_invalid_vectors_are_discarded(enabled, output):
         assert local.extract([('source', [_segment()])], Mock()) is None
 
 
-def test_checksum_is_verified_before_loading_the_optional_library(enabled):
-    with pytest.raises(ValueError, match='checksum'):
-        local._extractor(enabled, os.stat(enabled).st_mtime_ns)
+def test_one_decode_failure_skips_that_clip_and_not_the_recording(enabled):
+    turns = [_segment(0, 10), _segment(12, 20, 'SPEAKER_01'), _segment(20, 28)]
+    reads = iter([FFmpegError('boom'), np.ones(local.SAMPLE_RATE * 8), np.ones(local.SAMPLE_RATE * 8)])
+
+    def decode(path, start, seconds):
+        value = next(reads)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    with patch.object(local, '_decode', side_effect=decode), patch.object(local, '_extractor') as model, \
+            patch.object(vp, 'MIN_SPEECH_SECONDS', 8):
+        model.return_value.compute.return_value = _voice()
+        with app.app_context():
+            _, (vectors,) = local.extract([('source', turns)], Mock())
+    # The first clip of SPEAKER_00 failed; its second clip and SPEAKER_01 gave vectors.
+    assert set(vectors) == {'SPEAKER_00', 'SPEAKER_01'}
+
+
+def _causes(caplog):
+    return [r.getMessage() for r in caplog.records if 'not active' in r.getMessage()]
+
+
+def test_the_package_is_checked_before_the_file_and_the_cause_is_logged_once(model_file, caplog):
+    with patch.object(local, 'find_spec', return_value=None), patch.object(local, '_decode') as decode, \
+            caplog.at_level(logging.INFO, logger=local.logger.name):
+        with app.app_context():
+            assert local.state() == local.STATE_NO_PACKAGE
+            for _ in range(3):
+                assert local.extract([('source', [_segment()])], Mock()) is None
+        decode.assert_not_called()
+    assert len(_causes(caplog)) == 1 and 'sherpa-onnx package is not installed in this image' in caplog.text
+
+
+def test_a_missing_model_file_is_named_with_its_path_once(monkeypatch, tmp_path, caplog):
+    path = str(tmp_path / 'absent.onnx')
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', path)
+    with patch.object(local, 'find_spec', return_value=object()), patch.object(local, '_decode') as decode, \
+            caplog.at_level(logging.INFO, logger=local.logger.name):
+        with app.app_context():
+            for _ in range(3):
+                assert local.extract([('source', [_segment()])], Mock()) is None
+            assert local.state() == local.STATE_NO_MODEL_FILE
+        decode.assert_not_called()
+    assert _causes(caplog) == [
+        f'Local speaker embeddings are not active: model file not found at {path}. '
+        'Transcripts are stored without voice vectors.']
+
+
+def test_a_wrong_file_is_refused_by_its_digest_which_is_computed_once(model_file, caplog):
+    with patch.object(local, 'find_spec', return_value=object()), patch.object(local, '_decode') as decode, \
+            patch.object(local.hashlib, 'file_digest', wraps=hashlib.file_digest) as digest, \
+            caplog.at_level(logging.INFO, logger=local.logger.name):
+        with app.app_context():
+            for _ in range(3):
+                assert local.extract([('source', [_segment()])], Mock()) is None
+            assert local.state() == local.STATE_WRONG_MODEL and not local.active()
+        decode.assert_not_called()
+    assert digest.call_count == 1
+    assert len(_causes(caplog)) == 1 and f'the file at {model_file} is not the expected model' in caplog.text
+
+
+def test_a_model_that_cannot_be_loaded_is_not_tried_for_the_next_recording(enabled, caplog):
+    library = Mock()
+    library.SpeakerEmbeddingExtractor.side_effect = RuntimeError('bad graph in /private/path')
+    with patch.dict('sys.modules', {'sherpa_onnx': library}), patch.object(local, '_decode') as decode, \
+            caplog.at_level(logging.INFO, logger=local.logger.name):
+        with app.app_context():
+            for _ in range(3):
+                assert local.extract([('source', [_segment()])], Mock()) is None
+            assert local.state() == local.STATE_LOAD_FAILED
+        decode.assert_not_called()
+    assert library.SpeakerEmbeddingExtractor.call_count == 1
+    assert len(_causes(caplog)) == 1 and 'could not be loaded (RuntimeError)' in caplog.text
+    assert '/private/path' not in caplog.text
+
+
+def test_the_switch_turns_the_extractor_off_and_the_saved_value_wins(enabled, recording, monkeypatch):
+    with app.app_context():
+        assert system_settings.setting('local_speaker_embeddings').default is True
+        assert local.state() == local.STATE_ACTIVE
+        monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'false')
+        assert local.state() == local.STATE_OFF and not local.active()
+        system_settings.save('local_speaker_embeddings', 'true')
+        assert local.active()
+        system_settings.save('local_speaker_embeddings', 'false')
+        monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS')
+        assert local.status() == {'state': 'off', 'enabled': False, 'model_path': enabled, 'space_id': None}
+    with patch.object(local, '_extract') as infer:
+        _ingest(recording, _FakeConnector(_reply()))
+        infer.assert_not_called()
+    assert _stored(recording.id) == (['SPEAKER_00'], None)
+
+
+def test_without_a_model_path_the_state_says_so(monkeypatch):
+    with app.app_context():
+        assert local.state() == local.STATE_NO_MODEL_PATH
+        monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', '   ')
+        assert local.state() == local.STATE_NO_MODEL_PATH
+
+
+def test_the_job_shows_the_step_while_the_vectors_are_computed(enabled):
+    job = Mock()
+    with patch.object(local, '_decode', return_value=np.ones(local.SAMPLE_RATE * 20)), \
+            patch.object(local, '_extractor') as model:
+        model.return_value.compute.return_value = _voice()
+        with app.app_context():
+            assert local.extract([('source', [_segment()])], job)
+    assert job.detail.call_args_list[0].args == (local.STAGE_DETAIL,)
+    assert {call.args for call in job.detail.call_args_list} == {('voices',)}
 
 
 def test_a_single_recording_uses_normalized_labels_and_its_own_space(enabled, recording):
@@ -122,7 +296,7 @@ def test_a_single_recording_uses_normalized_labels_and_its_own_space(enabled, re
     decode.assert_called_once_with(recording.path, 0, 24)
     assert _stored(recording.id) == (['SPEAKER_00'], {'SPEAKER_00': _voice()})
     row = db.session.get(Recording, recording.id)
-    assert row.speaker_embeddings_space_id == local._space_id()
+    assert row.speaker_embeddings_space_id == local.space_id()
     assert row.speaker_embeddings_space_id not in before
     assert before == (vp.current_space_id(), vp.legacy_space_id())
 
@@ -137,7 +311,7 @@ def test_a_single_recording_uses_normalized_labels_and_its_own_space(enabled, re
 @pytest.mark.parametrize('error', [FileNotFoundError('private.wav'), ImportError(), subprocess.TimeoutExpired('ffmpeg', 15)])
 def test_enrichment_failure_keeps_asr_and_does_not_repeat_it(enabled, recording, error, caplog):
     connector = _FakeConnector(_reply())
-    with patch.object(local, '_extract', side_effect=error):
+    with patch.object(local, '_extract', side_effect=error), patch.object(local, '_extractor'):
         _ingest(recording, connector)
     assert len(connector.requests) == 1
     assert _stored(recording.id) == (['SPEAKER_00'], None)
@@ -146,7 +320,8 @@ def test_enrichment_failure_keeps_asr_and_does_not_repeat_it(enabled, recording,
 
 def test_no_vectors_without_a_space(enabled, recording):
     with patch.object(local, '_extract', return_value={'SPEAKER_00': _voice()}), \
-            patch.object(local, '_space_id', side_effect=RuntimeError('unavailable')):
+            patch.object(local, '_extractor'), \
+            patch.object(local, 'space_id', side_effect=RuntimeError('unavailable')):
         _ingest(recording, _FakeConnector(_reply()))
     assert _stored(recording.id) == (['SPEAKER_00'], None)
 
@@ -157,7 +332,7 @@ def test_identical_legacy_voice_of_the_same_dimension_is_not_a_local_match(enabl
     db.session.add(person)
     db.session.commit()
     try:
-        with patch.object(local, '_extract', return_value={'SPEAKER_00': _voice()}):
+        with patch.object(local, '_extract', return_value={'SPEAKER_00': _voice()}), patch.object(local, '_extractor'):
             _ingest(recording, _FakeConnector(_reply()))
         db.session.expire_all()
         row = db.session.get(Recording, recording.id)
@@ -171,18 +346,19 @@ def test_identical_legacy_voice_of_the_same_dimension_is_not_a_local_match(enabl
 def test_voice_matching_uses_the_local_calibration_and_the_actual_chunk_paths(enabled, recording, tmp_path):
     paths = []
 
-    def infer(model_path, path, segments, job):
+    def infer(model, path, segments, job):
         paths.append(os.path.basename(path))
-        assert model_path == enabled and segments[0].start_time == 0
+        assert segments[0].start_time == 0
         return {segments[0].speaker: _voice()}
 
-    with patch.object(local, '_extract', side_effect=infer), patch.object(vp, 'calibrated_threshold', return_value=.85) as threshold:
+    with patch.object(local, '_extract', side_effect=infer), patch.object(local, '_extractor'), \
+            patch.object(vp, 'calibrated_threshold', return_value=.85) as threshold:
         speakers, vectors = _run_chunked(recording, tmp_path, _reply(), _reply(label='B'))
     assert paths == ['chunk0.mp3', 'chunk1.mp3']
     assert speakers == ['SPEAKER_00', 'SPEAKER_00']
     assert vectors == {'SPEAKER_00': _voice()}
-    assert db.session.get(Recording, recording.id).speaker_embeddings_space_id == local._space_id()
-    threshold.assert_called_once_with(local._space_id())
+    assert db.session.get(Recording, recording.id).speaker_embeddings_space_id == local.space_id()
+    threshold.assert_called_once_with(local.space_id())
 
 
 def test_a_native_vector_in_the_last_chunk_rules_out_local_inference_everywhere(enabled, recording, tmp_path):
@@ -213,14 +389,14 @@ def test_incognito_never_invokes_the_extractor(enabled, tmp_path, chunked):
 def test_cancellation_still_propagates(enabled):
     job = Mock()
     job.check_cancel.side_effect = job_control.JobCanceled(1)
-    with pytest.raises(job_control.JobCanceled):
+    with patch.object(local, '_extractor'), pytest.raises(job_control.JobCanceled), app.app_context():
         local.extract([('audio', [_segment()])], job)
 
 
 def test_concurrent_first_use_creates_one_space_and_leaves_native_initialization_possible():
     def allocate(_):
         with app.app_context():
-            return local._space_id()
+            return local.space_id(create=True)
 
     with ThreadPoolExecutor(max_workers=4) as workers:
         ids = list(workers.map(allocate, range(8)))
@@ -240,9 +416,9 @@ def test_real_extractor_on_the_bundled_canary(monkeypatch):
     """Set SPEAKR_TEST_CAMPLUS to the read-only model path to run this offline."""
     monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', os.environ['SPEAKR_TEST_CAMPLUS'])
     monkeypatch.setattr(vp, 'MIN_SPEECH_SECONDS', 10)
-    assert local.configured()
     with app.app_context():
+        assert local.active()
         sid, (vectors,) = local.extract([(voice_embedding_check.CANARY_PATH, [_segment(end=12)])], Mock())
-        assert sid == local._space_id()
+        assert sid == local.space_id()
         vector = vectors['SPEAKER_00']
         assert len(vector) == 192 and np.linalg.norm(vector) == pytest.approx(1)

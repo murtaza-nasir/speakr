@@ -1196,8 +1196,8 @@ def account():
                     TranscriptionCapability.SPEAKER_EMBEDDINGS
                 )
                 if connector_supports_diarization and not connector_supports_speaker_embeddings:
-                    from src.services.local_voice_embeddings import configured
-                    connector_supports_speaker_embeddings = configured()
+                    from src.services import local_voice_embeddings
+                    connector_supports_speaker_embeddings = local_voice_embeddings.active()
         except Exception as e:
             current_app.logger.warning(f"Could not get connector capabilities: {e}")
 
