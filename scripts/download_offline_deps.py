@@ -132,6 +132,49 @@ SOURCE_SERIF_FONTS = {
 }
 
 
+# License files of the libraries above: file name -> (URL, SHA-256). Each is the
+# file of the same release as the library, and it is placed in
+# static/vendor/licenses/, so the license text is distributed with the files.
+# When the version of a library changes, the version in its URL here changes
+# with it (tests/test_third_party_notices_contract.py compares them).
+# Source Serif 4 has its license beside the font files (OFL.txt above).
+VENDOR_LICENSES = {
+    "vue.LICENSE": (
+        "https://cdn.jsdelivr.net/npm/vue@3.5.43/LICENSE",
+        "1bb85cc9b13b81ef41c81c51866172fc345e0503c86726a6755b796590b70175",
+    ),
+    "marked.LICENSE": (
+        "https://cdn.jsdelivr.net/npm/marked@15.0.12/LICENSE.md",
+        "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c",
+    ),
+    "easymde.LICENSE": (
+        "https://cdn.jsdelivr.net/npm/easymde@2.21.0/LICENSE",
+        "98eee44a1cdad5ad0bb0ea976791ab57b5eef7ac4cafeb162f30e3808564a564",
+    ),
+    "chart.js.LICENSE": (
+        "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/LICENSE.md",
+        "5a0877ad6d818529be4f33009d0942cdf7e2ed7656156f4aba7308459a546030",
+    ),
+    "dompurify.LICENSE": (
+        "https://cdn.jsdelivr.net/npm/dompurify@3.1.7/LICENSE",
+        "7de658e2401fe36e2a3965a5a11a560d2fffe768194849718a4b58c75bf84bda",
+    ),
+    "swagger-ui-dist.LICENSE": (
+        "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/LICENSE",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    ),
+    "swagger-ui-dist.NOTICE": (
+        "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/NOTICE",
+        "0d20d1adef18aee3f40dd258172155521ce702ac445cb5f7b7d60ed32dad2fb2",
+    ),
+    # Font Awesome Free: icons CC BY 4.0, fonts SIL OFL 1.1, code MIT
+    "font-awesome.LICENSE": (
+        "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.0.0/LICENSE.txt",
+        "e779748dfe75e84f974df3c7bc07f842011a100159158b0f1f49b2f2a5a515cb",
+    ),
+}
+
+
 def download_file(url, sha256, filepath):
     """Download url to filepath; raise when it fails or the checksum differs."""
     print(f"Downloading {url} to {filepath}")
@@ -175,6 +218,11 @@ def main():
         print("\nSource Serif 4 (Focus theme):")
         for filename, (url, sha256) in SOURCE_SERIF_FONTS.items():
             download_file(url, sha256, VENDOR_DIR / "fonts" / "source-serif-4" / filename)
+
+        # License files of the libraries
+        print("\nLicense files:")
+        for filename, (url, sha256) in VENDOR_LICENSES.items():
+            download_file(url, sha256, VENDOR_DIR / "licenses" / filename)
     except Exception as e:
         print(f"  ✗ {e}", file=sys.stderr)
         sys.exit(1)
