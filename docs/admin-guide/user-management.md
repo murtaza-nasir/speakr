@@ -70,9 +70,9 @@ Transcription budgets are set in minutes with a minimum of 10 minutes. The budge
 
 ### Storage Quotas
 
-Limit how much audio and video each user keeps on the server. Set **Storage quota (MB)** when creating or editing a user; leave it empty for no limit. The Edit User dialog and the users table show the storage in use against the quota, and so does the users table in [System Statistics](statistics.md#users).
+Set a limit on the space each user has for audio, video and attachments. Set **Storage quota (MB)** when creating or editing a user; leave it empty for no limit. The Edit User dialog and the users table show the storage in use against the quota, and so does the users table in [System Statistics](statistics.md#users).
 
-**What counts**: the size of the user's own recordings whose audio is kept, including archived recordings and recordings protected from auto-deletion. Recordings with their audio removed do not count, and a recording shared with someone counts for its owner only.
+The quota counts retained audio, video and attachments, including those on archived recordings and recordings protected from auto-deletion. Attachments still count after audio removal. Shared files count only against the recording owner's quota.
 
 **When the quota is reached**:
 
@@ -81,7 +81,7 @@ Limit how much audio and video each user keeps on the server. Set **Storage quot
 - **The watch folder**: a file that does not fit is left in place, and the user is told once, in their notifications. The file is added on a later scan once there is room.
 - **Merging**: to keep the originals with their audio, there must be room for the merged copy. A merge in which the originals are deleted, or kept without their audio, is always allowed.
 
-Users see their storage, and the quota when there is one, under **Account → Usage and Limits** and in the header. They free space by deleting recordings or by removing their audio.
+Users see their storage, and the quota when there is one, under **Account → Usage and Limits** and in the header. They free space by removing attachments, removing audio or deleting recordings.
 
 **Default for new accounts**: with the System Setting `default_storage_quota_mb`, every account created afterwards is given a quota (0 means no limit). This default is used for accounts created by an administrator, by registration and by SSO; the quota of an existing account does not change.
 

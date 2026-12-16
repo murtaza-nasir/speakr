@@ -243,7 +243,7 @@ The checkbox only appears when your administrator has enabled automatic translat
 
 The Shared recordings tab, also opened from **Shared recordings** in the user menu, lists everything you have shared and everything shared with you, in three sections:
 
-- **Public links**: each recording with a public link, when you created it, whether it includes the summary and notes, and the link itself.
+- **Public links**: each recording with a public link, when you created it, whether it includes the summary, notes and attachments, and the link itself.
 - **People and groups**: each recording you have shared with other users, with each person's permissions (view, edit, share). A share made through a group tag or group folder is marked as such. It lasts until the tag or folder is removed from the recording, so it has no revoke button here.
 - **Shared with me**: recordings other users have shared with you, with the owner, your permissions and a link to open each one.
 
@@ -253,7 +253,7 @@ The last two sections appear when internal sharing is enabled. In the user menu 
 
 The Share Summary checkbox determines whether recipients see your AI-generated summary - useful for giving quick overviews without requiring full transcript reading. The Share Notes checkbox controls access to your personal notes, those additional thoughts and context you've added after the recording.
 
-You can modify these settings anytime without generating new links. Toggle summary or notes on or off, and the change applies immediately to anyone accessing that link. This flexibility lets you adjust sharing based on evolving needs or feedback from recipients.
+You can change these options without generating a new link. **Share current and future attachments** is off by default. When enabled, anyone with that link can download all attachments, including files added later.
 
 ### Revoking Access
 

@@ -31,7 +31,7 @@ Type at least two characters of a username to search. Up to ten matching people 
 
 Before sharing, consider what level of access makes sense for this collaboration. Speakr offers three permission levels that build on each other, letting you grant exactly the access needed without oversharing control.
 
-**View-Only Access** provides the foundation - recipients can read the transcription, review your summary and notes, listen to the audio if it hasn't been deleted, and use the AI chat feature to ask questions about the content. They cannot modify anything, ensuring your original content remains intact. This works well when you're distributing information but don't need input or edits.
+**View-Only Access** provides the foundation - recipients can read the transcription, review the summary, add their own notes, download attachments, listen to the audio if it hasn't been deleted, and use the AI chat feature to ask questions about the content. They cannot modify anything, ensuring your original content remains intact. This works well when you're distributing information but don't need input or edits.
 
 **Edit Permissions** add the ability to modify the recording's metadata and shared content. Recipients with edit access can change the title, update participant lists, adjust the meeting date and time, modify the shared summary, and add or remove tags. However, they still cannot delete the recording or share it with others. Edit access works well for collaborative documentation where multiple group members contribute context and refinements. Note that all users can maintain their own personal notes regardless of edit permissions.
 
@@ -140,7 +140,7 @@ Sometimes you need to share a recording with someone who doesn't have a Speakr a
 
 When you share a recording, Speakr generates a unique, secure link that provides access to that specific recording without requiring the recipient to sign in or have an account. Each share link is cryptographically secure and impossible to guess, ensuring that only people you explicitly share with can access your content.
 
-The sharing system gives you granular control over what recipients can see. You decide whether to include your AI-generated summary, your personal notes, or both. The transcription itself is always included, as it forms the core content of the recording. Recipients get a clean, professional view of your recording without any of the administrative interface or your other recordings.
+Every public link includes the transcript. You choose separately whether to include the summary, your notes and the recording’s attachments.
 
 ## Requirements for Sharing
 
@@ -150,17 +150,19 @@ Speakr does not check that the instance is reachable from the internet when the 
 
 ## Creating a Share Link
 
-Once your instance meets the requirements, sharing a recording takes just a few clicks. While viewing any recording, click the share button in the toolbar to open the sharing modal. This presents you with two simple checkboxes that control what information will be visible to recipients.
+Once your instance meets the requirements, sharing a recording takes just a few clicks. While viewing any recording, click the share button in the toolbar to open the sharing modal. Choose what to include on the link.
 
 The "Share summary" option determines whether recipients can see the AI-generated summary of your recording. This is particularly useful when sharing with executives or stakeholders who need a quick overview without reading the entire transcription. The summary provides them with key points, decisions, and action items in a digestible format.
 
 The "Share notes" option controls whether your personal notes are visible. These are the markdown notes you've added to provide context, follow-ups, or additional thoughts about the recording. Consider carefully whether these notes are appropriate for your audience - they might contain internal observations or personal reminders that aren't meant for external viewing.
 
+**Share current and future attachments** lets anyone with this link download all files on the recording, including files you add later. It starts unchecked. Existing links from before this feature exclude attachments. Your administrator can disable this option for the whole site.
+
 Once you've selected your options, click "Create Share Link" to generate the secure URL. The link appears immediately in the modal, ready to copy to your clipboard. A link created in the web app is not given an expiration of its own: it stays valid until you explicitly revoke it, so recipients can bookmark it for future reference. Integrations can create a link that expires, and a link the web dialog reuses keeps whatever expiration it already had; see below.
 
 ### Share Links from Other Tools
 
-Integrations can create, list and revoke share links through the API (see [Share Links](api-reference.md#share-links)) with a token that has the `share` scope. A link created there shares the summary only unless notes are asked for. It can expire after a number of days, but the expiration is applied only when a new link is created: a reused link keeps the expiration it already has, and a request that passes `expires_in_days` without `force_new` changes nothing. An existing link also keeps its settings unless the request asks to change them.
+Integrations can create, list and revoke share links through the API (see [Share Links](api-reference.md#share-links)) with a token that has the `share` scope. A link created there includes the summary by default and can also include notes and attachments. It can expire after a number of days, but the expiration is applied only when a new link is created: a reused link keeps the expiration it already has, and a request that passes `expires_in_days` without `force_new` changes nothing. An existing link also keeps its settings unless the request asks to change them.
 
 ## What Recipients Experience
 
@@ -174,7 +176,7 @@ The transcript looks as it does on the recording page: speaker turns in the same
 
 A long transcript opens at once, because only the part on screen is rendered. For such a transcript the browser's own search would see only that part, so Ctrl+F (or the search button) opens a find bar that searches the whole transcript. Printing the page prints the whole transcript.
 
-The summary and your notes, when shared, each have a tab with a copy button and are shown with their markdown formatting. The page follows the visitor's light or dark system setting, and works on a phone.
+Visitors can copy the shared summary and notes. **Materials** shows only the note and files included on this link. The badge counts those items. Visitors can download files on both desktop and mobile.
 
 At the bottom of the page, recipients see a small footer that reads "Built with Speakr" and links to the Speakr project. This gives your shares a professional appearance while maintaining the focus on your content. The entire experience is read-only - recipients cannot edit anything, cannot access your other recordings, and cannot see any of your account information or settings.
 
@@ -186,7 +188,7 @@ All your shared recordings are centrally managed through the Shared recordings s
 
 The list has three sections: your public links, the recordings you have shared with other users and groups, and the recordings shared with you. See [Shared Transcripts Tab](settings.md#shared-transcripts-tab). For public links, it shows each recording you've shared, when you created the share link, and what options you selected (summary and/or notes). A public link is answered with "not found" while public sharing is turned off by the administrator, after your permission to share publicly was withdrawn, or after the link expired when it was created with an expiration. The link is kept, and it is served again when sharing is turned on again or the permission is returned; an expired link stays expired. Each entry includes the full share URL that you can copy again if needed - perhaps you've lost the original link or need to reshare with additional people.
 
-You can modify what's included in a share by toggling the summary and notes checkboxes directly in this interface. These changes take effect immediately for anyone accessing the link. This is useful when you initially share just the transcription but later decide to include the summary, or when you want to remove notes that are no longer relevant.
+Toggle the summary, notes or attachments independently on each link. Turning off attachments also stops new downloads through previously copied file links. It cannot remove copies people have already saved.
 
 The delete button next to each share instantly revokes access. Once deleted, the share link becomes invalid and anyone trying to access it will see an error message. This gives you complete control over the lifecycle of your shared content.
 

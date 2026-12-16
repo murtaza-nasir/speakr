@@ -327,28 +327,17 @@ These exports are useful when you have used Ambrose to extract specific insights
 
 ## Adding and Managing Notes
 
-The Notes tab is your personal workspace for adding context and thoughts about the recording. These notes are **always private** - only you can see them, whether you own the recording or it's been shared with you. This is different from summaries, which are shared with all users who have access to the recording.
+Open **Materials** to see your notes and the files attached to a recording. The badge counts one for a nonempty note and one for each file you can access. With meeting notes and two slide decks, the badge reads **3**. It disappears when there is nothing to show.
 
-**Important: Notes are Personal, Summaries are Shared**
+Each person has one searchable Markdown note per recording. You can write your own note even with view-only access. People who share the recording inside Speakr each see their own note. The owner can choose to include their note on a [public link](sharing.md#public-share-links).
 
-- **Notes**: Always private to each user. You can add and edit your own notes on any recording (owned or shared) without needing any special permissions. Other users cannot see your notes, and you cannot see theirs.
-- **Summary**: Shared content created by the recording owner. Only users with edit permission can modify the summary, and all users with access to the recording see the same summary.
+### Attaching files
 
-![Notes Tab](../assets/images/screenshots/main-view-notes-tab.png)
+On a saved recording you own, choose **Attach files** in **Materials** and select one or more files. The default limit is **10 MB per file**. Attachments use the owner's storage quota. Select a filename to download it. Speakr does not preview files or send their contents to the transcription or summary service.
 
-Notes support full markdown formatting, allowing you to create structured documents with headers, lists, links, and emphasis. The markdown editor provides a toolbar with formatting options and supports keyboard shortcuts for efficient note-taking. You can switch between edit and preview modes to see how your formatted notes will appear.
+Anyone with access to the recording inside Speakr can download the files. Only the owner can add or delete them. Check existing [public links](sharing.md#creating-a-share-link) before uploading. A link with attachment access includes files added later.
 
-Common uses for notes include:
-
-- Personal reflections on the meeting or conversation that you want to keep private
-- Follow-up tasks that you need to complete based on the discussion
-- Additional context about decisions made or why certain topics were discussed
-- Links to related documents or resources mentioned in the recording
-- Questions you want to research or clarify later
-
-Your notes are fully searchable alongside transcriptions, making them valuable for future reference. You can search for a specific term and find it whether it appears in a transcription or in your personal notes. The search will only find results in your own personal notes - you cannot search through other users' notes on shared recordings since notes are always private. Notes are auto-saved as you type, ensuring you never lose your thoughts.
-
-When viewing a shared recording, you can always add and edit your own notes without needing any special permissions. This allows you to annotate shared content with your own thoughts, action items, and follow-ups while keeping them completely private from the recording owner and other users.
+To remove a file for everyone, choose the trash button beside it and confirm. Removing audio keeps the attachments. Deleting the recording removes them.
 
 ## Copying and Exporting
 

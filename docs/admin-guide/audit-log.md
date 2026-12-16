@@ -51,7 +51,7 @@ For every later request with an API token, the id of the token is stored in `act
 | `recording.content.read` | The transcript, summary, notes, speakers or events of a recording were read through API v1. One row per 30 minutes for each token, recording and part. | `part` |
 | `recording.media.played` | The audio or video was requested for playback, or a speaker sample was played. One row per 30 minutes. | |
 | `recording.media.downloaded` | The audio or video was requested as a download. One row per 5 minutes. | |
-| `recording.downloaded` | The transcript, summary, notes, chat or calendar events were downloaded as a file | `part`, `format` |
+| `recording.downloaded` | Someone downloaded the transcript, summary, notes, chat, calendar events or an attachment (including through a public link) | `part`, `format` |
 | `recording.exported` | Existing recordings were written to the export folder | `count` |
 | `voice.identified` | An API client sent voice embeddings to `POST /api/v1/speakers/identify`. One row per request; the outcome is `failed` when the embeddings were refused with `voice_space_mismatch`. The embeddings and the matches are not recorded. | `token_id`, `count` |
 
@@ -65,7 +65,7 @@ With media on S3 storage, a request is answered with a redirect to the storage. 
 
 | Event | Recorded when | Details |
 |---|---|---|
-| `recording.edited` | The title, participants, notes, summary, transcript, translation, speakers, meeting date or retention exemption of a recording were changed | `fields`: the names of the changed fields |
+| `recording.edited` | The title, participants, notes, attachments, summary, transcript, translation, speakers, meeting date or retention exemption of a recording were changed | `fields`: the names of the changed fields |
 | `recording.deleted` | A recording was deleted | `reason`: `user`, `retention`, `account_deleted`, `ownerless`, `upload_canceled` or `merged` |
 | `recording.audio.deleted` | The audio of a recording was deleted and the text was kept | `reason`: `user` or `retention` |
 | `recording.reprocessed` | A new transcription, summary, title or translation was started | `kind` |
@@ -82,7 +82,7 @@ A deletion by a retention rule is recorded with the actor `system`.
 | Event | Recorded when | Details |
 |---|---|---|
 | `share.internal.created`, `share.internal.changed`, `share.internal.revoked` | A recording was shared with another account, the permissions of the share were changed, or the share was revoked | `share_id`, `can_edit`, `can_reshare`, the earlier values on a change, `cascade` for a share that was revoked together with another one |
-| `share.public.created`, `share.public.changed`, `share.public.revoked` | A public link was created, its options were changed, or it was revoked | `share_id`, `share_summary`, `share_notes`, `expires` |
+| `share.public.created`, `share.public.changed`, `share.public.revoked` | A public link was created, its options were changed, or it was revoked | `share_id`, `share_summary`, `share_notes`, `share_attachments`, `expires` |
 | `share.public.opened` | The page of a public link was opened. One row per 30 minutes for each link and visitor. | `share_id` |
 | `share.public.media.played` | The audio of a public link was requested. One row per 30 minutes for each link and visitor. | `share_id` |
 
