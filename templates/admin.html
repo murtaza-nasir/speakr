@@ -405,25 +405,33 @@
                             </div>
 
                             <!-- Voice embedding compatibility (#380). The admin
-                                 notification's link lands on this anchor. -->
-                            <div id="voice-embeddings" v-if="voiceEmbedding.supported !== false"
+                                 notification's link lands on this anchor. With a
+                                 service that returns no vectors, the card is shown
+                                 for the space of the local model alone: there is no
+                                 backend to check, so the check and its buttons are
+                                 left out. -->
+                            <div id="voice-embeddings" v-if="voiceEmbedding.supported !== false || localVoiceCard"
                                  class="bg-[var(--bg-tertiary)] p-4 rounded-lg border border-[var(--border-primary)] shadow-sm">
                                 <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                                     <h4 class="text-md font-medium text-[var(--text-secondary)]">${t('adminDashboard.voiceEmbedding.title')}</h4>
-                                    <span class="px-2 py-0.5 rounded text-xs font-semibold"
+                                    <span v-if="voiceEmbedding.supported === false" class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--bg-accent)] text-[var(--text-accent)]"
+                                          v-text="t('adminDashboard.voiceEmbedding.localModel')"></span>
+                                    <span v-else class="px-2 py-0.5 rounded text-xs font-semibold"
                                           :class="voiceEmbedding.status === 'ok' ? 'bg-[var(--bg-success)] text-[var(--text-success-strong)]' : (voiceEmbedding.status === 'changed' ? 'bg-[var(--bg-danger)] text-[var(--text-danger-strong)]' : 'bg-[var(--bg-secondary)] text-[var(--text-muted)]')"
                                           v-text="voiceEmbedding.status === 'ok' ? t('adminDashboard.voiceEmbedding.statusOk') : (voiceEmbedding.status === 'changed' ? t('adminDashboard.voiceEmbedding.statusChanged') : t('adminDashboard.voiceEmbedding.statusUnknown'))"></span>
                                 </div>
-                                <p class="text-xs text-[var(--text-muted)] mb-2">${t('adminDashboard.voiceEmbedding.help')}</p>
-                                <p class="text-xs text-[var(--text-secondary)] mb-2 flex flex-wrap gap-x-3">
+                                <p v-if="voiceEmbedding.supported === false" class="text-xs text-[var(--text-muted)] mb-2">${t('adminDashboard.voiceEmbedding.localHelp')}</p>
+                                <p v-else class="text-xs text-[var(--text-muted)] mb-2">${t('adminDashboard.voiceEmbedding.help')}</p>
+                                <p v-if="voiceEmbedding.supported !== false" class="text-xs text-[var(--text-secondary)] mb-2 flex flex-wrap gap-x-3">
                                     <span v-if="voiceEmbedding.dimension">${t('adminDashboard.voiceEmbedding.dimension')}: <span class="font-medium" v-text="voiceEmbedding.dimension"></span></span>
                                     <span v-if="voiceEmbedding.checked_at" class="text-[var(--text-muted)]">${t('adminDashboard.voiceEmbedding.lastChecked')}: <span v-text="formatDate(voiceEmbedding.checked_at)"></span></span>
                                 </p>
                                 <!-- Diagnostic string and voice spaces, one per embedding model
                                      seen. Profiles are only compared within their space. -->
-                                <details v-if="voiceEmbedding.detail || (voiceEmbedding.spaces && voiceEmbedding.spaces.length)" class="mb-3 text-xs">
+                                <details v-if="voiceEmbedding.detail || (voiceEmbedding.spaces && voiceEmbedding.spaces.length)" class="text-xs"
+                                         :class="voiceEmbedding.supported === false ? '' : 'mb-3'" :open="voiceEmbedding.supported === false">
                                     <summary class="cursor-pointer text-[var(--text-secondary)]" v-text="t('adminDashboard.voiceEmbedding.spacesTitle')"></summary>
-                                    <p v-if="voiceEmbedding.detail" class="mt-2 text-[var(--text-muted)] font-mono break-words" v-text="voiceEmbedding.detail"></p>
+                                    <p v-if="voiceEmbedding.detail && voiceEmbedding.supported !== false" class="mt-2 text-[var(--text-muted)] font-mono break-words" v-text="voiceEmbedding.detail"></p>
                                     <div class="overflow-x-auto">
                                     <table v-if="voiceEmbedding.spaces && voiceEmbedding.spaces.length" class="w-full mt-2">
                                         <thead>
@@ -438,19 +446,24 @@
                                         <tbody>
                                             <tr v-for="space in voiceEmbedding.spaces" :key="space.id" class="border-t border-[var(--border-primary)]">
                                                 <td class="py-1 pr-2">
-                                                    #${ space.id }
-                                                    <span v-if="space.current" class="ml-1 px-1.5 rounded bg-[var(--bg-success)] text-[var(--text-success-strong)]" v-text="t('adminDashboard.voiceEmbedding.current')"></span>
+                                                    <!-- The marks go below the number when the column is narrow -->
+                                                    <div class="flex flex-wrap items-center gap-1">
+                                                        <span>#${ space.id }</span>
+                                                        <span v-if="space.local" data-voice-space-local class="px-1.5 rounded bg-[var(--bg-accent)] text-[var(--text-accent)] whitespace-nowrap" v-text="t('adminDashboard.voiceEmbedding.localModel')"></span>
+                                                        <span v-if="space.current" class="px-1.5 rounded bg-[var(--bg-success)] text-[var(--text-success-strong)]" v-text="t('adminDashboard.voiceEmbedding.current')"></span>
+                                                    </div>
                                                 </td>
                                                 <td class="py-1 pr-2">${ space.dimension || '' }</td>
                                                 <td class="py-1 pr-2">${ space.sample_count }</td>
                                                 <td class="py-1 pr-2" v-text="space.calibrated_threshold != null ? space.calibrated_threshold : t('adminDashboard.voiceEmbedding.notCalibrated')"></td>
-                                                <td class="py-1" v-text="space.last_seen_at ? formatDate(space.last_seen_at) : ''"></td>
+                                                <!-- "Last seen" is the last check of a backend; the local model is not checked -->
+                                                <td class="py-1" v-text="space.last_seen_at && !space.local ? formatDate(space.last_seen_at) : ''"></td>
                                             </tr>
                                         </tbody>
                                     </table>
                                     </div>
                                 </details>
-                                <div class="flex flex-wrap gap-2">
+                                <div v-if="voiceEmbedding.supported !== false" class="flex flex-wrap gap-2">
                                     <button @click="checkVoiceEmbedding" :disabled="voiceEmbeddingBusy" class="btn btn--sm btn--ghost">
                                         <i class="fas fa-sync-alt mr-1" :class="{ 'fa-spin': voiceEmbeddingBusy }"></i>${t('adminDashboard.voiceEmbedding.checkNow')}
                                     </button>
@@ -1576,6 +1589,16 @@
                                 <div class="flex-grow min-w-0">
                                     <h4 class="text-md font-medium text-[var(--text-primary)] mb-1 break-all">${ setting.key }</h4>
                                     <p class="text-sm text-[var(--text-muted)] mb-2">${ getSettingDescription(setting) }</p>
+                                    <!-- Whether the vectors are computed, and the cause in words when they are not -->
+                                    <p v-if="setting.key === 'local_speaker_embeddings' && localVoiceStatus" data-local-voice-status :data-state="localVoiceStatus.state"
+                                       role="status" class="text-sm mb-2 flex items-start gap-1.5" :class="localVoiceStatus.tone">
+                                        <i :class="localVoiceStatus.icon" class="mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+                                        <span class="min-w-0 break-words">
+                                            <span v-text="t(localVoiceStatus.key, localVoiceStatus.params)"></span>
+                                            <a v-if="localVoiceStatus.guide" href="https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration/#optional-local-speaker-embeddings" target="_blank" rel="noopener noreferrer"
+                                               class="ml-1 underline hover:text-[var(--text-secondary)]" v-text="t('adminDashboard.localVoice.guide')"></a>
+                                        </span>
+                                    </p>
                                     <div class="flex items-center space-x-2">
                                         <span class="text-xs px-2 py-1 bg-[var(--bg-accent)] text-[var(--text-accent)] rounded">${ setting.setting_type }</span>
                                         <span v-if="setting.source === 'env'" class="text-xs text-[var(--text-muted)]">${t('adminDashboard.settingFromEnv')}</span>

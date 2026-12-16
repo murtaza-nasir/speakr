@@ -7,6 +7,7 @@
 // fires "error", which the startup supervisor of
 // templates/includes/loading_overlay.html answers with a reload (#712).
 import * as AsrModels from '../modules/admin/asr-models.js';
+import { localVoiceLine, showLocalSpaceCard } from '../modules/admin/local-voice.js';
 
 const pageData = JSON.parse(document.getElementById('admin-bootstrap').textContent);
 
@@ -279,7 +280,7 @@ window.AsrModels = AsrModels;
                     // embedding space is in use, and the reference embedding
                     // used to detect a change of embedding model. Written by
                     // Speakr; editing them by hand breaks voice matching.
-                    'voice_space_current', 'voice_space_legacy',
+                    'voice_space_current', 'voice_space_legacy', 'voice_space_local',
                     'voice_embedding_reference',
                 ]);
                 // The settings of the User defaults panel are edited there.
@@ -1601,6 +1602,12 @@ window.AsrModels = AsrModels;
                     }
                 };
                 const checkVoiceEmbedding = () => _voiceEmbeddingPost('/admin/voice-embeddings/check');
+                // Voice vectors computed on this server (local_speaker_embeddings):
+                // the line under the setting, and whether the space card is
+                // shown for a service that returns no vectors. The rules are
+                // in static/js/modules/admin/local-voice.js.
+                const localVoiceStatus = computed(() => localVoiceLine(voiceEmbedding.value));
+                const localVoiceCard = computed(() => showLocalSpaceCard(voiceEmbedding.value));
                 const rebaselineVoiceEmbedding = async () => {
                     // Discards the reference the existing profiles were built
                     // against; restoring the old backend cannot undo it.
@@ -1678,6 +1685,7 @@ window.AsrModels = AsrModels;
                             'asr_async_jobs',
                             'match_speakers_across_chunks',
                             'transcript_corrections',
+                            'local_speaker_embeddings',
                             'login_max_failed_attempts',
                             'login_lockout_minutes',
                             'admin_default_summary_prompt',
@@ -2067,6 +2075,8 @@ window.AsrModels = AsrModels;
                         
                         // Reload settings
                         await loadSettings();
+                        // The line under local_speaker_embeddings follows its switch.
+                        loadVoiceEmbedding();
                         
                     } catch (error) {
                         console.error('Error updating setting:', error);
@@ -2148,7 +2158,8 @@ window.AsrModels = AsrModels;
                         'meeting_bot_image': 'adminDashboard.settings.meetingBotImageDesc',
                         'enable_voice_identify': 'adminDashboard.settings.enableVoiceIdentifyDesc',
                         'match_speakers_across_chunks': 'adminDashboard.settings.matchSpeakersAcrossChunksDesc',
-                        'transcript_corrections': 'adminDashboard.settings.transcriptCorrectionsDesc'
+                        'transcript_corrections': 'adminDashboard.settings.transcriptCorrectionsDesc',
+                        'local_speaker_embeddings': 'adminDashboard.settings.localSpeakerEmbeddingsDesc'
                     };
                     
                     const key = descriptionKeys[setting.key];
@@ -3568,6 +3579,7 @@ window.AsrModels = AsrModels;
                     users,
                     stats,
                     voiceEmbedding, voiceEmbeddingBusy, checkVoiceEmbedding, rebaselineVoiceEmbedding,
+                    localVoiceStatus, localVoiceCard,
                     statsDays, overview, overviewLoading, overviewCards, statusRows,
                     userColumns, statsSort, sortUsersBy, sortedStatsUsers, budgetBarClass, storagePct, levelTextClass,
                     formatCompact, formatCost, formatModelCost, formatSeconds, formatDay,
