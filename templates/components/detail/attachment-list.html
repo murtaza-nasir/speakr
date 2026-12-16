@@ -9,10 +9,12 @@
             </span>
             <i class="fas fa-download text-xs" aria-hidden="true"></i>
         </a>
+        {% if not public_link %}
         <button v-if="canManageAttachments" type="button" class="btn btn--icon"
                 :aria-label="t('common.delete') + ' ' + item.filename" :title="t('common.delete')"
                 :disabled="attachmentsBusy" @click="deleteAttachment(item)">
             <i class="fas fa-trash-alt" aria-hidden="true"></i>
         </button>
+        {% endif %}
     </div>
 </div>

@@ -18,5 +18,7 @@
             </button>
         </template>
     </div>
+    <p v-if="canManageAttachments && (isSharedOut(selectedRecording) || hasPublicLinks(selectedRecording))"
+       class="t-meta mt-2" v-text="t('attachments.sharedAccess')"></p>
     {% include 'components/detail/attachment-list.html' %}
 </section>

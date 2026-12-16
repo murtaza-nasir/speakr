@@ -2911,6 +2911,8 @@
     "userProfile": "User profile"
   },
   "attachments": {
+    "sharedAccess": "People you share with in Speakr and anyone with a link that includes attachments can download new files.",
+    "share": "Share current and future attachments",
     "title": "Attachments",
     "add": "Attach files",
     "limit": "{{size}} MB per file",

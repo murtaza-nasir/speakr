@@ -2911,6 +2911,8 @@
     "userProfile": "Benutzerprofil"
   },
   "attachments": {
+    "sharedAccess": "Neue Dateien können alle Personen herunterladen, mit denen du die Aufnahme in Speakr teilst oder die einen Link mit Zugriff auf Anhänge haben.",
+    "share": "Aktuelle und künftige Anhänge teilen",
     "title": "Anhänge",
     "add": "Anhängen",
     "limit": "{{size}} MB pro Datei",

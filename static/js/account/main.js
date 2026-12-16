@@ -1913,14 +1913,14 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     shares.forEach(share => {
                         const shareEl = document.createElement('div');
                         // One row per link on wide screens: title and date, the
-                        // two toggles, the link, delete. Stacked when narrow.
+                        // content choices, the link, delete. Stacked when narrow.
                         shareEl.className = 'bg-[var(--bg-tertiary)] px-4 py-3 rounded-lg border border-[var(--border-primary)] grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 items-center lg:grid-cols-[minmax(0,3fr)_auto_minmax(0,2fr)_auto]';
                         shareEl.innerHTML = safeHtml`
                             <div class="min-w-0 order-1">
                                 <a href="/recordings/${share.recording_id}" dir="auto" class="font-semibold hover:underline block truncate" title="${share.recording_title}">${share.recording_title}</a>
                                 <p class="text-sm text-[var(--text-muted)]">${t('sharedTranscripts.sharedOn')}: ${formatInstant(share.created_at)}</p>
                             </div>
-                            <div class="order-3 col-span-2 lg:order-2 lg:col-span-1 flex items-center gap-4 whitespace-nowrap">
+                            <div class="order-3 col-span-2 lg:order-2 lg:col-span-1 flex flex-wrap gap-x-4 gap-y-2 max-w-xs">
                                 <label class="flex items-center text-sm">
                                     <input type="checkbox" data-share-id="${share.id}" data-share-prop="share_summary" class="share-checkbox h-4 w-4 rounded border-[var(--border-secondary)] text-[var(--text-accent)] focus:ring-[var(--border-focus)]" ${share.share_summary ? 'checked' : ''}>
                                     <span class="ml-2">${t('sharedTranscripts.shareSummary')}</span>
@@ -1929,6 +1929,10 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                                     <input type="checkbox" data-share-id="${share.id}" data-share-prop="share_notes" class="share-checkbox h-4 w-4 rounded border-[var(--border-secondary)] text-[var(--text-accent)] focus:ring-[var(--border-focus)]" ${share.share_notes ? 'checked' : ''}>
                                     <span class="ml-2">${t('sharedTranscripts.shareNotes')}</span>
                                 </label>
+                                ${overview.can_share_attachments ? safeHtml`<label class="flex items-center text-sm">
+                                    <input type="checkbox" data-share-id="${share.id}" data-share-prop="share_attachments" class="share-checkbox h-4 w-4 flex-shrink-0 rounded border-[var(--border-secondary)] text-[var(--text-accent)] focus:ring-[var(--border-focus)]" ${share.share_attachments ? 'checked' : ''}>
+                                    <span class="ml-2">${t('attachments.share')}</span>
+                                </label>` : ''}
                             </div>
                             <div class="order-4 col-span-2 lg:order-3 lg:col-span-1 relative min-w-0">
                                 <input value="${pageData.urlRoot}share/${share.public_id}" readonly aria-label="${tf('sharedTranscripts.shareLinkFor', 'Share link for ' + share.recording_title, { title: share.recording_title })}" class="share-link-input w-full px-3 py-2 pr-12 bg-[var(--bg-input)] border border-[var(--border-secondary)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--border-accent)]">
@@ -2075,9 +2079,11 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
 
             async function handleUpdateShare(event) {
-                const shareId = event.currentTarget.dataset.shareId;
-                const prop = event.currentTarget.dataset.shareProp;
-                const value = event.currentTarget.checked;
+                const input = event.currentTarget;
+                const shareId = input.dataset.shareId;
+                const prop = input.dataset.shareProp;
+                const value = input.checked;
+                input.disabled = true;
 
                 try {
                     // Get CSRF token
@@ -2096,7 +2102,9 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     if (!response.ok) throw new Error('Failed to update');
                 } catch (error) {
                     alertDialog(tf('account.sharesTab.updateFailed', 'Error updating share.'));
-                    event.currentTarget.checked = !value; // Revert on failure
+                    input.checked = !value;
+                } finally {
+                    input.disabled = false;
                 }
             }
 

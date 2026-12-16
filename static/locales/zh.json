@@ -2911,6 +2911,8 @@
     "userProfile": "用户资料"
   },
   "attachments": {
+    "sharedAccess": "站内共享对象和持有已授权附件的公开链接的人都可以下载新增文件。",
+    "share": "分享现有及以后新增的附件",
     "title": "附件",
     "add": "添加附件",
     "limit": "每个文件限 {{size}} MB",

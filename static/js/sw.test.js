@@ -137,6 +137,7 @@ describe('routeRequest', () => {
 
     it('leaves a navigation to a file or a stream to the browser', () => {
         for (const path of ['/api/recordings/12/download', '/audio/12', '/recording/12/download/transcript',
+            '/api/recordings/12/attachments/123', '/share/attachments/abc123/123',
             '/share/audio/abc123', '/speakers/snippet-audio/1', '/upload']) {
             expect(route(path, { mode: 'navigate', destination: 'document' }), path).toBe('bypass');
         }
