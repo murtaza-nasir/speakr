@@ -1091,6 +1091,31 @@ def _reference_spans(segments):
     return spans
 
 
+def solo_speech_runs(segments, max_pause=1.0):
+    """Per speaker, the stretches where that speaker is alone.
+
+    Built on _reference_spans, so "alone" has one definition: an overlap with
+    another voice is cut off the turn, an unidentified voice blocks like any
+    other voice, and a segment without usable times is skipped. Consecutive
+    solo spans of one speaker are one run when the pause between them is
+    shorter than max_pause and no other speech is in it.
+
+    Returns {speaker: [(start, end, speech_seconds)]} in time order. A run
+    from start to end holds its pauses; speech_seconds counts the speech only.
+    """
+    runs = {}
+    previous = None
+    for speaker, start, end in _reference_spans(segments):
+        if speaker is not None:
+            own = runs.setdefault(speaker, [])
+            if previous == speaker and start - own[-1][1] < max_pause:
+                own[-1] = (own[-1][0], end, own[-1][2] + end - start)
+            else:
+                own.append((start, end, end - start))
+        previous = speaker
+    return runs
+
+
 def _reference_windows(segments, min_duration, max_duration):
     """Prefer a single clean turn. Only bridge a short pause without other speech."""
     best, trimmed, combined = {}, {}, {}
