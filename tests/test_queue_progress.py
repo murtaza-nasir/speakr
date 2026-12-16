@@ -313,6 +313,21 @@ def test_a_stage_detail_shares_the_throttle(ctx, clock):
     assert _row(job.id) == (20, 100, 'fraction', None, 'aligning')
 
 
+def test_a_repeated_stage_detail_writes_the_value_the_interval_held_back(ctx, clock):
+    """A step of the worker that reports once and then works for a while
+    (the local voice vectors) repeats its detail from its loop."""
+    recording = _recording()
+    job = _job(recording)
+    control = job_control.JobControl(job.id)
+    control.report(10, 100, job_control.KIND_FRACTION)
+    clock.t += 0.5
+    control.detail('voices')
+    assert _row(job.id) == (10, 100, 'fraction', None, None)
+    clock.t += job_control.PROGRESS_WRITE_INTERVAL
+    control.detail('voices')
+    assert _row(job.id) == (10, 100, 'fraction', None, 'voices')
+
+
 def test_progress_is_written_only_to_a_running_job(ctx, no_throttle):
     recording = _recording()
     job = _job(recording, status='completed')

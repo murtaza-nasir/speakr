@@ -80,8 +80,14 @@ class JobControl:
         self._write_if_due()
 
     def detail(self, stage_detail):
-        """Store what the service says it is doing (throttled with the progress)."""
+        """Store what the service says it is doing (throttled with the progress).
+
+        A repeated call with the same detail writes a value the interval
+        held back, so a step that reports once and then works for a while
+        can call this again from its loop.
+        """
         if stage_detail == self._detail:
+            self._write_if_due()
             return
         self._detail = stage_detail
         base = self._pending or self._written or (None, None, None, None)
