@@ -474,7 +474,8 @@ def test_details_fold_and_the_info_sheet(phone):
     page = phone.page
     recording_id = phone.ids[MEETING_TITLE]
     phone.patches[recording_id] = {"meeting_date": "2026-03-02T10:02:00", "created_at": "2026-03-05T09:15:00",
-                                   "participants": "Dana Whitlock, Marco Ibarra"}
+                                   "participants": "Dana Whitlock, Marco Ibarra",
+                                   "transcript_corrections_applied": 3}
     phone.open(recording_id)
     assert phone.text_of("[data-phone-participants]", "Dana") == "Dana Whitlock, Marco Ibarra"
     toggle = page.locator("[data-phone-details-toggle]")
@@ -495,7 +496,7 @@ def test_details_fold_and_the_info_sheet(phone):
     text = info.inner_text()
     for part in (MEETING_TITLE, en("metadata.meetingDate"), "Mar 2, 2026", en("phone.uploadedLabel"), "Mar 5, 2026",
                  en("metadata.fileName"), "browser-test-", en("metadata.duration"), "1m 30s", en("metadata.fileSize"),
-                 "Dana Whitlock, Marco Ibarra"):
+                 "Dana Whitlock, Marco Ibarra", en("detail.corrections"), "3 automatic corrections applied"):
         assert part in text, f"Info lacks {part!r}: {text}"
     assert info.locator('[data-phone-action="info-meeting-date"]').count() == 1
     assert info.locator('[data-phone-action="info-participants"]').count() == 1
