@@ -1,9 +1,8 @@
 """Per-user storage quotas (#413).
 
-A user's storage is the size of their own recordings whose audio is still
-kept, the same figure the admin pages show: recordings with their audio
-removed do not count, archived and deletion-exempt ones do, and a recording
-shared with someone counts for its owner only. `user.storage_quota_mb` is the
+Storage counts the owner's retained audio and attachments, including
+attachments on recordings whose audio was removed. Sharing a recording
+does not charge its recipients. `user.storage_quota_mb` is the
 limit in megabytes (MiB); NULL means no limit.
 
 Uploads are refused when they would go over the limit. A recording made in
@@ -54,10 +53,24 @@ class StorageQuotaExceeded(Exception):
         return jsonify(self.to_dict()), 507
 
 
+def storage_total():
+    """SQL aggregate over recordings, shared by quota checks and storage reports.
+
+    Sum attachments per recording before adding the audio so that multiple
+    files never multiply its size. The lookup uses the recording_id index.
+    """
+    from src.models import Recording, RecordingAttachment
+    files = (db.select(db.func.sum(RecordingAttachment.file_size))
+             .where(RecordingAttachment.recording_id == Recording.id)
+             .correlate(Recording).scalar_subquery())
+    audio = db.case((Recording.audio_deleted_at.is_(None), db.func.coalesce(Recording.file_size, 0)), else_=0)
+    # PostgreSQL returns NUMERIC for sum(bigint). Keep bytes integral in JSON.
+    return db.func.coalesce(db.cast(db.func.sum(audio + db.func.coalesce(files, 0)), db.BigInteger), 0)
+
+
 def storage_used(user_id):
     from src.models import Recording
-    return int(db.session.query(db.func.coalesce(db.func.sum(Recording.file_size), 0))
-               .filter(Recording.user_id == user_id, Recording.audio_deleted_at.is_(None)).scalar() or 0)
+    return db.session.query(storage_total()).filter(Recording.user_id == user_id).scalar()
 
 
 def quota_bytes(user):

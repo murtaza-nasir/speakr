@@ -17,7 +17,7 @@ from unittest.mock import patch, MagicMock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import User, Recording, Speaker, APIToken
+from src.models import User, Recording, RecordingAttachment, Speaker, APIToken
 from src.models.processing_job import ProcessingJob
 from src.models.speaker_snippet import SpeakerSnippet
 from src.utils.token_auth import hash_token
@@ -77,6 +77,22 @@ def test_api_v1_delete_removes_media_through_storage_and_children(ctx):
     assert r.status_code == 200, r.get_data(as_text=True)
     storage.delete.assert_called_once_with("local://recordings/2026/09/x.webm", missing_ok=True)
     assert _gone(rec.id)
+
+
+def test_full_deletion_removes_attachments_even_if_the_audio_is_gone(ctx):
+    from src.services.recording_deletion import delete_recording_completely
+
+    rec = _rec_with_children(_user())
+    rec.audio_deleted_at, rec.audio_path = datetime.utcnow(), None
+    rid = rec.id
+    locator = "s3://bucket/recordings/attachment"
+    db.session.add(RecordingAttachment(recording_id=rid, filename="slides.pdf", file_size=42, locator=locator))
+    db.session.commit()
+    storage = _storage()
+    delete_recording_completely(rec, storage=storage, strict_media=True, reason="retention")
+    storage.delete.assert_called_once_with(locator, missing_ok=True)
+    assert _gone(rid)
+    assert not RecordingAttachment.query.filter_by(recording_id=rid).count()
 
 
 def test_web_delete_still_works(ctx):

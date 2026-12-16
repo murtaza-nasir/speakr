@@ -20,6 +20,7 @@ from .api_token import APIToken
 from .login_failure import LoginFailure
 from .speaker_snippet import SpeakerSnippet
 from .recording import Recording, RecordingTombstone, TranscriptChunk
+from .attachment import RecordingAttachment
 from .external_ref import RecordingExternalRef
 from .sharing import Share, InternalShare, SharedRecordingState
 from .organization import Group, GroupMembership, Tag, RecordingTag, Folder
@@ -67,6 +68,7 @@ __all__ = [
     'SpeakerSnippet',
     # Recording models
     'Recording',
+    'RecordingAttachment',
     'TranscriptChunk', 'RecordingTombstone', 'RecordingExternalRef',
     # Sharing models
     'Share',

@@ -25,7 +25,7 @@ import pytest
 
 from src.app import app
 from src.database import db
-from src.models import Recording, User
+from src.models import Recording, RecordingAttachment, User
 
 
 @pytest.fixture
@@ -61,6 +61,7 @@ def stats_fixture():
     yield ids
 
     with app.app_context():
+        RecordingAttachment.query.filter(RecordingAttachment.recording_id.in_(ids['recs'])).delete()
         Recording.query.filter(Recording.id.in_(ids['recs'])).delete(synchronize_session=False)
         User.query.filter(User.id.in_(ids['users'])).delete(synchronize_session=False)
         db.session.commit()
@@ -98,6 +99,24 @@ def test_storage_totals_exclude_audio_that_retention_removed(stats_fixture):
     assert also['recordings_count'] == 1, 'deleted recordings were counted'
 
 
+def test_attachments_count_once_even_without_audio(stats_fixture):
+    from src.services.storage_quota import storage_used
+
+    with app.app_context():
+        first, _, _, removed = stats_fixture['recs']
+        for rid, size in ((first, 10), (first, 20), (removed, 30)):
+            db.session.add(RecordingAttachment(recording_id=rid, filename='slides.pdf',
+                                               file_size=size, locator='local://slides'))
+        db.session.commit()
+        assert storage_used(stats_fixture['admin']) == 8030
+
+    top = {u['username']: u for u in _top_users(app.test_client(), stats_fixture['admin'])}
+    assert top[stats_fixture['tag'] + '_has_files']['storage_used'] == 8030
+    other = top[stats_fixture['tag'] + '_also_has']
+    assert other['storage_used'] == 9030
+    assert other['recordings_count'] == 2
+
+
 def test_an_empty_account_reports_zero_rather_than_null(stats_fixture):
     """None would render as 'null bytes' if one reaches the template."""
     client = app.test_client()
@@ -127,8 +146,9 @@ def test_the_top_users_query_joins_on_live_audio_and_orders_by_a_coalesced_sum(s
     finally:
         event.remove(engine, 'before_cursor_execute', record)
 
-    [query] = [s for s in statements if 'sum(recording.file_size)' in s and ' limit ' in s]
+    [query] = [s for s in statements if ' left outer join recording on ' in s and ' limit ' in s]
     join = query[query.index(' left outer join recording on '):]
     assert join.index('recording.audio_deleted_at is null') < join.index(' group by ')
-    assert ' where ' not in join, 'the deleted-audio test is back in WHERE'
-    assert 'order by coalesce(sum(recording.file_size)' in query, 'the ordering is not NULL-safe'
+    # The attachment EXISTS subquery has its own WHERE.
+    assert ' where recording.audio_deleted_at' not in join
+    assert 'order by coalesce(cast(sum(' in query, 'the ordering is not NULL-safe'

@@ -1113,6 +1113,8 @@ def run_sliced_upload_ingest(session_id, recording_id):
             current_app.logger.warning(
                 f"Sliced upload session {session.id} ingested into recording {filled_id}, "
                 f"not its placeholder {recording.id}")
+            from src.services.recording_deletion import delete_attachment_files
+            delete_attachment_files(recording)
             db.session.delete(recording)
             db.session.commit()
         session.finalized_recording_id = filled_id

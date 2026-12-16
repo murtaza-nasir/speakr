@@ -33,6 +33,21 @@ def users_can_delete():
 MAX_BATCH_DELETE = 100
 
 
+def delete_attachment_files(recording, storage=None, strict=False):
+    """Only on full deletion. Rows cascade even when attachments are disabled."""
+    for attachment in recording.attachments:
+        if storage is None:
+            from src.services.storage import get_storage_service
+            storage = get_storage_service()
+        try:
+            storage.delete(attachment.locator, missing_ok=True)
+        except Exception as exc:
+            if strict:
+                raise
+            current_app.logger.error("Could not delete attachment %s of recording %s: %s",
+                                     attachment.id, recording.id, loggable_error(exc, attachment.locator))
+
+
 def delete_recording_completely(recording, storage=None, strict_media=False, reason='deleted',
                                 audit_reason=None):
     """Delete the media, the rows that reference the recording, and the recording.
@@ -63,6 +78,7 @@ def delete_recording_completely(recording, storage=None, strict_media=False, rea
     title = recording.title
     user_id = recording.user_id
 
+    delete_attachment_files(recording, storage, strict=strict_media)
     if recording.audio_path:
         try:
             storage.delete(recording.audio_path, missing_ok=True)

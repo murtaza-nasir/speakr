@@ -28,7 +28,7 @@ from src.services.embeddings import EMBEDDINGS_AVAILABLE, process_recording_chun
 from src.services.token_tracking import token_tracker
 from src.services.transcription_tracking import transcription_tracker
 from src.services import budget as budget_owner
-from src.services.storage_quota import default_quota_mb
+from src.services.storage_quota import default_quota_mb, storage_total, storage_used as user_storage_used
 from src.services import audit, llm_config, login_lock
 from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
 from src.config.startup import get_file_monitor_functions
@@ -148,7 +148,7 @@ def _last_active_order(descending, _scope):
     return (never.asc(), User.last_seen_at.asc()), None
 
 
-def _recording_total_order(aggregate, live_audio_only=False):
+def _recording_total_order(aggregate):
     """Order by a total over the recordings of each user.
 
     The totals are read from one grouped subquery, joined to the user list
@@ -160,8 +160,6 @@ def _recording_total_order(aggregate, live_audio_only=False):
     def build(descending, scope):
         totals = db.session.query(
             Recording.user_id.label('user_id'), aggregate.label('total'))
-        if live_audio_only:
-            totals = totals.filter(Recording.audio_deleted_at.is_(None))
         if scope is not None:
             totals = totals.filter(Recording.user_id.in_(scope))
         totals = totals.group_by(Recording.user_id).subquery('user_recording_totals')
@@ -179,7 +177,7 @@ USER_LIST_SORTS = {
     'is_admin': _flag_order(User.is_admin),
     'can_share_publicly': _flag_order(User.can_share_publicly),
     'recordings_count': _recording_total_order(db.func.count(Recording.id)),
-    'storage_used': _recording_total_order(db.func.sum(Recording.file_size), live_audio_only=True),
+    'storage_used': _recording_total_order(storage_total()),
     'last_active': _last_active_order,
 }
 # Keys honoured for site admins only, who are the only ones given the value.
@@ -309,9 +307,8 @@ def admin_get_users():
             .all()
         )
         sizes_by_uid = dict(
-            db.session.query(Recording.user_id, db.func.sum(Recording.file_size))
+            db.session.query(Recording.user_id, storage_total())
             .filter(Recording.user_id.in_(page_ids))
-            .filter(Recording.audio_deleted_at.is_(None))
             .group_by(Recording.user_id)
             .all()
         )
@@ -587,7 +584,7 @@ def admin_update_user(user_id):
 
     # Get recordings count and storage used
     recordings_count = len(user.recordings)
-    storage_used = sum(r.file_size for r in user.recordings if r.file_size and not r.audio_deleted_at) or 0
+    storage_used = user_storage_used(user.id)
 
     return jsonify({
         'id': user.id,
@@ -1014,26 +1011,11 @@ def admin_get_stats():
         db.func.coalesce(ProcessingJob.completed_at, ProcessingJob.created_at) >= _dt.utcnow() - _td(days=7),
     ).count()
     
-    # Get total storage used (exclude retention-removed audio — file gone but
-    # file_size still recorded; see the user-list query above).
-    total_storage = db.session.query(db.func.sum(Recording.file_size)) \
-        .filter(Recording.audio_deleted_at.is_(None)).scalar() or 0
+    total_storage = db.session.query(storage_total()).scalar()
 
-    # Get top users by storage.
-    #
-    # Two things here are deliberate and were both wrong before (#393).
-    #
-    # The audio_deleted_at test belongs in the JOIN condition, not in WHERE.
-    # On the right side of an outer join, WHERE ... IS NULL is also true for
-    # the all-NULL row produced when a user has no recordings at all, so those
-    # users were being selected as if they qualified.
-    #
-    # And the sum is coalesced before ordering. PostgreSQL sorts NULLs FIRST
-    # on DESC, so a user with no recordings (sum NULL) outranked everyone with
-    # data and the whole top five came back as "0 bytes (0 recordings)".
-    # SQLite sorts them last, which is why this only ever showed up on
-    # PostgreSQL deployments.
-    storage_used = db.func.coalesce(db.func.sum(Recording.file_size), 0)
+    # Join only recordings with retained files and order by a NULL-safe
+    # total so empty accounts cannot outrank them on PostgreSQL (#393).
+    storage_used = storage_total()
     top_users_query = db.session.query(
         User.id,
         User.username,
@@ -1041,7 +1023,8 @@ def admin_get_stats():
         storage_used.label('storage_used')
     ).join(
         Recording,
-        db.and_(User.id == Recording.user_id, Recording.audio_deleted_at.is_(None)),
+        db.and_(User.id == Recording.user_id,
+                db.or_(Recording.audio_deleted_at.is_(None), Recording.attachments.any())),
         isouter=True,
     ) \
      .group_by(User.id, User.username) \
