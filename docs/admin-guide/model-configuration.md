@@ -1026,26 +1026,29 @@ Two people who were given one label by a wrong match cannot be separated afterwa
 
 Some transcription services label who spoke when and return no voice embeddings. For recordings of such a service, the embeddings can be computed on the Speakr server by a local speaker model (CAM++, run on the CPU through the `sherpa-onnx` package). The local embeddings are used in the same two places as the embeddings of a transcription service: the speakers of a chunked recording are matched across its chunks, and voice profiles are built for name suggestions and automatic speaker labelling.
 
-The option is not part of the published images. Once it is active, it applies to the recordings of **all users** of the instance. See [Privacy](#privacy-of-local-speaker-embeddings) before turning it on.
+The package and the model file are part of the published images, in both variants. The option is off until an administrator turns it on. Once it is on, it applies to the recordings of **all users** of the instance. See [Privacy](#privacy-of-local-speaker-embeddings) before turning it on.
 
 #### Setup
 
-1. Build an image with the speaker model package. In the Speakr repository, run `docker build --build-arg LOCAL_SPEAKER_EMBEDDINGS=1 -t speakr-with-voice .`. The build argument can be combined with `--build-arg LIGHTWEIGHT=1`. For an installation without Docker, the package is installed into the Speakr environment with `pip install --require-hashes --no-deps -r requirements-voice.lock`.
-2. Download [the 16 kHz CAM++ model](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx) from the [sherpa-onnx model release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) and save the file as `campplus.onnx`. No other model is accepted: the SHA-256 of the file is checked before the model is loaded, and the expected value is `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`.
-3. Use the new image, mount the file read-only with `./campplus.onnx:/models/campplus.onnx:ro` under the `volumes` of the service, set `LOCAL_SPEAKER_EMBEDDING_MODEL=/models/campplus.onnx` in the environment of the service, and recreate the container.
+Turn on `local_speaker_embeddings` in **Admin → System settings**. No build, no file and no variable is needed. The change applies to the next recording, without a restart. `LOCAL_SPEAKER_EMBEDDINGS=true` in `.env` has the same effect while no value is saved on the settings page.
 
-With the model file configured, the `local_speaker_embeddings` setting in **Admin → System settings** is on (`LOCAL_SPEAKER_EMBEDDINGS` in `.env`, default `true`). A line under the setting states whether the embeddings are computed. When they are not, the line names the cause:
+A line under the setting states what applies:
 
-| Line under the setting | Cause |
+| Line under the setting | Meaning |
 |---|---|
-| No model file is configured | `LOCAL_SPEAKER_EMBEDDING_MODEL` is not set. |
-| The speaker model package is not installed in this image | The image was built without `LOCAL_SPEAKER_EMBEDDINGS=1`. |
-| No model file was found at the path | The file is not mounted at the path in `LOCAL_SPEAKER_EMBEDDING_MODEL`. |
-| The file is not the expected model | The SHA-256 of the file differs from the value above. |
+| Off | The default. No embedding is computed on the server. |
+| Active | Embeddings are computed for new recordings. |
+| Not used | The default transcription model returns voice embeddings itself, as the WhisperX service does. The local model is not used for its recordings, so the switch has no effect for them. |
+| No model file was found at the path | The file of the image is missing, or `LOCAL_SPEAKER_EMBEDDING_MODEL` names a path without a file. |
+| The file is not the expected model | The SHA-256 of the file differs from the expected value. |
 | The model file could not be loaded | The file is the expected one and was refused by the package. |
-| Off | The setting was turned off. |
+| The speaker model package is not installed | An installation without the published image, see below. |
 
-The package and the model file are checked once per process, before any audio is read. The cause is written to the log once, and the transcript of each recording is stored without embeddings.
+The last four lines are not expected with a published image. The package and the model file are checked once per process, before any audio is read. A cause is written to the log once, and the transcript of each recording is stored without embeddings.
+
+The model is the 16 kHz CAM++ model `speech_campplus_sv_zh_en_16k-common_advanced` of the [3D-Speaker](https://github.com/modelscope/3D-Speaker) project (Apache License 2.0), as an ONNX file from the [sherpa-onnx model release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models). In the image, the file is in `/opt/speakr/models/` with its notice and license. No other model is accepted: the SHA-256 of the file is checked before the model is loaded, and the expected value is `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`.
+
+`LOCAL_SPEAKER_EMBEDDING_MODEL` is an optional override: the path of another copy of the same file. It is needed for an installation without Docker, where the package is installed into the Speakr environment with `pip install --require-hashes --no-deps -r requirements-voice.lock` and the model file is downloaded from the release above.
 
 #### What is computed
 
@@ -1059,7 +1062,7 @@ While the embeddings are computed, the job shows "computing voice embeddings". I
 
 The local embeddings have an embedding space of their own. An embedding of a transcription service is never compared with a local one, also when both have 192 dimensions. The voice profiles built with a transcription service therefore do not name speakers in recordings with local embeddings. A profile in the local space starts when a speaker is named in such a recording.
 
-On an instance whose transcription service returns no embeddings, the local space is the space in use: its samples are the ones counted on the **Speakers** tab of the account page, and the voice identification API compares within it. In **Admin → System statistics**, the space is listed as **Local model (CAM++)** under **Voice embedding compatibility**.
+On an instance whose transcription service returns no embeddings, the local space is the space in use from the first recording with local embeddings on, also while the option is turned off later: its samples are the ones counted on the **Speakers** tab of the account page, and the voice identification API compares within it. In **Admin → System statistics**, the space is listed as **Local model (CAM++)** under **Voice embedding compatibility**.
 
 With automatic speaker labelling on, the voices of a recording with local embeddings are compared with the voice profiles first. A speaker without a voice match is then labelled from the conversation by the language model, as in a recording without embeddings. Only a voice match adds a sample to a voice profile.
 
@@ -1071,9 +1074,9 @@ Recognition of a known person across recordings is weaker than with the embeddin
 
 #### Privacy of local speaker embeddings
 
-A voice embedding is biometric data. With the option active, an embedding is computed for the speakers of every user's new diarized recordings. There is no choice per user or per recording other than incognito mode. The embeddings are stored in the Speakr database: per recording with the transcript, and per named person as the voice samples of that person's profile. They are part of every database backup. Consent, retention and backups are to be reviewed before the option is turned on.
+A voice embedding is biometric data, which is the reason for the default of off: after an update of Speakr, nothing new is computed. With the option active, an embedding is computed for the speakers of every user's new diarized recordings. There is no choice per user or per recording other than incognito mode. The embeddings are stored in the Speakr database: per recording with the transcript, and per named person as the voice samples of that person's profile. They are part of every database backup. Consent, retention and backups are to be reviewed before the option is turned on.
 
-To stop the computation, turn off `local_speaker_embeddings` in System settings or set `LOCAL_SPEAKER_EMBEDDINGS=false`. The change applies to the next recording, without a restart. Without `LOCAL_SPEAKER_EMBEDDING_MODEL`, the computation is off after the next restart. In both cases the embeddings of existing recordings and the voice profiles are kept. The samples of a person are removed on the **Speakers** tab of the account page, and the embeddings of a recording are removed when the recording is transcribed again with the option off.
+To stop the computation, turn off `local_speaker_embeddings` in System settings. The change applies to the next recording, without a restart. The embeddings of existing recordings and the voice profiles are kept, and the samples of a person are still counted as that person's own on the **Speakers** tab of the account page. The samples of a person are removed on that tab, and the embeddings of a recording are removed when the recording is transcribed again with the option off.
 
 ## Mistral Voxtral Chunking
 
