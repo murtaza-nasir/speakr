@@ -2363,6 +2363,10 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                     should_chunk = False
                     current_app.logger.warning("Chunking service is disabled (ENABLE_CHUNKING=false or service not initialized)")
 
+            # Snapshot the owner's rules before calling ASR. They are never
+            # part of a provider request, a prompt or another user's settings.
+            corrections = db.session.query(User.transcription_corrections).filter_by(id=recording.user_id).scalar()
+
             # Retry loop for handling format/codec errors with MP3 conversion
             max_attempts = 2
             last_error = None
@@ -2373,6 +2377,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             identified_speakers = set()
             for attempt in range(max_attempts):
                 try:
+                    segmented = False
                     # A safe point: nothing was sent to the service yet.
                     job.check_cancel()
                     if should_chunk:
@@ -2397,6 +2402,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         # Handle result based on type (TranscriptionResponse for diarized, string for plain)
                         if hasattr(chunk_result, 'segments') and chunk_result.segments and chunk_result.has_diarization():
                             # Diarized response - store with segments for click-to-seek and speaker identification
+                            segmented = True
                             recording.transcription = chunk_result.to_storage_format()
                             identified_speakers = {seg.identified_speaker for seg in chunk_result.segments
                                                    if getattr(seg, 'identified_speaker', None)}
@@ -2479,6 +2485,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             # The labels are normalized to SPEAKER_NN in the
                             # response itself, so the embeddings stored below
                             # carry the same keys as the segments.
+                            segmented = True
                             recording.transcription = response.to_storage_format()
                             identified_speakers = {seg.identified_speaker for seg in response.segments
                                                    if getattr(seg, 'identified_speaker', None)}
@@ -2540,6 +2547,13 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
                     # Not a format error or already retried - propagate the error
                     raise
+
+            # Run once on the final merged text, outside provider retries and
+            # before speaker labelling, the summary and indexing read it.
+            if corrections:
+                from src.services.transcript_corrections import correct_transcript
+                recording.transcription = correct_transcript(
+                    recording.transcription, corrections, segmented=segmented)
 
             # Persist/correct audio duration cache when we have local access during processing.
             # Prefer the original job input path for billing consistency, but fall back to the

@@ -91,6 +91,26 @@ These defaults apply to all your recordings unless overridden by tag defaults, f
 !!! tip "When to use hotwords vs initial prompt"
     Use **hotwords** for specific terms the model tends to misspell - proper nouns, brand names, technical acronyms. Use **initial prompt** for broader context that helps the model understand the domain and make better overall word choices.
 
+### Automatic transcript corrections
+
+If the same name or term keeps coming back with the wrong spelling, open **Account → Prompt options → Automatic transcript corrections** below the transcription hints. Enter one pair per line and choose **Save settings**.
+
+![Two automatic correction rules in Prompt options](../assets/images/screenshots/transcript-corrections.png)
+
+```text
+Acme Labz => Acme Labs
+Kora Lin => Cora Lin
+李名 => 李明
+```
+
+Speakr applies the recording owner's rules after transcription, before saving the text and generating a summary. This works even if the transcription service ignores hotwords. The rule list stays in your account. The corrected text is part of the saved transcript and can be seen by people you share it with and services you use for summaries or translation.
+
+- Matches are literal and case-sensitive. `Ann` leaves `Anna` alone. Chinese characters and Japanese kana can match within continuous text, so `请李名发言` becomes `请李明发言`.
+- At the same position the longest matching phrase wins. Replacements are never fed back into the rules. A phrase must fit within a single segment of a diarized transcript. Speaker labels and times stay unchanged.
+- Use up to 100 rules and 8,000 characters in total. Each side can have up to 120 characters. Give each original only one replacement. The delimiter `=>` is reserved. If replacements would add more than 100,000 characters, Speakr keeps the original transcription.
+
+Rules start empty. They apply to new transcriptions and to recordings you transcribe again. Saving rules leaves existing transcripts, manual edits and imported text alone. Incognito skips corrections. To turn them off, clear the field and save. This leaves previous corrections in place. Use the transcript editor for a one-off fix.
+
 ### What Ambrose can read
 
 In the **What Ambrose can read** section (formerly Inquire Privacy) you choose what Ambrose may read when it searches your library: on the [Ask Ambrose](inquire-mode.md) page, and in the recording chat when the agent is on. The title contains the name you gave the assistant. Transcripts are always available, since the search needs them. The other two are your choice:
