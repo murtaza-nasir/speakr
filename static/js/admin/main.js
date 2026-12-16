@@ -1686,6 +1686,7 @@ window.AsrModels = AsrModels;
                             'max_audio_only_video_size_mb',
                             'enable_attachments',
                             'max_attachment_size_mb',
+                            'max_attachments_per_recording',
                             'allow_public_attachments',
                             'default_storage_quota_mb',
                             'asr_timeout_seconds',
@@ -1993,7 +1994,7 @@ window.AsrModels = AsrModels;
                             }
                             finalValue = num.toString();
                         }
-                    } else if (editingSetting.value.key === 'max_attachment_size_mb') {
+                    } else if (['max_attachment_size_mb', 'max_attachments_per_recording'].includes(editingSetting.value.key)) {
                         const mb = Number(settingNewValue.value);
                         if (!Number.isSafeInteger(mb) || mb < 1) {
                             settingError.value = t('server.apiError.positive_integer_required');
@@ -2147,6 +2148,7 @@ window.AsrModels = AsrModels;
                         'max_file_size_mb': 'adminDashboard.settings.maxFileSizeDesc',
                         'enable_attachments': 'adminDashboard.settings.enableAttachmentsDesc',
                         'max_attachment_size_mb': 'adminDashboard.settings.maxAttachmentSizeDesc',
+                        'max_attachments_per_recording': 'adminDashboard.settings.maxAttachmentsPerRecordingDesc',
                         'allow_public_attachments': 'adminDashboard.settings.allowPublicAttachmentsDesc',
                         'max_audio_only_video_size_mb': 'adminDashboard.settings.maxAudioOnlyVideoSizeDesc',
                         'asr_timeout_seconds': 'adminDashboard.settings.asrTimeoutDesc',

@@ -45,6 +45,7 @@ from src.models import (
     APIToken, Event, ExportTemplate, Folder, Group, GroupMembership, InternalShare, NamingTemplate, Recording,
     RecordingTag, Share, SharedRecordingState, SystemSetting, Tag, User,
 )
+from src.utils import system_settings
 from src.utils.token_auth import hash_token
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -97,6 +98,20 @@ def sharing_on():
          patch.object(rec_module, "ENABLE_INTERNAL_SHARING", True), \
          patch.object(shares_module, "ENABLE_INTERNAL_SHARING", True):
         yield
+
+
+@contextmanager
+def attachments_on():
+    """Attachments are off on a new install: turned on as an administrator does."""
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key='enable_attachments').first()
+        before = row.value if row else None
+        system_settings.save('enable_attachments', 'true')
+    try:
+        yield
+    finally:
+        with app.app_context():
+            system_settings.save('enable_attachments', before)
 
 
 @contextmanager
@@ -770,8 +785,10 @@ def _legacy_overview(viewer_id):
             'public_sharing_enabled': ENABLE_PUBLIC_SHARING,
             # Added with #685: the per-user answer the share dialogs use
             'can_share_publicly': bool(ENABLE_PUBLIC_SHARING and current_user.can_share_publicly),
-            # Both attachment switches default to on in this fixture.
-            'can_share_attachments': bool(ENABLE_PUBLIC_SHARING and current_user.can_share_publicly),
+            # Files on public links need both attachment switches; attachments are off by default.
+            'can_share_attachments': bool(ENABLE_PUBLIC_SHARING and current_user.can_share_publicly
+                                          and system_settings.get('enable_attachments')
+                                          and system_settings.get('allow_public_attachments')),
             'internal_sharing_enabled': ENABLE_INTERNAL_SHARING,
             'public_links': public_links,
             'shared_by_me': shared_by_me,
@@ -824,6 +841,11 @@ def test_shares_overview_matches_the_per_row_path(world):
         with patch.object(shares_module, "SHOW_USERNAMES_IN_UI", show):
             body = _get(w["viewer"], "/api/shares/overview")
             assert body == _legacy_overview(w["viewer"])
+            assert body["can_share_attachments"] is False
+            with attachments_on():
+                with_files = _get(w["viewer"], "/api/shares/overview")
+                assert with_files == _legacy_overview(w["viewer"])
+                assert with_files["can_share_attachments"] is True
     assert [e["recording_id"] for e in body["shared_by_me"]] == [w["a"]]
     assert len(body["shared_by_me"][0]["recipients"]) == 2 and len(body["public_links"]) == 1
     sources = {s["recording_id"]: s["source"] for s in body["shared_with_me"]}

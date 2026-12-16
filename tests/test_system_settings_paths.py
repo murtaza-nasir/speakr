@@ -32,7 +32,7 @@ from src.utils import system_settings
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
 
-TOUCHED = ('enable_attachments', 'max_attachment_size_mb',
+TOUCHED = ('enable_attachments', 'max_attachment_size_mb', 'max_attachments_per_recording',
            'enable_internal_sharing', 'enable_public_sharing', 'allow_registration',
            'session_idle_timeout_minutes', 'max_concurrent_uploads', 'user_search_scope',
            'asr_timeout_seconds', 'default_auto_summarization', 'llm_config_json', 'asr_config_json')
@@ -168,7 +168,11 @@ def test_clearing_a_saved_switch_returns_every_path_to_env(admin, clean_env):
 
 def test_attachment_defaults_and_positive_size_limit(admin, clean_env):
     config = _config(admin)
-    assert config['enable_attachments'] is True and config['max_attachment_size_mb'] == 10
+    # Off until an administrator turns them on
+    assert config['enable_attachments'] is False and config['max_attachment_size_mb'] == 10
+    assert _listed(admin, 'enable_attachments')['value'] == 'false'
+    clean_env.setenv('ENABLE_ATTACHMENTS', 'true')
+    assert _config(admin)['enable_attachments'] is True
     assert _listed(admin, 'max_attachment_size_mb')['value'] == '10'
     clean_env.setenv('MAX_ATTACHMENT_SIZE_MB', '0')
     assert _config(admin)['max_attachment_size_mb'] == 10
@@ -180,6 +184,27 @@ def test_attachment_defaults_and_positive_size_limit(admin, clean_env):
     assert _config(admin)['max_attachment_size_mb'] == 7
     assert _save(admin, 'enable_attachments', False).status_code == 200
     assert _config(admin)['enable_attachments'] is False
+    assert _save(admin, 'enable_attachments', True).status_code == 200
+    assert _config(admin)['enable_attachments'] is True
+
+
+def test_file_count_limit_is_a_positive_whole_number(admin, clean_env):
+    assert _config(admin)['max_attachments_per_recording'] == 20
+    assert _listed(admin, 'max_attachments_per_recording')['value'] == '20'
+    clean_env.setenv('MAX_ATTACHMENTS_PER_RECORDING', '0')
+    assert _config(admin)['max_attachments_per_recording'] == 20
+    clean_env.setenv('MAX_ATTACHMENTS_PER_RECORDING', '5')
+    assert _config(admin)['max_attachments_per_recording'] == 5
+    for bad in (0, -1, '1.5', True, ''):
+        response = _save(admin, 'max_attachments_per_recording', bad)
+        if bad == '':
+            # An empty value clears the saved row: the .env value applies again
+            assert response.status_code == 200
+            continue
+        assert response.status_code == 400, bad
+        assert response.json['code'] == 'positive_integer_required', bad
+    assert _save(admin, 'max_attachments_per_recording', 30).status_code == 200
+    assert _config(admin)['max_attachments_per_recording'] == 30
 
 
 def test_the_declared_type_wins_over_the_type_in_the_request(admin, clean_env):

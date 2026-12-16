@@ -73,7 +73,28 @@ def test_create_then_reuse_without_changing_flags(world):
         assert Share.query.filter_by(recording_id=world["rec"]).one().share_notes is False
 
 
-def test_attachments_are_opt_in_on_new_and_reused_links(world):
+@pytest.fixture
+def attachments_on():
+    """Attachments are off on a new install: turned on as an administrator does."""
+    from src.models import SystemSetting
+    from src.utils import system_settings
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key="enable_attachments").first()
+        before = row.value if row else None
+        system_settings.save("enable_attachments", "true")
+    yield
+    with app.app_context():
+        system_settings.save("enable_attachments", before)
+
+
+def test_a_link_cannot_include_files_while_attachments_are_off(world):
+    refused = _post(world, {"share_attachments": True})
+    assert refused.status_code == 403 and refused.get_json()["code"] == "public_attachments_disabled"
+    created = _post(world)
+    assert created.status_code == 201 and created.get_json()["share"]["share_attachments"] is False
+
+
+def test_attachments_are_opt_in_on_new_and_reused_links(world, attachments_on):
     first = _post(world).get_json()
     assert first["share"]["share_attachments"] is False
     assert _post(world, {"share_attachments": "false"}).status_code == 400

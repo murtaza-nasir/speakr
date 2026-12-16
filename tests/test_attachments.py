@@ -28,13 +28,16 @@ def files(world, tmp_path, monkeypatch):
         backend='local', local_root=str(tmp_path), key_prefix='custom', staging_dir=str(tmp_path / '_staging'),
         presign_ttl_seconds=60, presign_public_ttl_seconds=60, s3_bucket_name='bucket'))
     monkeypatch.setattr(attachments, 'get_storage_service', lambda: storage)
-    keys = ('enable_attachments', 'max_attachment_size_mb', 'enable_internal_sharing',
-            'enable_public_sharing', 'allow_public_attachments')
+    keys = ('enable_attachments', 'max_attachment_size_mb', 'max_attachments_per_recording',
+            'enable_internal_sharing', 'enable_public_sharing', 'allow_public_attachments')
     with app.app_context():
         saved = {row.key: row.value for row in SystemSetting.query.filter(SystemSetting.key.in_(keys))}
         for key in keys:
             monkeypatch.delenv(system_settings.setting(key).env, raising=False)
             system_settings.save(key, None)
+        # Attachments are off on a new install: these tests turn them on, as an
+        # administrator does in System Settings.
+        system_settings.save('enable_attachments', 'true')
     world.update(storage=storage, owner_client=login_client(app, world['owner']),
                  other_client=login_client(app, world['admin']), detail=f"/api/recordings/{world['rec']}")
     world['url'] = world['detail'] + '/attachments'
@@ -133,9 +136,123 @@ def test_switch_hides_existing_files_and_blocks_direct_requests(files):
     assert c.post('/admin/settings', json={'key': 'enable_attachments', 'value': False}).status_code == 403
     assert admin.post('/admin/settings', json={'key': 'enable_attachments', 'value': False}).status_code == 200
     assert 'attachments' not in c.get(files['detail']).json
-    assert c.get(url).status_code == c.delete(url).status_code == upload(files).status_code == 404
+    assert c.get(url).status_code == upload(files).status_code == 404
     assert admin.post('/admin/settings', json={'key': 'enable_attachments', 'value': True}).status_code == 200
     assert c.get(files['detail']).json['attachments'] == [item]
+
+
+def test_attachments_are_off_until_an_administrator_turns_them_on(files, tmp_path):
+    owner = files['owner_client']
+    assert system_settings.setting('enable_attachments').default is False
+    with app.app_context():
+        system_settings.save('enable_attachments', None)
+        assert system_settings.get('enable_attachments') is False
+    # No list in the recording, so the page draws no file control
+    assert 'attachments' not in owner.get(files['detail']).json
+    assert owner.get('/api/config').json['enable_attachments'] is False
+    assert upload(files).status_code == 404
+    assert not any(p.is_file() for p in tmp_path.rglob('*'))
+    assert not owner.get('/api/permissions/can-share-publicly').json['can_share_attachments']
+    assert _link(files, share_attachments=True).status_code == 403
+
+
+def test_the_owner_still_removes_a_stored_file_while_attachments_are_off(files):
+    owner, other = files['owner_client'], files['other_client']
+    item = upload(files).json
+    url = files['url'] + '/' + item['id']
+    with app.app_context():
+        row = db.session.get(RecordingAttachment, item['id'])
+        locator = row.locator
+        system_settings.save('enable_attachments', 'false')
+        assert storage_quota.storage_used(files['owner']) == 7
+    # Download and upload stay blocked; only the owner's delete answers
+    assert owner.get(url).status_code == upload(files).status_code == 404
+    assert other.delete(url).status_code == 404
+    assert owner.delete(files['url'] + '/' + '0' * 32).status_code == 404
+    assert owner.delete(url).status_code == 204
+    with app.app_context():
+        assert db.session.get(RecordingAttachment, item['id']) is None
+        assert not files['storage'].exists(locator)
+        assert storage_quota.storage_used(files['owner']) == 0
+
+
+def test_a_recording_takes_a_limited_number_of_files(files, tmp_path):
+    owner = files['owner_client']
+    assert system_settings.setting('max_attachments_per_recording').default == 20
+    assert owner.get('/api/config').json['max_attachments_per_recording'] == 20
+    with app.app_context():
+        system_settings.save('max_attachments_per_recording', '2')
+    first = upload(files, name='one.pdf').json
+    assert upload(files, name='two.pdf').status_code == 201
+    stored = sorted(p for p in tmp_path.rglob('*') if p.is_file())
+    # A full recording is refused before anything is written to the storage
+    with patch.object(files['storage'], 'save_fileobj', wraps=files['storage'].save_fileobj) as written:
+        refused = upload(files, name='three.pdf')
+    assert written.call_count == 0
+    assert refused.status_code == 409
+    assert refused.json['code'] == 'too_many_attachments' and refused.json['max_files'] == 2
+    assert '2' in refused.json['error']
+    # Nothing was stored for the refused file
+    assert sorted(p for p in tmp_path.rglob('*') if p.is_file()) == stored
+    assert len(owner.get(files['detail']).json['attachments']) == 2
+    # Room again after a file is removed, and after the limit is raised
+    assert owner.delete(files['url'] + '/' + first['id']).status_code == 204
+    assert upload(files, name='three.pdf').status_code == 201
+    assert upload(files, name='four.pdf').status_code == 409
+    with app.app_context():
+        system_settings.save('max_attachments_per_recording', '3')
+    assert upload(files, name='four.pdf').status_code == 201
+    # A lowered limit keeps the files that are already attached
+    with app.app_context():
+        system_settings.save('max_attachments_per_recording', '1')
+    assert len(owner.get(files['detail']).json['attachments']) == 3
+    assert upload(files, name='five.pdf').status_code == 409
+
+
+def test_the_limit_holds_when_another_upload_finished_during_the_storage_write(files, tmp_path):
+    storage = files['storage']
+    save = storage.save_fileobj
+    with app.app_context():
+        system_settings.save('max_attachments_per_recording', '1')
+
+    def while_uploading(*args, **kwargs):
+        stored = save(*args, **kwargs)
+        # Another upload of the same owner was committed after the first count.
+        with app.app_context():
+            db.session.add(RecordingAttachment(recording_id=files['rec'], filename='other.pdf',
+                                               file_size=3, locator='local://custom/other'))
+            db.session.commit()
+        return stored
+
+    with patch.object(storage, 'save_fileobj', side_effect=while_uploading):
+        assert upload(files).status_code == 409
+    assert not any(p.is_file() for p in tmp_path.rglob('*'))
+    assert [a['filename'] for a in files['owner_client'].get(files['detail']).json['attachments']] == ['other.pdf']
+
+
+def test_the_request_is_refused_before_a_body_past_the_ceiling_is_read(files):
+    """The size limit is for the file; the request (the file and its multipart
+    envelope) has a ceiling of the limit plus 64 KiB, set before the form is
+    read. A body past the ceiling is refused whole, also when its file part
+    alone is within the limit."""
+    with app.app_context():
+        system_settings.save('max_attachment_size_mb', '1')
+    owner = files['owner_client']
+    within = owner.post(files['url'], data={'file': (io.BytesIO(b'x' * MB), 'slides.pdf'), 'note': 'y' * 1024})
+    assert within.status_code == 201
+    past = owner.post(files['url'], data={'file': (io.BytesIO(b'x' * MB), 'slides.pdf'), 'note': 'y' * (80 * 1024)})
+    assert past.status_code == 413
+    assert past.json['code'] == 'file_too_large_max' and past.json['max_size_mb'] == 1
+    assert len(owner.get(files['detail']).json['attachments']) == 1
+    # Only uploads have the ceiling: other requests keep the limit of the app
+    with app.test_request_context(files['url'], method='POST'):
+        app.preprocess_request()
+        from flask import request
+        assert request.max_content_length == MB + 64 * 1024
+    with app.test_request_context(files['url'] + '/abc', method='DELETE'):
+        app.preprocess_request()
+        from flask import request
+        assert request.max_content_length == app.config['MAX_CONTENT_LENGTH']
 
 
 def test_limit_counts_file_bytes_and_honors_changes(files):
@@ -197,6 +314,36 @@ def test_storage_errors_do_not_publish_partial_files_or_forget_failed_deletions(
     with patch.object(storage, 'delete', side_effect=OSError('storage error')):
         assert owner.delete(files['url'] + '/' + item['id']).status_code == 500
     assert owner.get(files['detail']).json['attachments'] == [item]
+    with app.app_context():
+        row = db.session.get(RecordingAttachment, item['id'])
+        assert row is not None and storage.exists(row.locator)
+
+
+def test_a_failed_commit_of_a_removal_keeps_the_row_and_its_stored_object(files):
+    owner = files['owner_client']
+    item = upload(files).json
+    url = files['url'] + '/' + item['id']
+    with app.app_context():
+        locator = db.session.get(RecordingAttachment, item['id']).locator
+    deleted = []
+    storage = files['storage']
+    remove = storage.delete
+
+    def tracked(value, **kwargs):
+        deleted.append(value)
+        return remove(value, **kwargs)
+
+    with patch.object(storage, 'delete', side_effect=tracked), \
+         patch.object(db.session, 'commit', side_effect=RuntimeError('database error')):
+        assert owner.delete(url).status_code == 500
+    # The object was not touched, and the row still points at it
+    assert deleted == []
+    assert storage.exists(locator)
+    assert owner.get(files['detail']).json['attachments'] == [item]
+    with owner.get(url) as download:
+        assert download.data == b'content'
+    assert owner.delete(url).status_code == 204
+    assert not storage.exists(locator)
 
 
 def test_s3_download_is_proxied_and_the_temporary_copy_is_removed(files):

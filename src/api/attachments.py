@@ -25,6 +25,10 @@ FILES = '/api/recordings/<int:recording_id>/attachments'
 BINARY = 'application/octet-stream'
 
 
+class _TooManyFiles(Exception):
+    """The recording reached max_attachments_per_recording during an upload."""
+
+
 def _limit_mb():
     return system_settings.get('max_attachment_size_mb')
 
@@ -43,8 +47,19 @@ def _too_large(error=None):
     return jsonify(**api_error('file_too_large_max', maxSize=format_number(limit)), max_size_mb=limit), 413
 
 
-def _authorized(recording_id, action):
-    if not system_settings.get('enable_attachments') or not is_db_id(recording_id):
+def _file_limit():
+    return system_settings.get('max_attachments_per_recording')
+
+
+def _too_many():
+    limit = _file_limit()
+    return jsonify(**api_error('too_many_attachments', max=format_number(limit)), max_files=limit), 409
+
+
+def _authorized(recording_id, action, feature=True):
+    """The recording, or the refusal. With feature=False the route also
+    answers while attachments are turned off (removing a stored file)."""
+    if (feature and not system_settings.get('enable_attachments')) or not is_db_id(recording_id):
         return None, (jsonify(api_error('not_found')), 404)
     recording, refused = recording_access.find(recording_id, current_user, action)
     if refused == recording_access.NOT_FOUND:
@@ -77,6 +92,8 @@ def upload_attachment(recording_id):
     if size > _limit_mb() * storage_quota.MB:
         return _too_large()
     upload.stream.seek(0)
+    if RecordingAttachment.query.filter_by(recording_id=recording_id).count() >= _file_limit():
+        return _too_many()
 
     try:
         created_at = recording.created_at
@@ -100,6 +117,10 @@ def upload_attachment(recording_id):
             db.session.refresh(recording, ['user_id', 'created_at'])
             if recording.created_at != created_at or not recording_access.is_owner(recording, current_user):
                 raise StaleDataError('Recording changed during attachment upload')
+            # Counted again under the write lock: two uploads that both passed
+            # the first check cannot both be stored past the limit.
+            if RecordingAttachment.query.filter_by(recording_id=recording_id).count() > _file_limit():
+                raise _TooManyFiles()
             data = item.to_dict()
             db.session.commit()
         except Exception:
@@ -113,6 +134,8 @@ def upload_attachment(recording_id):
         return jsonify(data), 201
     except StaleDataError:
         return jsonify(api_error('recording_not_found')), 404
+    except _TooManyFiles:
+        return _too_many()
     except storage_quota.StorageQuotaExceeded as exc:
         return exc.response()
     except Exception as exc:
@@ -174,17 +197,36 @@ def download_attachment(recording_id, attachment_id):
 @login_required
 @audit.emits('recording.edited')
 def delete_attachment(recording_id, attachment_id):
-    recording, error = _authorized(recording_id, recording_access.OWN)
+    # Also while attachments are turned off: a stored file still counts
+    # toward the owner's quota, so the owner can remove it through the API.
+    recording, error = _authorized(recording_id, recording_access.OWN, feature=False)
     if error:
         return error
     item = RecordingAttachment.query.filter_by(recording_id=recording_id, id=attachment_id).first()
     if not item:
         return jsonify(api_error('not_found')), 404
+    kept = {column.name: getattr(item, column.name) for column in RecordingAttachment.__table__.columns}
     try:
-        get_storage_service().delete(item.locator, missing_ok=True)
+        # The row first. When this commit fails nothing was removed, so no
+        # row is left pointing at a deleted object.
         db.session.delete(item)
         audit.edited(recording, ['attachments'])
         db.session.commit()
-        return '', 204
     except Exception as exc:
+        db.session.rollback()
         return internal_error(exc)
+    try:
+        get_storage_service().delete(kept['locator'], missing_ok=True)
+    except Exception as exc:
+        # The object is still stored: the row is put back, so the file stays
+        # listed, counted and removable.
+        try:
+            db.session.add(RecordingAttachment(**kept))
+            db.session.commit()
+        except Exception as restore_error:
+            db.session.rollback()
+            current_app.logger.error("Attachment %s of recording %s was removed from the list but its "
+                                     "stored object could not be deleted: %s", kept['id'], recording_id,
+                                     type(restore_error).__name__)
+        return internal_error(exc)
+    return '', 204
