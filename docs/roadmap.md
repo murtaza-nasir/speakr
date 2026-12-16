@@ -70,10 +70,10 @@ section is released and available. Full detail in the
   member of the design system: 56 px bottom navigation, contextual icons
   in the chevron row, edge-to-edge content, sticky speaker pills, a
   sticky editor Cancel / Save footer, and audio-player polish.
-- **Stats tab.** A per-recording tab showing total length, speaker count,
-  turns, and word count as headline cards, plus a per-speaker
-  time / % / turns / words / WPM breakdown and a silence row. Available
-  on desktop and mobile.
+- **Speaker stats.** Per-recording stats showing total length, speaker
+  count, turns, and word count as headline cards, plus a per-speaker
+  time / % / turns / words / WPM breakdown and a silence row. A fold of
+  the Summary tab on desktop, a sheet on mobile.
 - **Inquire `?upload=1` deep-link.** The "+ New Recording" button on the
   [Ask Ambrose](user-guide/inquire-mode.md) page now opens the main app's
   upload modal directly via a query param instead of dropping you on the

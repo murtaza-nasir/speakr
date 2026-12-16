@@ -375,6 +375,7 @@ Returns the authenticated user's profile, preferences, and group memberships. Us
     "keyboard_shortcuts": true,
     "show_speaker_stats": true,
     "files_position": "below",
+    "stats_position": "below",
     "auto_translation": false,
     "diarize": true
   },

@@ -235,9 +235,11 @@ The checkbox only appears when your administrator has enabled automatic translat
 
 **Audio player position (desktop only).** Choose whether the audio player sits at the **top** of a recording's page, under the title, or at the **bottom**, under the transcript and summary. A new account starts with the position that your administrator set for new accounts, by default the top. An account that never picked a position keeps the player at the bottom. The setting is saved on your account and applies to every recording. On a phone, the player always sits between the content and the bottom navigation.
 
-**Show speaker stats.** The [speaker stats](transcripts.md#recording-stats) of a recording are shown in a folded section at the bottom of the Summary tab, and on a phone as a sheet opened from **Actions**. Clear the checkbox to hide the speaker stats on every recording. The setting is on for every account and is saved on the account.
+**Show speaker stats.** The [speaker stats](transcripts.md#recording-stats) of a recording are shown in a fold docked in the Summary tab, and on a phone as a sheet opened from **Actions**. Clear the checkbox to hide the speaker stats on every recording. The setting is on for every account and is saved on the account.
 
-**Position of the files.** Choose whether the [files attached to a recording](transcripts.md#files) are listed **Below the notes** (the default) or **Above the notes** in the Notes tab. The setting is saved on the account and applies to every recording. The choice is shown when the administrator has turned on attachments.
+**Position of the speaker stats.** Choose whether the Stats fold is docked at the **Bottom of the Summary tab** (the default) or at the **Top of the Summary tab**. The fold stays at the chosen edge whatever the length of the summary. The setting is saved on the account and applies to every recording on a desktop screen.
+
+**Position of the files.** Choose whether the [files attached to a recording](transcripts.md#files) are docked at the **Bottom of the Notes tab** (the default) or at the **Top of the Notes tab**. The setting is saved on the account and applies to every recording. The choice is shown when the administrator has turned on attachments.
 
 **Recordings list sort.** Choose whether the recordings list opens sorted and grouped by **Date added** (the default) or by **Meeting date**. The setting is saved on your account. It is the starting point for any browser that has not picked a sort yet: choosing a sort from the Sort menu in the list overrides it, and that choice is remembered per browser.
 

@@ -162,7 +162,7 @@ On a shorter transcript, Ctrl+F opens the browser's search as usual, because the
 
 ## Recording Stats
 
-A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a folded section, headed **Stats** with the number of speakers, at the bottom of the **Summary** tab. Select the heading to unfold the section. The section stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the section is opened and scrolled into view. The section shows:
+A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a fold, headed **Stats** with the number of speakers, docked at the bottom edge of the **Summary** tab. The fold is at the same place whatever the length of the summary, and also while the recording has no summary. Select the heading to open the fold: the stats take up to about half of the tab, and the summary keeps the rest and scrolls on its own. The fold stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the Summary tab is shown and the fold is opened. The fold shows:
 
 - **Headline metrics**: total length of the recording, number of distinct speakers, conversation turns (each speaker switch counts as a turn), and total word count
 - **Per-speaker breakdown**: a table (desktop) or card stack (mobile) with the speaking time of each speaker, percentage of total audio, turn count, words, and words per minute (WPM, only when a meaningful sample is present). A slim proportion bar shows the share of each speaker.
@@ -172,7 +172,7 @@ A recording with speaker diarisation and per-segment timestamps has speaker stat
 
 On a phone the speaker stats are opened as a sheet, from **Actions** or from the button at the right end of the row above the summary. The data is the same in a narrower layout: the table becomes a card stack with one card per speaker, and the four headline tiles are shown in two columns.
 
-To hide the speaker stats on every recording, turn off **Show speaker stats** under **Account → Preferences → Recording page**. The setting is on by default.
+To hide the speaker stats on every recording, turn off **Show speaker stats** under **Account → Preferences → Recording page**. The setting is on by default. The same group has the choice between **Bottom of the Summary tab** and **Top of the Summary tab** for the place of the fold.
 
 ## Audio Synchronization and Follow Mode
 
@@ -354,7 +354,7 @@ When viewing a shared recording, you can always add and edit your own notes with
 
 ### Files
 
-A recording can have files attached to it, such as slides, an agenda or a spreadsheet. The files are listed in the **Notes** tab under the heading **Files**, with the name and the size of each file. Select a name to download the file. On a recording with more than three files the first three are shown, and the list is unfolded with **Show all N files**. Files are not previewed, and their content is not sent to the transcription or summary service.
+A recording can have files attached to it, such as slides, an agenda or a spreadsheet. The files are in a fold of the **Notes** tab, headed **Files** with the number of files and docked at the bottom edge of the tab. The fold is at the same place whatever the length of the notes. Select the heading to open the fold: the list has the name and the size of each file, a long list scrolls inside the fold, and the notes keep the rest of the tab and scroll on their own. The fold stays open or closed for the next recordings and after a reload, in the same browser. Select a name to download the file. Files are not previewed, and their content is not sent to the transcription or summary service.
 
 Attachments are off on a new installation. An administrator turns them on with `enable_attachments` in [System Settings](../admin-guide/system-settings.md#recording-attachments). While attachments are off, the Notes tab has no file controls.
 
@@ -364,7 +364,7 @@ Attachments are off on a new installation. An administrator turns them on with `
 
 **Removing files.** Select the trash button beside a file and confirm. The file is removed for everyone. Removing the audio of a recording keeps the files. Deleting the recording deletes them. When recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording.
 
-**Position.** The Files section is below the notes by default. **Account → Preferences → Recording page** has the choice between **Below the notes** and **Above the notes**; the choice is shown while attachments are on. The section is hidden while the notes are edited.
+**Position.** The Files fold is at the bottom of the Notes tab by default. **Account → Preferences → Recording page** has the choice between **Bottom of the Notes tab** and **Top of the Notes tab**; the choice is shown while attachments are on. The fold stays in place while the notes are edited. On a phone the fold is docked under the notes, above the player, or above the notes with the top position.
 
 ## Copying and Exporting
 

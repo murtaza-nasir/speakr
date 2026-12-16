@@ -176,7 +176,7 @@ The transcript looks as it does on the recording page: speaker turns in the same
 
 A long transcript opens at once, because only the part on screen is rendered. For such a transcript the browser's own search would see only that part, so Ctrl+F (or the search button) opens a find bar that searches the whole transcript. Printing the page prints the whole transcript.
 
-The summary and your notes, when shared, each have a tab with a copy button and are shown with their markdown formatting. The files of the recording, when the link includes them, are listed in the **Notes** tab below the notes, with a download link for each file. A link with files and without notes has a **Files** tab in place of the Notes tab. The page follows the visitor's light or dark system setting, and works on a phone.
+The summary and your notes, when shared, each have a tab with a copy button and are shown with their markdown formatting. The files of the recording, when the link includes them, are listed in the **Notes** tab below the notes, with a download link for each file. The list is open when the page loads. A link with files and without notes has a **Files** tab in place of the Notes tab. The page follows the visitor's light or dark system setting, and works on a phone.
 
 At the bottom of the page, recipients see a small footer that reads "Built with Speakr" and links to the Speakr project. This gives your shares a professional appearance while maintaining the focus on your content. The entire experience is read-only - recipients cannot edit anything, cannot access your other recordings, and cannot see any of your account information or settings.
 

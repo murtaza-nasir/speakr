@@ -58,9 +58,9 @@ Spanning across the top of both the center and right panels, the metadata bar di
 
 ## Right Rail Tabs (Desktop)
 
-The right-rail carries three core tabs (Summary, Notes, Chat) plus two contextual ones that appear when applicable:
+The right-rail carries three core tabs (Summary, Notes, Chat) plus a contextual tab and a fold that appear when applicable:
 
-- **Stats** — A per-recording metrics tab with total length, speaker count, conversation turns, word count as headline cards, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The tab only appears when the transcript has speaker diarisation with per-segment timestamps.
+- **Stats** — A fold docked at the bottom of the Summary tab, closed until it is selected, with total length, speaker count, conversation turns, word count as headline cards, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The fold only appears when the transcript has speaker diarisation with per-segment timestamps.
 - **Events** — Extracted calendar events from the transcript when present, with export-to-ICS.
 
 The tab bar carries an inline action toolbar on the right (copy / download / edit for Summary and Notes; export-to-calendar for Events) so per-tab actions are reachable without leaving the tab.
@@ -83,7 +83,7 @@ The Summary tab displays an AI-generated overview of your recording. This summar
 
 The Notes tab is your personal workspace for adding context, thoughts, or follow-up items related to the recording. These notes are private to you and searchable, making them perfect for adding meeting outcomes, personal reminders, or additional context that wasn't captured in the recording. The notes support markdown formatting, allowing you to create lists, headers, and formatted text.
 
-When the administrator has turned on attachments, the Notes tab also lists the [files](transcripts.md#files) attached to the recording, such as slides or an agenda.
+When the administrator has turned on attachments, the Notes tab also has the [files](transcripts.md#files) attached to the recording, such as slides or an agenda, in a **Files** fold docked at the bottom of the tab.
 
 ### Ambrose, the assistant
 
