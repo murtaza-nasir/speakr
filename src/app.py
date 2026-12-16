@@ -34,7 +34,7 @@ import mimetypes
 from src.utils.mime import SPEAKR_MEDIA_TYPES
 for _media_type, _media_ext in SPEAKR_MEDIA_TYPES:
     mimetypes.add_type(_media_type, _media_ext)
-from flask_login import LoginManager, current_user
+from flask_login import LoginManager, current_user, login_required
 from flask_bcrypt import Bcrypt
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from flask_limiter import Limiter
@@ -1416,6 +1416,22 @@ def add_security_headers(response):
 def robots_txt():
     """Serve robots.txt to instruct crawlers not to index the site."""
     return send_file(os.path.join(app.static_folder, 'robots.txt'), mimetype='text/plain')
+
+# --- Third-party notices ------------------------------------------------------
+@app.route('/third-party-notices')
+@login_required
+def third_party_notices():
+    """The notices of the third-party components, as plain text.
+
+    The file is THIRD-PARTY-NOTICES.md of the installed release (in an image,
+    /app/THIRD-PARTY-NOTICES.md), so the list matches the components in use.
+    The About tab of the account page links to it.
+    """
+    path = os.path.join(os.path.dirname(app.root_path), 'THIRD-PARTY-NOTICES.md')
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, mimetype='text/plain')
+
 
 # --- Service worker -----------------------------------------------------------
 @app.route('/sw.js')

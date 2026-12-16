@@ -34,6 +34,7 @@
     "systemConfiguration": "Configuração do sistema",
     "tagline": "Transcrição de áudio e anotações",
     "technologyStack": "Stack de tecnologia",
+    "thirdPartyNotices": "Avisos de terceiros",
     "title": "Sobre",
     "version": "Versão",
     "whisperApi": "Whisper API"

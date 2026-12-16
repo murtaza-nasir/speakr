@@ -34,6 +34,7 @@
     "systemConfiguration": "系统配置",
     "tagline": "音频转录和笔记",
     "technologyStack": "技术栈",
+    "thirdPartyNotices": "第三方声明",
     "title": "关于",
     "version": "版本",
     "whisperApi": "Whisper API"

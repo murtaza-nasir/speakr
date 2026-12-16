@@ -34,6 +34,7 @@
     "systemConfiguration": "Конфигурация системы",
     "tagline": "Транскрипция аудио и заметки",
     "technologyStack": "Технологический стек",
+    "thirdPartyNotices": "Уведомления о сторонних компонентах",
     "title": "О продукте",
     "version": "Версия",
     "whisperApi": "Whisper API"
