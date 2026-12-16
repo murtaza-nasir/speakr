@@ -30,6 +30,9 @@ Build scripts of the release, with the repository and the commit of every
 linked library (scripts.d) and the build configuration (variants):
   https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-10-31-12-59
   (commit 5031c6f1082414e53688d39e521849905071070d)
+A copy of the build scripts at the same tag and commit is kept by the
+Speakr project:
+  https://github.com/murtaza-nasir/FFmpeg-Builds/tree/autobuild-2026-10-31-12-59
 
 Release with the two archives:
   https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59
