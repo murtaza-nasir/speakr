@@ -126,3 +126,39 @@ def test_probe_gbk_tagged_wav(tmp_path):
     _write_gbk_tagged_wav(str(wav))
     data = probe(str(wav))
     assert 'format' in data
+
+
+# ---------------------------------------------------------------------------
+# A span decoded to PCM on a pipe
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skipif(not _ffmpeg_available(), reason="ffmpeg not found")
+def test_a_span_is_decoded_to_mono_float_pcm_at_the_asked_rate(tmp_path):
+    import array
+    from src.app import app
+    from src.utils.ffmpeg_utils import decode_span_to_pcm
+    path = tmp_path / "tone.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                    "-ac", "2", "-ar", "44100", str(path)], check=True, capture_output=True)
+    with app.app_context():
+        pcm = decode_span_to_pcm(str(path), 1.0, 1.5)
+        samples = array.array("f", pcm)
+        assert len(samples) == 24000            # 1.5 s at 16 kHz, one channel
+        assert 0.05 < max(samples) <= 1.0
+        # Past the end of the file there is nothing, and that is not an error.
+        assert decode_span_to_pcm(str(path), 10.0, 1.0) == b""
+        assert len(decode_span_to_pcm(str(path), 2.5, 5.0, sample_rate=8000)) == 4000 * 4
+
+
+@pytest.mark.skipif(not _ffmpeg_available(), reason="ffmpeg not found")
+def test_a_span_that_cannot_be_decoded_raises_and_the_log_names_no_file(tmp_path, caplog):
+    from src.app import app
+    from src.utils.ffmpeg_utils import decode_span_to_pcm
+    path = tmp_path / "private name.wav"
+    path.write_bytes(b"not audio")
+    with app.app_context(), caplog.at_level("INFO"):
+        with pytest.raises(FFmpegError):
+            decode_span_to_pcm(str(path), 0.0, 1.0)
+        with pytest.raises(FFmpegError):
+            decode_span_to_pcm(str(tmp_path / "missing.wav"), 0.0, 1.0)
+    assert "private name" not in caplog.text and "missing.wav" not in caplog.text

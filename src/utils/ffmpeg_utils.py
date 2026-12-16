@@ -460,6 +460,31 @@ def extract_audio_segment(
     _run_ffmpeg_command(cmd, f"Segment extraction from {os.path.basename(input_path)}")
 
 
+def decode_span_to_pcm(input_path: str, start_time: float, duration: float, sample_rate: int = 16000) -> bytes:
+    """
+    Decode one span of a media file to mono PCM on a pipe.
+
+    Returns the samples as little-endian 32-bit floats at sample_rate. No
+    file is written. Only a local file is read: the input is opened with the
+    file protocol alone.
+
+    Raises:
+        FFmpegNotFoundError: If FFmpeg is not installed
+        FFmpegTimeoutError: If the decode runs past FFMPEG_TIMEOUT_SECONDS
+        FFmpegError: If the span cannot be decoded
+    """
+    cmd = [
+        'ffmpeg', '-nostdin', '-v', 'error',
+        '-ss', str(start_time),          # before -i: seek, do not decode up to the span
+        '-protocol_whitelist', 'file,pipe',
+        '-i', os.path.abspath(input_path),
+        '-t', str(duration),
+        '-vn', '-ac', '1', '-ar', str(sample_rate),
+        '-f', 'f32le', '-',
+    ]
+    return _run_ffmpeg_command(cmd, "Span decode to PCM")
+
+
 def remux_mp3_in_place(filepath: str) -> None:
     """
     Losslessly remux an MP3 file in place so ffmpeg writes a fresh
@@ -622,13 +647,17 @@ def _command_files(cmd):
     return [arg for arg in cmd if isinstance(arg, str) and os.sep in arg]
 
 
-def _run_ffmpeg_command(cmd: list, operation_description: str) -> None:
+def _run_ffmpeg_command(cmd: list, operation_description: str) -> bytes:
     """
     Execute FFmpeg command with consistent error handling.
 
     Args:
         cmd: FFmpeg command as list of strings
         operation_description: Human-readable description for error messages
+
+    Returns:
+        What FFmpeg wrote to standard output: the data of a command that
+        writes to a pipe, otherwise empty.
 
     Raises:
         FFmpegNotFoundError: If FFmpeg is not installed
@@ -639,13 +668,14 @@ def _run_ffmpeg_command(cmd: list, operation_description: str) -> None:
         # No text=True: that would strict-decode ffmpeg's output inside
         # communicate() and raise UnicodeDecodeError on non-UTF-8 metadata
         # bytes before any error handling below could run.
-        subprocess.run(
+        result = subprocess.run(
             cmd,
             check=True,
             capture_output=True,
             timeout=FFMPEG_TIMEOUT_SECONDS,
         )
         current_app.logger.debug(f"FFmpeg {operation_description} completed successfully")
+        return result.stdout
 
     except FileNotFoundError:
         error_msg = "FFmpeg not found. Please ensure FFmpeg is installed and in the system's PATH."
