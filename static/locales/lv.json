@@ -2911,6 +2911,8 @@
     "userProfile": "Lietotāja profils"
   },
   "attachments": {
+    "sharedAccess": "Jaunos failus var lejupielādēt personas, ar kurām kopīgojat ierakstu pakalpojumā Speakr, un ikviens, kam ir saite ar piekļuvi pielikumiem.",
+    "share": "Kopīgot esošos un turpmākos pielikumus",
     "title": "Pielikumi",
     "add": "Pievienot",
     "limit": "{{size}} MB katram failam",

@@ -74,7 +74,7 @@ const PRIVATE_PREFIXES = [
 // Files and streams: a navigation to one of these (a download link) is left
 // to the browser as well, without the offline page. /recordings/<id> is a
 // page (the app with that recording open) and is not in this list.
-const DOWNLOAD_PREFIXES = ['/api/', '/audio/', '/recording/', '/upload', '/speakers/', '/share/audio/'];
+const DOWNLOAD_PREFIXES = ['/api/', '/audio/', '/recording/', '/upload', '/speakers/', '/share/audio/', '/share/attachments/'];
 
 // Static files that must always come from the network: the manifest is read
 // again by the browser to register share targets and shortcuts, and the

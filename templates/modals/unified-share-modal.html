@@ -24,7 +24,7 @@
 
                 <div class="space-y-3">
                     <!-- Share Options -->
-                    <div v-if="canSharePublicly" class="flex items-center gap-4 mb-2">
+                    <div v-if="canSharePublicly" class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
                         <label class="flex items-center cursor-pointer">
                             <input type="checkbox" v-model="shareOptions.share_summary" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
                             <span class="ml-2 text-sm" v-text="t('form.shareSummary')"></span>
@@ -32,6 +32,11 @@
                         <label class="flex items-center cursor-pointer">
                             <input type="checkbox" v-model="shareOptions.share_notes" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
                             <span class="ml-2 text-sm" v-text="t('form.shareNotes')"></span>
+                        </label>
+                        <label v-if="canShareAttachments" class="flex items-center cursor-pointer">
+                            <input type="checkbox" v-model="shareOptions.share_attachments" data-share-attachments
+                                   class="h-4 w-4 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                            <span class="ml-2 text-sm" v-text="t('attachments.share')"></span>
                         </label>
                     </div>
 
@@ -54,7 +59,7 @@
                         <div v-for="share in recordingPublicShares" :key="share.id"
                              class="bg-[var(--bg-tertiary)] p-2.5 rounded-lg border border-[var(--border-primary)]">
                             <div class="flex items-center justify-between gap-2 mb-2">
-                                <div class="flex items-center gap-2 flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                                     <i class="fas fa-calendar text-[var(--text-muted)] text-xs"></i>
                                     <span class="text-xs text-[var(--text-muted)] truncate" v-text="t('unifiedShareModal.created', { date: formatShareDate(share.created_at) })"></span>
                                     <span v-if="share.share_summary" class="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
@@ -62,6 +67,10 @@
                                     </span>
                                     <span v-if="share.share_notes" class="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300">
                                         <i class="fas fa-sticky-note mr-1"></i>${ t('notes.title') }
+                                    </span>
+                                    <span v-if="share.share_attachments && canShareAttachments"
+                                          class="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-[var(--bg-accent)] text-[var(--text-accent)]">
+                                        <i class="fas fa-paperclip mr-1"></i>${ t('attachments.title') }
                                     </span>
                                 </div>
                                 <button @click="confirmDeletePublicShare(share)"

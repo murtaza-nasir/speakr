@@ -2911,6 +2911,8 @@
     "userProfile": "Profil utilisateur"
   },
   "attachments": {
+    "sharedAccess": "Les personnes qui ont accès à cet enregistrement dans Speakr ou qui disposent d’un lien incluant les pièces jointes peuvent télécharger les nouveaux fichiers.",
+    "share": "Partager les pièces jointes actuelles et futures",
     "title": "Pièces jointes",
     "add": "Joindre",
     "limit": "{{size}} Mo par fichier",

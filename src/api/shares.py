@@ -124,7 +124,10 @@ def public_transcript(transcription_str):
 # rather than written inline as t('messages.…'), which is why messages is
 # here. A new t('namespace.…') call on the page needs its namespace added.
 SHARE_PAGE_I18N_NAMESPACES = frozenset({
+    'attachments',
     'buttons',
+    'common',
+    'fileSize',
     'findReplace',
     'help',
     'messages',

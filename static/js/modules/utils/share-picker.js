@@ -103,14 +103,16 @@ export function summarizeBatchResults(results) {
  * from the server counts as no, so the dialog never offers a link the server
  * refuses.
  */
-export async function fetchCanSharePublicly(fetchFn) {
+export async function fetchPublicSharing(fetchFn) {
+    const denied = { links: false, attachments: false };
     try {
         const response = await fetchFn('/api/permissions/can-share-publicly');
-        if (!response.ok) return false;
+        if (!response.ok) return denied;
         const data = await response.json();
-        return data.can_share_publicly === true;
+        if (data.can_share_publicly !== true) return denied;
+        return { links: true, attachments: data.can_share_attachments === true };
     } catch (_) {
-        return false;
+        return denied;
     }
 }
 

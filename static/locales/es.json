@@ -2911,6 +2911,8 @@
     "userProfile": "Perfil de usuario"
   },
   "attachments": {
+    "sharedAccess": "Quienes tengan acceso a la grabación en Speakr o un enlace que incluya adjuntos podrán descargar los archivos nuevos.",
+    "share": "Compartir adjuntos actuales y futuros",
     "title": "Archivos adjuntos",
     "add": "Adjuntar",
     "limit": "{{size}} MB por archivo",

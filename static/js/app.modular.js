@@ -912,6 +912,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const shareOptions = reactive({
                 share_summary: true,
                 share_notes: true,
+                share_attachments: false,
             });
             const generatedShareLink = ref('');
             const existingShareDetected = ref(false);

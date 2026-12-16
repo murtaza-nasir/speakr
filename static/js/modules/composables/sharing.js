@@ -8,7 +8,7 @@ import {
     availableSearchResults,
     canGrantPermission,
     changedPermissions,
-    fetchCanSharePublicly,
+    fetchPublicSharing,
     isSearchableQuery,
     needsFullIdentifierHint,
     searchesWhileTyping,
@@ -54,6 +54,7 @@ export function useSharing(state, utils) {
     const sharesPublicEnabled = ref(false);
     // Whether the share dialog offers public links: read when it opens (#685)
     const canSharePublicly = ref(false);
+    const canShareAttachments = ref(false);
     const isLoadingPublicCapability = ref(false);
     const sharesInternalEnabled = ref(false);
 
@@ -126,6 +127,7 @@ export function useSharing(state, utils) {
         recordingToShare.value = recording;
         shareOptions.share_summary = true;
         shareOptions.share_notes = true;
+        shareOptions.share_attachments = false;
         generatedShareLink.value = '';
         existingShareDetected.value = false;
         recordingPublicShares.value = [];
@@ -349,6 +351,7 @@ export function useSharing(state, utils) {
             }));
             sharesWithMe.value = data.shared_with_me || [];
             sharesPublicEnabled.value = data.can_share_publicly === true;
+            canShareAttachments.value = data.can_share_attachments === true;
             sharesInternalEnabled.value = !!data.internal_sharing_enabled;
         } catch (error) {
             setGlobalError(t('sharing.loadSharedItemsFailedWithError', { error: error.message }));
@@ -388,21 +391,26 @@ export function useSharing(state, utils) {
         }
     };
 
-    const updateShare = async (share) => {
+    // Send only the changed permission. Toggling notes must never re-enable
+    // file access from a stale copy of the link.
+    const updateShare = async (share, key, input) => {
+        const checked = input.checked;
+        input.disabled = true;
         try {
             const response = await fetch(`/api/share/${share.id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    share_summary: share.share_summary,
-                    share_notes: share.share_notes
-                })
+                body: JSON.stringify({ [key]: checked })
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || t('sharing.updateFailed'));
+            share[key] = checked;
             showToast(t('sharing.permissionsUpdated'), 'fa-check-circle');
         } catch (error) {
+            input.checked = share[key];
             setGlobalError(t('sharing.updateFailedWithError', { error: error.message }));
+        } finally {
+            input.disabled = false;
         }
     };
 
@@ -588,6 +596,7 @@ export function useSharing(state, utils) {
         recordingPublicShares.value = [];
         shareOptions.share_summary = true;
         shareOptions.share_notes = true;
+        shareOptions.share_attachments = false;
 
         // PERMISSION CEILING: Calculate maximum permissions current user can grant
         // If viewing a shared recording (not owner), constrain to their permissions
@@ -605,10 +614,13 @@ export function useSharing(state, utils) {
         }
 
         canSharePublicly.value = false;
+        canShareAttachments.value = false;
         isLoadingPublicCapability.value = true;
         showUnifiedShareModal.value = true;
-        fetchCanSharePublicly(fetch).then((allowed) => {
-            if (internalShareRecording.value === recording) canSharePublicly.value = allowed;
+        fetchPublicSharing(fetch).then((allowed) => {
+            if (internalShareRecording.value !== recording) return;
+            canSharePublicly.value = allowed.links;
+            canShareAttachments.value = allowed.attachments;
         }).finally(() => {
             if (internalShareRecording.value === recording) isLoadingPublicCapability.value = false;
         });
@@ -825,6 +837,7 @@ export function useSharing(state, utils) {
         sharesInternalEnabled,
         canSharePublicly,
         isLoadingPublicCapability,
+        canShareAttachments,
         revokeShareFromList,
         updateShare,
         confirmDeleteShare,

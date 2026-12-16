@@ -4,7 +4,7 @@ import {
     availableSearchResults,
     canGrantPermission,
     changedPermissions,
-    fetchCanSharePublicly,
+    fetchPublicSharing,
     isSearchableQuery,
     needsFullIdentifierHint,
     resolveSearchScope,
@@ -123,23 +123,29 @@ describe('changedPermissions', () => {
 });
 
 // #685: the share dialog offers public links only on a clear yes
-describe('fetchCanSharePublicly', () => {
+describe('fetchPublicSharing', () => {
     const answer = (ok, body) => async (url) => {
         expect(url).toBe('/api/permissions/can-share-publicly');
         return { ok, json: async () => body };
     };
 
-    it('is true when the server says so', async () => {
-        expect(await fetchCanSharePublicly(answer(true, { can_share_publicly: true }))).toBe(true);
+    const denied = { links: false, attachments: false };
+
+    it('requires a separate yes for files', async () => {
+        expect(await fetchPublicSharing(answer(true, { can_share_publicly: true })))
+            .toEqual({ links: true, attachments: false });
+        expect(await fetchPublicSharing(answer(true, { can_share_publicly: true, can_share_attachments: true })))
+            .toEqual({ links: true, attachments: true });
     });
 
-    it('is false when public sharing is off or not permitted', async () => {
-        expect(await fetchCanSharePublicly(answer(true, { can_share_publicly: false }))).toBe(false);
+    it('offers neither option without permission to create links', async () => {
+        expect(await fetchPublicSharing(answer(true, { can_share_publicly: false, can_share_attachments: true })))
+            .toEqual(denied);
     });
 
-    it('is false on an error answer, a missing field or a failed request', async () => {
-        expect(await fetchCanSharePublicly(answer(false, { can_share_publicly: true }))).toBe(false);
-        expect(await fetchCanSharePublicly(answer(true, {}))).toBe(false);
-        expect(await fetchCanSharePublicly(async () => { throw new Error('offline'); })).toBe(false);
+    it('denies both on an error answer, a missing field or a failed request', async () => {
+        expect(await fetchPublicSharing(answer(false, { can_share_publicly: true }))).toEqual(denied);
+        expect(await fetchPublicSharing(answer(true, {}))).toEqual(denied);
+        expect(await fetchPublicSharing(async () => { throw new Error('offline'); })).toEqual(denied);
     });
 });

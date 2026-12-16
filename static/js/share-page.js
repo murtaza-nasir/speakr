@@ -84,6 +84,9 @@ const app = createApp({
 
         const { transcript: transcriptData, ...details } = readData();
         const recording = ref(details);
+        const attachments = details.attachments || [];
+        const attachmentUrl = (item) => `/share/attachments/${details.public_id}/${item.id}`;
+        const formatFileSize = (bytes) => window.i18n?.formatFileSize?.(bytes) || `${bytes} B`;
         // The transcript stays out of Vue's reactivity: it never changes,
         // and a long one has tens of thousands of segments.
         const transcript = shareTranscript(transcriptData);
@@ -322,6 +325,7 @@ const app = createApp({
 
         return {
             t,
+            attachments, attachmentUrl, formatFileSize,
             recording, isVideoRecording, activeTab, transcriptionViewMode, isDarkMode, toggleDarkMode,
             audioPlayer, transcriptBox,
             processedTranscription, uiTheme, showTimestampsSimpleView, formatTimestamp: formatAudioTime,
