@@ -127,6 +127,9 @@
     "password": "Mot de passe",
     "savedSuccess": "Paramètres enregistrés",
     "contextualSpeakerLabellingHelp": "Le moteur de transcription de ce serveur ne dispose pas d'empreintes vocales ; les locuteurs sont donc identifiés à partir de ce qui est dit. Attendez-vous à des erreurs lorsque personne n'est nommé dans la conversation. Pour une correspondance basée sur la voix, utilisez le conteneur WhisperX ASR.",
+    "localVoiceLabellingHelp": "Les empreintes vocales sont calculées sur ce serveur. Les locuteurs sont d'abord identifiés par la voix ; un locuteur sans correspondance vocale est identifié à partir de ce qui est dit.",
+    "localVoiceVectorsAdminHint": "Les empreintes vocales peuvent aussi être calculées sur ce serveur.",
+    "localVoiceVectorsAdminLink": "Guide des empreintes vocales locales",
     "timezone": "Fuseau horaire",
     "timezoneAutomatic": "Automatique (cet appareil)",
     "timezoneHelp": "Utilisé pour les dates des titres issus des modèles de nommage. Les dates affichées dans les pages suivent toujours cet appareil.",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "Si activé, les clients de l'API peuvent envoyer des embeddings de voix et recevoir le nom de l'intervenant enregistré correspondant. Chaque compte a aussi besoin de l'autorisation dans sa boîte de dialogue utilisateur, et chaque jeton de la portée voice. Les profils vocaux ne sont jamais renvoyés.",
       "meetingBotImageDesc": "Afficher l'image de Speakr comme image de caméra du bot, là où le service le permet.",
       "matchSpeakersAcrossChunksDesc": "Si activé, un intervenant d'un enregistrement transcrit par segments garde l'étiquette d'un segment précédent lorsque les embeddings de voix renvoyés par le service de transcription correspondent. Désactivez pour numéroter séparément les intervenants de chaque segment.",
-      "transcriptCorrectionsDesc": "Si activé, les corrections automatiques des transcriptions d'un compte sont appliquées à ses enregistrements nouveaux et retranscrits, et chaque utilisateur peut modifier les règles sur la page du compte. Si désactivé, les règles enregistrées sont conservées et ne sont pas appliquées."
+      "transcriptCorrectionsDesc": "Si activé, les corrections automatiques des transcriptions d'un compte sont appliquées à ses enregistrements nouveaux et retranscrits, et chaque utilisateur peut modifier les règles sur la page du compte. Si désactivé, les règles enregistrées sont conservées et ne sont pas appliquées.",
+      "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Cela s'applique aux enregistrements de tous les utilisateurs. Désactivez pour enregistrer les nouveaux enregistrements sans empreintes vocales. Les empreintes et les profils vocaux existants sont conservés."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "Gestion du magasin vectoriel",
     "vectorStoreUpToDate": "Le magasin de vecteurs est à jour.",
     "viewFullPromptStructure": "Voir la structure complète de l'invite LLM",
+    "localVoice": {
+      "active": "Actif. Les empreintes vocales sont calculées pour les nouveaux enregistrements.",
+      "activeFallback": "Actif. Le modèle de transcription par défaut renvoie des empreintes vocales ; les empreintes locales ne sont donc calculées que pour les enregistrements d'un modèle qui n'en renvoie pas.",
+      "guide": "Guide d'installation",
+      "modelInvalid": "Inactif : le fichier à l'emplacement {{path}} n'est pas le modèle attendu.",
+      "modelLoadFailed": "Inactif : le fichier de modèle à l'emplacement {{path}} n'a pas pu être chargé.",
+      "modelMissing": "Inactif : aucun fichier de modèle n'a été trouvé à l'emplacement {{path}}.",
+      "noModelPath": "Inactif : aucun fichier de modèle n'est configuré. Définissez LOCAL_SPEAKER_EMBEDDING_MODEL avec le chemin du fichier de modèle.",
+      "off": "Désactivé. Les nouveaux enregistrements sont stockés sans empreintes vocales locales.",
+      "packageMissing": "Inactif : le paquet du modèle de locuteurs n'est pas installé dans cette image. Construisez l'image avec LOCAL_SPEAKER_EMBEDDINGS=1."
+    },
     "voiceEmbedding": {
       "checkNow": "Vérifier maintenant",
       "current": "actuel",
@@ -636,6 +651,8 @@
       "help": "Au démarrage, un court extrait fourni est envoyé au service de transcription et son empreinte vocale est comparée à une référence. Une différence signifie que les profils vocaux enregistrés risquent de ne plus correspondre. Cliquez sur Vérifier maintenant pour relancer la vérification.",
       "lastChecked": "Dernière vérification",
       "lastSeen": "Vu pour la dernière fois",
+      "localHelp": "Le service de transcription ne renvoie pas d'empreintes vocales. Les empreintes sont calculées sur ce serveur avec un modèle local, et les profils vocaux sont conservés dans l'espace de ce modèle.",
+      "localModel": "Modèle local (CAM++)",
       "notCalibrated": "par défaut (pas encore assez d’échantillons)",
       "rebaseline": "Réinitialiser la référence",
       "rebaselineConfirm": "Accepter le backend actuel comme référence et supprimer l’avertissement ? Les profils vocaux du modèle précédent sont conservés et correspondent de nouveau si ce backend revient.",
@@ -1062,7 +1079,8 @@
       "preparing": "préparation",
       "transcribing": "transcription",
       "aligning": "alignement",
-      "diarizing": "identification des locuteurs"
+      "diarizing": "identification des locuteurs",
+      "voices": "calcul des empreintes vocales"
     },
     "partsOf": "{{done}} sur {{total}}",
     "canceling": "Annulation au prochain point sûr",
@@ -3013,6 +3031,7 @@
       "preparing": "préparation",
       "aligning": "alignement",
       "diarizing": "identification des locuteurs",
+      "voices": "calcul des empreintes vocales",
       "onServer": "traitement sur le serveur"
     },
     "canceling": "Annulation…",

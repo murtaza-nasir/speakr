@@ -127,6 +127,9 @@
     "password": "Contraseña",
     "savedSuccess": "Configuración guardada",
     "contextualSpeakerLabellingHelp": "El motor de transcripción de este servidor no tiene huellas de voz, así que los hablantes se identifican por lo que se dice. Habrá errores cuando nadie se nombre en la conversación. Para identificar por la voz, use el contenedor WhisperX ASR.",
+    "localVoiceLabellingHelp": "Las huellas de voz se calculan en este servidor. Los hablantes se identifican primero por la voz; un hablante sin coincidencia de voz se identifica por lo que se dice.",
+    "localVoiceVectorsAdminHint": "Las huellas de voz también se pueden calcular en este servidor.",
+    "localVoiceVectorsAdminLink": "Guía de embeddings locales de hablantes",
     "timezone": "Zona horaria",
     "timezoneAutomatic": "Automática (este dispositivo)",
     "timezoneHelp": "Se usa para las fechas de los títulos creados con plantillas de nombres. Las fechas mostradas en las páginas siguen siempre este dispositivo.",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "Si está activado, los clientes de la API pueden enviar embeddings de voz y recibir el nombre del hablante guardado que coincide. Cada cuenta necesita además el permiso en su diálogo de usuario, y cada token el alcance voice. Los perfiles de voz nunca se devuelven.",
       "meetingBotImageDesc": "Mostrar la imagen de Speakr como imagen de cámara del bot, donde el servicio lo admita.",
       "matchSpeakersAcrossChunksDesc": "Si está activado, un hablante de una grabación transcrita por fragmentos conserva la etiqueta de un fragmento anterior cuando coinciden los embeddings de voz devueltos por el servicio de transcripción. Desactívelo para numerar por separado a los hablantes de cada fragmento.",
-      "transcriptCorrectionsDesc": "Si está activado, las correcciones automáticas de la transcripción de una cuenta se aplican a sus grabaciones nuevas y a las que se vuelven a transcribir, y cada usuario puede editar las reglas en la página de la cuenta. Si está desactivado, las reglas guardadas se conservan y no se aplican."
+      "transcriptCorrectionsDesc": "Si está activado, las correcciones automáticas de la transcripción de una cuenta se aplican a sus grabaciones nuevas y a las que se vuelven a transcribir, y cada usuario puede editar las reglas en la página de la cuenta. Si está desactivado, las reglas guardadas se conservan y no se aplican.",
+      "localSpeakerEmbeddingsDesc": "Si está activado, los embeddings de voz se calculan en este servidor para las grabaciones cuyo servicio de transcripción devuelve etiquetas de hablante sin embeddings. Los embeddings se usan para los perfiles de voz y para identificar a los hablantes entre fragmentos. Se aplica a las grabaciones de todos los usuarios. Desactívelo para guardar las grabaciones nuevas sin embeddings de voz. Los embeddings y perfiles de voz existentes se conservan."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "Gestión del almacén vectorial",
     "vectorStoreUpToDate": "El almacén de vectores está actualizado.",
     "viewFullPromptStructure": "Ver estructura completa del prompt LLM",
+    "localVoice": {
+      "active": "Activo. Se calculan embeddings de voz para las grabaciones nuevas.",
+      "activeFallback": "Activo. El modelo de transcripción predeterminado devuelve embeddings de voz, así que los embeddings locales solo se calculan para las grabaciones de un modelo que no los devuelve.",
+      "guide": "Guía de configuración",
+      "modelInvalid": "No activo: el archivo en {{path}} no es el modelo esperado.",
+      "modelLoadFailed": "No activo: no se pudo cargar el archivo de modelo en {{path}}.",
+      "modelMissing": "No activo: no se encontró ningún archivo de modelo en {{path}}.",
+      "noModelPath": "No activo: no hay ningún archivo de modelo configurado. Establezca LOCAL_SPEAKER_EMBEDDING_MODEL con la ruta del archivo de modelo.",
+      "off": "Desactivado. Las grabaciones nuevas se guardan sin embeddings de voz locales.",
+      "packageMissing": "No activo: el paquete del modelo de hablantes no está instalado en esta imagen. Compile la imagen con LOCAL_SPEAKER_EMBEDDINGS=1."
+    },
     "voiceEmbedding": {
       "checkNow": "Comprobar ahora",
       "current": "actual",
@@ -636,6 +651,8 @@
       "help": "Al iniciar, se envía un clip breve incluido al backend de transcripción y su incrustación de voz se compara con una referencia. Una discrepancia significa que los perfiles de voz guardados pueden haber dejado de coincidir. Haga clic en Comprobar ahora para repetirlo.",
       "lastChecked": "Última comprobación",
       "lastSeen": "Visto por última vez",
+      "localHelp": "El servicio de transcripción no devuelve embeddings de voz. Los embeddings se calculan en este servidor con un modelo local, y los perfiles de voz se guardan en el espacio de ese modelo.",
+      "localModel": "Modelo local (CAM++)",
       "notCalibrated": "predeterminado (aún pocas muestras)",
       "rebaseline": "Restablecer referencia",
       "rebaselineConfirm": "¿Aceptar el backend actual como referencia y quitar la advertencia? Los perfiles de voz del modelo anterior se conservan y vuelven a coincidir si ese backend regresa.",
@@ -1062,7 +1079,8 @@
       "preparing": "preparando",
       "transcribing": "transcribiendo",
       "aligning": "alineando",
-      "diarizing": "identificando hablantes"
+      "diarizing": "identificando hablantes",
+      "voices": "calculando embeddings de voz"
     },
     "partsOf": "{{done}} de {{total}}",
     "canceling": "Se cancela en el próximo punto seguro",
@@ -3013,6 +3031,7 @@
       "preparing": "preparando",
       "aligning": "alineando",
       "diarizing": "identificando hablantes",
+      "voices": "calculando embeddings de voz",
       "onServer": "procesando en el servidor"
     },
     "canceling": "Cancelando…",

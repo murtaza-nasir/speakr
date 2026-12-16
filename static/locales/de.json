@@ -127,6 +127,9 @@
     "password": "Passwort",
     "savedSuccess": "Einstellungen gespeichert",
     "contextualSpeakerLabellingHelp": "Die Transkriptions-Engine dieses Servers liefert keine Stimmprofile, daher werden Sprecher anhand des Gesagten zugeordnet. Rechnen Sie mit Fehlern, wenn im Gespräch niemand namentlich genannt wird. Für stimmbasierte Zuordnung verwenden Sie den WhisperX-ASR-Container.",
+    "localVoiceLabellingHelp": "Stimmprofile werden auf diesem Server berechnet. Sprecher werden zuerst anhand der Stimme zugeordnet; ein Sprecher ohne Stimmtreffer wird anhand des Gesagten zugeordnet.",
+    "localVoiceVectorsAdminHint": "Stimmprofile können auch auf diesem Server berechnet werden.",
+    "localVoiceVectorsAdminLink": "Anleitung für lokale Sprecher-Embeddings",
     "timezone": "Zeitzone",
     "timezoneAutomatic": "Automatisch (dieses Gerät)",
     "timezoneHelp": "Wird für Datumsangaben in Titeln aus Namensvorlagen verwendet. Datumsangaben auf den Seiten folgen immer diesem Gerät.",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "Wenn aktiviert, können API-Clients Stimm-Embeddings senden und erhalten den Namen des passenden gespeicherten Sprechers. Jedes Konto braucht außerdem die Berechtigung im Benutzerdialog und jedes Token den Bereich voice. Stimmprofile werden nie zurückgegeben.",
       "meetingBotImageDesc": "Das Speakr-Bild als Kamerabild des Bots zeigen, wo der Dienst es unterstützt.",
       "matchSpeakersAcrossChunksDesc": "Wenn aktiviert, behält ein Sprecher einer in Abschnitten transkribierten Aufnahme die Bezeichnung aus einem früheren Abschnitt, sofern die vom Transkriptionsdienst gelieferten Stimm-Embeddings übereinstimmen. Deaktivieren, um die Sprecher jedes Abschnitts getrennt zu nummerieren.",
-      "transcriptCorrectionsDesc": "Wenn aktiviert, werden die automatischen Transkriptkorrekturen eines Kontos auf dessen neue und erneut transkribierte Aufnahmen angewendet, und jeder Benutzer kann die Regeln auf der Kontoseite bearbeiten. Wenn deaktiviert, bleiben die gespeicherten Regeln erhalten und werden nicht angewendet."
+      "transcriptCorrectionsDesc": "Wenn aktiviert, werden die automatischen Transkriptkorrekturen eines Kontos auf dessen neue und erneut transkribierte Aufnahmen angewendet, und jeder Benutzer kann die Regeln auf der Kontoseite bearbeiten. Wenn deaktiviert, bleiben die gespeicherten Regeln erhalten und werden nicht angewendet.",
+      "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Das gilt für die Aufnahmen aller Benutzer. Deaktivieren, um neue Aufnahmen ohne Stimm-Embeddings zu speichern. Vorhandene Embeddings und Stimmprofile bleiben erhalten."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "Vektorspeicher-Verwaltung",
     "vectorStoreUpToDate": "Der Vektorspeicher ist auf dem neuesten Stand.",
     "viewFullPromptStructure": "Vollständige LLM-Prompt-Struktur anzeigen",
+    "localVoice": {
+      "active": "Aktiv. Für neue Aufnahmen werden Stimm-Embeddings berechnet.",
+      "activeFallback": "Aktiv. Das Standard-Transkriptionsmodell liefert selbst Stimm-Embeddings; lokale Embeddings werden nur für Aufnahmen eines Modells berechnet, das keine liefert.",
+      "guide": "Einrichtungsanleitung",
+      "modelInvalid": "Nicht aktiv: Die Datei unter {{path}} ist nicht das erwartete Modell.",
+      "modelLoadFailed": "Nicht aktiv: Die Modelldatei unter {{path}} konnte nicht geladen werden.",
+      "modelMissing": "Nicht aktiv: Unter {{path}} wurde keine Modelldatei gefunden.",
+      "noModelPath": "Nicht aktiv: Es ist keine Modelldatei konfiguriert. Setzen Sie LOCAL_SPEAKER_EMBEDDING_MODEL auf den Pfad der Modelldatei.",
+      "off": "Aus. Neue Aufnahmen werden ohne lokale Stimm-Embeddings gespeichert.",
+      "packageMissing": "Nicht aktiv: Das Paket für das Sprechermodell ist in diesem Image nicht installiert. Bauen Sie das Image mit LOCAL_SPEAKER_EMBEDDINGS=1."
+    },
     "voiceEmbedding": {
       "checkNow": "Jetzt prüfen",
       "current": "aktuell",
@@ -636,6 +651,8 @@
       "help": "Beim Start wird ein kurzer mitgelieferter Clip an das Transkriptions-Backend gesendet und sein Stimm-Embedding mit einer Referenz verglichen. Eine Abweichung bedeutet, dass gespeicherte Stimmprofile möglicherweise nicht mehr passen. Klicken Sie auf „Jetzt prüfen“, um die Prüfung erneut auszuführen.",
       "lastChecked": "Zuletzt geprüft",
       "lastSeen": "Zuletzt gesehen",
+      "localHelp": "Der Transkriptionsdienst liefert keine Stimm-Embeddings. Die Embeddings werden auf diesem Server mit einem lokalen Modell berechnet, und Stimmprofile werden im Raum dieses Modells geführt.",
+      "localModel": "Lokales Modell (CAM++)",
       "notCalibrated": "Standard (noch zu wenige Proben)",
       "rebaseline": "Referenz neu setzen",
       "rebaselineConfirm": "Das aktuelle Backend als Referenz übernehmen und die Warnung entfernen? Stimmprofile des vorherigen Modells bleiben erhalten und passen wieder, wenn dieses Backend zurückkehrt.",
@@ -1062,7 +1079,8 @@
       "preparing": "bereitet vor",
       "transcribing": "transkribiert",
       "aligning": "gleicht ab",
-      "diarizing": "Sprechererkennung"
+      "diarizing": "Sprechererkennung",
+      "voices": "Stimm-Embeddings werden berechnet"
     },
     "partsOf": "{{done}} von {{total}}",
     "canceling": "Wird am nächsten sicheren Punkt abgebrochen",
@@ -3013,6 +3031,7 @@
       "preparing": "Vorbereitung",
       "aligning": "Abgleich",
       "diarizing": "Sprechererkennung",
+      "voices": "Stimm-Embeddings werden berechnet",
       "onServer": "Verarbeitung auf dem Server"
     },
     "canceling": "Wird abgebrochen…",

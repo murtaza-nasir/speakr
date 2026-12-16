@@ -127,6 +127,9 @@
     "password": "密码",
     "savedSuccess": "设置已保存",
     "contextualSpeakerLabellingHelp": "此服务器的转录引擎不提供声纹，因此发言人根据对话内容进行匹配。如果对话中没有提到任何人名，可能会出错。如需基于声音的匹配，请使用 WhisperX ASR 容器。",
+    "localVoiceLabellingHelp": "声纹在此服务器上计算。发言人先按声音匹配；没有声音匹配的发言人再根据对话内容匹配。",
+    "localVoiceVectorsAdminHint": "声纹也可以在此服务器上计算。",
+    "localVoiceVectorsAdminLink": "本地说话人嵌入指南",
     "timezone": "时区",
     "timezoneAutomatic": "自动（此设备）",
     "timezoneHelp": "用于命名模板生成的标题中的日期。页面上显示的日期始终跟随此设备。",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "启用后，API 客户端可以发送声音嵌入向量并获取匹配的已保存说话人的姓名。每个账户还需要在用户对话框中获得权限，每个令牌还需要 voice 范围。声音档案绝不会被返回。",
       "meetingBotImageDesc": "在服务支持时，将 Speakr 图片作为机器人的摄像头画面。",
       "matchSpeakersAcrossChunksDesc": "启用后，分块转录的录音中，当转录服务返回的声音嵌入向量匹配时，说话人沿用之前分块中的标签。关闭后，每个分块的说话人单独编号。",
-      "transcriptCorrectionsDesc": "启用后，账户的自动纠正规则会应用于其新转写和重新转写的录音，每位用户都可以在账户页面编辑规则。关闭后，已保存的规则会保留，但不会应用。"
+      "transcriptCorrectionsDesc": "启用后，账户的自动纠正规则会应用于其新转写和重新转写的录音，每位用户都可以在账户页面编辑规则。关闭后，已保存的规则会保留，但不会应用。",
+      "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。此设置适用于所有用户的录音。关闭后，新录音将不带声音嵌入向量存储。已有的嵌入向量和声纹档案会保留。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "向量存储管理",
     "vectorStoreUpToDate": "向量存储是最新的",
     "viewFullPromptStructure": "查看完整的 LLM 提示结构",
+    "localVoice": {
+      "active": "已启用。新录音会计算声音嵌入向量。",
+      "activeFallback": "已启用。默认转录模型会返回声音嵌入向量，因此仅为不返回向量的模型的录音计算本地嵌入向量。",
+      "guide": "设置指南",
+      "modelInvalid": "未启用：{{path}} 处的文件不是预期的模型。",
+      "modelLoadFailed": "未启用：无法加载 {{path}} 处的模型文件。",
+      "modelMissing": "未启用：在 {{path}} 未找到模型文件。",
+      "noModelPath": "未启用：未配置模型文件。请将 LOCAL_SPEAKER_EMBEDDING_MODEL 设置为模型文件的路径。",
+      "off": "已关闭。新录音不带本地声音嵌入向量存储。",
+      "packageMissing": "未启用：此镜像中未安装说话人模型软件包。请使用 LOCAL_SPEAKER_EMBEDDINGS=1 构建镜像。"
+    },
     "voiceEmbedding": {
       "checkNow": "立即检查",
       "current": "当前",
@@ -636,6 +651,8 @@
       "help": "启动时，会将一段内置的短音频发送到转录后端，并将其声纹特征与参考值比较。不一致意味着已保存的声纹档案可能不再匹配。点击“立即检查”可再次运行。",
       "lastChecked": "上次检查",
       "lastSeen": "最近出现",
+      "localHelp": "转录服务不返回声音嵌入向量。嵌入向量由此服务器上的本地模型计算，声纹档案保存在该模型的空间中。",
+      "localModel": "本地模型 (CAM++)",
       "notCalibrated": "默认（样本尚不足）",
       "rebaseline": "重置参考值",
       "rebaselineConfirm": "将当前后端设为参考并清除警告？旧模型的声纹档案会保留，如果该后端恢复，它们将再次匹配。",
@@ -1062,7 +1079,8 @@
       "preparing": "准备中",
       "transcribing": "转写中",
       "aligning": "对齐中",
-      "diarizing": "识别说话人"
+      "diarizing": "识别说话人",
+      "voices": "计算声音嵌入向量"
     },
     "partsOf": "{{done}} / {{total}}",
     "canceling": "将在下一个安全点取消",
@@ -3013,6 +3031,7 @@
       "preparing": "准备中",
       "aligning": "对齐中",
       "diarizing": "识别说话人",
+      "voices": "计算声音嵌入向量",
       "onServer": "服务器处理中"
     },
     "canceling": "正在取消…",

@@ -127,6 +127,9 @@
     "password": "Senha",
     "savedSuccess": "Configurações salvas",
     "contextualSpeakerLabellingHelp": "O mecanismo de transcrição deste servidor não tem impressões de voz, então os oradores são identificados pelo que é dito. Espere erros quando ninguém é nomeado na conversa. Para identificação por voz, use o contêiner WhisperX ASR.",
+    "localVoiceLabellingHelp": "As impressões de voz são calculadas neste servidor. Os oradores são identificados primeiro pela voz; um orador sem correspondência de voz é identificado pelo que é dito.",
+    "localVoiceVectorsAdminHint": "As impressões de voz também podem ser calculadas neste servidor.",
+    "localVoiceVectorsAdminLink": "Guia de embeddings locais de falantes",
     "timezone": "Fuso horário",
     "timezoneAutomatic": "Automático (este dispositivo)",
     "timezoneHelp": "Usado para as datas nos títulos criados por modelos de nome. As datas exibidas nas páginas sempre seguem este dispositivo.",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "Quando ativado, clientes da API podem enviar embeddings de voz e receber o nome do falante salvo correspondente. Cada conta também precisa da permissão na caixa de diálogo do usuário, e cada token do escopo voice. Os perfis de voz nunca são retornados.",
       "meetingBotImageDesc": "Mostrar a imagem do Speakr como imagem de câmera do bot, onde o serviço permitir.",
       "matchSpeakersAcrossChunksDesc": "Quando ativado, um falante de uma gravação transcrita em partes mantém o rótulo de uma parte anterior quando os embeddings de voz retornados pelo serviço de transcrição coincidem. Desative para numerar separadamente os falantes de cada parte.",
-      "transcriptCorrectionsDesc": "Quando ativado, as correções automáticas da transcrição de uma conta são aplicadas às suas gravações novas e retranscritas, e cada usuário pode editar as regras na página da conta. Quando desativado, as regras salvas são mantidas e não são aplicadas."
+      "transcriptCorrectionsDesc": "Quando ativado, as correções automáticas da transcrição de uma conta são aplicadas às suas gravações novas e retranscritas, e cada usuário pode editar as regras na página da conta. Quando desativado, as regras salvas são mantidas e não são aplicadas.",
+      "localSpeakerEmbeddingsDesc": "Quando ativado, os embeddings de voz são calculados neste servidor para gravações cujo serviço de transcrição retorna rótulos de falante sem embeddings. Os embeddings são usados nos perfis de voz e na correspondência de falantes entre partes. Vale para as gravações de todos os usuários. Desative para armazenar as novas gravações sem embeddings de voz. Os embeddings e perfis de voz existentes são mantidos."
     },
     "storageUsed": "Armazenamento usado",
     "summarizationInstructions": "Instruções de resumo",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "Gerenciamento do armazenamento vetorial",
     "vectorStoreUpToDate": "O armazenamento vetorial está atualizado.",
     "viewFullPromptStructure": "Ver estrutura completa da instrução do LLM",
+    "localVoice": {
+      "active": "Ativo. Os embeddings de voz são calculados para as novas gravações.",
+      "activeFallback": "Ativo. O modelo de transcrição padrão retorna embeddings de voz, então os embeddings locais são calculados apenas para gravações de um modelo que não os retorna.",
+      "guide": "Guia de configuração",
+      "modelInvalid": "Inativo: o arquivo em {{path}} não é o modelo esperado.",
+      "modelLoadFailed": "Inativo: não foi possível carregar o arquivo de modelo em {{path}}.",
+      "modelMissing": "Inativo: nenhum arquivo de modelo foi encontrado em {{path}}.",
+      "noModelPath": "Inativo: nenhum arquivo de modelo está configurado. Defina LOCAL_SPEAKER_EMBEDDING_MODEL com o caminho do arquivo de modelo.",
+      "off": "Desativado. As novas gravações são armazenadas sem embeddings de voz locais.",
+      "packageMissing": "Inativo: o pacote do modelo de falantes não está instalado nesta imagem. Crie a imagem com LOCAL_SPEAKER_EMBEDDINGS=1."
+    },
     "voiceEmbedding": {
       "checkNow": "Verificar agora",
       "current": "atual",
@@ -636,6 +651,8 @@
       "help": "Na inicialização, um clipe curto incluído é enviado ao backend de transcrição e o embedding de voz dele é comparado com uma referência. Uma divergência significa que os perfis de voz salvos podem não corresponder mais. Clique em Verificar agora para repetir.",
       "lastChecked": "Última verificação",
       "lastSeen": "Visto por último",
+      "localHelp": "O serviço de transcrição não retorna embeddings de voz. Os embeddings são calculados neste servidor com um modelo local, e os perfis de voz são mantidos no espaço desse modelo.",
+      "localModel": "Modelo local (CAM++)",
       "notCalibrated": "padrão (ainda poucas amostras)",
       "rebaseline": "Redefinir referência",
       "rebaselineConfirm": "Aceitar o backend atual como referência e remover o aviso? Os perfis de voz do modelo anterior são mantidos e voltam a corresponder se esse backend retornar.",
@@ -1062,7 +1079,8 @@
       "preparing": "preparando",
       "transcribing": "transcrevendo",
       "aligning": "alinhando",
-      "diarizing": "identificando falantes"
+      "diarizing": "identificando falantes",
+      "voices": "calculando embeddings de voz"
     },
     "partsOf": "{{done}} de {{total}}",
     "canceling": "Cancelando no próximo ponto seguro",
@@ -3013,6 +3031,7 @@
       "preparing": "preparando",
       "aligning": "alinhando",
       "diarizing": "identificando falantes",
+      "voices": "calculando embeddings de voz",
       "onServer": "processando no servidor"
     },
     "canceling": "Cancelando…",

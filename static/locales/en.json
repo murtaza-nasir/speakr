@@ -127,6 +127,9 @@
     "password": "Password",
     "savedSuccess": "Settings saved",
     "contextualSpeakerLabellingHelp": "This server's transcription engine has no voice fingerprints, so speakers are matched from what is said. Expect mistakes when nobody is named in the conversation. For voice-based matching, use the WhisperX ASR container.",
+    "localVoiceLabellingHelp": "Voice fingerprints are computed on this server. Speakers are matched by voice first, and a speaker without a voice match is matched from what is said.",
+    "localVoiceVectorsAdminHint": "Voice fingerprints can also be computed on this server.",
+    "localVoiceVectorsAdminLink": "Local speaker embeddings guide",
     "timezone": "Timezone",
     "timezoneAutomatic": "Automatic (this device)",
     "timezoneHelp": "Used for dates in titles from naming templates. Dates shown on pages always follow this device.",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "When enabled, API clients can send voice embeddings and get the name of the matching saved speaker. Each account also needs the permission in its user dialog, and each token the voice scope. Voice profiles are never returned.",
       "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it.",
       "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately.",
-      "transcriptCorrectionsDesc": "When enabled, the automatic transcript corrections of an account are applied to its new and retranscribed recordings, and each user can edit the rules on the account page. When disabled, the saved rules are kept and not applied."
+      "transcriptCorrectionsDesc": "When enabled, the automatic transcript corrections of an account are applied to its new and retranscribed recordings, and each user can edit the rules on the account page. When disabled, the saved rules are kept and not applied.",
+      "localSpeakerEmbeddingsDesc": "When enabled, voice embeddings are computed on this server for recordings whose transcription service returns speaker labels without embeddings. The embeddings are used for voice profiles and for matching speakers across chunks. This applies to the recordings of all users. Turn this off to store new recordings without voice embeddings. Existing embeddings and voice profiles are kept."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "Vector store management",
     "vectorStoreUpToDate": "The vector store is up to date.",
     "viewFullPromptStructure": "View full LLM prompt structure",
+    "localVoice": {
+      "active": "Active. Voice embeddings are computed for new recordings.",
+      "activeFallback": "Active. The default transcription model returns voice embeddings, so local embeddings are computed only for recordings of a model that returns none.",
+      "guide": "Setup guide",
+      "modelInvalid": "Not active: the file at {{path}} is not the expected model.",
+      "modelLoadFailed": "Not active: the model file at {{path}} could not be loaded.",
+      "modelMissing": "Not active: no model file was found at {{path}}.",
+      "noModelPath": "Not active: no model file is configured. Set LOCAL_SPEAKER_EMBEDDING_MODEL to the path of the model file.",
+      "off": "Off. New recordings are stored without local voice embeddings.",
+      "packageMissing": "Not active: the speaker model package is not installed in this image. Build the image with LOCAL_SPEAKER_EMBEDDINGS=1."
+    },
     "voiceEmbedding": {
       "checkNow": "Check now",
       "current": "current",
@@ -636,6 +651,8 @@
       "help": "At startup, a short bundled clip is sent to the transcription backend and its voice embedding is compared with a reference. A mismatch means stored voice profiles may no longer match. Click Check now to run it again.",
       "lastChecked": "Last checked",
       "lastSeen": "Last seen",
+      "localHelp": "The transcription service returns no voice embeddings. The embeddings are computed on this server with a local model, and voice profiles are kept in the space of that model.",
+      "localModel": "Local model (CAM++)",
       "notCalibrated": "default (not enough samples yet)",
       "rebaseline": "Re-baseline",
       "rebaselineConfirm": "Accept the current backend as the reference and clear the warning? Voice profiles from the previous model are kept, and they match again if that backend returns.",
@@ -1062,7 +1079,8 @@
       "preparing": "preparing",
       "transcribing": "transcribing",
       "aligning": "aligning",
-      "diarizing": "identifying speakers"
+      "diarizing": "identifying speakers",
+      "voices": "computing voice embeddings"
     },
     "partsOf": "{{done}} of {{total}}",
     "canceling": "Canceling at the next safe point",
@@ -3013,6 +3031,7 @@
       "preparing": "preparing",
       "aligning": "aligning",
       "diarizing": "identifying speakers",
+      "voices": "computing voice embeddings",
       "onServer": "processing on the server"
     },
     "canceling": "Canceling…",

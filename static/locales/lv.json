@@ -127,6 +127,9 @@
     "password": "Parole",
     "savedSuccess": "Iestatījumi saglabāti",
     "contextualSpeakerLabellingHelp": "Šī servera transkripcijas dzinējam nav balss nospiedumu, tāpēc runātāji tiek saskaņoti pēc teiktā. Kļūdas ir iespējamas, ja sarunā neviens nav nosaukts vārdā. Saskaņošanai pēc balss izmantojiet WhisperX ASR konteineru.",
+    "localVoiceLabellingHelp": "Balss nospiedumi tiek aprēķināti šajā serverī. Runātāji vispirms tiek saskaņoti pēc balss; runātājs bez balss atbilstības tiek saskaņots pēc teiktā.",
+    "localVoiceVectorsAdminHint": "Balss nospiedumus var aprēķināt arī šajā serverī.",
+    "localVoiceVectorsAdminLink": "Lokālo runātāju iegulumu rokasgrāmata",
     "timezone": "Laika josla",
     "timezoneAutomatic": "Automātiski (šajā ierīcē)",
     "timezoneHelp": "Tiek izmantota datumiem nosaukumos, kas veidoti pēc nosaukumu veidnēm. Lapās rādītie datumi vienmēr atbilst šīs ierīces laikam.",
@@ -562,7 +565,8 @@
       "enableVoiceIdentifyDesc": "Ja ieslēgts, API klienti var sūtīt balss iegulumus un saņemt atbilstošā saglabātā runātāja vārdu. Katram kontam vajadzīga arī atļauja lietotāja dialogā, un katram tokenam tvērums voice. Balss profili nekad netiek atgriezti.",
       "meetingBotImageDesc": "Rādīt Speakr attēlu kā robota kameras attēlu, kur pakalpojums to atbalsta.",
       "matchSpeakersAcrossChunksDesc": "Ja ieslēgts, pa daļām transkribēta ieraksta runātājs saglabā iepriekšējās daļas apzīmējumu, ja transkripcijas pakalpojuma atgrieztie balss iegulumi sakrīt. Izslēdziet, lai katras daļas runātājus numurētu atsevišķi.",
-      "transcriptCorrectionsDesc": "Ja ieslēgts, konta automātiskie transkripta labojumi tiek piemēroti tā jaunajiem un atkārtoti transkribētajiem ierakstiem, un katrs lietotājs var rediģēt kārtulas konta lapā. Ja izslēgts, saglabātās kārtulas tiek paturētas, bet netiek piemērotas."
+      "transcriptCorrectionsDesc": "Ja ieslēgts, konta automātiskie transkripta labojumi tiek piemēroti tā jaunajiem un atkārtoti transkribētajiem ierakstiem, un katrs lietotājs var rediģēt kārtulas konta lapā. Ja izslēgts, saglabātās kārtulas tiek paturētas, bet netiek piemērotas.",
+      "localSpeakerEmbeddingsDesc": "Ja ieslēgts, balss iegulumi tiek aprēķināti šajā serverī ierakstiem, kuru transkripcijas pakalpojums atgriež runātāju apzīmējumus bez iegulumiem. Iegulumi tiek izmantoti balss profiliem un runātāju saskaņošanai starp daļām. Tas attiecas uz visu lietotāju ierakstiem. Izslēdziet, lai jaunus ierakstus saglabātu bez balss iegulumiem. Esošie iegulumi un balss profili tiek saglabāti."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -629,6 +633,17 @@
     "vectorStoreManagement": "Vektoru krātuves pārvaldība",
     "vectorStoreUpToDate": "Vektoru krātuve ir atjaunināta.",
     "viewFullPromptStructure": "Skatīt pilnu LLM uzvednes struktūru",
+    "localVoice": {
+      "active": "Aktīvs. Jauniem ierakstiem tiek aprēķināti balss iegulumi.",
+      "activeFallback": "Aktīvs. Noklusējuma transkripcijas modelis atgriež balss iegulumus, tāpēc lokālie iegulumi tiek aprēķināti tikai tāda modeļa ierakstiem, kas tos neatgriež.",
+      "guide": "Iestatīšanas rokasgrāmata",
+      "modelInvalid": "Nav aktīvs: fails ceļā {{path}} nav gaidītais modelis.",
+      "modelLoadFailed": "Nav aktīvs: modeļa failu ceļā {{path}} neizdevās ielādēt.",
+      "modelMissing": "Nav aktīvs: ceļā {{path}} modeļa fails nav atrasts.",
+      "noModelPath": "Nav aktīvs: modeļa fails nav konfigurēts. Iestatiet LOCAL_SPEAKER_EMBEDDING_MODEL uz modeļa faila ceļu.",
+      "off": "Izslēgts. Jauni ieraksti tiek saglabāti bez lokāliem balss iegulumiem.",
+      "packageMissing": "Nav aktīvs: runātāju modeļa pakotne šajā attēlā nav instalēta. Būvējiet attēlu ar LOCAL_SPEAKER_EMBEDDINGS=1."
+    },
     "voiceEmbedding": {
       "checkNow": "Pārbaudīt tagad",
       "current": "pašreizējais",
@@ -636,6 +651,8 @@
       "help": "Palaižot lietotni, transkripcijas pakalpojumam tiek nosūtīts īss iekļauts audioklips, un tā balss iegulums tiek salīdzināts ar atsauci. Neatbilstība nozīmē, ka saglabātie balss profili var vairs neatbilst. Lai to atkārtoti palaistu, noklikšķiniet uz pogas Pārbaudīt tagad.",
       "lastChecked": "Pēdējā pārbaude",
       "lastSeen": "Pēdējoreiz redzēts",
+      "localHelp": "Transkripcijas pakalpojums neatgriež balss iegulumus. Iegulumi tiek aprēķināti šajā serverī ar lokālu modeli, un balss profili tiek glabāti šī modeļa telpā.",
+      "localModel": "Lokālais modelis (CAM++)",
       "notCalibrated": "noklusējums (vēl nav pietiekami paraugu)",
       "rebaseline": "Iestatīt jaunu atsauci",
       "rebaselineConfirm": "Pieņemt pašreizējo pakalpojumu kā atsauci un notīrīt brīdinājumu? Iepriekšējā modeļa balss profili tiek saglabāti, un tie atkal atbildīs, ja iepriekšējais pakalpojums tiks atjaunots.",
@@ -1062,7 +1079,8 @@
       "preparing": "sagatavo",
       "transcribing": "transkribē",
       "aligning": "saskaņo",
-      "diarizing": "runātāju identificēšana"
+      "diarizing": "runātāju identificēšana",
+      "voices": "balss iegulumu aprēķināšana"
     },
     "partsOf": "{{done}} no {{total}}",
     "canceling": "Tiks atcelts nākamajā drošajā punktā",
@@ -3013,6 +3031,7 @@
       "preparing": "sagatavošana",
       "aligning": "izlīdzināšana",
       "diarizing": "runātāju identificēšana",
+      "voices": "balss iegulumu aprēķināšana",
       "onServer": "apstrāde serverī"
     },
     "canceling": "Notiek atcelšana…",
