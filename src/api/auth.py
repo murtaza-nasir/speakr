@@ -1068,8 +1068,11 @@ def account():
                         message = translate('server.flash.correctionLimit', count=MAX_RULES, length=MAX_CHARACTERS)
                     if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json':
                         return jsonify({'success': False, 'error': message}), 400
-                    flash(message, 'error')
-                    return redirect(url_for('auth.account') + '#prompts')
+                    # 'danger' is the category the page shows in red. The
+                    # messages are part of the Account tab, so no other tab
+                    # is opened.
+                    flash(message, 'danger')
+                    return redirect(url_for('auth.account'))
                 current_user.transcription_corrections = corrections.strip() if rules else None
 
             # Handle custom prompt updates

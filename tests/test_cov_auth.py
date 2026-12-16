@@ -641,6 +641,20 @@ def test_invalid_rules_reject_the_whole_form_in_the_account_language(cleanup_use
         assert user.transcription_corrections == 'a => b'
 
 
+def test_invalid_rules_of_a_plain_form_post_are_reported_in_red_on_the_tab_that_shows_messages(cleanup_users):
+    """The fallback of the page script when its request fails: a form post
+    without the header. The messages are shown on the Account tab only."""
+    import re
+    user = _mk_user(cleanup_users, transcription_corrections='a => b')
+    with _client_logged_in_as(user) as client:
+        response = client.post('/account', data={'summary_prompt': '', 'transcription_corrections': 'bad'})
+        assert response.status_code == 302 and '#' not in response.headers['Location']
+        html = client.get('/account').get_data(as_text=True)
+        assert re.search(r'bg-\[var\(--bg-danger-light\)\][^>]*>\s*Check correction line 1\.', html)
+        db.session.expire_all()
+        assert user.transcription_corrections == 'a => b'
+
+
 def test_account_ajax_returns_json(cleanup_users):
     user = _mk_user(cleanup_users)
     with _client_logged_in_as(user) as client:
