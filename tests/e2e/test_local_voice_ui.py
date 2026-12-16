@@ -142,7 +142,6 @@ def test_the_setting_is_listed_with_its_description_and_the_state_in_words(admin
 
 @pytest.mark.parametrize("state,key", [
     ("off", "off"),
-    ("no_model_path", "noModelPath"),
     ("package_missing", "packageMissing"),
     ("model_missing", "modelMissing"),
     ("model_invalid", "modelInvalid"),
@@ -159,14 +158,21 @@ def test_an_inactive_state_names_its_cause(admin, state, key):
         link = line.locator("a")
         assert link.inner_text().strip() == en("adminDashboard.localVoice.guide")
         assert link.get_attribute("href").endswith(GUIDE) and link.get_attribute("target") == "_blank"
-    if state == "model_missing":
-        admin.shot("setting-model-missing", _setting_card(admin.page))
+    if state in ("off", "model_missing"):
+        admin.shot(f"setting-{state.replace('_', '-')}", _setting_card(admin.page))
     assert not admin.problems.errors, admin.problems.errors
 
 
-def test_a_default_model_with_vectors_of_its_own_is_said_so(admin):
-    line = admin.line(status("active", supported=True, spaces=[dict(BACKEND_SPACE, current=True)]))
-    assert line.inner_text().strip() == en("adminDashboard.localVoice.activeFallback")
+@pytest.mark.parametrize("state", ["off", "active"])
+def test_a_service_with_embeddings_of_its_own_makes_the_switch_without_effect(admin, state):
+    """A WhisperX installation: the line says where the embeddings come from,
+    with the switch on or off."""
+    line = admin.line(status(state, supported=True, spaces=[dict(BACKEND_SPACE, current=True)]))
+    assert line.get_attribute("data-state") == "service"
+    assert line.inner_text().strip() == en("adminDashboard.localVoice.service")
+    assert line.locator("a").count() == 0
+    if state == "off":
+        admin.shot("setting-service", _setting_card(admin.page))
 
 
 def test_the_space_card_shows_the_local_space_for_a_service_without_vectors(admin):

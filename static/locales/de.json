@@ -128,7 +128,7 @@
     "savedSuccess": "Einstellungen gespeichert",
     "contextualSpeakerLabellingHelp": "Die Transkriptions-Engine dieses Servers liefert keine Stimmprofile, daher werden Sprecher anhand des Gesagten zugeordnet. Rechnen Sie mit Fehlern, wenn im Gespräch niemand namentlich genannt wird. Für stimmbasierte Zuordnung verwenden Sie den WhisperX-ASR-Container.",
     "localVoiceLabellingHelp": "Stimmprofile werden auf diesem Server berechnet. Sprecher werden zuerst anhand der Stimme zugeordnet; ein Sprecher ohne Stimmtreffer wird anhand des Gesagten zugeordnet.",
-    "localVoiceVectorsAdminHint": "Stimmprofile können auch auf diesem Server berechnet werden.",
+    "localVoiceVectorsAdminHint": "Stimmprofile können auch auf diesem Server berechnet werden, mit einem Schalter in den Systemeinstellungen.",
     "localVoiceVectorsAdminLink": "Anleitung für lokale Sprecher-Embeddings",
     "timezone": "Zeitzone",
     "timezoneAutomatic": "Automatisch (dieses Gerät)",
@@ -566,7 +566,7 @@
       "meetingBotImageDesc": "Das Speakr-Bild als Kamerabild des Bots zeigen, wo der Dienst es unterstützt.",
       "matchSpeakersAcrossChunksDesc": "Wenn aktiviert, behält ein Sprecher einer in Abschnitten transkribierten Aufnahme die Bezeichnung aus einem früheren Abschnitt, sofern die vom Transkriptionsdienst gelieferten Stimm-Embeddings übereinstimmen. Deaktivieren, um die Sprecher jedes Abschnitts getrennt zu nummerieren.",
       "transcriptCorrectionsDesc": "Wenn aktiviert, werden die automatischen Transkriptkorrekturen eines Kontos auf dessen neue und erneut transkribierte Aufnahmen angewendet, und jeder Benutzer kann die Regeln auf der Kontoseite bearbeiten. Wenn deaktiviert, bleiben die gespeicherten Regeln erhalten und werden nicht angewendet.",
-      "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Das gilt für die Aufnahmen aller Benutzer. Deaktivieren, um neue Aufnahmen ohne Stimm-Embeddings zu speichern. Vorhandene Embeddings und Stimmprofile bleiben erhalten."
+      "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Standardmäßig aus: Ein Stimm-Embedding ist ein biometrisches Datum, und die Einstellung gilt für die Aufnahmen aller Benutzer. Nach dem Ausschalten bleiben vorhandene Embeddings und Stimmprofile erhalten."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -635,14 +635,13 @@
     "viewFullPromptStructure": "Vollständige LLM-Prompt-Struktur anzeigen",
     "localVoice": {
       "active": "Aktiv. Für neue Aufnahmen werden Stimm-Embeddings berechnet.",
-      "activeFallback": "Aktiv. Das Standard-Transkriptionsmodell liefert selbst Stimm-Embeddings; lokale Embeddings werden nur für Aufnahmen eines Modells berechnet, das keine liefert.",
       "guide": "Einrichtungsanleitung",
       "modelInvalid": "Nicht aktiv: Die Datei unter {{path}} ist nicht das erwartete Modell.",
       "modelLoadFailed": "Nicht aktiv: Die Modelldatei unter {{path}} konnte nicht geladen werden.",
       "modelMissing": "Nicht aktiv: Unter {{path}} wurde keine Modelldatei gefunden.",
-      "noModelPath": "Nicht aktiv: Es ist keine Modelldatei konfiguriert. Setzen Sie LOCAL_SPEAKER_EMBEDDING_MODEL auf den Pfad der Modelldatei.",
-      "off": "Aus. Neue Aufnahmen werden ohne lokale Stimm-Embeddings gespeichert.",
-      "packageMissing": "Nicht aktiv: Das Paket für das Sprechermodell ist in diesem Image nicht installiert. Bauen Sie das Image mit LOCAL_SPEAKER_EMBEDDINGS=1."
+      "off": "Aus. Wenn eingeschaltet, werden auf diesem Server Stimm-Embeddings für neue Aufnahmen berechnet, deren Transkriptionsdienst keine liefert.",
+      "packageMissing": "Nicht aktiv: Das Paket für das Sprechermodell ist nicht installiert. Die veröffentlichten Images enthalten es.",
+      "service": "Nicht verwendet: Das Standard-Transkriptionsmodell liefert selbst Stimm-Embeddings, daher hat dieser Schalter für dessen Aufnahmen keine Wirkung."
     },
     "voiceEmbedding": {
       "checkNow": "Jetzt prüfen",

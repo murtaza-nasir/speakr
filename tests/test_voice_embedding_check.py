@@ -407,10 +407,12 @@ def test_the_status_says_whether_vectors_are_computed_on_this_server(admin_clien
     monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS', raising=False)
     monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDING_MODEL', raising=False)
     local._checked.clear()
+    # The default: off, with the file of the image as the path.
     body = client.get('/admin/voice-embeddings/status').get_json()
-    assert body['local'] == {'state': 'no_model_path', 'enabled': True, 'model_path': None,
+    assert body['local'] == {'state': 'off', 'enabled': False, 'model_path': local.BUNDLED_MODEL_PATH,
                              'space_id': body['local']['space_id']}
     path = str(tmp_path / 'absent.onnx')
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'true')
     monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', path)
     with patch.object(local, 'find_spec', return_value=object()):
         body = client.get('/admin/voice-embeddings/status').get_json()

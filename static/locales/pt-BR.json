@@ -128,7 +128,7 @@
     "savedSuccess": "Configurações salvas",
     "contextualSpeakerLabellingHelp": "O mecanismo de transcrição deste servidor não tem impressões de voz, então os oradores são identificados pelo que é dito. Espere erros quando ninguém é nomeado na conversa. Para identificação por voz, use o contêiner WhisperX ASR.",
     "localVoiceLabellingHelp": "As impressões de voz são calculadas neste servidor. Os oradores são identificados primeiro pela voz; um orador sem correspondência de voz é identificado pelo que é dito.",
-    "localVoiceVectorsAdminHint": "As impressões de voz também podem ser calculadas neste servidor.",
+    "localVoiceVectorsAdminHint": "As impressões de voz também podem ser calculadas neste servidor, com uma opção nas configurações do sistema.",
     "localVoiceVectorsAdminLink": "Guia de embeddings locais de falantes",
     "timezone": "Fuso horário",
     "timezoneAutomatic": "Automático (este dispositivo)",
@@ -566,7 +566,7 @@
       "meetingBotImageDesc": "Mostrar a imagem do Speakr como imagem de câmera do bot, onde o serviço permitir.",
       "matchSpeakersAcrossChunksDesc": "Quando ativado, um falante de uma gravação transcrita em partes mantém o rótulo de uma parte anterior quando os embeddings de voz retornados pelo serviço de transcrição coincidem. Desative para numerar separadamente os falantes de cada parte.",
       "transcriptCorrectionsDesc": "Quando ativado, as correções automáticas da transcrição de uma conta são aplicadas às suas gravações novas e retranscritas, e cada usuário pode editar as regras na página da conta. Quando desativado, as regras salvas são mantidas e não são aplicadas.",
-      "localSpeakerEmbeddingsDesc": "Quando ativado, os embeddings de voz são calculados neste servidor para gravações cujo serviço de transcrição retorna rótulos de falante sem embeddings. Os embeddings são usados nos perfis de voz e na correspondência de falantes entre partes. Vale para as gravações de todos os usuários. Desative para armazenar as novas gravações sem embeddings de voz. Os embeddings e perfis de voz existentes são mantidos."
+      "localSpeakerEmbeddingsDesc": "Quando ativado, os embeddings de voz são calculados neste servidor para gravações cujo serviço de transcrição retorna rótulos de falante sem embeddings. Os embeddings são usados nos perfis de voz e na correspondência de falantes entre partes. Desativado por padrão: um embedding de voz é um dado biométrico, e a configuração vale para as gravações de todos os usuários. Depois de desativar, os embeddings e perfis de voz existentes são mantidos."
     },
     "storageUsed": "Armazenamento usado",
     "summarizationInstructions": "Instruções de resumo",
@@ -635,14 +635,13 @@
     "viewFullPromptStructure": "Ver estrutura completa da instrução do LLM",
     "localVoice": {
       "active": "Ativo. Os embeddings de voz são calculados para as novas gravações.",
-      "activeFallback": "Ativo. O modelo de transcrição padrão retorna embeddings de voz, então os embeddings locais são calculados apenas para gravações de um modelo que não os retorna.",
       "guide": "Guia de configuração",
       "modelInvalid": "Inativo: o arquivo em {{path}} não é o modelo esperado.",
       "modelLoadFailed": "Inativo: não foi possível carregar o arquivo de modelo em {{path}}.",
       "modelMissing": "Inativo: nenhum arquivo de modelo foi encontrado em {{path}}.",
-      "noModelPath": "Inativo: nenhum arquivo de modelo está configurado. Defina LOCAL_SPEAKER_EMBEDDING_MODEL com o caminho do arquivo de modelo.",
-      "off": "Desativado. As novas gravações são armazenadas sem embeddings de voz locais.",
-      "packageMissing": "Inativo: o pacote do modelo de falantes não está instalado nesta imagem. Crie a imagem com LOCAL_SPEAKER_EMBEDDINGS=1."
+      "off": "Desativado. Quando ativado, os embeddings de voz são calculados neste servidor para as novas gravações cujo serviço de transcrição não os retorna.",
+      "packageMissing": "Inativo: o pacote do modelo de falantes não está instalado. As imagens publicadas o incluem.",
+      "service": "Sem uso: o modelo de transcrição padrão retorna embeddings de voz, então esta opção não tem efeito nas gravações dele."
     },
     "voiceEmbedding": {
       "checkNow": "Verificar agora",

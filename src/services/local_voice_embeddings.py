@@ -3,10 +3,15 @@
 The worker has already normalized the labels. Only the worker's own audio
 paths reach FFmpeg. No audio clips are written or sent to another service.
 
+The published images hold the package and the model file, so the feature is
+turned on with one switch and is off until an administrator does so: a voice
+embedding is biometric data, and an update changes nothing by itself.
+
 Configuration is read here and nowhere else: the local_speaker_embeddings
-System Setting (the switch) and LOCAL_SPEAKER_EMBEDDING_MODEL (the path of
-the model file, a deployment setting). state() says in one word whether
-vectors are computed and, if not, why; active() is the yes or no of it.
+System Setting (the switch, off by default) and the path of the model file,
+which is the file of the image unless LOCAL_SPEAKER_EMBEDDING_MODEL names
+another copy of the same model. state() says in one word whether vectors are
+computed and, if not, why; active() is the yes or no of it.
 """
 
 import hashlib
@@ -26,6 +31,9 @@ logger = logging.getLogger(__name__)
 # One known model and preprocessing recipe per space. Never infer compatibility
 # with a backend from its output dimension, even if both return 192 floats.
 MODEL_SHA256 = '53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b'
+# Where the Dockerfile puts the model (its speaker-model stage has the same
+# path and the same SHA-256; a change is made in both places).
+BUNDLED_MODEL_PATH = '/opt/speakr/models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx'
 FINGERPRINT = 'local:' + MODEL_SHA256[:58]
 DIMENSION = 192
 SAMPLE_RATE = 16000
@@ -41,9 +49,8 @@ MAX_SPEAKERS = 32
 STAGE_DETAIL = 'voices'
 
 STATE_ACTIVE = 'active'
-STATE_OFF = 'off'                       # the switch is off
-STATE_NO_MODEL_PATH = 'no_model_path'   # LOCAL_SPEAKER_EMBEDDING_MODEL is not set
-STATE_NO_PACKAGE = 'package_missing'    # the image was built without the extractor
+STATE_OFF = 'off'                       # the switch is off (the default)
+STATE_NO_PACKAGE = 'package_missing'    # an installation without the extractor package
 STATE_NO_MODEL_FILE = 'model_missing'   # no file at the path
 STATE_WRONG_MODEL = 'model_invalid'     # a file, but not the expected model
 STATE_LOAD_FAILED = 'model_load_failed'  # the expected file, and the library refused it
@@ -58,8 +65,9 @@ _models = {}
 
 
 def model_path():
-    """The configured path of the model file, or ''."""
-    return (os.environ.get('LOCAL_SPEAKER_EMBEDDING_MODEL') or '').strip()
+    """The path of the model file: LOCAL_SPEAKER_EMBEDDING_MODEL when it is
+    set, otherwise the file of the image."""
+    return (os.environ.get('LOCAL_SPEAKER_EMBEDDING_MODEL') or '').strip() or BUNDLED_MODEL_PATH
 
 
 def enabled():
@@ -83,8 +91,8 @@ def _signature(path):
 def _installation_state(path):
     """Check the package and the model file. No audio is read for this."""
     if not find_spec('sherpa_onnx'):
-        return STATE_NO_PACKAGE, ('the sherpa-onnx package is not installed in this image '
-                                  '(build with LOCAL_SPEAKER_EMBEDDINGS=1)')
+        return STATE_NO_PACKAGE, ('the sherpa-onnx package is not installed '
+                                  '(the published images include it; elsewhere install requirements-voice.lock)')
     if not os.path.isfile(path):
         return STATE_NO_MODEL_FILE, f'model file not found at {path}'
     with open(path, 'rb') as model:
@@ -99,8 +107,6 @@ def state():
     if not enabled():
         return STATE_OFF
     path = model_path()
-    if not path:
-        return STATE_NO_MODEL_PATH
     signature = _signature(path)
     with _check_lock:
         found = _checked.get(signature)
@@ -126,7 +132,7 @@ def active():
 
 def status():
     """What the admin page shows: the state, the switch and the path."""
-    return {'state': state(), 'enabled': enabled(), 'model_path': model_path() or None,
+    return {'state': state(), 'enabled': enabled(), 'model_path': model_path(),
             'space_id': space_id()}
 
 

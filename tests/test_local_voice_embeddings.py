@@ -54,9 +54,10 @@ def isolated(monkeypatch):
 
 @pytest.fixture
 def model_file(monkeypatch, tmp_path):
-    """A configured path with a file that is not the model."""
+    """The switch on, and a path with a file that is not the model."""
     path = tmp_path / 'model.onnx'
     path.write_bytes(b'no real weights')
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'true')
     monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', str(path))
     return str(path)
 
@@ -88,7 +89,8 @@ def test_off_by_default_does_no_work(recording):
         infer.assert_not_called()
     assert _stored(recording.id) == (['SPEAKER_00'], None)
     with app.app_context():
-        assert not local.active() and local.state() == local.STATE_NO_MODEL_PATH
+        assert system_settings.setting('local_speaker_embeddings').default is False
+        assert not local.active() and local.state() == local.STATE_OFF
 
 
 def _clips(segments):
@@ -204,11 +206,12 @@ def test_the_package_is_checked_before_the_file_and_the_cause_is_logged_once(mod
             for _ in range(3):
                 assert local.extract([('source', [_segment()])], Mock()) is None
         decode.assert_not_called()
-    assert len(_causes(caplog)) == 1 and 'sherpa-onnx package is not installed in this image' in caplog.text
+    assert len(_causes(caplog)) == 1 and 'sherpa-onnx package is not installed' in caplog.text
 
 
 def test_a_missing_model_file_is_named_with_its_path_once(monkeypatch, tmp_path, caplog):
     path = str(tmp_path / 'absent.onnx')
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'true')
     monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', path)
     with patch.object(local, 'find_spec', return_value=object()), patch.object(local, '_decode') as decode, \
             caplog.at_level(logging.INFO, logger=local.logger.name):
@@ -252,14 +255,14 @@ def test_a_model_that_cannot_be_loaded_is_not_tried_for_the_next_recording(enabl
 
 def test_the_switch_turns_the_extractor_off_and_the_saved_value_wins(enabled, recording, monkeypatch):
     with app.app_context():
-        assert system_settings.setting('local_speaker_embeddings').default is True
         assert local.state() == local.STATE_ACTIVE
-        monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'false')
+        # Without a saved value and without the variable, the switch is off.
+        monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS')
         assert local.state() == local.STATE_OFF and not local.active()
         system_settings.save('local_speaker_embeddings', 'true')
         assert local.active()
+        monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'true')
         system_settings.save('local_speaker_embeddings', 'false')
-        monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS')
         assert local.status() == {'state': 'off', 'enabled': False, 'model_path': enabled, 'space_id': None}
     with patch.object(local, '_extract') as infer:
         _ingest(recording, _FakeConnector(_reply()))
@@ -267,11 +270,24 @@ def test_the_switch_turns_the_extractor_off_and_the_saved_value_wins(enabled, re
     assert _stored(recording.id) == (['SPEAKER_00'], None)
 
 
-def test_without_a_model_path_the_state_says_so(monkeypatch):
-    with app.app_context():
-        assert local.state() == local.STATE_NO_MODEL_PATH
-        monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', '   ')
-        assert local.state() == local.STATE_NO_MODEL_PATH
+def test_without_the_variable_the_model_is_the_file_of_the_image(monkeypatch, tmp_path, caplog):
+    """One switch turns the feature on: no path is configured. Where the
+    file of the image is absent (an installation from source), the state
+    names that path."""
+    assert local.model_path() == local.BUNDLED_MODEL_PATH
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', '   ')
+    assert local.model_path() == local.BUNDLED_MODEL_PATH
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'true')
+    absent = str(tmp_path / 'image' / 'model.onnx')
+    monkeypatch.setattr(local, 'BUNDLED_MODEL_PATH', absent)
+    with patch.object(local, 'find_spec', return_value=object()), \
+            caplog.at_level(logging.INFO, logger=local.logger.name), app.app_context():
+        assert local.state() == local.STATE_NO_MODEL_FILE
+        assert local.status()['model_path'] == absent
+    assert f'model file not found at {absent}' in caplog.text
+    # Another copy of the model is named by the variable.
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', '/srv/models/campplus.onnx')
+    assert local.model_path() == '/srv/models/campplus.onnx'
 
 
 def test_the_job_shows_the_step_while_the_vectors_are_computed(enabled):
@@ -507,10 +523,23 @@ def test_vectors_of_the_transcription_service_never_reach_the_contextual_match(l
     assert asked == []
 
 
-@pytest.mark.skipif(not os.environ.get('SPEAKR_TEST_CAMPLUS'), reason='optional local CAM++ weights')
+def _real_model():
+    """The model file for the test below: SPEAKR_TEST_CAMPLUS, else the file of the image."""
+    path = os.environ.get('SPEAKR_TEST_CAMPLUS') or local.BUNDLED_MODEL_PATH
+    return path if os.path.isfile(path) else None
+
+
+@pytest.mark.skipif(not (_real_model() and local.find_spec('sherpa_onnx')),
+                    reason='needs the sherpa-onnx package (requirements-voice.lock) and the CAM++ model file: '
+                           'both are in the Docker images; elsewhere set SPEAKR_TEST_CAMPLUS to the path of the file')
 def test_real_extractor_on_the_bundled_canary(monkeypatch):
-    """Set SPEAKR_TEST_CAMPLUS to the read-only model path to run this offline."""
-    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', os.environ['SPEAKR_TEST_CAMPLUS'])
+    """Runs where the package and the model are: in an image, or with
+    SPEAKR_TEST_CAMPLUS set to the path of the model file. The test jobs
+    install requirements.lock alone and download no model, so it is skipped
+    there; the image smoke job runs the same extraction in the built image
+    (scripts/check_speaker_model.py)."""
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDINGS', 'true')
+    monkeypatch.setenv('LOCAL_SPEAKER_EMBEDDING_MODEL', _real_model())
     monkeypatch.setattr(vp, 'MIN_SPEECH_SECONDS', 10)
     with app.app_context():
         assert local.active()

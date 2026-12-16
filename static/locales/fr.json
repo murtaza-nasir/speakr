@@ -128,7 +128,7 @@
     "savedSuccess": "Paramètres enregistrés",
     "contextualSpeakerLabellingHelp": "Le moteur de transcription de ce serveur ne dispose pas d'empreintes vocales ; les locuteurs sont donc identifiés à partir de ce qui est dit. Attendez-vous à des erreurs lorsque personne n'est nommé dans la conversation. Pour une correspondance basée sur la voix, utilisez le conteneur WhisperX ASR.",
     "localVoiceLabellingHelp": "Les empreintes vocales sont calculées sur ce serveur. Les locuteurs sont d'abord identifiés par la voix ; un locuteur sans correspondance vocale est identifié à partir de ce qui est dit.",
-    "localVoiceVectorsAdminHint": "Les empreintes vocales peuvent aussi être calculées sur ce serveur.",
+    "localVoiceVectorsAdminHint": "Les empreintes vocales peuvent aussi être calculées sur ce serveur, avec un réglage dans les paramètres système.",
     "localVoiceVectorsAdminLink": "Guide des empreintes vocales locales",
     "timezone": "Fuseau horaire",
     "timezoneAutomatic": "Automatique (cet appareil)",
@@ -566,7 +566,7 @@
       "meetingBotImageDesc": "Afficher l'image de Speakr comme image de caméra du bot, là où le service le permet.",
       "matchSpeakersAcrossChunksDesc": "Si activé, un intervenant d'un enregistrement transcrit par segments garde l'étiquette d'un segment précédent lorsque les embeddings de voix renvoyés par le service de transcription correspondent. Désactivez pour numéroter séparément les intervenants de chaque segment.",
       "transcriptCorrectionsDesc": "Si activé, les corrections automatiques des transcriptions d'un compte sont appliquées à ses enregistrements nouveaux et retranscrits, et chaque utilisateur peut modifier les règles sur la page du compte. Si désactivé, les règles enregistrées sont conservées et ne sont pas appliquées.",
-      "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Cela s'applique aux enregistrements de tous les utilisateurs. Désactivez pour enregistrer les nouveaux enregistrements sans empreintes vocales. Les empreintes et les profils vocaux existants sont conservés."
+      "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Désactivé par défaut : une empreinte vocale est une donnée biométrique, et le réglage s'applique aux enregistrements de tous les utilisateurs. Après désactivation, les empreintes et les profils vocaux existants sont conservés."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -635,14 +635,13 @@
     "viewFullPromptStructure": "Voir la structure complète de l'invite LLM",
     "localVoice": {
       "active": "Actif. Les empreintes vocales sont calculées pour les nouveaux enregistrements.",
-      "activeFallback": "Actif. Le modèle de transcription par défaut renvoie des empreintes vocales ; les empreintes locales ne sont donc calculées que pour les enregistrements d'un modèle qui n'en renvoie pas.",
       "guide": "Guide d'installation",
       "modelInvalid": "Inactif : le fichier à l'emplacement {{path}} n'est pas le modèle attendu.",
       "modelLoadFailed": "Inactif : le fichier de modèle à l'emplacement {{path}} n'a pas pu être chargé.",
       "modelMissing": "Inactif : aucun fichier de modèle n'a été trouvé à l'emplacement {{path}}.",
-      "noModelPath": "Inactif : aucun fichier de modèle n'est configuré. Définissez LOCAL_SPEAKER_EMBEDDING_MODEL avec le chemin du fichier de modèle.",
-      "off": "Désactivé. Les nouveaux enregistrements sont stockés sans empreintes vocales locales.",
-      "packageMissing": "Inactif : le paquet du modèle de locuteurs n'est pas installé dans cette image. Construisez l'image avec LOCAL_SPEAKER_EMBEDDINGS=1."
+      "off": "Désactivé. Une fois activé, les empreintes vocales sont calculées sur ce serveur pour les nouveaux enregistrements dont le service de transcription n'en renvoie pas.",
+      "packageMissing": "Inactif : le paquet du modèle de locuteurs n'est pas installé. Les images publiées l'incluent.",
+      "service": "Non utilisé : le modèle de transcription par défaut renvoie lui-même des empreintes vocales ; ce réglage n'a donc aucun effet pour ses enregistrements."
     },
     "voiceEmbedding": {
       "checkNow": "Vérifier maintenant",

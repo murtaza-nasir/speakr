@@ -128,7 +128,7 @@
     "savedSuccess": "Settings saved",
     "contextualSpeakerLabellingHelp": "This server's transcription engine has no voice fingerprints, so speakers are matched from what is said. Expect mistakes when nobody is named in the conversation. For voice-based matching, use the WhisperX ASR container.",
     "localVoiceLabellingHelp": "Voice fingerprints are computed on this server. Speakers are matched by voice first, and a speaker without a voice match is matched from what is said.",
-    "localVoiceVectorsAdminHint": "Voice fingerprints can also be computed on this server.",
+    "localVoiceVectorsAdminHint": "Voice fingerprints can also be computed on this server, with a switch in System settings.",
     "localVoiceVectorsAdminLink": "Local speaker embeddings guide",
     "timezone": "Timezone",
     "timezoneAutomatic": "Automatic (this device)",
@@ -566,7 +566,7 @@
       "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it.",
       "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately.",
       "transcriptCorrectionsDesc": "When enabled, the automatic transcript corrections of an account are applied to its new and retranscribed recordings, and each user can edit the rules on the account page. When disabled, the saved rules are kept and not applied.",
-      "localSpeakerEmbeddingsDesc": "When enabled, voice embeddings are computed on this server for recordings whose transcription service returns speaker labels without embeddings. The embeddings are used for voice profiles and for matching speakers across chunks. This applies to the recordings of all users. Turn this off to store new recordings without voice embeddings. Existing embeddings and voice profiles are kept."
+      "localSpeakerEmbeddingsDesc": "When enabled, voice embeddings are computed on this server for recordings whose transcription service returns speaker labels without embeddings. The embeddings are used for voice profiles and for matching speakers across chunks. Off by default: a voice embedding is biometric data, and the setting applies to the recordings of all users. After turning it off, existing embeddings and voice profiles are kept."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
@@ -635,14 +635,13 @@
     "viewFullPromptStructure": "View full LLM prompt structure",
     "localVoice": {
       "active": "Active. Voice embeddings are computed for new recordings.",
-      "activeFallback": "Active. The default transcription model returns voice embeddings, so local embeddings are computed only for recordings of a model that returns none.",
       "guide": "Setup guide",
       "modelInvalid": "Not active: the file at {{path}} is not the expected model.",
       "modelLoadFailed": "Not active: the model file at {{path}} could not be loaded.",
       "modelMissing": "Not active: no model file was found at {{path}}.",
-      "noModelPath": "Not active: no model file is configured. Set LOCAL_SPEAKER_EMBEDDING_MODEL to the path of the model file.",
-      "off": "Off. New recordings are stored without local voice embeddings.",
-      "packageMissing": "Not active: the speaker model package is not installed in this image. Build the image with LOCAL_SPEAKER_EMBEDDINGS=1."
+      "off": "Off. When turned on, voice embeddings are computed on this server for new recordings whose transcription service returns none.",
+      "packageMissing": "Not active: the speaker model package is not installed. The published images include it.",
+      "service": "Not used: the default transcription model returns voice embeddings itself, so this switch has no effect for its recordings."
     },
     "voiceEmbedding": {
       "checkNow": "Check now",

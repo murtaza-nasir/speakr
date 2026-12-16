@@ -1170,7 +1170,7 @@
                         {# The fingerprints can be computed on the server itself; only an administrator can set that up. #}
                         {% if current_user.is_admin %}
                         <p class="text-xs text-[var(--text-muted)] leading-snug mt-1" data-local-voice-admin-hint>
-                            <span data-i18n="account.localVoiceVectorsAdminHint">Voice fingerprints can also be computed on this server.</span>
+                            <span data-i18n="account.localVoiceVectorsAdminHint">Voice fingerprints can also be computed on this server, with a switch in System settings.</span>
                             <a href="https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration/#optional-local-speaker-embeddings" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--text-secondary)] transition-colors" data-i18n="account.localVoiceVectorsAdminLink">Local speaker embeddings guide</a>
                         </p>
                         {% endif %}

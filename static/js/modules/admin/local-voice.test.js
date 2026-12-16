@@ -19,18 +19,19 @@ describe('localVoiceLine', () => {
         expect(line.tone).toContain('--text-success-strong');
     });
 
-    it('says when the default model returns vectors itself', () => {
-        expect(localVoiceLine(status('active', { supported: true })).key).toBe('adminDashboard.localVoice.activeFallback');
+    it.each(['active', 'off', 'model_missing'])('says that the service returns the embeddings itself, whatever the state (%s)', (state) => {
+        const line = localVoiceLine(status(state, { supported: true }));
+        expect(line).toMatchObject({ state: 'service', key: 'adminDashboard.localVoice.service', guide: false });
+        expect(line.tone).toContain('--text-muted');
     });
 
-    it('is quiet when the switch is off', () => {
+    it('is neutral when the switch is off, which is the default', () => {
         const line = localVoiceLine(status('off'));
         expect(line).toMatchObject({ key: 'adminDashboard.localVoice.off', guide: false });
         expect(line.tone).toContain('--text-muted');
     });
 
     it.each([
-        ['no_model_path', 'noModelPath'],
         ['package_missing', 'packageMissing'],
         ['model_missing', 'modelMissing'],
         ['model_invalid', 'modelInvalid'],
