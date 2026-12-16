@@ -60,6 +60,18 @@ To find out which path a transcription took, see [WhisperX Asynchronous Jobs](..
 - The stage reported by the service is part of the job queue status. A progress fraction is stored on the processing job, as `progress_done` out of a `progress_total` of 100, only when the service does not mark it as estimated (`fraction_estimated`). An estimated fraction is written to the log and is not shown. See [Progress and Stage](../advanced/job-queue-system.md#6-progress-and-stage).
 - When a running transcription is canceled in the processing queue, the remote job is deleted from the service.
 
+## Automatic Transcript Corrections
+
+Each user can keep a list of replacement rules under **Account > Prompt options > Automatic transcript corrections**. The rules of the recording owner are applied to a transcript after transcription and before the transcript is saved. The [user guide](../user-guide/settings.md#automatic-transcript-corrections) describes the rules.
+
+The `transcript_corrections` setting is on by default. Its variable in `.env` is `TRANSCRIPT_CORRECTIONS`. With the setting off:
+
+- The section is not shown on the account page.
+- The saved rules of every account are kept and are not applied.
+- A rule list sent with the account form is ignored.
+
+Turning the setting off does not change a transcript that was corrected earlier.
+
 ## Login Lock
 
 Wrong passwords on the sign-in page are counted for each account and client address. After `login_max_failed_attempts` wrong passwords (default `5`) from one address for one account, password sign-in for that account from that address is refused for `login_lockout_minutes` (default `15`), even with the correct password. Sign-ins from other addresses are not affected: the owner can still sign in from elsewhere, and an account cannot be locked for everyone by repeated guesses from one address. To turn the lock off, set `login_max_failed_attempts` to `0`.
@@ -375,6 +387,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `sso_api_subject_claim` | `SSO_API_SUBJECT_CLAIM` |
 | `sso_api_tokens_enabled` | `SSO_API_TOKENS_ENABLED` |
 | `text_model_cache_breakpoints` | `TEXT_MODEL_CACHE_BREAKPOINTS` |
+| `transcript_corrections` | `TRANSCRIPT_CORRECTIONS` |
 | `user_search_scope` | `USER_SEARCH_SCOPE` |
 | `users_can_delete` | `USERS_CAN_DELETE` |
 | `video_passthrough_asr` | `VIDEO_PASSTHROUGH_ASR` |

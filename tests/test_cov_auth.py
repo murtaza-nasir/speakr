@@ -655,6 +655,52 @@ def test_invalid_rules_of_a_plain_form_post_are_reported_in_red_on_the_tab_that_
         assert user.transcription_corrections == 'a => b'
 
 
+def _corrections_off_in_env(monkeypatch):
+    monkeypatch.setenv('TRANSCRIPT_CORRECTIONS', 'false')
+
+
+def _corrections_off_saved(monkeypatch):
+    from src.utils import system_settings
+    system_settings.save('transcript_corrections', 'false')
+    db.session.commit()
+
+
+def test_the_correction_rules_are_on_the_account_page_by_default(cleanup_users, monkeypatch):
+    from src.utils import system_settings
+    monkeypatch.delenv('TRANSCRIPT_CORRECTIONS', raising=False)
+    assert system_settings.setting('transcript_corrections').default is True
+    assert system_settings.get('transcript_corrections') is True
+    user = _mk_user(cleanup_users, transcription_corrections='Kora => Cora')
+    with _client_logged_in_as(user) as client:
+        html = client.get('/account').get_data(as_text=True)
+    assert 'id="transcript-corrections"' in html and 'Kora =&gt; Cora' in html
+
+
+@pytest.mark.parametrize('turn_off', [_corrections_off_in_env, _corrections_off_saved])
+def test_with_the_admin_switch_off_the_rules_are_hidden_kept_and_not_written(cleanup_users, monkeypatch, turn_off):
+    from src.utils import system_settings
+    user = _mk_user(cleanup_users, transcription_corrections='Kora => Cora', summary_prompt='old')
+    try:
+        turn_off(monkeypatch)
+        assert system_settings.get('transcript_corrections') is False
+        with _client_logged_in_as(user) as client:
+            html = client.get('/account').get_data(as_text=True)
+            assert 'transcript-corrections' not in html and 'name="transcription_corrections"' not in html
+            assert 'Kora =&gt; Cora' not in html
+            # Neither a new list, an empty one nor an invalid one changes the saved rules,
+            # and the other fields of the form are saved as usual.
+            for value, prompt in (('Ann => Anne', 'one'), ('', 'two'), ('not a rule', 'three')):
+                response = client.post('/account', data={'summary_prompt': prompt, 'transcription_corrections': value},
+                                       headers={'X-Requested-With': 'XMLHttpRequest'})
+                assert response.status_code == 200
+                db.session.expire_all()
+                assert user.transcription_corrections == 'Kora => Cora'
+                assert user.summary_prompt == prompt
+    finally:
+        system_settings.save('transcript_corrections', None)
+        db.session.commit()
+
+
 def test_account_ajax_returns_json(cleanup_users):
     user = _mk_user(cleanup_users)
     with _client_logged_in_as(user) as client:

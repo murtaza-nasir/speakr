@@ -548,7 +548,8 @@
       "meetingBotDefaultNameDesc": "The bot name the form starts with. It must include a word such as \"recorder\".",
       "enableVoiceIdentifyDesc": "When enabled, API clients can send voice embeddings and get the name of the matching saved speaker. Each account also needs the permission in its user dialog, and each token the voice scope. Voice profiles are never returned.",
       "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it.",
-      "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately."
+      "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately.",
+      "transcriptCorrectionsDesc": "When enabled, the automatic transcript corrections of an account are applied to its new and retranscribed recordings, and each user can edit the rules on the account page. When disabled, the saved rules are kept and not applied."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",

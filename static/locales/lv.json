@@ -548,7 +548,8 @@
       "meetingBotDefaultNameDesc": "Robota nosaukums, ar kuru sākas veidlapa. Tajā jābūt vārdam, piemēram, „ieraksts”.",
       "enableVoiceIdentifyDesc": "Ja ieslēgts, API klienti var sūtīt balss iegulumus un saņemt atbilstošā saglabātā runātāja vārdu. Katram kontam vajadzīga arī atļauja lietotāja dialogā, un katram tokenam tvērums voice. Balss profili nekad netiek atgriezti.",
       "meetingBotImageDesc": "Rādīt Speakr attēlu kā robota kameras attēlu, kur pakalpojums to atbalsta.",
-      "matchSpeakersAcrossChunksDesc": "Ja ieslēgts, pa daļām transkribēta ieraksta runātājs saglabā iepriekšējās daļas apzīmējumu, ja transkripcijas pakalpojuma atgrieztie balss iegulumi sakrīt. Izslēdziet, lai katras daļas runātājus numurētu atsevišķi."
+      "matchSpeakersAcrossChunksDesc": "Ja ieslēgts, pa daļām transkribēta ieraksta runātājs saglabā iepriekšējās daļas apzīmējumu, ja transkripcijas pakalpojuma atgrieztie balss iegulumi sakrīt. Izslēdziet, lai katras daļas runātājus numurētu atsevišķi.",
+      "transcriptCorrectionsDesc": "Ja ieslēgts, konta automātiskie transkripta labojumi tiek piemēroti tā jaunajiem un atkārtoti transkribētajiem ierakstiem, un katrs lietotājs var rediģēt kārtulas konta lapā. Ja izslēgts, saglabātās kārtulas tiek paturētas, bet netiek piemērotas."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",

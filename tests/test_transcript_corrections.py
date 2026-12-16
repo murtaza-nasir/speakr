@@ -15,6 +15,7 @@ from src.app import app, db
 from src.models import Recording, User
 from src.services import transcript_corrections as rules
 from src.services.transcription import TranscriptionResponse, TranscriptionSegment
+from src.utils import system_settings
 from tests.test_chunk_voice_matching import _run_chunked
 from tests.test_diarization_label_normalization import (  # noqa: F401
     _FakeConnector, _chunks, _incognito, _ingest, recording,
@@ -212,6 +213,37 @@ def test_changing_rules_only_affects_the_next_asr_run(recording):
     assert _stored_text(recording) == 'Cora'
     _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
     assert _stored_text(recording) == 'Kora'
+
+
+def _off_in_env(monkeypatch):
+    monkeypatch.setenv('TRANSCRIPT_CORRECTIONS', 'false')
+
+
+def _off_saved(monkeypatch):
+    system_settings.save('transcript_corrections', 'false')
+    db.session.commit()
+
+
+@pytest.mark.parametrize('turn_off', [_off_in_env, _off_saved])
+def test_with_the_admin_switch_off_the_rules_are_kept_and_not_applied(recording, monkeypatch, turn_off):
+    _set_rules(recording, 'Kora => Cora')
+    try:
+        turn_off(monkeypatch)
+        assert system_settings.get('transcript_corrections') is False
+        with patch.object(rules, 'correct_transcript') as correct:
+            _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+        correct.assert_not_called()
+        assert _stored_text(recording) == 'Kora'
+        row = db.session.get(Recording, recording.id)
+        assert db.session.get(User, row.user_id).transcription_corrections == 'Kora => Cora'
+        # A saved value is read by the next transcription: no restart.
+        system_settings.save('transcript_corrections', 'true')
+        db.session.commit()
+        _ingest(recording, _FakeConnector(TranscriptionResponse(text='Kora')))
+        assert _stored_text(recording) == 'Cora'
+    finally:
+        system_settings.save('transcript_corrections', None)
+        db.session.commit()
 
 
 def test_incognito_does_not_apply_rules(tmp_path):

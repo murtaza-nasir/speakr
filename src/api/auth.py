@@ -1055,7 +1055,10 @@ def account():
         elif 'summary_prompt' in request.form:
             # Validate before modifying any other setting on this form.
             # An older client omitting the field must keep the owner's rules.
-            if 'transcription_corrections' in request.form:
+            # With the administrator's switch off the field is ignored: the
+            # saved rules are kept as they are.
+            from src.utils import system_settings
+            if 'transcription_corrections' in request.form and system_settings.get('transcript_corrections'):
                 from src.services.transcript_corrections import (
                     InvalidCorrection, MAX_CHARACTERS, MAX_RULES, MAX_TERM, parse_rules)
                 corrections = request.form['transcription_corrections'].replace('\r\n', '\n')
@@ -1272,6 +1275,7 @@ def account():
                            inquire_allow_notes=_inquire_availability['notes'],
                            user_language=user_language,
                            enable_auto_export=ENABLE_AUTO_EXPORT,
+                           transcript_corrections_enabled=bool(system_settings.get('transcript_corrections')),
                            enable_auto_processing=os.environ.get('ENABLE_AUTO_PROCESSING', 'false').lower() == 'true')
 
 

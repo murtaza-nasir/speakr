@@ -2365,7 +2365,10 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
             # Snapshot the owner's rules before calling ASR. They are never
             # part of a provider request, a prompt or another user's settings.
-            corrections = db.session.query(User.transcription_corrections).filter_by(id=recording.user_id).scalar()
+            # With the administrator's switch off, the saved rules are kept and not read.
+            corrections = None
+            if _self.TRANSCRIPT_CORRECTIONS:
+                corrections = db.session.query(User.transcription_corrections).filter_by(id=recording.user_id).scalar()
 
             # Retry loop for handling format/codec errors with MP3 conversion
             max_attempts = 2
@@ -3447,6 +3450,7 @@ _self, __getattr__ = module_attributes(
     'PREFIX_CACHE_OPTIMIZED_PROMPTS',
     'TEXT_MODEL_CACHE_BREAKPOINTS',
     'MATCH_SPEAKERS_ACROSS_CHUNKS',
+    'TRANSCRIPT_CORRECTIONS',
     'VIDEO_RETENTION',
     'VIDEO_PASSTHROUGH_ASR',
 )

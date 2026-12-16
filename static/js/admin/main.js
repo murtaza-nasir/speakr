@@ -1677,6 +1677,7 @@ window.AsrModels = AsrModels;
                             'asr_timeout_seconds',
                             'asr_async_jobs',
                             'match_speakers_across_chunks',
+                            'transcript_corrections',
                             'login_max_failed_attempts',
                             'login_lockout_minutes',
                             'admin_default_summary_prompt',
@@ -2146,7 +2147,8 @@ window.AsrModels = AsrModels;
                         'meeting_bot_default_name': 'adminDashboard.settings.meetingBotDefaultNameDesc',
                         'meeting_bot_image': 'adminDashboard.settings.meetingBotImageDesc',
                         'enable_voice_identify': 'adminDashboard.settings.enableVoiceIdentifyDesc',
-                        'match_speakers_across_chunks': 'adminDashboard.settings.matchSpeakersAcrossChunksDesc'
+                        'match_speakers_across_chunks': 'adminDashboard.settings.matchSpeakersAcrossChunksDesc',
+                        'transcript_corrections': 'adminDashboard.settings.transcriptCorrectionsDesc'
                     };
                     
                     const key = descriptionKeys[setting.key];
