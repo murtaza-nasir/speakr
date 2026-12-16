@@ -2909,6 +2909,12 @@
     "upload": "Subir",
     "userProfile": "Perfil de usuario"
   },
+  "attachments": {
+    "title": "Archivos adjuntos",
+    "add": "Adjuntar",
+    "limit": "{{size}} MB por archivo",
+    "confirmDelete": "¿Eliminar «{{name}}» para todas las personas con acceso a esta grabación?"
+  },
   "notes": {
     "materials": "Materiales",
     "cancelEdit": "Cancelar edición",

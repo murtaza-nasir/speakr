@@ -308,6 +308,10 @@ button.ph-chip::after { content: ""; position: absolute; inset: -10px -2px; }
 .ph-pane__body { padding: 4px max(16px, var(--ph-safe-r)) 28px max(16px, var(--ph-safe-l)); }
 .ph-pane__body--transcript { padding: 10px max(12px, var(--ph-safe-r)) 28px max(12px, var(--ph-safe-l)); }
 .ph-pane .prose-flush { font-family: var(--ph-font-read); }
+.ph-pane .recording-files { padding-top: 8px; margin-bottom: 4px; }
+.ph-pane .recording-files .btn { min-height: 44px; min-width: 44px; }
+/* Keep the empty note and its edit action aligned with the other empty tabs. */
+.ph-pane .recording-files--empty { order: 1; border-bottom: 0; }
 /* Copy, Download and Edit above a text */
 .ph-acts { display: flex; flex-wrap: wrap; align-items: center; margin: 0 -10px 2px; }
 /* Events and Speaker stats, at the end of the summary's row */

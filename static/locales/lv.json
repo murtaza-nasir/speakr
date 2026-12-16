@@ -2909,6 +2909,12 @@
     "upload": "Augšupielādēt",
     "userProfile": "Lietotāja profils"
   },
+  "attachments": {
+    "title": "Pielikumi",
+    "add": "Pievienot",
+    "limit": "{{size}} MB katram failam",
+    "confirmDelete": "Vai dzēst “{{name}}” visiem, kam ir piekļuve šim ierakstam?"
+  },
   "notes": {
     "materials": "Materiāli",
     "cancelEdit": "Atcelt rediģēšanu",

@@ -22,7 +22,10 @@
 
     <!-- Reading mode: Copy, Download and Edit above the notes. A tap on the
          notes opens the editor, as before. -->
-    <div v-else class="ph-pane__body">
+    <div v-else class="ph-pane__body flex flex-col">
+        {% include 'components/detail/attachments.html' %}
+        <div v-if="attachments.length || (canManageAttachments && selectedRecording.notes)"
+             class="t-label mt-3" v-text="t('notes.title')"></div>
         <div class="ph-acts" data-phone-acts="notes">
             <button v-if="selectedRecording.notes" type="button" class="ph-tbtn" @click="copyNotes" :title="t('buttons.copyNotes')">
                 <i class="fas fa-copy" aria-hidden="true"></i><span v-text="t('buttons.copy')"></span>

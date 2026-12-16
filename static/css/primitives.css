@@ -1729,6 +1729,34 @@ html.dark .modal-overlay {
 }
 
 
+/* ---- Recording attachments -------------------------------------------- */
+
+.recording-files {
+    margin-bottom: var(--sp-4);
+    padding-bottom: var(--sp-4);
+    border-bottom: 1px solid var(--border-secondary);
+}
+.recording-file {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding-block: var(--sp-1);
+}
+.recording-file + .recording-file { border-top: 1px solid var(--border-secondary); }
+.recording-file a.recording-file__download {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    flex: 1;
+    min-height: 44px;
+    min-width: 0;
+    font-size: var(--fs-body);
+    color: var(--text-primary);
+    text-decoration: none;
+}
+.recording-file__download i { color: var(--text-accent); }
+.recording-file__download:hover bdi { text-decoration: underline; }
+
 /* ---- Prose surfaces (flush) --------------------------------------------
  *
  * Replaces the legacy .summary-box / .notes-box card chrome in the

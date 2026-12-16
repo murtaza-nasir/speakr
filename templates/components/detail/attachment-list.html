@@ -1,0 +1,18 @@
+<div v-if="attachments.length" role="list" class="mt-2">
+    <div v-for="item in attachments" :key="item.id" class="recording-file" role="listitem">
+        <a class="recording-file__download" :href="attachmentUrl(item)" download
+           :aria-label="t('common.download') + ' ' + item.filename" :title="item.filename">
+            <i class="far fa-file-lines" aria-hidden="true"></i>
+            <span class="min-w-0 flex-1">
+                <bdi class="block truncate font-medium" v-text="item.filename"></bdi>
+                <span class="block t-meta" v-text="formatFileSize(item.file_size)"></span>
+            </span>
+            <i class="fas fa-download text-xs" aria-hidden="true"></i>
+        </a>
+        <button v-if="canManageAttachments" type="button" class="btn btn--icon"
+                :aria-label="t('common.delete') + ' ' + item.filename" :title="t('common.delete')"
+                :disabled="attachmentsBusy" @click="deleteAttachment(item)">
+            <i class="fas fa-trash-alt" aria-hidden="true"></i>
+        </button>
+    </div>
+</div>

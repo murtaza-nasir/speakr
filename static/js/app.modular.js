@@ -14,6 +14,7 @@ import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
 import { useUiTheme } from './modules/composables/ui-theme.js';
 import { useModals } from './modules/composables/modals.js';
+import { useAttachments } from './modules/composables/attachments.js';
 import { useSharing } from './modules/composables/sharing.js';
 import { resolveSearchScope } from './modules/utils/share-picker.js';
 import { useReprocess } from './modules/composables/reprocess.js';
@@ -425,6 +426,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // opens the panel (composables/upload.js, audio.js).
             const progressPopupMinimized = ref(true);
             const maxFileSizeMB = ref(250);
+            const maxAttachmentSizeMB = ref(null);
             const chunkingEnabled = ref(true);
             const chunkingMode = ref('size');
             const chunkingLimit = ref(20);
@@ -1816,8 +1818,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const n = _countWords(selectedRecording.value.summary);
                 return n ? _formatCount(n) : '';
             });
-            // One note per viewer and recording, regardless of its length.
-            const materialsCount = computed(() => selectedRecording.value?.notes?.trim() ? 1 : 0);
 
             // ---------------------------------------------------------------
             // Recording stats — per-speaker speaking time, % of audio, turn
@@ -2052,12 +2052,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 currentColorScheme, showColorSchemeModal, windowWidth, mobileTab, isMetadataExpanded, expandedSection,
                 showSortOptions, currentLanguage, currentLanguageName, availableLanguages, showLanguageMenu,
                 colorSchemes, isMobileScreen, isMobileDevice,
-                summaryWordCount, materialsCount, recordingStats, hasRecordingStats,
+                summaryWordCount, recordingStats, hasRecordingStats,
 
                 // Upload
                 uploadQueue, allJobs, currentlyProcessingFile, processingProgress, processingMessage,
                 isProcessingActive, pollInterval, progressPopupMinimized,
-                maxFileSizeMB, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
+                maxFileSizeMB, maxAttachmentSizeMB, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
                 maxConcurrentUploads, recordingDisclaimer, showRecordingDisclaimerModal, pendingRecordingMode,
                 uploadDisclaimer, showUploadDisclaimerModal,
                 whatsNew, dismissWhatsNew,
@@ -3055,6 +3055,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             utils.discardActiveRecording = audioComposable.discardRecording;
             const uiComposable = useUI(state, utils, processedTranscription);
             const modalsComposable = useModals(state, utils);
+            const attachmentsComposable = useAttachments(state, utils);
             const sharingComposable = useSharing(state, utils);
             const transcriptionComposable = useTranscription(state, utils);
             const asrEditorComposable = useAsrEditor(state, utils, {
@@ -5066,6 +5067,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (response.ok) {
                         const config = await response.json();
                         maxFileSizeMB.value = config.max_file_size_mb || 250;
+                        maxAttachmentSizeMB.value = config.max_attachment_size_mb;
                         chunkingEnabled.value = config.chunking_enabled !== false;
                         chunkingMode.value = config.chunking_mode || 'size';
                         chunkingLimit.value = config.chunking_limit || 20;
@@ -5570,6 +5572,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...uiComposable,
                 ...notificationsComposable,
                 ...modalsComposable,
+                ...attachmentsComposable,
                 ...sharingComposable,
                 ...reprocessComposable,
                 ...transcriptionComposable,

@@ -2909,6 +2909,12 @@
     "upload": "Télécharger",
     "userProfile": "Profil utilisateur"
   },
+  "attachments": {
+    "title": "Pièces jointes",
+    "add": "Joindre",
+    "limit": "{{size}} Mo par fichier",
+    "confirmDelete": "Supprimer « {{name}} » pour toutes les personnes ayant accès à cet enregistrement ?"
+  },
   "notes": {
     "materials": "Ressources",
     "cancelEdit": "Annuler la modification",
