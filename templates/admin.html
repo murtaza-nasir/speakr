@@ -1582,7 +1582,8 @@
                                         <span v-else class="text-xs text-[var(--text-muted)]">${t('adminDashboard.lastUpdated')}: ${ formatDate(setting.updated_at) }</span>
                                     </div>
                                 </div>
-                                <div class="ml-4 flex items-center space-x-2 min-w-0">
+                                <!-- A long value may shrink and break; the one word of a switch keeps its width beside a long description -->
+                                <div class="ml-4 flex items-center space-x-2 min-w-0" :class="{ 'flex-shrink-0': setting.setting_type === 'boolean' }">
                                     <div class="text-right min-w-0 break-all">
                                         <div class="text-sm font-medium text-[var(--text-primary)]">
                                             <span v-if="setting.setting_type === 'boolean'" class="whitespace-nowrap">
