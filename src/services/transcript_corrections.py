@@ -80,12 +80,27 @@ def parse_rules(value):
     return rules
 
 
-def _literal(term):
+def _pattern(terms):
+    """One pattern for all terms, the longest first at a position.
+
+    A term that starts with a word character can only match at the start of a
+    word, and a term that starts with another character never matches there.
+    The two groups therefore never compete for a position, and the boundary
+    before a word is tested once for its whole group.
+    """
     word = _word()
-    left = f'(?<!{word})' if re.fullmatch(word, term[0]) else ''
-    # A mark after the term belongs to its last letter, whatever the script.
-    right = f'(?!{word})' if re.fullmatch(word, term[-1]) else f'(?![{_marks()}])'
-    return left + re.escape(term) + right
+    is_word = re.compile(word).fullmatch
+    after_word, after_other = f'(?!{word})', f'(?![{_marks()}])'
+    at_word_start, elsewhere = [], []
+    for term in sorted(terms, key=len, reverse=True):
+        literal = re.escape(term) + (after_word if is_word(term[-1]) else after_other)
+        (at_word_start if is_word(term[0]) else elsewhere).append(literal)
+    groups = []
+    if at_word_start:
+        groups.append(f'(?<!{word})(?:{"|".join(at_word_start)})')
+    if elsewhere:
+        groups.append(f'(?:{"|".join(elsewhere)})')
+    return re.compile('|'.join(groups))
 
 
 def correct_transcript(text, value, *, segmented):
@@ -100,7 +115,7 @@ def correct_transcript(text, value, *, segmented):
         rules = parse_rules(value)
         if not rules:
             return text
-        pattern = re.compile('|'.join(_literal(key) for key in sorted(rules, key=len, reverse=True)))
+        pattern = _pattern(rules)
         added = 0
 
         def replace(match):

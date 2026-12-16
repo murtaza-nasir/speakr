@@ -76,6 +76,16 @@ def test_a_combining_mark_continues_a_word_in_every_script():
     assert plain('か\u3099 か', 'か => カ') == 'か\u3099 カ'
 
 
+def test_terms_that_start_inside_and_outside_a_word_keep_the_longest_match():
+    """The terms are matched in two groups: those that start with a word
+    character and the others. The order of the lines changes nothing."""
+    lines = ['1 => one', '+1 => plus one', '+ => plus', 'C+ => C plus', 'C => see']
+    for order in (lines, reversed(lines)):
+        value = '\n'.join(order)
+        assert plain('C+1 1 C C+ +', value) == 'C plusone one see C plus plus'
+        assert plain('x+1', value) == 'xplus one'
+
+
 def test_no_matching_rule_preserves_the_exact_serialization():
     original = '[ { "speaker":"Ann", "sentence":"other", "start_time":1.0 } ]'
     for value in (None, '', 'Ann => Anne'):
