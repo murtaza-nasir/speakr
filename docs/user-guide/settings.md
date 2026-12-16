@@ -93,23 +93,50 @@ These defaults apply to all your recordings unless overridden by tag defaults, f
 
 ### Automatic transcript corrections
 
-If the same name or term keeps coming back with the wrong spelling, open **Account → Prompt options → Automatic transcript corrections** below the transcription hints. Enter one pair per line and choose **Save settings**.
+A name or term that is transcribed with the same wrong spelling in many recordings can be corrected by a rule. The rules are in **Account → Prompt options → Automatic transcript corrections**, below the transcription hints.
 
-![Two automatic correction rules in Prompt options](../assets/images/screenshots/transcript-corrections.png)
+![Three rules in Automatic transcript corrections](../assets/images/screenshots/transcript-corrections.png)
 
-```text
-Acme Labz => Acme Labs
-Kora Lin => Cora Lin
-李名 => 李明
-```
+Each rule is a row with two fields. **Transcribed as** has the text as it appears in the transcript, and **Replace with** has the text that takes its place.
 
-Speakr applies the recording owner's rules after transcription, before saving the text and generating a summary. This works even if the transcription service ignores hotwords. The rule list stays in your account. The corrected text is part of the saved transcript and can be seen by people you share it with and services you use for summaries or translation.
+1. Select **Add rule**. Enter in the last row also adds a row.
+2. Enter the two texts, for example `Acme Labz` and `Acme Labs`.
+3. Select **Save settings**.
 
-- Matches are literal and case-sensitive. `Ann` leaves `Anna` alone. Chinese characters and Japanese kana can match within continuous text, so `请李名发言` becomes `请李明发言`.
-- At the same position the longest matching phrase wins. Replacements are never fed back into the rules. A phrase must fit within a single segment of a diarized transcript. Speaker labels and times stay unchanged.
-- Use up to 100 rules and 8,000 characters in total. Each side can have up to 120 characters. Give each original only one replacement. The delimiter `=>` is reserved. If replacements would add more than 100,000 characters, Speakr keeps the original transcription.
+A rule is removed with the **×** button of its row. The change is saved with **Save settings**. The list is empty at first, and an empty list turns the corrections off.
 
-Rules start empty. They apply to new transcriptions and to recordings you transcribe again. Saving rules leaves existing transcripts, manual edits and imported text alone. Incognito skips corrections. To turn them off, clear the field and save. This leaves previous corrections in place. Use the transcript editor for a one-off fix.
+A row with a problem is marked when the row is left, and the settings are not saved until the row is corrected:
+
+- Both fields of a rule are required.
+- A text under **Transcribed as** can be used in one rule only.
+- Each side can have up to 120 characters and cannot contain `=>`.
+- A list can have up to 100 rules and 8,000 characters in total.
+
+#### When the rules are applied
+
+The rules of the recording owner are applied after transcription and before the transcript is saved. The speaker labelling, the title and the summary are made from the corrected text. Hotwords are sent to the transcription service, which may ignore them. The rules are not sent to any service and are applied to the text that comes back.
+
+- The rules are applied to new recordings and to recordings that are transcribed again with **Reprocess**.
+- Existing transcripts, manual edits in the transcript editor and imported text are not changed. A single mistake in one recording is corrected in the transcript editor.
+- Recordings in incognito mode are not corrected.
+- Removing a rule does not change the transcripts that were corrected earlier.
+
+The rule list is part of the account. The corrected text is part of the saved transcript, so it is visible to the people the recording is shared with and is sent to the services used for summaries and translation.
+
+#### How text is matched
+
+- The match is literal and case-sensitive. A rule for `Ann` does not change `ann`.
+- Only whole words are matched. A rule for `Ann` does not change `Anna` or `JoAnn`. An accent or vowel sign written as a separate character is part of its word.
+- Chinese characters, Japanese kana, Korean, Thai, Lao, Myanmar and Khmer text need no space around the match, because words in these scripts are written together. A rule for `李名` changes `请李名发言` to `请李明发言`.
+- Where two rules match at the same position, the longer one is used. Replaced text is not corrected a second time.
+- In a transcript with speakers, a rule matches within one segment. Speaker labels and times are not changed.
+- When the replacements would add more than 100,000 characters to a transcript, the transcript is saved as it was transcribed.
+
+#### The number of corrections on a recording
+
+A recording whose transcript was changed by the rules shows the number of replacements with its other details, for example **3 automatic corrections applied**. In the phone layout the number is in the **Info** sheet under **Automatic corrections**. The line is absent when no rule matched. The number belongs to the last transcription of the recording.
+
+An administrator can turn the feature off for the whole instance with the [`transcript_corrections` setting](../admin-guide/system-settings.md#automatic-transcript-corrections). The section is then not shown, and the saved rules are kept and not applied.
 
 ### What Ambrose can read
 
