@@ -106,6 +106,19 @@ def test_an_invalid_stored_value_fails_open_without_logging_the_text(caplog):
     assert 'private' not in caplog.text
 
 
+@pytest.mark.parametrize('error', [RuntimeError('private rule'), RecursionError(), MemoryError(), KeyError('Kora')])
+def test_any_failure_keeps_the_transcript_without_logging_the_text(monkeypatch, caplog, error):
+    """The call sits after a paid transcription: no error of the rules may fail it."""
+    def fail(terms):
+        raise error
+
+    monkeypatch.setattr(rules, '_pattern', fail)
+    text = json.dumps([{'sentence': 'Kora speaks'}])
+    assert plain('Kora speaks', 'Kora => Cora') == 'Kora speaks'
+    assert rules.correct_transcript(text, 'Kora => Cora', segmented=True) == text
+    assert 'Kora' not in caplog.text and 'private' not in caplog.text
+
+
 def _set_rules(recording, value):
     row = db.session.get(Recording, recording.id)
     db.session.get(User, row.user_id).transcription_corrections = value

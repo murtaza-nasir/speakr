@@ -138,7 +138,8 @@ def correct_transcript(text, value, *, segmented):
                 segment['sentence'] = pattern.sub(replace, sentence)
                 changed |= segment['sentence'] != sentence
         return json.dumps(segments, ensure_ascii=False) if changed else text
-    except (ValueError, TypeError, AttributeError, re.error):
-        # A bad stored value must never lose or partially rewrite a transcript.
+    except Exception:
+        # Whatever goes wrong, a transcript is never lost or partially
+        # rewritten. The text and the rules stay out of the log.
         logger.warning('Skipped transcript corrections, keeping the original transcription')
         return text
