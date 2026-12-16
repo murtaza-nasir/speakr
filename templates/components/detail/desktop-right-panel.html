@@ -1,4 +1,4 @@
-<!-- Desktop Right Panel (Summary/Notes/Chat) — audio player extracted
+<!-- Desktop Right Panel (Summary/Materials/Chat) — audio player extracted
      to a persistent bottom bar (desktop-bottom-player.html) so it
      spans the full content width and stays anchored at the bottom. -->
 <div id="rightMainColumn" class="flex flex-col overflow-hidden" :style="{width: rightColumnWidth + '%'}">
@@ -24,8 +24,8 @@
                 <button @click="selectedTab = 'notes'"
                         class="tab"
                         :class="{'is-active': selectedTab === 'notes'}">
-                    <span>${ t('notes.title') }</span>
-                    <span v-if="notesWordCount" class="tab__count">${ notesWordCount }</span>
+                    <span>${ t('notes.materials') }</span>
+                    <span v-if="materialsCount" class="tab__badge" v-text="materialsCount"></span>
                 </button>
                 <button v-if="hasRecordingStats"
                         @click="selectedTab = 'stats'"

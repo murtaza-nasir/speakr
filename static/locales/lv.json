@@ -2908,6 +2908,7 @@
     "userProfile": "Lietotāja profils"
   },
   "notes": {
+    "materials": "Materiāli",
     "cancelEdit": "Atcelt rediģēšanu",
     "characterCount": "Rakstzīmes: {{count}}",
     "characterCountPlural": "Rakstzīmes: {{count}}",
@@ -4891,7 +4892,7 @@
     "selectAll": "Atlasīt visus atlases režīmā",
     "tab": {
       "summary": "Rādīt kopsavilkumu",
-      "notes": "Rādīt piezīmes",
+      "notes": "Rādīt materiālus",
       "stats": "Rādīt runātāju statistiku",
       "events": "Rādīt notikumus"
     },

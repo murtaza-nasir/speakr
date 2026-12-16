@@ -63,7 +63,7 @@ def _hostile(route):
     if isinstance(body, dict) and route.request.method == "GET":
         body.update({
             "summary": "Decisions", "summary_html": LEGITIMATE + HOSTILE,
-            "notes": "Notes", "notes_html": '<p dir="auto">Call <em>Dana</em></p>' + HOSTILE,
+            "notes": "Call Dana", "notes_html": '<p dir="auto">Call <em>Dana</em></p>' + HOSTILE,
         })
     route.fulfill(response=response, body=json.dumps(body), headers={**response.headers, "content-type": "application/json"})
 
@@ -111,8 +111,11 @@ def test_server_html_is_sanitized_in_summary_and_notes():
             os.makedirs(SHOTS, exist_ok=True)
             page.screenshot(path=os.path.join(SHOTS, "rendered-html-summary.png"))
 
-        notes_tab = re.compile(rf"^\s*{re.escape(en('notes.title'))}\s*\d*\s*$")
-        page.locator("button.tab:visible").filter(has_text=notes_tab).first.click()
+        notes_tab = re.compile(rf"^\s*{re.escape(en('notes.materials'))}\s*\d*\s*$")
+        materials = page.locator("button.tab:visible").filter(has_text=notes_tab).first
+        badge = materials.locator(".tab__badge")
+        assert badge.is_visible() and badge.inner_text() == "1"
+        materials.click()
         notes = page.locator(f'[role="region"][aria-label="{en("notes.title")}"]')
         notes.locator("em").wait_for(state="visible", timeout=10000)
         assert notes.locator("em").inner_text() == "Dana"

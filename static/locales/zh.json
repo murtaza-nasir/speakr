@@ -2908,6 +2908,7 @@
     "userProfile": "用户资料"
   },
   "notes": {
+    "materials": "资料",
     "cancelEdit": "取消编辑",
     "characterCount": "{{count}} 个字符",
     "characterCountPlural": "{{count}} 个字符",
@@ -4891,7 +4892,7 @@
     "selectAll": "全选（选择模式下）",
     "tab": {
       "summary": "显示摘要",
-      "notes": "显示笔记",
+      "notes": "显示资料",
       "stats": "显示说话人统计",
       "events": "显示事件"
     },

@@ -2908,6 +2908,7 @@
     "userProfile": "Perfil do usuário"
   },
   "notes": {
+    "materials": "Materiais",
     "cancelEdit": "Cancelar edição",
     "characterCount": "{{count}} caractere",
     "characterCountPlural": "{{count}} caracteres",
@@ -4891,7 +4892,7 @@
     "selectAll": "Selecionar tudo, no modo de seleção",
     "tab": {
       "summary": "Mostrar o resumo",
-      "notes": "Mostrar as notas",
+      "notes": "Mostrar materiais",
       "stats": "Mostrar as estatísticas dos falantes",
       "events": "Mostrar os eventos"
     },

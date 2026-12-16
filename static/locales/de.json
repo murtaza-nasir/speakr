@@ -2908,6 +2908,7 @@
     "userProfile": "Benutzerprofil"
   },
   "notes": {
+    "materials": "Material",
     "cancelEdit": "Bearbeitung abbrechen",
     "characterCount": "{{count}} Zeichen",
     "characterCountPlural": "{{count}} Zeichen",
@@ -4891,7 +4892,7 @@
     "selectAll": "Alle auswählen, im Auswahlmodus",
     "tab": {
       "summary": "Zusammenfassung anzeigen",
-      "notes": "Notizen anzeigen",
+      "notes": "Material anzeigen",
       "stats": "Sprecherstatistik anzeigen",
       "events": "Termine anzeigen"
     },

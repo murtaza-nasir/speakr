@@ -596,10 +596,10 @@ def test_tab_and_view_keys(desk):
         return page.evaluate("() => [...[...document.querySelectorAll('#mainContentColumns .tabs-bar')][1].querySelectorAll('.tab')].map((t) => t.querySelector('span').textContent.trim())")
 
     # The seeded recording has two speakers, so it has speaker stats; it has no events
-    assert tab_names() == [en("summary.title"), en("notes.title"), en("stats.title")]
+    assert tab_names() == [en("summary.title"), en("notes.materials"), en("stats.title")]
     assert tabs() == en("summary.title")
     desk.press("2")
-    assert tabs() == en("notes.title")
+    assert tabs() == en("notes.materials")
     desk.press("3")
     assert tabs() == en("stats.title")
     assert page.locator("#mainContentColumns").get_by_text("SPEAKER_00").first.is_visible(), "the speaker stats are not shown"
@@ -622,7 +622,7 @@ def test_tab_and_view_keys(desk):
                                               "start_datetime": "2026-03-10T14:00:00", "end_datetime": "2026-03-10T14:30:00",
                                               "location": "Room 2", "attendees": ["Dana", "Marco"]}]}
     desk.open(MEETING_TITLE)
-    assert tab_names() == [en("summary.title"), en("notes.title"), en("stats.title"), en("events.title")]
+    assert tab_names() == [en("summary.title"), en("notes.materials"), en("stats.title"), en("events.title")]
     desk.press("4")
     assert tabs() == en("events.title")
     assert page.locator("#mainContentColumns").get_by_text("Design review").first.is_visible()
@@ -703,7 +703,7 @@ def test_player_keys(desk):
         assert page.evaluate("() => window.__space") == [True, True]
 
         # Space on a focused button presses that button and plays nothing
-        notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.title")).first
+        notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.materials")).first
         notes.focus()
         desk.press("Space")
         assert notes.evaluate("(el) => el.classList.contains('is-active')"), "Space did not press the focused tab"
@@ -827,7 +827,7 @@ def test_enter_on_a_focused_button_presses_the_button(desk):
     desk.press("j" if desk.row_ids().index(opened) == 0 else "k")
     framed = desk.cursor()
     assert framed is not None and framed != opened
-    notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.title")).first
+    notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.materials")).first
     notes.focus()
     desk.press("Enter")
     assert notes.evaluate("(el) => el.classList.contains('is-active')"), "Enter did not press the focused tab"

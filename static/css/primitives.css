@@ -260,7 +260,7 @@ html.dark {
  *
  *   <div class="tabs">
  *     <button class="tab is-active">Summary <span class="tab__count">1.8k</span></button>
- *     <button class="tab">Notes <span class="tab__count">142</span></button>
+ *     <button class="tab">Materials <span class="tab__badge">1</span></button>
  *   </div>
  * --------------------------------------------------------------------- */
 
@@ -315,6 +315,21 @@ html.dark {
 
 .tab.is-active .tab__count {
     color: var(--text-muted);
+}
+
+/* Unlike optional word counts, keep an item badge visible on inactive
+   tabs and in narrow panes so it can be read before opening the tab. */
+.tab__badge {
+    display: inline-block;
+    min-width: 1.5em;
+    padding-inline: 0.4em;
+    border-radius: var(--radius-pill);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    text-align: center;
 }
 
 .tab__dot {

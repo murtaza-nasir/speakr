@@ -686,7 +686,7 @@ def test_a_short_transcript_is_rendered_whole_and_notes_stay_text(owner, visitor
             page.evaluate("() => window.dispatchEvent(new Event('afterprint'))")
 
         # The notes: shown as written, also in a print of their tab
-        page.locator("button", has_text=en("notes.title")).first.click()
+        page.locator("button", has_text=en("notes.materials")).first.click()
         notes = page.locator(".notes-box")
         notes.wait_for(state="visible", timeout=5000)
         assert notes.inner_text().strip() == NOTES
@@ -702,7 +702,7 @@ def test_a_short_transcript_is_rendered_whole_and_notes_stay_text(owner, visitor
 
         # A link without the notes: no tab, and the page does not receive them
         visitor.open(owner.share(recording_id, notes=False))
-        assert page.locator("button", has_text=en("notes.title")).count() == 0
+        assert page.locator("button", has_text=en("notes.materials")).count() == 0
         data = json.loads(page.locator("#share-data").inner_text())
         assert data["notes"] is None and data["notes_raw"] is None
         assert "Shared notes" not in page.content()
