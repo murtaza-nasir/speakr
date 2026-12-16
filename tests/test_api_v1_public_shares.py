@@ -73,6 +73,18 @@ def test_create_then_reuse_without_changing_flags(world):
         assert Share.query.filter_by(recording_id=world["rec"]).one().share_notes is False
 
 
+def test_attachments_are_opt_in_on_new_and_reused_links(world):
+    first = _post(world).get_json()
+    assert first["share"]["share_attachments"] is False
+    assert _post(world, {"share_attachments": "false"}).status_code == 400
+    reuse = _post(world, {"share_attachments": True}).get_json()
+    assert reuse["flags_differ"] and not reuse["share"]["share_attachments"]
+    changed = _post(world, {"share_attachments": True, "update_existing": True}).get_json()
+    assert changed["share"]["share_attachments"] and not changed["flags_differ"]
+    assert _post(world).get_json()["flags_differ"]
+    assert not _post(world, {"force_new": True}).get_json()["share"]["share_attachments"]
+
+
 def test_update_existing_and_force_new(world):
     _post(world)
     updated = _post(world, {"share_notes": True, "update_existing": True})

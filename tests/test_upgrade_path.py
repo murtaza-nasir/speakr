@@ -236,6 +236,24 @@ def test_recording_schema_reaches_current_model(upgraded):
     assert expected - after_cols == set()
 
 
+def test_attachments_are_private_on_existing_public_links(tmp_path):
+    path = str(tmp_path / "old-links.db")
+    with sqlite3.connect(path) as con:
+        with open(os.path.join(FIXTURE_DIR, "v0.10.10-alpha.sql")) as schema:
+            con.executescript(schema.read())
+        con.execute('INSERT INTO "user" (id, username, email, password) VALUES (1, ?, ?, ?)',
+                    ('user', 'a@b.test', 'x'))
+        con.execute("INSERT INTO recording (id, user_id, title, keep_audio_only) VALUES (1, 1, 'Meeting', 0)")
+        con.execute("INSERT INTO share (public_id, recording_id, user_id, share_notes) VALUES ('old', 1, 1, 1)")
+    app = _fixture_app(path)
+    with app.app_context():
+        initialize_database(app)
+        initialize_database(app)
+        assert inspect(db.engine).has_table('recording_attachment')
+    with sqlite3.connect(path) as con:
+        assert con.execute("SELECT share_notes, share_attachments FROM share WHERE public_id='old'").fetchone() == (1, 0)
+
+
 def test_transcript_template_header_column_is_added(tmp_path):
     """An old transcript_template table gains the nullable header column, and
     the templates it already holds keep their values with header NULL."""

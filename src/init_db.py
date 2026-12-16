@@ -456,6 +456,8 @@ def _run_migrations(app, engine):
                  logger=app.logger)
         # Public share link expiry (mailr spec G10).
         add_column('share', 'expires_at', 'DATETIME')
+        # Files are opt-in even on links that already share the notes.
+        add_column('share', 'share_attachments', 'BOOLEAN NOT NULL DEFAULT 0')
         # Speaker contact details (mailr spec G6).
         add_column('speaker', 'email', 'VARCHAR(320)')
         add_column('speaker', 'aliases', 'TEXT')

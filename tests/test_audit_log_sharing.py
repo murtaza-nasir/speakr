@@ -180,9 +180,9 @@ def test_public_link_lifecycle_never_records_the_public_id(created):
     in_tx = [r for r in rows if r.event != 'share.public.opened']
     assert names(in_tx) == ['share.public.created', 'share.public.changed', 'share.public.changed',
                             'share.public.revoked']
-    assert in_tx[0].details == {'share_id': share_id, 'share_summary': True, 'share_notes': False, 'expires': False}
-    assert in_tx[1].details == {'share_id': share_id, 'share_summary': False, 'share_notes': False, 'expires': False}
-    assert in_tx[2].details == {'share_id': share_id, 'share_summary': False, 'share_notes': True, 'expires': False}
+    assert in_tx[0].details == {'share_id': share_id, 'share_summary': True, 'share_notes': False, 'share_attachments': False, 'expires': False}
+    assert in_tx[1].details == {'share_id': share_id, 'share_summary': False, 'share_notes': False, 'share_attachments': False, 'expires': False}
+    assert in_tx[2].details == {'share_id': share_id, 'share_summary': False, 'share_notes': True, 'share_attachments': False, 'expires': False}
     assert in_tx[3].details == {'share_id': share_id}
     assert all(r.recording_id == recording.id and r.recording_owner_id == owner.id for r in rows)
     opened = [r for r in rows if r.event == 'share.public.opened']

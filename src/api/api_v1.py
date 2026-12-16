@@ -308,6 +308,7 @@ OPENAPI_SPEC = {
                     "id": {"type": "integer"},
                     "share_summary": {"type": "boolean"},
                     "share_notes": {"type": "boolean"},
+                    "share_attachments": {"type": "boolean"},
                     "created_at": {"type": "string", "format": "date-time"},
                     "expires_at": {"type": "string", "format": "date-time", "nullable": True},
                     "active": {"type": "boolean"},
@@ -898,6 +899,7 @@ OPENAPI_SPEC = {
                     "properties": {
                         "share_summary": {"type": "boolean", "default": True},
                         "share_notes": {"type": "boolean", "default": False},
+                        "share_attachments": {"type": "boolean", "default": False, "description": "Include current and future attachments when permitted by the administrator."},
                         "force_new": {"type": "boolean", "default": False},
                         "update_existing": {"type": "boolean", "default": False},
                         "expires_in_days": {"type": "integer", "minimum": 1, "maximum": 3650, "nullable": True}
@@ -2249,7 +2251,8 @@ def delete_external_ref(recording_id, ref_id):
 def create_public_share(recording_id):
     """Create or reuse a public link (mailr spec G10). Notes are not shared
     unless asked, and a reused link's flags change only with update_existing."""
-    from src.services.public_shares import get_or_create, link_is_https, public_sharing_enabled, public_url, share_dict
+    from src.services.public_shares import (get_or_create, link_is_https, public_attachments_enabled,
+                                            public_sharing_enabled, public_url, share_dict)
     if not public_sharing_enabled():
         return jsonify({'error': translate('server.apiError.public_sharing_off'), 'code': 'feature_disabled'}), 403
     if not getattr(current_user, 'can_share_publicly', True):
@@ -2267,19 +2270,21 @@ def create_public_share(recording_id):
     if body_error:
         return body_error
     flags = {}
-    for key, default in (('share_summary', True), ('share_notes', False), ('force_new', False),
-                         ('update_existing', False)):
+    for key, default in (('share_summary', True), ('share_notes', False), ('share_attachments', False),
+                         ('force_new', False), ('update_existing', False)):
         value = data.get(key, default)
         if not isinstance(value, bool):
             return jsonify({'error': translate('server.apiError.invalid_boolean_flag', key=key),
                             'code': 'invalid_parameter'}), 400
         flags[key] = value
+    if flags['share_attachments'] and not public_attachments_enabled():
+        return jsonify(api_error('public_attachments_disabled')), 403
     days = data.get('expires_in_days')
     if days is not None and (not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 3650):
         return jsonify({'error': translate('server.apiError.invalid_expires_in_days_range'), 'code': 'invalid_parameter'}), 400
     share, created, differ = get_or_create(recording, current_user, flags['share_summary'], flags['share_notes'],
                                            force_new=flags['force_new'], update_existing=flags['update_existing'],
-                                           expires_in_days=days)
+                                           expires_in_days=days, share_attachments=flags['share_attachments'])
     return jsonify({
         'share_url': public_url(share.public_id),
         'existing': not created,

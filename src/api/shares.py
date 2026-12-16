@@ -22,7 +22,8 @@ from src.services import audit
 from src.utils import md_to_html
 from src.utils.route_errors import internal_error
 from src.services.storage import get_storage_service
-from src.services.public_shares import (active_share_or_404, link_is_https, public_sharing_enabled, public_url,
+from src.services.public_shares import (active_share_or_404, link_includes_attachments, link_is_https,
+                                        public_attachments_enabled, public_sharing_enabled, public_url,
                                         user_can_share_publicly)
 from src.utils.mime import (served_media_mime, recording_media_response,
                             stale_media_redirect_response)
@@ -186,6 +187,9 @@ def view_shared_recording(public_id):
         'audio_duration': recording.get_audio_duration()
     }
 
+    if link_includes_attachments(share) and recording.attachments:
+        recording_data['attachments'] = [item.to_dict() for item in recording.attachments]
+
     # The viewer's language for the embedded translations: their interface
     # language when signed in, otherwise the browser's Accept-Language.
     # With READABLE_PUBLIC_LINKS the transcript is also in the page as plain
@@ -290,17 +294,20 @@ def create_share(recording_id):
     if body_error:
         return body_error
     # Flags, read like every other one: "false" is false (#665, #687)
-    flags, flag_error = flag_fields(data, ('share_summary', 'share_notes', 'force_new'))
+    flags, flag_error = flag_fields(data, ('share_summary', 'share_notes', 'share_attachments', 'force_new'))
     if flag_error:
         return flag_error
     share_summary = flags.get('share_summary', True)
     share_notes = flags.get('share_notes', True)
+    share_attachments = flags.get('share_attachments', False)
+    if share_attachments and not public_attachments_enabled():
+        return jsonify(api_error('public_attachments_disabled')), 403
     force_new = flags.get('force_new', False)
 
     # The web dialog sets the flags of a reused link to what it sent.
     from src.services.public_shares import get_or_create
     share, created, _ = get_or_create(recording, current_user, share_summary, share_notes,
-                                      force_new=force_new, update_existing=True)
+                                      force_new=force_new, update_existing=True, share_attachments=share_attachments)
     if not created:
         share_url = public_url(share.public_id)
         return jsonify({
@@ -428,6 +435,7 @@ def get_shares_overview():
     return jsonify({
         'public_sharing_enabled': sharing_enabled,
         'can_share_publicly': user_can_share_publicly(current_user, sharing_enabled),
+        'can_share_attachments': user_can_share_publicly(current_user, sharing_enabled) and public_attachments_enabled(),
         'internal_sharing_enabled': _self.ENABLE_INTERNAL_SHARING,
         'public_links': public_links,
         'shared_by_me': shared_by_me,
@@ -443,10 +451,14 @@ def update_share(share_id):
     data, body_error = json_object_body()
     if body_error:
         return body_error
-    flags, flag_error = flag_fields(data, ('share_summary', 'share_notes'))
+    flags, flag_error = flag_fields(data, ('share_summary', 'share_notes', 'share_attachments'))
     if flag_error:
         return flag_error
 
+    if flags.get('share_attachments') and not (user_can_share_publicly(current_user) and public_attachments_enabled()):
+        return jsonify(api_error('public_attachments_disabled')), 403
+    if 'share_attachments' in flags:
+        share.share_attachments = flags['share_attachments']
     if 'share_summary' in flags:
         share.share_summary = flags['share_summary']
     if 'share_notes' in flags:
@@ -454,9 +466,7 @@ def update_share(share_id):
 
     audit.record_in_tx('share.public.changed', recording_id=share.recording_id,
                        recording_owner_id=share.user_id,
-                       details={'share_id': share.id, 'share_summary': bool(share.share_summary),
-                                'share_notes': bool(share.share_notes),
-                                'expires': share.expires_at is not None})
+                       details={'share_id': share.id, **share.content_flags(), 'expires': share.expires_at is not None})
     db.session.commit()
     return jsonify({'success': True, 'share': share.to_dict()})
 
@@ -980,8 +990,10 @@ def get_shared_with_me():
 @login_required
 def can_share_publicly():
     """Check if the current user has permission to create public shares."""
+    allowed = user_can_share_publicly(current_user)
     return jsonify({
-        'can_share_publicly': user_can_share_publicly(current_user, public_sharing_enabled())
+        'can_share_publicly': allowed,
+        'can_share_attachments': allowed and public_attachments_enabled(),
     })
 
 
