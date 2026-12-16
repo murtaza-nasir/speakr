@@ -2737,9 +2737,16 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # contextual LLM match constrained to the user's saved speaker names.
             # The branch is per recording, not per connector, so it also covers
             # embedding-capable connectors that happened to return none.
+            # Vectors computed on this server belong to a service that returns
+            # none: the voices are matched first, and the speakers that got no
+            # voice match are labelled from the context, as they were before
+            # the vectors existed.
             label_user = db.session.get(User, recording.user_id)
             if label_user and label_user.auto_speaker_labelling:
+                contextual_labelling = not recording.speaker_embeddings
+                voice_matched = set()
                 if recording.speaker_embeddings:
+                    contextual_labelling = isinstance(local_space, int)
                     try:
                         from src.services.speaker_embedding_matcher import (
                             apply_auto_speaker_labels,
@@ -2755,6 +2762,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             current_app.logger.debug(f"Auto-matched speakers: {speaker_map}")
                             if apply_speaker_names_to_transcription(recording, speaker_map):
                                 current_app.logger.info(f"Applied speaker names to transcription")
+                                voice_matched = set(speaker_map.values())
                                 updated_count = update_speaker_profiles_from_recording(recording, speaker_map, label_user)
                                 if updated_count > 0:
                                     current_app.logger.info(f"Updated {updated_count} speaker profiles with new embeddings")
@@ -2765,11 +2773,14 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                     except Exception as auto_label_err:
                         # Don't fail transcription if auto-labelling fails
                         current_app.logger.warning(f"Failed to apply embedding speaker labelling: {auto_label_err}")
-                else:
+                if contextual_labelling:
                     try:
                         from src.services.speaker_identification import apply_contextual_auto_labels
                         current_app.logger.info(f"Applying contextual auto speaker labelling for recording {recording.id}")
-                        contextual_map = apply_contextual_auto_labels(recording, label_user, identified_speakers)
+                        # A speaker named by voice keeps the name, as a speaker
+                        # named by the transcription service does.
+                        contextual_map = apply_contextual_auto_labels(
+                            recording, label_user, identified_speakers | voice_matched)
                         if not contextual_map:
                             current_app.logger.info(f"No saved speaker matched recording {recording.id} contextually")
                     except Exception as auto_label_err:

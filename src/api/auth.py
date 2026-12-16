@@ -1179,6 +1179,7 @@ def account():
     connector_supports_initial_prompt = legacy_asr
     connector_supports_language = legacy_asr
     connector_supports_speaker_embeddings = legacy_asr and ASR_RETURN_SPEAKER_EMBEDDINGS
+    local_voice_vectors = False
     if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
         try:
             from src.services import asr_config
@@ -1196,8 +1197,11 @@ def account():
                     TranscriptionCapability.SPEAKER_EMBEDDINGS
                 )
                 if connector_supports_diarization and not connector_supports_speaker_embeddings:
+                    # Vectors computed on this server: the voice threshold
+                    # applies, as with vectors of the service.
                     from src.services import local_voice_embeddings
-                    connector_supports_speaker_embeddings = local_voice_embeddings.active()
+                    local_voice_vectors = local_voice_embeddings.active()
+                    connector_supports_speaker_embeddings = local_voice_vectors
         except Exception as e:
             current_app.logger.warning(f"Could not get connector capabilities: {e}")
 
@@ -1207,6 +1211,9 @@ def account():
     # contextual LLM match; the toggle should still be offered in that case (the
     # threshold does not apply). Surfacing both lets the account page show the
     # toggle for embedding-less connectors, where it used to be hidden.
+    # With vectors computed on this server (local_voice_vectors) both run for
+    # one recording: the voice match first, then the contextual match for the
+    # speakers it left unnamed. The page says so in its own sentence.
     contextual_labelling_available = (
         connector_supports_diarization and not connector_supports_speaker_embeddings
     )
@@ -1269,6 +1276,7 @@ def account():
                            voice_identify_available=_voice_identify_available(current_user),
                            password_login_disabled=password_login_disabled,
                            speaker_embeddings_enabled=connector_supports_speaker_embeddings,
+                           local_voice_vectors=local_voice_vectors,
                            email_notifications_available=_email_notifications_available(current_user),
                            contextual_labelling_available=contextual_labelling_available,
                            auto_speaker_labelling=current_user.auto_speaker_labelling,

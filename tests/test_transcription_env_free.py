@@ -490,6 +490,31 @@ def test_the_account_page_follows_the_default_connector(state, person):
         flags['diarization'] and not flags['speaker_embeddings'])
 
 
+@pytest.mark.parametrize('diarizes,embeds', [(True, False), (True, True), (False, False)])
+def test_the_account_page_with_vectors_computed_on_this_server(nothing, person, diarizes, embeds):
+    """A diarizing connector without embeddings and an active local extractor:
+    the voice threshold is offered, and the page is told that both matches run.
+    A service with vectors of its own, or without diarization, is unchanged."""
+    from src.api import auth
+    from src.services import local_voice_embeddings
+    connector = MagicMock(supports_diarization=diarizes, supports_hotwords=False,
+                          supports_initial_prompt=False, supports_language_selection=True)
+    connector.supports.return_value = embeds
+    local = diarizes and not embeds
+    with patch.object(ac, 'default_connector', return_value=connector):
+        with patch.object(local_voice_embeddings, 'active', return_value=True) as active:
+            values = _rendered_with(auth, '/account', person)
+        assert values['local_voice_vectors'] is local
+        assert active.called is local
+        assert values['speaker_embeddings_enabled'] is (embeds or local)
+        assert values['contextual_labelling_available'] is False
+        with patch.object(local_voice_embeddings, 'active', return_value=False):
+            values = _rendered_with(auth, '/account', person)
+        assert values['local_voice_vectors'] is False
+        assert values['speaker_embeddings_enabled'] is embeds
+        assert values['contextual_labelling_available'] is local
+
+
 @pytest.mark.parametrize('variable', ['USE_ASR_ENDPOINT', 'ASR_RETURN_SPEAKER_EMBEDDINGS', 'ASR_DIARIZE'])
 def test_a_deprecated_flag_alone_turns_no_capability_on(nothing, person, variable):
     """The flags were the fallback of every capability when no connector was found."""

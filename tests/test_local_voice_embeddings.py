@@ -411,6 +411,102 @@ def test_concurrent_first_use_creates_one_space_and_leaves_native_initialization
             backend.register_space.assert_called_once_with(_voice(), 'host')
 
 
+# ---------------------------------------------------------------------------
+# Automatic labelling of a recording with local vectors
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def labelled(enabled, recording):
+    """run(vectors, model_names): a two-speaker recording of a user with
+    automatic labelling on, the voice profile "Ana" in the local space and
+    the saved speaker "Bea" without a voice. vectors are what the extractor
+    returns; model_names is the answer of the contextual match. Returns the
+    stored speakers and the candidate names of each contextual call."""
+    from src.models import SpeakerSnippet, SpeakerVoiceSample, User
+    row = db.session.get(Recording, recording.id)
+    user = db.session.get(User, row.user_id)
+    # The space is registered through a connection of its own: before this
+    # session writes, as in the worker.
+    space = local.space_id(create=True)
+    user.auto_speaker_labelling = True
+    ana = Speaker(user_id=user.id, name='Ana', use_count=1)
+    db.session.add_all([ana, Speaker(user_id=user.id, name='Bea', use_count=1)])
+    db.session.flush()
+    db.session.add(SpeakerVoiceSample(
+        user_id=user.id, speaker_id=ana.id, embedding=vp.to_bytes(np.asarray(_voice(0), dtype=np.float32)),
+        dimension=local.DIMENSION, space_id=space, source='confirmed', weight=1.0))
+    db.session.commit()
+    vp._calibration_cache.clear()
+    user_id = user.id
+
+    def run(vectors, model_names, native=None):
+        asked = []
+
+        def contextual(transcription, user_id, candidate_names=None):
+            asked.append(list(candidate_names))
+            return dict(model_names)
+
+        reply = TranscriptionResponse(
+            text='one two', speakers=['A', 'B'], speaker_embeddings=native,
+            segments=[_segment(0, 20, 'A'), _segment(20, 40, 'B')])
+        with patch.object(local, '_extract', return_value=vectors), patch.object(local, '_extractor'), \
+                patch('src.services.speaker_identification.identify_speakers_from_transcript', side_effect=contextual), \
+                patch('src.services.speaker_snippets.create_speaker_snippets', return_value=0):
+            _ingest(recording, _FakeConnector(reply))
+        samples = sorted((sample.speaker.name, sample.label, sample.source) for sample in
+                         SpeakerVoiceSample.query.filter_by(user_id=user_id, recording_id=recording.id))
+        return _stored(recording.id)[0], asked, samples
+
+    yield run
+    db.session.rollback()
+    speakers = [speaker.id for speaker in Speaker.query.filter_by(user_id=user_id)]
+    SpeakerSnippet.query.filter(SpeakerSnippet.speaker_id.in_(speakers)).delete(synchronize_session=False)
+    SpeakerVoiceSample.query.filter_by(user_id=user_id).delete()
+    Speaker.query.filter_by(user_id=user_id).delete()
+    db.session.commit()
+
+
+def test_a_speaker_without_a_voice_match_is_labelled_from_the_context(labelled):
+    """The voice names SPEAKER_00. The contextual match is asked for the rest:
+    the name the voice gave is not a candidate, and an answer for the voice
+    that has a name is not applied."""
+    speakers, asked, samples = labelled({'SPEAKER_00': _voice(0), 'SPEAKER_01': _voice(5)},
+                                        {'SPEAKER_00': 'Bea', 'SPEAKER_01': 'Bea'})
+    assert speakers == ['Ana', 'Bea']
+    assert asked == [['Bea']]
+    # Only the voice match trains a profile: a name from the context is a guess.
+    assert samples == [('Ana', 'SPEAKER_00', 'auto')]
+
+
+def test_no_voice_match_at_all_leaves_the_labelling_to_the_context(labelled):
+    speakers, asked, samples = labelled({'SPEAKER_00': _voice(7), 'SPEAKER_01': _voice(5)},
+                                        {'SPEAKER_00': '', 'SPEAKER_01': 'Bea'})
+    assert speakers == ['SPEAKER_00', 'Bea']
+    assert asked == [['Ana', 'Bea']]
+    assert samples == []
+
+
+def test_the_context_is_not_asked_when_the_voice_named_every_speaker(labelled):
+    from src.models import SpeakerVoiceSample
+    bea = Speaker.query.filter_by(name='Bea').order_by(Speaker.id.desc()).first()
+    db.session.add(SpeakerVoiceSample(
+        user_id=bea.user_id, speaker_id=bea.id, embedding=vp.to_bytes(np.asarray(_voice(5), dtype=np.float32)),
+        dimension=local.DIMENSION, space_id=local.space_id(), source='confirmed', weight=1.0))
+    db.session.commit()
+    speakers, asked, _ = labelled({'SPEAKER_00': _voice(0), 'SPEAKER_01': _voice(5)}, {'SPEAKER_01': 'Ana'})
+    assert speakers == ['Ana', 'Bea']
+    assert asked == []
+
+
+def test_vectors_of_the_transcription_service_never_reach_the_contextual_match(labelled):
+    """As before the local vectors: a recording with vectors of the service
+    is labelled by voice alone."""
+    speakers, asked, _ = labelled(None, {'SPEAKER_00': 'Bea', 'SPEAKER_01': 'Bea'},
+                                  native={'A': _voice(1), 'B': _voice(2)})
+    assert speakers == ['SPEAKER_00', 'SPEAKER_01']
+    assert asked == []
+
+
 @pytest.mark.skipif(not os.environ.get('SPEAKR_TEST_CAMPLUS'), reason='optional local CAM++ weights')
 def test_real_extractor_on_the_bundled_canary(monkeypatch):
     """Set SPEAKR_TEST_CAMPLUS to the read-only model path to run this offline."""

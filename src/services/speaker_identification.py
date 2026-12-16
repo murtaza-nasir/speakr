@@ -323,20 +323,22 @@ def _sanitize_identified_map(identified_map, speaker_labels, candidate_names=Non
 
 
 def apply_contextual_auto_labels(recording, user, identified_speakers=()):
-    """Opt-in contextual speaker labelling for recordings without embeddings.
+    """Opt-in contextual speaker labelling for speakers without a voice match.
 
-    Called from the transcription pipeline only when the recording has no voice
-    embeddings (so the embedding matcher cannot run) and the user has enabled
-    auto speaker labelling. Asks the LLM to map the diarized speaker labels to
+    Called from the transcription pipeline when the user has enabled auto
+    speaker labelling and the recording has no voice embeddings (so the
+    embedding matcher cannot run), or has vectors computed on this server and
+    speakers the voice match left unnamed. Asks the LLM to map the diarized speaker labels to
     the user's saved speaker profiles, constrained to those exact names, applies
     the accepted matches to the transcription, and creates representative
     snippets for the matched speakers. Returns the applied {SPEAKER_XX: name}
     map (empty dict when nothing was applied). Never raises: any failure is
     logged and swallowed so it cannot fail the transcription.
 
-    identified_speakers holds the names the transcription service gave to
-    voices of this recording. Such a speaker keeps the name, and the name is
-    not offered for the anonymous speakers.
+    identified_speakers holds the names voices of this recording already
+    have: from the transcription service, or from the voice match. Such a
+    speaker keeps the name, and the name is not offered for the anonymous
+    speakers.
     """
     if not user.auto_speaker_labelling or not recording.transcription:
         return {}

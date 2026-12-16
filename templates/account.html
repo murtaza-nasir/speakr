@@ -1167,6 +1167,20 @@
                         <p class="text-xs text-[var(--text-muted)] leading-snug" data-i18n="account.contextualSpeakerLabellingHelp">
                             This server's transcription engine has no voice fingerprints, so speakers are matched from what is said. Expect mistakes when nobody is named in the conversation. For voice-based matching, use the WhisperX ASR container.
                         </p>
+                        {# The fingerprints can be computed on the server itself; only an administrator can set that up. #}
+                        {% if current_user.is_admin %}
+                        <p class="text-xs text-[var(--text-muted)] leading-snug mt-1" data-local-voice-admin-hint>
+                            <span data-i18n="account.localVoiceVectorsAdminHint">Voice fingerprints can also be computed on this server.</span>
+                            <a href="https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration/#optional-local-speaker-embeddings" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--text-secondary)] transition-colors" data-i18n="account.localVoiceVectorsAdminLink">Local speaker embeddings guide</a>
+                        </p>
+                        {% endif %}
+                    </div>
+                    {% elif local_voice_vectors %}
+                    {# Vectors computed on this server: the voice match comes first, the contextual match names the rest. #}
+                    <div class="flex-shrink-0 -mt-2 mb-4">
+                        <p class="text-xs text-[var(--text-muted)] leading-snug" data-local-voice-help data-i18n="account.localVoiceLabellingHelp">
+                            Voice fingerprints are computed on this server. Speakers are matched by voice first, and a speaker without a voice match is matched from what is said.
+                        </p>
                     </div>
                     {% endif %}
 
