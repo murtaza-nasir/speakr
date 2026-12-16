@@ -5,18 +5,22 @@ SHA-256: 53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b
 Use:     local speaker embeddings (src/services/local_voice_embeddings.py)
 
 The file is the CAM++ speaker verification model
-"speech_campplus_sv_zh_en_16k-common_advanced" of the 3D-Speaker project
-(Tongyi Lab, Alibaba), exported to ONNX and published in the model release
-of sherpa-onnx. It is included unmodified.
+"speech_campplus_sv_zh_en_16k-common_advanced" of the 3D-Speaker project,
+exported to ONNX and published in the model release of sherpa-onnx. It is
+included unmodified.
+
+Copyright 3D-Speaker (https://github.com/alibaba-damo-academy/3D-Speaker).
 
 Model:   https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced
 Project: https://github.com/modelscope/3D-Speaker
 File:    https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models
-License: Apache License 2.0 (the text is in the file LICENSE in this folder)
+License: Apache License 2.0. In an image, the text is the file LICENSE
+         beside the model (/opt/speakr/models/LICENSE), and this notice is
+         the file NOTICE in the same folder.
 
 Paper: Hui Wang, Siqi Zheng, Yafeng Chen, Luyao Cheng, Qian Chen. "CAM++: A
 Fast and Efficient Network for Speaker Verification Using Context-Aware
-Masking." Interspeech 2023.
+Masking." Interspeech 2023. arXiv:2303.00332.
 
 The model is run by sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx,
 Apache License 2.0), which is installed from requirements-voice.lock.

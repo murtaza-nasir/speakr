@@ -50,6 +50,13 @@ RUN PRODUCTION=${PRODUCTION} python scripts/download_offline_deps.py && \
 # removed. To refresh, bump BTBN_TAG, FFMPEG_VER and BOTH checksums together
 # (read the new values from the release's checksums.sha256). BtbN binaries nest
 # under bin/, hence the adjusted move paths.
+#
+# License: the "gpl" variant is under the GNU GPL version 3 or later. The
+# license text (licenses/ffmpeg.LICENSE) and the notice with the links to the
+# corresponding source (licenses/ffmpeg.NOTICE) are in the image as
+# /app/licenses/. The notice names the release, the version and the FFmpeg
+# commit, so it is updated together with BTBN_TAG and FFMPEG_VER
+# (tests/test_third_party_notices_contract.py compares them).
 ###############################################################################
 FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS ffmpeg-stage
 
@@ -196,7 +203,9 @@ COPY --from=speaker-model-stage /opt/speakr/models /opt/speakr/models
 # Copy downloaded vendor assets from builder
 COPY --from=builder /app/static/vendor /app/static/vendor
 
-# Copy application code
+# Copy application code. LICENSE, THIRD-PARTY-NOTICES.md and licenses/ are
+# part of it: the license of Speakr, the list of the third-party components
+# and the license texts and notices that are not installed with a component.
 COPY . .
 
 # Compiled Tailwind stylesheet (not in git; see the css-stage above)
