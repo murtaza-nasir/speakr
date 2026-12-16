@@ -20,7 +20,7 @@ Actions:
                as EDIT.
     RESHARE    share the recording with other users and see its shares.
     OWN        what only the owner does: public links, removing the audio,
-               the deletion exemption, chunk processing, merging.
+               the deletion exemption, managing attachments, chunk processing, merging.
     DELETE     delete the recording (see delete_refusal).
 
 The rules:

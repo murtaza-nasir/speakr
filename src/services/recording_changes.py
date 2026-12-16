@@ -77,12 +77,13 @@ def effective_updated_at(recording):
 def _child_recording_ids(session):
     """{recording id: webhook field or None} for rows that belong to a recording.
 
-    Tags, events and external references are part of the owner's view
-    (fields tags, events, external_refs). Shares and a recipient's own state
+    Tags, events, attachments and external references are part of the
+    owner's view. Shares and a recipient's own state
     move updated_at but fire no recording.updated for the owner (None).
     """
-    from src.models import Event, InternalShare, RecordingTag, SharedRecordingState
-    kinds = [(RecordingTag, 'tags'), (Event, 'events'), (InternalShare, None), (SharedRecordingState, None)]
+    from src.models import Event, InternalShare, RecordingAttachment, RecordingTag, SharedRecordingState
+    kinds = [(RecordingTag, 'tags'), (Event, 'events'), (InternalShare, None),
+             (SharedRecordingState, None), (RecordingAttachment, 'attachments')]
     try:
         from src.models import RecordingExternalRef  # G8
         kinds.append((RecordingExternalRef, 'external_refs'))
@@ -213,7 +214,7 @@ def _after_commit(session):
     events = []
     for rid, columns in changes.items():
         fields = sorted({WEBHOOK_FIELD_NAMES.get(c, c) for c in columns
-                         if c in WEBHOOK_FIELD_NAMES or c in ('tags', 'events', 'external_refs')})
+                         if c in WEBHOOK_FIELD_NAMES or c in ('tags', 'events', 'external_refs', 'attachments')})
         if fields and rid in facts:
             user_id, title, updated_at = facts[rid]
             events.append((user_id, {'recording_id': rid, 'title': title, 'fields_changed': fields,

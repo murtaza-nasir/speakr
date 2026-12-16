@@ -843,7 +843,7 @@ def stream(filters, chunk=1000, max_id=None):
 
 # The only values of recording.edited "fields".
 EDIT_FIELDS = frozenset({'title', 'participants', 'notes', 'summary', 'transcript', 'translation',
-                         'speakers', 'meeting_date', 'deletion_exempt'})
+                         'speakers', 'meeting_date', 'deletion_exempt', 'attachments'})
 
 
 def code(value, allowed, default):

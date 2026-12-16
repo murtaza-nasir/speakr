@@ -32,7 +32,8 @@ from src.utils import system_settings
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
 
-TOUCHED = ('enable_internal_sharing', 'enable_public_sharing', 'allow_registration',
+TOUCHED = ('enable_attachments', 'max_attachment_size_mb',
+           'enable_internal_sharing', 'enable_public_sharing', 'allow_registration',
            'session_idle_timeout_minutes', 'max_concurrent_uploads', 'user_search_scope',
            'asr_timeout_seconds', 'default_auto_summarization', 'llm_config_json', 'asr_config_json')
 
@@ -163,6 +164,22 @@ def test_clearing_a_saved_switch_returns_every_path_to_env(admin, clean_env):
     assert set(_internal_sharing_everywhere(admin).values()) == {False, 'false'}
     assert _save(admin, 'enable_internal_sharing', '').status_code == 200
     assert set(_internal_sharing_everywhere(admin).values()) == {True, 'true'}
+
+
+def test_attachment_defaults_and_positive_size_limit(admin, clean_env):
+    config = _config(admin)
+    assert config['enable_attachments'] is True and config['max_attachment_size_mb'] == 10
+    assert _listed(admin, 'max_attachment_size_mb')['value'] == '10'
+    clean_env.setenv('MAX_ATTACHMENT_SIZE_MB', '0')
+    assert _config(admin)['max_attachment_size_mb'] == 10
+    clean_env.setenv('MAX_ATTACHMENT_SIZE_MB', '12')
+    assert _config(admin)['max_attachment_size_mb'] == 12
+    for bad in (0, -1, '1.5', True):
+        assert _save(admin, 'max_attachment_size_mb', bad).status_code == 400
+    assert _save(admin, 'max_attachment_size_mb', 7).status_code == 200
+    assert _config(admin)['max_attachment_size_mb'] == 7
+    assert _save(admin, 'enable_attachments', False).status_code == 200
+    assert _config(admin)['enable_attachments'] is False
 
 
 def test_the_declared_type_wins_over_the_type_in_the_request(admin, clean_env):

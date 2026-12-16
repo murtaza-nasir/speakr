@@ -1684,6 +1684,8 @@ window.AsrModels = AsrModels;
                             'transcript_length_limit',
                             'max_file_size_mb',
                             'max_audio_only_video_size_mb',
+                            'enable_attachments',
+                            'max_attachment_size_mb',
                             'default_storage_quota_mb',
                             'asr_timeout_seconds',
                             'asr_async_jobs',
@@ -1990,6 +1992,13 @@ window.AsrModels = AsrModels;
                             }
                             finalValue = num.toString();
                         }
+                    } else if (editingSetting.value.key === 'max_attachment_size_mb') {
+                        const mb = Number(settingNewValue.value);
+                        if (!Number.isSafeInteger(mb) || mb < 1) {
+                            settingError.value = t('server.apiError.positive_integer_required');
+                            return;
+                        }
+                        finalValue = String(mb);
                     } else if (editingSetting.value.key === 'max_file_size_mb') {
                         const num = parseInt(settingNewValue.value);
                         if (isNaN(num) || num < 1 || num > 10000) {
@@ -2135,6 +2144,8 @@ window.AsrModels = AsrModels;
                     const descriptionKeys = {
                         'transcript_length_limit': 'adminDashboard.settings.transcriptLengthLimitDesc',
                         'max_file_size_mb': 'adminDashboard.settings.maxFileSizeDesc',
+                        'enable_attachments': 'adminDashboard.settings.enableAttachmentsDesc',
+                        'max_attachment_size_mb': 'adminDashboard.settings.maxAttachmentSizeDesc',
                         'max_audio_only_video_size_mb': 'adminDashboard.settings.maxAudioOnlyVideoSizeDesc',
                         'asr_timeout_seconds': 'adminDashboard.settings.asrTimeoutDesc',
                         'job_failed_retention_hours': 'adminDashboard.settings.jobFailedRetentionHoursDesc',

@@ -129,6 +129,22 @@ def init_recordings_helpers(**kwargs):
     chunking_service = kwargs.get('chunking_service')
 
 
+def _web_recording(recording):
+    """An authorized detail or edit response can replace the open recording.
+
+    Include the viewer's status and files in both cases. List endpoints use
+    their own batched serializers so they never load files row by row.
+    """
+    from src.utils import system_settings
+
+    data = recording.to_dict(viewer_user=current_user)
+    enrich_recording_dict_with_user_status(data, recording, current_user)
+    data['is_owner'] = is_owner(recording, current_user)
+    if system_settings.get('enable_attachments'):
+        data['attachments'] = [item.to_dict() for item in recording.attachments]
+    return data
+
+
 # --- Routes ---
 
 @recordings_bp.route('/recording/<int:recording_id>/download/transcript')
@@ -691,8 +707,7 @@ def update_speakers(recording_id):
         summary_deferred = result['summary_deferred']
 
         # Return recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'message': translate('server.apiMessage.speakersUpdated'),
@@ -805,8 +820,7 @@ def update_transcript(recording_id):
             export_recording(recording_id)
 
         # Return recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'message': translate('server.apiMessage.transcriptUpdated'),
@@ -917,8 +931,7 @@ def reprocess_transcription(recording_id):
         queue_status = job_queue.get_queue_status()
 
         # Return recording with per-user status and queue info
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'message': translate('server.apiMessage.transcriptionReprocessingQueued'),
@@ -966,8 +979,7 @@ def reprocess_summary(recording_id):
         db.session.refresh(recording)
 
         # Return recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'message': translate('server.apiMessage.summaryReprocessingStarted'),
@@ -1081,8 +1093,7 @@ def regenerate_title(recording_id):
         except Exception as export_error:
             current_app.logger.warning(f"Export after title regeneration failed for {recording.id}: {export_error}")
 
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'title': new_title,
@@ -1127,8 +1138,7 @@ def reset_status(recording_id):
             current_app.logger.info(f"Manually reset status for recording {recording_id} to FAILED.")
 
             # Return recording with per-user status
-            recording_dict = recording.to_dict(viewer_user=current_user)
-            enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+            recording_dict = _web_recording(recording)
             return jsonify({'success': True, 'message': translate('server.apiMessage.recordingStatusReset'), 'recording': recording_dict})
         else:
             return jsonify(api_error('recording_not_resettable', status=recording.status)), 400
@@ -1839,8 +1849,7 @@ def save_metadata():
             export_recording(recording_id)
 
         # Return recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({'success': True, 'recording': recording_dict})
 
     except Exception as e:
@@ -1895,8 +1904,7 @@ def update_transcription(recording_id):
         export_recording(recording_id)
 
         # Return recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({'success': True, 'message': translate('server.apiMessage.transcriptionUpdated'), 'recording': recording_dict})
 
     except Exception as e:
@@ -2088,8 +2096,7 @@ def delete_recording_audio(recording_id):
         remove_recording_audio(recording)
         current_app.logger.info(f"User {current_user.id} removed the audio of recording {recording_id}")
 
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({'success': True, 'recording': recording_dict})
     except Exception as e:
         db.session.rollback()
@@ -2907,12 +2914,8 @@ def get_recording_detail(recording_id):
         if refused:
             return jsonify(api_error('recording_not_found')), 404
 
-        # Return full detail with HTML conversion
-        rec_dict = recording.to_dict(include_html=True, viewer_user=current_user)
-
-        # Add sharing metadata
-        owns = is_owner(recording, current_user)
-        rec_dict['is_owner'] = owns
+        rec_dict = _web_recording(recording)
+        owns = rec_dict['is_owner']
 
         # Add edit permission info (uses has_recording_access which checks group admin status)
         rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)
@@ -2955,9 +2958,6 @@ def get_recording_detail(recording_id):
         visible_tags = recording.get_display_tags(current_user)
         has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
         rec_dict['has_group_tags'] = has_group_tags
-
-        # Enrich with per-user status
-        enrich_recording_dict_with_user_status(rec_dict, recording, current_user)
 
         response = jsonify(rec_dict)
         from src.services.recording_changes import WEB_CACHE_CONTROL, detail_etag_response
@@ -3542,8 +3542,7 @@ def add_tag_to_recording(recording_id):
         db.session.commit()
 
         # Return updated recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'recording': recording_dict,
@@ -3588,8 +3587,7 @@ def remove_tag_from_recording(recording_id, tag_id):
         db.session.commit()
 
         # Return updated recording with per-user status
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'recording': recording_dict
@@ -3638,8 +3636,7 @@ def reorder_recording_tags(recording_id):
         db.session.commit()
 
         # Return updated recording
-        recording_dict = recording.to_dict(viewer_user=current_user)
-        enrich_recording_dict_with_user_status(recording_dict, recording, current_user)
+        recording_dict = _web_recording(recording)
         return jsonify({
             'success': True,
             'recording': recording_dict
