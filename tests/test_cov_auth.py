@@ -121,6 +121,19 @@ def _auto_translation_admin(allow):
 
 
 @contextlib.contextmanager
+def _attachments_setting(on):
+    """Save the administrator's attachments switch, then put the row back."""
+    from src.utils import system_settings
+    row = SystemSetting.query.filter_by(key='enable_attachments').first()
+    old_value = row.value if row else None
+    system_settings.save('enable_attachments', 'true' if on else 'false')
+    try:
+        yield
+    finally:
+        system_settings.save('enable_attachments', old_value)
+
+
+@contextlib.contextmanager
 def _envset(**overrides):
     saved = {k: os.environ.get(k) for k in overrides}
     setting_saved = {}
@@ -416,6 +429,76 @@ def test_account_preferences_keyboard_shortcuts_setting(cleanup_users):
         assert '"enabled": true' in page
         assert 'name="keyboard_shortcuts" checked' in page
         assert 'data-shortcuts-help' in page
+
+
+def test_account_preferences_show_speaker_stats_setting(cleanup_users):
+    # On for a new account; saved only by a form that rendered the checkbox.
+    user = _mk_user(cleanup_users)
+    uid = user.id
+    assert user.show_speaker_stats is True
+    with _client_logged_in_as(user) as client:
+        assert 'data-show-speaker-stats="True"' in client.get('/').get_data(as_text=True)
+        # A form without the checkbox's marker (the language change) leaves the setting alone
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
+        assert db.session.get(User, uid).show_speaker_stats is True
+        # The marker without the checkbox: turned off
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'show_speaker_stats_shown': '1'})
+        assert db.session.get(User, uid).show_speaker_stats is False
+        page = client.get('/account').get_data(as_text=True)
+        assert 'id="prefShowSpeakerStats" name="show_speaker_stats"  class' in page
+        assert 'data-show-speaker-stats="False"' in client.get('/').get_data(as_text=True)
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'show_speaker_stats_shown': '1',
+                                      'show_speaker_stats': 'on'})
+        assert db.session.get(User, uid).show_speaker_stats is True
+        assert 'name="show_speaker_stats" checked' in client.get('/account').get_data(as_text=True)
+        assert 'data-show-speaker-stats="True"' in client.get('/').get_data(as_text=True)
+
+
+def test_account_preferences_show_speaker_stats_null_means_on(cleanup_users):
+    # An account from before the column has NULL: the stats are shown.
+    user = _mk_user(cleanup_users)
+    User.query.filter_by(id=user.id).update({'show_speaker_stats': None})
+    db.session.commit()
+    with _client_logged_in_as(user) as client:
+        assert 'name="show_speaker_stats" checked' in client.get('/account').get_data(as_text=True)
+        assert 'data-show-speaker-stats="True"' in client.get('/').get_data(as_text=True)
+
+
+def test_account_preferences_files_position(cleanup_users):
+    # Below the notes unless the user chooses above; NULL means below.
+    user = _mk_user(cleanup_users)
+    uid = user.id
+    assert user.files_position is None
+    with _attachments_setting(True), _client_logged_in_as(user) as client:
+        assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
+        page = client.get('/account').get_data(as_text=True)
+        assert 'name="files_position" value="below" checked' in page
+        assert 'name="files_position" value="above" checked' not in page
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'files_position': 'above'})
+        assert db.session.get(User, uid).files_position == 'above'
+        assert 'data-files-position="above"' in client.get('/').get_data(as_text=True)
+        assert 'name="files_position" value="above" checked' in client.get('/account').get_data(as_text=True)
+        # A form without the radios leaves the choice alone
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
+        assert db.session.get(User, uid).files_position == 'above'
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'files_position': 'below'})
+        assert db.session.get(User, uid).files_position == 'below'
+        # Anything else is stored as NULL, which means below
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'files_position': 'sideways'})
+        assert db.session.get(User, uid).files_position is None
+        assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
+
+
+def test_account_page_offers_the_files_position_only_while_attachments_are_on(cleanup_users):
+    user = _mk_user(cleanup_users)
+    with _client_logged_in_as(user) as client:
+        with _attachments_setting(False):
+            page = client.get('/account').get_data(as_text=True)
+            assert 'name="files_position"' not in page
+            # The speaker stats do not depend on attachments
+            assert 'name="show_speaker_stats"' in page
+        with _attachments_setting(True):
+            assert 'name="files_position"' in client.get('/account').get_data(as_text=True)
 
 
 def test_account_preferences_keyboard_shortcuts_null_means_on(cleanup_users):

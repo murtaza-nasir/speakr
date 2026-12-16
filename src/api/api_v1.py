@@ -1731,6 +1731,9 @@ def get_current_user():
             'editor_autosave': bool(current_user.editor_autosave),
             # None means on (an account from before the setting).
             'keyboard_shortcuts': current_user.keyboard_shortcuts is not False,
+            # None means shown, and below the notes.
+            'show_speaker_stats': current_user.show_speaker_stats is not False,
+            'files_position': 'above' if current_user.files_position == 'above' else 'below',
             'auto_translation': bool(current_user.auto_translation),
             'notify_email_on_completion': bool(current_user.notify_email_on_completion),
             # The per-user diarize preference has had no control since Aug 2025

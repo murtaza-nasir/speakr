@@ -141,6 +141,12 @@ class User(db.Model, UserMixin):
     # On unless the user turns them off; NULL (an account from before the
     # column) means on.
     keyboard_shortcuts = db.Column(db.Boolean, default=True)
+    # The recording page. Speaker stats (the folded section under the summary
+    # and the sheet on a phone) are shown unless the user turns them off; NULL
+    # means shown. The files of a recording are listed 'below' or 'above' the
+    # notes; NULL means below.
+    show_speaker_stats = db.Column(db.Boolean, default=True)
+    files_position = db.Column(db.String(10), nullable=True)
     # Speaker-count entry mode in transcription UIs: 'range' (min/max)
     # or 'single' (one count, stored as min == max). Null means 'range' (#362).
     speaker_count_mode = db.Column(db.String(10), nullable=True)

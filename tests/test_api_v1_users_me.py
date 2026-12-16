@@ -57,6 +57,14 @@ def test_users_me_returns_authenticated_user():
         assert body["email_verified"] is True
         assert body["preferences"]["ui_language"] == "fr"
         assert body["preferences"]["extract_events"] is True
+        # The recording page: stats shown and files below the notes until changed
+        assert body["preferences"]["show_speaker_stats"] is True
+        assert body["preferences"]["files_position"] == "below"
+        user.show_speaker_stats = False
+        user.files_position = "above"
+        db.session.commit()
+        prefs = client.get("/api/v1/users/me").get_json()["preferences"]
+        assert prefs["show_speaker_stats"] is False and prefs["files_position"] == "above"
         assert body["group_memberships"] == []
         db.session.delete(user)
         db.session.commit()

@@ -940,6 +940,17 @@ def account():
             # form without it cannot turn them off.
             if 'keyboard_shortcuts_shown' in request.form:
                 current_user.keyboard_shortcuts = 'keyboard_shortcuts' in request.form
+            # Speaker stats on the recording page: the same rule, so a form
+            # without the checkbox cannot turn them off.
+            if 'show_speaker_stats_shown' in request.form:
+                current_user.show_speaker_stats = 'show_speaker_stats' in request.form
+            # Where the files of a recording are listed in the Notes tab: only
+            # when submitted (the radios are rendered while attachments are
+            # on). Anything other than the two known places is stored as
+            # NULL, which means below the notes.
+            if 'files_position' in request.form:
+                place = request.form.get('files_position')
+                current_user.files_position = place if place in ('below', 'above') else None
             # Auto-translation: only when the section rendered, and only if
             # the administrator allows it globally. The account page hides the
             # checkbox otherwise, so an absent field must not clear a value the
@@ -1283,6 +1294,7 @@ def account():
                            auto_speaker_labelling_threshold=current_user.auto_speaker_labelling_threshold or 'medium',
                            admin_disabled_auto_summarization=admin_disabled_auto_summarization,
                            auto_translation_available=auto_translation_available,
+                           attachments_enabled=bool(system_settings.get('enable_attachments')),
                            auto_summarization=current_user.auto_summarization if current_user.auto_summarization is not None else True,
                            inquire_allow_summaries=_inquire_availability['summaries'],
                            inquire_allow_notes=_inquire_availability['notes'],
