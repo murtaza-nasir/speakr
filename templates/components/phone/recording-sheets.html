@@ -108,7 +108,7 @@
         <i class="fas fa-calendar-alt" aria-hidden="true"></i><span class="ph-row__label" v-text="t('events.title')"></span>
         <span class="ph-row__val"><span class="ph-pill ph-pill--info" v-text="selectedRecording.events.length"></span></span>
     </button>
-    <button v-if="hasRecordingStats" type="button" class="ph-row" data-phone-action="stats" @click="openPhoneSheet('stats')">
+    <button v-if="showRecordingStats" type="button" class="ph-row" data-phone-action="stats" @click="openPhoneSheet('stats')">
         <i class="fas fa-chart-bar" aria-hidden="true"></i><span class="ph-row__label" v-text="t('phone.speakerStats')"></span>
     </button>
     <button type="button" class="ph-row" data-phone-action="info" @click="openPhoneSheet('info')">

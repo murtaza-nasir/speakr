@@ -7,7 +7,10 @@
      summaries. The reading view still scrolls inside the same flex
      surface via .tab-rail-scroll.
      Per-tab action buttons (Edit / Save) live in the right-rail
-     tab-bar action toolbar — that's why there's no save bar here. -->
+     tab-bar action toolbar — that's why there's no save bar here.
+     The speaker stats (desktop-stats-tab.html) are a folded section at
+     the end of every reading state, with or without a summary; they are
+     not rendered while the summary is edited. -->
 <div v-if="selectedTab === 'summary'" class="h-full flex flex-col overflow-hidden">
 
     <!-- In progress -->
@@ -16,6 +19,7 @@
             <div class="spinner spinner--lg"></div>
             <div class="empty__title" v-text="t('summary.summaryInProgress')"></div>
         </div>
+        {% include 'components/detail/desktop-stats-tab.html' %}
     </div>
 
     <!-- Empty state -->
@@ -45,14 +49,16 @@
                 </button>
             </div>
         </div>
+        {% include 'components/detail/desktop-stats-tab.html' %}
     </div>
 
     <!-- Reading mode — single flex-1 scroll surface, content padding
          is inside so the scrollbar runs the full edge. -->
     <div v-else-if="!editingSummary"
          class="flex-1 overflow-y-auto px-4 pt-4 pb-20 prose-flush"
-         tabindex="0" role="region" :aria-label="t('summary.title')"
-         v-html="summaryHtml">
+         tabindex="0" role="region" :aria-label="t('summary.title')">
+        <div class="prose-flush__body" v-html="summaryHtml"></div>
+        {% include 'components/detail/desktop-stats-tab.html' %}
     </div>
 
     <!-- Editing mode — EasyMDE is mounted onto the textarea below.

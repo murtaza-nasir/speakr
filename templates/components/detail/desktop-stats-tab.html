@@ -1,11 +1,20 @@
-<!-- Recording stats tab — per-speaker speaking time, %, turns, words and
-     WPM, plus a silence row. Only shown when the transcript has speaker
-     segments with start/end times (see hasRecordingStats computed). -->
-<div v-show="selectedTab === 'stats'" class="h-full overflow-y-auto px-5 py-4"
-     tabindex="0" role="region" :aria-label="t('stats.title')">
-    <div v-if="hasRecordingStats" class="space-y-5">
+<!-- Speaker stats of a recording on the desktop: per-speaker speaking time,
+     %, turns, words and WPM, plus a silence row. A folded section at the end
+     of the Summary tab (desktop-summary-tab.html), closed until it is opened;
+     the browser keeps whether it is open (statsExpanded, localStorage). Shown
+     when the transcript has speaker segments with start/end times and the
+     account shows speaker stats (showRecordingStats). On a phone the same
+     figures are a sheet (mobile-stats-panel.html). -->
+<details v-if="showRecordingStats" class="option-group pane-fold" data-stats-fold
+         :open="statsExpanded" @toggle="setStatsExpanded($event.target.open)">
+    <summary>
+        <i class="fas fa-chevron-right" aria-hidden="true"></i>
+        <span v-text="t('stats.title')"></span>
+        <span class="tab__count" :title="t('stats.speakers')" v-text="recordingStats.total.speakers"></span>
+    </summary>
+    <div class="pane-fold__body space-y-4" role="region" :aria-label="t('stats.title')">
         <!-- Headline metrics -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="pane-fold__tiles">
             <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md p-3">
                 <div class="t-label">${ t('stats.totalLength') }</div>
                 <div class="t-heading mt-1">${ recordingStats.total.durationLabel }</div>
@@ -28,7 +37,7 @@
         <div class="stats-speaker-card bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md overflow-x-auto"
              tabindex="0" role="region" :aria-label="t('stats.perSpeaker')">
             <div class="px-4 py-3 border-b border-[var(--border-primary)] flex items-center justify-between">
-                <h3 class="t-subhead">${ t('stats.perSpeaker') }</h3>
+                <div class="t-subhead" role="heading" aria-level="3">${ t('stats.perSpeaker') }</div>
                 <span class="t-meta">${ t('stats.sortedBySpeakingTime') }</span>
             </div>
             <table class="w-full text-sm">
@@ -81,10 +90,4 @@
             </table>
         </div>
     </div>
-
-    <div v-else class="empty">
-        <div class="empty__icon"><i class="fas fa-chart-bar"></i></div>
-        <div class="empty__title">${ t('stats.noStatsTitle') }</div>
-        <div class="empty__body">${ t('stats.noStatsBody') }</div>
-    </div>
-</div>
+</details>

@@ -45,12 +45,12 @@
                     @click="toggleEditSummary" :title="t('buttons.editSummary')">
                 <i class="fas fa-pen" aria-hidden="true"></i><span v-text="t('common.edit')"></span>
             </button>
-            <span v-if="(selectedRecording.events && selectedRecording.events.length > 0) || hasRecordingStats" class="ph-acts__end" data-phone-also>
+            <span v-if="(selectedRecording.events && selectedRecording.events.length > 0) || showRecordingStats" class="ph-acts__end" data-phone-also>
                 <button v-if="selectedRecording.events && selectedRecording.events.length > 0" type="button" class="ph-ib" data-phone-open="events"
                         @click="openPhoneSheet('events')" aria-haspopup="dialog" :aria-label="t('events.title')" :title="t('events.title')">
                     <i class="fas fa-calendar-alt" aria-hidden="true"></i><span class="ph-ib__badge" v-text="selectedRecording.events.length"></span>
                 </button>
-                <button v-if="hasRecordingStats" type="button" class="ph-ib" data-phone-open="stats"
+                <button v-if="showRecordingStats" type="button" class="ph-ib" data-phone-open="stats"
                         @click="openPhoneSheet('stats')" aria-haspopup="dialog" :aria-label="t('phone.speakerStats')" :title="t('phone.speakerStats')">
                     <i class="fas fa-chart-bar" aria-hidden="true"></i>
                 </button>

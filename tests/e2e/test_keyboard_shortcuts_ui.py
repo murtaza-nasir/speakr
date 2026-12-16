@@ -595,14 +595,31 @@ def test_tab_and_view_keys(desk):
     def tab_names():
         return page.evaluate("() => [...[...document.querySelectorAll('#mainContentColumns .tabs-bar')][1].querySelectorAll('.tab')].map((t) => t.querySelector('span').textContent.trim())")
 
+    # The speaker stats are a folded section at the end of the summary tab: is it open, and on the screen?
+    def stats():
+        return page.evaluate("""() => {
+            const fold = document.querySelector('#rightMainColumn [data-stats-fold]');
+            if (!fold) return null;
+            const box = fold.getBoundingClientRect();
+            const pane = document.querySelector('#rightMainColumn').getBoundingClientRect();
+            return { open: fold.open, inView: box.top >= pane.top && box.top < pane.bottom };
+        }""")
+
     # The seeded recording has two speakers, so it has speaker stats; it has no events
-    assert tab_names() == [en("summary.title"), en("notes.materials"), en("stats.title")]
+    assert tab_names() == [en("summary.title"), en("notes.title")]
     assert tabs() == en("summary.title")
+    page.evaluate("() => localStorage.removeItem('statsExpanded')")
+    desk.open(MEETING_TITLE)
+    assert stats() == {"open": False, "inView": True}
     desk.press("2")
-    assert tabs() == en("notes.materials")
+    assert tabs() == en("notes.title")
+    # 3 shows the summary tab, opens the speaker stats there and brings them into view
     desk.press("3")
-    assert tabs() == en("stats.title")
-    assert page.locator("#mainContentColumns").get_by_text("SPEAKER_00").first.is_visible(), "the speaker stats are not shown"
+    assert tabs() == en("summary.title")
+    desk.wait("() => document.querySelector('#rightMainColumn [data-stats-fold]')?.open === true")
+    assert stats() == {"open": True, "inView": True}
+    assert page.locator("#rightMainColumn [data-stats-fold]").get_by_text("SPEAKER_00").first.is_visible(), "the speaker stats are not shown"
+    assert page.evaluate("() => localStorage.getItem('statsExpanded')") == "true"
     desk.press("1")
     assert tabs() == en("summary.title")
     # Without events 4 has no button to stand for
@@ -622,14 +639,16 @@ def test_tab_and_view_keys(desk):
                                               "start_datetime": "2026-03-10T14:00:00", "end_datetime": "2026-03-10T14:30:00",
                                               "location": "Room 2", "attendees": ["Dana", "Marco"]}]}
     desk.open(MEETING_TITLE)
-    assert tab_names() == [en("summary.title"), en("notes.materials"), en("stats.title"), en("events.title")]
+    assert tab_names() == [en("summary.title"), en("notes.title"), en("events.title")]
     desk.press("4")
     assert tabs() == en("events.title")
     assert page.locator("#mainContentColumns").get_by_text("Design review").first.is_visible()
     desk.press("3")
-    assert tabs() == en("stats.title")
+    assert tabs() == en("summary.title")
+    assert stats() == {"open": True, "inView": True}
     desk.press("1")
     desk.check("events tab")
+    page.evaluate("() => localStorage.removeItem('statsExpanded')")
 
 
 def test_shift_e_edits_the_summary(desk):
@@ -703,7 +722,7 @@ def test_player_keys(desk):
         assert page.evaluate("() => window.__space") == [True, True]
 
         # Space on a focused button presses that button and plays nothing
-        notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.materials")).first
+        notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.title")).first
         notes.focus()
         desk.press("Space")
         assert notes.evaluate("(el) => el.classList.contains('is-active')"), "Space did not press the focused tab"
@@ -827,7 +846,7 @@ def test_enter_on_a_focused_button_presses_the_button(desk):
     desk.press("j" if desk.row_ids().index(opened) == 0 else "k")
     framed = desk.cursor()
     assert framed is not None and framed != opened
-    notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.materials")).first
+    notes = page.locator("#mainContentColumns .tabs-bar .tab", has_text=en("notes.title")).first
     notes.focus()
     desk.press("Enter")
     assert notes.evaluate("(el) => el.classList.contains('is-active')"), "Enter did not press the focused tab"
