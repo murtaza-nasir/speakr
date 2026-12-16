@@ -23,7 +23,8 @@ On S3 storage the objects under ``<key prefix>/`` in the configured bucket are
 listed in the same way.
 
 A file counts as referenced when a row points to it through
-``recording.audio_path``, ``upload_join_part.audio_path`` or (defensively,
+``recording.audio_path``, ``recording_attachment.locator``,
+``upload_join_part.audio_path`` or (defensively,
 since it holds the client's file name) ``recording_session.upload_filename``.
 Locators are resolved with the storage service, so ``local://`` keys,
 legacy absolute paths and legacy relative paths all map to the same file.
@@ -122,13 +123,15 @@ def _within(path: str, root: str) -> bool:
 
 def _rows():
     """Yield (table, row id, locator, audio deleted) for every stored path."""
-    from src.models import Recording, RecordingSession
+    from src.models import Recording, RecordingAttachment, RecordingSession
     from src.models.upload_join import UploadJoinPart
 
     for rid, locator, deleted_at in (db.session.query(Recording.id, Recording.audio_path,
                                                       Recording.audio_deleted_at)
                                      .filter(Recording.audio_path.isnot(None))):
         yield 'recording', rid, locator, deleted_at is not None
+    for aid, locator in db.session.query(RecordingAttachment.id, RecordingAttachment.locator):
+        yield 'recording_attachment', aid, locator, False
     for pid, locator in (db.session.query(UploadJoinPart.id, UploadJoinPart.audio_path)
                          .filter(UploadJoinPart.audio_path.isnot(None))):
         yield 'upload_join_part', pid, locator, False
@@ -143,7 +146,7 @@ def _rows():
 def collect_references(storage) -> References:
     """Every file or object a row refers to, and the rows whose file is missing.
 
-    Missing-file detection covers recording and upload_join_part rows with a
+    Missing-file detection covers media, attachment and upload part rows with a
     local locator; a recording whose audio was deleted on purpose (audio
     deleted by retention) is not reported.
     """

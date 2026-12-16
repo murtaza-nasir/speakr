@@ -23,7 +23,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import Recording, RecordingSession, User
+from src.models import Recording, RecordingAttachment, RecordingSession, User
 from src.models.upload_join import UploadJoinPart
 from src.services import unreferenced_files as uf
 from src.services.storage.factory import StorageSettings
@@ -96,6 +96,7 @@ def layout(env):
     f['legacy_abs'] = _touch(os.path.join(root, _name('.mp3')))
     f['legacy_rel'] = _touch(os.path.join(root, _name('.m4a')))
     f['legacy_rel_prefix'] = _touch(os.path.join(month, _name('.wav')))
+    f['attachment'] = _touch(os.path.join(month, '7', _name('')))
     f['join_part'] = _touch(os.path.join(month, 'join', _name()))
     f['session_name'] = _touch(os.path.join(root, _name('.ogg')))
     f['stray'] = _touch(os.path.join(month, '9', _name()))
@@ -107,7 +108,9 @@ def layout(env):
     f['dotfile'] = _touch(os.path.join(month, '.partial'))
 
     rel = os.path.relpath(f['locator'], root).replace(os.sep, '/')
-    _rec(user, f'local://{rel}')
+    rid = _rec(user, f'local://{rel}')
+    db.session.add(RecordingAttachment(recording_id=rid, filename='slides.pdf', file_size=10,
+                                       locator=storage.build_local_locator_from_path(f['attachment'])))
     _rec(user, f['legacy_abs'])
     _rec(user, os.path.basename(f['legacy_rel']))
     _rec(user, os.path.relpath(f['legacy_rel_prefix'], root).replace(os.sep, '/'))
@@ -148,7 +151,7 @@ def test_every_reference_form_keeps_its_file(layout):
     result = uf.scan(storage, now=datetime.utcnow() + LATER)
     found = {c.path for c in result.candidates}
     assert found == {f['stray'], f['legacy_stray']}
-    assert result.referenced >= 6
+    assert result.referenced >= 7
 
 
 def test_protected_and_hidden_files_are_never_listed(layout):

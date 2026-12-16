@@ -319,8 +319,9 @@ def delete(job_id, user, *, admin=False):
             # Every processing job of the recording goes first.
             ProcessingJob.query.filter_by(recording_id=recording.id).delete()
             # The session of a failed browser recording holds its title and notes.
-            from src.services.recording_deletion import forget_recording_sessions
+            from src.services.recording_deletion import delete_attachment_files, forget_recording_sessions
             forget_recording_sessions(recording.id)
+            delete_attachment_files(recording)
             db.session.delete(recording)
             recording_deleted = True
         else:
