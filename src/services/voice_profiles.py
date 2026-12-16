@@ -92,7 +92,7 @@ def cosine(a, b):
     return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 
-def chunk_match_threshold():
+def chunk_match_threshold(space_id=None):
     """Similarity from which a chunk label is taken for a voice of an earlier chunk.
 
     A wrong match puts two people under one label, and that cannot be split
@@ -104,7 +104,7 @@ def chunk_match_threshold():
     or when the space cannot be read, CHUNK_MATCH_SIMILARITY applies.
     """
     try:
-        calibrated = calibrated_threshold(current_space_id())
+        calibrated = calibrated_threshold(current_space_id() if space_id is None else space_id)
     except Exception as err:
         logger.debug(f"No calibrated threshold for chunk voice matching: {err}")
         calibrated = None

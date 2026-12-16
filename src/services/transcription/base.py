@@ -277,6 +277,9 @@ class TranscriptionResponse:
     # Raw response for debugging
     raw_response: Optional[Dict[str, Any]] = None
 
+    # Set by the worker for local vectors. Connector vectors use the backend's space.
+    speaker_embeddings_space_id: Optional[int] = None
+
     def normalize_speaker_labels(self) -> Dict[Any, str]:
         """
         Bring the speaker labels of this result to the form SPEAKER_NN.

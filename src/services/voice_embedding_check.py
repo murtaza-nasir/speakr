@@ -444,7 +444,9 @@ def _spaces(fn):
 
 def _initialize_spaces(vp, reference):
     from src.models import VoiceEmbeddingSpace
-    if VoiceEmbeddingSpace.query.count() == 0:
+    # A local extractor can have its own row before the first backend check.
+    # It has no canary and must not prevent the legacy profiles being assigned.
+    if not any(space.canary_embedding for space in VoiceEmbeddingSpace.query.all()):
         vp.register_space(reference['embedding'], reference.get('backend_fingerprint'))
 
 

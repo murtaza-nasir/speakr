@@ -1565,7 +1565,7 @@ def extract_audio_from_video(video_filepath, output_format='mp3', cleanup_origin
         raise
 
 
-def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
+def merge_diarized_chunks(chunk_results, *, embeddings_out=None, space_id=None):
     """
     Merge text and time-offset segments. A service can restart its labels
     on each chunk. Reuse a prior label only for a clear voice match and
@@ -1579,6 +1579,7 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
     Args:
         chunk_results: List of chunk results with 'transcription', 'segments', 'start_time'
         embeddings_out: Optional dict to receive unit vectors keyed by the merged labels.
+        space_id: Calibrate local vectors in their own space. Defaults to the backend.
 
     Returns:
         Tuple of (merged_text, merged_segments, all_speakers)
@@ -1627,7 +1628,7 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
                 match_voices = bool(_self.MATCH_SPEAKERS_ACROSS_CHUNKS)
             if match_voices:
                 if threshold is None and voice_sums:
-                    threshold = chunk_match_threshold()
+                    threshold = chunk_match_threshold(space_id)
                 # With no earlier voice there is nothing to compare, and the
                 # threshold is not used.
                 speaker_remap, vectors = match_chunk_voices(
@@ -1724,7 +1725,7 @@ def merge_diarized_chunks(chunk_results, *, embeddings_out=None):
     return merged_text, merged_segments, sorted(list(all_speakers))
 
 
-def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, language, diarize=False, hotwords=None, initial_prompt=None, transcription_model=None, task_scope=None):
+def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, language, diarize=False, hotwords=None, initial_prompt=None, transcription_model=None, task_scope=None, *, allow_local_embeddings=False):
     """
     Transcribe a large audio file using chunking with the connector architecture.
 
@@ -1940,10 +1941,23 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
             current_app.logger.info(f"Merging {len(chunk_results)} chunk transcriptions...")
 
             if use_diarization:
+                # Wait for the last response before deciding. A backend may
+                # supply vectors for some chunks only. Never mix two spaces.
+                space_id = None
+                if (allow_local_embeddings and os.environ.get('LOCAL_SPEAKER_EMBEDDING_MODEL')
+                        and not any(part.get('speaker_embeddings') for part in chunk_results)
+                        and _self.MATCH_SPEAKERS_ACROSS_CHUNKS):
+                    from src.services.local_voice_embeddings import extract
+                    local = extract(((chunk['path'], part.get('segments'))
+                                     for chunk, part in zip(chunks, chunk_results)), job)
+                    if local:
+                        space_id, vectors = local
+                        for part, by_label in zip(chunk_results, vectors):
+                            part['speaker_embeddings'] = by_label
                 # For diarized chunks, merge text AND segments with adjusted timestamps
                 embeddings = {}
                 merged_text, merged_segments, all_speakers = merge_diarized_chunks(
-                    chunk_results, embeddings_out=embeddings)
+                    chunk_results, embeddings_out=embeddings, space_id=space_id)
 
                 if not merged_text.strip():
                     raise ChunkProcessingError("Merged transcription is empty")
@@ -1960,6 +1974,7 @@ def transcribe_chunks_with_connector(connector, filepath, filename, mime_type, l
                     segments=merged_segments,
                     speakers=all_speakers,
                     speaker_embeddings=embeddings or None,
+                    speaker_embeddings_space_id=space_id if embeddings else None,
                     provider=connector.PROVIDER_NAME,
                     model=getattr(connector, 'model', 'unknown')
                 )
@@ -2397,6 +2412,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             initial_prompt=initial_prompt,
                             transcription_model=transcription_model,
                             task_scope=f"speakr-{recording.id}" if recording else None,
+                            allow_local_embeddings=True,
                         )
                         # A safe point: the result is dropped, nothing of it is stored.
                         job.check_cancel()
@@ -2494,6 +2510,12 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             recording.transcription = response.to_storage_format()
                             identified_speakers = {seg.identified_speaker for seg in response.segments
                                                    if getattr(seg, 'identified_speaker', None)}
+                            if should_diarize and not getattr(response, 'speaker_embeddings', None):
+                                from src.services.local_voice_embeddings import extract
+                                local = extract([(actual_filepath, response.segments)], job)
+                                if local:
+                                    response.speaker_embeddings_space_id, vectors = local
+                                    response.speaker_embeddings = vectors[0]
                             current_app.logger.info(f"Transcription completed with {len(response.segments)} segments and {len(response.speakers or [])} speakers")
                         else:
                             # Store as plain text (ensure it's a string)
@@ -2637,12 +2659,16 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # merge returns a string.
             result = chunk_result if should_chunk else response
             recording.speaker_embeddings = getattr(result, 'speaker_embeddings', None) or None
+            local_space = getattr(result, 'speaker_embeddings_space_id', None)
+            recording.speaker_embeddings_space_id = (
+                local_space if recording.speaker_embeddings and isinstance(local_space, int) else None)
             if recording.speaker_embeddings:
                 current_app.logger.info(f"Stored speaker embeddings for speakers: {list(recording.speaker_embeddings)}")
             try:
                 from src.services.voice_profiles import current_space_id, forget_recording_samples
                 forget_recording_samples(recording)
-                recording.speaker_embeddings_space_id = current_space_id() if recording.speaker_embeddings else None
+                if recording.speaker_embeddings and recording.speaker_embeddings_space_id is None:
+                    recording.speaker_embeddings_space_id = current_space_id()
             except Exception as vp_err:
                 current_app.logger.warning(f"Could not reset voice samples for recording {recording_id}: {vp_err}")
 
