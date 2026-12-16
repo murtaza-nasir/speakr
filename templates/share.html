@@ -268,14 +268,17 @@
                         </div>
                         {% endif %}
                         {% if files %}
-                        <!-- The files the link includes, below the notes: download only -->
-                        <section class="files share-files share-print-hide flex-shrink-0" data-recording-files="below" :aria-label="t('attachments.title')">
-                            <div class="files__head">
-                                <span class="files__title"><span v-text="t('attachments.title')"></span><span class="tab__count">{{ files|length }}</span></span>
-                                <span class="files__rule" aria-hidden="true"></span>
+                        <!-- The files the link includes, docked below the notes and open: download only -->
+                        <details open class="option-group pane-dock share-files share-print-hide" data-recording-files="below">
+                            <summary>
+                                <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                                <span v-text="t('attachments.title')"></span>
+                                <span class="tab__count">{{ files|length }}</span>
+                            </summary>
+                            <div class="pane-dock__body" role="region" :aria-label="t('attachments.title')">
+                                {% with public_link = true %}{% include 'components/detail/attachment-list.html' %}{% endwith %}
                             </div>
-                            {% with public_link = true %}{% include 'components/detail/attachment-list.html' %}{% endwith %}
-                        </section>
+                        </details>
                         {% endif %}
                     </div>
                     {% endif %}

@@ -595,14 +595,14 @@ def test_tab_and_view_keys(desk):
     def tab_names():
         return page.evaluate("() => [...[...document.querySelectorAll('#mainContentColumns .tabs-bar')][1].querySelectorAll('.tab')].map((t) => t.querySelector('span').textContent.trim())")
 
-    # The speaker stats are a folded section at the end of the summary tab: is it open, and on the screen?
+    # The speaker stats are a fold docked at an edge of the summary tab: is it open, and whole on the screen?
     def stats():
         return page.evaluate("""() => {
             const fold = document.querySelector('#rightMainColumn [data-stats-fold]');
             if (!fold) return null;
             const box = fold.getBoundingClientRect();
             const pane = document.querySelector('#rightMainColumn').getBoundingClientRect();
-            return { open: fold.open, inView: box.top >= pane.top && box.top < pane.bottom };
+            return { open: fold.open, inView: box.top >= pane.top && box.bottom <= pane.bottom + 1 && box.height > 0 };
         }""")
 
     # The seeded recording has two speakers, so it has speaker stats; it has no events
@@ -613,7 +613,7 @@ def test_tab_and_view_keys(desk):
     assert stats() == {"open": False, "inView": True}
     desk.press("2")
     assert tabs() == en("notes.title")
-    # 3 shows the summary tab, opens the speaker stats there and brings them into view
+    # 3 shows the summary tab and opens the speaker stats there; docked, they are in view without scrolling
     desk.press("3")
     assert tabs() == en("summary.title")
     desk.wait("() => document.querySelector('#rightMainColumn [data-stats-fold]')?.open === true")

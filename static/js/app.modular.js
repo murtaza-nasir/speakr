@@ -1761,7 +1761,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const showTimestampsSimpleView = ref(false);     // User pref: display timestamps in simple view
             const editorAutosave = ref(false);                // User pref: autosave transcript editor
             const audioPlayerPosition = ref('bottom');        // User pref: 'bottom' or 'top' for desktop player placement
-            const filesPosition = ref('below');               // User pref: the Files section 'below' or 'above' the notes
+            const filesPosition = ref('below');               // User pref: the files docked 'below' (bottom) or 'above' (top) in the Notes tab
+            const statsPosition = ref('below');               // User pref: the speaker stats docked 'below' or 'above' in the Summary tab
             const showSpeakerStats = ref(true);               // User pref: speaker stats under the summary and on the phone
             const currentUserName = ref('');
             const canDeleteRecordings = ref(true);
@@ -1945,6 +1946,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // folded section under the summary on the desktop, the sheet on a
             // phone. Whether the section is open is kept in this browser.
             const showRecordingStats = computed(() => hasRecordingStats.value && showSpeakerStats.value);
+            const statsAbove = computed(() => statsPosition.value === 'above');
             const statsExpanded = ref(localStorage.getItem('statsExpanded') === 'true');
             const setStatsExpanded = (open) => {
                 if (statsExpanded.value === !!open) return;
@@ -2073,7 +2075,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 showSortOptions, currentLanguage, currentLanguageName, availableLanguages, showLanguageMenu,
                 colorSchemes, isMobileScreen, isMobileDevice,
                 summaryWordCount, notesWordCount, recordingStats, hasRecordingStats,
-                showRecordingStats, statsExpanded, setStatsExpanded, filesPosition, showSpeakerStats,
+                showRecordingStats, statsExpanded, setStatsExpanded, statsAbove, statsPosition, filesPosition, showSpeakerStats,
 
                 // Upload
                 uploadQueue, allJobs, currentlyProcessingFile, processingProgress, processingMessage,
@@ -4773,6 +4775,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const pos = appElement.dataset.audioPlayerPosition;
                     audioPlayerPosition.value = (pos === 'top') ? 'top' : 'bottom';
                     filesPosition.value = appElement.dataset.filesPosition === 'above' ? 'above' : 'below';
+                    statsPosition.value = appElement.dataset.statsPosition === 'above' ? 'above' : 'below';
                     showSpeakerStats.value = appElement.dataset.showSpeakerStats !== 'False';
                     currentUserName.value = appElement.dataset.currentUserName || '';
                     defaultTranslationLanguage.value = appElement.dataset.defaultTranslationLanguage || '';

@@ -97,8 +97,7 @@ def test_server_html_is_sanitized_in_summary_and_notes():
 
         summary_tab = re.compile(rf"^\s*{re.escape(en('summary.title'))}\s*\d*\s*$")
         page.locator("button.tab:visible").filter(has_text=summary_tab).first.click()
-        # The rendered summary; the region also holds the folded speaker stats, which have a table of their own
-        summary = page.locator(f'[role="region"][aria-label="{en("summary.title")}"] > .prose-flush__body')
+        summary = page.locator(f'[role="region"][aria-label="{en("summary.title")}"]')
         summary.locator("h2").wait_for(state="visible", timeout=30000)
         assert summary.locator("h2").inner_text() == "Decisions"
         assert summary.locator("li strong").inner_text() == "approved"

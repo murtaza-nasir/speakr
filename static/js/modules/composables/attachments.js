@@ -1,11 +1,11 @@
 /** Files belong to the recording: the owner adds and removes them, every viewer downloads them. */
 import { createApiClient } from '../utils/api.js';
 import { confirmDialog } from '../utils/dialogs.js';
-import { FILES_SHOWN, attachmentIcon, shownAttachments } from '../utils/attachment-list.js';
+import { attachmentIcon } from '../utils/attachment-list.js';
 
 export function useAttachments(state, { t, showToast }) {
     const { selectedRecording, csrfToken, maxAttachmentSizeMB, maxAttachmentsPerRecording, filesPosition } = state;
-    const { computed, ref, watch } = Vue;
+    const { computed, ref } = Vue;
     const api = createApiClient(csrfToken);
     const pending = ref(new Set());
     const busy = computed(() => pending.value.has(selectedRecording.value?.id));
@@ -18,14 +18,18 @@ export function useAttachments(state, { t, showToast }) {
     const attachments = computed(() => available.value ? selectedRecording.value.attachments : []);
     const canManageAttachments = computed(() => available.value && !!selectedRecording.value.is_owner);
     const filesAbove = computed(() => filesPosition?.value === 'above');
-    const filesExpanded = ref(false);
-    const visibleAttachments = computed(() => shownAttachments(attachments.value, filesExpanded.value));
+    // The fold of the files is closed until the reader opens it; the browser
+    // keeps the choice, as it does for the speaker stats.
+    const filesExpanded = ref(localStorage.getItem('filesExpanded') === 'true');
+    const setFilesExpanded = (open) => {
+        if (filesExpanded.value === !!open) return;
+        filesExpanded.value = !!open;
+        localStorage.setItem('filesExpanded', filesExpanded.value);
+    };
     const filesFull = computed(() => {
         const max = maxAttachmentsPerRecording?.value;
         return !!max && attachments.value.length >= max;
     });
-    // Each recording opens with its list folded.
-    watch(() => selectedRecording.value?.id, () => { filesExpanded.value = false; });
 
     const base = (id) => `/api/recordings/${id}/attachments`;
     const attachmentUrl = (item) => `${base(selectedRecording.value.id)}/${item.id}`;
@@ -105,8 +109,8 @@ export function useAttachments(state, { t, showToast }) {
     };
 
     return {
-        attachments, visibleAttachments, canManageAttachments, attachmentsBusy: busy,
-        filesAbove, filesExpanded, filesFull, filesShown: FILES_SHOWN, attachLabel,
+        attachments, canManageAttachments, attachmentsBusy: busy,
+        filesAbove, filesExpanded, setFilesExpanded, filesFull, attachLabel,
         attachmentUrl, attachmentIcon, uploadAttachments, deleteAttachment,
     };
 }

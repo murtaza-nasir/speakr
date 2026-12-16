@@ -1,20 +1,23 @@
 <!-- Speaker stats of a recording on the desktop: per-speaker speaking time,
-     %, turns, words and WPM, plus a silence row. A folded section at the end
-     of the Summary tab (desktop-summary-tab.html), closed until it is opened;
-     the browser keeps whether it is open (statsExpanded, localStorage). Shown
-     when the transcript has speaker segments with start/end times and the
-     account shows speaker stats (showRecordingStats). On a phone the same
-     figures are a sheet (mobile-stats-panel.html). -->
-<details v-if="showRecordingStats" class="option-group pane-fold" data-stats-fold
+     %, turns, words and WPM, plus a silence row. A fold docked at the bottom
+     edge of the Summary pane, or at its top edge (stats_place; the account's
+     stats_position decides which of the two is rendered), in every state of
+     the summary. Closed until it is opened; the browser keeps whether it is
+     open (statsExpanded, localStorage). Shown when the transcript has speaker
+     segments with start/end times and the account shows speaker stats
+     (showRecordingStats). On a phone the same figures are a sheet
+     (mobile-stats-panel.html). -->
+<details v-if="showRecordingStats && {{ 'statsAbove' if stats_place == 'above' else '!statsAbove' }}"
+         class="option-group pane-dock{{ ' pane-dock--top' if stats_place == 'above' else '' }}" data-stats-fold data-stats-place="{{ stats_place }}"
          :open="statsExpanded" @toggle="setStatsExpanded($event.target.open)">
     <summary>
         <i class="fas fa-chevron-right" aria-hidden="true"></i>
         <span v-text="t('stats.title')"></span>
         <span class="tab__count" :title="t('stats.speakers')" v-text="recordingStats.total.speakers"></span>
     </summary>
-    <div class="pane-fold__body space-y-4" role="region" :aria-label="t('stats.title')">
+    <div class="pane-dock__body space-y-4" role="region" :aria-label="t('stats.title')">
         <!-- Headline metrics -->
-        <div class="pane-fold__tiles">
+        <div class="pane-dock__tiles">
             <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md p-3">
                 <div class="t-label">${ t('stats.totalLength') }</div>
                 <div class="t-heading mt-1">${ recordingStats.total.durationLabel }</div>

@@ -1,8 +1,7 @@
-{# The rows of the Files section, shared by the recording page and the public
-   share page (public_link: download only). More than filesShown files are
-   folded behind "Show all N files". #}
+{# The rows of the files of a recording, shared by the recording page and the
+   public share page (public_link: download only). #}
 <div class="files__list" role="list">
-    <div v-for="item in visibleAttachments" :key="item.id" class="file-row" role="listitem">
+    <div v-for="item in attachments" :key="item.id" class="file-row" role="listitem">
         <i class="far file-row__icon" :class="attachmentIcon(item.filename)" aria-hidden="true"></i>
         <a class="file-row__name" :href="attachmentUrl(item)" download
            :aria-label="t('common.download') + ' ' + item.filename" :title="item.filename"><bdi v-text="item.filename"></bdi></a>
@@ -19,8 +18,3 @@
         {% endif %}
     </div>
 </div>
-<button v-if="attachments.length > filesShown" type="button" class="files__more" data-files-more
-        :aria-expanded="filesExpanded ? 'true' : 'false'" @click="filesExpanded = !filesExpanded">
-    <i class="fas fa-chevron-right" aria-hidden="true"></i>
-    <span v-text="filesExpanded ? t('attachments.showFewer') : t('attachments.showAll', { count: attachments.length })"></span>
-</button>

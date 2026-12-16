@@ -465,7 +465,7 @@ def test_account_preferences_show_speaker_stats_null_means_on(cleanup_users):
 
 
 def test_account_preferences_files_position(cleanup_users):
-    # Below the notes unless the user chooses above; NULL means below.
+    # At the bottom of the Notes tab unless the user chooses the top; NULL means the bottom.
     user = _mk_user(cleanup_users)
     uid = user.id
     assert user.files_position is None
@@ -489,6 +489,46 @@ def test_account_preferences_files_position(cleanup_users):
         assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
 
 
+def test_account_preferences_stats_position(cleanup_users):
+    # At the bottom of the Summary tab unless the user chooses the top; NULL means the bottom.
+    user = _mk_user(cleanup_users)
+    uid = user.id
+    assert user.stats_position is None
+    # The speaker stats do not depend on attachments
+    with _attachments_setting(False), _client_logged_in_as(user) as client:
+        assert 'data-stats-position="below"' in client.get('/').get_data(as_text=True)
+        page = client.get('/account').get_data(as_text=True)
+        assert 'name="stats_position" value="below" checked' in page
+        assert 'name="stats_position" value="above" checked' not in page
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'stats_position': 'above'})
+        assert db.session.get(User, uid).stats_position == 'above'
+        # The place of the files is another choice
+        assert db.session.get(User, uid).files_position is None
+        assert 'data-stats-position="above"' in client.get('/').get_data(as_text=True)
+        assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
+        assert 'name="stats_position" value="above" checked' in client.get('/account').get_data(as_text=True)
+        # A form without the radios leaves the choice alone
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
+        assert db.session.get(User, uid).stats_position == 'above'
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'files_position': 'above'})
+        assert db.session.get(User, uid).stats_position == 'above'
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'stats_position': 'below'})
+        assert db.session.get(User, uid).stats_position == 'below'
+        # Anything else is stored as NULL, which means the bottom
+        client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'stats_position': 'sideways'})
+        assert db.session.get(User, uid).stats_position is None
+        assert 'data-stats-position="below"' in client.get('/').get_data(as_text=True)
+
+
+def test_account_page_names_the_two_places_alike(cleanup_users):
+    user = _mk_user(cleanup_users)
+    with _attachments_setting(True), _client_logged_in_as(user) as client:
+        page = client.get('/account').get_data(as_text=True)
+    for words in ('Bottom of the Summary tab', 'Top of the Summary tab', 'Bottom of the Notes tab', 'Top of the Notes tab'):
+        assert f'>{words}<' in page, words
+    assert 'Below the notes<' not in page and 'Above the notes<' not in page
+
+
 def test_account_page_offers_the_files_position_only_while_attachments_are_on(cleanup_users):
     user = _mk_user(cleanup_users)
     with _client_logged_in_as(user) as client:
@@ -497,6 +537,7 @@ def test_account_page_offers_the_files_position_only_while_attachments_are_on(cl
             assert 'name="files_position"' not in page
             # The speaker stats do not depend on attachments
             assert 'name="show_speaker_stats"' in page
+            assert 'name="stats_position"' in page
         with _attachments_setting(True):
             assert 'name="files_position"' in client.get('/account').get_data(as_text=True)
 

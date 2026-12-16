@@ -8,22 +8,23 @@
      surface via .tab-rail-scroll.
      Per-tab action buttons (Edit / Save) live in the right-rail
      tab-bar action toolbar — that's why there's no save bar here.
-     The speaker stats (desktop-stats-tab.html) are a folded section at
-     the end of every reading state, with or without a summary; they are
-     not rendered while the summary is edited. -->
-<div v-if="selectedTab === 'summary'" class="h-full flex flex-col overflow-hidden">
+     The pane is a column of two regions (.pane-split): the summary in
+     one of its states, which scrolls on its own, and the speaker stats
+     (desktop-stats-tab.html), a fold docked at the bottom or the top edge
+     of the pane in every state. -->
+<div v-if="selectedTab === 'summary'" class="pane-split">
+    {% with stats_place = 'above' %}{% include 'components/detail/desktop-stats-tab.html' %}{% endwith %}
 
     <!-- In progress -->
-    <div v-if="isSummarizing(selectedRecording)" class="flex-1 overflow-y-auto px-4 py-4">
+    <div v-if="isSummarizing(selectedRecording)" class="pane-split__main overflow-y-auto px-4 py-4">
         <div class="empty">
             <div class="spinner spinner--lg"></div>
             <div class="empty__title" v-text="t('summary.summaryInProgress')"></div>
         </div>
-        {% include 'components/detail/desktop-stats-tab.html' %}
     </div>
 
     <!-- Empty state -->
-    <div v-else-if="!selectedRecording.summary" class="flex-1 overflow-y-auto px-4 py-4">
+    <div v-else-if="!selectedRecording.summary" class="pane-split__main overflow-y-auto px-4 py-4">
         <div class="empty">
             <div class="empty__icon"><i class="fas fa-file-alt"></i></div>
             <div class="empty__title" v-text="t('summary.noSummary')"></div>
@@ -49,16 +50,14 @@
                 </button>
             </div>
         </div>
-        {% include 'components/detail/desktop-stats-tab.html' %}
     </div>
 
     <!-- Reading mode — single flex-1 scroll surface, content padding
          is inside so the scrollbar runs the full edge. -->
     <div v-else-if="!editingSummary"
-         class="flex-1 overflow-y-auto px-4 pt-4 pb-20 prose-flush"
-         tabindex="0" role="region" :aria-label="t('summary.title')">
-        <div class="prose-flush__body" v-html="summaryHtml"></div>
-        {% include 'components/detail/desktop-stats-tab.html' %}
+         class="pane-split__main overflow-y-auto px-4 pt-4 pb-20 prose-flush"
+         tabindex="0" role="region" :aria-label="t('summary.title')"
+         v-html="summaryHtml">
     </div>
 
     <!-- Editing mode — EasyMDE is mounted onto the textarea below.
@@ -67,7 +66,7 @@
          .EasyMDEContainer { ... } in styles.css) — without it the
          editor falls back to its un-themed default appearance with
          auto-grow height that extends past the viewport. -->
-    <div v-else class="flex-1 flex flex-col overflow-hidden px-4 py-4">
+    <div v-else class="pane-split__main flex flex-col overflow-hidden px-4 py-4">
         <div class="markdown-editor-container flex-1 min-h-0 flex flex-col">
             <textarea ref="summaryMarkdownEditor"
                       v-model="selectedRecording.summary"
@@ -79,4 +78,5 @@
             <span>${ t('summary.editingSaveHint') }</span>
         </div>
     </div>
+    {% with stats_place = 'below' %}{% include 'components/detail/desktop-stats-tab.html' %}{% endwith %}
 </div>

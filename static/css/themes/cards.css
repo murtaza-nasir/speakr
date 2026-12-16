@@ -622,6 +622,15 @@ html[data-ui-theme="cards"] #rightMainColumn .prose-flush {
     font-size: var(--c-fs-base);
     line-height: 1.6;
 }
+/* the fold docked under or over it (speaker stats, files): a card of the same make */
+html[data-ui-theme="cards"] #rightMainColumn .pane-dock {
+    margin: 0 14px 14px;
+    background: var(--c-surface);
+    border: 1px solid var(--c-divider);
+    border-radius: var(--c-r-md);
+    box-shadow: var(--c-e1);
+}
+html[data-ui-theme="cards"] #rightMainColumn .pane-dock--top { margin: 14px 14px 0; }
 html[data-ui-theme="cards"] .summary-box h1,
 html[data-ui-theme="cards"] .summary-box h2,
 html[data-ui-theme="cards"] .summary-box h3,

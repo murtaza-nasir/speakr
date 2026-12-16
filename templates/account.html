@@ -1089,7 +1089,8 @@
                                 </div>
 
                                 <!-- The recording page: the speaker stats (a folded section
-                                     under the summary, a sheet on a phone) and, while the
+                                     docked in the Summary tab, a sheet on a phone), the edge
+                                     the stats are docked at and, while the
                                      administrator allows attachments, the place of the
                                      files in the Notes tab. -->
                                 <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide pt-4" data-i18n="display.recordingPageSection">Recording page</h3>
@@ -1098,25 +1099,43 @@
                                     <input type="checkbox" id="prefShowSpeakerStats" name="show_speaker_stats" {% if current_user.show_speaker_stats is not sameas false %}checked{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] rounded focus:ring-[var(--border-focus)] bg-[var(--bg-input)]">
                                     <span class="flex-1">
                                         <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.showSpeakerStats">Show speaker stats</span>
-                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.showSpeakerStatsHelp">Speaking time, turns and words per speaker, in a folded section under the summary and in the actions of a recording on a phone. On by default.</span>
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.showSpeakerStatsHelp">Speaking time, turns and words per speaker, in a fold of the Summary tab and in the actions of a recording on a phone. On by default.</span>
                                     </span>
                                 </label>
+                                <p class="text-xs text-[var(--text-muted)]" data-i18n="display.statsPositionHelp">Where the speaker stats are docked on a computer</p>
+                                {% set spos = current_user.stats_position or 'below' %}
+                                <div class="grid grid-cols-2 gap-2" data-stats-position>
+                                    <label class="flex items-start gap-2 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">
+                                        <input type="radio" name="stats_position" value="below" {% if spos != 'above' %}checked{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] focus:ring-[var(--border-focus)]">
+                                        <span class="flex-1">
+                                            <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.statsPositionBelow">Bottom of the Summary tab</span>
+                                            <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.statsPositionBelowHelp">Below the summary. Default.</span>
+                                        </span>
+                                    </label>
+                                    <label class="flex items-start gap-2 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">
+                                        <input type="radio" name="stats_position" value="above" {% if spos == 'above' %}checked{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] focus:ring-[var(--border-focus)]">
+                                        <span class="flex-1">
+                                            <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.statsPositionAbove">Top of the Summary tab</span>
+                                            <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.statsPositionAboveHelp">Above the summary.</span>
+                                        </span>
+                                    </label>
+                                </div>
                                 {% if attachments_enabled %}
-                                <p class="text-xs text-[var(--text-muted)]" data-i18n="display.filesPositionHelp">Where the files attached to a recording are listed in the Notes tab</p>
+                                <p class="text-xs text-[var(--text-muted)]" data-i18n="display.filesPositionHelp">Where the files of a recording are docked</p>
                                 {% set fpos = current_user.files_position or 'below' %}
                                 <div class="grid grid-cols-2 gap-2" data-files-position>
                                     <label class="flex items-start gap-2 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">
                                         <input type="radio" name="files_position" value="below" {% if fpos != 'above' %}checked{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] focus:ring-[var(--border-focus)]">
                                         <span class="flex-1">
-                                            <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.filesPositionBelow">Below the notes</span>
-                                            <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.filesPositionBelowHelp">After the text of the notes. Default.</span>
+                                            <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.filesPositionBelow">Bottom of the Notes tab</span>
+                                            <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.filesPositionBelowHelp">Below the notes. Default.</span>
                                         </span>
                                     </label>
                                     <label class="flex items-start gap-2 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">
                                         <input type="radio" name="files_position" value="above" {% if fpos == 'above' %}checked{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] focus:ring-[var(--border-focus)]">
                                         <span class="flex-1">
-                                            <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.filesPositionAbove">Above the notes</span>
-                                            <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.filesPositionAboveHelp">Before the text of the notes.</span>
+                                            <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="display.filesPositionAbove">Top of the Notes tab</span>
+                                            <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="display.filesPositionAboveHelp">Above the notes.</span>
                                         </span>
                                     </label>
                                 </div>

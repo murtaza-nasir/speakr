@@ -40,6 +40,8 @@
          or the page still shows the list's row of the recording ('row'). -->
     <div v-if="isMobile" class="ph-detail" data-phone-detail
          :data-phone-record="selectedRecording.transcription !== undefined ? 'full' : 'row'">
+        <!-- The files of the recording, docked above or below the notes -->
+        <template v-if="mobileTab === 'notes'">{% with files_place = 'above' %}{% include 'components/detail/attachments.html' %}{% endwith %}</template>
         <div class="ph-scroll" :class="{ 'ph-scroll--fill': phoneFill }" data-phone-scroll
              tabindex="0" role="region" :aria-label="selectedRecording.title || t('help.untitled')">
             {% include 'components/phone/details.html' %}
@@ -48,6 +50,7 @@
             {% include 'components/detail/mobile-notes-panel.html' %}
             {% include 'components/detail/mobile-chat-panel.html' %}
         </div>
+        <template v-if="mobileTab === 'notes'">{% with files_place = 'below' %}{% include 'components/detail/attachments.html' %}{% endwith %}</template>
 
         <!-- The indicator of the processing queue; it opens the queue sheet -->
         <div v-if="showProcessingPopup" class="queue-dock queue-dock--recording" data-queue-dock>

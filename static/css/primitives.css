@@ -1720,56 +1720,92 @@ html.dark .modal-overlay {
 }
 
 
-/* ---- Sections of a reading pane ----------------------------------------
+/* ---- A reading pane with a docked fold ------------------------------------
  *
- * A small block inside the Notes or the Summary surface (.prose-flush):
- * the files of a recording, the speaker stats. Each starts with a quiet
- * title row that ends in a hairline, as .option-group does, so no card is
- * drawn around it and the text keeps most of the pane.
+ * The Summary and the Notes pane are a column of two regions. The text
+ * (its empty state, its editor) takes the height that is left and scrolls
+ * on its own. A fold is docked at the bottom edge of the pane, or at the
+ * top edge: the speaker stats, the files of a recording. The fold is at
+ * the same place whatever the length of the text. Closed, it is one title
+ * row, drawn as .option-group draws its title; open, it grows to its
+ * content up to a part of the pane and scrolls inside itself, and the text
+ * region gets smaller.
  *
- *   <section class="files">                 below the notes
- *   <section class="files files--above">    above the notes
- *     <div class="files__head"> title, count, rule, add </div>
- *     <div class="files__list"> <div class="file-row"> … </div> </div>
- *     <button class="files__more">Show all 5 files</button>
- *
- *   <details class="option-group pane-fold"> <summary>…</summary>
- *     <div class="pane-fold__body"> … </div>
+ *   <div class="pane-split">
+ *     <div class="pane-split__main"> text </div>
+ *     <details class="option-group pane-dock"> at the bottom
+ *     <details class="option-group pane-dock pane-dock--top"> at the top
+ *       <summary> chevron, title, count, <button class="pane-dock__tool"> </summary>
+ *       <div class="pane-dock__body"> … </div>
  * --------------------------------------------------------------------- */
 
-.files {
-    margin-top: var(--sp-5);
+.pane-split {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    /* The open fold is capped at a part of this height (cqh below). */
+    container-type: size;
+}
+.pane-split__main {
+    flex: 1 1 0;
+    min-height: 0;
+}
+.pane-dock {
+    --dock-pad: var(--sp-4);
+    position: relative;
+    flex: none;
+    min-width: 0;
+    padding: 0 var(--dock-pad);
+    border-top: var(--border-hairline) solid var(--border-primary);
     font-size: var(--fs-body);
     line-height: var(--lh-snug);
 }
-.files--above {
-    margin-top: 0;
-    margin-bottom: var(--sp-4);
+.pane-dock--top {
+    order: -1;
+    border-top: 0;
+    border-bottom: var(--border-hairline) solid var(--border-primary);
 }
-.files__head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: 28px;
+.pane-dock > summary {
+    min-height: 36px;
+    user-select: none;
 }
-.files__title {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    font-size: var(--fs-meta);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--text-secondary);
-}
-.files__shared {
+/* The border of the dock is the rule of the title row. */
+.option-group.pane-dock > summary::after { background: none; }
+.pane-dock > summary .tab__count { font-weight: 500; }
+.pane-dock__mark {
     font-size: 11px;
     color: var(--text-muted);
 }
-.files__rule {
-    flex: 1 1 auto;
-    height: var(--border-hairline);
-    background: var(--border-primary);
+/* A button at the end of the title row, after the filler (summary::after) */
+.pane-dock > summary > .pane-dock__tool { order: 1; flex: none; }
+.pane-dock__body {
+    max-height: 40vh;
+    max-height: 45cqh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: var(--sp-3);
+    container-type: inline-size;
 }
+/* The button of the assistant floats over the bottom right corner of the
+   recording: the title row of a closed fold ends before it, and the last
+   rows of an open one stay above it. */
+#rightMainColumn .pane-dock:not(.pane-dock--top):not([open]) > summary { margin-inline-end: 56px; }
+#rightMainColumn .pane-dock:not(.pane-dock--top) > .pane-dock__body { padding-bottom: 60px; }
+
+/* The four headline tiles of the speaker stats: two rows of two in a narrow
+   pane, where four in a row would break their labels mid-word. */
+.pane-dock__tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-3);
+}
+@container (max-width: 420px) {
+    .pane-dock__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The rows of the files of a recording (attachment-list.html). */
 .files__list {
     display: flex;
     flex-direction: column;
@@ -1787,8 +1823,7 @@ html.dark .modal-overlay {
     text-align: center;
     color: var(--text-muted);
 }
-/* The scope outranks the link color of the notes around the section. */
-.files .file-row .file-row__name {
+.file-row .file-row__name {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -1797,8 +1832,8 @@ html.dark .modal-overlay {
     color: var(--text-primary);
     text-decoration: none;
 }
-.files .file-row .file-row__name:hover,
-.files .file-row .file-row__name:focus-visible {
+.file-row .file-row__name:hover,
+.file-row .file-row__name:focus-visible {
     text-decoration: underline;
 }
 .file-row__size {
@@ -1809,46 +1844,6 @@ html.dark .modal-overlay {
     color: var(--text-muted);
 }
 .file-row > .btn--icon { flex: none; }
-.files__more {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: 28px;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-size: var(--fs-meta);
-    font-weight: 500;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-.files__more:hover { color: var(--text-primary); }
-.files__more:focus-visible {
-    outline: 2px solid var(--border-focus);
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-}
-.files__more > i {
-    width: 1rem;
-    font-size: 9px;
-    text-align: center;
-    transition: transform var(--t-fast) ease;
-}
-.files__more[aria-expanded="true"] > i { transform: rotate(90deg); }
-
-.pane-fold { margin-top: var(--sp-5); }
-.pane-fold > summary .tab__count { font-weight: 500; }
-.pane-fold__body { padding-top: var(--sp-3); container-type: inline-size; }
-/* The four headline tiles: two rows of two in a narrow pane, where four in a
-   row would break their labels mid-word. */
-.pane-fold__tiles {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--sp-3);
-}
-@container (max-width: 420px) {
-    .pane-fold__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* ---- Prose surfaces (flush) --------------------------------------------
  *
@@ -1885,12 +1880,6 @@ html.dark .modal-overlay {
 .prose-flush > *:first-child {
     margin-top: 0;
 }
-/* The summary text is one child of the surface, before the speaker stats:
-   its first element is the first element of the surface. The scope
-   outranks the heading margins of the themes. */
-html body .prose-flush > .prose-flush__body > :first-child {
-    margin-top: 0;
-}
 .prose-flush h1 { font-size: 1.25rem; letter-spacing: -0.01em; }
 .prose-flush h2 { font-size: 1.125rem; }
 .prose-flush h3 { font-size: 1rem; }
@@ -1919,9 +1908,8 @@ html body .prose-flush > .prose-flush__body > :first-child {
 
 /* Tables (e.g. the "Next Steps" two-column table in summaries). The
    block + overflow-x lets wide tables scroll instead of overflowing the
-   rail. The table of the speaker stats (.pane-fold) and the links of the
-   files (.files) sit inside the surface and keep their own styles. */
-.prose-flush table:not(:where(.pane-fold *)) {
+   rail. */
+.prose-flush table {
     border-collapse: collapse;
     width: 100%;
     margin: 0 0 var(--sp-3) 0;
@@ -1929,13 +1917,13 @@ html body .prose-flush > .prose-flush__body > :first-child {
     overflow-x: auto;
     font-size: 0.95em;
 }
-.prose-flush th:not(:where(.pane-fold *)), .prose-flush td:not(:where(.pane-fold *)) {
+.prose-flush th, .prose-flush td {
     border: var(--border-hairline) solid var(--border-secondary);
     padding: var(--sp-2);
     text-align: left;
     vertical-align: top;
 }
-.prose-flush th:not(:where(.pane-fold *)) {
+.prose-flush th {
     background: var(--bg-tertiary);
     font-weight: 600;
 }
@@ -1958,7 +1946,7 @@ html body .prose-flush > .prose-flush__body > :first-child {
     margin: 0 0 var(--sp-3) 0;
     font-size: 0.9em;
 }
-.prose-flush a:not(:where(.files *)) {
+.prose-flush a {
     color: var(--text-accent);
     text-decoration: underline;
     text-decoration-thickness: 1px;

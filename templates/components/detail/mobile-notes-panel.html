@@ -22,7 +22,7 @@
 
     <!-- Reading mode: Copy, Download and Edit above the notes. A tap on the
          notes opens the editor, as before. The files of the recording are a
-         section above or below the notes. -->
+         fold docked above or below the scrolling area (detail-view.html). -->
     <div v-else class="ph-pane__body">
         <div class="ph-acts" data-phone-acts="notes">
             <button v-if="selectedRecording.notes" type="button" class="ph-tbtn" @click="copyNotes" :title="t('buttons.copyNotes')">
@@ -44,12 +44,10 @@
             </span>
             {% include 'components/detail/attachment-input.html' %}
         </div>
-        {% with files_place = 'above' %}{% include 'components/detail/attachments.html' %}{% endwith %}
         <div @click="clickToEditNotes">
             {{ phone_empty('notes', "t('help.clickToAddNotes')", "t('notes.markdownSupported')",
                            icon='fa-sticky-note', attrs='v-if="!selectedRecording.notes"') }}
             <div v-else class="prose-flush" v-html="notesHtml"></div>
         </div>
-        {% with files_place = 'below' %}{% include 'components/detail/attachments.html' %}{% endwith %}
     </div>
 </div>

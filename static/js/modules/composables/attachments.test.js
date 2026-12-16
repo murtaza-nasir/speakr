@@ -3,8 +3,15 @@ import { useAttachments } from './attachments.js';
 
 const ref = (value) => ({ value });
 const watchers = [];
-function setup(recording = {}, { maxFiles = 20, position = null } = {}) {
+// What the browser has stored (localStorage); a new browser unless keep is set
+const stored = new Map();
+function setup(recording = {}, { maxFiles = 20, position = null, keep = false } = {}) {
     watchers.length = 0;
+    if (!keep) stored.clear();
+    vi.stubGlobal('localStorage', {
+        getItem: (key) => (stored.has(key) ? stored.get(key) : null),
+        setItem: (key, value) => { stored.set(key, String(value)); },
+    });
     vi.stubGlobal('Vue', {
         ref,
         computed: (fn) => ({ get value() { return fn(); } }),
@@ -94,18 +101,23 @@ describe('recording files', () => {
         expect(ui.filesAbove.value).toBe(true);
     });
 
-    it('shows three files until the list is unfolded, and folds it for the next recording', () => {
+    it('keeps the fold of the files closed until it is opened, and the browser keeps the choice', () => {
         const ui = setup({ attachments: rows(5) });
-        expect(ui.filesShown).toBe(3);
-        expect(ui.visibleAttachments.value.map((a) => a.id)).toEqual(['f0', 'f1', 'f2']);
-        ui.filesExpanded.value = true;
-        expect(ui.visibleAttachments.value).toHaveLength(5);
+        expect(ui.filesExpanded.value).toBe(false);
+        // Every file is in the list: no row is held back behind a button
+        expect(ui.attachments.value.map((a) => a.id)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4']);
+        expect(ui.visibleAttachments).toBeUndefined();
+        ui.setFilesExpanded(true);
+        expect(ui.filesExpanded.value).toBe(true);
+        expect(stored.get('filesExpanded')).toBe('true');
+        // The next recording, and the next page, have it open as well
         ui.selectedRecording.value = { id: 2, is_owner: true, attachments: rows(4) };
         flush();
-        expect(ui.filesExpanded.value).toBe(false);
-        expect(ui.visibleAttachments.value).toHaveLength(3);
-        ui.selectedRecording.value.attachments = rows(3);
-        expect(ui.visibleAttachments.value).toHaveLength(3);
+        expect(ui.filesExpanded.value).toBe(true);
+        expect(setup({ attachments: rows(2) }, { keep: true }).filesExpanded.value).toBe(true);
+        ui.setFilesExpanded(false);
+        expect(stored.get('filesExpanded')).toBe('false');
+        expect(setup({ attachments: rows(2) }, { keep: true }).filesExpanded.value).toBe(false);
     });
 
     it('sends no file past the limit of a recording and says why', async () => {

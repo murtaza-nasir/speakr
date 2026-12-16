@@ -1,22 +1,29 @@
-{# The Files section of the Notes tab, above or below the notes (files_place;
-   the account's files_position decides which of the two is rendered). It
-   exists only while the recording has files: with none, the owner attaches
-   the first file from the action row of the tab. A click in the section is
-   not a click on the notes, which opens their editor. #}
-<section v-if="attachments.length && {{ 'filesAbove' if files_place == 'above' else '!filesAbove' }}"
-         class="files{{ ' files--above' if files_place == 'above' else '' }}" data-recording-files="{{ files_place }}"
-         :aria-label="t('attachments.title')" :aria-busy="attachmentsBusy ? 'true' : 'false'" @click.stop>
-    <div class="files__head">
-        <span class="files__title"><span v-text="t('attachments.title')"></span><span class="tab__count" v-text="attachments.length"></span></span>
+{# The files of a recording: a fold docked at the bottom edge of the Notes
+   pane, or at its top edge (files_place; the account's files_position
+   decides which of the two is rendered). Closed until the reader opens it;
+   the browser keeps whether it is open (filesExpanded, localStorage). The
+   fold exists only while the recording has files: with none, the owner
+   attaches the first file from the action row of the tab. #}
+<details v-if="attachments.length && {{ 'filesAbove' if files_place == 'above' else '!filesAbove' }}"
+         class="option-group pane-dock{{ ' pane-dock--top' if files_place == 'above' else '' }}"
+         data-recording-files="{{ files_place }}" :aria-busy="attachmentsBusy ? 'true' : 'false'"
+         :open="filesExpanded" @toggle="setFilesExpanded($event.target.open)">
+    <summary>
+        <i class="fas fa-chevron-right" aria-hidden="true"></i>
+        <span v-text="t('attachments.title')"></span>
+        <span class="tab__count" v-text="attachments.length"></span>
         <i v-if="canManageAttachments && (isSharedOut(selectedRecording) || hasPublicLinks(selectedRecording))"
-           class="fas fa-user-group files__shared" role="img" data-files-shared
+           class="fas fa-user-group pane-dock__mark" role="img" data-files-shared
            :title="t('attachments.sharedAccess')" :aria-label="t('attachments.sharedAccess')"></i>
-        <span class="files__rule" aria-hidden="true"></span>
-        <button v-if="canManageAttachments" type="button" class="btn btn--icon btn--sm" data-attach-files
+        <!-- In the title row, so that it is there while the fold is closed; a
+             click on it does not open or close the fold -->
+        <button v-if="canManageAttachments" type="button" class="btn btn--icon btn--sm pane-dock__tool" data-attach-files
                 :aria-label="t('attachments.add')" :title="attachLabel"
-                :disabled="attachmentsBusy || filesFull" @click="$refs.attachmentInput.click()">
+                :disabled="attachmentsBusy || filesFull" @click.prevent.stop="$refs.attachmentInput.click()">
             <i :class="attachmentsBusy ? 'fas fa-spinner fa-spin' : 'fas fa-plus'" aria-hidden="true"></i>
         </button>
+    </summary>
+    <div class="pane-dock__body" role="region" :aria-label="t('attachments.title')">
+        {% include 'components/detail/attachment-list.html' %}
     </div>
-    {% include 'components/detail/attachment-list.html' %}
-</section>
+</details>

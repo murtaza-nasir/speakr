@@ -1,11 +1,7 @@
 /**
  * The list of files of a recording, as the recording page and the public
- * share page draw it: the icon of a file and the rows shown while the list
- * is folded.
+ * share page draw it: the icon of a file.
  */
-
-/** Rows shown before "Show all N files". */
-export const FILES_SHOWN = 3;
 
 const ICONS = [
     ['fa-file-pdf', ['pdf']],
@@ -27,9 +23,4 @@ export function attachmentIcon(filename) {
     const dot = name.lastIndexOf('.');
     const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
     return ICON_OF.get(ext) || 'fa-file';
-}
-
-/** The rows of the list: all of them, or the first FILES_SHOWN while it is folded. */
-export function shownAttachments(items, expanded) {
-    return expanded || items.length <= FILES_SHOWN ? items : items.slice(0, FILES_SHOWN);
 }

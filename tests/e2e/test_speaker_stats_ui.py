@@ -1,13 +1,19 @@
 """Browser test of the speaker stats of a recording.
 
-On a desktop screen the stats are a folded section at the end of the Summary
-tab, headed "Stats" with the number of speakers; the right pane has no Stats
-tab. What is checked, on the seeded meeting (two speakers):
+On a desktop screen the stats are a fold of the Summary tab, headed "Stats"
+with the number of speakers and docked at the bottom edge of the pane (or at
+the top edge); the right pane has no Stats tab. What is checked, on the seeded
+meeting (two speakers):
 
-- the section is closed in a browser that has not opened it, and the browser
+- the fold is closed in a browser that has not opened it, and the browser
   keeps whether it is open: after a reload, and for the next recording;
-- the section is also there while the recording has no summary;
-- with "Show speaker stats" turned off under Account, Preferences the section
+- the fold is at the same place of the pane whatever the summary is: none, one
+  being written, a short one, a long one, one being edited; opened, it takes
+  its height from the summary, which scrolls on its own, and it takes no more
+  than about half of the pane;
+- with the stats at the top under Account, Preferences the fold is docked at
+  the top edge in the same way;
+- with "Show speaker stats" turned off under Account, Preferences the fold
   is gone, the 3 key does nothing, and a phone has no stats button and no
   stats row in the actions of a recording; turned on again, they are back.
 
@@ -49,11 +55,27 @@ STATE = """() => {
     const bar = [...document.querySelectorAll('#mainContentColumns .tabs-bar')][1];
     const tabs = [...bar.querySelectorAll('.tab')].map((t) => t.querySelector('span').textContent.trim());
     if (!fold) return { fold: false, tabs };
-    const body = fold.querySelector('.pane-fold__body');
+    const body = fold.querySelector('.pane-dock__body');
     const pane = document.querySelector('#rightMainColumn').getBoundingClientRect();
     const box = fold.getBoundingClientRect();
+    const split = fold.parentElement.getBoundingClientRect();
+    const main = [...fold.parentElement.children].find((el) => el.matches('.pane-split__main'));
+    // The box of an element with its margins: a theme may draw the summary and the fold as cards with a gap around them
+    const outer = (el) => {
+        const r = el.getBoundingClientRect(), c = getComputedStyle(el);
+        const top = r.top - parseFloat(c.marginTop), bottom = r.bottom + parseFloat(c.marginBottom);
+        return { top, bottom, height: bottom - top };
+    };
+    const d = outer(fold), m = outer(main);
+    const px = (n) => Math.round(n * 10) / 10;
     return {
-        fold: true, tabs, open: fold.open,
+        fold: true, tabs, open: fold.open, place: fold.dataset.statsPlace,
+        top: px(d.top), bottom: px(d.bottom), height: px(d.height),
+        paneTop: px(split.top), paneBottom: px(split.bottom),
+        mainTop: px(m.top), mainBottom: px(m.bottom), mainHeight: px(m.height),
+        mainScrolls: main.scrollHeight > main.clientHeight + 1, mainScrollTop: Math.round(main.scrollTop),
+        bodyScrolls: body.scrollHeight > body.clientHeight + 1,
+        pageScroll: Math.round(document.scrollingElement.scrollHeight - innerHeight),
         heading: [...fold.querySelectorAll('summary > span')].map((el) => el.textContent.trim()),
         body: body.checkVisibility(),
         speakers: [...fold.querySelectorAll('tbody .speaker-tablet')].map((el) => el.textContent.trim()),
@@ -61,6 +83,33 @@ STATE = """() => {
         stored: localStorage.getItem('statsExpanded'),
     };
 }"""
+
+
+SHORT = "### Follow-up\n\n- Review the budget slides"
+LONG = SHORT + "\n\n" + "\n\n".join(f"Paragraph {n}: the figures are reviewed again after the fees are confirmed." for n in range(1, 61))
+# What the summary of the meeting is made to be on its way to the page
+SUMMARIES = {
+    "none": {"summary": "", "summary_html": ""},
+    "writing": {"summary": "", "summary_html": "", "status": "SUMMARIZING"},
+    "short": {"summary": SHORT, "summary_html": "<h3>Follow-up</h3><ul><li>Review the budget slides</li></ul>"},
+    "long": {"summary": LONG, "summary_html": "<h3>Follow-up</h3>" + "".join(f"<p>Paragraph {n}: the figures are reviewed again.</p>" for n in range(1, 61))},
+}
+
+
+def near(a, b, slack=1.0):
+    return abs(a - b) <= slack
+
+
+def docked(state, place="below"):
+    """The fold is at its edge of the pane, the summary fills the rest, and the page does not scroll."""
+    assert state["fold"] and state["place"] == place, state
+    if place == "below":
+        assert near(state["bottom"], state["paneBottom"]) and near(state["mainBottom"], state["top"]), f"the fold is not at the bottom edge: {state}"
+        assert near(state["mainTop"], state["paneTop"]), state
+    else:
+        assert near(state["top"], state["paneTop"]) and near(state["mainTop"], state["bottom"]), f"the fold is not at the top edge: {state}"
+        assert near(state["mainBottom"], state["paneBottom"]), state
+    assert state["pageScroll"] <= 0, f"the page scrolls: {state}"
 
 
 class Session:
@@ -118,8 +167,36 @@ class Session:
             self.page.wait_for_timeout(300)
             self.page.screenshot(path=os.path.join(SHOTS, f"stats-{name}.png"), animations="disabled")
 
-    def set_stats(self, on):
-        """Turn "Show speaker stats" on or off with the checkbox under Account, Preferences."""
+    def same_place(self, place):
+        """The fold is at the same edge of the pane in every state of the summary; returns the states."""
+        states = {}
+        for name, patch in SUMMARIES.items():
+            self.patches[self.ids[MEETING_TITLE]] = patch
+            self.open()
+            states[name] = self.state()
+            docked(states[name], place)
+        # While the summary is edited
+        self.page.locator(f'#rightMainColumn .tabs-bar .tabs-bar__inline button[title="{en("buttons.editSummary")}"]:visible').click()
+        self.page.locator("#rightMainColumn .CodeMirror").wait_for(state="visible", timeout=WAIT)
+        self.rendered()
+        states["editing"] = self.state()
+        docked(states["editing"], place)
+        self.page.locator("#rightMainColumn .tabs-bar__actions button", has_text=en("buttons.cancel")).click()
+        self.rendered()
+        edges = {(s["top"], s["bottom"], s["paneTop"], s["paneBottom"]) for s in states.values()}
+        assert len(edges) == 1, f"the fold moves with the summary: {states}"
+        assert states["long"]["mainScrolls"] and not states["short"]["mainScrolls"] and not states["none"]["mainScrolls"], states
+        return states
+
+    def fold(self, open_):
+        """Open or close the fold with its title row."""
+        if self.page.locator(FOLD).evaluate("(el) => el.open") != open_:
+            self.page.locator(f"{FOLD} > summary").click()
+            self.page.wait_for_function("(want) => localStorage.getItem('statsExpanded') === want", arg="true" if open_ else "false")
+        self.rendered()
+
+    def set_stats(self, on, position=None):
+        """Turn "Show speaker stats" on or off with the checkbox under Account, Preferences, and choose the edge of the fold."""
         page = self.page
         page.goto(f"{BASE}/account")
         page.locator('button:has([data-i18n="accountTabs.preferences"]), a:has([data-i18n="accountTabs.preferences"])').first.click()
@@ -129,6 +206,8 @@ class Session:
         if box.is_checked() != on:
             box.click()
         assert box.is_checked() == on
+        if position:
+            page.locator(f'input[name="stats_position"][value="{position}"]').check()
         with page.expect_response(lambda r: r.url.rstrip("/").endswith("/account") and r.request.method == "POST", timeout=WAIT) as saved:
             page.locator('button[type="submit"][form="preferencesForm"]').click()
         assert saved.value.status < 400, f"the preferences were not saved: HTTP {saved.value.status}"
@@ -156,7 +235,7 @@ def desk(browser):
     session.close()
 
 
-def test_the_stats_are_a_closed_section_of_the_summary_tab(desk):
+def test_the_stats_are_a_closed_fold_of_the_summary_tab(desk):
     page = desk.page
     desk.open()
     state = desk.state()
@@ -165,10 +244,11 @@ def test_the_stats_are_a_closed_section_of_the_summary_tab(desk):
     assert state["fold"] and state["open"] is False and state["body"] is False, state
     assert state["heading"] == [en("stats.title"), "2"], state
     assert state["inPane"] and state["stored"] is None, state
+    docked(state)
     desk.shot("closed")
     desk.check("stats closed")
 
-    # Only the Summary tab has the section
+    # Only the Summary tab has the fold
     page.locator("#rightMainColumn .tabs-bar .tab", has_text=en("notes.title")).first.click()
     desk.rendered()
     assert page.locator(FOLD).count() == 0
@@ -180,10 +260,10 @@ def test_the_stats_are_a_closed_section_of_the_summary_tab(desk):
     state = desk.state()
     assert state["open"] and state["body"], state
     assert state["speakers"] == ["SPEAKER_00", "SPEAKER_01"], state
-    tiles = page.locator(f"{FOLD} .pane-fold__tiles > div")
+    tiles = page.locator(f"{FOLD} .pane-dock__tiles > div")
     assert tiles.count() == 4
     # No label of a tile is broken over two lines (four tiles in a row broke "Speakers" in a pane this narrow)
-    lines = page.evaluate("""() => [...document.querySelectorAll('#rightMainColumn [data-stats-fold] .pane-fold__tiles .t-label')]
+    lines = page.evaluate("""() => [...document.querySelectorAll('#rightMainColumn [data-stats-fold] .pane-dock__tiles .t-label')]
         .map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))""")
     assert lines == [1, 1, 1, 1], lines
     desk.shot("open")
@@ -194,7 +274,7 @@ def test_the_stats_are_a_closed_section_of_the_summary_tab(desk):
     state = desk.state()
     assert state["open"] and state["body"] and state["speakers"] == ["SPEAKER_00", "SPEAKER_01"], state
     desk.open(LONG_TITLE)
-    assert desk.state()["open"], "the section did not stay open for the next recording"
+    assert desk.state()["open"], "the fold did not stay open for the next recording"
 
     # Closed again, it stays closed
     page.locator(f"{FOLD} > summary").click()
@@ -205,18 +285,94 @@ def test_the_stats_are_a_closed_section_of_the_summary_tab(desk):
     desk.check("stats closed again")
 
 
-def test_the_section_is_there_without_a_summary(desk):
+def test_the_fold_is_there_without_a_summary(desk):
     page = desk.page
     desk.patches[desk.ids[MEETING_TITLE]] = {"summary": "", "summary_html": ""}
     desk.open()
     state = desk.state()
     assert state["fold"] and state["open"] is False, state
     assert state["heading"] == [en("stats.title"), "2"]
+    # At the bottom edge of the pane, not under the "No summary yet" message
+    docked(state)
     page.locator(f"{FOLD} > summary").click()
     desk.rendered()
     assert desk.state()["speakers"] == ["SPEAKER_00", "SPEAKER_01"]
     desk.shot("no-summary")
     desk.check("stats without a summary")
+
+
+def test_the_fold_is_docked_whatever_the_summary_is(desk):
+    page = desk.page
+    states = desk.same_place("below")
+    closed = states["long"]
+    assert all(s["open"] is False and s["body"] is False for s in states.values()), states
+    desk.shot("docked-long-closed")
+
+    # The long summary scrolls on its own: the fold and the page stay where they are
+    desk.patches[desk.ids[MEETING_TITLE]] = SUMMARIES["long"]
+    desk.open()
+    page.locator("#rightMainColumn .pane-split__main").evaluate("(el) => { el.scrollTop = 300; }")
+    desk.rendered()
+    scrolled = desk.state()
+    assert scrolled["mainScrollTop"] == 300, scrolled
+    assert (scrolled["top"], scrolled["bottom"]) == (closed["top"], closed["bottom"]), (closed, scrolled)
+
+    # Opened, the fold grows up from the bottom edge and the summary gives the height
+    desk.fold(True)
+    opened = desk.state()
+    docked(opened)
+    grown = opened["height"] - closed["height"]
+    pane = opened["paneBottom"] - opened["paneTop"]
+    assert opened["body"] and grown > 100, opened
+    assert near(opened["bottom"], closed["bottom"]), f"the bottom edge of the fold moved: {closed} {opened}"
+    assert near(closed["mainHeight"] - opened["mainHeight"], grown), f"the summary did not give the height: {closed} {opened}"
+    assert opened["mainScrolls"], opened
+    assert opened["height"] <= pane * 0.55 and opened["mainHeight"] >= pane * 0.45, f"the fold takes the pane: {opened}"
+    desk.shot("docked-long-open")
+
+    # Open, the fold is at the same place in every state of the summary
+    states = desk.same_place("below")
+    assert all(s["open"] and s["body"] for s in states.values()), states
+    assert (states["none"]["top"], states["none"]["bottom"]) == (opened["top"], opened["bottom"]), (opened, states["none"])
+    # In a low window the stats scroll inside the fold
+    page.set_viewport_size({"width": 1440, "height": 560})
+    desk.rendered()
+    low = desk.state()
+    docked(low)
+    assert low["bodyScrolls"] and low["mainHeight"] >= (low["paneBottom"] - low["paneTop"]) * 0.3, low
+    page.set_viewport_size(DESKTOP)
+    desk.fold(False)
+    desk.check("docked stats")
+
+
+def test_the_account_chooses_the_top_or_the_bottom_of_the_summary_tab(desk):
+    page = desk.page
+    try:
+        desk.set_stats(True, "above")
+        assert page.locator('input[name="stats_position"][value="above"]').is_checked()
+        labels = page.locator("[data-stats-position] label .font-medium").all_inner_texts()
+        assert labels == [en("display.statsPositionBelow"), en("display.statsPositionAbove")], labels
+        closed = desk.same_place("above")["long"]
+        desk.shot("top-closed")
+        # Opened, the fold grows down from the top edge and the summary gives the height
+        desk.patches[desk.ids[MEETING_TITLE]] = SUMMARIES["long"]
+        desk.open()
+        desk.fold(True)
+        opened = desk.state()
+        docked(opened, "above")
+        grown = opened["height"] - closed["height"]
+        assert grown > 100 and near(opened["top"], closed["top"]), (closed, opened)
+        assert near(closed["mainHeight"] - opened["mainHeight"], grown), (closed, opened)
+        assert opened["speakers"] == ["SPEAKER_00", "SPEAKER_01"], opened
+        desk.shot("top-open")
+        desk.fold(False)
+        desk.check("stats at the top")
+    finally:
+        desk.set_stats(True, "below")
+    assert page.locator('input[name="stats_position"][value="below"]').is_checked()
+    desk.patches.clear()
+    desk.open()
+    docked(desk.state(), "below")
 
 
 def test_the_account_can_hide_the_stats(desk, browser):

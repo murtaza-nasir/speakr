@@ -1690,18 +1690,13 @@ body {
     background: var(--bg-tertiary);
     color: var(--text-primary);
 }
-/* The files a link includes, under the notes of the Notes tab. With many
-   files the list scrolls and the notes keep the larger part; without notes
-   the list has the tab to itself. */
-.share-files {
-    margin-top: 0.75rem;
-    max-height: 45%;
-    overflow-y: auto;
-}
-.share-files:first-child {
-    margin-top: 0;
-    max-height: 100%;
-}
+/* The files of a public link, a fold docked under the notes and open when
+   the page loads: its list scrolls inside itself and the notes keep the
+   larger part; without notes the list has the tab to itself. */
+.share-files { --dock-pad: 0px; margin-top: 0.75rem; }
+.share-files > .pane-dock__body { max-height: 40vh; }
+.share-files:first-child { margin-top: 0; border-top: 0; }
+.share-files:first-child > .pane-dock__body { max-height: 70vh; }
 /* Find opens in the row, to the right of its button */
 .share-find {
     display: flex;

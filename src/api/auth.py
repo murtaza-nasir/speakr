@@ -951,6 +951,9 @@ def account():
             if 'files_position' in request.form:
                 place = request.form.get('files_position')
                 current_user.files_position = place if place in ('below', 'above') else None
+            if 'stats_position' in request.form:
+                place = request.form.get('stats_position')
+                current_user.stats_position = place if place in ('below', 'above') else None
             # Auto-translation: only when the section rendered, and only if
             # the administrator allows it globally. The account page hides the
             # checkbox otherwise, so an absent field must not clear a value the

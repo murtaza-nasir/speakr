@@ -675,6 +675,7 @@ def _run_migrations(app, engine):
         # place of the files in the Notes tab (NULL means below the notes).
         add_column('user', 'show_speaker_stats', 'BOOLEAN DEFAULT 1')
         add_column('user', 'files_position', 'VARCHAR(10)')
+        add_column('user', 'stats_position', 'VARCHAR(10)')
         add_column('user', 'speaker_count_mode', 'VARCHAR(10)')
         add_column('user', 'audio_player_position', "VARCHAR(10) DEFAULT 'bottom'")
         add_column('user', 'chosen_settings', "TEXT")

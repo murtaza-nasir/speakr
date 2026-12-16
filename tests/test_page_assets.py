@@ -672,7 +672,7 @@ def test_public_share_page_keeps_the_namespaces_and_keys_it_calls(shared_recordi
         "toast": ("dismiss",),
         "help": ("audioDeletedMessage",),
         "notes": ("title",),
-        "attachments": ("title", "showAll", "showFewer"),
+        "attachments": ("title",),
         "common": ("download",),
         "fileSize": ("bytes", "kilobytes", "megabytes", "gigabytes", "terabytes"),
         "summary": ("title",),

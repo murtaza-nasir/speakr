@@ -151,12 +151,8 @@ export function useAppShortcuts(ctx) {
     });
     const showStats = () => {
         selectedTab.value = 'summary';
+        // The stats are docked at an edge of the Summary pane: open, they are in view
         setStatsExpanded(true);
-        // After the tab and the section are drawn
-        nextTick(() => nextTick(() => {
-            const fold = document.querySelector('#rightMainColumn [data-stats-fold]');
-            if (fold) fold.scrollIntoView({ block: 'start', behavior: 'auto' });
-        }));
     };
 
     // ---- Escape, from the top down -------------------------------------------
