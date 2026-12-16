@@ -1115,6 +1115,29 @@ def test_extract_speaker_samples_max_speakers(tmp_path):
     assert set(out.keys()) == {"A", "B"}
 
 
+def test_a_speaker_without_a_usable_clip_takes_no_place_in_the_limit(tmp_path):
+    # A talks only while B talks, so A has no clip. The limit of two is then
+    # filled by B and C; before, A took a place and only B was returned.
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"audio")
+    segments = [
+        {"speaker": "A", "start_time": 0.0, "end_time": 4.0},
+        {"speaker": "B", "start_time": 0.0, "end_time": 10.0},
+        {"speaker": "C", "start_time": 10.0, "end_time": 15.0},
+        {"speaker": "D", "start_time": 15.0, "end_time": 20.0},
+    ]
+
+    def fake_run(cmd, **kwargs):
+        with open(cmd[-1], "wb") as f:
+            f.write(b"sample")
+        return completed(returncode=0)
+
+    with mock.patch("subprocess.run", side_effect=fake_run), \
+         mock.patch.object(ac, "get_audio_duration_ffprobe", return_value=5.0):
+        out = extract_speaker_samples(str(audio), segments, str(tmp_path), max_speakers=2)
+    assert set(out.keys()) == {"B", "C"}
+
+
 # ---------------------------------------------------------------------------
 # samples_to_data_urls
 # ---------------------------------------------------------------------------

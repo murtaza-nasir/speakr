@@ -1012,7 +1012,7 @@ The active embedding identifier (provider plus model) is recorded in `system_set
 
 ## Speaker labels across audio chunks
 
-For connectors that accept known speaker references, Speakr can send up to four short voice clips from the first chunk with subsequent chunks. It selects intervals where only that speaker is labelled as talking. Short turns can be joined across a pause of less than a second. An interruption, an unknown speaker or overlapping speakers break the clip. A speaker without a suitable clip is left out of the references.
+The diarization models of the OpenAI Transcribe and Azure OpenAI connectors accept known speaker references. For these models, up to four short voice clips from the first chunk are sent with the later chunks. A clip is taken from an interval in which only that speaker is labelled as talking. Short turns can be joined across a pause of less than a second. A clip ends at an interruption, at an unknown speaker and at overlapping speech. A speaker without a suitable clip is left out of the references. The clips are a hint for the transcription service; the speaker labels of the chunks are matched as described below.
 
 When a recording is split into chunks, the speakers can be numbered again from the start in each chunk by the transcription service. If speaker embeddings are returned with each chunk, the voices are compared across the chunks of that recording, and a speaker keeps the label given in an earlier chunk. For a compatible WhisperX endpoint, set `ASR_ENABLE_CHUNKING=true`, `ASR_DIARIZE=true` and `ASR_RETURN_SPEAKER_EMBEDDINGS=true`.
 
