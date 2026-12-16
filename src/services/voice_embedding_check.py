@@ -469,8 +469,8 @@ def _initialize_spaces(vp, reference):
 def spaces_status():
     """Voice spaces for the admin card: which is current, samples, threshold.
 
-    current marks the space new recordings are stored in (the backend's, or
-    the local model's when the vectors are computed on this server).
+    current marks the space of this instance (the backend's, or the local
+    model's when the backend returns no vectors).
     """
     try:
         from src.models import SpeakerVoiceSample, VoiceEmbeddingSpace

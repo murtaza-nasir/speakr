@@ -546,15 +546,19 @@ def test_with_vectors_computed_on_this_server_the_local_space_is_the_one_in_use(
         ok = identify(world, {"a": unit(0)})
         named = identify(world, {"a": unit(0)}, space_id=world["space"])
         other = identify(world, {"a": unit(0)}, space_id=world["space"] + 1000)
-        # Without the extractor nothing is in use: the samples of that space
-        # are not compared with an embedding that names no space.
+        # Switched off, the registered local space is still the one in use.
         with patch.object(local_voice_embeddings, "active", lambda: False):
             idle = identify(world, {"a": unit(0)})
+        # A service with vectors of its own that was never probed: no space.
+        with patch.object(voice_embedding_check, "embeddings_supported", lambda: True):
+            probed = identify(world, {"a": unit(0)})
     assert ok.status_code == 200
     assert ok.get_json()["space_id"] == world["space"] and ok.get_json()["matches"]["a"]["name"] == "Alice"
     assert named.status_code == 200
     assert other.status_code == 409 and other.get_json()["code"] == "voice_space_mismatch"
-    assert idle.status_code == 200 and idle.get_json()["matches"]["a"] is None
+    assert idle.status_code == 200 and idle.get_json()["matches"]["a"]["name"] == "Alice"
+    assert probed.status_code == 200 and probed.get_json()["space_id"] is None
+    assert probed.get_json()["matches"]["a"] is None
 
 
 # -------------------------------------------------------------- the transport

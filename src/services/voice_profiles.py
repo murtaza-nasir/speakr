@@ -252,19 +252,24 @@ def current_space_id():
 
 
 def storage_space_id():
-    """The space new recordings of this instance are stored in, or None.
+    """The space of this instance: the one its recordings belong to, or None.
 
     The space of the transcription backend when it returns vectors. When it
-    returns none and vectors are computed on this server, the space of the
-    local model. This is "the model in use" for everything a person sees:
-    the samples counted as their own, the profile summary and suggestions.
+    returns none, the space of the local model once one is registered. This
+    is "the model in use" for everything a person sees: the samples counted
+    as their own, the profile summary and suggestions.
+
+    The local space is the answer also while the local extractor is switched
+    off or its model file is missing. New recordings then get no vectors, and
+    the samples a person has are still those of this installation, not of
+    another model.
     """
     current = current_space_id()
     if current is not None:
         return current
     try:
         from src.services import local_voice_embeddings, voice_embedding_check
-        if voice_embedding_check.embeddings_supported() or not local_voice_embeddings.active():
+        if voice_embedding_check.embeddings_supported():
             return None
         return local_voice_embeddings.space_id()
     except Exception as err:
@@ -572,8 +577,8 @@ def _trim(speaker, space):
 def refresh_speaker_summary(speaker):
     """Keep the pre-sample columns true to the samples.
 
-    average_embedding: weighted mean of the samples in the space new
-    recordings are stored in (storage_space_id; or the legacy space when
+    average_embedding: weighted mean of the samples in the space of this
+    instance (storage_space_id; or the legacy space when
     there is none), for API fields and any
     code that still reads it. embedding_count: samples in all spaces.
     embeddings_history: the last ten sample sources, which the orphaned-speaker
@@ -611,8 +616,8 @@ def refresh_speaker_summary(speaker):
 def voice_summary(speaker, rows=None):
     """Counts for the speakers list: samples and variants per space.
 
-    The samples of the space new recordings are stored in (storage_space_id)
-    are the current ones; every other stored sample is from another model.
+    The samples of the space of this instance (storage_space_id) are the
+    current ones; every other stored sample is from another model.
     """
     from src.models import SpeakerVoiceSample
     if rows is None:

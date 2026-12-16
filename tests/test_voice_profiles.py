@@ -611,8 +611,10 @@ def test_the_storage_space_is_the_backend_space_or_else_the_local_one(local_only
     monkeypatch.setattr(check, 'embeddings_supported', lambda: True)
     assert vp.storage_space_id() is None
     monkeypatch.setattr(check, 'embeddings_supported', lambda: False)
+    # Switched off, or without its model file: the registered local space is
+    # still the space of this installation.
     monkeypatch.setattr(local, 'active', lambda: False)
-    assert vp.storage_space_id() is None
+    assert vp.storage_space_id() == space
     monkeypatch.setattr(local, 'active', lambda: True)
     with patch.object(vp, 'current_space_id', lambda: 4242):
         assert vp.storage_space_id() == 4242
@@ -645,6 +647,35 @@ def test_a_local_only_installation_counts_its_samples_as_its_own(local_only):
     # The identical vector outside the local space matches nothing.
     elsewhere = _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=None)
     assert vp.suggestions_for_recording(elsewhere, user.id)["SPEAKER_00"] == []
+
+
+def test_with_the_switch_off_the_local_samples_are_still_the_installations_own(local_only, monkeypatch):
+    """Turning the feature off stops new vectors. A person's samples are not
+    reported as "from another model", and a recording that has local vectors
+    still suggests the saved name."""
+    from src.services import local_voice_embeddings as local
+    space = local_only()
+    user = _user()
+    ana = person(LOCAL_DIM)
+    _save_names(user, _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=space), {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    monkeypatch.undo()                      # the real state of the extractor
+    monkeypatch.delenv('LOCAL_SPEAKER_EMBEDDINGS', raising=False)
+    from src.services import voice_embedding_check as check
+    monkeypatch.setattr(check, 'embeddings_supported', lambda: False)
+    monkeypatch.setattr(local, 'FINGERPRINT', db.session.get(VoiceEmbeddingSpace, space).backend_fingerprint)
+    assert local.state() == local.STATE_OFF and not local.active()
+    assert vp.storage_space_id() == space
+    assert vp.voice_summary(sp) == {'sample_count': 1, 'current_space_samples': 1, 'variant_count': 1,
+                                    'other_space_samples': 0}
+    body = _client(user).get(f"/speakers/{sp.id}/voice_samples").get_json()
+    assert [s["in_current_space"] for s in body["samples"]] == [True]
+    earlier = _recording(user, {"SPEAKER_00": near(ana, 0.05)}, space=space)
+    assert [m["name"] for m in vp.suggestions_for_recording(earlier, user.id)["SPEAKER_00"]] == ["Ana"]
+    # A service that returns vectors itself is another matter: the local
+    # samples are then those of another model.
+    monkeypatch.setattr(check, 'embeddings_supported', lambda: True)
+    assert vp.voice_summary(sp)['other_space_samples'] == 1
 
 
 def test_a_sample_of_another_space_is_still_from_another_model(local_only):
