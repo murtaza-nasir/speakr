@@ -19,6 +19,7 @@ changes.txt
 !README.md
 !CLA.md
 !CONTRIBUTING.md
+!THIRD-PARTY-NOTICES.md
 !.github/CLA-SETUP.md
 !docs/**/*.md
 docker-compose.dev.yml

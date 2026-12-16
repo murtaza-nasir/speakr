@@ -64,8 +64,11 @@ tests/
 *.log
 *.md
 !requirements*.txt
-LICENSE
 CLAUDE.md
+
+# The license of Speakr (LICENSE), the notices of the third-party components
+# and the folder licenses/ are part of the image (/app)
+!THIRD-PARTY-NOTICES.md
 
 # Vendor files are downloaded and checksum-verified during the build; a local
 # copy must never replace them
