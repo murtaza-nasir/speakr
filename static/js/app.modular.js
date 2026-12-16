@@ -1816,11 +1816,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const n = _countWords(selectedRecording.value.summary);
                 return n ? _formatCount(n) : '';
             });
-            const notesWordCount = computed(() => {
-                if (!selectedRecording.value) return '';
-                const n = _countWords(selectedRecording.value.notes);
-                return n ? _formatCount(n) : '';
-            });
+            // One note per viewer and recording, regardless of its length.
+            const materialsCount = computed(() => selectedRecording.value?.notes?.trim() ? 1 : 0);
 
             // ---------------------------------------------------------------
             // Recording stats — per-speaker speaking time, % of audio, turn
@@ -2055,7 +2052,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 currentColorScheme, showColorSchemeModal, windowWidth, mobileTab, isMetadataExpanded, expandedSection,
                 showSortOptions, currentLanguage, currentLanguageName, availableLanguages, showLanguageMenu,
                 colorSchemes, isMobileScreen, isMobileDevice,
-                summaryWordCount, notesWordCount, recordingStats, hasRecordingStats,
+                summaryWordCount, materialsCount, recordingStats, hasRecordingStats,
 
                 // Upload
                 uploadQueue, allJobs, currentlyProcessingFile, processingProgress, processingMessage,

@@ -1,4 +1,4 @@
-<!-- The tab bar of a recording on a phone: always Summary, Transcript, Notes
+<!-- The tab bar of a recording on a phone: always Summary, Transcript, Materials
      and the assistant. Events and Speaker stats are sheets, opened from the
      row above the summary and from Actions. Each tab is 58px high, a touch
      target of more than 44px. -->
@@ -16,7 +16,8 @@
     <button type="button" data-phone-tab="notes" @click="mobileTab = 'notes'"
             :aria-current="mobileTab === 'notes' ? 'true' : 'false'">
         <span class="ph-tabs__icon"><i class="fas fa-sticky-note" aria-hidden="true"></i></span>
-        <span class="ph-tabs__label" v-text="t('notes.title')"></span>
+        <span class="ph-tabs__label" v-text="t('notes.materials')"></span>
+        <span v-if="materialsCount" class="ph-tabs__count" v-text="materialsCount"></span>
     </button>
     <button type="button" data-phone-tab="chat" @click="mobileTab = 'chat'"
             :aria-current="mobileTab === 'chat' ? 'true' : 'false'">

@@ -629,6 +629,7 @@ def test_an_incognito_recording_on_a_phone(phone):
     phone.tab("notes")
     assert page.locator('[data-phone-acts="notes"]').get_by_text(en("buttons.copy"), exact=True).is_visible()
     assert page.locator('[data-phone-download="notes"]').count() == 0
+    assert page.locator('[data-phone-tab="notes"] .ph-tabs__count').inner_text() == "1"
     phone.tab("transcript")
     assert page.locator("[data-phone-copy]").is_visible()
     assert page.locator("[data-phone-switch]").count() == 0
@@ -647,8 +648,9 @@ def test_four_fixed_tabs_and_the_sheets_of_the_summary(phone):
     tabs = page.locator("[data-mobile-bottom-nav] [data-phone-tab]")
     assert tabs.evaluate_all("(els) => els.map((el) => el.dataset.phoneTab)") == ["summary", "transcript", "notes", "chat"]
     labels = [text.strip().split("\n")[0] for text in tabs.all_inner_texts()]
-    assert labels[:3] == [en("summary.title"), en("transcription.title"), en("notes.title")], labels
+    assert labels[:3] == [en("summary.title"), en("transcription.title"), en("notes.materials")], labels
     assert en("detail.more") not in labels
+    assert page.locator('[data-phone-tab="notes"] .ph-tabs__count').count() == 0
     heights = tabs.evaluate_all("(els) => els.map((el) => el.getBoundingClientRect().height)")
     assert min(heights) >= 44, heights
     for name in ("transcript", "notes", "chat", "summary"):
@@ -1389,7 +1391,7 @@ def test_an_incognito_recording_on_the_desktop_has_no_download_control(browser, 
         assert page.locator("[data-summary-download-toggle]").count() == 0
         assert right.locator(f"[title='{en('buttons.downloadSummary')}']").count() == 0
         # Notes
-        right.locator(".tabs .tab").filter(has_text=en("notes.title")).first.click()
+        right.locator(".tabs .tab").filter(has_text=en("notes.materials")).first.click()
         right.locator(f"button[title='{en('buttons.copyNotes')}']").first.wait_for(state="attached", timeout=WAIT)
         assert right.locator(f"[title='{en('buttons.downloadNotes')}']").count() == 0
         assert right.locator("button").filter(has_text=en("buttons.downloadNotes")).count() == 0

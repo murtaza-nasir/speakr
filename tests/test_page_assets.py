@@ -671,7 +671,7 @@ def test_public_share_page_keeps_the_namespaces_and_keys_it_calls(shared_recordi
         "messages": ("transcriptionCopied", "summaryCopied", "notesCopied"),
         "toast": ("dismiss",),
         "help": ("audioDeletedMessage",),
-        "notes": ("title",),
+        "notes": ("title", "materials"),
         "summary": ("title",),
         "transcription": ("title",),
         "speakerModal": ("volume",),
