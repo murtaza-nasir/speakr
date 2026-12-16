@@ -87,6 +87,8 @@ describe('stageLabel', () => {
         const label = stageLabel(item('transcribing', { stageCode: 'transcribing', stageDetail: 'aligning' }));
         expect(label).toEqual({ key: 'status.transcribing', params: null, detailKey: 'progressQueue.detail.aligning' });
         expect(stageLabel(item('transcribing', { stageCode: 'transcribing', stageDetail: 'transcribing' })).detailKey).toBeNull();
+        // The worker's own step after the service has answered: the voice embeddings computed on the server
+        expect(stageLabel(item('transcribing', { stageCode: 'transcribing', stageDetail: 'voices' })).detailKey).toBe('progressQueue.detail.voices');
         expect(stageLabel(item('transcribing', { stageCode: 'transcribing', stageDetail: 'unheard-of' })).detailKey).toBeNull();
         expect(stageLabel(item('summarizing', { stageCode: 'summarizing', stageDetail: 'aligning' })).detailKey).toBeNull();
     });

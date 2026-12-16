@@ -87,6 +87,7 @@ const DETAIL_KEYS = {
     preparing: 'progressQueue.detail.preparing',
     aligning: 'progressQueue.detail.aligning',
     diarizing: 'progressQueue.detail.diarizing',
+    voices: 'progressQueue.detail.voices',
 };
 
 /**
