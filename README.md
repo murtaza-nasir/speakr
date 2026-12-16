@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.3-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.4-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -241,7 +241,16 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.3)
+## Latest Release (v0.12.4)
+
+- Local voice embeddings: for a transcription service that returns speaker labels without voice embeddings, the embeddings can be computed inside Speakr with an included CPU model (CAM++). Speakers of a chunked recording are then matched across chunks, and names are suggested from saved voice profiles. The setting is off by default and is switched on in Admin > System settings. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
+- Automatic transcript corrections: a recurring misspelling of a name or term can be corrected with a rule in Account > Prompt options. The rules are applied to each new transcript before the summary is written.
+- Tencent: enrolled speakers can be recognized by name. The enrolled voiceprint IDs are entered in the Tencent model profile.
+- OpenAI Transcribe: several expected languages can be entered as Language hints in the advanced options of a model profile.
+- Third-party notices: the components included in Speakr and their licenses are listed in `THIRD-PARTY-NOTICES.md`.
+- Fixed: overlapping turns of one speaker are counted once toward the speech minimum for chunk matching, and speech of a second speaker is excluded from the reference clips used for diarization of later chunks.
+
+### v0.12.3
 
 - Speakr can be started without transcription variables in `.env`. A default transcription model can be set in Admin > System settings > Transcription models, and administrators see a notice until a model is set.
 - OpenAI-compatible endpoints such as OpenRouter: speaker labels can be requested for a model of the OpenAI Whisper connector, hotwords can be sent as `keyterms`, and the largest file per request can be set. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
@@ -261,15 +270,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - A chunked transcription in which every chunk failed is now reported as failed.
 - Webhooks: 6to4, Teredo and NAT64 addresses are refused as webhook targets.
 
-### v0.12.1
 
-- Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings. Uploads and meeting bots are unaffected.
-- When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown.
-- The meeting time and the participants of a recording are included in the context of its summary.
-- A Word download no longer fails when formatted text contains a link.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.3) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.4) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 

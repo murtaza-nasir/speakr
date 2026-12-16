@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.3: start without transcription variables, speaker labels through OpenRouter, speaker matching across chunks"
-    Speakr can be started without transcription variables in `.env`; a default transcription model can be set in the admin area. Speaker labels can be requested from OpenAI-compatible endpoints such as OpenRouter with the OpenAI Whisper connector; see [model configuration](admin-guide/model-configuration.md). Speakers of a chunked recording are matched across chunks with voice embeddings. Text responses are compressed, and the static files of a release are cached for 30 days.
+!!! success "Latest Release: v0.12.4: local voice embeddings, automatic transcript corrections"
+    For a transcription service that returns speaker labels without voice embeddings, the embeddings can be computed inside Speakr with an included CPU model; see [model configuration](admin-guide/model-configuration.md#optional-local-speaker-embeddings). A recurring misspelling of a name or term can be corrected with a rule; see [automatic transcript corrections](user-guide/settings.md#automatic-transcript-corrections). Enrolled speakers of a Tencent account can be recognized by name, and several expected languages can be entered for OpenAI Transcribe.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.3) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.4) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,14 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.4 - local voice embeddings, automatic transcript corrections"
+    - Local voice embeddings: for a transcription service that returns speaker labels without voice embeddings, the embeddings can be computed inside Speakr with an included CPU model (CAM++). Speakers of a chunked recording are then matched across chunks, and names are suggested from saved voice profiles. The setting is off by default and is switched on in Admin > System settings. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
+    - Automatic transcript corrections: a recurring misspelling of a name or term can be corrected with a rule in Account > Prompt options. The rules are applied to each new transcript before the summary is written.
+    - Tencent: enrolled speakers can be recognized by name. The enrolled voiceprint IDs are entered in the Tencent model profile.
+    - OpenAI Transcribe: several expected languages can be entered as Language hints in the advanced options of a model profile.
+    - Third-party notices: the components included in Speakr and their licenses are listed in `THIRD-PARTY-NOTICES.md`.
+    - Fixed: overlapping turns of one speaker are counted once toward the speech minimum for chunk matching, and speech of a second speaker is excluded from the reference clips used for diarization of later chunks.
+
 !!! info "Version 0.12.3 - start without transcription variables, speaker labels through OpenRouter"
     - Speakr can be started without transcription variables in `.env`. A default transcription model can be set in Admin > System settings > Transcription models, and administrators see a notice until a model is set.
     - OpenAI-compatible endpoints such as OpenRouter: speaker labels can be requested for a model of the OpenAI Whisper connector, hotwords can be sent as `keyterms`, and the largest file per request can be set. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
@@ -145,12 +153,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - SSO: a PKCE S256 code challenge is sent with every authorization request.
     - A chunked transcription in which every chunk failed is now reported as failed.
     - Webhooks: 6to4, Teredo and NAT64 addresses are refused as webhook targets.
-
-!!! info "Version 0.12.1 - browser recording setting, silence warning"
-    - Administrators can turn off recording in the browser with `DISABLE_BROWSER_RECORDING`, also in System Settings. Uploads and meeting bots are unaffected.
-    - When the microphone or the system audio records no sound for 10 seconds, a warning with the name of the silent source is shown.
-    - The meeting time and the participants of a recording are included in the context of its summary.
-    - A Word download no longer fails when formatted text contains a link.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
