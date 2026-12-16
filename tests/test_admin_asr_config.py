@@ -210,6 +210,20 @@ def test_get_connectors_have_display_name_description_schema_capabilities(
     assert 'HOTWORDS' in whisper['capabilities']
 
 
+def test_openai_language_hints_round_trip_as_a_list(admin_client, clean_env):
+    body = admin_client.get('/admin/asr-config').get_json()
+    connector = next(c for c in body['connectors'] if c['name'] == 'openai_transcribe')
+    field = connector['config_schema']['properties']['language_hints']
+    assert field['type'] == 'array' and field['items']['type'] == 'string' and field['default'] == []
+    profile = _create(admin_client, connector='openai_transcribe',
+                      config={'model': 'gpt-transcribe', 'language_hints': ['zh', 'en']})
+    url = '/admin/asr-config/models/' + profile['id']
+    assert admin_client.post(url, json={'config': {'language_hints': ['en-US']}}).status_code == 400
+    assert ac.get_model(profile['id'])['config']['language_hints'] == ['zh', 'en']
+    assert admin_client.post(url, json={'config': {'language_hints': []}}).status_code == 200
+    assert ac.get_model(profile['id'])['config']['language_hints'] == []
+
+
 def test_environment_id_is_env_format(admin_client, clean_env):
     body = admin_client.get('/admin/asr-config').get_json()
     environment_id = body['environment']['id']

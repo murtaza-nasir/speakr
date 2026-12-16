@@ -372,6 +372,27 @@ def test_advanced_fields_azure_tencent_funasr(admin):
     admin.check()
 
 
+def test_gpt_transcribe_language_hints_can_be_saved_and_cleared(admin):
+    label = "Multilingual meetings"
+    profile_id = admin.create(label, connector="openai_transcribe",
+                              config={"model": "gpt-transcribe", "api_key": "fixture"})
+    try:
+        for previous, value, expected in (("", "zh, en", ["zh", "en"]), ("zh, en", "", [])):
+            admin.open_panel()
+            admin.open_edit(label)
+            hints = admin.field("language_hints")
+            if not hints.count():
+                admin.page.locator(ADVANCED).click()
+            assert hints.input_value() == previous
+            hints.fill(value)
+            admin.save()
+            saved = next(model for model in admin.document()["models"] if model["id"] == profile_id)
+            assert saved["config"]["language_hints"] == expected
+            admin.check()
+    finally:
+        admin.delete(profile_id)
+
+
 def test_diarize_is_on_by_default_where_supported(admin):
     """Every connector with a "Diarize by default" field starts with it on."""
     page = admin.page

@@ -9,6 +9,7 @@ Supports the newer GPT-4o based transcription models:
 """
 
 import logging
+import re
 import httpx
 from openai import OpenAI
 from typing import Dict, Any, Set, Optional
@@ -122,11 +123,13 @@ class OpenAITranscribeConnector(BaseTranscriptionConnector):
                 - api_key: OpenAI API key (required)
                 - base_url: API base URL (default: https://api.openai.com/v1)
                 - model: Model name (required, one of MODELS)
+                - language_hints: Optional list of two-letter codes for gpt-transcribe on Auto
                 - http_client: Optional httpx.Client instance
         """
         # Store model before calling super().__init__ since _validate_config needs it
         # OpenAI's model names are lower case; 'GPT-Transcribe' is the same model
         self.model = (config.get('model') or 'gpt-4o-transcribe').strip().lower()
+        self.language_hints = self.normalize_language_hints(config.get('language_hints', []))
 
         # Set model-specific specifications (override class defaults)
         # Use SPECIFICATIONS (uppercase) to shadow the class attribute
@@ -165,6 +168,15 @@ class OpenAITranscribeConnector(BaseTranscriptionConnector):
                 TranscriptionCapability.DIARIZATION,
                 TranscriptionCapability.KNOWN_SPEAKERS
             }
+
+    @staticmethod
+    def normalize_language_hints(hints):
+        """Preserve the order of the administrator's list and send each code once."""
+        if not isinstance(hints, list) or any(
+            not isinstance(code, str) or not re.fullmatch(r'[a-zA-Z]{2}', code.strip()) for code in hints
+        ):
+            raise ConfigurationError("language_hints must be a list of two-letter language codes, e.g. en, fr")
+        return list(dict.fromkeys(code.strip().lower() for code in hints))
 
     def _validate_config(self) -> None:
         """Validate required configuration."""
@@ -214,6 +226,8 @@ class OpenAITranscribeConnector(BaseTranscriptionConnector):
                 else:
                     params["language"] = request.language
                 logger.info(f"Using transcription language: {request.language}")
+            elif effective_model == 'gpt-transcribe' and self.language_hints:
+                params["languages"] = self.language_hints
 
             # Handle diarization model specifics
             if effective_model == 'gpt-4o-transcribe-diarize':
@@ -419,6 +433,13 @@ class OpenAITranscribeConnector(BaseTranscriptionConnector):
                     "enum": list(cls.MODELS.keys()),
                     "default": "gpt-4o-transcribe",
                     "description": "GPT-4o transcription model to use"
+                },
+                "language_hints": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "default": [],
+                    "description": "For gpt-transcribe on Auto, enter expected languages as two-letter codes "
+                                   "separated by commas (for example, zh, en). Leave empty for no hints."
                 }
             }
         }

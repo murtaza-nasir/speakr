@@ -89,6 +89,36 @@ def test_the_request_has_the_fields_of_its_model_and_no_others(config, fields, e
     assert (result.text, result.model, result.segments) == ("hello", expected["model"], None)
 
 
+@pytest.mark.parametrize("fields,expected", [
+    ({}, {"model": "gpt-transcribe", "languages": ["zh", "en"]}),
+    ({"language": "fr"}, {"model": "gpt-transcribe", "languages": ["fr"]}),
+    ({"model": "gpt-4o-transcribe"}, {"model": "gpt-4o-transcribe"}),
+    ({"model": "whisper-1", "language": "fr"}, {"model": "whisper-1", "language": "fr"}),
+])
+def test_language_hints_apply_only_to_gpt_transcribe_on_auto(fields, expected):
+    provider = Provider()
+    client = connector(provider, model="gpt-transcribe", language_hints=[" ZH ", "en", "zh"])
+    client.transcribe(request(**fields))
+    assert provider.form() == expected
+
+
+def test_a_request_can_select_gpt_transcribe_without_leaking_its_hints_to_the_next_request():
+    provider = Provider()
+    client = connector(provider, model="gpt-4o-transcribe", language_hints=["de", "en"])
+    client.transcribe(request(model="gpt-transcribe"))
+    assert provider.form() == {"model": "gpt-transcribe", "languages": ["de", "en"]}
+    client.transcribe(request())
+    assert provider.form() == {"model": "gpt-4o-transcribe"}
+
+
+@pytest.mark.parametrize("hints", ["en,fr", ["en", 3], ["en-US"], ["English"], [""], None])
+def test_reject_invalid_language_hints_before_sending_audio(hints):
+    provider = Provider()
+    with pytest.raises(ConfigurationError, match="language_hints"):
+        connector(provider, model="gpt-transcribe", language_hints=hints)
+    assert not provider.requests
+
+
 def test_the_diarize_model_asks_for_speakers_and_names_only_those_with_a_reference():
     provider = Provider(body={"text": "plain", "segments": []})
     connector(provider, model="gpt-4o-transcribe-diarize").transcribe(request(
