@@ -6,6 +6,7 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      - 'THIRD-PARTY-NOTICES.md'
       - 'scripts/test-docs-build.sh'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
