@@ -4277,8 +4277,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             const queuePlace = computed(() => (isPhoneLayout.value ? 'phone' : (isSidebarCollapsed.value ? 'float' : 'dock')));
             const queuePanelOpen = computed(() => (isPhoneLayout.value
                 ? phoneSheet.value === 'queue' : !progressPopupMinimized.value));
-            // An open panel stays when its last row is cleared (the empty state)
-            const queuePopupShown = computed(() => showProcessingPopup.value || (!isPhoneLayout.value && queuePanelOpen.value));
+            // The queue is on the page only while it has rows. When the last
+            // row is cleared, the open panel is removed with it; the open or
+            // minimized choice is kept for the next row.
+            const queuePopupShown = computed(() => showProcessingPopup.value);
             const queueStatusBar = computed(() => uiTheme.value === 'desk' && !isMobileScreen.value);
             // The panel over the page while the list is collapsed
             const queueFloatShown = computed(() => queuePlace.value === 'float' && queuePopupShown.value && queuePanelOpen.value);
@@ -4294,6 +4296,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!progressPopupMinimized.value) fetchJobQueueStatus();
             };
             watch(phoneSheet, (name) => { if (name === 'queue') fetchJobQueueStatus(); });
+            // On a phone the sheet of the queue is closed with its last row
+            watch(showProcessingPopup, (rows) => {
+                if (!rows && isPhoneLayout.value && phoneSheet.value === 'queue') closePhoneSheet();
+            });
 
             const openQueueRecording = async (item) => {
                 if (!item || !item.recordingId) return;

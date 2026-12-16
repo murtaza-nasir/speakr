@@ -1024,7 +1024,7 @@ def test_retry_delete_clear_failed_and_clear_finished(desk):
     desk.check("queue retry and clear")
 
 
-def test_a_finished_row_opens_its_recording_and_the_last_row_leaves_the_empty_state(desk):
+def test_a_finished_row_opens_its_recording_and_the_panel_is_removed_with_the_last_row(desk):
     desk.jobs = [job(7, desk.ids[LONG_TITLE], LONG_TITLE, "completed", ago=60)]
     desk.open(MEETING_TITLE)
     page = desk.page
@@ -1041,17 +1041,17 @@ def test_a_finished_row_opens_its_recording_and_the_last_row_leaves_the_empty_st
     row.locator("[data-queue-open]").click()
     desk.wait("(title) => document.querySelector('#app > header h1').textContent.trim() === title", LONG_TITLE)
 
-    # The last row is cleared: the open panel says that the queue is empty
+    # The last row is cleared: the open panel is removed with it, and
+    # nothing of the queue is left on the page
+    list_before = desk.rects("aside.sidebar .sidebar-list")[0]
+    desk.jobs = []
     panel.locator("[data-queue-clear-finished]").click()
-    empty = panel.locator("[data-queue-empty]")
-    empty.wait_for(state="visible", timeout=WAIT)
-    assert en("progressQueue.empty") in empty.inner_text() and en("progressQueue.emptyHint") in empty.inner_text()
-    assert page.locator(f"{PANEL} {ROW}").count() == 0
-    desk.shot("toast-queue-test-empty")
-    # Minimized, nothing of the queue is left on the page
-    panel.locator("[data-queue-minimize]").click()
     page.locator(PANEL).wait_for(state="detached", timeout=WAIT)
     assert page.locator("[data-queue-indicator]").count() == 0 and page.locator("[data-queue-dock]").count() == 0
+    assert page.locator("[data-queue-empty]").count() == 0
+    list_after = desk.rects("aside.sidebar .sidebar-list")[0]
+    assert list_after["bottom"] > list_before["bottom"], "the list did not get the room of the panel back"
+    desk.shot("toast-queue-test-empty")
     desk.check("queue empty")
 
 

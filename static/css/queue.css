@@ -342,16 +342,18 @@
     animation: queue-slide 1.6s ease-in-out infinite;
 }
 
+/* One line, lower than a row of the queue. It is seen only for the moment
+   between the last row and the removal of the panel or the sheet. */
 .queue-empty {
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 22px 16px 24px;
-    text-align: center;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    padding: 10px 16px;
+    font-size: 13px;
     color: var(--text-secondary);
 }
-.queue-empty i { font-size: 24px; color: var(--text-secondary); }
+.queue-empty i { font-size: 13px; color: var(--text-secondary); }
 .queue-empty strong { font-weight: 600; color: var(--text-primary); }
 
 /* ---- 4. Phones -------------------------------------------------------------- */

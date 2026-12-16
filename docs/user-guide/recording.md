@@ -27,7 +27,7 @@ When you upload a file, it immediately appears in the upload queue with a progre
 
 ### Processing Queue
 
-Every file that is uploaded, converted, transcribed, summarized or translated has a row in the processing queue. While the queue has rows, a one-line indicator is shown at the foot of the recording list, for example "2 processing · 1 queued · 1 failed". Failures are counted in red. The indicator cannot be closed. It is removed from the page when the queue is empty.
+Every file that is uploaded, converted, transcribed, summarized or translated has a row in the processing queue. While the queue has rows, a one-line indicator is shown at the foot of the recording list, for example "2 processing · 1 queued · 1 failed". Failures are counted in red. The indicator cannot be closed. The indicator and the open panel are removed from the page when the queue is empty, for example after **Clear finished** on the last rows.
 
 ![Processing queue](../assets/images/screenshots/processing-queue.png)
 
