@@ -409,6 +409,7 @@ def run_merge_job(recording, params):
     if delete_originals:
         for rec in sources:
             try:
+                _move_attachments(rec, recording)
                 delete_recording_completely(rec, storage=storage, audit_reason='merged')
             except Exception as e:
                 db.session.rollback()
@@ -441,6 +442,22 @@ def run_merge_job(recording, params):
         params=job_params,
         is_new_upload=True,
     )
+
+
+def _move_attachments(source, merged):
+    """Give the files of a source that is about to be deleted to the merged
+    recording. Only the row's recording changes: the stored object, its size
+    and the owner stay, so the storage in use is the same before and after.
+    Committed before the deletion, which then finds no file on the source."""
+    from src.models import RecordingAttachment
+    moved = (RecordingAttachment.query.filter_by(recording_id=source.id)
+             .update({'recording_id': merged.id}, synchronize_session=False))
+    if moved:
+        db.session.commit()
+        # Both lists are read again: the deletion must not see the moved rows.
+        db.session.expire(source, ['attachments'])
+        db.session.expire(merged, ['attachments'])
+    return moved
 
 
 def _safe_unlink(path):

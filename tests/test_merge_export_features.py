@@ -361,6 +361,73 @@ def test_run_merge_job_delete_originals_removes_sources_after_concat():
         assert db.session.get(Recording, merged.id) is not None
 
 
+def _attach(recording, name, size, minute):
+    from datetime import datetime
+    from src.models import RecordingAttachment
+    item = RecordingAttachment(recording_id=recording.id, filename=name, file_size=size,
+                               locator=f"local://recordings/files/{uuid.uuid4().hex}",
+                               created_at=datetime(2026, 5, 1, 9, minute))
+    db.session.add(item)
+    db.session.commit()
+    return item.id, item.locator
+
+
+def test_merge_moves_the_files_of_deleted_sources_to_the_merged_recording():
+    """The sources are deleted after the merge, and a deleted recording takes
+    its files with it. Their attachments are given to the merged recording
+    first: the rows, the stored objects and the storage in use all stay."""
+    from src.models import RecordingAttachment
+    from src.services.recording_merge import create_merge_recording, run_merge_job
+    from src.services.storage_quota import storage_used
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A", file_size=100)
+        r2 = _mk_recording(user, title="B", file_size=200)
+        slides = _attach(r1, "slides.pdf", 10, 1)
+        agenda = _attach(r2, "agenda.txt", 20, 2)
+        budget = _attach(r1, "budget.xlsx", 30, 3)
+        r1_id, r2_id = r1.id, r2.id
+        assert storage_used(user.id) == 360
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
+        merged_id = merged.id
+
+        with _worker_mocks() as (storage, _enqueue):
+            run_merge_job(merged, {"source_ids": [r1_id, r2_id], "delete_originals": True})
+
+        assert db.session.get(Recording, r1_id) is None and db.session.get(Recording, r2_id) is None
+        # Every row is kept, with its id and its stored object, on the merged recording
+        rows = RecordingAttachment.query.filter(RecordingAttachment.id.in_([slides[0], agenda[0], budget[0]])).all()
+        assert {row.id: (row.recording_id, row.locator) for row in rows} == {
+            slides[0]: (merged_id, slides[1]), agenda[0]: (merged_id, agenda[1]), budget[0]: (merged_id, budget[1])}
+        # No stored object of a file was deleted with its source: only the audio of the two sources
+        assert not {slides[1], agenda[1], budget[1]} & set(storage.deleted)
+        assert len(storage.deleted) == 2
+        db.session.expire_all()
+        merged = db.session.get(Recording, merged_id)
+        # In the order they were attached, across the sources
+        assert [a.filename for a in merged.attachments] == ["slides.pdf", "agenda.txt", "budget.xlsx"]
+        # The files count as before: 60 bytes, beside the merged audio (2048 bytes)
+        assert storage_used(user.id) == 2048 + 60
+
+
+def test_merge_leaves_the_files_on_sources_that_are_kept():
+    from src.models import RecordingAttachment
+    from src.services.recording_merge import create_merge_recording, run_merge_job
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        slides = _attach(r1, "slides.pdf", 10, 1)
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [r1.id, r2.id])
+        with _worker_mocks() as (storage, _enqueue):
+            run_merge_job(merged, {"source_ids": [r1.id, r2.id]})
+        assert db.session.get(RecordingAttachment, slides[0]).recording_id == r1.id
+        assert RecordingAttachment.query.filter_by(recording_id=merged.id).count() == 0
+        assert storage.deleted == []
+
+
 def test_run_merge_job_can_keep_the_originals_without_their_audio():
     """#413: the sources stay with their transcripts; their audio is removed
     only after the merged file is stored, so the audio is never lost."""
