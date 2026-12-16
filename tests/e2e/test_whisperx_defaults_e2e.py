@@ -14,8 +14,8 @@ nothing else:
   summaries are outside what this test covers.
 
 The test then checks what a new user would see: the startup voice embedding
-check succeeds, an upload is transcribed and diarized with speaker
-embeddings stored, two files joined at upload become one transcribed
+check succeeds, Community-1 speaker turns survive with and without the
+service's embeddings, two files joined at upload become one transcribed
 recording, and neither service logged an error.
 
 Runs only with SPEAKR_E2E=1 (the CI job sets it); the normal suite skips it.
@@ -196,29 +196,101 @@ def _row(speakr, recording_id):
     con = sqlite3.connect(speakr["db"])
     try:
         con.row_factory = sqlite3.Row
-        return con.execute("SELECT status, transcription, speaker_embeddings, error_message FROM recording"
-                           " WHERE id = ?", (recording_id,)).fetchone()
+        return con.execute(
+            "SELECT r.status, r.transcription, r.speaker_embeddings, r.speaker_embeddings_space_id, "
+            "r.error_message, s.canary_embedding FROM recording r "
+            "LEFT JOIN voice_embedding_space s ON s.id = r.speaker_embeddings_space_id "
+            "WHERE r.id = ?", (recording_id,)).fetchone()
     finally:
         con.close()
 
 
-def test_the_startup_voice_embedding_check_succeeds(speakr, admin):
+@pytest.fixture(scope="module")
+def startup_voice_check(admin):
     def verdict():
         status = admin.get("/admin/voice-embeddings/status").json()
         return status if status.get("status") in ("ok", "changed") else None
-    status = _wait_for(verdict, 90, "the startup voice embedding check")
-    assert status["status"] == "ok", status
+    return _wait_for(verdict, 90, "the startup voice embedding check")
 
 
-def test_an_upload_is_transcribed_with_speakers_and_embeddings(speakr, admin):
-    r = admin.post("/upload", files={"file": ("meeting.wav", _wav(12, 330), "audio/wav")})
+def test_the_startup_voice_embedding_check_succeeds(startup_voice_check):
+    assert startup_voice_check["status"] == "ok", startup_voice_check
+
+
+@pytest.mark.parametrize("with_embeddings", [False, True], ids=["turns", "vectors"])
+def test_community_1_speech_clip(monkeypatch, with_embeddings):
+    """Also runnable alone against a live WhisperX server. No stub-specific text or timing."""
+    from src.services.transcription.base import TranscriptionRequest
+    from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
+    from src.services.voice_embedding_check import CANARY_FILENAME, CANARY_PATH
+
+    # Exercise /asr directly. The full uploads below can also run through /jobs.
+    monkeypatch.setenv("ASR_ASYNC_JOBS", "false")
+    connector = ASREndpointConnector({"base_url": WHISPERX_URL, "return_speaker_embeddings": with_embeddings})
+    with open(CANARY_PATH, "rb") as clip:
+        result = connector.transcribe(TranscriptionRequest(
+            audio_file=clip, filename=CANARY_FILENAME, mime_type="audio/wav",
+            language="en", diarize=True, min_speakers=1, max_speakers=1,
+        ))
+    assert result.has_diarization()
+    turns = json.loads(result.to_storage_format())
+    assert any(t["sentence"].strip() and 0 <= t["start_time"] < t["end_time"] for t in turns)
+    labels = {t["speaker"] for t in turns}
+    assert len(labels) == 1 and "UNKNOWN_SPEAKER" not in labels
+    if with_embeddings:
+        assert result.speaker_embeddings and set(result.speaker_embeddings) == labels
+        vector = next(iter(result.speaker_embeddings.values()))
+        assert len(vector) == 256 and all(math.isfinite(x) for x in vector) and any(vector)
+    else:
+        assert not result.speaker_embeddings
+
+
+def _meeting(speakr, admin, frequency, **options):
+    r = admin.post("/upload", data=options, files={"file": ("meeting.wav", _wav(12, frequency), "audio/wav")})
     assert r.status_code == 202, r.text
     recording_id = r.json()["id"]
     assert _wait_until_done(admin, recording_id) == "COMPLETED", dict(_row(speakr, recording_id))
     row = _row(speakr, recording_id)
     assert "transcribed by large-v3" in row["transcription"], row["transcription"][:500]
-    embeddings = json.loads(row["speaker_embeddings"] or "{}")
-    assert embeddings and all(len(v) == 256 for v in embeddings.values()), "no speaker embeddings stored"
+    # The service's Community-1 stand-in alternates speakers every five
+    # seconds. The last turn belongs to the first speaker again.
+    turns = json.loads(row["transcription"])
+    assert [(t["speaker"], t["start_time"], t["end_time"]) for t in turns] == [
+        ("SPEAKER_00", 0, 5), ("SPEAKER_01", 5, 10), ("SPEAKER_00", 10, 12),
+    ]
+    return row
+
+
+def test_an_upload_is_transcribed_with_speakers_and_embeddings(speakr, admin, startup_voice_check):
+    row = _meeting(speakr, admin, 330)
+    embeddings = json.loads(row["speaker_embeddings"] or "null")
+    assert embeddings and set(embeddings) == {"SPEAKER_00", "SPEAKER_01"}
+    assert all(len(v) == 256 for v in embeddings.values())
+    # The stand-in gives each label the same vector across requests. The
+    # one-speaker startup probe identifies which vector belongs to 00.
+    assert row["speaker_embeddings_space_id"] in {
+        space["id"] for space in startup_voice_check["spaces"] if space["current"]
+    }
+    assert row["canary_embedding"]
+    assert embeddings["SPEAKER_00"] == json.loads(row["canary_embedding"])
+    assert embeddings["SPEAKER_01"] != embeddings["SPEAKER_00"]
+
+
+def test_community_1_turns_survive_without_speaker_embeddings(speakr, admin):
+    # Keep the documented default intact. Select a labels-only profile
+    # for this upload, with a distinct tone to avoid duplicate detection.
+    created = admin.post("/admin/asr-config/models", json={
+        "label": "WhisperX turns only", "connector": "asr_endpoint", "visible": True,
+        "config": {"base_url": WHISPERX_URL, "diarize": True, "return_speaker_embeddings": False},
+    })
+    assert created.status_code in (200, 201), created.text
+    profile = created.json()["model"]["id"]
+    try:
+        row = _meeting(speakr, admin, 440, transcription_model=profile)
+        assert row["speaker_embeddings"] is None or json.loads(row["speaker_embeddings"]) is None
+        assert row["speaker_embeddings_space_id"] is None
+    finally:
+        admin.delete(f"/admin/asr-config/models/{profile}").raise_for_status()
 
 
 def test_two_files_joined_at_upload_become_one_recording(speakr, admin):

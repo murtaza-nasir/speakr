@@ -7,7 +7,7 @@ environment. These tests start from what the docs tell a new user to do.
 |---|---|---|---|
 | 1 | `tests/test_documented_defaults.py` | Speakr configured only from `config/env.whisperx.example`, no admin settings, against a fake ASR service that answers with whisperx-asr-service's model rules. Every path that sends audio (voice embedding check, upload, reprocess, bulk reprocess, API v1, incognito, upload join), across service versions and Speakr settings. | Every run of the normal suite |
 | 2 | `tests/contract/` | The vendored model rules (`whisperx_model_rules.py`) agree with the service's own `resolve_model_name`. | CI job `e2e-whisperx-defaults` (needs `WHISPERX_REPO`) |
-| 3 | `tests/e2e/test_whisperx_defaults_e2e.py` | Both services as real processes with their documented settings: Speakr under gunicorn, whisperx-asr-service on stand-in ML packages. Startup check, upload with speakers and embeddings, upload join, clean logs. | CI job `e2e-whisperx-defaults` (needs `SPEAKR_E2E=1`) |
+| 3 | `tests/e2e/test_whisperx_defaults_e2e.py` | Both services as real processes with their documented settings: Speakr under gunicorn, whisperx-asr-service on stand-in ML packages. Startup check, Community-1 turns with and without speaker embeddings, upload join, clean logs. | CI job `e2e-whisperx-defaults` (needs `SPEAKR_E2E=1`) |
 
 No layer needs a GPU, secrets or model downloads.
 
@@ -27,6 +27,31 @@ To test the service setup behind #409 (no `PRELOAD_MODEL` in the service's
 `.env`), start the stub server with `--set PRELOAD_MODEL=`.
 
 `KEEP_E2E_LOGS=1` keeps Speakr's log and database after the run.
+
+## WhisperX with Community-1
+
+The CI job uses the service's stand-in for the Community-1 diarizer. It assigns
+five-second turns to alternating speakers and a stable vector to each label.
+Two uploads check the saved turns with and without service embeddings. When
+embeddings are requested, the first speaker must match the startup probe in
+the recording's voice space.
+
+To check a running [WhisperX service](../../docs/admin-guide/whisperx-setup.md)
+with the real Community-1 model, select just the speech clip test.
+
+```bash
+SPEAKR_E2E=1 WHISPERX_URL=http://127.0.0.1:9000 \
+  python -m pytest -q tests/e2e/test_whisperx_defaults_e2e.py::test_community_1_speech_clip
+```
+
+This sends Speakr's bundled 12-second single-voice WAV twice through the
+ASR connector. Both requests check for timed speech from one speaker. Only
+the second requests a voice vector and checks that it has 256 dimensions
+and the same label as the transcript. To send just the first request,
+append `-k turns`. No personal recordings are used.
+
+The service selects the diarization model. The other tests in this file
+expect the stand-in's exact text and timings.
 
 ## Browser smoke test
 
