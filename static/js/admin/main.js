@@ -238,6 +238,10 @@ window.AsrModels = AsrModels;
                         const data = await response.json().catch(() => ({}));
                         if (!response.ok) throw new Error(data.error || t('adminDashboard.updateSettingFailed'));
                         await loadSettings();
+                        // loadSettings starts the reload of the defaults and
+                        // does not wait for it. The message is shown when the
+                        // control has the saved default.
+                        await loadUserDefaults();
                         userDefaultMessage.value = data.users_updated > 0
                             ? t('adminDashboard.userDefaults.savedUpdated', { count: data.users_updated.toLocaleString(window.i18n?.getIntlLocale?.()) })
                             : t('adminDashboard.userDefaults.saved');
