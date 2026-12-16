@@ -42,8 +42,9 @@ Speakr turns a recording into organized, searchable, shareable knowledge. Here i
 ### Transcribe
 - **Bring your own engine** - self-hosted WhisperX (recommended; it is what enables the speaker features below), OpenAI, Mistral / Voxtral, AssemblyAI, Tencent Cloud ASR, OpenASR, Alibaba FunASR, or any custom ASR webservice. The right connector is auto-detected from your configuration.
 - **Speaker diarization** - automatic who-said-what labeling (WhisperX, or OpenAI's diarizing models).
-- **Voice profiles** - recognize the same person across different recordings via voice embeddings (requires the WhisperX ASR backend).
+- **Voice profiles** - recognize the same person across different recordings via voice embeddings, from the WhisperX ASR backend or, for other services that label speakers, from the included local speaker model.
 - **Custom vocabulary and hotwords** (most effective with the WhisperX backend) - bias the transcriber toward names, jargon, and acronyms it would otherwise mishear; configurable globally, per tag / folder, or right in the upload and in-app recording dialogs, with reusable saved templates.
+- **Automatic transcript corrections** - a name or term that is transcribed with the same wrong spelling in many recordings is replaced by a personal rule before the summary is written.
 - **Synced playback** - click any line to jump to that moment, follow-along highlighting during playback, and a chat-style bubble view.
 - **Language support** - automatic language detection plus the full Whisper language list (about one hundred languages), with names localized to your interface language.
 
@@ -172,6 +173,8 @@ Speakr uses a **connector-based architecture** that auto-detects your transcript
 | **OpenASR** | Self-hosted server | Yes (built-in) | No |
 | **Alibaba FunASR** | API key + OSS bucket | Yes (built-in) | No |
 | **Legacy Whisper** | API key | No | No |
+
+For a service with speaker diarization and "No" under Voice Profiles, voice embeddings can be computed on the Speakr server with the included local speaker model. The setting `local_speaker_embeddings` in **Admin > System settings** is off by default. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration#optional-local-speaker-embeddings).
 
 **Simplest setup (OpenAI with diarization):**
 ```bash

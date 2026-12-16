@@ -18,7 +18,7 @@ Earlier releases stored the characters of a transcript outside ASCII as `\uXXXX`
 
 | Data | Table |
 |---|---|
-| Title, participants, notes, transcript, translation, summary, original file name, storage path of the media, error text, prompt variables, resolved hotwords and initial prompt, name of the exported file. Voice embeddings of every voice of the recording, named or not, under its diarization label, when embeddings are returned by the transcription service. | `recording` |
+| Title, participants, notes, transcript, translation, summary, original file name, storage path of the media, error text, prompt variables, resolved hotwords and initial prompt, name of the exported file. Voice embeddings of every voice of the recording, named or not, under its diarization label, when embeddings are returned by the transcription service or computed by the local speaker model (`local_speaker_embeddings`, off by default). The number of automatic transcript corrections applied to the transcript. | `recording` |
 | Transcript passages, their embeddings and the name of the main speaker of each passage when that speaker is named, when Ask Ambrose is enabled (`ENABLE_INQUIRE_MODE=true`) | `transcript_chunk` |
 | Speakers that a user named: name, email address and aliases when entered, voice embeddings, and short quotes of up to 200 characters. Nothing is stored here for an unnamed voice (see [Diarization labels](#diarization-labels)). | `speaker`, `speaker_voice_sample`, `speaker_snippet` |
 | Calendar events extracted from a transcript: title, description, location and attendees | `event` |
@@ -36,7 +36,7 @@ Earlier releases stored the characters of a transcript outside ASCII as `\uXXXX`
 | Webhook addresses and signing secrets in plain text. For every delivery: the payload, the first 2000 characters of the answer of the receiver, and error text. | `webhook`, `webhook_delivery` |
 | Token and audio-second counts per user and day. The counts of incognito requests are included and are not marked as such. | `token_usage`, `transcription_usage` |
 | API tokens as SHA-256 hashes, with name, scopes, expiry and time of last use | `api_token` |
-| Accounts: username, email address, bcrypt password hash, SSO subject, name, job title and company when entered, prompts, hotwords and preferences, a pending token for email verification or password reset, and the time of the last use of the account | `user` |
+| Accounts: username, email address, bcrypt password hash, SSO subject, name, job title and company when entered, prompts, hotwords, rules for automatic transcript corrections and preferences, a pending token for email verification or password reset, and the time of the last use of the account | `user` |
 | Failed sign-in counters per account and client address. An IPv6 address is stored as its `/64` network. | `login_failure` |
 | Id of each deleted recording with the user id, the time and the reason, for the changes feed of the API | `recording_tombstone` |
 | Notices shown in the interface, as a message key with parameters | `notification` |
@@ -84,6 +84,7 @@ python scripts/generic_speakers_dry_run.py --database-uri sqlite:////path/to/cop
 | `AUTO_EXPORT_DIR` (default `/data/exports`), only with `ENABLE_AUTO_EXPORT=true` | Transcript and summary of each recording as a file |
 | `AUTO_PROCESS_WATCH_DIR`, only with `ENABLE_AUTO_PROCESSING=true` | Audio placed there for automatic import |
 | `HF_HOME` (`/data/instance/huggingface`) | The local embedding model, no user data |
+| `/opt/speakr/models` (in the image) | The local speaker model, no user data |
 
 With `PRESERVE_TEMP_AUDIO=true`, a debug copy of each converted file is kept in the temporary folder. The variable must stay unset in a deployment for regulated data.
 
@@ -175,7 +176,7 @@ No telemetry, analytics or update check is contained in the application. The fol
 
 | Destination | Data sent | Control |
 |---|---|---|
-| Transcription service | Audio, language, initial prompt, hotwords, speaker count, and voice samples of earlier chunks for some connectors. With asynchronous jobs of a WhisperX service, also a key built from the recording id, or from the account id for an incognito request, and a hash of the audio. | Required. The address is set with `ASR_BASE_URL` or `TRANSCRIPTION_BASE_URL` and the connector with `TRANSCRIPTION_CONNECTOR`. With a local service, the audio stays on the network of the institution. For a hosted connector, the address of its vendor is the default. |
+| Transcription service | Audio, language, initial prompt, hotwords, speaker count, voice samples of earlier chunks for some connectors, and the enrolled voiceprint IDs of a Tencent model profile. With asynchronous jobs of a WhisperX service, also a key built from the recording id, or from the account id for an incognito request, and a hash of the audio. | Required. The address is set with `ASR_BASE_URL` or `TRANSCRIPTION_BASE_URL` and the connector with `TRANSCRIPTION_CONNECTOR`. With a local service, the audio stays on the network of the institution. For a hosted connector, the address of its vendor is the default. |
 | LLM for titles, summaries, event extraction and speaker identification | Transcript and prompts, with recording details such as participants and notes where the prompt includes them | `TEXT_MODEL_BASE_URL`. The default of the variable is `https://openrouter.ai/api/v1`. Without a text model, these features are unavailable. |
 | LLM for chat and for translation | Transcript, question, chat history; text to translate | `CHAT_MODEL_BASE_URL` and `TRANSLATION_MODEL_BASE_URL`. When unset, the text model is used. |
 | Embedding API | Transcript passages and search queries | Only with `ENABLE_INQUIRE_MODE=true` and `EMBEDDING_BASE_URL` set. Without `EMBEDDING_BASE_URL`, embeddings are computed inside the container. |

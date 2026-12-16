@@ -99,6 +99,8 @@ The transcript is not transcribed again. Segments outside the part are removed, 
 
 **Find and Replace**: Click the search icon in the toolbar of the segment editor (or in the header of the text editor), or press Ctrl+F (Cmd+F on a Mac), to open the find and replace bar. The number of matches is shown as you type. Enter moves to the next match and Shift+Enter to the previous one; **Replace** replaces the selected match, and **Replace all** replaces every match in the transcript text. **Aa** limits the search to the same capitals, and **ab** to whole words. Speaker names are not changed (use the speaker picker for those), and nothing is saved until you save the transcript, so Cancel discards the replacements. After correcting a name throughout, regenerate the summary to carry the correction into it.
 
+**Automatic corrections**: A spelling that is wrong in many recordings can be replaced in each new transcript by a rule. See [Automatic transcript corrections](settings.md#automatic-transcript-corrections). The number of replacements is shown with the details of the recording.
+
 **Manage Segments**: **Add segment** in the toolbar adds an empty segment after the selected one (or at the playhead). The segment menu also holds Split at cursor, Merge with previous, Merge with next, Set start or end to playhead, Add segment below and Delete segment, so everything is reachable on a phone without a keyboard. **Delete** removes the selected segments.
 
 The keyboard button in the toolbar lists all shortcuts.
