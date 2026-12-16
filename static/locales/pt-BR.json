@@ -237,8 +237,6 @@
     "networkErrorWithMessage": "Erro de rede: {{error}}",
     "preferencesSaved": "Preferências salvas",
     "preferencesSaveFailed": "Não foi possível salvar as preferências",
-    "customPromptSaved": "Prompt personalizado salvo",
-    "customPromptSaveFailed": "Não foi possível salvar a o prompt personalizado",
     "tokensTab": {
       "loadFailed": "Não foi possível carregar os tokens: {{error}}",
       "statusActive": "ativo",

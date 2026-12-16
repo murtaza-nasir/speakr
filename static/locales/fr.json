@@ -237,8 +237,6 @@
     "networkErrorWithMessage": "Erreur réseau : {{error}}",
     "preferencesSaved": "Préférences enregistrées",
     "preferencesSaveFailed": "Impossible d'enregistrer les préférences",
-    "customPromptSaved": "Invite personnalisée enregistrée",
-    "customPromptSaveFailed": "Impossible d'enregistrer l'invite personnalisée",
     "tokensTab": {
       "loadFailed": "Impossible de charger les jetons : {{error}}",
       "statusActive": "actif",

@@ -2120,7 +2120,8 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             // if fetch fails (network down etc.) so the user never
             // loses their edit. Give Prompt options its success message
             // here so a second submit handler cannot post the same form
-            // again or report success after a validation error.
+            // again or report success after a validation error. The
+            // message is a function, so it is translated when it is shown.
             function wireAjaxFormSubmit(formId, successMessage) {
                 const form = document.getElementById(formId);
                 if (!form) return;
@@ -2162,7 +2163,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                         if (!response.ok) {
                             throw new Error(`HTTP ${response.status}`);
                         }
-                        if (successMessage) showToast(successMessage, 'success');
+                        if (successMessage) showToast(successMessage(), 'success');
                     } catch (err) {
                         console.error('[settings save]', err);
                         // Network failure: fall back to a real submit
@@ -2175,7 +2176,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
             wireAjaxFormSubmit('accountInfoForm');
             wireAjaxFormSubmit('preferencesForm');
-            wireAjaxFormSubmit('customPromptsForm', tf('account.preferencesSaved', 'Preferences saved'));
+            wireAjaxFormSubmit('customPromptsForm', () => tf('account.savedSuccess', 'Settings saved'));
             
             // Update footer with version. Writes the resolved string to
             // the --footer-version-text CSS variable on :root so every

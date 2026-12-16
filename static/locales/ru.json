@@ -237,8 +237,6 @@
     "networkErrorWithMessage": "Ошибка сети: {{error}}",
     "preferencesSaved": "Настройки сохранены",
     "preferencesSaveFailed": "Не удалось сохранить настройки",
-    "customPromptSaved": "Пользовательский запрос сохранён",
-    "customPromptSaveFailed": "Не удалось сохранить пользовательский запрос",
     "tokensTab": {
       "loadFailed": "Не удалось загрузить токены: {{error}}",
       "statusActive": "активен",

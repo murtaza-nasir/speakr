@@ -237,8 +237,6 @@
     "networkErrorWithMessage": "网络错误：{{error}}",
     "preferencesSaved": "偏好设置已保存",
     "preferencesSaveFailed": "无法保存偏好设置",
-    "customPromptSaved": "自定义提示已保存",
-    "customPromptSaveFailed": "无法保存自定义提示",
     "tokensTab": {
       "loadFailed": "无法加载令牌：{{error}}",
       "statusActive": "有效",

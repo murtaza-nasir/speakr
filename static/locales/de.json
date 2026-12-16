@@ -237,8 +237,6 @@
     "networkErrorWithMessage": "Netzwerkfehler: {{error}}",
     "preferencesSaved": "Einstellungen gespeichert",
     "preferencesSaveFailed": "Einstellungen konnten nicht gespeichert werden",
-    "customPromptSaved": "Eigener Prompt gespeichert",
-    "customPromptSaveFailed": "Eigener Prompt konnte nicht gespeichert werden",
     "tokensTab": {
       "loadFailed": "Token konnten nicht geladen werden: {{error}}",
       "statusActive": "aktiv",
