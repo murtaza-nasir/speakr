@@ -15,6 +15,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from ..base import effective_asr_timeout
 from ..base import (
     BaseTranscriptionConnector,
     TranscriptionCapability,
@@ -113,9 +114,7 @@ class AlibabaFunASRConnector(BaseTranscriptionConnector):
     def timeout(self):
         """The asr_timeout_seconds setting (saved, else ASR_TIMEOUT in .env),
         else the timeout of the connector's configuration."""
-        from src.utils import system_settings
-        value = system_settings.explicit('asr_timeout_seconds')
-        return self._config_timeout if value is None else value
+        return effective_asr_timeout(self._config_timeout)
 
     def _poll_task_result(self, task_id: str, headers: Dict[str, str]) -> Dict[str, Any]:
         """

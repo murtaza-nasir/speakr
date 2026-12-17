@@ -3289,10 +3289,13 @@ def add_tags_to_recording(recording_id):
     # One rule for every path that puts a tag on a recording
     # (src/services/tag_apply.py)
     from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
+    tags_by_id = {
+        t.id: t for t in Tag.query.filter(Tag.id.in_(set(tag_ids))).all()
+    } if tag_ids else {}
     errors = []
     wanted = []
     for tag_id in tag_ids:
-        tag = db.session.get(Tag, tag_id)
+        tag = tags_by_id.get(tag_id)
         problem = tag_apply_error(current_user, recording, tag)
         if problem == 'tag_not_found':
             errors.append(f'Tag {tag_id} not found')
@@ -3347,9 +3350,12 @@ def replace_recording_tags(recording_id):
     visible = {t.id for t in recording.get_visible_tags(current_user)}
     current = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
     current_ids = [rt.tag_id for rt in current]
+    tags_by_id = {
+        t.id: t for t in Tag.query.filter(Tag.id.in_(set(tag_ids))).all()
+    } if tag_ids else {}
     wanted, bad = [], []
     for tag_id in dict.fromkeys(tag_ids):
-        tag = db.session.get(Tag, tag_id)
+        tag = tags_by_id.get(tag_id)
         if tag_id in visible and tag_id in current_ids:
             wanted.append(tag)  # kept, not put on
         elif tag_apply_error(current_user, recording, tag):

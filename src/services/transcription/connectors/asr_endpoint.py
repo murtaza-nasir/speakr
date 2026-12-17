@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 import httpx
 from typing import Dict, Any, Set, Optional
 
+from ..base import effective_asr_timeout
 from ..base import (
     BaseTranscriptionConnector,
     TranscriptionCapability,
@@ -118,9 +119,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         """The asr_timeout_seconds setting (saved, else ASR_TIMEOUT in .env),
         else the timeout of the connector's configuration. Read on every
         request, so a saved change applies to the next one."""
-        from src.utils import system_settings
-        value = system_settings.explicit('asr_timeout_seconds')
-        return self._config_timeout if value is None else value
+        return effective_asr_timeout(self._config_timeout)
 
     def _validate_config(self) -> None:
         """Validate required configuration."""

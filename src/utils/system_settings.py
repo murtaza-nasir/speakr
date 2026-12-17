@@ -369,10 +369,7 @@ SETTINGS = (
                env_aliases=('asr_timeout_seconds',),
                consumers=(
                    'src.services.admin_jobs',
-                   'src.services.transcription.connectors.alibaba_funasr',
-                   'src.services.transcription.connectors.asr_endpoint',
-                   'src.services.transcription.connectors.audiocpp',
-                   'src.services.transcription.connectors.openasr',
+                   'src.services.transcription.base',
                    'src.services.transcription.registry',
                    'src.tasks.processing',
                )),

@@ -36,6 +36,7 @@ from typing import Any, Dict, List, Optional, Set
 
 import httpx
 
+from ..base import effective_asr_timeout
 from ..base import (
     BaseTranscriptionConnector,
     ConnectorSpecifications,
@@ -152,9 +153,7 @@ class AudioCppTranscriptionConnector(BaseTranscriptionConnector):
     def timeout(self):
         """The asr_timeout_seconds setting (saved, else ASR_TIMEOUT in .env),
         else the timeout of the connector's configuration. Read per request."""
-        from src.utils import system_settings
-        value = system_settings.explicit('asr_timeout_seconds')
-        return self._config_timeout if value is None else value
+        return effective_asr_timeout(self._config_timeout)
 
     def _validate_config(self) -> None:
         # The model is checked when a recording is sent, not here: Test and

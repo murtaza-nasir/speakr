@@ -90,6 +90,13 @@ PROBE_TIMEOUT_SECONDS = 10.0
 UPLOAD_WRITE_TIMEOUT_SECONDS = 1800.0
 
 
+def effective_asr_timeout(config_timeout):
+    """Return the saved/env ``asr_timeout_seconds`` override, else *config_timeout*."""
+    from src.utils import system_settings
+    value = system_settings.explicit('asr_timeout_seconds')
+    return config_timeout if value is None else value
+
+
 def upload_timeout(write: float = UPLOAD_WRITE_TIMEOUT_SECONDS, *, default: float = 60.0,
                    **limits: Optional[float]) -> httpx.Timeout:
     """The httpx timeout of a client that sends a whole audio file.
