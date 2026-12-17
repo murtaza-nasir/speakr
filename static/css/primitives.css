@@ -1735,7 +1735,8 @@ html.dark .modal-overlay {
  *     <div class="pane-split__main"> text </div>
  *     <details class="option-group pane-dock"> at the bottom
  *     <details class="option-group pane-dock pane-dock--top"> at the top
- *       <summary> chevron, title, count, <button class="pane-dock__tool"> </summary>
+ *       <summary> chevron, title, count or <span class="pane-dock__note">,
+ *                 <button class="pane-dock__tool"> </summary>
  *       <div class="pane-dock__body"> … </div>
  * --------------------------------------------------------------------- */
 
@@ -1794,16 +1795,211 @@ html.dark .modal-overlay {
 #rightMainColumn .pane-dock:not(.pane-dock--top):not([open]) > summary { margin-inline-end: 64px; }
 #rightMainColumn .pane-dock:not(.pane-dock--top) > .pane-dock__body { padding-bottom: var(--dock-fab-clear, 80px); }
 
-/* The four headline tiles of the speaker stats: two rows of two in a narrow
-   pane, where four in a row would break their labels mid-word. */
-.pane-dock__tiles {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+/* Muted text after the title of a fold, shown while the fold is closed (the
+   key figures of the speaker stats). One line: it is cut with an ellipsis
+   and never makes the title row higher. */
+.pane-dock > summary > .pane-dock__title { flex: none; }
+.pane-dock > summary > .pane-dock__note {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.pane-dock[open] > summary > .pane-dock__note { display: none; }
+
+/* ---- Speaker stats (desktop-stats-tab.html, mobile-stats-panel.html) -----
+ *
+ * No boxes: a row of four figures, each a small label over its number, then
+ * the speakers between hairlines. All numbers are in the UI font with
+ * tabular figures.
+ *
+ *   <div class="stats-body">
+ *     <div class="stats-figs"> <div class="stats-fig"> label, value </div> ×4
+ *     <div class="stats-speakers"> <table class="stats-table">     desktop
+ *     <div class="stats-list"> <div class="stats-list__row">       phone
+ * --------------------------------------------------------------------- */
+
+.stats-body {
+    display: flex;
+    flex-direction: column;
     gap: var(--sp-3);
+    padding-top: var(--sp-1);
+    font-variant-numeric: tabular-nums;
+    container-type: inline-size;
 }
-@container (max-width: 420px) {
-    .pane-dock__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* One row of four. A label is never broken: the columns are as wide as
+   their text, and in a pane too narrow for four they are two by two. */
+.stats-figs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, max-content));
+    justify-content: start;
+    column-gap: clamp(12px, calc(10cqw - 22px), 40px);
+    row-gap: var(--sp-3);
 }
+@container (max-width: 360px) {
+    .stats-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.stats-fig { min-width: 0; }
+.stats-fig__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wide);
+    line-height: var(--lh-tight);
+    color: var(--text-muted);
+}
+.stats-fig__value {
+    margin-top: 2px;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+    line-height: var(--lh-tight);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: var(--text-primary);
+}
+
+/* The lesser columns drop out as the pane narrows, so the table does not
+   scroll sideways. */
+.stats-speakers { container-type: inline-size; outline-offset: 2px; }
+@container (max-width: 440px) {
+    .stats-col-extra { display: none; }
+}
+@container (max-width: 250px) {
+    .stats-col-pct { display: none; }
+}
+/* The scope outranks the table rules of the prose surfaces and of the themes. */
+html body table.stats-table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: var(--fs-body);
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+}
+html body table.stats-table th,
+html body table.stats-table td {
+    padding: 6px 0 6px var(--sp-4);
+    border: 0;
+    background: none;
+    text-align: right;
+    white-space: nowrap;
+    vertical-align: middle;
+    font-family: inherit;
+    color: var(--text-primary);
+}
+html body table.stats-table thead th {
+    padding-top: 0;
+    background: none;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wide);
+    line-height: var(--lh-tight);
+    color: var(--text-muted);
+}
+html body table.stats-table tbody tr { border-top: var(--border-hairline) solid var(--border-primary); }
+/* The speaker column takes the width the numbers leave; a long name is cut. */
+html body table.stats-table .stats-table__who {
+    width: 100%;
+    max-width: 0;
+    padding-left: 0;
+    text-align: left;
+}
+html body table.stats-table td.stats-table__none,
+html body table.stats-table .stats-table__silence td { color: var(--text-muted); }
+
+/* A speaker and the bar of the speaker's share: on one line where the
+   column is wide enough, with the bars of all rows in one column; else the
+   bar is under the name, as wide as the column. */
+.stats-who { container-type: inline-size; }
+.stats-who__row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+.stats-who__row > .stats-bar { width: 100%; }
+@container (min-width: 230px) {
+    .stats-who__row { flex-direction: row; align-items: center; gap: var(--sp-3); }
+    .stats-who__row > .stats-bar { flex: none; width: 64px; margin-left: auto; }
+}
+@container (min-width: 300px) {
+    .stats-who__row > .stats-bar { width: 88px; }
+}
+/* The scope outranks the margins and sizes the transcript gives its chips. */
+html body .speaker-tablet.stats-chip {
+    display: inline-block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    padding: 1px 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    line-height: 1.5;
+    vertical-align: middle;
+}
+.stats-silence {
+    font-size: var(--fs-meta);
+    font-style: italic;
+    color: var(--text-muted);
+}
+.stats-bar {
+    display: block;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    overflow: hidden;
+}
+.stats-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--text-accent);
+}
+.stats-bar--muted > span { background: var(--text-muted); }
+
+/* On a phone: one block per speaker between hairlines. */
+.stats-list__row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0;
+    border-top: var(--border-hairline) solid var(--border-primary);
+}
+.stats-list__head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+}
+.stats-list__head > .stats-list__num { margin-left: auto; }
+.stats-list__head > .stats-list__pct { margin-left: 0; }
+.stats-list__num {
+    flex: none;
+    font-size: var(--fs-body);
+    color: var(--text-primary);
+}
+.stats-list__pct { min-width: 3.5em; text-align: right; }
+.stats-list__row .stats-silence ~ .stats-list__num { color: var(--text-muted); }
+.stats-list__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--sp-4);
+    font-size: var(--fs-meta);
+    color: var(--text-muted);
+}
+.stats-list__meta b { font-weight: 500; color: var(--text-secondary); }
 
 /* The rows of the files of a recording (attachment-list.html). */
 .files__list {

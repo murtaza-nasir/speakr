@@ -1,9 +1,14 @@
 """Browser test of the speaker stats of a recording.
 
 On a desktop screen the stats are a fold of the Summary tab, headed "Stats"
-with the number of speakers and docked at the bottom edge of the pane (or at
-the top edge); the right pane has no Stats tab. What is checked, on the seeded
-meeting (two speakers):
+and docked at the bottom edge of the pane (or at the top edge); the right pane
+has no Stats tab. What is checked, on the seeded meeting (two speakers):
+
+- closed, the title row has the key figures in one line ("· 1:12 · 2 speakers
+  · 98 words"); open, the row has the title alone and the fold has the four
+  figures in one row, their labels on one line and their numbers on one line,
+  also in a narrow pane, then the speakers in a table without a card, with
+  every number in the font of the page;
 
 - the fold is closed in a browser that has not opened it, and the browser
   keeps whether it is open: after a reload, and for the next recording;
@@ -76,13 +81,76 @@ STATE = """() => {
         mainScrolls: main.scrollHeight > main.clientHeight + 1, mainScrollTop: Math.round(main.scrollTop),
         bodyScrolls: body.scrollHeight > body.clientHeight + 1,
         pageScroll: Math.round(document.scrollingElement.scrollHeight - innerHeight),
-        heading: [...fold.querySelectorAll('summary > span')].map((el) => el.textContent.trim()),
+        heading: [...fold.querySelectorAll('summary > span')].filter((el) => el.checkVisibility()).map((el) => el.textContent.trim()),
+        brief: fold.querySelector('[data-stats-brief]').textContent.trim(),
+        badge: fold.querySelectorAll('summary .tab__count').length,
+        headHeight: px(fold.querySelector('summary').getBoundingClientRect().height),
+        headLines: (() => {
+            const note = fold.querySelector('[data-stats-brief]');
+            return note.checkVisibility() ? Math.round(note.getBoundingClientRect().height / parseFloat(getComputedStyle(note).lineHeight)) : 0;
+        })(),
         body: body.checkVisibility(),
         speakers: [...fold.querySelectorAll('tbody .speaker-tablet')].map((el) => el.textContent.trim()),
         inPane: box.left >= pane.left - 1 && box.right <= pane.right + 1,
         stored: localStorage.getItem('statsExpanded'),
     };
 }"""
+
+
+# The four figures of the open fold: where the label and the number of each are, and the fonts of the table
+FIGURES = """() => {
+    const fold = document.querySelector('#rightMainColumn [data-stats-fold]');
+    const px = (n) => Math.round(n * 10) / 10;
+    const figures = [...fold.querySelectorAll('.stats-figs > .stats-fig')].map((el) => {
+        const label = el.querySelector('.stats-fig__label'), value = el.querySelector('.stats-fig__value');
+        const l = label.getBoundingClientRect(), v = value.getBoundingClientRect(), box = getComputedStyle(el);
+        return {
+            label: label.textContent.trim(), value: value.textContent.trim(),
+            labelTop: px(l.top), valueTop: px(v.top), valueBottom: px(v.bottom),
+            lines: Math.round(l.height / parseFloat(getComputedStyle(label).lineHeight)),
+            cut: label.scrollWidth > label.clientWidth,
+            boxed: parseFloat(box.borderTopWidth) > 0 || parseFloat(box.borderLeftWidth) > 0,
+        };
+    });
+    const cells = [...fold.querySelectorAll('table.stats-table tbody td')].filter((td) => td.checkVisibility());
+    const speakers = fold.querySelector('.stats-speakers'), frame = getComputedStyle(speakers);
+    return {
+        figures, pane: px(fold.getBoundingClientRect().width),
+        page: getComputedStyle(document.body).fontFamily,
+        fonts: [...new Set(cells.map((td) => getComputedStyle(td).fontFamily))],
+        tabular: cells.every((td) => getComputedStyle(td).fontVariantNumeric.includes('tabular-nums')),
+        right: cells.filter((td) => !td.classList.contains('stats-table__who')).every((td) => getComputedStyle(td).textAlign === 'right'),
+        headings: [...fold.querySelectorAll('table.stats-table thead th')].filter((th) => th.checkVisibility()).map((th) => th.textContent.trim()),
+        headingsRight: [...fold.querySelectorAll('table.stats-table thead th')].slice(1).every((th) => getComputedStyle(th).textAlign === 'right'),
+        sortNote: fold.querySelector('table.stats-table thead th:nth-child(2)').title,
+        card: parseFloat(frame.borderTopWidth) > 0 || frame.backgroundColor !== 'rgba(0, 0, 0, 0)',
+        sideways: speakers.scrollWidth > speakers.clientWidth + 1,
+    };
+}"""
+
+
+# The key figures in the title row of the closed fold: whether they are cut, and whether they are inside the row
+BRIEF = """() => {
+    const fold = document.querySelector('#rightMainColumn [data-stats-fold]');
+    const head = fold.querySelector('summary'), note = head.querySelector('[data-stats-brief]');
+    const h = head.getBoundingClientRect(), n = note.getBoundingClientRect(), style = getComputedStyle(note);
+    return { cut: note.scrollWidth > note.clientWidth, shown: n.width > 0,
+             inside: n.right <= h.right + 0.5 && n.top >= h.top && n.bottom <= h.bottom,
+             ellipsis: style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap' && style.overflow === 'hidden' };
+}"""
+
+
+def in_a_line(look, rows):
+    """The labels are whole and on one line, and the numbers of a row of figures stand on one line."""
+    figures = look["figures"]
+    assert len(figures) == 4, look
+    assert all(f["lines"] == 1 and not f["cut"] and not f["boxed"] for f in figures), f"a label is broken or cut, or a figure is boxed: {look}"
+    tops = sorted({f["labelTop"] for f in figures})
+    assert len(tops) == rows, f"the figures are in {len(tops)} rows, not {rows}: {look}"
+    for top in tops:
+        row = [f for f in figures if f["labelTop"] == top]
+        assert max(f["valueBottom"] for f in row) - min(f["valueBottom"] for f in row) <= 1, f"the numbers are not on one line: {look}"
+        assert max(f["valueTop"] for f in row) - min(f["valueTop"] for f in row) <= 1, f"the numbers are not on one line: {look}"
 
 
 SHORT = "### Follow-up\n\n- Review the budget slides"
@@ -242,7 +310,21 @@ def test_the_stats_are_a_closed_fold_of_the_summary_tab(desk):
     # No Stats tab: the recording has no events, so two tabs
     assert state["tabs"] == [en("summary.title"), en("notes.title")], state
     assert state["fold"] and state["open"] is False and state["body"] is False, state
-    assert state["heading"] == [en("stats.title"), "2"], state
+    # Closed: the title and, muted, the key figures, in one line; no count beside the title
+    brief = "· 1:12 · 2 speakers · 98 words"
+    assert state["heading"] == [en("stats.title"), brief] and state["brief"] == brief, state
+    assert state["badge"] == 0 and state["headLines"] == 1 and state["headHeight"] <= 40, state
+    # In a pane too narrow for the figures the text is cut with an ellipsis: one line still, inside the title row,
+    # which ends before the room kept for the assistant button
+    whole = page.evaluate(BRIEF)
+    assert not whole["cut"] and whole["inside"] and whole["ellipsis"], whole
+    page.evaluate("() => { document.querySelector('#rightMainColumn [data-stats-fold]').style.width = '190px'; }")
+    desk.rendered()
+    cut, narrow = page.evaluate(BRIEF), desk.state()
+    assert cut["cut"] and cut["inside"] and cut["shown"], cut
+    assert narrow["headLines"] == 1 and narrow["headHeight"] == state["headHeight"], (narrow, state)
+    page.evaluate("() => document.querySelector('#rightMainColumn [data-stats-fold]').removeAttribute('style')")
+    desk.rendered()
     assert state["inPane"] and state["stored"] is None, state
     docked(state)
     desk.shot("closed")
@@ -260,12 +342,42 @@ def test_the_stats_are_a_closed_fold_of_the_summary_tab(desk):
     state = desk.state()
     assert state["open"] and state["body"], state
     assert state["speakers"] == ["SPEAKER_00", "SPEAKER_01"], state
-    tiles = page.locator(f"{FOLD} .pane-dock__tiles > div")
-    assert tiles.count() == 4
-    # No label of a tile is broken over two lines (four tiles in a row broke "Speakers" in a pane this narrow)
-    lines = page.evaluate("""() => [...document.querySelectorAll('#rightMainColumn [data-stats-fold] .pane-dock__tiles .t-label')]
-        .map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))""")
-    assert lines == [1, 1, 1, 1], lines
+    # Open: the title alone, the figures are in the fold
+    assert state["heading"] == [en("stats.title")] and state["headLines"] == 0 and state["headHeight"] <= 40, state
+    look = page.evaluate(FIGURES)
+    assert [(f["label"], f["value"]) for f in look["figures"]] == [
+        (en("stats.length"), "1:12"), (en("stats.speakers"), "2"), (en("stats.turns"), "12"), (en("stats.words"), "98")], look
+    # One row of four: no label is broken, and the four numbers stand on one line
+    in_a_line(look, rows=1)
+    # The table: column headings, no card and no heading row above them, every number in the font of the page
+    assert look["headings"][:2] == [en("stats.speaker"), en("stats.time")], look
+    assert look["sortNote"] == en("stats.sortedBySpeakingTime"), look
+    assert en("stats.perSpeaker") not in page.locator(FOLD).inner_text()
+    assert look["fonts"] == [look["page"]] and look["tabular"] and look["right"] and look["headingsRight"], look
+    assert not look["card"] and not look["sideways"], look
+    # In a narrower window, and in the narrowest pane, the same holds; four figures stay in rows that line up
+    for width in (1100, 1024):
+        page.set_viewport_size({"width": width, "height": 900})
+        desk.rendered()
+        narrow = page.evaluate(FIGURES)
+        assert narrow["pane"] < look["pane"], (narrow["pane"], look["pane"])
+        in_a_line(narrow, rows=len({f["labelTop"] for f in narrow["figures"]}))
+        assert len({f["labelTop"] for f in narrow["figures"]}) in (1, 2), narrow
+        assert narrow["fonts"] == [narrow["page"]] and not narrow["sideways"], narrow
+        assert desk.state()["headHeight"] <= 40
+    page.set_viewport_size(DESKTOP)
+    desk.rendered()
+    # A pane too narrow for four in a row has them two by two, each row in a line; a wide one has one row
+    for width, rows in ((300, 2), (620, 1), (900, 1)):
+        page.evaluate("""(w) => { const fold = document.querySelector('#rightMainColumn [data-stats-fold]');
+            fold.style.width = w + 'px'; fold.style.maxWidth = 'none'; fold.style.flex = 'none'; }""", width)
+        desk.rendered()
+        sized = page.evaluate(FIGURES)
+        assert sized["pane"] == width, sized
+        in_a_line(sized, rows=rows)
+        assert not sized["sideways"], sized
+    page.evaluate("() => document.querySelector('#rightMainColumn [data-stats-fold]').removeAttribute('style')")
+    desk.rendered()
     desk.shot("open")
     desk.check("stats open")
 
@@ -291,7 +403,7 @@ def test_the_fold_is_there_without_a_summary(desk):
     desk.open()
     state = desk.state()
     assert state["fold"] and state["open"] is False, state
-    assert state["heading"] == [en("stats.title"), "2"]
+    assert state["heading"][0] == en("stats.title") and state["headLines"] == 1, state
     # At the bottom edge of the pane, not under the "No summary yet" message
     docked(state)
     page.locator(f"{FOLD} > summary").click()

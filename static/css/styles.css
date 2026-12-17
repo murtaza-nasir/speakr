@@ -6539,17 +6539,6 @@ select:disabled {
     .app-header--detail .header-action__label { display: none; }
 }
 
-/* Per-speaker stats table in the narrow right pane: the lesser columns drop out
-   as the card narrows instead of making it scroll sideways. */
-.stats-speaker-card { container-type: inline-size; }
-@container (max-width: 440px) {
-    .stats-col-extra { display: none; }
-}
-@container (max-width: 300px) {
-    .stats-col-pct { display: none; }
-    .stats-speaker-card th, .stats-speaker-card td { padding-inline: 8px; }
-}
-
 /* ---- Recording view: one header row across the two panes ------------------- */
 
 /* The middle pane's bar (Transcription | Translation and its toolbar) and the

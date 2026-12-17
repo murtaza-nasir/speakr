@@ -402,16 +402,6 @@ html[data-ui-theme="workspace"] .tabs-bar .tab:not(.is-active) .tab__count { dis
 html[data-ui-theme="workspace"] .tabs-bar__actions { flex: 0 0 auto; gap: 0; margin-inline-start: auto; }
 html[data-ui-theme="workspace"] .tabs-bar__actions .btn--icon { width: 24px; min-height: 24px; }
 
-/* Stats table: the right pane is narrower here than in the default layout (sidebar rail
-   plus list), so the table uses tighter cell padding and, when it still does not fit,
-   scrolls inside its card instead of running past the card edge. */
-html[data-ui-theme="workspace"] #rightMainColumn div:has(> table.w-full) { overflow-x: auto; }
-html[data-ui-theme="workspace"] #rightMainColumn table.w-full th,
-html[data-ui-theme="workspace"] #rightMainColumn table.w-full td { padding-left: 5px; padding-right: 5px; }
-html[data-ui-theme="workspace"] #rightMainColumn table.w-full .speaker-tablet { line-height: 1.35; }
-html[data-ui-theme="workspace"] #rightMainColumn table.w-full th:first-child,
-html[data-ui-theme="workspace"] #rightMainColumn table.w-full td:first-child { padding-left: 12px; }
-
 /* Events cards: title block and actions wrap instead of pushing the actions out of the card. */
 html[data-ui-theme="workspace"] #rightMainColumn .space-y-4 > div > .flex.justify-between.items-start { flex-wrap: wrap; gap: 8px; }
 

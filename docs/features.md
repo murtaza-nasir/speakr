@@ -14,7 +14,7 @@ The **Record** tab of the New recording dialog lets you pick a primary microphon
 
 ### Recording Stats
 
-A Stats fold docked at the bottom or the top of the Summary tab (a sheet on a phone) shows total length, speaker count, conversation turns, and word count as headline metrics, then a per-speaker breakdown table (desktop) or card stack (mobile) showing each speaker's speaking time, percentage of total audio, turn count, words, and WPM. A silence row shows how much of the recording was actually quiet. Stats appear automatically when the transcript has speaker diarisation with per-segment timestamps.
+A Stats fold docked at the bottom or the top of the Summary tab (a sheet on a phone) shows total length, speaker count, conversation turns, and word count as four figures in one row, then a per-speaker table (one block per speaker on a phone) showing each speaker's speaking time, percentage of total audio, turn count, words, and WPM. A silence row shows how much of the recording was actually quiet. Stats appear automatically when the transcript has speaker diarisation with per-segment timestamps.
 
 ### Server-Side Recording Sessions
 

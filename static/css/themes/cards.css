@@ -1016,12 +1016,6 @@ html[data-ui-theme="cards"] :is(#app > header, #inquire-app > header, #global-he
 }
 html[data-ui-theme="cards"] header button.rounded-full > span.w-6.h-6.text-white { color: var(--text-accent); }
 
-/* Stats table in a narrow right pane: tighter cell padding so the last column (wpm) is not cut off */
-html[data-ui-theme="cards"] #rightMainColumn table.w-full th.px-3,
-html[data-ui-theme="cards"] #rightMainColumn table.w-full td.px-3 { padding-left: 8px; padding-right: 8px; }
-/* below ~300px of pane the table cannot fit: let the card scroll sideways instead of cutting columns */
-html[data-ui-theme="cards"] #rightMainColumn div:has(> table.w-full.text-sm) { overflow-x: auto; }
-
 /* Phones: the tool icons under the header and the header's Inquire and New buttons keep the
    design's heights (icon buttons 38px tall, header buttons 40px) instead of the 30px of btn--sm. */
 @media (max-width: 767px) {

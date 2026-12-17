@@ -162,15 +162,15 @@ On a shorter transcript, Ctrl+F opens the browser's search as usual, because the
 
 ## Recording Stats
 
-A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a fold, headed **Stats** with the number of speakers, docked at the bottom edge of the **Summary** tab. The fold is at the same place whatever the length of the summary, and also while the recording has no summary. Select the heading to open the fold: the stats take up to about half of the tab, and the summary keeps the rest and scrolls on its own. The fold stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the Summary tab is shown and the fold is opened. The fold shows:
+A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a fold, headed **Stats**, docked at the bottom edge of the **Summary** tab. While the fold is closed, the length of the recording and the numbers of speakers and words are shown beside the heading. The fold is at the same place whatever the length of the summary, and also while the recording has no summary. Select the heading to open the fold: the stats take up to about half of the tab, and the summary keeps the rest and scrolls on its own. The fold stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the Summary tab is shown and the fold is opened. The fold shows:
 
-- **Headline metrics**: total length of the recording, number of distinct speakers, conversation turns (each speaker switch counts as a turn), and total word count
-- **Per-speaker breakdown**: a table (desktop) or card stack (mobile) with the speaking time of each speaker, percentage of total audio, turn count, words, and words per minute (WPM, only when a meaningful sample is present). A slim proportion bar shows the share of each speaker.
-- **Silence row**: detected silence is shown as its own row or card with the same proportion bar and duration, so the quiet part of the meeting is visible.
+- **Four figures in one row**: the length of the recording, the number of distinct speakers, the conversation turns (each speaker switch counts as a turn), and the total word count.
+- **A table of the speakers**, sorted by speaking time: the speaking time of each speaker, the percentage of the total audio, the turn count, the words, and the words per minute (WPM, only when a meaningful sample is present). A slim bar shows the share of each speaker. In a narrow pane the turns, words and WPM columns are left out.
+- **A silence row**: detected silence has a row of its own with the same bar and duration, so the quiet part of the meeting is visible.
 
 ![Speaker stats](../assets/images/screenshots/main-view-stats.png)
 
-On a phone the speaker stats are opened as a sheet, from **Actions** or from the button at the right end of the row above the summary. The data is the same in a narrower layout: the table becomes a card stack with one card per speaker, and the four headline tiles are shown in two columns.
+On a phone the speaker stats are opened as a sheet, from **Actions** or from the button at the right end of the row above the summary. The data is the same in a narrower layout: the four figures are shown two by two, and each speaker has a block with the speaking time, the percentage, the bar, and the turns, words and WPM.
 
 To hide the speaker stats on every recording, turn off **Show speaker stats** under **Account → Preferences → Recording page**. The setting is on by default. The same group has the choice between **Bottom of the Summary tab** and **Top of the Summary tab** for the place of the fold.
 

@@ -918,6 +918,8 @@ html[data-ui-theme="focus"] body .main-content .text-center h3 { font-family: va
 
 /* labels: sentence case, no tracking, everywhere */
 html[data-ui-theme="focus"] body .t-label,
+html[data-ui-theme="focus"] body .stats-fig__label,
+html[data-ui-theme="focus"] body table.stats-table thead th,
 html[data-ui-theme="focus"] body .section-label,
 html[data-ui-theme="focus"] body th {
     text-transform: none;

@@ -658,7 +658,17 @@ def test_four_fixed_tabs_and_the_sheets_of_the_summary(phone):
     # Speaker stats: a button at the top of the summary opens a sheet
     stats = phone.open_sheet('[data-phone-open="stats"]', "stats")
     assert stats.locator("[data-phone-stats]").is_visible()
-    assert en("stats.perSpeaker") in stats.inner_text()
+    # The four figures and one block per speaker
+    assert stats.locator(".stats-fig").count() == 4 and "SPEAKER_00" in stats.locator(".stats-list").inner_text()
+    figures = stats.locator(".stats-fig").evaluate_all("""(els) => els.map((el) => {
+        const label = el.querySelector('.stats-fig__label'), value = el.querySelector('.stats-fig__value');
+        return { top: Math.round(label.getBoundingClientRect().top), bottom: Math.round(value.getBoundingClientRect().bottom),
+                 lines: Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight)),
+                 cut: label.scrollWidth > label.clientWidth };
+    })""")
+    assert all(f["lines"] == 1 and not f["cut"] for f in figures), figures
+    for top in {f["top"] for f in figures}:
+        assert len({f["bottom"] for f in figures if f["top"] == top}) == 1, f"the figures of a row are not on one line: {figures}"
     phone.no_sideways_scroll("Speaker stats")
     phone.close_sheet()
     assert page.locator('[data-phone-tab="summary"]').get_attribute("aria-current") == "true"
@@ -735,7 +745,7 @@ def test_stats_and_events_are_at_the_top_of_the_summary_with_and_without_a_summa
         assert place["after"] == 0, (state, place)
         assert page.locator('[data-phone-open="events"] .ph-ib__badge').inner_text().strip() == "2"
         stats = phone.open_sheet('[data-phone-open="stats"]', "stats")
-        assert stats.locator("[data-phone-stats]").is_visible() and en("stats.perSpeaker") in stats.inner_text()
+        assert stats.locator("[data-phone-stats]").is_visible() and stats.locator(".stats-list__row").first.is_visible()
         phone.shot(f"phone-layout-test-summary-{state}-stats")
         phone.close_sheet()
         events = phone.open_sheet('[data-phone-open="events"]', "events")

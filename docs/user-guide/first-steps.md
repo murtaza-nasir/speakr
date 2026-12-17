@@ -60,7 +60,7 @@ Spanning across the top of both the center and right panels, the metadata bar di
 
 The right-rail carries three core tabs (Summary, Notes, Chat) plus a contextual tab and a fold that appear when applicable:
 
-- **Stats** — A fold docked at the bottom of the Summary tab, closed until it is selected, with total length, speaker count, conversation turns, word count as headline cards, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The fold only appears when the transcript has speaker diarisation with per-segment timestamps.
+- **Stats** — A fold docked at the bottom of the Summary tab, closed until it is selected, with total length, speaker count, conversation turns, word count as four figures in one row, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The fold only appears when the transcript has speaker diarisation with per-segment timestamps.
 - **Events** — Extracted calendar events from the transcript when present, with export-to-ICS.
 
 The tab bar carries an inline action toolbar on the right (copy / download / edit for Summary and Notes; export-to-calendar for Events) so per-tab actions are reachable without leaving the tab.

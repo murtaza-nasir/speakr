@@ -3,7 +3,8 @@
      edge of the Summary pane, or at its top edge (stats_place; the account's
      stats_position decides which of the two is rendered), in every state of
      the summary. Closed until it is opened; the browser keeps whether it is
-     open (statsExpanded, localStorage). Shown when the transcript has speaker
+     open (statsExpanded, localStorage); closed, its title row has the key
+     figures. Shown when the transcript has speaker
      segments with start/end times and the account shows speaker stats
      (showRecordingStats). On a phone the same figures are a sheet
      (mobile-stats-panel.html). -->
@@ -12,85 +13,79 @@
          :open="statsExpanded" @toggle="setStatsExpanded($event.target.open)">
     <summary>
         <i class="fas fa-chevron-right" aria-hidden="true"></i>
-        <span v-text="t('stats.title')"></span>
-        <span class="tab__count" :title="t('stats.speakers')" v-text="recordingStats.total.speakers"></span>
+        <span class="pane-dock__title" v-text="t('stats.title')"></span>
+        <!-- The key figures, while the fold is closed (hidden by CSS when it is open) -->
+        <span class="pane-dock__note" data-stats-brief
+              v-text="'· ' + [recordingStats.total.durationLabel,
+                              tc('speakerModal.speakerCount', recordingStats.total.speakers, { count: recordingStats.total.speakers }),
+                              t(recordingStats.total.words === 1 ? 'stats.wordCount' : 'stats.wordCountPlural', { count: recordingStats.total.words.toLocaleString(uiLocale()) })].join(' · ')"></span>
     </summary>
-    <div class="pane-dock__body space-y-4" role="region" :aria-label="t('stats.title')">
-        <!-- Headline metrics -->
-        <div class="pane-dock__tiles">
-            <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md p-3">
-                <div class="t-label">${ t('stats.totalLength') }</div>
-                <div class="t-heading mt-1">${ recordingStats.total.durationLabel }</div>
+    <div class="pane-dock__body" role="region" :aria-label="t('stats.title')">
+        <div class="stats-body">
+            <!-- The four figures of the recording, in one row -->
+            <div class="stats-figs" data-stats-figures>
+                <div class="stats-fig">
+                    <div class="stats-fig__label" v-text="t('stats.length')"></div>
+                    <div class="stats-fig__value" v-text="recordingStats.total.durationLabel"></div>
+                </div>
+                <div class="stats-fig">
+                    <div class="stats-fig__label" v-text="t('stats.speakers')"></div>
+                    <div class="stats-fig__value" v-text="recordingStats.total.speakers"></div>
+                </div>
+                <div class="stats-fig">
+                    <div class="stats-fig__label" v-text="t('stats.turns')"></div>
+                    <div class="stats-fig__value" v-text="recordingStats.total.turns"></div>
+                </div>
+                <div class="stats-fig">
+                    <div class="stats-fig__label" v-text="t('stats.words')"></div>
+                    <div class="stats-fig__value" v-text="recordingStats.total.words.toLocaleString(uiLocale())"></div>
+                </div>
             </div>
-            <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md p-3">
-                <div class="t-label">${ t('stats.speakers') }</div>
-                <div class="t-heading mt-1">${ recordingStats.total.speakers }</div>
-            </div>
-            <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md p-3">
-                <div class="t-label">${ t('stats.turns') }</div>
-                <div class="t-heading mt-1">${ recordingStats.total.turns }</div>
-            </div>
-            <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md p-3">
-                <div class="t-label">${ t('stats.words') }</div>
-                <div class="t-heading mt-1">${ recordingStats.total.words.toLocaleString(uiLocale()) }</div>
-            </div>
-        </div>
 
-        <!-- Per-speaker breakdown table -->
-        <div class="stats-speaker-card bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-md overflow-x-auto"
-             tabindex="0" role="region" :aria-label="t('stats.perSpeaker')">
-            <div class="px-4 py-3 border-b border-[var(--border-primary)] flex items-center justify-between">
-                <div class="t-subhead" role="heading" aria-level="3">${ t('stats.perSpeaker') }</div>
-                <span class="t-meta">${ t('stats.sortedBySpeakingTime') }</span>
+            <!-- Per speaker, sorted by speaking time: column headings and hairlines between the rows -->
+            <div class="stats-speakers" tabindex="0" role="region" :aria-label="t('stats.perSpeaker')">
+                <table class="stats-table">
+                    <thead>
+                        <tr>
+                            <th class="stats-table__who" v-text="t('stats.speaker')"></th>
+                            <th :title="t('stats.sortedBySpeakingTime')" v-text="t('stats.time')"></th>
+                            <th class="stats-col-pct" v-text="t('stats.pctAudio')"></th>
+                            <th class="stats-col-extra" v-text="t('stats.turns')"></th>
+                            <th class="stats-col-extra" v-text="t('stats.words')"></th>
+                            <th class="stats-col-extra" v-text="t('stats.wpm')"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="row in recordingStats.speakerRows" :key="row.speakerId">
+                            <td class="stats-table__who">
+                                <div class="stats-who"><div class="stats-who__row">
+                                    <span :class="['speaker-tablet', 'stats-chip', row.color]" :title="row.name" v-text="row.name"></span>
+                                    <span class="stats-bar" aria-hidden="true"><span :style="{ width: row.pct.toFixed(1) + '%' }"></span></span>
+                                </div></div>
+                            </td>
+                            <td v-text="row.durationLabel"></td>
+                            <td class="stats-col-pct" v-text="formatPercent(row.pct)"></td>
+                            <td class="stats-col-extra" v-text="row.turns"></td>
+                            <td class="stats-col-extra" v-text="row.words.toLocaleString(uiLocale())"></td>
+                            <td class="stats-col-extra" :class="{ 'stats-table__none': !row.wpm }" v-text="row.wpm || '—'"></td>
+                        </tr>
+                        <!-- Silence row -->
+                        <tr v-if="recordingStats.silence.seconds > 0" class="stats-table__silence">
+                            <td class="stats-table__who">
+                                <div class="stats-who"><div class="stats-who__row">
+                                    <span class="stats-silence" v-text="t('stats.silence')"></span>
+                                    <span class="stats-bar stats-bar--muted" aria-hidden="true"><span :style="{ width: recordingStats.silence.pct.toFixed(1) + '%' }"></span></span>
+                                </div></div>
+                            </td>
+                            <td v-text="recordingStats.silence.durationLabel"></td>
+                            <td class="stats-col-pct" v-text="formatPercent(recordingStats.silence.pct)"></td>
+                            <td class="stats-col-extra stats-table__none">—</td>
+                            <td class="stats-col-extra stats-table__none">—</td>
+                            <td class="stats-col-extra stats-table__none">—</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
-            <table class="w-full text-sm">
-                <thead>
-                    <tr class="text-left t-label">
-                        <th class="py-2 px-4">${ t('stats.speaker') }</th>
-                        <th class="py-2 px-3 text-right">${ t('stats.time') }</th>
-                        <th class="stats-col-pct py-2 px-3 text-right">${ t('stats.pctAudio') }</th>
-                        <th class="stats-col-extra py-2 px-3 text-right">${ t('stats.turns') }</th>
-                        <th class="stats-col-extra py-2 px-3 text-right">${ t('stats.words') }</th>
-                        <th class="stats-col-extra py-2 px-3 text-right">${ t('stats.wpm') }</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="row in recordingStats.speakerRows" :key="row.speakerId"
-                        class="border-t border-[var(--border-primary)] hover:bg-[var(--bg-tertiary)] transition-colors">
-                        <td class="py-2 px-4">
-                            <div class="flex items-center gap-2">
-                                <span :class="['speaker-tablet', row.color]" style="font-size: 11px; padding: 2px 8px;">
-                                    ${ row.name }
-                                </span>
-                            </div>
-                            <!-- Slim proportion bar -->
-                            <div class="mt-1.5 h-1.5 w-full rounded-full bg-[var(--bg-tertiary)] overflow-hidden">
-                                <div class="h-full" :style="{ width: row.pct.toFixed(1) + '%', background: 'var(--text-accent)' }"></div>
-                            </div>
-                        </td>
-                        <td class="py-2 px-3 font-mono text-right">${ row.durationLabel }</td>
-                        <td class="stats-col-pct py-2 px-3 text-right">${ formatPercent(row.pct) }</td>
-                        <td class="stats-col-extra py-2 px-3 text-right">${ row.turns }</td>
-                        <td class="stats-col-extra py-2 px-3 text-right">${ row.words.toLocaleString(uiLocale()) }</td>
-                        <td class="stats-col-extra py-2 px-3 text-right">${ row.wpm || '—' }</td>
-                    </tr>
-                    <!-- Silence row -->
-                    <tr v-if="recordingStats.silence.seconds > 0"
-                        class="border-t border-[var(--border-primary)] bg-[var(--bg-tertiary)]/50">
-                        <td class="py-2 px-4">
-                            <span class="t-meta italic">${ t('stats.silence') }</span>
-                            <div class="mt-1.5 h-1.5 w-full rounded-full bg-[var(--bg-tertiary)] overflow-hidden">
-                                <div class="h-full" :style="{ width: recordingStats.silence.pct.toFixed(1) + '%', background: 'var(--text-muted)' }"></div>
-                            </div>
-                        </td>
-                        <td class="py-2 px-3 font-mono text-right">${ recordingStats.silence.durationLabel }</td>
-                        <td class="stats-col-pct py-2 px-3 text-right">${ formatPercent(recordingStats.silence.pct) }</td>
-                        <td class="stats-col-extra py-2 px-3 text-right text-[var(--text-muted)]">—</td>
-                        <td class="stats-col-extra py-2 px-3 text-right text-[var(--text-muted)]">—</td>
-                        <td class="stats-col-extra py-2 px-3 text-right text-[var(--text-muted)]">—</td>
-                    </tr>
-                </tbody>
-            </table>
         </div>
     </div>
 </details>
