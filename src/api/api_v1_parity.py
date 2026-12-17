@@ -326,6 +326,11 @@ PARITY_OPENAPI_PATHS = {
             'summary': 'List user templates by kind (summary/transcript, initial_prompt, export, naming)',
             'responses': {'200': {'description': 'Templates for the requested kind'}},
         },
+        'post': {
+            'tags': ['Settings'],
+            'summary': 'Create a user template by kind',
+            'responses': {'201': {'description': 'Created template'}},
+        },
     },
     '/speakers/merge': {
         'post': {
@@ -346,6 +351,119 @@ PARITY_OPENAPI_PATHS = {
             'tags': ['Speakers'],
             'summary': 'Clear saved voice embeddings for a speaker',
             'responses': {'200': {'description': 'Voice embeddings cleared'}},
+        },
+    },
+    '/users/search': {
+        'get': {
+            'tags': ['Shares'],
+            'summary': 'Search Speakr users eligible for internal sharing',
+            'responses': {'200': {'description': 'Matching user candidates'}},
+        },
+    },
+    '/shares/overview': {
+        'get': {
+            'tags': ['Shares'],
+            'summary': 'Overview of all public links and internal shares owned or received',
+            'responses': {'200': {'description': 'Shares overview payload'}},
+        },
+    },
+    '/recordings/merge': {
+        'post': {
+            'tags': ['Recordings'],
+            'summary': 'Merge multiple recordings into one recording',
+            'responses': {'200': {'description': 'Merge job queued or completed'}},
+        },
+    },
+    '/recordings/{recording_id}/reset-status': {
+        'post': {
+            'tags': ['Processing'],
+            'summary': 'Reset a stuck processing recording status',
+            'responses': {'200': {'description': 'Recording status reset'}},
+        },
+    },
+    '/events/{event_id}': {
+        'delete': {
+            'tags': ['Events'],
+            'summary': 'Delete an extracted calendar event',
+            'responses': {'200': {'description': 'Event deleted'}},
+        },
+    },
+    '/jobs/clear-completed': {
+        'post': {
+            'tags': ['Processing'],
+            'summary': 'Clear completed jobs from the processing queue',
+            'responses': {'200': {'description': 'Completed jobs cleared'}},
+        },
+    },
+    '/jobs/clear-failed': {
+        'post': {
+            'tags': ['Processing'],
+            'summary': 'Clear failed jobs from the processing queue',
+            'responses': {'200': {'description': 'Failed jobs cleared'}},
+        },
+    },
+    '/templates/{template_id}': {
+        'put': {
+            'tags': ['Settings'],
+            'summary': 'Update a user template by kind',
+            'responses': {'200': {'description': 'Template updated'}},
+        },
+        'delete': {
+            'tags': ['Settings'],
+            'summary': 'Delete a user template by kind',
+            'responses': {'200': {'description': 'Template deleted'}},
+        },
+    },
+    '/tokens': {
+        'get': {
+            'tags': ['Tokens'],
+            'summary': 'List personal API tokens for the current user',
+            'responses': {'200': {'description': 'Active API tokens'}},
+        },
+        'post': {
+            'tags': ['Tokens'],
+            'summary': 'Create a new personal API token',
+            'responses': {'201': {'description': 'Created API token'}},
+        },
+    },
+    '/tokens/{token_id}': {
+        'delete': {
+            'tags': ['Tokens'],
+            'summary': 'Revoke a personal API token',
+            'responses': {'200': {'description': 'API token revoked'}},
+        },
+    },
+    '/account/usage': {
+        'get': {
+            'tags': ['Settings'],
+            'summary': 'Get current user token budget and storage quota usage',
+            'responses': {'200': {'description': 'Usage and storage meters'}},
+        },
+    },
+    '/settings/preferences': {
+        'post': {
+            'tags': ['Settings'],
+            'summary': 'Update user interface and recording preferences',
+            'responses': {'200': {'description': 'Preferences saved'}},
+        },
+    },
+    '/users/me': {
+        'patch': {
+            'tags': ['Settings'],
+            'summary': 'Update current user profile and default AI prompt preferences',
+            'responses': {'200': {'description': 'Updated user profile'}},
+        },
+    },
+    '/inquire/sessions': {
+        'get': {
+            'tags': ['Inquire'],
+            'summary': 'List saved Ambrose Inquire sessions',
+            'responses': {'200': {'description': 'Inquire sessions list'}},
+        },
+        'post': {
+            'tags': ['Inquire'],
+            'summary': 'Create a saved Ambrose Inquire session',
+            'responses': {'201': {'description': 'Created Inquire session'}},
         },
     },
 }
@@ -680,3 +798,211 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     def v1_clear_speaker_embeddings(speaker_id):
         from src.api.speakers import clear_speaker_embeddings
         return clear_speaker_embeddings(speaker_id)
+
+    @bp.route('/templates', methods=['POST'])
+    @require_scope('write')
+    @login_required
+    def v1_create_template():
+        kind = (request.args.get('kind') or (request.get_json(silent=True) or {}).get('kind') or 'summary').strip().lower()
+        if kind in ('summary', 'transcript'):
+            from src.api.templates import create_transcript_template
+            return create_transcript_template()
+        if kind in ('initial_prompt', 'transcription'):
+            from src.api.initial_prompt_templates import create_initial_prompt_template
+            return create_initial_prompt_template()
+        if kind == 'export':
+            from src.api.export_templates import create_export_template
+            return create_export_template()
+        if kind == 'naming':
+            from src.api.naming_templates import create_naming_template
+            return create_naming_template()
+        return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+
+    @bp.route('/templates/<int:template_id>', methods=['PUT'])
+    @require_scope('write')
+    @login_required
+    def v1_update_template(template_id):
+        kind = (request.args.get('kind') or (request.get_json(silent=True) or {}).get('kind') or 'summary').strip().lower()
+        if kind in ('summary', 'transcript'):
+            from src.api.templates import update_transcript_template
+            return update_transcript_template(template_id)
+        if kind in ('initial_prompt', 'transcription'):
+            from src.api.initial_prompt_templates import update_initial_prompt_template
+            return update_initial_prompt_template(template_id)
+        if kind == 'export':
+            from src.api.export_templates import update_export_template
+            return update_export_template(template_id)
+        if kind == 'naming':
+            from src.api.naming_templates import update_naming_template
+            return update_naming_template(template_id)
+        return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+
+    @bp.route('/templates/<int:template_id>', methods=['DELETE'])
+    @require_scope('delete')
+    @login_required
+    def v1_delete_template(template_id):
+        kind = (request.args.get('kind') or 'summary').strip().lower()
+        if kind in ('summary', 'transcript'):
+            from src.api.templates import delete_transcript_template
+            return delete_transcript_template(template_id)
+        if kind in ('initial_prompt', 'transcription'):
+            from src.api.initial_prompt_templates import delete_initial_prompt_template
+            return delete_initial_prompt_template(template_id)
+        if kind == 'export':
+            from src.api.export_templates import delete_export_template
+            return delete_export_template(template_id)
+        if kind == 'naming':
+            from src.api.naming_templates import delete_naming_template
+            return delete_naming_template(template_id)
+        return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+
+    # ---- Shares overview & user search (canonical src.api.shares) ----------
+
+    @bp.route('/users/search', methods=['GET'])
+    @require_scope('read')
+    @login_required
+    def v1_search_users():
+        from src.api.shares import search_users
+        return search_users()
+
+    @bp.route('/shares/overview', methods=['GET'])
+    @require_scope('share')
+    @login_required
+    def v1_shares_overview():
+        from src.api.shares import get_shares_overview
+        return get_shares_overview()
+
+    # ---- Recording merge, reset-status, event delete, job clearing ---------
+
+    @bp.route('/recordings/merge', methods=['POST'])
+    @require_scope('write')
+    @login_required
+    def v1_merge_recordings():
+        from src.api.recordings import merge_recordings_endpoint
+        return merge_recordings_endpoint()
+
+    @bp.route('/recordings/<int:recording_id>/reset-status', methods=['POST'])
+    @require_scope('process')
+    @login_required
+    def v1_reset_recording_status(recording_id):
+        from src.api.recordings import reset_status
+        return reset_status(recording_id)
+
+    @bp.route('/events/<int:event_id>', methods=['DELETE'])
+    @require_scope('delete')
+    @login_required
+    def v1_delete_event(event_id):
+        from src.api.events import delete_event
+        return delete_event(event_id)
+
+    @bp.route('/jobs/clear-completed', methods=['POST'])
+    @require_scope('process')
+    @login_required
+    def v1_clear_completed_jobs():
+        from src.api.recordings import clear_completed_jobs
+        return clear_completed_jobs()
+
+    @bp.route('/jobs/clear-failed', methods=['POST'])
+    @require_scope('process')
+    @login_required
+    def v1_clear_failed_jobs():
+        from src.api.recordings import clear_failed_jobs
+        return clear_failed_jobs()
+
+    # ---- Account, Preferences, Usage & API Tokens --------------------------
+
+    @bp.route('/tokens', methods=['GET'])
+    @require_scope('account')
+    @login_required
+    def v1_list_tokens():
+        from src.api.tokens import list_tokens
+        return list_tokens()
+
+    @bp.route('/tokens', methods=['POST'])
+    @require_scope('account')
+    @login_required
+    def v1_create_token():
+        from src.api.tokens import create_token
+        return create_token()
+
+    @bp.route('/tokens/<int:token_id>', methods=['DELETE'])
+    @require_scope('account')
+    @login_required
+    def v1_revoke_token(token_id):
+        from src.api.tokens import revoke_token
+        return revoke_token(token_id)
+
+    @bp.route('/account/usage', methods=['GET'])
+    @require_scope('read')
+    @login_required
+    def v1_account_usage():
+        from src.api.system import get_user_token_budget
+        return get_user_token_budget()
+
+    @bp.route('/settings/preferences', methods=['POST'])
+    @require_scope('account')
+    @login_required
+    def v1_save_preferences():
+        from src.api.system import save_user_preferences
+        return save_user_preferences()
+
+    @bp.route('/users/me', methods=['PATCH'])
+    @require_scope('account')
+    @login_required
+    def v1_update_current_user():
+        from src.api.api_v1 import get_current_user
+        data, body_error = json_object_body()
+        if body_error:
+            return body_error
+        str_fields = {
+            'name': 100,
+            'job_title': 100,
+            'company': 100,
+            'summary_prompt': 20000,
+            'title_prompt': 10000,
+            'transcription_language': 10,
+            'output_language': 50,
+            'transcription_hotwords': 4000,
+            'transcription_initial_prompt': 4000,
+        }
+        bool_fields = (
+            'auto_summarization',
+            'auto_speaker_labelling',
+            'extract_events',
+            'diarize',
+            'summary_include_notes',
+            'summary_include_timestamps',
+        )
+        for field, max_len in str_fields.items():
+            if field in data:
+                val = data[field]
+                if val is None or (isinstance(val, str) and not val.strip()):
+                    setattr(current_user, field, None)
+                elif isinstance(val, str):
+                    setattr(current_user, field, val.strip()[:max_len])
+                else:
+                    return jsonify({'error': f'{field} must be a string', 'code': 'invalid_parameter'}), 400
+        for field in bool_fields:
+            if field in data:
+                val = data[field]
+                if not isinstance(val, bool):
+                    return jsonify({'error': f'{field} must be a boolean', 'code': 'invalid_parameter'}), 400
+                setattr(current_user, field, val)
+        db.session.commit()
+        return get_current_user()
+
+    # ---- Inquire Sessions (canonical src.api.inquire) ----------------------
+
+    @bp.route('/inquire/sessions', methods=['GET'])
+    @require_scope('read')
+    @login_required
+    def v1_list_inquire_sessions():
+        from src.api.inquire import get_inquire_sessions
+        return get_inquire_sessions()
+
+    @bp.route('/inquire/sessions', methods=['POST'])
+    @require_scope('write')
+    @login_required
+    def v1_create_inquire_session():
+        from src.api.inquire import create_inquire_session
+        return create_inquire_session()

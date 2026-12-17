@@ -264,3 +264,59 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
         assert path in spec_paths, f'Missing parity path in OpenAPI spec: {path}'
         for method in ops:
             assert method in spec_paths[path], f'Missing {method.upper()} {path} in OpenAPI spec'
+
+
+def test_v1_sprints_2_to_4_canonical_delegates(client):
+    with flask_app.app_context():
+        u = User(
+            username='s24user',
+            email='s24user@example.com',
+            password=bcrypt.generate_password_hash('Pass1234!').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+
+    login = client.post('/api/v1/auth/login', json={'username': 's24user', 'password': 'Pass1234!'})
+    assert login.status_code == 201
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    # Account profile & prompts update
+    patched = client.patch('/api/v1/users/me', headers=headers, json={
+        'name': 'Murtaza Nasir',
+        'job_title': 'Architect',
+        'summary_prompt': 'Focus on decisions',
+        'summary_include_notes': True,
+    })
+    assert patched.status_code == 200
+    assert patched.get_json()['name'] == 'Murtaza Nasir'
+
+    # Account usage & storage
+    usage = client.get('/api/v1/account/usage', headers=headers)
+    assert usage.status_code == 200
+    assert 'storage' in usage.get_json()
+
+    # Shares overview
+    overview = client.get('/api/v1/shares/overview', headers=headers)
+    assert overview.status_code == 200
+
+    # API Tokens list / create / revoke
+    created_tok = client.post('/api/v1/tokens', headers=headers, json={'name': 'CI Token'})
+    assert created_tok.status_code == 201, created_tok.get_json()
+    tok_id = created_tok.get_json()['id']
+    assert client.get('/api/v1/tokens', headers=headers).status_code == 200
+    assert client.delete(f'/api/v1/tokens/{tok_id}', headers=headers).status_code == 200
+
+    # Templates CRUD
+    ct = client.post('/api/v1/templates?kind=summary', headers=headers, json={
+        'name': 'Weekly Brief',
+        'template': 'Bullet points only',
+    })
+    assert ct.status_code == 201, ct.get_json()
+    tpl_id = ct.get_json()['id']
+    ut = client.put(f'/api/v1/templates/{tpl_id}?kind=summary', headers=headers, json={
+        'name': 'Weekly Brief v2',
+        'template': 'Updated bullets',
+    })
+    assert ut.status_code == 200
+    assert client.delete(f'/api/v1/templates/{tpl_id}?kind=summary', headers=headers).status_code == 200
