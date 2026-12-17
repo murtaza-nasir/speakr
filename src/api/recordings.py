@@ -1858,50 +1858,59 @@ def save_metadata():
         return jsonify(api_error('unexpected_error_saving')), 500
 
 
+def apply_transcription_update(recording_id, new_transcription=None, new_translation=None):
+    """Canonical transcript/translation persistence shared by web and /api/v1.
+
+    Returns ``(recording, None)`` on success or ``(None, (response, status))`` on error.
+    """
+    recording = db.session.get(Recording, recording_id)
+    if not recording or not has_recording_access(recording, current_user):
+        return None, (jsonify(api_error('recording_not_found')), 404)
+
+    if not has_recording_access(recording, current_user, require_edit=True):
+        return None, (jsonify(api_error('recording_edit_denied')), 403)
+
+    from src.services.reprocessing import transcript_edit_error
+    edit_error = transcript_edit_error(recording)
+    if edit_error:
+        return None, (jsonify(api_error(edit_error)), 400)
+
+    if new_transcription is None and new_translation is None:
+        return None, (jsonify(api_error('no_transcription_data')), 400)
+
+    # The incoming data could be a JSON string (from ASR edit) or plain text
+    if new_transcription is not None:
+        recording.transcription = new_transcription
+    if new_translation is not None:
+        recording.transcription_translation = new_translation
+        # Keep transcription_translation_language unchanged.
+
+    audit.edited(recording, ['transcript' if new_transcription is not None else None,
+                             'translation' if new_translation is not None else None])
+    db.session.commit()
+    current_app.logger.info(f"Transcription for recording {recording_id} was updated.")
+
+    # Re-export the recording if auto-export is enabled
+    export_recording(recording_id)
+    return recording, None
+
+
 @recordings_bp.route('/recording/<int:recording_id>/update_transcription', methods=['POST'])
 @login_required
 @audit.emits('recording.edited')
 def update_transcription(recording_id):
     """Updates the transcription content for a recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_edit_denied')), 403
-
-        from src.services.reprocessing import transcript_edit_error
-        edit_error = transcript_edit_error(recording)
-        if edit_error:
-            return jsonify(api_error(edit_error)), 400
-
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
-        new_transcription = data.get('transcription')
-        new_translation = data.get('transcription_translation')
-
-        if new_transcription is None and new_translation is None:
-            return jsonify(api_error('no_transcription_data')), 400
-
-        # The incoming data could be a JSON string (from ASR edit) or plain text
-        if new_transcription is not None:
-            recording.transcription = new_transcription
-        if new_translation is not None:
-            recording.transcription_translation = new_translation
-            # Keep transcription_translation_language unchanged.
-
-        # Optional: If the transcription changes, we might want to indicate that the summary is outdated.
-        # For now, we'll just save the transcript. A "regenerate summary" button could be a good follow-up.
-
-        audit.edited(recording, ['transcript' if new_transcription is not None else None,
-                                 'translation' if new_translation is not None else None])
-        db.session.commit()
-        current_app.logger.info(f"Transcription for recording {recording_id} was updated.")
-
-        # Re-export the recording if auto-export is enabled
-        export_recording(recording_id)
+        recording, error = apply_transcription_update(
+            recording_id,
+            new_transcription=data.get('transcription'),
+            new_translation=data.get('transcription_translation'),
+        )
+        if error:
+            return error
 
         # Return recording with per-user status
         recording_dict = _web_recording(recording)

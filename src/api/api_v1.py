@@ -5021,4 +5021,4 @@ def upload_recording():
 
 
 from src.api.api_v1_parity import register_parity_routes as _register_parity_routes
-_register_parity_routes(api_v1_bp, require_scope, rate_limit, public_route)
+_register_parity_routes(api_v1_bp, require_scope, rate_limit, public_route, OPENAPI_SPEC)

@@ -342,6 +342,43 @@ def _dummy_password_check(password):
     return False
 
 
+def authenticate_password_credentials(identifier, password, *, allow_username=False):
+    """Verify local password credentials with timing-safe bcrypt, lockout,
+    SSO password-disable check, email verification check, and audit logging.
+
+    Returns ``(user, None)`` on success or ``(user_or_none, refusal_code)`` on
+    refusal where ``refusal_code`` is one of ``'password_login_disabled'``,
+    ``'unverified_email'``, or an invalid-credential reason.
+    """
+    sso_enabled = is_sso_enabled()
+    sso_config = get_sso_config() if sso_enabled else {}
+    password_login_disabled = bool(sso_enabled and sso_config.get('disable_password_login', False))
+
+    user = User.find_by_email(identifier)
+    if user is None and allow_username and identifier:
+        user = User.query.filter(db.func.lower(User.username) == identifier.lower()).first()
+
+    # Every attempt pays for one bcrypt check and gets the same message,
+    # whether or not the account exists or has a local password (#534).
+    if user and user.password:
+        accepted, refusal = _password_result(user, password)
+    else:
+        accepted = _dummy_password_check(password)
+        refusal = 'no_local_password' if user else 'unknown_account'
+
+    if password_login_disabled and not (accepted and user.is_admin):
+        # Only an admin with the correct password gets past this.
+        _audit_login_failed(user, 'password_login_disabled')
+        return user, 'password_login_disabled'
+    if not accepted:
+        _audit_login_failed(user, refusal)
+        return user, refusal or 'invalid_credentials'
+    if is_email_verification_required() and not user.email_verified:
+        _audit_login_failed(user, 'unverified_email')
+        return user, 'unverified_email'
+    return user, None
+
+
 @auth_bp.route('/login', methods=['GET', 'POST'])
 @rate_limit("10 per minute")
 def login():
@@ -357,32 +394,20 @@ def login():
 
     form = LoginForm()
     if form.validate_on_submit():
-        user = User.find_by_email(form.email.data)
-        # Every attempt pays for one bcrypt check and gets the same message,
-        # whether or not the account exists or has a local password (#534).
-        if user and user.password:
-            accepted, refusal = _password_result(user, form.password.data)
-        else:
-            accepted = _dummy_password_check(form.password.data)
-            refusal = 'no_local_password' if user else 'unknown_account'
-        if password_login_disabled and not (accepted and user.is_admin):
-            # Only an admin with the correct password gets past this.
-            _audit_login_failed(user, 'password_login_disabled')
+        user, refusal = authenticate_password_credentials(form.email.data, form.password.data)
+        if refusal == 'password_login_disabled':
             flash(translate('server.flash.passwordLoginDisabled'), 'warning')
-        elif not accepted:
-            _audit_login_failed(user, refusal)
+        elif refusal == 'unverified_email':
+            # Store user email in session for resend functionality
+            session['unverified_email'] = user.email
+            return render_template('auth/check_email.html',
+                                 title='Email Verification Required',
+                                 email=user.email,
+                                 action='verification_required',
+                                 show_resend=True)
+        elif refusal is not None:
             flash(translate('server.flash.loginFailed'), 'danger')
         else:
-            # Check email verification if required
-            if is_email_verification_required() and not user.email_verified:
-                _audit_login_failed(user, 'unverified_email')
-                # Store user email in session for resend functionality
-                session['unverified_email'] = user.email
-                return render_template('auth/check_email.html',
-                                     title='Email Verification Required',
-                                     email=user.email,
-                                     action='verification_required',
-                                     show_resend=True)
 
             login_user(user, remember=form.remember.data)
             audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,

@@ -168,3 +168,99 @@ def test_native_sso_pkce_exchange_security(client):
     me = client.get('/api/v1/users/me', headers={'Authorization': f'Bearer {token}'})
     assert me.status_code == 200
     assert me.get_json()['username'] == 'ssopkceuser'
+
+
+def test_v1_internal_shares_canonical_lifecycle(client):
+    from src.models import SystemSetting
+    with flask_app.app_context():
+        SystemSetting.set_setting('enable_internal_sharing', 'true')
+        owner = User(
+            username='shareowner',
+            email='shareowner@example.com',
+            password=bcrypt.generate_password_hash('OwnerPass123!').decode('utf-8'),
+            email_verified=True,
+        )
+        guest = User(
+            username='shareguest',
+            email='shareguest@example.com',
+            password=bcrypt.generate_password_hash('GuestPass123!').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add_all([owner, guest])
+        db.session.commit()
+        rec = Recording(
+            user_id=owner.id,
+            title='Shared Meeting',
+            audio_path='shared.mp3',
+            status='completed',
+        )
+        db.session.add(rec)
+        db.session.commit()
+        rec_id = rec.id
+
+    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'OwnerPass123!'})
+    assert login.status_code == 201
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    # Create internal share via canonical shares.py payload
+    created = client.post(
+        f'/api/v1/recordings/{rec_id}/internal-shares',
+        headers=headers,
+        json={'identifier': 'shareguest', 'can_edit': True, 'can_reshare': False},
+    )
+    assert created.status_code == 201, created.get_json()
+    share_id = created.get_json()['share']['id']
+
+    # List returns owner + guest with canonical fields
+    listed = client.get(f'/api/v1/recordings/{rec_id}/internal-shares', headers=headers)
+    assert listed.status_code == 200
+    shares = listed.get_json()['shares']
+    assert any(s.get('is_owner') for s in shares)
+    assert any(s.get('id') == share_id and s.get('can_edit') is True for s in shares)
+
+    # Patch permissions via canonical handler
+    patched = client.patch(
+        f'/api/v1/internal-shares/{share_id}',
+        headers=headers,
+        json={'can_edit': False, 'can_reshare': False},
+    )
+    assert patched.status_code == 200, patched.get_json()
+
+    # Revoke via canonical handler (cascade-aware + audited)
+    revoked = client.delete(f'/api/v1/internal-shares/{share_id}', headers=headers)
+    assert revoked.status_code == 200
+    assert revoked.get_json()['success'] is True
+
+
+def test_v1_templates_all_kinds_and_openapi_lockstep(client):
+    with flask_app.app_context():
+        u = User(
+            username='specuser',
+            email='specuser@example.com',
+            password=bcrypt.generate_password_hash('SpecPass123!').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+
+    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'SpecPass123!'})
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    for kind in ('summary', 'transcript', 'initial_prompt', 'export', 'naming'):
+        r = client.get(f'/api/v1/templates?kind={kind}', headers=headers)
+        assert r.status_code == 200
+        assert r.get_json()['kind'] == kind
+        assert isinstance(r.get_json()['templates'], list)
+
+    bad_kind = client.get('/api/v1/templates?kind=unknown', headers=headers)
+    assert bad_kind.status_code == 400
+
+    # Drift guard: every parity path must be present in /api/v1/openapi.json
+    from src.api.api_v1_parity import PARITY_OPENAPI_PATHS
+    spec_resp = client.get('/api/v1/openapi.json', headers=headers)
+    assert spec_resp.status_code == 200
+    spec_paths = spec_resp.get_json()['paths']
+    for path, ops in PARITY_OPENAPI_PATHS.items():
+        assert path in spec_paths, f'Missing parity path in OpenAPI spec: {path}'
+        for method in ops:
+            assert method in spec_paths[path], f'Missing {method.upper()} {path} in OpenAPI spec'
