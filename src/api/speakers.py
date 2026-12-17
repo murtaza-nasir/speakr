@@ -552,14 +552,14 @@ def get_snippet_audio(recording_id):
             current_app.logger.error(f"FFmpeg not found: {e}")
             try:
                 os.unlink(output_path)
-            except:
+            except OSError:
                 pass
             return jsonify(api_error('ffmpeg_missing')), 500
         except FFmpegError as e:
             current_app.logger.error(f"FFmpeg error extracting snippet: {e}")
             try:
                 os.unlink(output_path)
-            except:
+            except OSError:
                 pass
             return jsonify(api_error('snippet_extraction_failed')), 500
 

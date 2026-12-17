@@ -231,13 +231,6 @@ def connector_from_env_name(name):
     return None
 
 
-def default_label(connector, model):
-    """``<connector>:<model>`` in environment-id form."""
-    env_name = env_connector_name(connector)
-    model_slug = '' if model is None else str(model).strip().lower()
-    return f'{env_name}:{model_slug}'
-
-
 def secret_fields(connector_name, config=None):
     """Every secret field the connector declares (or a stored config uses)."""
     try:

@@ -285,13 +285,3 @@ def update_user_profile_from_claims(user: User, userinfo: Dict[str, str]) -> Non
     _update_profile_fields(user, userinfo, cfg["name_claim"])
 
 
-def link_sso_to_existing_user(user: User, provider: str, subject: str) -> User:
-    """Link SSO identity to an existing user account."""
-    if user.sso_subject and user.sso_subject != subject:
-        raise ValueError("Account already linked to another SSO identity")
-
-    user.sso_provider = provider
-    user.sso_subject = subject
-    db.session.commit()
-    return user
-

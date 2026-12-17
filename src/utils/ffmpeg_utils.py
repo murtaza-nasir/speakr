@@ -305,7 +305,7 @@ def extract_audio_from_video(
         if temp_audio_path and os.path.exists(temp_audio_path):
             try:
                 os.remove(temp_audio_path)
-            except:
+            except OSError:
                 pass
         raise
 
@@ -421,7 +421,7 @@ def compress_audio(
         if os.path.exists(temp_output_path):
             try:
                 os.remove(temp_output_path)
-            except:
+            except OSError:
                 pass
         # Re-raise with codec_info preservation
         raise

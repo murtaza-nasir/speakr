@@ -86,27 +86,9 @@ def init_api_v1_helpers(**kwargs):
     chunking_service = kwargs.get('chunking_service')
 
 
-def rate_limit(limit_string, **limit_options):
-    """Apply an endpoint limit after the app injects Flask-Limiter."""
-    def decorator(f):
-        state = {'limited': None}
+from src.utils.rate_limit import make_rate_limit as _make_rate_limit
 
-        @wraps(f)
-        def wrapper(*args, **kwargs):
-            if limiter is not None and getattr(limiter, 'enabled', True):
-                if state['limited'] is None:
-                    state['limited'] = limiter.limit(limit_string, **limit_options)(f)
-                return state['limited'](*args, **kwargs)
-            return f(*args, **kwargs)
-
-        wrapper._rate_limit = limit_string
-        wrapper._rate_limit_options = limit_options
-        # functools.wraps copies these attributes onto any decorator above;
-        # this one points at this wrapper only, so require_scope can tell it
-        # apart from a decorator that merely inherited them.
-        wrapper._rate_limit_wrapper = wrapper
-        return wrapper
-    return decorator
+rate_limit = _make_rate_limit(lambda: limiter)
 
 
 def format_bytes(bytes_value: int) -> str:

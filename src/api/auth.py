@@ -77,31 +77,9 @@ def init_auth_extensions(_bcrypt, _csrf, _limiter):
     limiter = _limiter
 
 
-def rate_limit(limit_string):
-    """Decorator that applies a per-endpoint Flask-Limiter limit.
+from src.utils.rate_limit import make_rate_limit as _make_rate_limit
 
-    The limiter is injected via init_auth_extensions AFTER this module is
-    imported (and after the routes below are decorated), so we can't wrap the
-    view with limiter.limit() at decoration time. Instead we apply and cache
-    it lazily on the first request. Previously this decorator was a no-op that
-    only stashed the limit string, so login/register/password-reset ran with
-    only the loose global default — a brute-force exposure.
-    """
-    def decorator(f):
-        from functools import wraps
-        state = {'limited': None}
-
-        @wraps(f)
-        def wrapper(*args, **kwargs):
-            if limiter is not None and getattr(limiter, 'enabled', True):
-                if state['limited'] is None:
-                    state['limited'] = limiter.limit(limit_string)(f)
-                return state['limited'](*args, **kwargs)
-            return f(*args, **kwargs)
-
-        wrapper._rate_limit = limit_string
-        return wrapper
-    return decorator
+rate_limit = _make_rate_limit(lambda: limiter)
 
 
 # --- Forms ---
@@ -324,16 +302,6 @@ def register():
         return redirect(url_for('auth.login'))
 
     return render_template('register.html', title='Register', form=form)
-
-
-def _password_accepted(user, password):
-    """Check a sign-in password against the account and the login lock (#529).
-
-    The hash is always checked, so a locked account answers as slowly as a
-    wrong password. While the account is locked for this client address, a
-    correct password is refused too, and the count does not change.
-    """
-    return _password_result(user, password)[0]
 
 
 def _password_result(user, password):

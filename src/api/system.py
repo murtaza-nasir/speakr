@@ -348,7 +348,7 @@ def get_config():
             if current_user and current_user.is_authenticated:
                 from src.services.recording_deletion import may_delete_recordings
                 can_delete = may_delete_recordings(current_user)
-        except:
+        except Exception:
             pass  # If not authenticated, use default
 
         # The "Audio removed" filter matters when retention removes audio, or
@@ -394,7 +394,7 @@ def get_config():
                     user_transcription_language = current_user.transcription_language
                 if current_user.summary_prompt:
                     user_summary_prompt = current_user.summary_prompt
-        except:
+        except Exception:
             pass
 
         # Admin-defined default summary prompt. Used by the upload form to

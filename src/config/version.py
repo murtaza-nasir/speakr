@@ -18,7 +18,7 @@ def get_version():
         import subprocess
         return subprocess.check_output(['git', 'describe', '--tags', '--abbrev=0'], 
                                      stderr=subprocess.DEVNULL).decode().strip()
-    except:
+    except (OSError, subprocess.SubprocessError):
         pass
     
     # Final fallback

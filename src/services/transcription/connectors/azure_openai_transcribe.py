@@ -248,7 +248,7 @@ class AzureOpenAITranscribeConnector(BaseTranscriptionConnector):
                     error_json = response.json()
                     if 'error' in error_json:
                         error_detail = error_json['error'].get('message', error_detail)
-                except:
+                except (ValueError, KeyError, AttributeError):
                     pass
                 error_detail = summarize_error_body(error_detail, 500)  # #593
                 logger.error(f"Azure OpenAI transcription failed: {describe_body(response.status_code, response.text)}")

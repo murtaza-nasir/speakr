@@ -45,27 +45,9 @@ def init_shares_helpers(_limiter=None):
     limiter = _limiter
 
 
-def rate_limit(limit_string, **limit_options):
-    """Apply an endpoint limit after the app injects Flask-Limiter.
+from src.utils.rate_limit import make_rate_limit as _make_rate_limit
 
-    Applied lazily, as in src/api/auth.py and src/api/api_v1.py: the limiter
-    is injected after this module is imported.
-    """
-    def decorator(f):
-        from functools import wraps
-        state = {'limited': None}
-
-        @wraps(f)
-        def wrapper(*args, **kwargs):
-            if limiter is not None and getattr(limiter, 'enabled', True):
-                if state['limited'] is None:
-                    state['limited'] = limiter.limit(limit_string, **limit_options)(f)
-                return state['limited'](*args, **kwargs)
-            return f(*args, **kwargs)
-
-        wrapper._rate_limit = limit_string
-        return wrapper
-    return decorator
+rate_limit = _make_rate_limit(lambda: limiter)
 
 
 def public_transcript(transcription_str):

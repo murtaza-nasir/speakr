@@ -15,7 +15,6 @@ When speakers are merged:
 
 import json
 
-import numpy as np
 from src.database import db
 from src.models import Speaker, SpeakerSnippet
 from src.services.speaker_embedding_matcher import (
@@ -92,7 +91,7 @@ def merge_speakers(target_id, source_ids, user_id):
             try:
                 combined_history.sort(key=lambda x: x.get('timestamp', ''))
                 target.embeddings_history = combined_history[-10:]
-            except:
+            except (TypeError, AttributeError):
                 # If sorting fails, just concatenate and truncate
                 target.embeddings_history = (target_history + source_history)[-10:]
 
@@ -230,45 +229,6 @@ def _merge_voice_samples(target, sources):
     for source in sources:
         SpeakerVoiceSample.query.filter_by(speaker_id=source.id).update({'speaker_id': target.id})
     db.session.flush()
-
-
-def _combine_embeddings(target, sources):
-    """
-    Combine embeddings from multiple speakers using weighted average.
-
-    Weight is based on embedding_count (more samples = more weight).
-
-    Args:
-        target: Target Speaker instance
-        sources: List of source Speaker instances
-    """
-    all_embeddings = []
-    all_counts = []
-
-    # Add target's embedding if it exists
-    if target.average_embedding:
-        all_embeddings.append(deserialize_embedding(target.average_embedding))
-        all_counts.append(target.embedding_count or 1)
-
-    # Add all source embeddings
-    for source in sources:
-        if source.average_embedding:
-            all_embeddings.append(deserialize_embedding(source.average_embedding))
-            all_counts.append(source.embedding_count or 1)
-
-    if not all_embeddings:
-        # No embeddings to combine
-        return
-
-    # Calculate weighted average
-    total_count = sum(all_counts)
-    weights = [c / total_count for c in all_counts]
-
-    combined_emb = np.average(all_embeddings, axis=0, weights=weights)
-
-    # Update target
-    target.average_embedding = serialize_embedding(combined_emb)
-    target.embedding_count = total_count
 
 
 def preview_merge(target_id, source_ids, user_id):
