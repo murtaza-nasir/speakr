@@ -87,6 +87,12 @@ AUDITED = {
     'api_v1.delete_recording': {'recording.deleted'},
     'api_v1.delete_recording_audio': {'recording.audio.deleted'},
     'api_v1.create_public_share': {'share.public.created'},
+    'api_v1.v1_create_internal_share': {'share.internal.created'},
+    'api_v1.v1_download_attachment': DOWNLOADED,
+    'api_v1.v1_upload_attachment': EDITED,
+    'api_v1.v1_delete_attachment': EDITED,
+    'api_v1.v1_update_transcript': EDITED,
+    'api_v1.v1_translate_transcript': REPROCESSED,
 }
 
 # endpoint -> why no event is recorded
@@ -128,6 +134,11 @@ NOT_AUDITED = {
     'recordings.auto_identify_speakers': 'phase 2, with chat: a suggestion from the model, nothing is stored',
     'api_v1.identify_speakers': 'phase 2, with chat: a suggestion from the model, nothing is stored',
     'api_v1.chat_with_recording': 'phase 2: chat events',
+    'api_v1.v1_list_internal_shares': 'list of the shares of a recording',
+    'api_v1.v1_list_attachments': 'list of attachment metadata for a recording, no content',
+    'api_v1.v1_recording_peaks': 'waveform data, requested with every view',
+    'api_v1.v1_reset_recording_status': 'resets a stuck status',
+    'api_v1.v1_speaker_suggestions': 'names of saved speakers for the dialog',
 }
 
 

@@ -9,6 +9,26 @@ from src.models import Recording, User
 from src.utils import system_settings
 
 
+
+@pytest.fixture(autouse=True)
+def _restore_parity_system_settings():
+    from src.models import SystemSetting
+    keys = ('enable_attachments', 'enable_internal_sharing')
+    with flask_app.app_context():
+        prev = {k: SystemSetting.get_setting(k) for k in keys}
+    try:
+        yield
+    finally:
+        with flask_app.app_context():
+            for k, v in prev.items():
+                if v is None:
+                    row = SystemSetting.query.filter_by(key=k).first()
+                    if row:
+                        db.session.delete(row)
+                else:
+                    SystemSetting.set_setting(k, v)
+            db.session.commit()
+
 @pytest.fixture
 def client():
     flask_app.config['TESTING'] = True

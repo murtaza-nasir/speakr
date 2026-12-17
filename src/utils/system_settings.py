@@ -80,7 +80,7 @@ class SettingValueError(ValueError):
 SETTINGS = (
     HotSetting('allow_registration', 'ALLOW_REGISTRATION', BOOLEAN, True,
                'Whether self-service registration is open.',
-               consumers=('src.api.auth',)),
+               consumers=('src.api.api_v1_parity', 'src.api.auth')),
     HotSetting('registration_allowed_domains', 'REGISTRATION_ALLOWED_DOMAINS', STRING, '',
                'Comma/whitespace-separated domains allowed to register. Empty means no restriction.',
                consumers=('src.api.auth',)),
@@ -92,7 +92,7 @@ SETTINGS = (
                consumers=('src.api.shares', 'src.app', 'src.services.public_shares')),
     HotSetting('enable_attachments', 'ENABLE_ATTACHMENTS', BOOLEAN, False,
                'Allow recording owners to attach files and viewers to download them. Off by default.',
-               exposed=True, consumers=('src.api.attachments', 'src.api.auth', 'src.api.recordings',
+               exposed=True, consumers=('src.api.api_v1', 'src.api.attachments', 'src.api.auth', 'src.api.recordings',
                                         'src.api.system', 'src.services.public_shares')),
     HotSetting('allow_public_attachments', 'ALLOW_PUBLIC_ATTACHMENTS', BOOLEAN, True,
                'Allow owners to include attachments in public links. Each link must opt in.',

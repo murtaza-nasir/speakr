@@ -19,10 +19,11 @@ from flask import current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
-from src.models import User
+from src.models import Recording, User
 from src.services import audit, recording_access
 from src.services.storage import get_storage_service
-from src.utils.localization import api_error
+from src.utils import system_settings
+from src.utils.localization import api_error, translate
 from src.utils.request_body import is_db_id, json_object_body
 
 ALLOWED_NATIVE_REDIRECTS = frozenset({
@@ -511,7 +512,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
             'oidc_client_id': native_client_id if sso_mode == 'direct_oidc' else None,
             'oidc_discovery_url': discovery_url if sso_mode == 'direct_oidc' else None,
             'sso_token_exchange': exchange,
-            'registration_enabled': os.environ.get('ALLOW_REGISTRATION', 'false').lower() == 'true',
+            'registration_enabled': bool(system_settings.get('allow_registration')),
         })
 
     @bp.route('/auth/sso/exchange-code', methods=['POST'])
@@ -519,17 +520,17 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @rate_limit('10 per minute')
     def v1_native_sso_exchange_code():
         if not is_native_server_sso_allowed():
-            return jsonify({'error': 'Native server SSO flow is disabled', 'code': 'sso_disabled'}), 403
+            return jsonify({'error': translate('server.flash.ssoNotConfigured'), 'code': 'sso_disabled'}), 403
         data, body_error = json_object_body()
         if body_error:
             return body_error
         token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
         user_id = consume_native_sso_code(data.get('code'), data.get('code_verifier'), data.get('redirect_uri'))
         if user_id is None:
-            return jsonify({'error': 'Invalid or expired SSO code', 'code': 'invalid_sso_code'}), 401
+            return jsonify({'error': translate('server.flash.ssoLoginFailed'), 'code': 'invalid_sso_code'}), 401
         user = db.session.get(User, user_id)
         if not user:
-            return jsonify({'error': 'User not found', 'code': 'invalid_sso_code'}), 401
+            return jsonify({'error': translate('server.flash.userNotFound'), 'code': 'invalid_sso_code'}), 401
         return _issue_native_token_response(user, token_name, method='sso')
 
     @bp.route('/auth/login', methods=['POST'])
@@ -545,17 +546,17 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
         expires_in_days = data.get('expires_in_days', 0)
         if not identifier or not isinstance(password, str) or not password:
-            return jsonify({'error': 'Username and password are required', 'code': 'invalid_parameter'}), 400
+            return jsonify(api_error('missing_required_field', field='username')), 400
         if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) or expires_in_days < 0:
             return jsonify(api_error('invalid_expires_in_days')), 400
 
         user, refusal = authenticate_password_credentials(identifier, password, allow_username=True)
         if refusal == 'password_login_disabled':
-            return jsonify({'error': 'Password sign-in is disabled; use Single Sign-On', 'code': 'password_login_disabled'}), 403
+            return jsonify({'error': translate('server.flash.passwordLoginDisabled'), 'code': 'password_login_disabled'}), 403
         if refusal == 'unverified_email':
-            return jsonify({'error': 'Email verification required', 'code': 'email_not_verified'}), 403
+            return jsonify({'error': translate('server.flash.verificationLinkInvalid'), 'code': 'email_not_verified'}), 403
         if refusal is not None:
-            return jsonify({'error': 'Invalid credentials', 'code': 'invalid_credentials'}), 401
+            return jsonify({'error': translate('server.flash.loginFailed'), 'code': 'invalid_credentials'}), 401
         return _issue_native_token_response(user, token_name, method='password', expires_in_days=expires_in_days)
 
     # ---- Waveform Peaks ----------------------------------------------------
@@ -595,10 +596,19 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @bp.route('/recordings/<int:recording_id>/transcript', methods=['PUT'])
     @require_scope('write')
     @login_required
+    @audit.emits('recording.edited')
     def v1_update_transcript(recording_id):
         from src.api.recordings import apply_transcription_update
+        from src.services.reprocessing import transcript_edit_error
         if not is_db_id(recording_id):
             return jsonify(api_error('recording_not_found')), 404
+        rec = db.session.get(Recording, recording_id)
+        if not rec or not recording_access.has_recording_access(rec, current_user):
+            return jsonify(api_error('recording_not_found')), 404
+        if not recording_access.has_recording_access(rec, current_user, require_edit=True):
+            return jsonify(api_error('permission_denied')), 403
+        if (edit_err := transcript_edit_error(rec)):
+            return jsonify(api_error(edit_err)), 400
         data, body_error = json_object_body()
         if body_error:
             return body_error
@@ -606,7 +616,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         new_transcription = None
         if segments is not None:
             if not isinstance(segments, list):
-                return jsonify({'error': 'segments must be a list', 'code': 'invalid_parameter'}), 400
+                return jsonify(api_error('no_transcription_data')), 400
             normalized = [
                 {
                     'speaker': seg.get('speaker') or '',
@@ -625,7 +635,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
 
         new_translation = data.get('transcription_translation')
         if new_translation is not None and not isinstance(new_translation, str):
-            return jsonify({'error': 'transcription_translation must be a string', 'code': 'invalid_parameter'}), 400
+            return jsonify(api_error('field_must_be_string', field='transcription_translation')), 400
 
         recording, error = apply_transcription_update(
             recording_id,
@@ -639,6 +649,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @bp.route('/recordings/<int:recording_id>/translate', methods=['POST'])
     @require_scope('process')
     @login_required
+    @audit.emits('recording.reprocessed')
     def v1_translate_transcript(recording_id):
         from src.api.recordings import translate_transcription
         return translate_transcription(recording_id)
@@ -658,6 +669,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @bp.route('/recordings/<int:recording_id>/attachments', methods=['POST'])
     @require_scope('write')
     @login_required
+    @audit.emits('recording.edited')
     def v1_upload_attachment(recording_id):
         from src.api.attachments import upload_attachment
         return upload_attachment(recording_id)
@@ -665,6 +677,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @bp.route('/recordings/<int:recording_id>/attachments/<attachment_id>/download', methods=['GET'])
     @require_scope('read')
     @login_required
+    @audit.emits('recording.downloaded')
     def v1_download_attachment(recording_id, attachment_id):
         from src.api.attachments import download_attachment
         return download_attachment(recording_id, attachment_id)
@@ -672,6 +685,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @bp.route('/recordings/<int:recording_id>/attachments/<attachment_id>', methods=['DELETE'])
     @require_scope('delete')
     @login_required
+    @audit.emits('recording.edited')
     def v1_delete_attachment(recording_id, attachment_id):
         from src.api.attachments import delete_attachment
         return delete_attachment(recording_id, attachment_id)
@@ -688,6 +702,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @bp.route('/recordings/<int:recording_id>/internal-shares', methods=['POST'])
     @require_scope('share')
     @login_required
+    @audit.emits('share.internal.created')
     def v1_create_internal_share(recording_id):
         from src.api.shares import share_recording_internal
         return share_recording_internal(recording_id)
@@ -772,7 +787,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
             from src.api.naming_templates import get_naming_templates
             resp = get_naming_templates()
         else:
-            return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+            return jsonify(api_error('invalid_setting_type', types='summary, initial_prompt, export, naming')), 400
         items = resp.get_json() if hasattr(resp, 'get_json') else []
         return jsonify({'kind': kind, 'templates': items if isinstance(items, list) else []})
 
@@ -816,7 +831,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         if kind == 'naming':
             from src.api.naming_templates import create_naming_template
             return create_naming_template()
-        return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+        return jsonify(api_error('invalid_setting_type', types='summary, initial_prompt, export, naming')), 400
 
     @bp.route('/templates/<int:template_id>', methods=['PUT'])
     @require_scope('write')
@@ -835,7 +850,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         if kind == 'naming':
             from src.api.naming_templates import update_naming_template
             return update_naming_template(template_id)
-        return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+        return jsonify(api_error('invalid_setting_type', types='summary, initial_prompt, export, naming')), 400
 
     @bp.route('/templates/<int:template_id>', methods=['DELETE'])
     @require_scope('delete')
@@ -854,7 +869,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         if kind == 'naming':
             from src.api.naming_templates import delete_naming_template
             return delete_naming_template(template_id)
-        return jsonify({'error': f'Unsupported template kind: {kind}', 'code': 'invalid_parameter'}), 400
+        return jsonify(api_error('invalid_setting_type', types='summary, initial_prompt, export, naming')), 400
 
     # ---- Shares overview & user search (canonical src.api.shares) ----------
 
@@ -981,12 +996,12 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
                 elif isinstance(val, str):
                     setattr(current_user, field, val.strip()[:max_len])
                 else:
-                    return jsonify({'error': f'{field} must be a string', 'code': 'invalid_parameter'}), 400
+                    return jsonify(api_error('field_must_be_string', field=field)), 400
         for field in bool_fields:
             if field in data:
                 val = data[field]
                 if not isinstance(val, bool):
-                    return jsonify({'error': f'{field} must be a boolean', 'code': 'invalid_parameter'}), 400
+                    return jsonify(api_error('invalid_boolean_flag', key=field)), 400
                 setattr(current_user, field, val)
         db.session.commit()
         return get_current_user()

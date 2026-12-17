@@ -1901,9 +1901,17 @@ def apply_transcription_update(recording_id, new_transcription=None, new_transla
 def update_transcription(recording_id):
     """Updates the transcription content for a recording."""
     try:
+        from src.services.reprocessing import transcript_edit_error
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
+        rec = db.session.get(Recording, recording_id)
+        if not rec or not has_recording_access(rec, current_user):
+            return jsonify(api_error('recording_not_found')), 404
+        if not has_recording_access(rec, current_user, require_edit=True):
+            return jsonify(api_error('permission_denied')), 403
+        if (edit_err := transcript_edit_error(rec)):
+            return jsonify(api_error(edit_err)), 400
         recording, error = apply_transcription_update(
             recording_id,
             new_transcription=data.get('transcription'),

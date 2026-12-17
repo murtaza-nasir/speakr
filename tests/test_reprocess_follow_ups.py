@@ -658,7 +658,7 @@ def _route_functions():
                 yield path.as_posix(), node.name, ''.join(lines[node.lineno - 1:node.end_lineno])
 
 
-TRANSCRIPT_WRITES = ('recording.transcription =', 'apply_speaker_names(', 'apply_speaker_map(')
+TRANSCRIPT_WRITES = ('recording.transcription =', 'apply_speaker_names(', 'apply_speaker_map(', 'apply_transcription_update(')
 
 
 def test_every_route_that_edits_a_transcript_asks_the_edit_rule():
