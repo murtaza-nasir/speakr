@@ -636,3 +636,17 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route):
     def v1_merge_speakers():
         from src.api.speakers import merge_speakers
         return merge_speakers()
+
+    @bp.route('/recordings/<int:recording_id>/speakers/suggestions', methods=['GET'])
+    @require_scope('read')
+    @login_required
+    def v1_speaker_suggestions(recording_id):
+        from src.api.speakers import get_speaker_suggestions
+        return get_speaker_suggestions(recording_id)
+
+    @bp.route('/speakers/<int:speaker_id>/clear-embeddings', methods=['POST'])
+    @require_scope('write')
+    @login_required
+    def v1_clear_speaker_embeddings(speaker_id):
+        from src.api.speakers import clear_speaker_embeddings
+        return clear_speaker_embeddings(speaker_id)
