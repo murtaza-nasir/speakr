@@ -4795,6 +4795,11 @@
         "1": "Tālruņa izkārtojums ir pārveidots, un katrā dizainā ir viens un tas pats izkārtojums.",
         "2": "Apstrādes rindā tiek rādīti aktīvi, gaidoši un neizdevušies uzdevumi. Uzdevumus un augšupielādes var atcelt.",
         "3": "Datorā ir pieejami īsinājumtaustiņi. Taustiņu sarakstu var atvērt, nospiežot ?."
+      },
+      "0_12_5": {
+        "1": "Ierakstam cilnē Piezīmes var pievienot failus, kad administrators ir ieslēdzis pielikumus.",
+        "2": "Runātāju statistika atrodas sakļaujamā sadaļā cilnē Kopsavilkums; cilnes Statistika vairs nav.",
+        "3": "Konta iestatījumos runātāju statistiku var paslēpt, un statistikas sadaļu un failu sadaļu var novietot cilnes augšā vai apakšā."
       }
     }
   },

@@ -4795,6 +4795,11 @@
         "1": "Das Layout für Smartphones ist neu aufgebaut und in jedem Design gleich.",
         "2": "Die Verarbeitungswarteschlange zeigt aktive, wartende und fehlgeschlagene Aufträge. Aufträge und Uploads lassen sich abbrechen.",
         "3": "Auf dem Desktop gibt es Tastenkürzel. Die Tasten werden mit ? aufgelistet."
+      },
+      "0_12_5": {
+        "1": "Dateien lassen sich im Tab „Notizen“ an eine Aufnahme anhängen, sobald ein Administrator Anhänge aktiviert hat.",
+        "2": "Die Sprecherstatistik steht in einem aufklappbaren Bereich des Tabs „Zusammenfassung“; der Tab „Statistiken“ entfällt.",
+        "3": "In den Kontoeinstellungen lässt sich die Sprecherstatistik ausblenden, und der Statistikbereich und der Dateibereich lassen sich jeweils oben oder unten im Tab anordnen."
       }
     }
   },

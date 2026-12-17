@@ -4795,6 +4795,11 @@
         "1": "El diseño para teléfonos se ha rehecho, con un único diseño en todos los temas.",
         "2": "La cola de procesamiento muestra los trabajos activos, en espera y fallidos. Los trabajos y las subidas se pueden cancelar.",
         "3": "En el escritorio hay atajos de teclado. Las teclas se muestran con ?."
+      },
+      "0_12_5": {
+        "1": "Se pueden adjuntar archivos a una grabación en la pestaña Notas, una vez que un administrador haya activado los archivos adjuntos.",
+        "2": "Las estadísticas de hablantes están en una sección plegable de la pestaña Resumen, en lugar de la pestaña Estadísticas.",
+        "3": "En los ajustes de la cuenta se pueden ocultar las estadísticas de hablantes, y la sección de estadísticas y la sección de archivos se pueden colocar en la parte superior o inferior de la pestaña."
       }
     }
   },

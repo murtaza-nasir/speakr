@@ -4795,6 +4795,11 @@
         "1": "The phone layout is rebuilt, with one layout in every theme.",
         "2": "The processing queue shows active, waiting and failed jobs. Jobs and uploads can be canceled.",
         "3": "Keyboard shortcuts are available on the desktop. The keys are listed with ?."
+      },
+      "0_12_5": {
+        "1": "Files can be attached to a recording in the Notes tab, once an administrator has turned attachments on.",
+        "2": "Speaker stats are in a folded section of the Summary tab, in place of the Stats tab.",
+        "3": "In the account settings, speaker stats can be hidden, and the stats section and the files section can each be placed at the top or at the bottom of the tab."
       }
     }
   },

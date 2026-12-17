@@ -4795,6 +4795,11 @@
         "1": "La mise en page pour téléphone est refaite, avec une seule mise en page dans tous les thèmes.",
         "2": "La file de traitement affiche les tâches actives, en attente et en échec. Les tâches et les envois peuvent être annulés.",
         "3": "Des raccourcis clavier sont disponibles sur ordinateur. Les touches sont listées avec ?."
+      },
+      "0_12_5": {
+        "1": "Des fichiers peuvent être joints à un enregistrement dans l'onglet Notes, une fois les pièces jointes activées par un administrateur.",
+        "2": "Les statistiques des intervenants se trouvent dans une section repliable de l'onglet Résumé, à la place de l'onglet Statistiques.",
+        "3": "Dans les paramètres du compte, les statistiques des intervenants peuvent être masquées, et la section des statistiques et la section des fichiers peuvent chacune être placées en haut ou en bas de l'onglet."
       }
     }
   },

@@ -4795,6 +4795,11 @@
         "1": "O layout para celular foi refeito, com um único layout em todos os temas.",
         "2": "A fila de processamento mostra os trabalhos ativos, em espera e com falha. Trabalhos e envios podem ser cancelados.",
         "3": "Há atalhos de teclado no computador. As teclas são listadas com ?."
+      },
+      "0_12_5": {
+        "1": "É possível anexar arquivos a uma gravação na aba Notas, depois que um administrador ativar os anexos.",
+        "2": "As estatísticas dos falantes ficam em uma seção recolhível da aba Resumo, no lugar da aba Estatísticas.",
+        "3": "Nas configurações da conta, as estatísticas dos falantes podem ser ocultadas, e a seção de estatísticas e a seção de arquivos podem ser posicionadas na parte superior ou inferior da aba."
       }
     }
   },

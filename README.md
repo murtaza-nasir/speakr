@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.4-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.5-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -241,7 +241,15 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.4)
+## Latest Release (v0.12.5)
+
+- File attachments: the owner of a recording can attach files, such as slides, an agenda or a spreadsheet. The files are listed in a Files section of the Notes tab, and everyone with access to the recording can download them. Attachments are off by default and are switched on in Admin > System settings (`enable_attachments`). The default limits of 10 MB per file and 20 files per recording can be changed in System settings. Files can be included in a public share link with an option on the link. See the [files guide](https://murtaza-nasir.github.io/speakr/user-guide/transcripts/#files) and the [attachment settings](https://murtaza-nasir.github.io/speakr/admin-guide/system-settings/#recording-attachments).
+- Speaker stats: the stats of a recording are in a folded section of the Summary tab, in place of the Stats tab. The length, the number of speakers and the word count are shown in the heading of the closed section.
+- Account preferences: speaker stats can be hidden, and the stats section and the files section can each be placed at the top or at the bottom of the tab.
+- Merge: when recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording. A merge is refused when the recordings together have more files than the limit per recording.
+- Processing queue: the panel is closed when the last row is cleared.
+
+### v0.12.4
 
 - Local voice embeddings: for a transcription service that returns speaker labels without voice embeddings, the embeddings can be computed inside Speakr with an included CPU model (CAM++). Speakers of a chunked recording are then matched across chunks, and names are suggested from saved voice profiles. The setting is off by default and is switched on in Admin > System settings. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
 - Automatic transcript corrections: a recurring misspelling of a name or term can be corrected with a rule in Account > Prompt options. The rules are applied to each new transcript before the summary is written.
@@ -262,16 +270,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - Selection mode: all recordings of the list or of a date group can be selected with one checkbox, and the row with the count is kept visible while the list is scrolled.
 - Fixed: stale speaker data after the retranscription of a chunked recording, and the "Record or upload" panel that was visible for a moment on every page load.
 
-### v0.12.2
 
-- API: `POST /api/v1/speakers/identify` returns the name and ID of the saved speaker that matches a voice embedding computed by a client. The endpoint is off by default, and a token with the new `voice` scope is required; see the [API reference](https://murtaza-nasir.github.io/speakr/user-guide/api-reference).
-- In the speaker dialog, the voice match is shown under the name field when a different name is entered for a speaker with a saved voice.
-- SSO: a PKCE S256 code challenge is sent with every authorization request.
-- A chunked transcription in which every chunk failed is now reported as failed.
-- Webhooks: 6to4, Teredo and NAT64 addresses are refused as webhook targets.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.4) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.5) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
