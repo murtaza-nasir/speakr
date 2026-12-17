@@ -111,3 +111,60 @@ def test_downsample_spk1_peaks(tmp_path):
     assert dur == 10.0
     assert len(bars) == 32
     assert all(0.99 <= b <= 1.0 for b in bars)
+
+
+def test_native_sso_pkce_exchange_security(client):
+    import base64
+    import hashlib
+    from src.api.api_v1_parity import issue_native_sso_code, is_valid_native_redirect
+
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr:/oauth2redirect') is True
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is True
+    assert is_valid_native_redirect('https://evil.example.com/steal') is False
+
+    verifier = 'a' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr.debug:/oauth2redirect'
+
+    with flask_app.app_context():
+        u = User(
+            username='ssopkceuser',
+            email='ssopkce@example.com',
+            password=bcrypt.generate_password_hash('SecretPass123!').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+        code1 = issue_native_sso_code(u.id, challenge, redirect_uri)
+        code2 = issue_native_sso_code(u.id, challenge, redirect_uri)
+
+    # Wrong verifier must fail (and consumes the code)
+    bad = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code1,
+        'code_verifier': 'b' * 64,
+        'redirect_uri': redirect_uri,
+    })
+    assert bad.status_code == 401
+
+    # Valid PKCE exchange mints a real API token
+    ok = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code2,
+        'code_verifier': verifier,
+        'redirect_uri': redirect_uri,
+        'token_name': 'Speakr Android (Pixel 9 Pro Fold)',
+    })
+    assert ok.status_code == 201
+    token = ok.get_json()['token']
+    assert token
+
+    # Replay of the same code must fail
+    replay = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code2,
+        'code_verifier': verifier,
+        'redirect_uri': redirect_uri,
+    })
+    assert replay.status_code == 401
+
+    me = client.get('/api/v1/users/me', headers={'Authorization': f'Bearer {token}'})
+    assert me.status_code == 200
+    assert me.get_json()['username'] == 'ssopkceuser'

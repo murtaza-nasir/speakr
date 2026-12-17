@@ -421,6 +421,21 @@ def sso_login():
         session.pop('sso_next', None)
     # "Remember me" on the sign-in page, as for a password sign-in (#437)
     session['sso_remember'] = request.args.get('remember') == '1'
+    from src.api.api_v1_parity import (
+        is_native_server_sso_allowed,
+        is_valid_native_redirect,
+        is_valid_pkce_challenge,
+    )
+    native_challenge = request.args.get('native_challenge')
+    native_redirect = request.args.get('native_redirect')
+    if (is_native_server_sso_allowed()
+            and is_valid_pkce_challenge(native_challenge)
+            and is_valid_native_redirect(native_redirect)):
+        session['sso_native_challenge'] = native_challenge
+        session['sso_native_redirect'] = native_redirect
+    else:
+        session.pop('sso_native_challenge', None)
+        session.pop('sso_native_redirect', None)
 
     return _leave_for_provider(oauth.sso.authorize_redirect(redirect_uri=get_sso_config().get('redirect_uri')))
 
@@ -456,6 +471,8 @@ def sso_callback():
     link_user_id = session.pop('sso_link_user_id', None)
     next_url = session.pop('sso_next', None)
     remember = bool(session.pop('sso_remember', False))
+    native_challenge = session.pop('sso_native_challenge', None)
+    native_redirect = session.pop('sso_native_redirect', None)
 
     oauth = get_sso_client() or init_sso_client(current_app)
     if not oauth:
@@ -523,6 +540,21 @@ def sso_callback():
         _audit_login_failed(None, 'sso_error', method='sso')
         flash(translate('server.flash.ssoLoginIncomplete'), 'danger')
         return redirect(url_for('auth.login'))
+
+    if native_challenge and native_redirect and not link_user_id:
+        from src.api.api_v1_parity import (
+            is_native_server_sso_allowed,
+            is_valid_native_redirect,
+            is_valid_pkce_challenge,
+            issue_native_sso_code,
+        )
+        if (is_native_server_sso_allowed()
+                and is_valid_pkce_challenge(native_challenge)
+                and is_valid_native_redirect(native_redirect)):
+            code = issue_native_sso_code(user.id, native_challenge, native_redirect)
+            resp = redirect(f'{native_redirect}?code={code}')
+            resp.headers['Cache-Control'] = 'no-store'
+            return resp
 
     login_user(user, remember=remember)
     audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,
@@ -594,7 +626,7 @@ def logout():
     logout_user()
     # A pending SSO link or sign-in must not outlive the session that started
     # it (GHSA-w7wf-8p3w-rmj7).
-    for key in ('sso_link_user_id', 'sso_next', 'sso_remember'):
+    for key in ('sso_link_user_id', 'sso_next', 'sso_remember', 'sso_native_challenge', 'sso_native_redirect'):
         session.pop(key, None)
     return signed_out_redirect()
 

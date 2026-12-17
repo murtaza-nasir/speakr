@@ -37,6 +37,110 @@ from src.utils.localization import api_error, translate
 from src.utils.request_body import is_db_id, is_int_list, json_object_body
 
 
+
+import base64
+import hashlib
+import hmac
+import re
+import secrets
+import time
+
+ALLOWED_NATIVE_REDIRECTS = frozenset({
+    'io.github.murtazanasir.speakr:/oauth2redirect',
+    'io.github.murtazanasir.speakr.debug:/oauth2redirect',
+})
+
+_PKCE_RE = re.compile(r'^[A-Za-z0-9_-]{43,128}$')
+
+
+def is_native_server_sso_allowed():
+    return os.environ.get('SSO_NATIVE_SERVER_FLOW', 'true').lower() != 'false'
+
+
+def is_valid_native_redirect(uri):
+    return isinstance(uri, str) and uri in ALLOWED_NATIVE_REDIRECTS
+
+
+def is_valid_pkce_challenge(challenge):
+    return isinstance(challenge, str) and bool(_PKCE_RE.match(challenge))
+
+
+def _native_auth_dir():
+    base = current_app.config.get('UPLOAD_FOLDER') or '/tmp'
+    d = os.path.join(base, '_native_auth')
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+def _purge_expired_codes(auth_dir, now):
+    try:
+        for name in os.listdir(auth_dir):
+            full = os.path.join(auth_dir, name)
+            try:
+                if now - os.path.getmtime(full) > 120:
+                    os.unlink(full)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def issue_native_sso_code(user_id, code_challenge, redirect_uri, ttl_seconds=60):
+    """Store a single-use, PKCE-bound, 60-second code shared across workers."""
+    auth_dir = _native_auth_dir()
+    now = time.time()
+    _purge_expired_codes(auth_dir, now)
+    code = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(code.encode('ascii')).hexdigest()
+    path = os.path.join(auth_dir, f'{digest}.json')
+    payload = json.dumps({
+        'user_id': int(user_id),
+        'code_challenge': code_challenge,
+        'redirect_uri': redirect_uri,
+        'expires_at': now + ttl_seconds,
+    }).encode('utf-8')
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.write(fd, payload)
+    finally:
+        os.close(fd)
+    return code
+
+
+def consume_native_sso_code(code, code_verifier, redirect_uri):
+    """Atomically consume a native SSO code and verify PKCE S256."""
+    if not isinstance(code, str) or not code or not isinstance(code_verifier, str) or not _PKCE_RE.match(code_verifier):
+        return None
+    if not is_valid_native_redirect(redirect_uri):
+        return None
+    auth_dir = _native_auth_dir()
+    digest = hashlib.sha256(code.encode('ascii')).hexdigest()
+    src_path = os.path.join(auth_dir, f'{digest}.json')
+    claimed_path = os.path.join(auth_dir, f'{digest}.used')
+    try:
+        os.rename(src_path, claimed_path)
+    except OSError:
+        return None
+    try:
+        with open(claimed_path, 'rb') as f:
+            data = json.loads(f.read().decode('utf-8'))
+    except Exception:
+        return None
+    finally:
+        try:
+            os.unlink(claimed_path)
+        except OSError:
+            pass
+    if time.time() > float(data.get('expires_at', 0)):
+        return None
+    if not hmac.compare_digest(str(data.get('redirect_uri', '')), redirect_uri):
+        return None
+    computed = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    if not hmac.compare_digest(computed, str(data.get('code_challenge', ''))):
+        return None
+    return int(data['user_id'])
+
+
 def _downsample_spk1_peaks(path, target_bars=64):
     """Parse Speakr's SPK1 peaks file and downsample coarsest level to [0..1] floats."""
     with open(path, 'rb') as f:
@@ -89,13 +193,62 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route):
             exchange = bool(exchange_available())
         except Exception:
             exchange = False
+        native_client_id = (os.environ.get('SSO_NATIVE_CLIENT_ID') or '').strip() or None
+        discovery_url = sso_cfg.get('discovery_url') if sso_enabled else None
+        if sso_enabled and native_client_id and exchange and discovery_url:
+            sso_mode = 'direct_oidc'
+        elif sso_enabled and is_native_server_sso_allowed():
+            sso_mode = 'server_pkce'
+        else:
+            sso_mode = 'none'
         return jsonify({
             'password_login': not password_disabled,
-            'sso_enabled': sso_enabled,
+            'sso_enabled': sso_enabled and sso_mode != 'none',
+            'sso_mode': sso_mode,
             'sso_provider_name': sso_cfg.get('provider_name') if sso_enabled else None,
+            'oidc_client_id': native_client_id if sso_mode == 'direct_oidc' else None,
+            'oidc_discovery_url': discovery_url if sso_mode == 'direct_oidc' else None,
             'sso_token_exchange': exchange,
             'registration_enabled': os.environ.get('ALLOW_REGISTRATION', 'false').lower() == 'true',
         })
+
+    @bp.route('/auth/sso/exchange-code', methods=['POST'])
+    @public_route
+    @rate_limit('10 per minute')
+    def v1_native_sso_exchange_code():
+        from src.api.tokens import issue_token
+        if not is_native_server_sso_allowed():
+            return jsonify({'error': 'Native server SSO flow is disabled', 'code': 'sso_disabled'}), 403
+        data, body_error = json_object_body()
+        if body_error:
+            return body_error
+        code = data.get('code')
+        code_verifier = data.get('code_verifier')
+        redirect_uri = data.get('redirect_uri')
+        token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
+        user_id = consume_native_sso_code(code, code_verifier, redirect_uri)
+        if user_id is None:
+            return jsonify({'error': 'Invalid or expired SSO code', 'code': 'invalid_sso_code'}), 401
+        user = db.session.get(User, user_id)
+        if not user:
+            return jsonify({'error': 'User not found', 'code': 'invalid_sso_code'}), 401
+        resp, status = issue_token(user.id, token_name, 0, None)
+        if status != 201:
+            return resp, status
+        payload = resp.get_json() or {}
+        audit.record('auth.login.succeeded', actor_kind='api_token', actor_user_id=user.id,
+                     details={'method': 'sso'})
+        return jsonify({
+            'token': payload.get('token'),
+            'token_id': payload.get('id'),
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'name': user.name,
+                'is_admin': bool(user.is_admin),
+            },
+        }), 201
 
     @bp.route('/auth/login', methods=['POST'])
     @public_route
