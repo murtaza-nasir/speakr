@@ -56,20 +56,6 @@ def substitute_template_variables(text, values):
     return _VARIABLE_PATTERN.sub(_replace, text)
 
 
-def infer_label(variable_name):
-    """
-    Derive a human-readable label from a variable name. `meeting_date` becomes
-    "Meeting date"; `agenda` becomes "Agenda". Used by the upload form so the
-    user does not have to declare labels separately.
-    """
-    if not variable_name:
-        return ''
-    cleaned = variable_name.replace('_', ' ').strip()
-    if not cleaned:
-        return ''
-    return cleaned[0].upper() + cleaned[1:]
-
-
 # Hard limits enforced on user-supplied variable maps so a malicious or buggy
 # client cannot blow up storage or downstream LLM calls.
 MAX_VARIABLES = 50

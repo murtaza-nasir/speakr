@@ -70,23 +70,6 @@ def extract_cache_tokens(usage):
     )
     return _to_int(cached), _to_int(cache_write)
 
-# Provider-specific request parameters, as a JSON object merged into the body
-# of every request to the model (OpenAI SDK extra_body). Reasoning controls
-# differ by provider and model (reasoning_effort, OpenRouter's reasoning
-# object, chat_template_kwargs on vLLM), so they are set here, not mapped.
-def _parse_extra_body(env_var):
-    """Return (parameters, error) for a JSON object in env_var."""
-    raw = os.environ.get(env_var, "").strip()
-    if not raw:
-        return {}, None
-    try:
-        value = json.loads(raw)
-    except ValueError as e:
-        return {}, f"{env_var} is not valid JSON ({e})"
-    if not isinstance(value, dict):
-        return {}, f"{env_var} must be a JSON object, such as {{\"reasoning_effort\": \"low\"}}"
-    return value, None
-
 
 def _cfg(name):
     """The current value of a former module constant.

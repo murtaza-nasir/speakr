@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db
 from src.models import APIToken, Recording, User
 from src.services.job_queue import job_queue
-from src.utils.request_body import optional_json_object
 from src.utils.token_auth import hash_token
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -55,38 +54,6 @@ def _send(world, method, path, data, content_type):
     with app.test_client() as c:
         return c.open(path, method=method, data=data, content_type=content_type,
                       headers={"Authorization": f"Bearer {world['plain']}"})
-
-
-# ------------------------------------------------------------------ helper
-
-@pytest.mark.parametrize("data,content_type", NO_BODY)
-def test_no_body_is_an_empty_object(data, content_type):
-    with app.test_request_context("/x", method="POST", data=data, content_type=content_type):
-        assert optional_json_object() == {}
-
-
-def test_a_json_object_is_returned():
-    with app.test_request_context("/x", method="POST", data='{"a": 1}', content_type="application/json"):
-        assert optional_json_object() == {"a": 1}
-
-
-def test_json_null_is_an_empty_object():
-    with app.test_request_context("/x", method="POST", data="null", content_type="application/json"):
-        assert optional_json_object() == {}
-
-
-@pytest.mark.parametrize("data,content_type,status", [
-    ('{"a": 1}', "text/plain", 415),
-    ('{"a": 1}', None, 415),
-    ("{not json", "application/json", 400),
-    ("[1, 2]", "application/json", 400),
-])
-def test_a_body_that_cannot_be_used_is_refused(data, content_type, status):
-    from werkzeug.exceptions import HTTPException
-    with app.test_request_context("/x", method="POST", data=data, content_type=content_type):
-        with pytest.raises(HTTPException) as exc:
-            optional_json_object()
-    assert exc.value.code == status
 
 
 # ------------------------------------------------------------------ routes

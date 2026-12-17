@@ -97,22 +97,17 @@ def _writes(tree, lines):
 
 
 def _modules():
-    for dirpath, _dirs, files in os.walk(SRC):
-        for name in files:
-            if name.endswith(".py"):
-                path = os.path.join(dirpath, name)
-                yield os.path.relpath(path, ROOT), path
+    from tests._src_ast import src_modules_with_source
+    return src_modules_with_source()
 
 
 def test_only_the_outcome_module_sets_a_recording_completed_or_failed():
     offenders, used = [], set()
-    for rel, path in _modules():
+    for rel, source, tree in _modules():
         if rel == OWNER:
             continue
-        with open(path, encoding="utf-8") as fh:
-            source = fh.read()
         lines = source.splitlines()
-        for lineno, what in _writes(ast.parse(source, filename=rel), lines):
+        for lineno, what in _writes(tree, lines):
             key = (rel, lines[lineno - 1].strip())
             if key in ALLOWED:
                 used.add(key)

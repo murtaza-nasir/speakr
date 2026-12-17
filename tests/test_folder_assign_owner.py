@@ -78,22 +78,16 @@ def _writes(tree):
 
 
 def test_only_the_folder_assign_service_writes_a_recordings_folder():
+    from tests._src_ast import src_modules_with_source
     found = []
-    for dirpath, _dirs, files in os.walk(SRC):
-        for name in files:
-            if not name.endswith(".py"):
+    for rel, source, tree in src_modules_with_source():
+        if rel == OWNER:
+            continue
+        lines = source.splitlines()
+        for lineno, kind in _writes(tree):
+            if (rel, lines[lineno - 1].strip()) in ALLOWED:
                 continue
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, ROOT)
-            if rel == OWNER:
-                continue
-            with open(path, encoding="utf-8") as fh:
-                source = fh.read()
-            lines = source.splitlines()
-            for lineno, kind in _writes(ast.parse(source, filename=rel)):
-                if (rel, lines[lineno - 1].strip()) in ALLOWED:
-                    continue
-                found.append(f"{rel}:{lineno}: {kind}: {lines[lineno - 1].strip()}")
+            found.append(f"{rel}:{lineno}: {kind}: {lines[lineno - 1].strip()}")
     assert not found, ("Put a recording in a folder with src.services.folder_assign.assign_folder:\n"
                        + "\n".join(found))
 
@@ -131,19 +125,13 @@ def _setting_reads(tree):
 
 
 def test_only_the_folder_assign_service_reads_enable_folders():
+    from tests._src_ast import src_modules_with_source
     found = []
-    for dirpath, _dirs, files in os.walk(SRC):
-        for name in files:
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, ROOT)
-            if rel == OWNER:
-                continue
-            with open(path, encoding="utf-8") as fh:
-                source = fh.read()
-            lines = source.splitlines()
-            found += [f"{rel}:{n}: {lines[n - 1].strip()}" for n in _setting_reads(ast.parse(source, filename=rel))]
+    for rel, source, tree in src_modules_with_source():
+        if rel == OWNER:
+            continue
+        lines = source.splitlines()
+        found += [f"{rel}:{n}: {lines[n - 1].strip()}" for n in _setting_reads(tree)]
     assert not found, ("Ask src.services.folder_assign.folders_enabled whether folders are on:\n"
                        + "\n".join(found))
 
@@ -192,22 +180,16 @@ def _folder_reads(tree):
 
 
 def test_only_the_folder_assign_service_reads_a_recordings_folder_settings():
+    from tests._src_ast import src_modules_with_source
     found = []
-    for dirpath, _dirs, files in os.walk(SRC):
-        for name in files:
-            if not name.endswith(".py"):
+    for rel, source, tree in src_modules_with_source():
+        if rel == OWNER:
+            continue
+        lines = source.splitlines()
+        for lineno, function in _folder_reads(tree):
+            if (rel, function) in ALLOWED_READS:
                 continue
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, ROOT)
-            if rel == OWNER:
-                continue
-            with open(path, encoding="utf-8") as fh:
-                source = fh.read()
-            lines = source.splitlines()
-            for lineno, function in _folder_reads(ast.parse(source, filename=rel)):
-                if (rel, function) in ALLOWED_READS:
-                    continue
-                found.append(f"{rel}:{lineno} ({function}): {lines[lineno - 1].strip()}")
+            found.append(f"{rel}:{lineno} ({function}): {lines[lineno - 1].strip()}")
     assert not found, ("Read a recording's folder with src.services.folder_assign.effective_folder, "
                        "so its settings stop applying while folders are off:\n" + "\n".join(found))
 

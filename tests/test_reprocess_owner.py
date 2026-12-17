@@ -34,18 +34,12 @@ def _job_type(call):
 
 
 def _enqueue_calls():
-    for dirpath, _dirs, files in os.walk(SRC):
-        for name in files:
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, ROOT)
-            with open(path, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), filename=rel)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-                        and node.func.attr == "enqueue":
-                    yield rel, node
+    from tests._src_ast import src_modules
+    for rel, tree in src_modules():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                    and node.func.attr == "enqueue":
+                yield rel, node
 
 
 def test_only_the_reprocessing_service_queues_a_reprocess_job():

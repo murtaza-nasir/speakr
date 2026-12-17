@@ -214,6 +214,29 @@ def _reset_llm_module_state():
     _drop_llm_overrides()
 
 
+_summary_job_inserted = False
+_summary_listener_attached = False
+
+
+def _attach_summary_job_listener():
+    global _summary_listener_attached
+    if _summary_listener_attached:
+        return
+    try:
+        from sqlalchemy import event
+        from src.models import ProcessingJob
+
+        @event.listens_for(ProcessingJob, "after_insert")
+        def _mark_summary_job(_mapper, _connection, target):
+            global _summary_job_inserted
+            if getattr(target, "job_type", None) == "summarize":
+                _summary_job_inserted = True
+
+        _summary_listener_attached = True
+    except Exception:
+        pass
+
+
 @pytest.fixture(autouse=True)
 def _drop_left_summary_jobs():
     """Remove the summary jobs a test's transcription queued and left behind.
@@ -222,12 +245,18 @@ def _drop_left_summary_jobs():
     that run a transcription without workers leave that job queued in the
     shared database, where a later test that claims the next summary job
     would get it. Only waiting jobs queued by the summary hand-off during
-    this test are removed.
+    this test are removed, and tests that never inserted a summarize job
+    skip the database roundtrip completely.
     """
+    global _summary_job_inserted
     from datetime import datetime
 
+    _attach_summary_job_listener()
+    _summary_job_inserted = False
     started = datetime.utcnow()
     yield
+    if _summary_listener_attached and not _summary_job_inserted:
+        return
     try:
         from src.app import app, db
         from src.models import ProcessingJob

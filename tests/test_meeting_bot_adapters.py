@@ -124,8 +124,6 @@ def test_the_page_rule_uses_the_same_words():
     import re
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         'static', 'js', 'modules', 'utils', 'meeting-bot.js')
-    if not os.path.exists(path):
-        pytest.skip('the page module is not on this branch')
     source = open(path, encoding='utf-8').read()
     block = re.search(r'RECORDER_WORDS\s*=\s*\{(.*?)\};', source, re.S)
     if block is None:

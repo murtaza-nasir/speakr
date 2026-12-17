@@ -19,14 +19,8 @@ SKIP_DIRS = {"migrations", "__pycache__"}
 
 
 def _modules():
-    for dirpath, dirs, files in os.walk(SRC):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-        for name in files:
-            if name.endswith(".py"):
-                path = os.path.join(dirpath, name)
-                rel = os.path.relpath(path, ROOT)
-                with open(path, encoding="utf-8") as fh:
-                    yield rel, ast.parse(fh.read(), filename=rel)
+    from tests._src_ast import src_modules
+    return src_modules(SKIP_DIRS)
 
 
 def _name(func):

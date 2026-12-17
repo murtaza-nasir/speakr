@@ -96,8 +96,10 @@ def test_users_me_includes_group_memberships():
         assert membership["group_id"] == group.id
         assert membership["group_name"] == group.name
         assert membership["role"] == "admin"
-        db.session.delete(group)
-        db.session.delete(user)
+        GroupMembership.query.filter_by(group_id=group.id, user_id=user.id).delete()
+        db.session.expire_all()
+        db.session.delete(db.session.get(Group, group.id))
+        db.session.delete(db.session.get(User, user.id))
         db.session.commit()
 
 

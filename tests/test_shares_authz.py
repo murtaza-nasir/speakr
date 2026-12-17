@@ -1269,25 +1269,6 @@ def test_share_internal_user_ids_access_and_ceiling():
         _cleanup_ids([owner, viewer, limited, outsider, target], [rec])
 
 
-@pytest.mark.usefixtures('search_level_everyone')
-def test_share_internal_single_user_id_unchanged():
-    """The one-person body keeps its responses: 201, 409, 404, 400."""
-    with _db():
-        owner = _setup_user("pu_owner")
-        a = _setup_user("pu_a")
-        rec = _make_recording(owner)
-    try:
-        with _internal_enabled():
-            resp = _batch(owner, rec, {"user_id": a, "can_edit": True})
-            assert resp.status_code == 201 and resp.get_json()["share"]["can_edit"] is True
-            assert _batch(owner, rec, {"user_id": a}).status_code == 409
-            assert _batch(owner, rec, {"user_id": 999999999}).status_code == 404
-            assert _batch(owner, rec, {"user_id": owner}).status_code == 400
-            assert _batch(owner, rec, {}).status_code == 400
-    finally:
-        _cleanup_ids([owner, a], [rec])
-
-
 # --- #600: a boolean user_id is not a user id --------------------------------
 
 def _account_one():

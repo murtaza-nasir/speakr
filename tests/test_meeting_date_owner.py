@@ -144,22 +144,16 @@ def _offenders(tree, rel):
 
 @pytest.mark.slow
 def test_only_the_dates_module_parses_a_meeting_date():
+    from tests._src_ast import src_modules
     offenders, used = [], set()
-    for dirpath, _dirs, files in os.walk(SRC):
-        for name in files:
-            if not name.endswith(".py"):
+    for rel, tree in src_modules():
+        if rel == OWNER:
+            continue
+        for rel_, func, message in _offenders(tree, rel):
+            if (rel_, func) in ALLOWED:
+                used.add((rel_, func))
                 continue
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, ROOT)
-            if rel == OWNER:
-                continue
-            with open(path, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), filename=rel)
-            for rel_, func, message in _offenders(tree, rel):
-                if (rel_, func) in ALLOWED:
-                    used.add((rel_, func))
-                    continue
-                offenders.append(message)
+            offenders.append(message)
     assert not offenders, ("Read a client's meeting_date with parse_meeting_date "
                            "(src/utils/dates.py):\n" + "\n".join(offenders))
     assert used == ALLOWED, f"ALLOWED lists functions that are gone: {sorted(ALLOWED - used)}"

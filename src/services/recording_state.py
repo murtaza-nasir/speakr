@@ -40,17 +40,6 @@ def set_user_archived(recording, user, value, commit=True):
     return value
 
 
-def parse_archived_flag(value):
-    """Strict boolean for an API is_archived field; None when it is not one.
-
-    The same lenient reading as every other flag field (parse_flag in
-    src/utils/request_body.py): bool("false") is True, so a string must be
-    parsed, not cast.
-    """
-    from src.utils.request_body import parse_flag
-    return parse_flag(value)
-
-
 def archived_condition(recording_model, user_id):
     """SQL condition: the recording is archived for this user.
 

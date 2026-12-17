@@ -35,6 +35,32 @@ def _make_storage_mock(exists=True):
     return storage
 
 
+_RECORDING_DELETE_ORDER = None
+
+
+def _recording_delete_order():
+    """Return tables referencing ``recording`` (children before parents) without
+    triggering ``db.metadata.sorted_tables`` on unrelated FK cycles."""
+    global _RECORDING_DELETE_ORDER
+    if _RECORDING_DELETE_ORDER is not None:
+        return _RECORDING_DELETE_ORDER
+    all_tables = db.metadata.tables
+    layers = [["recording"]]
+    seen = {"recording"}
+    while True:
+        children = sorted(
+            t.name for t in all_tables.values()
+            if t.name not in seen
+            and any(fk.column.table.name in seen for fk in t.foreign_keys)
+        )
+        if not children:
+            break
+        layers.append(children)
+        seen.update(children)
+    _RECORDING_DELETE_ORDER = [all_tables[name] for layer in reversed(layers) for name in layer]
+    return _RECORDING_DELETE_ORDER
+
+
 def _wipe_recordings():
     """Delete every recording and every row that refers to one.
 
@@ -42,19 +68,8 @@ def _wipe_recordings():
     recording while rows in other tables (events, shares, chunks...) still
     refer to it, so those tables are emptied first, children before parents.
     """
-    tables = {"recording"}
-    while True:
-        more = {
-            t.name for t in db.metadata.sorted_tables
-            if t.name not in tables
-            and any(fk.column.table.name in tables for fk in t.foreign_keys)
-        }
-        if not more:
-            break
-        tables |= more
-    for table in reversed(db.metadata.sorted_tables):
-        if table.name in tables:
-            db.session.execute(table.delete())
+    for table in _recording_delete_order():
+        db.session.execute(table.delete())
 
 
 class RetentionTestBase(unittest.TestCase):

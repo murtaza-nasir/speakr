@@ -69,24 +69,6 @@ def json_object_body(optional=False):
     return data, None
 
 
-def optional_json_object():
-    """The JSON object of the request, or {} for a request without a body.
-
-    For routes where every field is optional. A body that is present is
-    still parsed strictly: malformed JSON gives 400 and a content type other
-    than JSON gives 415, so fields a client sent are never dropped silently.
-    A JSON value that is not an object raises BodyNotObject (400).
-    """
-    if not request.get_data(cache=True):
-        return {}
-    data = request.get_json()
-    if data is None:
-        return {}
-    if not isinstance(data, dict):
-        raise BodyNotObject()
-    return data
-
-
 def parse_error_response(exc):
     """The client-error answer for `exc` when it is the 400 or 415 that
     Flask raises for an unusable JSON body, else None."""

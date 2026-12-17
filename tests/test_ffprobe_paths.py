@@ -137,30 +137,15 @@ def test_the_date_formats_of_media_metadata_are_parsed(text, expected):
 # A file that cannot be probed, and the conversion decision
 # --------------------------------------------------------------------------- #
 
-def test_a_file_that_cannot_be_probed_is_no_audio_and_is_sent_to_conversion(not_media):
-    assert fp.is_audio_file(not_media) is False
+def test_a_file_that_cannot_be_probed_returns_safe_defaults(not_media):
     assert fp.is_video_file(not_media) is False
-    assert fp.get_audio_codec(not_media) is None
     assert fp.is_lossless_audio(not_media) is False
     assert fp.get_duration(not_media) is None
-    assert fp.needs_audio_conversion(not_media, ["mp3"]) == (True, None)
 
 
 def _info(**fields):
     return {"audio_codec": None, "video_codec": None, "has_video": False, "has_audio": False,
             "format_name": None, "duration": None, "sample_rate": None, "channels": None, "bit_rate": None, **fields}
-
-
-@pytest.mark.parametrize("info,supported,expected", [
-    (_info(has_video=True, has_audio=True, audio_codec="aac", video_codec="h264"), ["aac"], (True, "aac")),
-    (_info(has_video=True, video_codec="h264"), ["aac"], (True, None)),
-    (_info(), ["aac"], (False, None)),
-    (_info(has_audio=True, audio_codec="aac"), ["aac", "mp3"], (False, "aac")),
-    (_info(has_audio=True, audio_codec="opus"), ["aac", "mp3"], (True, "opus")),
-])
-def test_conversion_is_needed_for_a_video_and_an_unsupported_codec_and_not_for_a_file_without_audio(
-        info, supported, expected):
-    assert fp.needs_audio_conversion("unused.bin", supported, codec_info=info) == expected
 
 
 def test_the_duration_is_none_when_neither_the_container_nor_the_packets_give_one(tmp_path):

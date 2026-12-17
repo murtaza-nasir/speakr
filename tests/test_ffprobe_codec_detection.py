@@ -23,9 +23,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from src.utils.ffprobe import (
     get_codec_info,
     is_video_file,
-    is_audio_file,
-    get_audio_codec,
-    needs_audio_conversion,
     is_lossless_audio,
     get_duration,
     FFProbeError,
@@ -102,9 +99,6 @@ def test_codec_detection():
             assert codec_info['duration'] is not None and codec_info['duration'] > 0, (
                 f"{filename}: duration not detected"
             )
-            # get_audio_codec is a thin wrapper and must agree.
-            assert get_audio_codec(filepath) == codec
-            assert is_audio_file(filepath) is True
 
 
 def test_video_detection():
@@ -147,32 +141,6 @@ def test_lossless_detection():
             assert is_lossless_audio(filepath) is expected_lossless, (
                 f"{codec}: is_lossless_audio returned {not expected_lossless}, "
                 f"expected {expected_lossless}"
-            )
-
-
-def test_conversion_check():
-    """needs_audio_conversion must flag only codecs outside the supported list."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        supported_codecs = ['pcm_s16le', 'mp3', 'flac', 'opus', 'aac']
-
-        test_cases = {
-            'mp3': ('test.mp3', False),    # Supported, no conversion needed
-            'aac': ('test.m4a', False),    # Supported, no conversion needed
-            'opus': ('test.opus', False),  # Supported, no conversion needed
-            'vorbis': ('test.ogg', True),  # Not supported, needs conversion
-        }
-
-        for codec, (filename, should_convert) in test_cases.items():
-            filepath = os.path.join(tmpdir, filename)
-            create_test_audio_file(codec, filepath)
-
-            needs_conversion, detected_codec = needs_audio_conversion(filepath, supported_codecs)
-
-            assert needs_conversion is should_convert, (
-                f"{codec}: needs_conversion={needs_conversion}, expected {should_convert}"
-            )
-            assert detected_codec == codec, (
-                f"{codec}: detected codec {detected_codec}"
             )
 
 

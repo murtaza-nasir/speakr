@@ -10,7 +10,6 @@ import pytest
 from src.utils.prompt_variables import (
     extract_template_variables,
     substitute_template_variables,
-    infer_label,
     sanitize_variable_values,
     MAX_VARIABLES,
     MAX_VALUE_CHARS,
@@ -81,21 +80,6 @@ def test_substitute_handles_empty_input():
 def test_substitute_with_non_dict_values_treated_as_empty():
     assert substitute_template_variables('Hi {{name}}', None) == 'Hi '
     assert substitute_template_variables('Hi {{name}}', 'not-a-dict') == 'Hi '
-
-
-# ---------------------------------------------------------------------------
-# infer_label
-# ---------------------------------------------------------------------------
-
-def test_infer_label_basic_cases():
-    assert infer_label('agenda') == 'Agenda'
-    assert infer_label('meeting_date') == 'Meeting date'
-    assert infer_label('whoIsHere') == 'WhoIsHere'
-
-
-def test_infer_label_handles_empty():
-    assert infer_label('') == ''
-    assert infer_label(None) == ''
 
 
 # ---------------------------------------------------------------------------

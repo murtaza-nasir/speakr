@@ -35,27 +35,6 @@ def text_model(monkeypatch):
     monkeypatch.delenv("GPT5_FORCE_MODE", raising=False)
 
 
-@pytest.mark.parametrize("raw, expected", [
-    ("", ({}, None)),
-    ('{"chat_template_kwargs": {"enable_thinking": false}}',
-     ({"chat_template_kwargs": {"enable_thinking": False}}, None)),
-    ('{"reasoning": {"effort": "low"}}', ({"reasoning": {"effort": "low"}}, None)),
-])
-def test_parse_valid_settings(monkeypatch, raw, expected):
-    monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", raw)
-    assert llm._parse_extra_body("TEXT_MODEL_EXTRA_BODY") == expected
-
-
-@pytest.mark.parametrize("raw, message", [
-    ("{reasoning: low}", "is not valid JSON"),
-    ('["low"]', "must be a JSON object"),
-    ('"low"', "must be a JSON object"),
-])
-def test_parse_invalid_settings(monkeypatch, raw, message):
-    monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", raw)
-    value, error = llm._parse_extra_body("TEXT_MODEL_EXTRA_BODY")
-    assert value == {} and message in error and "TEXT_MODEL_EXTRA_BODY" in error
-
 
 def test_no_setting_sends_no_extra_body(monkeypatch, text_model):
     create = _client(monkeypatch, "client")

@@ -29,7 +29,6 @@ from src.app import app, db
 from src.models import User, Recording, Speaker, SpeakerVoiceSample, SystemSetting, ProcessingJob
 from src.models.sharing import InternalShare, SharedRecordingState
 from src.services import voice_profiles as vp
-from src.services.recording_state import parse_archived_flag
 
 from tests.support import LoginClient as _Client, login_client
 
@@ -262,12 +261,6 @@ def test_merge_deletes_originals_through_the_complete_delete():
 
 # ------------------------------------------------ 4. API v1 archive per user
 
-@pytest.mark.parametrize("value,expected", [
-    (True, True), (False, False), ("true", True), ("false", False), ("False", False),
-    (1, True), (0, False), ("1", True), ("0", False), ("maybe", None), (None, None), (2, None), ([], None),
-])
-def test_parse_archived_flag(value, expected):
-    assert parse_archived_flag(value) is expected
 
 
 def test_api_v1_archive_by_a_shared_editor_is_personal(ctx):

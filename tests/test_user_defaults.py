@@ -301,8 +301,12 @@ def _script_env(work, empty_database=None, **extra):
     if empty_database:
         shutil.copy(empty_database, f"{work}/t.db")
     else:
-        subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
-                       cwd=ROOT, env=env_vars, check=True, capture_output=True, timeout=300)
+        from sqlalchemy import create_engine
+        engine = create_engine(f"sqlite:///{work}/t.db")
+        try:
+            db.metadata.create_all(engine)
+        finally:
+            engine.dispose()
     return env_vars
 
 
