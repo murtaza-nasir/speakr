@@ -459,7 +459,7 @@ export function useReprocess(state, utils) {
         // enable the play button — see bulk-operations.js).
         let audioReadyFired = false;
 
-        const pollInterval = setInterval(async () => {
+        const pollOnce = async () => {
             try {
                 // Use lightweight status-only endpoint
                 const response = await fetch(`/recording/${recordingId}/status`);
@@ -588,14 +588,33 @@ export function useReprocess(state, utils) {
                 console.error('Polling error:', error);
                 stopReprocessingPoll(recordingId);
             }
+        };
+
+        const pollInterval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            pollOnce();
         }, 3000);
 
-        reprocessingPolls.set(recordingId, pollInterval);
+        let visHandler = null;
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            visHandler = () => {
+                if (!document.hidden && reprocessingPolls.has(recordingId)) {
+                    pollOnce();
+                }
+            };
+            document.addEventListener('visibilitychange', visHandler);
+        }
+
+        reprocessingPolls.set(recordingId, { timer: pollInterval, visHandler });
     };
 
     const stopReprocessingPoll = (recordingId) => {
         if (reprocessingPolls.has(recordingId)) {
-            clearInterval(reprocessingPolls.get(recordingId));
+            const entry = reprocessingPolls.get(recordingId);
+            clearInterval(entry.timer ?? entry);
+            if (entry.visHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+                document.removeEventListener('visibilitychange', entry.visHandler);
+            }
             reprocessingPolls.delete(recordingId);
         }
     };

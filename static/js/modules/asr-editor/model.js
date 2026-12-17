@@ -28,7 +28,7 @@ const FULL_RECHECK = 256;    // edits touching more segments recheck everything
 const BURST_MS = 1000;       // typing pauses longer than this start a new undo step
 
 const fin = Number.isFinite;
-const round3 = (t) => Math.round(t * 1000) / 1000;
+import { round3 } from './timeline-geometry.js';
 
 function toNumber(value) {
     if (typeof value === 'number') return fin(value) ? value : null;

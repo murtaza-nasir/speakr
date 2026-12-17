@@ -14,7 +14,7 @@ const EDGE = 0.05;
 // Seconds heard at each cut by Preview
 export const PREVIEW_SECONDS = 3;
 
-const round3 = (t) => Math.round(t * 1000) / 1000;
+import { round3 } from './timeline-geometry.js';
 
 /** The whole recording: where trim mode starts. */
 export function fullRange(duration) {

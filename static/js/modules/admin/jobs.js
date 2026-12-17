@@ -7,6 +7,7 @@
 // when to refresh) and are tested in jobs.test.js; useAdminJobs binds them to
 // the page with the Vue functions the page passes in.
 
+import { csrfHeaders as buildCsrfHeaders } from '../csrf.js';
 import { isActiveJobState, isEndedJobState } from '../utils/recording-status.js';
 import { showToast } from '../utils/toast.js';
 
@@ -340,12 +341,7 @@ const storage = {
     set(key, value) { try { window.localStorage.setItem(key, value); } catch (e) { /* private mode */ } },
 };
 
-const csrfHeaders = () => {
-    const token = document.querySelector('meta[name=csrf-token]')?.getAttribute('content');
-    const headers = { 'Content-Type': 'application/json' };
-    if (token) headers['X-CSRFToken'] = token;
-    return headers;
-};
+const csrfHeaders = () => buildCsrfHeaders({ 'Content-Type': 'application/json' });
 
 const errorText = async (response, t) => {
     try {

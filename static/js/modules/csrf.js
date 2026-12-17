@@ -19,6 +19,12 @@ export function getCsrfTokenFromMeta() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || null;
 }
 
+/** Build a headers object carrying X-CSRFToken when present, merged with optional extra headers. */
+export function csrfHeaders(extra = {}) {
+    const token = getCsrfTokenFromMeta();
+    return token ? { ...extra, 'X-CSRFToken': token } : { ...extra };
+}
+
 /**
  * Fetch a fresh CSRF token from the server.
  *

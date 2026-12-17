@@ -3711,7 +3711,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         console.error('Reconcile after merge failed:', e);
                     }
                 }
-            }, { deep: true });
+            });
 
             // Get job details for a recording
             const getJobDetails = (recordingId) => {

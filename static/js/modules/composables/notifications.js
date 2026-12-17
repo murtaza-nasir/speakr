@@ -111,16 +111,33 @@ export function useNotifications(state, utils) {
         }
     };
 
+    let visibilityHandler = null;
+
+    const pollIfVisible = () => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        refreshCount();
+    };
+
     const startNotificationPolling = () => {
         if (pollTimer) return;
         refreshCount();
-        pollTimer = setInterval(refreshCount, POLL_INTERVAL_MS);
+        pollTimer = setInterval(pollIfVisible, POLL_INTERVAL_MS);
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            visibilityHandler = () => {
+                if (!document.hidden) refreshCount();
+            };
+            document.addEventListener('visibilitychange', visibilityHandler);
+        }
     };
 
     const stopNotificationPolling = () => {
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
+        }
+        if (visibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('visibilitychange', visibilityHandler);
+            visibilityHandler = null;
         }
     };
 

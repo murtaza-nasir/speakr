@@ -4,12 +4,7 @@
  * waits here (composables/asr-editor.js).
  */
 
-import { getCsrfTokenFromMeta } from '../csrf.js';
-
-const csrfHeaders = () => {
-    const token = getCsrfTokenFromMeta();
-    return token ? { 'X-CSRFToken': token } : {};
-};
+import { csrfHeaders } from '../csrf.js';
 
 const POLL_MS = 1500;
 const MAX_ATTEMPTS = 400;          // ten minutes
