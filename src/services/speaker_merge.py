@@ -67,11 +67,12 @@ def merge_speakers(target_id, source_ids, user_id):
     # people had instead of averaging them into one vector.
     _merge_voice_samples(target, sources)
 
-    # Transfer snippets
-    for source in sources:
-        SpeakerSnippet.query.filter_by(speaker_id=source.id).update(
-            {'speaker_id': target_id}
-        )
+    # Transfer snippets in one batch query
+    valid_source_ids = [source.id for source in sources]
+    if valid_source_ids:
+        SpeakerSnippet.query.filter(
+            SpeakerSnippet.speaker_id.in_(valid_source_ids)
+        ).update({'speaker_id': target_id}, synchronize_session=False)
 
     # Combine usage statistics
     for source in sources:
@@ -226,8 +227,11 @@ def _merge_voice_samples(target, sources):
     from src.services.voice_profiles import _materialize_legacy
     for speaker in [target] + list(sources):
         _materialize_legacy(speaker)
-    for source in sources:
-        SpeakerVoiceSample.query.filter_by(speaker_id=source.id).update({'speaker_id': target.id})
+    src_ids = [source.id for source in sources]
+    if src_ids:
+        SpeakerVoiceSample.query.filter(
+            SpeakerVoiceSample.speaker_id.in_(src_ids)
+        ).update({'speaker_id': target.id}, synchronize_session=False)
     db.session.flush()
 
 
@@ -266,13 +270,15 @@ def preview_merge(target_id, source_ids, user_id):
     # Calculate combined statistics
     combined_use_count = target.use_count
     combined_embedding_count = target.embedding_count or 0
-    total_snippets = SpeakerSnippet.query.filter_by(speaker_id=target_id).count()
+    all_speaker_ids = [target_id] + [source.id for source in sources]
+    total_snippets = SpeakerSnippet.query.filter(
+        SpeakerSnippet.speaker_id.in_(all_speaker_ids)
+    ).count()
 
     source_names = []
     for source in sources:
         combined_use_count += source.use_count
         combined_embedding_count += (source.embedding_count or 0)
-        total_snippets += SpeakerSnippet.query.filter_by(speaker_id=source.id).count()
         source_names.append(source.name)
 
     return {

@@ -53,10 +53,11 @@ def _resolve_target_language(user_id, target_language):
         return target_language
     if user_id is not None:
         try:
+            from src.database import db
             from src.models import User
             from src.utils.language import output_language_name_for_code
 
-            user = User.query.get(user_id)
+            user = db.session.get(User, user_id)
             if user is not None:
                 if getattr(user, 'output_language', None):
                     return user.output_language
