@@ -1791,8 +1791,8 @@ html.dark .modal-overlay {
 /* The button of the assistant floats over the bottom right corner of the
    recording: the title row of a closed fold ends before it, and the last
    rows of an open one stay above it. */
-#rightMainColumn .pane-dock:not(.pane-dock--top):not([open]) > summary { margin-inline-end: 56px; }
-#rightMainColumn .pane-dock:not(.pane-dock--top) > .pane-dock__body { padding-bottom: 60px; }
+#rightMainColumn .pane-dock:not(.pane-dock--top):not([open]) > summary { margin-inline-end: 64px; }
+#rightMainColumn .pane-dock:not(.pane-dock--top) > .pane-dock__body { padding-bottom: var(--dock-fab-clear, 80px); }
 
 /* The four headline tiles of the speaker stats: two rows of two in a narrow
    pane, where four in a row would break their labels mid-word. */

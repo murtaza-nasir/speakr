@@ -1268,6 +1268,9 @@ html[data-ui-theme="workspace"] .floating-chat-fab {
 @media (min-width: 769px) {
     html[data-ui-theme="workspace"] #rightMainColumn { padding-bottom: 72px; }
 }
+/* so a fold docked in the pane (speaker stats, files) ends above the strip and keeps no room of its own for the button */
+html[data-ui-theme="workspace"] #rightMainColumn .pane-dock { --dock-fab-clear: var(--sp-3); }
+html[data-ui-theme="workspace"] #rightMainColumn .pane-dock:not(.pane-dock--top):not([open]) > summary { margin-inline-end: 0; }
 html[data-ui-theme="workspace"] .floating-chat-header { min-height: 40px; padding: 0 8px 0 12px; background: var(--bg-primary); border-bottom: 1px solid var(--border-primary); }
 
 /* Message bubbles: user in an accent container, assistant on a bordered white

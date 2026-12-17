@@ -624,6 +624,8 @@ html[data-ui-theme="cards"] #rightMainColumn .prose-flush {
 }
 /* the fold docked under or over it (speaker stats, files): a card of the same make */
 html[data-ui-theme="cards"] #rightMainColumn .pane-dock {
+    /* the card ends 14px over the edge the assistant's button is measured from */
+    --dock-fab-clear: 64px;
     margin: 0 14px 14px;
     background: var(--c-surface);
     border: 1px solid var(--c-divider);
