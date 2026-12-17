@@ -1834,17 +1834,20 @@ html.dark .modal-overlay {
 }
 /* One row of four. A label is never broken: the columns are as wide as
    their text, and in a pane too narrow for four they are two by two. */
+/* One row while the four figures fit. A figure whose label is long in a
+   language (German "Sprecherwechsel") goes to a second row whole; no label
+   is broken or cut. */
 .stats-figs {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, max-content));
-    justify-content: start;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     column-gap: clamp(12px, calc(10cqw - 22px), 40px);
     row-gap: var(--sp-3);
 }
 @container (max-width: 360px) {
-    .stats-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-figs { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); justify-content: start; column-gap: var(--sp-6, 24px); }
 }
-.stats-fig { min-width: 0; }
+.stats-fig { flex: none; min-width: 0; max-width: 100%; }
 .stats-fig__label {
     overflow: hidden;
     text-overflow: ellipsis;

@@ -3452,7 +3452,7 @@
     "title": "Statistiques",
     "length": "Durée",
     "speakers": "Intervenants",
-    "turns": "Tours",
+    "turns": "Tours de parole",
     "words": "Mots",
     "wordCount": "{{count}} mot",
     "wordCountPlural": "{{count}} mots",

@@ -3452,7 +3452,7 @@
     "title": "Estatísticas",
     "length": "Duração",
     "speakers": "Locutores",
-    "turns": "Turnos",
+    "turns": "Turnos de fala",
     "words": "Palavras",
     "wordCount": "{{count}} palavra",
     "wordCountPlural": "{{count}} palavras",

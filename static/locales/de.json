@@ -3452,7 +3452,7 @@
     "title": "Statistiken",
     "length": "Dauer",
     "speakers": "Sprecher",
-    "turns": "Beiträge",
+    "turns": "Sprecherwechsel",
     "words": "Wörter",
     "wordCount": "{{count}} Wort",
     "wordCountPlural": "{{count}} Wörter",
