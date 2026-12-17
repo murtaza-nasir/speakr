@@ -195,6 +195,8 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     storage = get_storage_service()
     recordings = _validate_sources(user, recording_ids, storage, require_settled=require_settled)
     ordered_ids = [r.id for r in recordings]
+    if delete_originals:
+        _check_file_limit(ordered_ids)
 
     first = recordings[0]
     # A typed title is kept. A blank title gets the upload placeholder, so the
@@ -442,6 +444,23 @@ def run_merge_job(recording, params):
         params=job_params,
         is_new_upload=True,
     )
+
+
+def _check_file_limit(source_ids):
+    """Refuse a merge whose merged recording would hold more files than one
+    recording may have. Only a merge that deletes its sources moves their
+    files (_move_attachments), so only that merge is checked, and before any
+    recording or job is created."""
+    from src.models import RecordingAttachment
+    from src.utils import system_settings
+    limit = system_settings.get('max_attachments_per_recording')
+    total = RecordingAttachment.query.filter(RecordingAttachment.recording_id.in_(source_ids)).count()
+    if limit and total > limit:
+        over = total - limit
+        raise MergeError(
+            f"These recordings have {total} files in total. The limit is {limit} files per recording. "
+            f"Remove {over} {'file' if over == 1 else 'files'}, then merge again."
+        )
 
 
 def _move_attachments(source, merged):

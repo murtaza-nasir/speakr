@@ -372,6 +372,48 @@ def _attach(recording, name, size, minute):
     return item.id, item.locator
 
 
+def test_merge_is_refused_when_the_sources_hold_more_files_than_one_recording_may():
+    """A merge that deletes its sources moves their files to the merged
+    recording. With more files in total than the limit of one recording, the
+    merge is refused before a recording or a job is created; exactly at the
+    limit it is accepted, and a merge that keeps its sources is not checked."""
+    import pytest
+    from src.models import SystemSetting
+    from src.services.recording_merge import MergeError, create_merge_recording
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A", file_size=100)
+        r2 = _mk_recording(user, title="B", file_size=200)
+        for i in range(3):
+            _attach(r1, f"a{i}.txt", 1, i)
+        for i in range(2):
+            _attach(r2, f"b{i}.txt", 1, 10 + i)
+        r1_id, r2_id = r1.id, r2.id
+        SystemSetting.set_setting('max_attachments_per_recording', '4', setting_type='integer')
+        db.session.commit()
+        try:
+            before = Recording.query.count()
+            with _endpoint_mocks():
+                with pytest.raises(MergeError) as refused:
+                    create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
+            message = str(refused.value)
+            assert "5 files in total" in message and "limit is 4 files" in message and "Remove 1 file," in message
+            assert Recording.query.count() == before, "a recording was created for a refused merge"
+            # The sources are kept: nothing is moved and nothing is checked
+            with _endpoint_mocks():
+                kept = create_merge_recording(user, [r1_id, r2_id], delete_originals=False)
+            assert kept.id
+            # Exactly at the limit
+            SystemSetting.set_setting('max_attachments_per_recording', '5', setting_type='integer')
+            db.session.commit()
+            with _endpoint_mocks():
+                merged = create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
+            assert merged.id
+        finally:
+            SystemSetting.query.filter_by(key='max_attachments_per_recording').delete()
+            db.session.commit()
+
+
 def test_merge_moves_the_files_of_deleted_sources_to_the_merged_recording():
     """The sources are deleted after the merge, and a deleted recording takes
     its files with it. Their attachments are given to the merged recording

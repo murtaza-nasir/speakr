@@ -362,7 +362,7 @@ Attachments are off on a new installation. An administrator turns them on with `
 
 **Access.** Everyone a recording is shared with inside Speakr can download the files of the recording. Only the owner can add or delete files. A [public link](sharing.md#creating-a-share-link) includes the files only when the owner selects **Share files, including files added later** for that link. The files attached after the link was created are included as well, so check the existing public links before attaching a file. A recording whose files other people can download has a people icon in the Files heading.
 
-**Removing files.** Select the trash button beside a file and confirm. The file is removed for everyone. Removing the audio of a recording keeps the files. Deleting the recording deletes them. When recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording.
+**Removing files.** Select the trash button beside a file and confirm. The file is removed for everyone. Removing the audio of a recording keeps the files. Deleting the recording deletes them. When recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording. Such a merge is refused when the originals together have more files than one recording may have; remove files first, then merge again.
 
 **Position.** The Files fold is at the bottom of the Notes tab by default. **Account → Preferences → Recording page** has the choice between **Bottom of the Notes tab** and **Top of the Notes tab**; the choice is shown while attachments are on. The fold stays in place while the notes are edited. On a phone the fold is docked under the notes, above the player, or above the notes with the top position.
 
