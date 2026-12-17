@@ -345,6 +345,9 @@ def test_a_click_on_a_far_row_seeks_and_the_playing_segment_is_followed(viewer, 
     # ... and stays followed as the player moves on
     page.evaluate(f"(time) => {{ ({MEDIA}).currentTime = time; }}", segments[far + 3]["start_time"] + STEP / 2)
     viewer.wait_in_view(far + 3)
+    page.wait_for_function(
+        "(index) => { const el = document.querySelector('[data-tv-list] .active-playing-segment'); return !!el && Number(el.dataset.segmentIndex) === index; }",
+        arg=far + 3, timeout=10000)
     assert "active-playing-segment" in viewer.segment(far + 3).get_attribute("class")
     assert_small(viewer.state(), "following the player")
     viewer.shot("transcript-view-test-follow")
