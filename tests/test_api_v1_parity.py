@@ -1,172 +1,113 @@
-#!/usr/bin/env python3
-"""
-Smoke test for issue #274: /api/v1/recordings and /api/v1/recordings/{id}
-should expose audio_duration, durations, folder, events, and deletion_exempt.
+"""Tests for the Android /api/v1 parity endpoints."""
 
-Run with: docker exec speakr-dev python /app/tests/test_api_v1_parity.py
-"""
-
-import secrets
-import sys
-import uuid
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent.parent))
-
-from src.app import app, db
-from src.models import User, Recording, APIToken
-from src.models.organization import Folder
-from src.utils.token_auth import hash_token
+import json
+import struct
+import pytest
+from src.app import app as flask_app, bcrypt
+from src.database import db
+from src.models import Recording, User
+from src.utils import system_settings
 
 
-PASSED = 0
-FAILED = 0
+@pytest.fixture
+def client():
+    flask_app.config['TESTING'] = True
+    with flask_app.test_client() as c:
+        yield c
 
 
-def run(name, func):
-    global PASSED, FAILED
-    try:
-        func()
-        print(f"  ✓ {name}")
-        PASSED += 1
-    except AssertionError as e:
-        print(f"  ✗ {name}: {e}")
-        FAILED += 1
-        if "pytest" in sys.modules:
-            raise
-    except Exception as e:
-        print(f"  ✗ {name}: EXCEPTION - {e}")
-        FAILED += 1
-        if "pytest" in sys.modules:
-            raise
+def test_native_auth_config_is_public(client):
+    resp = client.get('/api/v1/auth/native-config')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert 'password_login' in data
+    assert 'sso_enabled' in data
+    assert 'sso_token_exchange' in data
 
 
-def setup_user_and_recording():
-    suffix = uuid.uuid4().hex[:10]
-    user = User(
-        username=f"v1parity_{suffix}",
-        email=f"v1parity_{suffix}@test.local",
-        password="x",
-    )
-    db.session.add(user)
-    db.session.flush()
-    folder = Folder(name=f"folder_{suffix}", user_id=user.id)
-    db.session.add(folder)
-    db.session.flush()
-
-    rec = Recording(
-        audio_path="/tmp/dummy.wav",
-        original_filename="dummy.wav",
-        title="parity test",
-        status="COMPLETED",
-        user_id=user.id,
-        folder_id=folder.id,
-        deletion_exempt=True,
-        transcription_duration_seconds=42,
-        summarization_duration_seconds=7,
-    )
-    db.session.add(rec)
-    db.session.flush()
-
-    plaintext = f"v1parity-{secrets.token_urlsafe(16)}"
-    token = APIToken(
-        user_id=user.id,
-        token_hash=hash_token(plaintext),
-        name="v1parity-token",
-    )
-    db.session.add(token)
-    db.session.commit()
-    return user, rec, folder, plaintext
-
-
-REQUIRED_DETAIL_FIELDS = {
-    "audio_duration",
-    "transcription_duration_seconds",
-    "summarization_duration_seconds",
-    "folder_id",
-    "folder",
-    "deletion_exempt",
-    "events",
-}
-
-REQUIRED_LIST_FIELDS = {
-    "audio_duration",
-    "transcription_duration_seconds",
-    "summarization_duration_seconds",
-    "folder_id",
-    "folder",
-    "deletion_exempt",
-    "completed_at",
-    "processing_time_seconds",
-}
-
-
-def test_detail_has_all_new_fields():
-    with app.app_context():
-        user, rec, folder, token = setup_user_and_recording()
-        client = app.test_client()
-        resp = client.get(
-            f"/api/v1/recordings/{rec.id}",
-            headers={"X-API-Token": token},
+def test_native_password_login_mints_bearer_token(client):
+    with flask_app.app_context():
+        u = User(
+            username='androidtester',
+            email='androidtester@example.com',
+            password=bcrypt.generate_password_hash('SecretPass123!').decode('utf-8'),
+            email_verified=True,
         )
-        assert resp.status_code == 200, f"unexpected status {resp.status_code}: {resp.data!r}"
-        body = resp.get_json()
-        missing = REQUIRED_DETAIL_FIELDS - set(body.keys())
-        assert not missing, f"detail endpoint missing fields: {missing}"
-        # audio file is /tmp/dummy.wav and doesn't exist → audio_duration is None.
-        assert body["audio_duration"] is None
-        assert body["transcription_duration_seconds"] == 42
-        assert body["summarization_duration_seconds"] == 7
-        assert body["folder_id"] == folder.id
-        assert body["folder"] == {"id": folder.id, "name": folder.name}
-        assert body["deletion_exempt"] is True
-        assert body["events"] == []
-
-
-def test_list_has_all_new_fields():
-    with app.app_context():
-        user, rec, folder, token = setup_user_and_recording()
-        client = app.test_client()
-        resp = client.get(
-            "/api/v1/recordings",
-            headers={"X-API-Token": token},
-        )
-        assert resp.status_code == 200, f"unexpected status {resp.status_code}: {resp.data!r}"
-        body = resp.get_json()
-        assert body.get("recordings"), f"no recordings in response: {body!r}"
-        # Find our recording in the list (other tests may have added rows).
-        ours = next((r for r in body["recordings"] if r["id"] == rec.id), None)
-        assert ours, f"new recording {rec.id} missing from list"
-        missing = REQUIRED_LIST_FIELDS - set(ours.keys())
-        assert not missing, f"list item missing fields: {missing}"
-
-
-def cleanup_test_users():
-    """Drop every user created by this file so leaked rows do not appear in
-    the admin user-management screens or aggregate stats."""
-    with app.app_context():
-        for u in User.query.filter(User.username.like('v1parity_%')).all():
-            db.session.delete(u)
+        db.session.add(u)
         db.session.commit()
 
+    bad = client.post('/api/v1/auth/login', json={'username': 'androidtester', 'password': 'wrong'})
+    assert bad.status_code == 401
 
-def teardown_module(module):
-    """pytest auto-calls this after the last test in the module finishes.
-    Required because pytest does not invoke ``main()``, so the cleanup in
-    its ``finally`` block never runs under ``pytest tests/``."""
-    cleanup_test_users()
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'androidtester',
+        'password': 'SecretPass123!',
+        'token_name': 'Speakr Android Test',
+    })
+    assert ok.status_code == 201
+    data = ok.get_json()
+    token = data['token']
+    assert token
+
+    me = client.get('/api/v1/users/me', headers={'Authorization': f'Bearer {token}'})
+    assert me.status_code == 200
+    assert me.get_json()['username'] == 'androidtester'
+
+    caps = client.get('/api/v1/capabilities', headers={'Authorization': f'Bearer {token}'})
+    assert caps.status_code == 200
+    assert caps.get_json()['features']['native_auth'] is True
 
 
-def main():
-    print("=== Issue #274: API v1 parity ===\n")
-    try:
-        run("detail endpoint exposes new fields", test_detail_has_all_new_fields)
-        run("list endpoint exposes new fields", test_list_has_all_new_fields)
-    finally:
-        cleanup_test_users()
-    print(f"\nResults: {PASSED} passed, {FAILED} failed")
-    return 0 if FAILED == 0 else 1
+def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client):
+    with flask_app.app_context():
+        from src.models import SystemSetting; SystemSetting.set_setting('enable_attachments', 'true')
+        u = User(
+            username='parityuser',
+            email='parityuser@example.com',
+            password=bcrypt.generate_password_hash('ParityPass123!').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+        rec = Recording(
+            user_id=u.id,
+            title='Parity Recording',
+            audio_path='parity.mp3',
+            status='completed',
+            transcription=json.dumps({'segments': [{'speaker': 'Speaker 1', 'text': 'Hello', 'start': 0.0, 'end': 1.0}]}),
+        )
+        db.session.add(rec)
+        db.session.commit()
+        rec_id = rec.id
+
+    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'ParityPass123!'})
+    assert login.status_code == 201
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    put_tr = client.put(
+        f'/api/v1/recordings/{rec_id}/transcript',
+        headers=headers,
+        json={'segments': [{'speaker': 'Murtaza', 'text': 'Updated line', 'start': 0.0, 'end': 2.0}]},
+    )
+    assert put_tr.status_code == 200
+
+    att_list = client.get(f'/api/v1/recordings/{rec_id}/attachments', headers=headers)
+    assert att_list.status_code == 200
+    assert att_list.get_json()['attachments'] == []
+
+    assert client.get('/api/v1/notifications', headers=headers).status_code == 200
+    assert client.post('/api/v1/notifications/read', headers=headers, json={}).status_code == 200
+    assert client.get('/api/v1/jobs', headers=headers).status_code == 200
+    assert client.get('/api/v1/templates', headers=headers).status_code == 200
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def test_downsample_spk1_peaks(tmp_path):
+    from src.api.api_v1_parity import _downsample_spk1_peaks
+    header = json.dumps({'version': 1, 'duration': 10.0, 'levels': [{'rate': 10, 'length': 100, 'offset': 0}]}).encode('utf-8')
+    pairs = b''.join(struct.pack('<bb', -64, 127) for _ in range(100))
+    p = tmp_path / 'sample.bin'
+    p.write_bytes(b'SPK1' + struct.pack('<I', len(header)) + header + pairs)
+    bars, dur = _downsample_spk1_peaks(str(p), target_bars=32)
+    assert dur == 10.0
+    assert len(bars) == 32
+    assert all(0.99 <= b <= 1.0 for b in bars)

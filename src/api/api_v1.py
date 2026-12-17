@@ -1614,6 +1614,8 @@ def get_capabilities():
     features = dict(CAPABILITY_FEATURES)
     from src.utils import system_settings
     features['internal_sharing'] = bool(system_settings.get('enable_internal_sharing'))
+    features['attachments'] = bool(system_settings.get('enable_attachments'))
+    features['native_auth'] = True
     from src.services.public_shares import public_sharing_enabled, user_can_share_publicly
     features['public_sharing'] = public_sharing_enabled()
     features['can_share_publicly'] = user_can_share_publicly(current_user, features['public_sharing'])
@@ -5016,3 +5018,7 @@ def upload_recording():
         # fields this upload sent, none of which was stored.
         return jsonify(data), status
     return response
+
+
+from src.api.api_v1_parity import register_parity_routes as _register_parity_routes
+_register_parity_routes(api_v1_bp, require_scope, rate_limit, public_route)
