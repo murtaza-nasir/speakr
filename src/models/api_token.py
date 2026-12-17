@@ -48,7 +48,7 @@ class APIToken(db.Model):
     __tablename__ = 'api_token'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
     name = db.Column(db.String(100), nullable=True)  # User-friendly label (e.g., "n8n", "CLI")
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

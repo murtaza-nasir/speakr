@@ -18,7 +18,7 @@ class Event(db.Model):
     """Calendar events extracted from transcripts."""
 
     id = db.Column(db.Integer, primary_key=True)
-    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id'), nullable=False)
+    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id'), nullable=False, index=True)
     title = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text, nullable=True)
     start_datetime = db.Column(db.DateTime, nullable=False)

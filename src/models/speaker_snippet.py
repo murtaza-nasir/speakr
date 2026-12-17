@@ -16,8 +16,8 @@ class SpeakerSnippet(db.Model):
     __tablename__ = 'speaker_snippet'
 
     id = db.Column(db.Integer, primary_key=True)
-    speaker_id = db.Column(db.Integer, db.ForeignKey('speaker.id', ondelete='CASCADE'), nullable=False)
-    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='CASCADE'), nullable=False)
+    speaker_id = db.Column(db.Integer, db.ForeignKey('speaker.id', ondelete='CASCADE'), nullable=False, index=True)
+    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='CASCADE'), nullable=False, index=True)
     segment_index = db.Column(db.Integer, nullable=False)  # Index in the transcript
     text_snippet = db.Column(db.String(200), nullable=False)  # The actual quote
     timestamp = db.Column(db.Float, nullable=True)  # Seconds into the recording

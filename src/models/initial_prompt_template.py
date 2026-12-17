@@ -15,7 +15,7 @@ class InitialPromptTemplate(db.Model):
     """Stores user-defined, reusable transcription templates (prompt + hotwords)."""
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     name = db.Column(db.String(100), nullable=False)
     template = db.Column(db.Text, nullable=False)  # the initial prompt ('' if hotwords-only)
     hotwords = db.Column(db.Text, nullable=True)    # comma-separated hotwords (optional)

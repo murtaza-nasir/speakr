@@ -3079,12 +3079,17 @@ def get_job_queue_status():
 
         from src.utils.dates import utc_iso
 
+        rec_ids = {job.recording_id for job in all_jobs if job.recording_id is not None}
+        rec_titles = {}
+        if rec_ids:
+            for rid, title, orig in db.session.query(
+                Recording.id, Recording.title, Recording.original_filename
+            ).filter(Recording.id.in_(rec_ids)).all():
+                rec_titles[rid] = title or orig or 'Untitled'
+
         job_details = []
         for job in all_jobs:
-            recording = db.session.get(Recording, job.recording_id)
-            recording_title = None
-            if recording:
-                recording_title = recording.title or recording.original_filename or 'Untitled'
+            recording_title = rec_titles.get(job.recording_id)
 
             queue_type = queue_name_for(job.job_type)
             position = places.get(job.id)
@@ -3778,9 +3783,12 @@ def bulk_update_tags():
             # A personal tag needs view access; a group tag edit access, and
             # on another user's recording a group admin (#578). Others are
             # skipped.
+            recs_by_id = {
+                r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+            } if recording_ids else {}
             targets = []
             for recording_id in recording_ids:
-                recording = db.session.get(Recording, recording_id)
+                recording = recs_by_id.get(recording_id)
                 error_key = refused(recording, tag_apply_error)
                 if error_key:
                     skipped.append(skipped_entry(recording_id, error_key))
@@ -3870,10 +3878,13 @@ def bulk_reprocess():
         # folder move.
         queued_ids = []
         skipped = []
+        recs_by_id = {
+            r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+        } if recording_ids else {}
 
         for recording_id in recording_ids:
             try:
-                recording = db.session.get(Recording, recording_id)
+                recording = recs_by_id.get(recording_id)
                 error = reprocess_error(recording, current_user)
                 if error:
                     skipped.append(skipped_entry(recording_id, error[0]))
@@ -3943,10 +3954,13 @@ def bulk_toggle():
             return jsonify(api_error('bulk_update_limit', max=MAX_BULK_UPDATE)), 400
 
         affected_ids = []
+        recs_by_id = {
+            r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+        } if recording_ids else {}
 
         for recording_id in recording_ids:
             try:
-                recording = db.session.get(Recording, recording_id)
+                recording = recs_by_id.get(recording_id)
                 if not recording:
                     continue
 

@@ -14,7 +14,7 @@ class InquireSession(db.Model):
     """Tracks inquire mode sessions and their filtering criteria."""
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     session_name = db.Column(db.String(200), nullable=True)  # Optional user-defined name
 
     # Filter criteria (JSON stored as text)

@@ -4520,9 +4520,12 @@ def batch_update_recordings():
             if error_key:
                 return jsonify(api_error(error_key)), 403
 
+    recs_by_id = {
+        r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+    } if recording_ids else {}
     results = []
     for recording_id in recording_ids:
-        recording = db.session.get(Recording, recording_id)
+        recording = recs_by_id.get(recording_id)
         if not recording or not has_recording_access(recording, current_user):
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
@@ -4688,9 +4691,12 @@ def batch_transcribe_recordings():
     if cap_error:
         return jsonify(cap_error), 400
 
+    recs_by_id = {
+        r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+    } if recording_ids else {}
     results = []
     for recording_id in recording_ids:
-        recording = db.session.get(Recording, recording_id)
+        recording = recs_by_id.get(recording_id)
         error = reprocess_error(recording, current_user, denied_key='permission_denied', missing_key='not_found')
         if error:
             results.append({'id': recording_id, 'success': False, **api_error(error[0])})

@@ -231,6 +231,31 @@ def _add_processing_job_admin_indexes(engine, app):
             app.logger.info(f"Created index {name} on processing_job")
 
 
+def _add_hot_foreign_key_indexes(engine, app):
+    """Indexes on frequently filtered foreign-key columns (0016)."""
+    specs = (
+        ('api_token', 'user_id'),
+        ('event', 'recording_id'),
+        ('inquire_session', 'user_id'),
+        ('group_membership', 'user_id'),
+        ('folder', 'user_id'),
+        ('tag', 'user_id'),
+        ('internal_share', 'source_tag_id'),
+        ('internal_share', 'source_folder_id'),
+        ('speaker_snippet', 'speaker_id'),
+        ('speaker_snippet', 'recording_id'),
+        ('transcript_template', 'user_id'),
+        ('export_template', 'user_id'),
+        ('initial_prompt_template', 'user_id'),
+        ('naming_template', 'user_id'),
+        ('speaker', 'user_id'),
+    )
+    for table, col in specs:
+        name = f'ix_{table}_{col}'
+        if create_index_if_not_exists(engine, name, table, col):
+            app.logger.info(f"Created index {name} on {table}")
+
+
 def _add_meeting_bot_schema(engine, app):
     """The meeting_bot table and the user columns of meeting bots (0013).
 
@@ -1566,6 +1591,13 @@ def _run_migrations(app, engine):
             db.session.rollback()
             app.logger.warning(f"Processing job indexes skipped, retried next start: {e}")
 
+        try:
+            run_once(engine, '0016_hot_foreign_key_indexes',
+                     lambda eng: _add_hot_foreign_key_indexes(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Hot foreign-key indexes skipped, retried next start: {e}")
+
     with _migration_section(app, failures, "inquire mode chunk backfill"):
         # Process existing recordings for inquire mode (chunk and embed them)
         # Only run if inquire mode is enabled
@@ -1581,35 +1613,37 @@ def _run_migrations(app, engine):
                         app.logger.info("Acquired migration lock, checking for existing recordings that need chunking for inquire mode...")
                         
                         # A recording without an owner cannot hold chunks (#683).
-                        completed_recordings = Recording.query.filter(
-                            Recording.status == 'COMPLETED', Recording.user_id.isnot(None)).all()
-                        recordings_needing_processing = []
-                        
-                        for recording in completed_recordings:
-                            if recording.transcription:  # Has transcription
-                                chunk_count = TranscriptChunk.query.filter_by(recording_id=recording.id).count()
-                                if chunk_count == 0:  # No chunks yet
-                                    recordings_needing_processing.append(recording)
-                        
-                        if recordings_needing_processing:
-                            app.logger.info(f"Found {len(recordings_needing_processing)} recordings that need chunking for inquire mode")
+                        # Single SQL anti-join instead of loading every full recording row.
+                        has_chunks = db.session.query(TranscriptChunk.id).filter(
+                            TranscriptChunk.recording_id == Recording.id
+                        ).exists()
+                        unindexed_q = db.session.query(Recording.id).filter(
+                            Recording.status == 'COMPLETED',
+                            Recording.user_id.isnot(None),
+                            Recording.transcription.isnot(None),
+                            Recording.transcription != '',
+                            ~has_chunks,
+                        )
+                        total_needing = unindexed_q.count()
+
+                        if total_needing:
+                            app.logger.info(f"Found {total_needing} recordings that need chunking for inquire mode")
                             app.logger.info("Processing first 10 recordings automatically. Use admin API or migration script for remaining recordings.")
-                            
+
                             # Process first 10 recordings automatically to avoid long startup times
-                            batch_size = min(10, len(recordings_needing_processing))
+                            batch_ids = [rid for (rid,) in unindexed_q.limit(10).all()]
                             processed = 0
-                            
-                            for i in range(batch_size):
-                                recording = recordings_needing_processing[i]
+
+                            for rec_id in batch_ids:
                                 try:
-                                    success = process_recording_chunks(recording.id)
+                                    success = process_recording_chunks(rec_id)
                                     if success:
                                         processed += 1
-                                        app.logger.info(f"Processed chunks for recording {recording.id}")
+                                        app.logger.info(f"Processed chunks for recording {rec_id}")
                                 except Exception as e:
-                                    app.logger.warning(f"Failed to process chunks for recording {recording.id}: {e}")
-                            
-                            remaining = len(recordings_needing_processing) - processed
+                                    app.logger.warning(f"Failed to process chunks for recording {rec_id}: {e}")
+
+                            remaining = total_needing - processed
                             if remaining > 0:
                                 app.logger.info(f"Successfully processed {processed} recordings. {remaining} recordings remaining.")
                                 app.logger.info("Use the admin migration API or run 'python migrate_existing_recordings.py' to process remaining recordings.")
