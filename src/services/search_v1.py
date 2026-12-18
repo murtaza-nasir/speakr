@@ -193,7 +193,22 @@ def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page
         raise SearchError('q must contain a word')
     if speaker:
         fields = ('transcript',)
+    from sqlalchemy.orm import defer
+    from src.models import Recording
     candidates, _ = candidate_query(user, terms, fields, **filters)
+    deferred = [
+        Recording.transcription_translation, Recording.speaker_embeddings,
+        Recording.speaker_label_map, Recording.prompt_variables,
+        Recording.resolved_hotwords, Recording.resolved_initial_prompt,
+        Recording.summary_prompt_used, Recording.summary_prompt_source_name,
+    ]
+    if 'transcript' not in fields:
+        deferred.append(Recording.transcription)
+    if 'summary' not in fields:
+        deferred.append(Recording.summary)
+    if 'notes' not in fields:
+        deferred.append(Recording.notes)
+    candidates = candidates.options(*(defer(col) for col in deferred))
     hits = []
     for recording in candidates.limit(MAX_CANDIDATES).all():
         when = recording.meeting_date or recording.created_at or datetime.min

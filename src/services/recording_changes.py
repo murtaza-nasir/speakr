@@ -352,8 +352,10 @@ def read_changes(user_id, cursor=None, limit=100, now=None, scope='own'):
         key, full_since = None, now   # a full pass: tombstones only from its start
 
     changed = func.coalesce(Recording.updated_at, Recording.created_at)
+    from src.services.recording_list import api_v1_list_load_options
     from src.services.recording_scope import scope_condition
-    rq = Recording.query.filter(scope_condition(user_id, scope), changed <= settle)
+    rq = (Recording.query.options(*api_v1_list_load_options())
+          .filter(scope_condition(user_id, scope), changed <= settle))
     if key:
         rq = rq.filter(_after(changed, Recording.id, _UPSERT, key))
     recs = rq.order_by(changed.asc(), Recording.id.asc()).limit(limit + 1).all()

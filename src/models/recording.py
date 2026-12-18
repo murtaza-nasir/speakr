@@ -60,6 +60,9 @@ class Recording(db.Model):
     # to_list_dict can report has_notes without loading the notes text (#508).
     # None when the query did not compute it.
     list_has_notes = query_expression()
+    list_has_transcription = query_expression()
+    list_has_summary = query_expression()
+    list_has_translation = query_expression()
     transcription = db.Column(db.Text, nullable=True)
     # Language the transcription service reported for THIS recording, as an
     # ISO 639-1 code. Recorded at transcription time rather than read from the

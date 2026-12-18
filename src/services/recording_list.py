@@ -23,9 +23,19 @@ from src.models.recording import copy_span_fields, resolved_span
 # Long columns the list payload never reads. Nothing on the list path may
 # touch them: a deferred column read later costs one query per row.
 _LIST_DEFERRED = (
-    Recording.transcription, Recording.summary, Recording.error_message, Recording.speaker_embeddings,
-    Recording.speaker_label_map, Recording.prompt_variables, Recording.resolved_hotwords,
-    Recording.resolved_initial_prompt,
+    Recording.transcription, Recording.summary, Recording.transcription_translation,
+    Recording.error_message, Recording.speaker_embeddings, Recording.speaker_label_map,
+    Recording.prompt_variables, Recording.resolved_hotwords, Recording.resolved_initial_prompt,
+    Recording.summary_prompt_used, Recording.summary_prompt_source_name,
+)
+
+# Heavy columns not read by GET /api/v1/recordings or /api/v1/recordings/changes.
+# error_message stays loaded because failed rows include it in the API v1 payload.
+_API_V1_LIST_DEFERRED = (
+    Recording.transcription, Recording.summary, Recording.transcription_translation,
+    Recording.notes, Recording.speaker_embeddings, Recording.speaker_label_map,
+    Recording.prompt_variables, Recording.resolved_hotwords, Recording.resolved_initial_prompt,
+    Recording.summary_prompt_used, Recording.summary_prompt_source_name,
 )
 
 
@@ -75,6 +85,28 @@ def list_load_options():
     if has_notes is not None:
         options += [defer(Recording.notes), with_expression(Recording.list_has_notes, has_notes)]
     return options
+
+
+def _non_empty_expr(column):
+    """1 when a text column is non-null and non-empty, else 0."""
+    return case((column.isnot(None) & (column != ''), 1), else_=0)
+
+
+def api_v1_list_load_options():
+    """Loader options for GET /api/v1/recordings and /api/v1/recordings/changes.
+
+    Uses selectinload for folder and tags (avoiding Cartesian row multiplication
+    from joinedload on 1-to-many tag associations), defers all large TEXT/JSON
+    columns, and computes has_transcription / has_summary / has_translation in SQL.
+    """
+    return [
+        selectinload(Recording.folder),
+        selectinload(Recording.tag_associations).joinedload(RecordingTag.tag),
+        *(defer(column) for column in _API_V1_LIST_DEFERRED),
+        with_expression(Recording.list_has_transcription, _non_empty_expr(Recording.transcription)),
+        with_expression(Recording.list_has_summary, _non_empty_expr(Recording.summary)),
+        with_expression(Recording.list_has_translation, _non_empty_expr(Recording.transcription_translation)),
+    ]
 
 
 def full_load_options():

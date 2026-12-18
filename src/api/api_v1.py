@@ -1301,28 +1301,37 @@ def get_stats():
         job_filter = True
         user_id_for_tokens = None  # Will aggregate all users
 
-    # Recording counts by status
-    total = Recording.query.filter(recording_filter).count()
-    completed = Recording.query.filter(recording_filter, Recording.status == 'COMPLETED').count()
-    processing = Recording.query.filter(
-        recording_filter,
-        Recording.status.in_(RUNNING_STATUSES)
-    ).count()
-    pending = Recording.query.filter(recording_filter, Recording.status.in_(WAITING_STATUSES)).count()
-    failed = Recording.query.filter(recording_filter, Recording.status == 'FAILED').count()
-
+    # Single aggregate query for recording status counts, storage, today count, and last completion
     from src.services.storage_quota import storage_total
-    storage_bytes = db.session.query(storage_total()).filter(recording_filter).scalar()
+    today_start = datetime.combine(date.today(), datetime.min.time())
+    rec_stats = db.session.query(
+        db.func.count(Recording.id),
+        db.func.coalesce(db.func.sum(db.case((Recording.status == 'COMPLETED', 1), else_=0)), 0),
+        db.func.coalesce(db.func.sum(db.case((Recording.status.in_(RUNNING_STATUSES), 1), else_=0)), 0),
+        db.func.coalesce(db.func.sum(db.case((Recording.status.in_(WAITING_STATUSES), 1), else_=0)), 0),
+        db.func.coalesce(db.func.sum(db.case((Recording.status == 'FAILED', 1), else_=0)), 0),
+        storage_total(),
+        db.func.coalesce(db.func.sum(db.case((Recording.created_at >= today_start, 1), else_=0)), 0),
+        db.func.max(db.case((Recording.status == 'COMPLETED', Recording.completed_at), else_=None)),
+    ).filter(recording_filter).one()
+    total = int(rec_stats[0] or 0)
+    completed = int(rec_stats[1] or 0)
+    processing = int(rec_stats[2] or 0)
+    pending = int(rec_stats[3] or 0)
+    failed = int(rec_stats[4] or 0)
+    storage_bytes = int(rec_stats[5] or 0)
+    recordings_today = int(rec_stats[6] or 0)
+    last_completed_at = rec_stats[7]
 
-    # Queue status
-    jobs_queued = ProcessingJob.query.filter(
-        job_filter,
-        ProcessingJob.status == 'queued'
-    ).count()
-    jobs_processing = ProcessingJob.query.filter(
-        job_filter,
-        ProcessingJob.status == 'processing'
-    ).count()
+    # Single aggregate query for queue status
+    job_counts = dict(
+        db.session.query(ProcessingJob.status, db.func.count(ProcessingJob.id))
+        .filter(job_filter, ProcessingJob.status.in_(('queued', 'processing')))
+        .group_by(ProcessingJob.status)
+        .all()
+    )
+    jobs_queued = int(job_counts.get('queued', 0))
+    jobs_processing = int(job_counts.get('processing', 0))
 
     # Token and transcription usage this month (src/services/budget.py)
     if user_id_for_tokens:
@@ -1354,21 +1363,7 @@ def get_stats():
             'estimated_cost': round(site['transcription_cost'], 4),
         }
 
-    # Recent activity
-    today_start = datetime.combine(date.today(), datetime.min.time())
-    recordings_today = Recording.query.filter(
-        recording_filter,
-        Recording.created_at >= today_start
-    ).count()
-
-    # Last completed transcription
-    last_completed = Recording.query.filter(
-        recording_filter,
-        Recording.status == 'COMPLETED',
-        Recording.completed_at.isnot(None)
-    ).order_by(Recording.completed_at.desc()).first()
-
-    last_transcription = last_completed.completed_at.isoformat() if last_completed and last_completed.completed_at else None
+    last_transcription = last_completed_at.isoformat() if last_completed_at else None
 
     # Build response
     response = {
@@ -1776,9 +1771,12 @@ def _recording_list_item(r, refs=None, shared=None):
         'is_archived': bool(r.is_archived),
         'audio_available': r.audio_deleted_at is None,
         'audio_duration': r.get_audio_duration(),
-        'has_transcription': bool(r.transcription),
-        'has_summary': bool(r.summary),
-        'has_translation': bool(r.transcription_translation),
+        'has_transcription': (bool(r.transcription) if r.list_has_transcription is None
+                              else bool(r.list_has_transcription)),
+        'has_summary': (bool(r.summary) if r.list_has_summary is None
+                        else bool(r.list_has_summary)),
+        'has_translation': (bool(r.transcription_translation) if r.list_has_translation is None
+                            else bool(r.list_has_translation)),
         'processing_time_seconds': r.processing_time_seconds,
         'transcription_duration_seconds': r.transcription_duration_seconds,
         'summarization_duration_seconds': r.summarization_duration_seconds,
@@ -1865,14 +1863,10 @@ def list_recordings():
     # rows -> 25 extra queries) and one per tag association (another
     # ~50 queries on a typical page). This collapses ~75 queries into
     # the single paginated SELECT plus two joined-table joins.
-    from sqlalchemy.orm import joinedload
-    from src.models.organization import RecordingTag
+    from src.services.recording_list import api_v1_list_load_options
     query = (
         Recording.query
-        .options(
-            joinedload(Recording.folder),
-            joinedload(Recording.tag_associations).joinedload(RecordingTag.tag),
-        )
+        .options(*api_v1_list_load_options())
         .filter(scope_condition(current_user.id, scope))
     )
     if scope != 'own':
