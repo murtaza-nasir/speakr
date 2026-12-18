@@ -471,7 +471,9 @@ export function useAdminJobs(deps) {
     let ticker = null;
     const startTicker = () => {
         if (ticker || typeof setInterval !== 'function') return;
-        ticker = setInterval(() => { jobsNow.value = Date.now(); }, 1000);
+        ticker = setInterval(() => {
+            if (visible()) jobsNow.value = Date.now();
+        }, 1000);
     };
     const stopTicker = () => { if (ticker) clearInterval(ticker); ticker = null; };
 

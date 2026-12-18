@@ -3545,11 +3545,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
 
-            // Start polling job queue status
+            const onJobQueueVisibilityChange = () => {
+                if (!document.hidden && jobQueuePollInterval) {
+                    fetchJobQueueStatus(true);
+                }
+            };
+
+            // Start polling job queue status (paused while tab is hidden)
             const startJobQueuePolling = () => {
                 if (jobQueuePollInterval) return;
                 fetchJobQueueStatus(true); // Fetch immediately (forced)
-                jobQueuePollInterval = setInterval(() => fetchJobQueueStatus(true), JOB_QUEUE_POLL_INTERVAL);
+                jobQueuePollInterval = setInterval(() => {
+                    if (!document.hidden) fetchJobQueueStatus(true);
+                }, JOB_QUEUE_POLL_INTERVAL);
+                document.addEventListener(visibilitychange, onJobQueueVisibilityChange);
             };
 
             const stopJobQueuePolling = () => {
@@ -3557,6 +3566,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     clearInterval(jobQueuePollInterval);
                     jobQueuePollInterval = null;
                 }
+                document.removeEventListener(visibilitychange, onJobQueueVisibilityChange);
             };
 
             // Bridge for the in-app recorder (#287): a server-side recording
@@ -4469,9 +4479,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 recordingsComposable.debouncedSearch(newQuery);
             });
 
-            // Auto-apply filters when they change
+            // Auto-apply filters and sync URL when tags change (single deep watcher)
             watch(filterTags, () => {
                 recordingsComposable.applyAdvancedFilters();
+                syncAddressBar();
             }, { deep: true });
 
             watch(filterSpeakers, () => {
@@ -4562,7 +4573,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
 
             watch(selectedRecording, syncAddressBar);
-            watch(filterTags, syncAddressBar, { deep: true });
 
             watch(sortBy, (newValue) => {
                 localStorage.setItem('recordingsSortBy', newValue);
@@ -4802,12 +4812,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 nextTick(updateMobileBottomInset);
                 revealApp();
 
-                // Load saved transcription initial-prompt templates (#309) for
-                // the upload-modal picker. Non-fatal if it fails.
-                try {
-                    const r = await fetch('/api/initial-prompt-templates');
-                    if (r.ok) initialPromptTemplates.value = await r.json();
-                } catch (e) { /* picker simply stays empty */ }
+                // Load saved transcription initial-prompt templates (#309) in parallel
+                // with startup data so it never blocks Time-to-First-Recording.
+                fetch('/api/initial-prompt-templates')
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((data) => { if (data) initialPromptTemplates.value = data; })
+                    .catch(() => { /* picker simply stays empty */ });
                 // Start the notification badge poll. Cheap and slow; see the
                 // composable for why this is polled rather than pushed.
                 notificationsComposable.startNotificationPolling();

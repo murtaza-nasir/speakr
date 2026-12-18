@@ -29,13 +29,26 @@ export function createSummaryFollowUp({
     /** Poll the status of the recording until the summary is done, has failed, or two minutes have passed. */
     const poll = (recordingId) => {
         let attempts = 0;
-        const timer = setInterval(async () => {
+        let inFlight = false;
+        let timer = null;
+        const hasDoc = typeof document !== 'undefined' && typeof document.addEventListener === 'function';
+        const stop = () => {
+            if (timer !== null) {
+                clearInterval(timer);
+                timer = null;
+            }
+            if (hasDoc) document.removeEventListener('visibilitychange', onVisible);
+        };
+        const check = async () => {
+            if (inFlight || timer === null) return;
+            if (hasDoc && document.hidden) return;
+            inFlight = true;
             attempts++;
             try {
                 // The lightweight status-only endpoint
                 const response = await doFetch(`/recording/${recordingId}/status`);
                 if (!response.ok) {
-                    clearInterval(timer);
+                    stop();
                     return;
                 }
                 const { status } = await response.json();
@@ -44,7 +57,7 @@ export function createSummaryFollowUp({
                 replaceSelected(recordingId, (recording) => ({ ...recording, status }));
 
                 if (status === 'COMPLETED') {
-                    clearInterval(timer);
+                    stop();
                     // The full recording, with the new summary
                     const fullResponse = await doFetch(`/api/recordings/${recordingId}`);
                     if (fullResponse.ok) {
@@ -57,17 +70,22 @@ export function createSummaryFollowUp({
                     // The token budget changed with the LLM call
                     if (onDone) onDone();
                 } else if (status === 'FAILED' || status === 'ERROR') {
-                    clearInterval(timer);
+                    stop();
                     showToast(t('help.summaryGenerationFailed'), 'fa-exclamation-circle', 3000, 'error');
                 } else if (attempts >= maxAttempts) {
-                    clearInterval(timer);
+                    stop();
                     showToast(t('help.summaryGenerationTimedOut'), 'fa-clock', 3000, 'warning');
                 }
             } catch (error) {
                 console.error('Error polling for summary:', error);
-                clearInterval(timer);
+                stop();
+            } finally {
+                inFlight = false;
             }
-        }, pollMs);
+        };
+        const onVisible = () => { if (hasDoc && !document.hidden) check(); };
+        timer = setInterval(check, pollMs);
+        if (hasDoc) document.addEventListener('visibilitychange', onVisible);
         return timer;
     };
 
