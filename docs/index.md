@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.7 - API v1 tag parity, user preferences, capability flags"
+    - API v1 user preferences: `GET /api/v1/users/me` now returns saved AI prompt, language, calendar extraction, and summary-notes preferences so mobile clients load existing account settings accurately.
+    - API v1 tag parity: `GET / POST / PUT /api/v1/tags` now persist and return full tag transcription defaults, retention settings, and watch-folder auto-process flags matching Speakr Web.
+    - Capability discovery: `GET /api/v1/capabilities` now advertises `auto_export` and `auto_processing` feature flags.
+
 !!! info "Version 0.12.6 - Android app support, API v1 parity, performance improvements"
     - Official Android app support: [Speakr for Android](https://github.com/murtaza-nasir/speakr-android) connects directly to your self-hosted Speakr server on phones, foldables and tablets. API v1 now exposes the full set of endpoints needed by native mobile clients, including attachments, internal sharing, notifications, processing jobs, templates, API tokens, speaker voice suggestions, recording merges, usage summaries and Inquire sessions.
     - Native mobile SSO: server-mediated PKCE sign-in works out of the box for native clients whenever SSO is enabled on Speakr, through `/api/v1/auth/native-config` and `/api/v1/auth/sso/exchange`. Deployments that prefer direct OIDC sign-in from the client can configure `SSO_NATIVE_CLIENT_ID` (and `SSO_NATIVE_SERVER_FLOW`) in `.env`.
