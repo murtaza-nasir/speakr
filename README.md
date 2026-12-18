@@ -73,6 +73,8 @@ Speakr turns a recording into organized, searchable, shareable knowledge. Here i
 
 Speakr is also an installable Progressive Web App - mobile-first, with a phone share-target - and ships light/dark themes, an incognito mode, a configurable Help Center link for your own documentation, and a UI translated into seven languages.
 
+An official native Android client, [Speakr for Android](https://github.com/murtaza-nasir/speakr-android), is also available for phones, foldables, and tablets, with background recording, offline caching, and feature parity with the web app.
+
 ## Works with Mailr
 
 [Mailr](https://github.com/murtaza-nasir/mailr) is a self-hosted webmail application that I also develop. It includes a calendar, tasks, notes and an AI assistant, and mail accounts from any provider are connected over IMAP and SMTP. With a Speakr server connected, recordings are shown beside their meetings and emails, a follow-up email can be drafted from a recording, and its action items can be added as tasks. See [Speakr recordings](https://murtaza-nasir.github.io/mailr/user-guide/recordings/) in the Mailr documentation.
