@@ -189,7 +189,10 @@ OPENAPI_SPEC = {
                     "default_max_speakers": {"type": "integer"},
                     "default_hotwords": {"type": "string"},
                     "default_initial_prompt": {"type": "string"},
-                    "default_transcription_model": {"type": "string"}
+                    "default_transcription_model": {"type": "string"},
+                    "retention_days": {"type": "integer", "nullable": True},
+                    "protect_from_deletion": {"type": "boolean"},
+                    "is_auto_process": {"type": "boolean"}
                 }
             },
             "Folder": {
@@ -675,10 +678,10 @@ OPENAPI_SPEC = {
         },
         "/tags": {
             "get": {"tags": ["Tags"], "summary": "List tags", "responses": {"200": {"description": "List of tags"}}},
-            "post": {"tags": ["Tags"], "summary": "Create tag", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}}}}}}, "responses": {"201": {"description": "Tag created"}}}
+            "post": {"tags": ["Tags"], "summary": "Create tag", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer", "nullable": True}, "protect_from_deletion": {"type": "boolean"}, "is_auto_process": {"type": "boolean"}}}}}}, "responses": {"201": {"description": "Tag created"}}}
         },
         "/tags/{id}": {
-            "put": {"tags": ["Tags"], "summary": "Update tag", "description": "After a change of group_id, auto_share_on_apply or share_with_group_lead, the recordings that carry the tag are shared as the new values say, as in the web app. A change that creates shares requires the share scope.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "group_id": {"type": "integer", "nullable": True, "description": "Group of the tag; null for a personal tag. Only an admin of the new group can set it."}, "auto_share_on_apply": {"type": "boolean", "description": "Group tags only: share the tagged recordings with every group member"}, "share_with_group_lead": {"type": "boolean", "description": "Group tags only: share the tagged recordings with the group admins"}}}}}}, "responses": {"200": {"description": "Tag updated"}, "403": {"description": "Not an admin of the new group, a recording that does not allow the group tag, or a token without the share scope for a change that creates shares"}}},
+            "put": {"tags": ["Tags"], "summary": "Update tag", "description": "After a change of group_id, auto_share_on_apply or share_with_group_lead, the recordings that carry the tag are shared as the new values say, as in the web app. A change that creates shares requires the share scope.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "group_id": {"type": "integer", "nullable": True, "description": "Group of the tag; null for a personal tag. Only an admin of the new group can set it."}, "auto_share_on_apply": {"type": "boolean", "description": "Group tags only: share the tagged recordings with every group member"}, "share_with_group_lead": {"type": "boolean", "description": "Group tags only: share the tagged recordings with the group admins"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer", "nullable": True}, "protect_from_deletion": {"type": "boolean"}, "is_auto_process": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "Tag updated"}, "403": {"description": "Not an admin of the new group, a recording that does not allow the group tag, or a token without the share scope for a change that creates shares"}}},
             "delete": {"tags": ["Tags"], "summary": "Delete tag", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Tag deleted"}}}
         },
         "/folders": {
@@ -1627,6 +1630,8 @@ def get_capabilities():
         'enabled': os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true',
         'agent': os.environ.get('ENABLE_INQUIRE_AGENT', 'false').lower() == 'true',
     }
+    features['auto_export'] = os.environ.get('ENABLE_AUTO_EXPORT', 'false').lower() == 'true'
+    features['auto_processing'] = os.environ.get('ENABLE_AUTO_PROCESSING', 'false').lower() == 'true'
     return jsonify({
         'speakr_version': get_version(),
         'api_version': '1.1',
@@ -2978,6 +2983,39 @@ def api_regenerate_title(recording_id):
 # Tag Management
 # =============================================================================
 
+def _serialize_v1_tag(tag, *, include_list_meta=False, group_name=None, can_edit=None):
+    """Canonical JSON shape for API v1 tag responses."""
+    out = {
+        'id': tag.id,
+        'name': tag.name,
+        'color': tag.color,
+        'is_group_tag': tag.group_id is not None,
+        'group_id': tag.group_id,
+        'custom_prompt': tag.custom_prompt,
+        'title_prompt': tag.title_prompt,
+        'default_language': tag.default_language,
+        'default_min_speakers': tag.default_min_speakers,
+        'default_max_speakers': tag.default_max_speakers,
+        'default_hotwords': tag.default_hotwords,
+        'default_initial_prompt': tag.default_initial_prompt,
+        'default_transcription_model': tag.default_transcription_model,
+        'retention_days': tag.retention_days,
+        'protect_from_deletion': bool(tag.protect_from_deletion or tag.retention_days == -1),
+        'is_auto_process': bool(tag.is_auto_process),
+        'auto_share_on_apply': tag.auto_share_on_apply,
+        'share_with_group_lead': tag.share_with_group_lead,
+    }
+    if include_list_meta:
+        out['group_name'] = group_name
+        out['can_edit'] = can_edit
+    return out
+
+
+def _auto_processing_enabled():
+    from src.api import tags as tags_mod
+    return bool(tags_mod.ENABLE_AUTO_PROCESSING or os.environ.get('ENABLE_AUTO_PROCESSING', 'false').lower() == 'true')
+
+
 @api_v1_bp.route('/tags', methods=['GET'])
 @require_scope('read')
 @login_required
@@ -2998,48 +3036,20 @@ def list_tags():
     if team_ids:
         team_tags = Tag.query.filter(Tag.group_id.in_(team_ids)).order_by(Tag.name).all()
 
-    result = []
-
-    # Personal tags
-    for tag in user_tags:
-        result.append({
-            'id': tag.id,
-            'name': tag.name,
-            'color': tag.color,
-            'is_group_tag': False,
-            'group_id': None,
-            'custom_prompt': tag.custom_prompt,
-            'title_prompt': tag.title_prompt,
-            'default_language': tag.default_language,
-            'default_min_speakers': tag.default_min_speakers,
-            'default_max_speakers': tag.default_max_speakers,
-            'protect_from_deletion': tag.protect_from_deletion,
-            'group_name': None,
-            'auto_share_on_apply': tag.auto_share_on_apply,
-            'share_with_group_lead': tag.share_with_group_lead,
-            'can_edit': True
-        })
-
-    # Group tags
+    result = [
+        _serialize_v1_tag(tag, include_list_meta=True, group_name=None, can_edit=True)
+        for tag in user_tags
+    ]
     for tag in team_tags:
         user_role = team_roles.get(tag.group_id, 'member')
-        result.append({
-            'id': tag.id,
-            'name': tag.name,
-            'color': tag.color,
-            'is_group_tag': True,
-            'group_id': tag.group_id,
-            'custom_prompt': tag.custom_prompt,
-            'title_prompt': tag.title_prompt,
-            'default_language': tag.default_language,
-            'default_min_speakers': tag.default_min_speakers,
-            'default_max_speakers': tag.default_max_speakers,
-            'protect_from_deletion': tag.protect_from_deletion,
-            'group_name': tag.group.name if tag.group else None,
-            'auto_share_on_apply': tag.auto_share_on_apply,
-            'share_with_group_lead': tag.share_with_group_lead,
-            'can_edit': (user_role == 'admin')
-        })
+        result.append(
+            _serialize_v1_tag(
+                tag,
+                include_list_meta=True,
+                group_name=tag.group.name if tag.group else None,
+                can_edit=(user_role == 'admin'),
+            )
+        )
 
     name = (request.args.get('name') or '').strip().lower()
     if name:
@@ -3053,13 +3063,13 @@ def list_tags():
 def create_tag():
     """Create a new tag."""
     from src.models.organization import GroupMembership
+    from src.api import tags as tags_mod
 
     data, body_error = json_object_body()
     if body_error:
         return body_error
-    from src.api.tags import clean_tag_name
     # A string of at most 50 characters, stripped, as on the web (#682)
-    name, name_error = clean_tag_name(data.get('name'))
+    name, name_error = tags_mod.clean_tag_name(data.get('name'))
     if name_error:
         return name_error
     data['name'] = name
@@ -3089,35 +3099,49 @@ def create_tag():
         if existing:
             return jsonify(api_error('tag_name_exists')), 400
 
+    # Retention & protection alignment: retention_days == -1 means protected from deletion
+    retention_days = data.get('retention_days')
+    protect_from_deletion = bool(data.get('protect_from_deletion', False))
+    if retention_days == -1:
+        protect_from_deletion = True
+    elif protect_from_deletion and 'retention_days' not in data:
+        retention_days = -1
+
+    is_auto_process = bool(data.get('is_auto_process', False))
+    auto_process_folder_name = None
+    if is_auto_process:
+        if not _auto_processing_enabled():
+            return jsonify(api_error('auto_processing_disabled')), 400
+        if group_id:
+            return jsonify(api_error('watch_folder_group_tag_unsupported')), 400
+        auto_process_folder_name = tags_mod._sanitize_folder_name(data['name'])
+
     tag = Tag(
         name=data['name'],
         user_id=current_user.id,
         group_id=group_id,
         color=data.get('color', '#3B82F6'),
         custom_prompt=data.get('custom_prompt'),
-        title_prompt=data.get('title_prompt'),
-        default_language=data.get('default_language'),
+        title_prompt=data.get('title_prompt') or None,
+        default_language=data.get('default_language') or None,
         default_min_speakers=data.get('default_min_speakers'),
         default_max_speakers=data.get('default_max_speakers'),
-        protect_from_deletion=data.get('protect_from_deletion', False)
+        default_hotwords=(data.get('default_hotwords') or '').strip() or None,
+        default_initial_prompt=(data.get('default_initial_prompt') or '').strip() or None,
+        default_transcription_model=(data.get('default_transcription_model') or '').strip() or None,
+        retention_days=retention_days,
+        protect_from_deletion=protect_from_deletion,
+        is_auto_process=is_auto_process,
+        auto_process_folder_name=auto_process_folder_name,
     )
 
     db.session.add(tag)
     db.session.commit()
 
-    return jsonify({
-        'id': tag.id,
-        'name': tag.name,
-        'color': tag.color,
-        'is_group_tag': tag.group_id is not None,
-        'group_id': tag.group_id,
-        'custom_prompt': tag.custom_prompt,
-        'title_prompt': tag.title_prompt,
-        'default_language': tag.default_language,
-        'default_min_speakers': tag.default_min_speakers,
-        'default_max_speakers': tag.default_max_speakers,
-        'protect_from_deletion': tag.protect_from_deletion
-    }), 201
+    if is_auto_process:
+        tags_mod._ensure_auto_process_folder(tag, current_user)
+
+    return jsonify(_serialize_v1_tag(tag)), 201
 
 
 @api_v1_bp.route('/tags/<int:tag_id>', methods=['PUT'])
@@ -3126,6 +3150,7 @@ def create_tag():
 def update_tag(tag_id):
     """Update a tag."""
     from src.models.organization import GroupMembership
+    from src.api import tags as tags_mod
 
     tag = db.session.get(Tag, tag_id)
     if not tag:
@@ -3149,9 +3174,8 @@ def update_tag(tag_id):
     if not data:
         return jsonify(api_error('no_data_provided')), 400
     if 'name' in data:
-        from src.api.tags import clean_tag_name
         # A string of at most 50 characters, stripped, as on the web (#682)
-        name, name_error = clean_tag_name(data['name'])
+        name, name_error = tags_mod.clean_tag_name(data['name'])
         if name_error:
             return name_error
         data['name'] = name
@@ -3187,13 +3211,49 @@ def update_tag(tag_id):
     if 'title_prompt' in data:
         tag.title_prompt = data['title_prompt'] or None
     if 'default_language' in data:
-        tag.default_language = data['default_language']
+        tag.default_language = data['default_language'] or None
     if 'default_min_speakers' in data:
         tag.default_min_speakers = data['default_min_speakers']
     if 'default_max_speakers' in data:
         tag.default_max_speakers = data['default_max_speakers']
+    if 'default_hotwords' in data:
+        tag.default_hotwords = (data['default_hotwords'] or '').strip() or None
+    if 'default_initial_prompt' in data:
+        tag.default_initial_prompt = (data['default_initial_prompt'] or '').strip() or None
+    if 'default_transcription_model' in data:
+        tag.default_transcription_model = (data['default_transcription_model'] or '').strip() or None
+    if 'retention_days' in data:
+        retention_days = data['retention_days']
+        if retention_days == -1:
+            tag.retention_days = -1
+            tag.protect_from_deletion = True
+        else:
+            tag.retention_days = retention_days if retention_days else None
+            if 'protect_from_deletion' not in data:
+                tag.protect_from_deletion = False
     if 'protect_from_deletion' in data:
-        tag.protect_from_deletion = data['protect_from_deletion']
+        protect = bool(data['protect_from_deletion'])
+        tag.protect_from_deletion = protect
+        if protect and 'retention_days' not in data:
+            tag.retention_days = -1
+        elif not protect and 'retention_days' not in data and tag.retention_days == -1:
+            tag.retention_days = None
+
+    auto_process_changed = False
+    if 'is_auto_process' in data:
+        new_value = bool(data['is_auto_process'])
+        if new_value and not tag.is_auto_process:
+            if not _auto_processing_enabled():
+                return jsonify(api_error('auto_processing_disabled')), 400
+            if tag.group_id:
+                return jsonify(api_error('watch_folder_group_tag_unsupported')), 400
+            if not tag.auto_process_folder_name:
+                tag.auto_process_folder_name = tags_mod._sanitize_folder_name(tag.name)
+            tag.is_auto_process = True
+            auto_process_changed = True
+        elif not new_value and tag.is_auto_process:
+            tag.is_auto_process = False
+            auto_process_changed = True
 
     try:
         db.session.flush()
@@ -3208,21 +3268,13 @@ def update_tag(tag_id):
         db.session.rollback()
         return jsonify(api_error('tag_name_exists')), 400
 
-    return jsonify({'success': True, 'tag': {
-        'id': tag.id,
-        'name': tag.name,
-        'color': tag.color,
-        'is_group_tag': tag.group_id is not None,
-        'group_id': tag.group_id,
-        'auto_share_on_apply': tag.auto_share_on_apply,
-        'share_with_group_lead': tag.share_with_group_lead,
-        'custom_prompt': tag.custom_prompt,
-        'title_prompt': tag.title_prompt,
-        'default_language': tag.default_language,
-        'default_min_speakers': tag.default_min_speakers,
-        'default_max_speakers': tag.default_max_speakers,
-        'protect_from_deletion': tag.protect_from_deletion
-    }})
+    if auto_process_changed:
+        if tag.is_auto_process:
+            tags_mod._ensure_auto_process_folder(tag, current_user)
+        else:
+            tags_mod._remove_auto_process_folder(tag, current_user)
+
+    return jsonify({'success': True, 'tag': _serialize_v1_tag(tag)})
 
 
 @api_v1_bp.route('/tags/<int:tag_id>', methods=['DELETE'])

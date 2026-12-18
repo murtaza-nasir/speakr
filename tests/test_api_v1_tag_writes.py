@@ -210,3 +210,89 @@ def test_the_tag_list_shows_the_auto_share_settings(world):
     assert team["group_name"] == f"team-{world['suffix']}"
     assert team["auto_share_on_apply"] is True and team["share_with_group_lead"] is False
     assert personal["group_name"] is None and "auto_share_on_apply" in personal
+
+
+def test_v1_tag_persists_processing_defaults_and_retention(world):
+    with app.test_client() as c:
+        created = c.post(
+            "/api/v1/tags",
+            json={
+                "name": f"full-tag-{world['suffix']}",
+                "color": "#10B981",
+                "default_transcription_model": "whisper-large-v3",
+                "default_hotwords": "Speakr, Ambrose",
+                "default_initial_prompt": "Technical architecture review.",
+                "retention_days": 90,
+            },
+            headers=_h(world, "write"),
+        )
+        assert created.status_code == 201
+        body = created.get_json()
+        assert body["default_transcription_model"] == "whisper-large-v3"
+        assert body["default_hotwords"] == "Speakr, Ambrose"
+        assert body["default_initial_prompt"] == "Technical architecture review."
+        assert body["retention_days"] == 90
+        assert body["protect_from_deletion"] is False
+        assert body["is_auto_process"] is False
+
+        tag_id = body["id"]
+        updated = c.put(
+            f"/api/v1/tags/{tag_id}",
+            json={
+                "default_transcription_model": "whisper-medium",
+                "default_hotwords": "UpdatedTerm",
+                "default_initial_prompt": "",
+                "retention_days": -1,
+            },
+            headers=_h(world, "write"),
+        )
+        assert updated.status_code == 200
+        ubody = updated.get_json()["tag"]
+        assert ubody["default_transcription_model"] == "whisper-medium"
+        assert ubody["default_hotwords"] == "UpdatedTerm"
+        assert ubody["default_initial_prompt"] is None
+        assert ubody["retention_days"] == -1
+        assert ubody["protect_from_deletion"] is True
+
+        listed = {t["id"]: t for t in c.get("/api/v1/tags", headers=_h(world, "write")).get_json()["tags"]}
+        assert listed[tag_id]["default_transcription_model"] == "whisper-medium"
+        assert listed[tag_id]["default_hotwords"] == "UpdatedTerm"
+        assert listed[tag_id]["retention_days"] == -1
+        assert listed[tag_id]["protect_from_deletion"] is True
+
+
+def test_v1_tag_is_auto_process_respects_server_flag_and_capabilities(world, monkeypatch):
+    from src.api import tags as tags_mod
+    monkeypatch.setattr(tags_mod, "ENABLE_AUTO_PROCESSING", False)
+    monkeypatch.setenv("ENABLE_AUTO_PROCESSING", "false")
+    monkeypatch.setenv("ENABLE_AUTO_EXPORT", "false")
+
+    with app.test_client() as c:
+        caps = c.get("/api/v1/capabilities", headers=_h(world, "write")).get_json()["features"]
+        assert caps["auto_export"] is False
+        assert caps["auto_processing"] is False
+
+        refused = c.post(
+            "/api/v1/tags",
+            json={"name": f"auto-off-{world['suffix']}", "is_auto_process": True},
+            headers=_h(world, "write"),
+        )
+        assert refused.status_code == 400
+        assert refused.get_json()["code"] == "auto_processing_disabled"
+
+    monkeypatch.setenv("ENABLE_AUTO_PROCESSING", "true")
+    monkeypatch.setenv("ENABLE_AUTO_EXPORT", "true")
+    monkeypatch.setattr(tags_mod, "_ensure_auto_process_folder", lambda tag, user: (True, "/tmp/mock"))
+
+    with app.test_client() as c:
+        caps = c.get("/api/v1/capabilities", headers=_h(world, "write")).get_json()["features"]
+        assert caps["auto_export"] is True
+        assert caps["auto_processing"] is True
+
+        ok = c.post(
+            "/api/v1/tags",
+            json={"name": f"auto-on-{world['suffix']}", "is_auto_process": True},
+            headers=_h(world, "write"),
+        )
+        assert ok.status_code == 201
+        assert ok.get_json()["is_auto_process"] is True
