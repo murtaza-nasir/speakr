@@ -4800,6 +4800,11 @@
         "1": "Dateien lassen sich im Tab „Notizen“ an eine Aufnahme anhängen, sobald ein Administrator Anhänge aktiviert hat.",
         "2": "Die Sprecherstatistik steht in einem aufklappbaren Bereich des Tabs „Zusammenfassung“; der Tab „Statistiken“ entfällt.",
         "3": "In den Kontoeinstellungen lässt sich die Sprecherstatistik ausblenden, und der Statistikbereich und der Dateibereich lassen sich jeweils oben oder unten im Tab anordnen."
+      },
+      "0_12_6": {
+        "1": "Eine offizielle Speakr-App für Android ist jetzt für Smartphones, Foldables und Tablets verfügbar.",
+        "2": "Aufnahmelisten, Suche und Sammelaktionen sind in der gesamten App schneller.",
+        "3": "Die Aufnahmeliste lädt beim Öffnen von Speakr schneller, und Hintergrundaktualisierungen pausieren, solange der Tab im Hintergrund ist."
       }
     }
   },

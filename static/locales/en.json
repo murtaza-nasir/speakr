@@ -4800,6 +4800,11 @@
         "1": "Files can be attached to a recording in the Notes tab, once an administrator has turned attachments on.",
         "2": "Speaker stats are in a folded section of the Summary tab, in place of the Stats tab.",
         "3": "In the account settings, speaker stats can be hidden, and the stats section and the files section can each be placed at the top or at the bottom of the tab."
+      },
+      "0_12_6": {
+        "1": "An official Speakr for Android app is now available for phones, foldables and tablets.",
+        "2": "Recording lists, search and bulk actions are faster across the app.",
+        "3": "The recording list loads sooner when you open Speakr, and background refreshes pause while the tab is hidden."
       }
     }
   },

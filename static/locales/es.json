@@ -4800,6 +4800,11 @@
         "1": "Se pueden adjuntar archivos a una grabación en la pestaña Notas, una vez que un administrador haya activado los archivos adjuntos.",
         "2": "Las estadísticas de hablantes están en una sección plegable de la pestaña Resumen, en lugar de la pestaña Estadísticas.",
         "3": "En los ajustes de la cuenta se pueden ocultar las estadísticas de hablantes, y la sección de estadísticas y la sección de archivos se pueden colocar en la parte superior o inferior de la pestaña."
+      },
+      "0_12_6": {
+        "1": "Ya está disponible la aplicación oficial de Speakr para Android en teléfonos, dispositivos plegables y tabletas.",
+        "2": "Las listas de grabaciones, la búsqueda y las acciones por lotes son más rápidas en toda la aplicación.",
+        "3": "La lista de grabaciones carga antes al abrir Speakr y las actualizaciones en segundo plano se pausan cuando la pestaña está oculta."
       }
     }
   },

@@ -4800,6 +4800,11 @@
         "1": "Des fichiers peuvent être joints à un enregistrement dans l'onglet Notes, une fois les pièces jointes activées par un administrateur.",
         "2": "Les statistiques des intervenants se trouvent dans une section repliable de l'onglet Résumé, à la place de l'onglet Statistiques.",
         "3": "Dans les paramètres du compte, les statistiques des intervenants peuvent être masquées, et la section des statistiques et la section des fichiers peuvent chacune être placées en haut ou en bas de l'onglet."
+      },
+      "0_12_6": {
+        "1": "Une application officielle Speakr pour Android est désormais disponible sur téléphones, pliables et tablettes.",
+        "2": "Les listes d'enregistrements, la recherche et les actions groupées sont plus rapides dans toute l'application.",
+        "3": "La liste des enregistrements se charge plus vite à l'ouverture de Speakr et les actualisations en arrière-plan se mettent en pause lorsque l'onglet est masqué."
       }
     }
   },

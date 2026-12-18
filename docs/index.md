@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.6 - Android app support, API v1 parity, performance improvements"
+    - Official Android app support: [Speakr for Android](https://github.com/murtaza-nasir/speakr-android) connects directly to your self-hosted Speakr server on phones, foldables and tablets. API v1 now exposes the full set of endpoints needed by native mobile clients, including attachments, internal sharing, notifications, processing jobs, templates, API tokens, speaker voice suggestions, recording merges, usage summaries and Inquire sessions.
+    - Native mobile SSO: server-mediated PKCE sign-in works out of the box for native clients whenever SSO is enabled on Speakr, through `/api/v1/auth/native-config` and `/api/v1/auth/sso/exchange`. Deployments that prefer direct OIDC sign-in from the client can configure `SSO_NATIVE_CLIENT_ID` (and `SSO_NATIVE_SERVER_FLOW`) in `.env`.
+    - Database and API performance: added 15 missing indexes on foreign keys across recordings, events, shares, speakers, folders, tags, tokens and templates (`0016_hot_foreign_key_indexes`). The startup check for unindexed Inquire recordings now uses a single SQL anti-join instead of scanning every recording row. Listing recordings, reading the changes feed, searching and fetching `/api/v1/stats` avoid loading full transcript, summary and embedding columns when they are not needed, and bulk recording, tag and speaker operations now batch their database queries.
+    - Web app responsiveness: startup fetches no longer wait on initial-prompt templates before loading the library, background polling for notifications, reprocessing, the job queue, admin jobs and summary follow-ups pauses while the browser tab is hidden and refreshes when the tab returns to the foreground, and redundant reactive watchers were removed.
+
 !!! info "Version 0.12.5 - file attachments, speaker stats in the Summary tab"
     - File attachments: the owner of a recording can attach files, such as slides, an agenda or a spreadsheet. The files are listed in a Files section of the Notes tab, and everyone with access to the recording can download them. Attachments are off by default and are switched on in Admin > System settings (`enable_attachments`). The default limits of 10 MB per file and 20 files per recording can be changed in System settings. Files can be included in a public share link with an option on the link. See the [files guide](https://murtaza-nasir.github.io/speakr/user-guide/transcripts/#files) and the [attachment settings](https://murtaza-nasir.github.io/speakr/admin-guide/system-settings/#recording-attachments).
     - Speaker stats: the stats of a recording are in a folded section of the Summary tab, in place of the Stats tab. The length, the number of speakers and the word count are shown in the heading of the closed section.
@@ -142,17 +148,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - OpenAI Transcribe: several expected languages can be entered as Language hints in the advanced options of a model profile.
     - Third-party notices: the components included in Speakr and their licenses are listed in `THIRD-PARTY-NOTICES.md`.
     - Fixed: overlapping turns of one speaker are counted once toward the speech minimum for chunk matching, and speech of a second speaker is excluded from the reference clips used for diarization of later chunks.
-
-!!! info "Version 0.12.3 - start without transcription variables, speaker labels through OpenRouter"
-    - Speakr can be started without transcription variables in `.env`. A default transcription model can be set in Admin > System settings > Transcription models, and administrators see a notice until a model is set.
-    - OpenAI-compatible endpoints such as OpenRouter: speaker labels can be requested for a model of the OpenAI Whisper connector, hotwords can be sent as `keyterms`, and the largest file per request can be set. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
-    - Chunked recordings: speakers are matched across chunks with the voice embeddings returned by the transcription service. The matching can be turned off with `MATCH_SPEAKERS_ACROSS_CHUNKS=false` or in System settings.
-    - Chat: when a system message after the first position is rejected, later system messages are sent as user notes. With `FOLD_SYSTEM_MESSAGES=true` this form is used from the first request.
-    - Secrets from files: every secret of the environment can be read from a file named in a `NAME_FILE` variable.
-    - Duplicate uploads: with the new setting `replay_duplicate_uploads`, when an uploaded file already has a usable recording, that recording is returned. The setting is off by default.
-    - Faster loading: text responses are compressed with gzip, the static files of a release are cached for 30 days, recording details are answered with ETags, and the conversion step is skipped when the uploaded file would be unchanged.
-    - Selection mode: all recordings of the list or of a date group can be selected with one checkbox, and the row with the count is kept visible while the list is scrolled.
-    - Fixed: stale speaker data after the retranscription of a chunked recording, and the "Record or upload" panel that was visible for a moment on every page load.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

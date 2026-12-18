@@ -4800,6 +4800,11 @@
         "1": "É possível anexar arquivos a uma gravação na aba Notas, depois que um administrador ativar os anexos.",
         "2": "As estatísticas dos falantes ficam em uma seção recolhível da aba Resumo, no lugar da aba Estatísticas.",
         "3": "Nas configurações da conta, as estatísticas dos falantes podem ser ocultadas, e a seção de estatísticas e a seção de arquivos podem ser posicionadas na parte superior ou inferior da aba."
+      },
+      "0_12_6": {
+        "1": "O aplicativo oficial do Speakr para Android já está disponível para celulares, dobráveis e tablets.",
+        "2": "As listas de gravações, a busca e as ações em lote estão mais rápidas em todo o aplicativo.",
+        "3": "A lista de gravações carrega mais cedo ao abrir o Speakr, e as atualizações em segundo plano pausam enquanto a aba estiver oculta."
       }
     }
   },
