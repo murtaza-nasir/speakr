@@ -111,6 +111,34 @@ def test_users_me_requires_auth():
         assert resp.status_code in (302, 401), resp.status_code
 
 
+def test_users_me_round_trips_ai_prompt_and_notes_preferences():
+    with app.app_context():
+        user = _setup_user("me_prompts")
+        client = app.test_client()
+        _login(client, user)
+        patch_resp = client.patch(
+            "/api/v1/users/me",
+            json={
+                "summary_prompt": "Keep it crisp",
+                "title_prompt": "Short noun phrase",
+                "summary_include_notes": True,
+                "summary_include_timestamps": True,
+                "transcription_hotwords": "Speakr, Ambrose",
+                "transcription_initial_prompt": "Product sync",
+            },
+        )
+        assert patch_resp.status_code == 200, patch_resp.get_data(as_text=True)
+        prefs = client.get("/api/v1/users/me").get_json()["preferences"]
+        assert prefs["summary_prompt"] == "Keep it crisp"
+        assert prefs["title_prompt"] == "Short noun phrase"
+        assert prefs["summary_include_notes"] is True
+        assert prefs["summary_include_timestamps"] is True
+        assert prefs["transcription_hotwords"] == "Speakr, Ambrose"
+        assert prefs["transcription_initial_prompt"] == "Product sync"
+        db.session.delete(db.session.get(User, user.id))
+        db.session.commit()
+
+
 def test_openapi_documents_users_me():
     with app.app_context():
         client = app.test_client()

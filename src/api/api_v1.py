@@ -1716,6 +1716,12 @@ def get_current_user():
             'stats_position': 'above' if current_user.stats_position == 'above' else 'below',
             'auto_translation': bool(current_user.auto_translation),
             'notify_email_on_completion': bool(current_user.notify_email_on_completion),
+            'summary_prompt': current_user.summary_prompt,
+            'title_prompt': current_user.title_prompt,
+            'summary_include_notes': bool(current_user.summary_include_notes),
+            'summary_include_timestamps': bool(current_user.summary_include_timestamps),
+            'transcription_hotwords': current_user.transcription_hotwords,
+            'transcription_initial_prompt': current_user.transcription_initial_prompt,
             # The per-user diarize preference has had no control since Aug 2025
             # and was never read; report what transcription actually does.
             'diarize': _effective_diarize(),
