@@ -3558,7 +3558,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 jobQueuePollInterval = setInterval(() => {
                     if (!document.hidden) fetchJobQueueStatus(true);
                 }, JOB_QUEUE_POLL_INTERVAL);
-                document.addEventListener(visibilitychange, onJobQueueVisibilityChange);
+                document.addEventListener('visibilitychange', onJobQueueVisibilityChange);
             };
 
             const stopJobQueuePolling = () => {
@@ -3566,7 +3566,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     clearInterval(jobQueuePollInterval);
                     jobQueuePollInterval = null;
                 }
-                document.removeEventListener(visibilitychange, onJobQueueVisibilityChange);
+                document.removeEventListener('visibilitychange', onJobQueueVisibilityChange);
             };
 
             // Bridge for the in-app recorder (#287): a server-side recording
