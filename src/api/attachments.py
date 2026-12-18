@@ -51,6 +51,27 @@ def _file_limit():
     return system_settings.get('max_attachments_per_recording')
 
 
+def _extension_refusal(filename):
+    """The refusal for a new file, or None when its extension may be stored.
+
+    Checked on the cleaned name, before the bytes are measured or stored.
+    An empty allow-list leaves the current behaviour. An unreadable one
+    refuses every new file, including names whose extension would have been
+    allowed on their own."""
+    parsed = system_settings.interpret_attachment_extensions(
+        system_settings.get('allowed_attachment_extensions'))
+    if parsed.open:
+        return None
+    if parsed.invalid:
+        return jsonify(api_error('attachment_extensions_invalid')), 400
+    dot = filename.rfind('.')
+    extension = filename[dot + 1:].lower() if 0 < dot < len(filename) - 1 else ''
+    if extension not in parsed.extensions:
+        return jsonify(api_error(
+            'attachment_extension_not_allowed', extensions=', '.join(parsed.extensions))), 400
+    return None
+
+
 def _too_many():
     limit = _file_limit()
     return jsonify(**api_error('too_many_attachments', max=format_number(limit)), max_files=limit), 409
@@ -83,6 +104,9 @@ def upload_attachment(recording_id):
     filename = shorten_filename(clean_download_name(basename).strip(' .'))
     if not filename:
         return jsonify(api_error('no_file_selected')), 400
+    refused = _extension_refusal(filename)
+    if refused:
+        return refused
 
     # Werkzeug spools the part into a seekable stream. Measure its actual
     # bytes, excluding the multipart envelope and ignoring client headers.

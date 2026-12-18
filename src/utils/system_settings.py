@@ -35,6 +35,7 @@ reads a hot setting from the SystemSetting table directly.
 """
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from types import MappingProxyType, ModuleType
@@ -104,6 +105,11 @@ SETTINGS = (
                'Maximum number of files attached to one recording.',
                positive=True, exposed=True,
                consumers=('src.api.attachments', 'src.api.system', 'src.services.recording_merge')),
+    HotSetting('allowed_attachment_extensions', 'ALLOWED_ATTACHMENT_EXTENSIONS', STRING, '',
+               'Comma-separated extensions an owner may attach, such as doc, docx, txt. '
+               'Empty allows every extension. A file is judged by its final extension, ignoring case. '
+               'Files already attached are kept when the list changes.',
+               exposed=True, consumers=('src.api.attachments', 'src.api.system')),
     HotSetting('enable_internal_sharing', 'ENABLE_INTERNAL_SHARING', BOOLEAN, False,
                'Whether internal sharing between users and groups is allowed.',
                exposed=True,
@@ -419,6 +425,72 @@ def _choice(s: HotSetting, value: str):
     return value if value in s.choices else None
 
 
+_EXTENSION_TOKEN = re.compile(r'^[a-z0-9]{1,16}$')
+
+
+@dataclass(frozen=True)
+class AttachmentExtensionList:
+    """One reading of allowed_attachment_extensions.
+
+    ``normalized`` is '' when every extension is allowed, 'doc,docx' for a
+    list, and None when the text cannot be read. ``extensions`` keeps the
+    list order. ``invalid_tokens`` are the original tokens, trimmed, that
+    made the whole value unreadable.
+    """
+
+    normalized: Optional[str]
+    extensions: Tuple[str, ...]
+    invalid_tokens: Tuple[str, ...]
+
+    @property
+    def open(self) -> bool:
+        return self.normalized == '' and not self.invalid_tokens
+
+    @property
+    def invalid(self) -> bool:
+        return bool(self.invalid_tokens)
+
+
+def interpret_attachment_extensions(raw) -> AttachmentExtensionList:
+    """The allow-list in ``raw``. Empty text allows every extension. A token
+    may have one leading dot and any case; surrounding whitespace is removed.
+    One invalid token makes the whole value unreadable."""
+    text = '' if raw is None else str(raw)
+    if not text.strip():
+        return AttachmentExtensionList('', (), ())
+    invalid = []
+    seen = []
+    for part in text.split(','):
+        original = part.strip()
+        token = original.lower()
+        if (len(token) > 1 and token.startswith('.') and token.count('.') == 1
+                and _EXTENSION_TOKEN.fullmatch(token[1:])):
+            token = token[1:]
+        if not _EXTENSION_TOKEN.fullmatch(token):
+            invalid.append(original)
+            continue
+        if token not in seen:
+            seen.append(token)
+    if invalid:
+        return AttachmentExtensionList(None, (), tuple(invalid))
+    return AttachmentExtensionList(','.join(seen), tuple(seen), ())
+
+
+def _stored_attachment_extensions(text: str):
+    """The text get() returns: the normalized list, or the original text when
+    it cannot be read. An unreadable value must not become the empty default,
+    which would allow every extension."""
+    parsed = interpret_attachment_extensions(text)
+    return text if parsed.invalid else parsed.normalized
+
+
+def attachment_extensions_for_client():
+    """The value GET /api/config sends: the normalized list, '' when every
+    extension is allowed, None when the configured text cannot be read."""
+    parsed = interpret_attachment_extensions(get('allowed_attachment_extensions'))
+    return None if parsed.invalid else parsed.normalized
+
+
 def _integer(s: HotSetting, text: str):
     try:
         number = int(text)
@@ -443,6 +515,8 @@ def parse_env(s: HotSetting, raw) -> Any:
             return float(text)
         except ValueError:
             return None
+    if s.key == 'allowed_attachment_extensions':
+        return _stored_attachment_extensions(text)
     return _choice(s, text)
 
 
@@ -467,7 +541,11 @@ def parse_saved(s: HotSetting, raw) -> Any:
         except ValueError:
             return None
     text = str(raw).strip()
-    return _choice(s, text) if text else None
+    if not text:
+        return None
+    if s.key == 'allowed_attachment_extensions':
+        return _stored_attachment_extensions(text)
+    return _choice(s, text)
 
 
 # --- Reading -----------------------------------------------------------------
@@ -616,6 +694,12 @@ def clean(key: str, raw) -> Optional[str]:
             return str(raw).strip()
         except ValueError:
             raise SettingValueError('invalid_number_value') from None
+    if s.key == 'allowed_attachment_extensions':
+        parsed = interpret_attachment_extensions(raw)
+        if parsed.invalid:
+            shown = ', '.join(token if token else '""' for token in parsed.invalid_tokens)
+            raise SettingValueError('invalid_attachment_extensions', extensions=shown)
+        return parsed.normalized
     text = str(raw).strip()
     if s.choices:
         text = text.lower()
