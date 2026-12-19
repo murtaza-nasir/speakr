@@ -1142,3 +1142,85 @@ def test_merge_prompt_variables_kept_even_when_notes_dropped():
             merged = create_merge_recording(user, [a.id, b.id], notes_source_id=None)
         assert merged.notes is None
         assert merged.prompt_variables == {"agenda": "AAA"}
+
+
+# --------------------------------------------------------------------------- #
+# Merge hardening: audit event, OWN authorization, quota source sum
+# --------------------------------------------------------------------------- #
+
+def test_merge_creation_emits_audit_event():
+    import json as _json
+
+    from src.models import AuditEvent
+    with app.app_context():
+        user = _mk_user("ma")
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge", json={"recording_ids": [r1.id, r2.id]})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        merged_id = resp.get_json()["recording_id"]
+        rows = AuditEvent.query.filter_by(
+            event="recording.merged", recording_id=merged_id).order_by(AuditEvent.id).all()
+        assert len(rows) == 1
+        row = rows[0]
+        assert row.actor_user_id == user.id
+        assert row.recording_owner_id == user.id
+        details = row.details if isinstance(row.details, dict) else _json.loads(row.details)
+        assert details == {"count": 2}
+
+
+def test_merge_owner_check_is_owner_only():
+    """Merging is an OWN action: the owner may, a user with edit permission
+    on another user's recording may not, and the worker re-checks ownership
+    when the job runs."""
+    import pytest
+
+    from src.models import InternalShare
+    from src.services.recording_merge import MergeError, create_merge_recording, run_merge_job
+    with app.app_context():
+        owner = _mk_user("ow")
+        editor = _mk_user("ed")
+        a = _mk_recording(owner, title="A")
+        b = _mk_recording(owner, title="B")
+        own = _mk_recording(editor, title="Own")
+        db.session.add(InternalShare(recording_id=b.id, owner_id=owner.id,
+                                     shared_with_user_id=editor.id, can_edit=True))
+        db.session.commit()
+        with _endpoint_mocks():
+            with pytest.raises(MergeError):
+                create_merge_recording(editor, [own.id, b.id])
+            merged = create_merge_recording(owner, [a.id, b.id])
+        # The source changes owner before the worker runs: the job refuses it.
+        b_id = b.id
+        source = db.session.get(Recording, b_id)
+        source.user_id = editor.id
+        db.session.commit()
+        with _worker_mocks():
+            with pytest.raises(MergeError):
+                run_merge_job(merged, {"source_ids": [a.id, b_id]})
+
+
+def test_merge_quota_sums_the_owned_sources():
+    """The storage-quota pre-check sums the file sizes of the owned sources
+    the merge would duplicate (originals kept with their audio)."""
+    with app.app_context():
+        user = _mk_user("qu")
+        other = _mk_user("qo")
+        r1 = _mk_recording(user, title="A", file_size=100)
+        r2 = _mk_recording(user, title="B", file_size=200)
+        _mk_recording(other, title="Theirs", file_size=999)
+        client = app.test_client()
+        _login(client, user)
+        seen = []
+
+        def _fake_check_room(u, needed=0):
+            seen.append((u.id, needed))
+
+        with _endpoint_mocks(), patch("src.services.storage_quota.check_room",
+                                      side_effect=_fake_check_room):
+            resp = client.post("/api/recordings/merge", json={"recording_ids": [r1.id, r2.id]})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        assert seen == [(user.id, 300)]

@@ -103,6 +103,7 @@ EVENTS = {
     'recording.reprocessed': ('change', frozenset({'kind'})),
     'recording.job.canceled': ('change', frozenset({'kind'})),
     'recording.trimmed': ('change', frozenset({'start', 'end', 'removed_segments'})),
+    'recording.merged': ('change', frozenset({'count'})),
     # A meeting bot sent, told to leave, or failed (src/services/meeting_bots/).
     # Never the meeting URL or the provider's handle of the bot.
     'meeting_bot.created': ('change', frozenset({'bot_id', 'platform', 'provider'})),

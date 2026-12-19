@@ -456,6 +456,7 @@ def export_existing_recordings():
 
 @recordings_bp.route('/api/recordings/merge', methods=['POST'])
 @login_required
+@audit.emits('recording.merged')
 def merge_recordings_endpoint():
     """Merge two or more of the current user's recordings into a new one.
 
@@ -538,7 +539,7 @@ def merge_recordings_endpoint():
     if not delete_originals and not remove_original_audio:
         from src.services.storage_quota import check_room, StorageQuotaExceeded
         merged_bytes = db.session.query(db.func.coalesce(db.func.sum(Recording.file_size), 0)).filter(
-            Recording.id.in_([int(i) for i in recording_ids if str(i).isdigit()]),
+            Recording.id.in_(recording_ids),
             owned_condition(current_user), Recording.audio_deleted_at.is_(None)).scalar() or 0
         try:
             check_room(current_user, int(merged_bytes))
