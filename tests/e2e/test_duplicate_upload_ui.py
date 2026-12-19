@@ -170,7 +170,7 @@ def test_with_the_setting_on_the_second_upload_is_the_earlier_recording(browser)
             page.locator("[data-queue-panel]").first.screenshot(path=os.path.join(SHOTS, "duplicate-replay-queue.png"))
 
         # A click on the row opens the earlier recording
-        with page.expect_response(re.compile(rf"/api/recordings/{first['id']}$"), timeout=WAIT):
+        with page.expect_response(re.compile(rf"/api/recordings/{first['id']}(?:\?.*)?$"), timeout=WAIT):
             row.locator(".queue-row__title").click()
         page.wait_for_function("(id) => location.pathname.endsWith('/recordings/' + id) "
                                "|| localStorage.getItem('lastSelectedRecordingId') === String(id)",

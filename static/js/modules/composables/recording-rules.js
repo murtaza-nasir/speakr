@@ -36,6 +36,8 @@ export function useRecordingRules({ foldersEnabled, canDeleteRecordings, filterF
         canReprocessTranscription: rules.canReprocessTranscription,
         canReprocessSummary: rules.canReprocessSummary,
         canTranslate: rules.canTranslate,
+        hasTranscription: rules.hasTranscription,
+        hasTranslation: rules.hasTranslation,
         canResetRecording: rules.canResetRecording,
         hasReprocessActions: rules.hasReprocessActions,
         canRegenerateTitle: rules.canRegenerateTitle,

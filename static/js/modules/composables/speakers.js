@@ -74,7 +74,7 @@ export function useSpeakers(state, utils, processedTranscription) {
     // The modal's list, filter, name fields and player live in
     // speaker-modal.js; this file keeps opening, saving, auto-identify and
     // the per-line edits.
-    const openSpeakerModal = () => {
+    const openSpeakerModalNow = () => {
         if (!selectedRecording.value) return;
         // This run's transcription will replace the transcript: no edit now.
         if (isTranscriptNotReadyStatus(selectedRecording.value?.status)) {
@@ -130,6 +130,33 @@ export function useSpeakers(state, utils, processedTranscription) {
 
         // Load voice-based suggestions if embeddings are available
         loadVoiceSuggestions();
+    };
+
+    let speakerModalOpening = false;
+    const openSpeakerModal = () => {
+        const initial = selectedRecording.value;
+        if (!initial) return;
+        // This run's transcription will replace the transcript: no edit now.
+        if (isTranscriptNotReadyStatus(initial.status)) {
+            showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
+            return;
+        }
+        if (!('transcription' in initial) && initial.id !== 'incognito' && !initial.incognito
+            && typeof utils.ensureFullTranscript === 'function') {
+            if (speakerModalOpening) return;
+            speakerModalOpening = true;
+            const id = initial.id;
+            return Promise.resolve()
+                .then(() => utils.ensureFullTranscript())
+                .catch(() => null)
+                .then(() => {
+                    speakerModalOpening = false;
+                    const current = selectedRecording.value;
+                    if (!current || current.id !== id || !('transcription' in current)) return;
+                    openSpeakerModalNow();
+                });
+        }
+        openSpeakerModalNow();
     };
 
     const getIdentifiedSpeakers = () => {

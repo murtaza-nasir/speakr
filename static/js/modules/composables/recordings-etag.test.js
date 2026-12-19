@@ -156,27 +156,31 @@ describe('conditional requests for the recording list', () => {
 });
 
 describe('conditional requests for the recording detail', () => {
-    it('revalidates the detail and reuses it on 304', async () => {
-        const full = { id: 5, title: 'Full', status: 'COMPLETED', transcription: 'text' };
+    const detailId = (url) => Number(String(url).replace(/^\/api\/recordings\//, '').split('?')[0]);
+    const metadataUrl = (id) => `/api/recordings/${id}?include=metadata`;
+
+    it('revalidates the metadata detail and reuses it on 304', async () => {
+        const meta = { id: 5, title: 'Metadata', status: 'COMPLETED', has_transcription: true };
         globalThis.fetch = vi.fn()
-            .mockResolvedValueOnce(jsonResponse(full, 'W/"detail-1"'))
+            .mockResolvedValueOnce(jsonResponse(meta, 'W/"meta-1"'))
             .mockResolvedValueOnce(notModified());
         const { state, composable } = setup();
 
         await composable.selectRecording({ id: 5, title: 'Row' });
-        expect(state.selectedRecording.value).toEqual(full);
+        expect(globalThis.fetch.mock.calls[0][0]).toBe(metadataUrl(5));
+        expect(state.selectedRecording.value).toEqual(meta);
 
         await composable.selectRecording({ id: 5, title: 'Row' });
-        expect(sentHeaders(globalThis.fetch.mock.calls[1])['If-None-Match']).toBe('W/"detail-1"');
+        expect(sentHeaders(globalThis.fetch.mock.calls[1])['If-None-Match']).toBe('W/"meta-1"');
         expect(globalThis.fetch.mock.calls.map((call) => call[1].cache)).toEqual(['no-store', 'no-store']);
-        expect(state.selectedRecording.value).toEqual(full);
+        expect(state.selectedRecording.value).toEqual(meta);
     });
 
     it('does not bring back an unsaved edit of the open recording on the next 304', async () => {
-        const full = { id: 5, title: 'Full', status: 'COMPLETED', transcription: 'text', notes: 'Saved notes',
-                       summary: 'Saved summary', tags: [{ id: 1 }] };
+        const meta = { id: 5, title: 'Metadata', status: 'COMPLETED', has_transcription: true,
+                       notes: 'Saved notes', summary: 'Saved summary', tags: [{ id: 1 }] };
         globalThis.fetch = vi.fn()
-            .mockResolvedValueOnce(jsonResponse(full, 'W/"detail-1"'))
+            .mockResolvedValueOnce(jsonResponse(meta, 'W/"meta-1"'))
             .mockResolvedValue(notModified());
         const { state, composable } = setup({ recordings: ref([{ id: 5, title: 'Row' }]) });
 
@@ -191,19 +195,19 @@ describe('conditional requests for the recording detail', () => {
 
         await composable.selectRecording({ id: 5, title: 'Row' });
         expect(state.selectedRecording.value).not.toBe(opened);
-        expect(state.selectedRecording.value).toEqual(full);
+        expect(state.selectedRecording.value).toEqual(meta);
 
-        state.selectedRecording.value.transcription = 'changed again';
+        state.selectedRecording.value.title = 'changed again';
         await composable.selectRecording({ id: 5, title: 'Row' });
-        expect(state.selectedRecording.value).toEqual(full);
+        expect(state.selectedRecording.value).toEqual(meta);
     });
 
     it('drops a cached detail after the recording is no longer accessible', async () => {
-        const full = { id: 5, title: 'Full', status: 'COMPLETED', transcription: 'text' };
+        const meta = { id: 5, title: 'Metadata', status: 'COMPLETED', has_transcription: true };
         globalThis.fetch = vi.fn()
-            .mockResolvedValueOnce(jsonResponse(full, 'W/"detail-1"'))
+            .mockResolvedValueOnce(jsonResponse(meta, 'W/"meta-1"'))
             .mockResolvedValueOnce({ ok: false, status: 404, headers: { get: () => null }, json: vi.fn() })
-            .mockResolvedValueOnce(jsonResponse(full, 'W/"detail-1"'));
+            .mockResolvedValueOnce(jsonResponse(meta, 'W/"meta-1"'));
         const { composable } = setup();
 
         await composable.selectRecording({ id: 5, title: 'Row' });
@@ -212,10 +216,34 @@ describe('conditional requests for the recording detail', () => {
         expect(sentHeaders(globalThis.fetch.mock.calls[2])['If-None-Match']).toBeUndefined();
     });
 
+    it('keeps metadata and full transcript answers in separate cache entries', async () => {
+        const meta = { id: 5, status: 'COMPLETED', has_transcription: true };
+        const full = { id: 5, status: 'COMPLETED', transcription: 'text' };
+        globalThis.fetch = vi.fn(async (url) => (
+            url.includes('include=metadata')
+                ? jsonResponse(meta, 'W/"meta-5"')
+                : jsonResponse(full, 'W/"full-5"')
+        ));
+        const { state, composable } = setup();
+
+        await composable.selectRecording({ id: 5, title: 'Row' });
+        expect(state.selectedRecording.value).toEqual(meta);
+        // The full URL has no cached tag from the metadata answer.
+        expect(await composable.ensureFullTranscript()).toEqual(full);
+        expect(state.selectedRecording.value).toEqual(full);
+        expect(globalThis.fetch.mock.calls[1][0]).toBe('/api/recordings/5');
+        expect(sentHeaders(globalThis.fetch.mock.calls[1])['If-None-Match']).toBeUndefined();
+
+        await composable.fetchRecordingDetail(5);
+        expect(sentHeaders(globalThis.fetch.mock.calls[2])['If-None-Match']).toBe('W/"full-5"');
+        await composable.fetchRecordingMetadata(5);
+        expect(sentHeaders(globalThis.fetch.mock.calls[3])['If-None-Match']).toBe('W/"meta-5"');
+    });
+
     it('keeps at most twenty details', async () => {
         globalThis.fetch = vi.fn(async (url) => {
-            const id = Number(url.split('/').pop());
-            return jsonResponse({ id, status: 'COMPLETED' }, `W/"detail-${id}"`);
+            const id = detailId(url);
+            return jsonResponse({ id, status: 'COMPLETED', has_transcription: true }, `W/"detail-${id}"`);
         });
         const { composable } = setup();
         for (let id = 1; id <= 21; id += 1) await composable.selectRecording({ id });
@@ -225,24 +253,28 @@ describe('conditional requests for the recording detail', () => {
         expect(sentHeaders(globalThis.fetch.mock.calls.at(-1))['If-None-Match']).toBe('W/"detail-21"');
     });
 
-    it('limits the text the details hold together', async () => {
+    it('limits the text the full details hold together', async () => {
         const long = 'x'.repeat(3 * 1024 * 1024);
         globalThis.fetch = vi.fn(async (url) => {
-            const id = Number(url.split('/').pop());
+            const id = detailId(url);
             // Recording 9 alone is over the limit; 1 to 3 are 3 MB each.
             const transcription = id === 9 ? long.repeat(3) : long;
             return jsonResponse({ id, status: 'COMPLETED', transcription }, `W/"detail-${id}"`);
         });
         const { composable } = setup();
-        for (const id of [1, 2, 3, 9]) await composable.selectRecording({ id });
-
         const tagSentFor = async (id) => {
-            await composable.selectRecording({ id });
+            await composable.fetchRecordingDetail(id);
             return sentHeaders(globalThis.fetch.mock.calls.at(-1))['If-None-Match'];
         };
-        // The third detail pushed the first out; the one over the limit was never kept.
+        // The one over the limit was never kept.
         expect(await tagSentFor(9)).toBeUndefined();
+        expect(await tagSentFor(9)).toBeUndefined();
+        // The third detail pushed the first out; the second and third stay.
+        expect(await tagSentFor(1)).toBeUndefined();
+        expect(await tagSentFor(2)).toBeUndefined();
+        expect(await tagSentFor(3)).toBeUndefined();
         expect(await tagSentFor(3)).toBe('W/"detail-3"');
+        expect(await tagSentFor(2)).toBe('W/"detail-2"');
         expect(await tagSentFor(1)).toBeUndefined();
     });
 });

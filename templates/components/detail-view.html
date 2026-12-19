@@ -39,7 +39,7 @@
          data-phone-record says whether the full record has arrived ('full')
          or the page still shows the list's row of the recording ('row'). -->
     <div v-if="isMobile" class="ph-detail" data-phone-detail
-         :data-phone-record="selectedRecording.transcription !== undefined ? 'full' : 'row'">
+         :data-phone-record="(selectedRecording.transcription !== undefined || selectedRecording.has_transcription !== undefined) ? 'full' : 'row'">
         <!-- The files of the recording, docked above or below the notes -->
         <template v-if="mobileTab === 'notes'">{% with files_place = 'above' %}{% include 'components/detail/attachments.html' %}{% endwith %}</template>
         <div class="ph-scroll" :class="{ 'ph-scroll--fill': phoneFill }" data-phone-scroll

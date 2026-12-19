@@ -21,7 +21,7 @@ function memoryStorage() {
     };
 }
 
-function setup({ segments = SEGMENTS, saveOk = true, confirm = true, autosave = false, translation = false, serverSegments = null, incognito = false, status = ['COMPLETED'] } = {}) {
+function setup({ segments = SEGMENTS, saveOk = true, confirm = true, autosave = false, translation = false, serverSegments = null, incognito = false, status = ['COMPLETED'], metadata = false, flags = {} } = {}) {
     const classes = new Set();
     const requests = [];
     const asked = [];
@@ -47,7 +47,8 @@ function setup({ segments = SEGMENTS, saveOk = true, confirm = true, autosave = 
         return { ok: true, json: async () => (url === '/speakers' ? [] : { success: true, suggestions: {} }) };
     };
     const text = JSON.stringify(segments);
-    const recording = { id: 7, status: 'COMPLETED', summary: 'Old summary', transcription: text, transcription_translation: translation ? text : null, incognito };
+    const fullRecording = { id: 7, status: 'COMPLETED', summary: 'Old summary', transcription: text, transcription_translation: translation ? text : null, incognito };
+    const recording = metadata ? { id: 7, status: 'COMPLETED', summary: 'Old summary', ...flags } : fullRecording;
     const saved = [];
     const errors = [];
     const state = {
@@ -69,7 +70,7 @@ function setup({ segments = SEGMENTS, saveOk = true, confirm = true, autosave = 
         saveTranscriptionContent: async (content) => { saved.push(content); if (saveOk) recording.transcription = content; return saveOk; },
     });
     const drafts = createDraftStore(globalThis.localStorage);
-    return { state, api, saved, errors, requests, asked, toasts, classes, recording, drafts, model: () => state.asrEditorSession.value.model };
+    return { state, api, utils, saved, errors, requests, asked, toasts, classes, recording, fullRecording, drafts, model: () => state.asrEditorSession.value.model };
 }
 
 describe('the segment editor session', () => {
@@ -415,6 +416,158 @@ describe('the segment editor session', () => {
         await api.closeAsrEditorModal();
         await api.openAsrEditorModal();
         expect(state.asrEditorSession.value.initialIndex).toBeNull();
+    });
+    describe('a metadata recording without its transcript', () => {
+        it('loads the full record before opening the editor', async () => {
+            const ctx = setup({ metadata: true, flags: { has_transcription: true } });
+            let finish;
+            const gate = new Promise((resolve) => { finish = resolve; });
+            ctx.utils.ensureFullTranscript = vi.fn(async () => {
+                await gate;
+                ctx.state.selectedRecording.value = ctx.fullRecording;
+                ctx.state.recordings.value[0] = ctx.fullRecording;
+                return ctx.fullRecording;
+            });
+
+            const opening = ctx.api.openAsrEditorModal();
+            await Promise.resolve();
+            expect(ctx.state.showAsrEditorModal.value).toBe(false);
+            expect(ctx.utils.ensureFullTranscript).toHaveBeenCalledTimes(1);
+            // A second click while loading does not start another load
+            await ctx.api.openAsrEditorModal();
+            expect(ctx.utils.ensureFullTranscript).toHaveBeenCalledTimes(1);
+            expect(ctx.state.showAsrEditorModal.value).toBe(false);
+            finish();
+            await opening;
+            expect(ctx.state.showAsrEditorModal.value).toBe(true);
+            expect(ctx.model().get(0).sentence).toBe('Good morning');
+        });
+
+        it('does not open when another recording was selected while loading', async () => {
+            const ctx = setup({ metadata: true, flags: { has_transcription: true } });
+            let finish;
+            const gate = new Promise((resolve) => { finish = resolve; });
+            ctx.utils.ensureFullTranscript = vi.fn(async () => {
+                await gate;
+                return ctx.fullRecording;
+            });
+
+            const opening = ctx.api.openAsrEditorModal();
+            await Promise.resolve();
+            ctx.state.selectedRecording.value = { id: 8, status: 'COMPLETED', has_transcription: true };
+            finish();
+            await opening;
+            expect(ctx.state.showAsrEditorModal.value).toBe(false);
+            expect(ctx.state.asrEditorSession.value).toBe(null);
+        });
+
+        it('does not open when the translation mode changed while loading', async () => {
+            const ctx = setup({ metadata: true, flags: { has_transcription: true } });
+            let finish;
+            const gate = new Promise((resolve) => { finish = resolve; });
+            ctx.utils.ensureFullTranscript = vi.fn(async () => {
+                await gate;
+                return ctx.fullRecording;
+            });
+
+            const opening = ctx.api.openAsrEditorModal();
+            await Promise.resolve();
+            ctx.state.viewingTranslation.value = true;
+            finish();
+            await opening;
+            expect(ctx.state.showAsrEditorModal.value).toBe(false);
+            expect(ctx.state.asrEditorSession.value).toBe(null);
+        });
+
+        it('does not open when the full record did not arrive', async () => {
+            const ctx = setup({ metadata: true, flags: { has_transcription: true } });
+            ctx.utils.ensureFullTranscript = vi.fn(async () => null);
+
+            await ctx.api.openAsrEditorModal();
+            expect(ctx.state.showAsrEditorModal.value).toBe(false);
+            expect(ctx.state.asrEditorSession.value).toBe(null);
+            expect(ctx.errors).toEqual([]);
+        });
+
+        it('refuses to save without the transcript when the full record is missing', async () => {
+            const ctx = setup();
+            await ctx.api.openAsrEditorModal();
+            const metadata = { id: 7, status: 'COMPLETED', has_transcription: true };
+            ctx.state.selectedRecording.value = metadata;
+            ctx.utils.ensureFullTranscript = vi.fn(async () => null);
+            const before = ctx.requests.length;
+
+            expect(await ctx.api.saveAsrTranscription(true)).toBe(false);
+            expect(ctx.utils.ensureFullTranscript).toHaveBeenCalledTimes(1);
+            expect(ctx.errors).toContain('errors.saveTranscriptionFailedDetail');
+            expect(ctx.requests.slice(before).some((request) => request.url.endsWith('/update_transcript'))).toBe(false);
+        });
+
+        it('does not save when the editor session closed while the full record loaded', async () => {
+            const ctx = setup();
+            await ctx.api.openAsrEditorModal();
+            const metadata = { id: 7, status: 'COMPLETED', has_transcription: true };
+            ctx.state.selectedRecording.value = metadata;
+            let finish;
+            const gate = new Promise((resolve) => { finish = resolve; });
+            ctx.utils.ensureFullTranscript = vi.fn(async () => {
+                await gate;
+                return ctx.fullRecording;
+            });
+            const before = ctx.requests.length;
+
+            const saving = ctx.api.saveAsrTranscription(true);
+            await Promise.resolve();
+            ctx.state.asrEditorSession.value = null;
+            finish();
+            expect(await saving).toBe(false);
+            expect(ctx.requests.slice(before).some((request) => request.url.endsWith('/update_transcript'))).toBe(false);
+        });
+
+        it('saves after loading the full record when the selection became metadata', async () => {
+            const ctx = setup();
+            await ctx.api.openAsrEditorModal();
+            ctx.model().setText(0, 'Hello');
+            ctx.state.selectedRecording.value = { id: 7, status: 'COMPLETED', has_transcription: true };
+            ctx.utils.ensureFullTranscript = vi.fn(async () => {
+                ctx.state.selectedRecording.value = ctx.fullRecording;
+                return ctx.fullRecording;
+            });
+
+            expect(await ctx.api.saveAsrTranscription(true)).toBe(true);
+            expect(ctx.utils.ensureFullTranscript).toHaveBeenCalledTimes(1);
+            expect(ctx.saved.length).toBe(1);
+            expect(JSON.parse(ctx.saved[0])[0].sentence).toBe('Hello');
+        });
+
+        it('keeps metadata metadata when the selection is replaced during a speaker save', async () => {
+            const ctx = setup();
+            await ctx.api.openAsrEditorModal();
+            const metaSelected = {
+                id: 7, status: 'COMPLETED', has_transcription: false,
+                has_transcription_translation: false, has_translation: false,
+            };
+            const metaRow = { ...metaSelected };
+            const baseFetch = globalThis.fetch;
+            let swapped = false;
+            globalThis.fetch = async (url, options = {}) => {
+                if (url === '/recording/7/update_transcript') {
+                    ctx.state.selectedRecording.value = metaSelected;
+                    ctx.state.recordings.value = [metaRow];
+                    swapped = true;
+                }
+                return baseFetch(url, options);
+            };
+            ctx.model().renameSpeaker('SPEAKER_00', 'Dana Lee', { match: { label: 'SPEAKER_00', name: 'Dana Lee' } });
+
+            expect(await ctx.api.saveAsrTranscription(true)).toBe(true);
+            expect(swapped).toBe(true);
+            for (const record of [metaSelected, metaRow]) {
+                expect('transcription' in record).toBe(false);
+                expect(record.has_transcription).toBe(true);
+                expect(record.participants).toBe('Dana Lee');
+            }
+        });
     });
 });
 

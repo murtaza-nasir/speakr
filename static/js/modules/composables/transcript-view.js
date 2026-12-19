@@ -101,8 +101,14 @@ export function useTranscriptView({
     processedTranscription, transcriptionViewMode, recordingId, recordingTitle, relayoutOn = [], scrollSegmentIntoView, t = (key) => key,
     name = '', source: ownSource = null, sentences: ownSentences = null, segmentAttribute = 'data-segment-index',
     placeKey = recordingId, print = 'windowed',
+    // Lazy transcripts: complete() is false while more windows remain to
+    // load. ensureIndex(index) loads the window holding a segment, loadAll()
+    // loads the whole transcript, and loadMore()/canLoadMore() fetch the next
+    // window as the reader nears the end of what is loaded.
+    isComplete = null, ensureIndex = null, loadAll = null, loadMore = null, canLoadMore = null,
 }) {
     const { shallowReactive, reactive, computed, watch, nextTick } = Vue;
+    const complete = () => (typeof isComplete === 'function' ? !!isComplete() : true);
 
     // A bare data-tv-list attribute is the list without a name
     const LIST = `[data-tv-list="${name}"]`;
@@ -118,6 +124,7 @@ export function useTranscriptView({
 
     // The find bar: what is searched for, and the matches as { index, start,
     // end } with the segment's index, in reading order.
+    let findOpening = false;
     const find = reactive({ open: false, query: '', total: 0, current: -1 });
     let matches = [];
     let sentences = [];
@@ -195,7 +202,7 @@ export function useTranscriptView({
         const { before, after } = model.layout(range);
         view.before = before;
         view.after = after;
-        view.windowed = !model.whole;
+        view.windowed = !complete() || !model.whole;
         if (find.open) schedulePaint();
     };
 
@@ -260,6 +267,18 @@ export function useTranscriptView({
         schedule();
     };
 
+    // Load the next window as the reader reaches the end of the loaded part.
+    let moreRequest = null;
+    const requestMore = () => {
+        if (moreRequest || typeof loadMore !== 'function' || typeof canLoadMore !== 'function') return;
+        let wanted = false;
+        try { wanted = !!canLoadMore(); } catch (_) { wanted = false; }
+        if (!wanted) return;
+        let pending;
+        try { pending = loadMore(); } catch (_) { pending = null; }
+        moreRequest = Promise.resolve(pending).catch(() => {}).finally(() => { moreRequest = null; });
+    };
+
     function update() {
         frame = 0;
         const list = activeList();
@@ -268,6 +287,7 @@ export function useTranscriptView({
         const changed = measure(list);
         const at = frameOf(list);
         const next = model.range(at.y, at.height, OVERSCAN);
+        if (next.end >= model.units().length) requestMore();
         const moved = next.start !== range.start || next.end !== range.end || shownFor !== model.units();
         if (!moved && !changed) return;
         if (moved) anchor = anchorIn(list, at, next);
@@ -278,7 +298,7 @@ export function useTranscriptView({
     /** The segment at the top of the view and how far it is scrolled, or null. */
     const topSegment = () => {
         const list = activeList();
-        if (!list || model.whole) return null;
+        if (!list || !view.windowed) return null;
         const at = frameOf(list);
         // The list has not been scrolled: there is no place to keep, and
         // whatever is above its first unit (padding, a legend) stays in view
@@ -325,6 +345,7 @@ export function useTranscriptView({
     }) : null;
 
     watch(source, relayout, { immediate: true });
+    if (typeof isComplete === 'function') watch(() => complete(), () => relayout());
     // The list is laid out again (the transcript tab of a phone, another
     // theme, timestamps switched on): measure it once it is on the page.
     if (relayoutOn.length) watch(relayoutOn, () => nextTick(schedule), { flush: 'post' });
@@ -339,10 +360,10 @@ export function useTranscriptView({
 
     const segmentElement = (list, index) => list.querySelector(`[${segmentAttribute}="${index}"]`);
 
-    /** Bring a segment into view; a segment outside the window is rendered first. */
-    const revealSegment = (index) => {
+    /** Bring a segment into view when its window is loaded. */
+    const revealLoaded = (index) => {
         const list = activeList();
-        if (!list || index === null || index === undefined) return;
+        if (!list) return;
         const el = segmentElement(list, index);
         if (el) {
             scrollSegmentIntoView(el);
@@ -359,6 +380,22 @@ export function useTranscriptView({
             const found = segmentElement(list, index);
             if (found) scrollSegmentIntoView(found);
         }));
+    };
+
+    /** Bring a segment into view; a segment outside the window is loaded and rendered first. */
+    const revealSegment = (index) => {
+        if (index === null || index === undefined) return Promise.resolve();
+        if (!complete() && typeof ensureIndex === 'function') {
+            const place = placeKey ? placeKey() : null;
+            let pending;
+            try { pending = ensureIndex(index); } catch (_) { pending = null; }
+            return Promise.resolve(pending).catch(() => null).then(() => {
+                if (placeKey && placeKey() !== place) return;
+                return nextTick().then(() => revealLoaded(index));
+            });
+        }
+        revealLoaded(index);
+        return Promise.resolve();
     };
 
     // ---- find ------------------------------------------------------------------
@@ -418,18 +455,49 @@ export function useTranscriptView({
         if (!paintFrame) paintFrame = requestAnimationFrame(paint);
     }
 
+    let findLoadPending = false;
+    const requestFindLoad = () => {
+        if (complete() || findLoadPending || typeof loadAll !== 'function') return;
+        findLoadPending = true;
+        const place = placeKey ? placeKey() : null;
+        let pending;
+        try { pending = loadAll(); } catch (_) { pending = null; }
+        Promise.resolve(pending).catch(() => null).then((ok) => {
+            findLoadPending = false;
+            if (!ok || (placeKey && placeKey() !== place)) return;
+            if (find.open) search();
+        });
+    };
+
     const search = () => {
-        if (!find.open) sentences = [];
-        else if (ownSentences) sentences = ownSentences();
+        if (!find.open) {
+            sentences = [];
+            matches = [];
+            find.total = 0;
+            find.current = -1;
+            schedulePaint();
+            return;
+        }
+        // Never search a partial transcript: load it all first, then search.
+        if (!complete()) {
+            sentences = [];
+            matches = [];
+            find.total = 0;
+            find.current = -1;
+            schedulePaint();
+            requestFindLoad();
+            return;
+        }
+        if (ownSentences) sentences = ownSentences();
         else sentences = ((processedTranscription.value || {}).simpleSegments || []).map((segment) => segment.sentence || '');
-        matches = find.open ? findMatches(sentences, buildMatcher(find.query)) : [];
+        matches = findMatches(sentences, buildMatcher(find.query));
         find.total = matches.length;
         find.current = -1;
         schedulePaint();
     };
 
     const goToTranscriptMatch = (step) => {
-        if (!matches.length) return;
+        if (!complete() || !matches.length) return;
         if (find.current < 0) {
             // Start from what is on screen
             const top = topSegment();
@@ -442,9 +510,7 @@ export function useTranscriptView({
         schedulePaint();
     };
 
-    const openTranscriptFind = () => {
-        find.open = true;
-        search();
+    const focusFindInput = () => {
         nextTick(() => {
             const input = document.querySelector(`${FIND_BAR} input`);
             if (input) {
@@ -452,6 +518,27 @@ export function useTranscriptView({
                 input.select();
             }
         });
+    };
+    const openTranscriptFind = () => {
+        if (!complete()) {
+            // A lazy transcript: load the whole of it before searching.
+            if (findOpening) return Promise.resolve();
+            findOpening = true;
+            const place = placeKey ? placeKey() : null;
+            let pending;
+            try { pending = typeof loadAll === 'function' ? loadAll() : null; } catch (_) { pending = null; }
+            return Promise.resolve(pending).catch(() => null).then((ok) => {
+                findOpening = false;
+                if (!ok || (placeKey && placeKey() !== place)) return;
+                find.open = true;
+                search();
+                focusFindInput();
+            });
+        }
+        find.open = true;
+        search();
+        focusFindInput();
+        return Promise.resolve();
     };
     const closeTranscriptFind = () => {
         find.open = false;
@@ -491,12 +578,36 @@ export function useTranscriptView({
         if (el) el.remove();
         document.documentElement.classList.remove(PRINT_CLASS);
     };
-    const beginPrint = () => {
+    let printPending = false;
+    let printCommandPending = false;
+    const showPrintNotice = (state, message, retry = false) => {
         endPrint();
-        if ((!view.windowed && print !== 'always') || !activeList()) return;
+        const root = document.createElement('div');
+        root.id = PRINT_ID;
+        root.dataset.transcriptPrintState = state;
+        const p = document.createElement('p');
+        p.textContent = message;
+        root.appendChild(p);
+        if (retry) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = t('common.retry');
+            button.addEventListener('click', () => {
+                showPrintNotice('loading', t('common.loading'));
+                requestPrintTranscript();
+            });
+            root.appendChild(button);
+        }
+        document.body.appendChild(root);
+        document.documentElement.classList.add(PRINT_CLASS);
+    };
+    const buildPrintRoot = () => {
+        const old = document.getElementById(PRINT_ID);
+        if (old) old.remove();
         const transcript = processedTranscription.value || {};
         const root = document.createElement('div');
         root.id = PRINT_ID;
+        root.dataset.transcriptPrintState = 'full';
         const add = (tag, text) => {
             const el = document.createElement(tag);
             el.textContent = text;
@@ -515,13 +626,76 @@ export function useTranscriptView({
         document.body.appendChild(root);
         document.documentElement.classList.add(PRINT_CLASS);
     };
+    const requestPrintTranscript = () => {
+        if (printPending) return;
+        if (complete()) {
+            if (document.documentElement.classList.contains(PRINT_CLASS)) buildPrintRoot();
+            return;
+        }
+        if (typeof loadAll !== 'function') {
+            showPrintNotice('error', t('errors.loadRecordingsFailed'), false);
+            return;
+        }
+        printPending = true;
+        const place = placeKey ? placeKey() : null;
+        let pending;
+        try { pending = loadAll(); } catch (_) { pending = null; }
+        Promise.resolve(pending).catch(() => null).then((ok) => {
+            printPending = false;
+            if (placeKey && placeKey() !== place) return;
+            if (!document.documentElement.classList.contains(PRINT_CLASS)) return;
+            // The print stylesheet hides the page, so the list has no rects
+            // during a print that was already in progress; the full record
+            // in processedTranscription is all buildPrintRoot needs.
+            if (ok && complete()) buildPrintRoot();
+            else showPrintNotice('error', t('errors.loadRecordingsFailed'), true);
+        });
+    };
+    const beginPrint = () => {
+        endPrint();
+        if ((!view.windowed && print !== 'always') || !activeList()) return;
+        if (!complete()) {
+            // Never print a partial transcript: show that the full one is
+            // loading, start fetching it, and replace the notice when it is in.
+            showPrintNotice('loading', t('common.loading'));
+            requestPrintTranscript();
+            return;
+        }
+        buildPrintRoot();
+    };
     if (print) {
         window.addEventListener('beforeprint', beginPrint);
         window.addEventListener('afterprint', endPrint);
     }
 
+    // Ctrl/Cmd+P on a lazy transcript: load the whole transcript first, then
+    // print it, instead of letting the browser print the rendered part.
+    document.addEventListener('keydown', (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || String(event.key).toLowerCase() !== 'p') return;
+        if (!print || complete()) return;
+        const list = activeList();
+        if (!list) return;
+        if ([...document.querySelectorAll('.modal-overlay')].some((el) => el.getClientRects().length && !el.contains(list))) return;
+        event.preventDefault();
+        if (printCommandPending) return;
+        printCommandPending = true;
+        const place = placeKey ? placeKey() : null;
+        let pending;
+        try { pending = typeof loadAll === 'function' ? loadAll() : null; } catch (_) { pending = null; }
+        Promise.resolve(pending).catch(() => null).then((ok) => {
+            printCommandPending = false;
+            if (!ok || (placeKey && placeKey() !== place)) return;
+            window.print();
+        });
+    });
+
     return {
         transcriptView: view, revealSegment, refreshTranscriptView: schedule,
         transcriptFind: find, transcriptFindLabel, openTranscriptFind, closeTranscriptFind, toggleTranscriptFind, goToTranscriptMatch,
+        topSegmentIndex: () => {
+            if (placeKey && lastRecording !== placeKey()) return null;
+            const top = topSegment();
+            return top ? top.segment : null;
+        },
     };
 }

@@ -44,6 +44,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -55,7 +56,8 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, check_common, en, login, precondition_unmet  # noqa: E402
+from browser_checks import (PageProblems, check_common, en, login, metadata_patch,
+                            precondition_unmet, transcript_answer)  # noqa: E402
 from seed_recordings import TITLES  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
@@ -175,7 +177,8 @@ class App:
         items = listing.json().get("recordings", []) if listing.ok else []
         self.ids = {r["title"]: r["id"] for r in items if r.get("title") in TITLES}
         self.page.route(re.compile(r"/api/recordings/job-queue-status$"), self._status)
-        self.page.route(re.compile(r"/api/recordings/\d+$"), self._recording)
+        self.page.route(re.compile(r"/api/recordings/\d+(?:\?.*)?$"), self._recording)
+        self.page.route(re.compile(r"/api/v1/recordings/\d+/transcript(?:\?.*)?$"), self._transcript)
 
     def _dialog(self, dialog):
         self.dialogs.append(dialog.message)
@@ -186,14 +189,39 @@ class App:
 
     def _recording(self, route):
         """A seeded recording may be changed on its way to the page."""
-        recording_id = int(route.request.url.rsplit("/", 1)[1])
+        path = route.request.url.split("?")[0]
+        recording_id = int(path.rsplit("/", 1)[1])
         patch = self.patches.get(recording_id)
         if route.request.method != "GET" or not patch:
             return route.continue_()
         response = route.fetch()
         body = response.json()
-        body.update(patch)
+        fields = metadata_patch(patch) if "include=metadata" in route.request.url else patch
+        body.update(fields)
         route.fulfill(response=response, body=json.dumps(body), headers={**response.headers, "content-type": "application/json"})
+
+    def _transcript(self, route):
+        """The transcript windows of a recording whose transcript the test changes."""
+        if route.request.method != "GET":
+            return route.continue_()
+        url = route.request.url
+        path = url.split("?")[0]
+        recording_id = int(re.search(r"/api/v1/recordings/(\d+)/transcript$", path).group(1))
+        patch = self.patches.get(recording_id) or {}
+        translation = any(part.lower() in ("1", "true", "yes")
+                          for part in re.findall(r"translation=([^&]+)", url))
+        key = "transcription_translation" if translation else "transcription"
+        if key not in patch:
+            return route.continue_()
+        source = patch.get(key)
+        if not source:
+            return route.fulfill(status=404, content_type="application/json",
+                                 body=json.dumps({"error": "no translation" if translation else "no transcription"}))
+        body = transcript_answer(source, parse_qs(urlparse(url).query))
+        if translation:
+            body["translation"] = True
+            body["translation_language"] = patch.get("transcription_translation_language") or "es"
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
     # ---- the page ----------------------------------------------------------
 

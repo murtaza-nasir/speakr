@@ -9,8 +9,12 @@ browser, the three things that arrangement relies on:
   the 304 itself;
 - a later plain request for the same address goes to the network again, so
   the answers were not kept in the HTTP cache of the browser;
-- a recording opened a second time in the app is answered 304 and is shown
-  in full from the copy the page holds.
+- a recording opened a second time in the app is answered 304 and its
+  transcript is shown from the copy the page holds.
+
+The recording page reads the metadata answer (``?include=metadata``) when it
+opens a recording; the full recording is requested only when an action needs
+every segment.
 
 It runs only with SPEAKR_BROWSER_SMOKE=1 against a running Speakr at
 SPEAKR_BASE_URL, the instance of the browser smoke test.
@@ -19,6 +23,7 @@ SPEAKR_BASE_URL, the instance of the browser smoke test.
 import os
 import re
 import sys
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -99,27 +104,46 @@ def test_a_script_receives_the_304_and_the_browser_keeps_no_copy(session, kind):
 def test_a_recording_opened_again_is_answered_304_and_shown_in_full(session):
     page, problems, ids = session
     meeting, other = ids[TITLES[1]], ids[TITLES[0]]
-    answers = []
-    page.on("response", lambda r: answers.append((r.status, r.request.headers.get("if-none-match")))
-            if re.search(rf"/api/recordings/{meeting}$", r.url) and r.request.method == "GET" else None)
+    metadata_answers = []
+    full_requests = []
+
+    def is_metadata(url):
+        parsed = urlparse(url)
+        return (re.search(rf"/api/recordings/{meeting}$", parsed.path) is not None
+                and parse_qs(parsed.query).get("include") == ["metadata"])
+
+    def on_response(r):
+        if r.request.method == "GET" and is_metadata(r.url):
+            metadata_answers.append((r.status, r.request.headers.get("if-none-match")))
+
+    def on_request(request):
+        if request.method == "GET":
+            parsed = urlparse(request.url)
+            if re.search(rf"/api/recordings/{meeting}$", parsed.path) and not parsed.query:
+                full_requests.append(request.url)
+
+    page.on("response", on_response)
+    page.on("request", on_request)
     problems.reset()
 
     page.goto(f"{BASE}/recordings/{meeting}")
     page.locator(SEGMENT).first.wait_for(state="visible", timeout=60000)
     segments = page.locator(SEGMENT).count()
-    assert segments > 0 and answers and answers[0][0] == 200
+    assert segments > 0 and metadata_answers and metadata_answers[0][0] == 200
+    assert not full_requests, f"opening the recording downloaded the full record: {full_requests}"
 
     # Another recording, then the first one again, without leaving the page.
     def open_from_list(title, recording_id):
-        with page.expect_response(re.compile(rf"/api/recordings/{recording_id}$"), timeout=30000):
+        with page.expect_response(re.compile(rf"/api/recordings/{recording_id}\?include=metadata$"), timeout=30000):
             page.get_by_text(title, exact=True).first.click()
         page.locator(SEGMENT).first.wait_for(state="visible", timeout=60000)
 
     open_from_list(TITLES[0], other)
-    before = len(answers)
+    before = len(metadata_answers)
     open_from_list(TITLES[1], meeting)
     page.wait_for_timeout(500)
-    again = answers[before:]
-    assert again and again[0][0] == 304 and again[0][1], answers
+    again = metadata_answers[before:]
+    assert again and again[0][0] == 304 and again[0][1], metadata_answers
     assert page.locator(SEGMENT).count() == segments
+    assert not full_requests, f"the revalidated metadata was followed by a full download: {full_requests}"
     check_common(page, problems, "recording opened again")

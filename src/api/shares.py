@@ -100,8 +100,9 @@ def public_transcript(transcription_str):
 # Derived from the page and everything it loads: templates/share.html, its
 # includes (components/detail/_transcript-find.html, the transcript-turn slot
 # of every UI theme), static/js/share-page.js and the modules that script
-# imports (composables/transcript-view.js for noMatches, utils/toast.js for
-# toast.dismiss, and the pure helpers that translate nothing). Every key was
+# imports (composables/transcript-view.js for noMatches and the print error
+# errors.loadRecordingsFailed, utils/toast.js for toast.dismiss, and the pure
+# helpers that translate nothing). Every key was
 # checked; the copy confirmations are passed from share-page.js to copy()
 # rather than written inline as t('messages.…'), which is why messages is
 # here. A new t('namespace.…') call on the page needs its namespace added.
@@ -109,6 +110,7 @@ SHARE_PAGE_I18N_NAMESPACES = frozenset({
     'attachments',
     'buttons',
     'common',
+    'errors',
     'fileSize',
     'findReplace',
     'help',

@@ -196,11 +196,12 @@ class Session:
         listing = self.page.request.get(f"{BASE}/api/recordings?per_page=50")
         items = listing.json().get("recordings", []) if listing.ok else []
         self.ids = {r["title"]: r["id"] for r in items if r.get("title") in TITLES}
-        self.page.route(re.compile(r"/api/recordings/\d+$"), self._recording)
+        self.page.route(re.compile(r"/api/recordings/\d+(?:\?.*)?$"), self._recording)
         self.problems.reset()
 
     def _recording(self, route):
-        patch = self.patches.get(int(route.request.url.rsplit("/", 1)[1]))
+        path = route.request.url.split("?")[0]
+        patch = self.patches.get(int(path.rsplit("/", 1)[1]))
         if route.request.method != "GET" or not patch:
             return route.continue_()
         response = route.fetch()

@@ -45,6 +45,85 @@ def fetch_unconditional(route):
     return route.fetch(headers=headers)
 
 
+def metadata_patch(fields):
+    """A recording patch as the metadata answer of GET /api/recordings/<id>?include=metadata carries it.
+
+    The metadata answer has no transcript bodies, only whether each exists.
+    """
+    out = dict(fields)
+    for key, flag in (("transcription", "has_transcription"),
+                      ("transcription_translation", "has_transcription_translation")):
+        if key in out:
+            out[flag] = bool(out.pop(key))
+    return out
+
+
+def transcript_answer(source, query=None):
+    """The answer of GET /api/v1/recordings/<id>/transcript?format=json for a stored transcript value.
+
+    `source` is the stored transcript (a JSON segment list or plain text);
+    `query` is the parsed query string of the request (start, end, max_segments).
+    """
+    query = query or {}
+    try:
+        raw = json.loads(source) if isinstance(source, str) else source
+    except (TypeError, ValueError):
+        raw = None
+    if not isinstance(raw, list):
+        return {"format": "json", "kind": "plain", "segments": [],
+                "raw": "" if source is None else str(source)}
+    canonical = []
+    for index, segment in enumerate(raw):
+        if not isinstance(segment, dict):
+            continue
+        text = segment.get("sentence")
+        if text is None:
+            text = segment.get("text", "")
+        text = "" if text is None else str(text)
+        speaker = segment.get("speaker") or None
+        canonical.append({
+            "index": index, "speaker": speaker,
+            "speaker_label": segment.get("speaker_label") or speaker,
+            "speaker_id": segment.get("speaker_id"),
+            "text": text, "sentence": text,
+            "start_time": segment.get("start_time", segment.get("start")),
+            "end_time": segment.get("end_time", segment.get("end")),
+        })
+
+    def number(name):
+        value = query.get(name, [None])[0]
+        if value is None or value == "":
+            return None
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
+    start, end = number("start"), number("end")
+    max_segments = query.get("max_segments", [None])[0]
+    try:
+        max_segments = int(max_segments) if max_segments is not None else None
+    except ValueError:
+        max_segments = None
+    picked = []
+    for segment in canonical:
+        s_time = segment["start_time"]
+        e_time = segment["end_time"] if segment["end_time"] is not None else s_time
+        if start is not None and (e_time is None or e_time < start):
+            continue
+        if end is not None and (s_time is None or s_time > end):
+            continue
+        picked.append(segment)
+    next_start = None
+    if max_segments is not None and len(picked) > max_segments:
+        next_start = picked[max_segments]["start_time"]
+        picked = picked[:max_segments]
+    body = {"format": "json", "kind": "segments", "segments": picked}
+    if next_start is not None:
+        body["next_start"] = next_start
+    return body
+
+
 def precondition_unmet(message):
     """Stop the test: the instance lacks what run_speakr.py gives it.
 

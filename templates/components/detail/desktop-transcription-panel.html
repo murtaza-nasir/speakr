@@ -43,7 +43,7 @@
 
             <!-- Find, for a transcript that is not rendered whole (the
                  browser's own find sees only the rendered part) -->
-            <button v-if="transcriptView.windowed"
+            <button v-if="transcriptView.windowed && processedTranscription.hasContent"
                     @click="toggleTranscriptFind"
                     class="btn btn--icon"
                     :title="t('findReplace.find')">
@@ -59,7 +59,7 @@
 
             <!-- Download with dropdown. Not for an incognito recording: the
                  download routes need a stored recording. -->
-            <div v-if="selectedRecording && selectedRecording.transcription && !selectedRecording.incognito" class="relative">
+            <div v-if="selectedRecording && hasTranscription(selectedRecording) && !selectedRecording.incognito" class="relative">
                 <button @click="showDownloadMenu = !showDownloadMenu"
                         data-download-toggle
                         class="btn btn--icon"
@@ -97,7 +97,7 @@
             <!-- Edit -->
             <button @click="openTranscriptionEditor"
                     :disabled="isTranscriptNotReady(selectedRecording)"
-                    v-if="selectedRecording && (viewingTranslation ? selectedRecording.transcription_translation : selectedRecording.transcription)"
+                    v-if="selectedRecording && (viewingTranslation ? hasTranslation(selectedRecording) : hasTranscription(selectedRecording))"
                     class="btn btn--icon"
                     :title="viewingTranslation ? t('tooltips.editTranslation') : t('tooltips.editTranscript')">
                 <i class="fas fa-pen"></i>
@@ -112,8 +112,31 @@
         <!-- The transcription at work -->
         {% with phone = False %}{% include 'components/detail/_transcript-progress.html' %}{% endwith %}
 
+        <!-- Lazy transcript loading states -->
+        <div v-if="processedTranscription.loading" class="text-center py-8" data-transcript-loading>
+            <div class="spinner spinner--lg mx-auto"></div>
+            <p class="text-sm text-[var(--text-muted)] mt-3" v-text="t('common.loading')"></p>
+        </div>
+        <div v-if="processedTranscription.loadError && processedTranscription.lazy"
+             class="banner banner--danger mb-3 flex items-start gap-2" role="alert" data-transcript-load-error>
+            <i class="fas fa-exclamation-triangle mt-0.5"></i>
+            <div class="flex-1"><span v-text="processedTranscription.loadError"></span></div>
+            <button type="button" class="btn btn--ghost" @click="retryTranscript" v-text="t('common.retry')"></button>
+        </div>
+        <div v-if="processedTranscription.fullLoading"
+             class="banner banner--info mb-3 flex items-center gap-2" data-transcript-full-loading>
+            <div class="spinner"></div>
+            <span v-text="t('common.loading')"></span>
+        </div>
+        <div v-if="processedTranscription.fullError"
+             class="banner banner--danger mb-3 flex items-start gap-2" role="alert" data-transcript-full-error>
+            <i class="fas fa-exclamation-triangle mt-0.5"></i>
+            <div class="flex-1"><span v-text="t('errors.loadRecordingsFailed')"></span></div>
+            <button type="button" class="btn btn--ghost" @click="ensureFullTranscript()" v-text="t('common.retry')"></button>
+        </div>
+
         <!-- No transcription state (only show if not processing and no transcription) -->
-        <div v-if="!isTranscribing(selectedRecording) && !selectedRecording.transcription" class="text-center py-8">
+        <div v-if="!isTranscribing(selectedRecording) && !processedTranscription.hasContent && !processedTranscription.loading && !processedTranscription.loadError" class="text-center py-8" data-transcript-empty>
             <i class="fas fa-file-text text-3xl text-[var(--text-muted)] mb-3"></i>
             <p class="text-[var(--text-muted)]" v-text="t('transcription.noTranscription')" data-i18n="transcription.noTranscription"></p>
         </div>
@@ -133,7 +156,7 @@
         </div>
 
         <!-- Empty translation state -->
-        <div v-if="viewingTranslation && !translationJobActive && !(selectedRecording && selectedRecording.transcription_translation)" class="text-center py-8">
+        <div v-if="viewingTranslation && !translationJobActive && !processedTranscription.loading && !processedTranscription.loadError && hasTranscription(selectedRecording) && !hasTranslation(selectedRecording)" class="text-center py-8" data-translation-empty>
             <i class="fas fa-language text-3xl text-[var(--text-muted)] mb-3"></i>
             <p class="text-[var(--text-muted)] mb-4" v-text="t('translation.noTranslation')" data-i18n="translation.noTranslation"></p>
             <template v-if="selectedRecording && selectedRecording.incognito">
@@ -185,7 +208,7 @@
         </div>
 
         <!-- Transcription Display (hide if it's an error, or while viewing an empty translation) -->
-        <div v-if="selectedRecording.transcription && !processedTranscription.isError && !(viewingTranslation && (translationJobActive || !(selectedRecording && selectedRecording.transcription_translation)))">
+        <div v-if="processedTranscription.hasContent && !processedTranscription.isError && !(viewingTranslation && translationJobActive)">
             <!-- Simple View -->
             <div v-if="!processedTranscription.hasDialogue || transcriptionViewMode === 'simple'"
                  class="transcription-simple-view">
@@ -247,6 +270,11 @@
                 </div>
                 <div class="tv-spacer tv-spacer--after" data-tv-after :style="{ height: transcriptView.after + 'px' }"></div>
             </div>
+        </div>
+        <div v-if="processedTranscription.loadingMore"
+             class="flex items-center justify-center gap-2 py-3 text-sm text-[var(--text-muted)]" data-transcript-loading-more>
+            <div class="spinner"></div>
+            <span v-text="t('common.loading')"></span>
         </div>
     </div>
 

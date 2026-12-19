@@ -4101,6 +4101,7 @@
       "invalid_asr_config": "Transkripcijas modeļa konfigurācija nav derīga.",
       "invalid_boolean_flag": "Parametram {{key}} jābūt true vai false",
       "invalid_boolean_value": "Vērtībai jābūt derīgai būla vērtībai (true/false, 1/0, yes/no)",
+      "invalid_include": "Nederīga include vērtība",
       "invalid_is_default": "Parametram is_default jābūt true vai false",
       "invalid_bulk_status_field": "Laukam jābūt „inbox”, „highlight” vai „archive”",
       "invalid_bulk_tag_action": "Darbībai jābūt „add” vai „remove”",

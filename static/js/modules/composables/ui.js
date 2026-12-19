@@ -1202,11 +1202,14 @@ export function useUI(state, utils, processedTranscription) {
 
         // Use our tracked duration (server-side) as fallback if browser duration is broken
         const maxTime = audioDuration.value || (isFinite(audio.duration) ? audio.duration : time);
+        const target = Math.max(0, Math.min(time, maxTime));
         try {
-            audio.currentTime = Math.max(0, Math.min(time, maxTime));
+            audio.currentTime = target;
         } catch (e) {
             console.warn('Seek failed:', e);
+            return;
         }
+        if (typeof utils.ensureTranscriptTime === 'function') return syncTranscriptAtTime(target);
     };
 
     const seekAudioByPercent = (percent) => {
@@ -1220,7 +1223,9 @@ export function useUI(state, utils, processedTranscription) {
             audio.currentTime = time;
         } catch (e) {
             console.warn('Seek by percent failed:', e);
+            return;
         }
+        if (typeof utils.ensureTranscriptTime === 'function') return syncTranscriptAtTime(time);
     };
 
     // Progress bar drag state
@@ -1489,6 +1494,108 @@ export function useUI(state, utils, processedTranscription) {
         return result;
     };
 
+    const isPartialTranscript = (transcription) => !!transcription
+        && (transcription.partial === true || transcription.complete === false);
+
+    const canLoadTranscriptTime = (transcription) =>
+        isPartialTranscript(transcription) && typeof utils.ensureTranscriptTime === 'function';
+
+    // How far the loaded part of a lazy transcript reaches. Its segments are
+    // a prefix of the whole transcript, so the last loaded end time is the
+    // coverage edge.
+    const loadedTranscriptEdge = (segments) => {
+        let last = null;
+        for (const segment of segments || []) {
+            if (!segment) continue;
+            const edge = segment.endTime ?? segment.startTime;
+            if (typeof edge !== 'number' || !Number.isFinite(edge)) continue;
+            if (last === null || edge > last) last = edge;
+        }
+        return last;
+    };
+
+    const loadedCoversTime = (segments, time) => {
+        if (!Number.isFinite(time)) return false;
+        const edge = loadedTranscriptEdge(segments);
+        return edge !== null && time <= edge;
+    };
+
+    const applyActiveSegment = (activeIndex, { forceScroll = false } = {}) => {
+        const changed = activeIndex !== currentPlayingSegmentIndex.value;
+        if (changed) currentPlayingSegmentIndex.value = activeIndex;
+        if (activeIndex !== null && (forceScroll || (changed && followPlayerMode.value))) {
+            scrollToActiveSegment(activeIndex);
+        }
+    };
+
+    // One loop of lazy window loads for playback per open recording and
+    // language: while it runs, later times replace the pending one so the
+    // last requested place wins. Another selection starts its own loop so a
+    // slow answer of the previous recording cannot hold it back.
+    let activeTimeRun = null;
+
+    const queueTranscriptTime = (time, { forceScroll = false } = {}) => {
+        if (!Number.isFinite(time) || typeof utils.ensureTranscriptTime !== 'function') return null;
+        const rec = selectedRecording.value;
+        if (!rec) return null;
+        const id = rec.id;
+        const translation = !!viewingTranslation.value;
+        const key = `${id}:${translation ? 1 : 0}`;
+        if (activeTimeRun && activeTimeRun.key === key) {
+            const pending = activeTimeRun.pending;
+            if (pending) {
+                pending.time = time;
+                pending.forceScroll = pending.forceScroll || forceScroll;
+            } else {
+                activeTimeRun.pending = { time, forceScroll };
+            }
+            return activeTimeRun.promise;
+        }
+        const run = { key, pending: { time, forceScroll }, promise: null };
+        run.promise = (async () => {
+            await Promise.resolve();
+            try {
+                while (run.pending) {
+                    const wanted = run.pending;
+                    run.pending = null;
+                    try {
+                        await utils.ensureTranscriptTime(wanted.time);
+                    } catch (_) {
+                        break;
+                    }
+                    const current = selectedRecording.value;
+                    if (!current || current.id !== id || !!viewingTranslation.value !== translation) break;
+                    // A newer target arrived while this window loaded: go on
+                    // to it instead of scrolling to this stale one first.
+                    if (run.pending) continue;
+                    const transcription = processedTranscription.value;
+                    if (!transcription || !transcription.isJson) continue;
+                    const segments = transcription.simpleSegments || [];
+                    if (isPartialTranscript(transcription) && !loadedCoversTime(segments, wanted.time)) continue;
+                    applyActiveSegment(segments.length ? binarySearchSegment(segments, wanted.time) : null, {
+                        forceScroll: wanted.forceScroll && followPlayerMode.value,
+                    });
+                }
+            } finally {
+                if (activeTimeRun === run) activeTimeRun = null;
+            }
+        })();
+        activeTimeRun = run;
+        return run.promise;
+    };
+
+    const syncTranscriptAtTime = (time, { forceScroll = false } = {}) => {
+        if (!Number.isFinite(time)) return null;
+        const transcription = processedTranscription.value;
+        if (!transcription || !transcription.isJson) return null;
+        const segments = transcription.simpleSegments || [];
+        if (canLoadTranscriptTime(transcription) && !loadedCoversTime(segments, time)) {
+            return queueTranscriptTime(time, { forceScroll });
+        }
+        applyActiveSegment(segments.length ? binarySearchSegment(segments, time) : null, { forceScroll });
+        return null;
+    };
+
     const handleAudioTimeUpdate = (event) => {
         const transcription = processedTranscription.value;
 
@@ -1498,9 +1605,11 @@ export function useUI(state, utils, processedTranscription) {
 
         const audioElement = event.target;
         const currentTime = audioElement.currentTime;
-
-        // Find the segment that contains the current time
         const segments = transcription.simpleSegments || [];
+
+        if (canLoadTranscriptTime(transcription) && !loadedCoversTime(segments, currentTime)) {
+            return queueTranscriptTime(currentTime);
+        }
 
         if (segments.length === 0) {
             return;
@@ -1508,16 +1617,7 @@ export function useUI(state, utils, processedTranscription) {
 
         // Find the active segment index using binary search - O(log n)
         const activeIndex = binarySearchSegment(segments, currentTime);
-
-        // Only update if changed
-        if (activeIndex !== currentPlayingSegmentIndex.value) {
-            currentPlayingSegmentIndex.value = activeIndex;
-
-            // Scroll to active segment if follow mode is enabled
-            if (followPlayerMode.value && activeIndex !== null) {
-                scrollToActiveSegment(activeIndex);
-            }
-        }
+        applyActiveSegment(activeIndex);
     };
 
     const scrollToActiveSegment = (segmentIndex) => {
@@ -1556,6 +1656,12 @@ export function useUI(state, utils, processedTranscription) {
 
         if (followPlayerMode.value) {
             showToast(t('messages.followPlayerEnabled'), 'fa-link');
+            const transcription = processedTranscription.value;
+            // A lazy transcript may not hold the segment at the current
+            // position yet: load that window before scrolling to it.
+            if (transcription && transcription.isJson && canLoadTranscriptTime(transcription)) {
+                return syncTranscriptAtTime(audioCurrentTime.value, { forceScroll: true });
+            }
             // Scroll to current position if we have an active segment
             if (currentPlayingSegmentIndex.value !== null) {
                 scrollToActiveSegment(currentPlayingSegmentIndex.value);
@@ -1654,23 +1760,37 @@ export function useUI(state, utils, processedTranscription) {
         document.body.removeChild(textArea);
     };
 
-    const getDisplayedTranscription = () => {
+    const getDisplayedTranscription = async () => {
         const rec = selectedRecording.value;
-        if (!rec) return '';
-        if (viewingTranslation.value) {
-            return rec.transcription_translation || '';
+        if (!rec) return { stale: false, text: '' };
+        const id = rec.id;
+        const translation = !!viewingTranslation.value;
+        // A metadata record carries no text: load the full record first.
+        if (!('transcription' in rec) && id !== 'incognito' && !rec.incognito
+            && typeof utils.ensureFullTranscript === 'function') {
+            try {
+                await utils.ensureFullTranscript();
+            } catch (_) { /* the current record still has no text */ }
         }
-        return rec.transcription || '';
+        const current = selectedRecording.value;
+        if (!current || current.id !== id || !!viewingTranslation.value !== translation) {
+            return { stale: true, text: '' };
+        }
+        return {
+            stale: false,
+            text: (translation ? current.transcription_translation : current.transcription) || '',
+        };
     };
 
-    const copyTranscription = (event) => {
-        const displayed = getDisplayedTranscription();
+    const copyTranscription = async (event) => {
+        const button = event?.currentTarget;
+        const { stale, text: displayed } = await getDisplayedTranscription();
+        if (stale) return;
         if (!selectedRecording.value || !displayed) {
             showToast(t(viewingTranslation.value ? 'messages.noTranslationToCopy' : 'messages.noTranscriptionToCopy'), 'fa-exclamation-circle');
             return;
         }
 
-        const button = event?.currentTarget;
         let textToCopy = '';
 
         try {
@@ -1776,11 +1896,20 @@ export function useUI(state, utils, processedTranscription) {
     };
 
     const downloadTranscript = async () => {
-        const displayed = getDisplayedTranscription();
-        if (!selectedRecording.value || !displayed) {
-            showToast(t(viewingTranslation.value ? 'messages.noTranslationToDownload' : 'messages.noTranscriptionToDownload'), 'fa-exclamation-circle');
+        const capture = selectedRecording.value ? {
+            id: selectedRecording.value.id,
+            translation: !!viewingTranslation.value,
+        } : null;
+        const { stale, text: displayed } = await getDisplayedTranscription();
+        if (stale) return;
+        if (!capture || !displayed) {
+            showToast(t(capture && capture.translation ? 'messages.noTranslationToDownload' : 'messages.noTranscriptionToDownload'), 'fa-exclamation-circle');
             return;
         }
+        const stillCurrent = () => !!selectedRecording.value
+            && selectedRecording.value.id === capture.id
+            && !!viewingTranslation.value === capture.translation;
+        if (!stillCurrent()) return;
 
         try {
             // First, fetch available templates
@@ -1789,6 +1918,7 @@ export function useUI(state, utils, processedTranscription) {
             if (templatesResponse.ok) {
                 templates = await templatesResponse.json();
             }
+            if (!stillCurrent()) return;
 
             // If there are templates, show a selection dialog (built as
             // a programmatic modal — uses the same modal-overlay /
@@ -1860,6 +1990,7 @@ export function useUI(state, utils, processedTranscription) {
                 if (templateId === null || templateId === undefined || templateId === 'cancelled') {
                     return;
                 }
+                if (!stillCurrent()) return;
             }
 
             const fmt = transcriptDownloadFormat.value === 'md' ? 'md' : 'txt';
@@ -1900,10 +2031,10 @@ export function useUI(state, utils, processedTranscription) {
             }
 
             // Download the transcript with the selected template
-            const translationParam = viewingTranslation.value ? '&translation=1' : '';
+            const translationParam = capture.translation ? '&translation=1' : '';
             const url = templateId
-                ? `/recording/${selectedRecording.value.id}/download/transcript?template_id=${templateId}&format=${fmt}${translationParam}`
-                : `/recording/${selectedRecording.value.id}/download/transcript?format=${fmt}${translationParam}`;
+                ? `/recording/${capture.id}/download/transcript?template_id=${templateId}&format=${fmt}${translationParam}`
+                : `/recording/${capture.id}/download/transcript?format=${fmt}${translationParam}`;
 
             const response = await fetch(url);
             if (!response.ok) {
@@ -1911,6 +2042,7 @@ export function useUI(state, utils, processedTranscription) {
             }
 
             const blob = await response.blob();
+            if (!stillCurrent()) return;
             const contentDisposition = response.headers.get('content-disposition');
             const filename = filenameFromContentDisposition(contentDisposition, `transcript.${fmt}`);
 
@@ -1932,11 +2064,20 @@ export function useUI(state, utils, processedTranscription) {
 
     // Download with default template (no modal)
     const downloadWithDefaultTemplate = async () => {
-        const displayed = getDisplayedTranscription();
-        if (!selectedRecording.value || !displayed) {
-            showToast(t(viewingTranslation.value ? 'messages.noTranslationToDownload' : 'messages.noTranscriptionToDownload'), 'fa-exclamation-circle');
+        const capture = selectedRecording.value ? {
+            id: selectedRecording.value.id,
+            translation: !!viewingTranslation.value,
+        } : null;
+        const { stale, text: displayed } = await getDisplayedTranscription();
+        if (stale) return;
+        if (!capture || !displayed) {
+            showToast(t(capture && capture.translation ? 'messages.noTranslationToDownload' : 'messages.noTranscriptionToDownload'), 'fa-exclamation-circle');
             return;
         }
+        const stillCurrent = () => !!selectedRecording.value
+            && selectedRecording.value.id === capture.id
+            && !!viewingTranslation.value === capture.translation;
+        if (!stillCurrent()) return;
 
         try {
             const fmt = transcriptDownloadFormat.value === 'md' ? 'md' : 'txt';
@@ -1944,12 +2085,13 @@ export function useUI(state, utils, processedTranscription) {
             // translation as it does to the transcription; the translation is
             // a JSON segment list too, so formatting it in the browser would
             // write raw JSON to the downloaded file.
-            const response = await fetch(`/recording/${selectedRecording.value.id}/download/transcript?format=${fmt}${viewingTranslation.value ? '&translation=1' : ''}`);
+            const response = await fetch(`/recording/${capture.id}/download/transcript?format=${fmt}${capture.translation ? '&translation=1' : ''}`);
             if (!response.ok) {
                 throw new Error(t('messages.transcriptDownloadFailed'));
             }
 
             const blob = await response.blob();
+            if (!stillCurrent()) return;
             const contentDisposition = response.headers.get('content-disposition');
             const filename = filenameFromContentDisposition(contentDisposition, `transcript.${fmt}`);
 

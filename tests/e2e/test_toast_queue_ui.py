@@ -46,6 +46,7 @@ import os
 import re
 import sys
 import tempfile
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -57,7 +58,8 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, check_common, en, login, precondition_unmet  # noqa: E402
+from browser_checks import (PageProblems, check_common, en, login, metadata_patch,
+                            precondition_unmet, transcript_answer)  # noqa: E402
 from seed_recordings import TITLES, write_tone  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
@@ -226,7 +228,8 @@ class App:
             self.page.route(re.compile(r"/api/recordings/job-queue-status$"), self._status)
             self.page.route(re.compile(r"/api/recordings/jobs/(\d+)(/retry)?$"), self._job)
             self.page.route(re.compile(r"/api/recordings/jobs/clear-(failed|completed)$"), self._clear)
-        self.page.route(re.compile(r"/api/recordings/\d+$"), self._recording)
+        self.page.route(re.compile(r"/api/recordings/\d+(?:\?.*)?$"), self._recording)
+        self.page.route(re.compile(r"/api/v1/recordings/\d+/transcript(?:\?.*)?$"), self._transcript)
 
     def _dialog(self, dialog):
         self.dialogs.append(dialog.message)
@@ -271,9 +274,11 @@ class App:
     def _recording(self, route):
         """A recording the queue names but the instance does not have is
         answered with a copy of a seeded one; a seeded one may be changed."""
-        recording_id = int(route.request.url.rsplit("/", 1)[1])
+        path = route.request.url.split("?")[0]
+        recording_id = int(path.rsplit("/", 1)[1])
         if route.request.method != "GET":
             return route.continue_()
+        metadata = "include=metadata" in route.request.url
         real = recording_id in self.ids.values()
         patch = self.patches.get(recording_id)
         if real and not patch:
@@ -281,13 +286,46 @@ class App:
         if real:
             response = route.fetch()
             body = response.json()
-            body.update(patch)
+            body.update(metadata_patch(patch) if metadata else patch)
             return route.fulfill(response=response, body=json.dumps(body), headers={**response.headers, "content-type": "application/json"})
         if recording_id < 9000:
             return route.continue_()
         if self.fake is None:
             self.fake = self.page.request.get(f"{BASE}/api/recordings/{self.ids[MEETING_TITLE]}").json()
         body = dict(self.fake, id=recording_id, title=f"Queue test {recording_id}")
+        if metadata:
+            body = metadata_patch(body)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+    def _transcript(self, route):
+        if route.request.method != "GET":
+            return route.continue_()
+        url = route.request.url
+        path = url.split("?")[0]
+        match = re.search(r"/api/v1/recordings/(\d+)/transcript$", path)
+        if not match:
+            return route.continue_()
+        recording_id = int(match.group(1))
+        patch = self.patches.get(recording_id) or {}
+        real = recording_id in self.ids.values()
+        if not real:
+            if recording_id < 9000:
+                return route.continue_()
+            if self.fake is None:
+                self.fake = self.page.request.get(f"{BASE}/api/recordings/{self.ids[MEETING_TITLE]}").json()
+            patch = self.fake
+        translation = any(part.lower() in ("1", "true", "yes") for part in re.findall(r"translation=([^&]+)", url))
+        key = "transcription_translation" if translation else "transcription"
+        if key not in patch:
+            return route.continue_()
+        source = patch.get(key)
+        if not source:
+            return route.fulfill(status=404, content_type="application/json",
+                                 body=json.dumps({"error": "no translation" if translation else "no transcription"}))
+        body = transcript_answer(source, parse_qs(urlparse(url).query))
+        if translation:
+            body["translation"] = True
+            body["translation_language"] = patch.get("transcription_translation_language") or "es"
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
     # ---- the page ----------------------------------------------------------

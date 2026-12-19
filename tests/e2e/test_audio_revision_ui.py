@@ -123,7 +123,7 @@ def test_the_players_load_a_replaced_file_at_the_same_position(browser):
             route.fulfill(response=response, json=data)
 
         page.route(re.compile(r"/api/recordings/job-queue-status$"), queue)
-        page.route(re.compile(rf"/api/recordings/{rid}$"), recording)
+        page.route(re.compile(rf"/api/recordings/{rid}(?:\?.*)?$"), recording)
         page.route(re.compile(rf"/recording/{rid}/status$"), status)
 
         open_page(page, problems, BASE, f"/recordings/{rid}")

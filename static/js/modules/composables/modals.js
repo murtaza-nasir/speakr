@@ -179,18 +179,28 @@ export function useModals(state, utils) {
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || t('errors.resetRecordingFailed'));
 
+            const clearTranscriptState = (recording) => {
+                if (!recording) return;
+                recording.status = 'PENDING';
+                if ('transcription' in recording) {
+                    recording.transcription = '';
+                    if ('transcription_translation' in recording) recording.transcription_translation = '';
+                } else {
+                    // Metadata records carry flags, not the text: keep them
+                    // metadata and mark the transcript as gone.
+                    recording.has_transcription = false;
+                    recording.has_transcription_translation = false;
+                    recording.has_translation = false;
+                }
+                if ('summary' in recording) recording.summary = '';
+            };
+
             // Update recording status
             const index = recordings.value.findIndex(r => r.id === recordingToReset.value.id);
-            if (index !== -1) {
-                recordings.value[index].status = 'PENDING';
-                recordings.value[index].transcription = '';
-                recordings.value[index].summary = '';
-            }
+            if (index !== -1) clearTranscriptState(recordings.value[index]);
 
             if (selectedRecording.value?.id === recordingToReset.value.id) {
-                selectedRecording.value.status = 'PENDING';
-                selectedRecording.value.transcription = '';
-                selectedRecording.value.summary = '';
+                clearTranscriptState(selectedRecording.value);
             }
 
             showToast(t('messages.recordingResetForReprocessing'), 'fa-redo');

@@ -32,7 +32,8 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, check_common, fetch_unconditional, login, precondition_unmet  # noqa: E402
+from browser_checks import (PageProblems, check_common, fetch_unconditional, login, metadata_patch,
+                            precondition_unmet, transcript_answer)  # noqa: E402
 from seed_recordings import TITLES  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
@@ -111,11 +112,20 @@ def session():
             if route.request.method != "GET":
                 return route.fallback()
             response = fetch_unconditional(route)
-            route.fulfill(response=response, json={**response.json(), "title": TITLE,
-                                                   "transcription": json.dumps(SEGMENTS)})
+            fields = {"title": TITLE, "transcription": json.dumps(SEGMENTS)}
+            if "include=metadata" in route.request.url:
+                fields = metadata_patch(fields)
+            route.fulfill(response=response, json={**response.json(), **fields})
+
+        def transcript(route):
+            if route.request.method not in ("GET", "HEAD"):
+                return route.fallback()
+            body = transcript_answer(json.dumps(SEGMENTS))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
         page.route(re.compile(r"/api/recordings(\?.*)?$"), listed)
-        page.route(re.compile(rf"/api/recordings/{rid}$"), recording)
+        page.route(re.compile(rf"/api/recordings/{rid}(?:\?.*)?$"), recording)
+        page.route(re.compile(rf"/api/v1/recordings/{rid}/transcript(?:\?.*)?$"), transcript)
         try:
             yield page, problems, rid
         finally:

@@ -710,7 +710,7 @@ def test_a_recording_shows_the_number_of_automatic_corrections(browser, count, t
             response = route.fetch()
             route.fulfill(response=response, json={**response.json(), "transcript_corrections_applied": count})
 
-        page.route(re.compile(rf"/api/recordings/{rid}$"), recording)
+        page.route(re.compile(rf"/api/recordings/{rid}(?:\?.*)?$"), recording)
         page.goto(f"{BASE}/recordings/{rid}", wait_until="networkidle")
         row = page.locator("[data-meta-row]")
         row.wait_for(state="visible", timeout=15000)

@@ -15,7 +15,7 @@
  */
 
 import { createPageShortcuts, globalBindings, openShortcutHelp } from '../utils/shortcut-help.js';
-import { canDeleteRecording } from '../utils/recording-rules.js';
+import { canDeleteRecording, hasTranscription, hasTranslation } from '../utils/recording-rules.js';
 
 /** The id after `current` in `ids`, `step` rows on (the first row from nowhere); the ends do not wrap. */
 export function neighborId(ids, current, step) {
@@ -120,7 +120,8 @@ export function useAppShortcuts(ctx) {
     const canPlay = () => hasPlayer() && open().audio_ready !== false;
     const transcriptShown = () => {
         const r = open();
-        return !!r && !!(viewingTranslation.value ? r.transcription_translation : r.transcription);
+        if (!r) return false;
+        return viewingTranslation.value ? hasTranslation(r) : hasTranscription(r);
     };
     const copyTab = () => {
         const r = open();

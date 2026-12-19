@@ -47,6 +47,8 @@ import json
 import os
 import re
 import sys
+import time
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -58,7 +60,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import PageProblems, check_common, clear_finished_jobs, en, login, precondition_unmet  # noqa: E402
+from browser_checks import PageProblems, check_common, clear_finished_jobs, en, fetch_unconditional, login, precondition_unmet  # noqa: E402
 from seed_recordings import AUDIO_SECONDS, TITLES, meeting_segments  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
@@ -143,7 +145,8 @@ class Phone:
         listing = self.page.request.get(f"{BASE}/api/recordings?per_page=50")
         items = listing.json().get("recordings", []) if listing.ok else []
         self.ids = {r["title"]: r["id"] for r in items if r.get("title") in TITLES}
-        self.page.route(re.compile(r"/api/recordings/\d+$"), self._recording)
+        self.page.route(re.compile(r"/api/recordings/\d+(?:\?.*)?$"), self._recording)
+        self.page.route(re.compile(r"/api/v1/recordings/\d+/transcript(?:\?.*)?$"), self._transcript)
         self.page.route(re.compile(r"/api/config$"), self._config)
 
     signed_in = None
@@ -160,14 +163,114 @@ class Phone:
     # ---- what the page is told ------------------------------------------
 
     def _recording(self, route):
-        recording_id = int(route.request.url.rsplit("/", 1)[1])
-        patch = self.patches.get(recording_id)
-        if not patch or route.request.method != "GET":
+        if route.request.method != "GET":
             return route.continue_()
-        response = route.fetch()
+        url = urlparse(route.request.url)
+        match = re.search(r"/api/recordings/(\d+)$", url.path)
+        if not match:
+            return route.continue_()
+        recording_id = int(match.group(1))
+        patch = self.patches.get(recording_id)
+        if not patch:
+            return route.continue_()
+        response = fetch_unconditional(route)
+        if response.status == 304:
+            return route.fulfill(response=response)
         body = response.json()
-        body.update(patch(body) if callable(patch) else patch)
+        fields = patch(body) if callable(patch) else patch
+        fields = dict(fields) if fields else {}
+        if parse_qs(url.query).get("include") == ["metadata"]:
+            # The lazy recording page reads metadata (no transcript bodies,
+            # has_transcription flags) and the transcript windows separately.
+            for key, flag in (("transcription", "has_transcription"),
+                              ("transcription_translation", "has_transcription_translation")):
+                if key in fields:
+                    body[flag] = bool(fields.pop(key))
+            body.pop("transcription", None)
+            body.pop("transcription_translation", None)
+        body.update(fields)
         route.fulfill(response=response, body=json.dumps(body), headers={**response.headers, "content-type": "application/json"})
+
+    def _transcript(self, route):
+        if route.request.method != "GET":
+            return route.continue_()
+        url = urlparse(route.request.url)
+        match = re.search(r"/api/v1/recordings/(\d+)/transcript$", url.path)
+        if not match:
+            return route.continue_()
+        recording_id = int(match.group(1))
+        patch = self.patches.get(recording_id)
+        if not patch:
+            return route.continue_()
+        fields = patch({}) if callable(patch) else patch
+        fields = dict(fields) if fields else {}
+        query = parse_qs(url.query)
+        translation = (query.get("translation", [""])[0]).lower() in ("1", "true", "yes")
+        key = "transcription_translation" if translation else "transcription"
+        if key not in fields:
+            return route.continue_()
+        source = fields.get(key)
+        if not source:
+            return route.fulfill(status=404, content_type="application/json",
+                                 body=json.dumps({"error": "no translation" if translation else "no transcription"}))
+        try:
+            raw_segments = json.loads(source) if isinstance(source, str) else source
+        except (TypeError, ValueError):
+            raw_segments = None
+        if not isinstance(raw_segments, list):
+            body = {"format": "json", "kind": "plain", "segments": [], "raw": str(source)}
+            if translation:
+                body.update({"translation": True, "translation_language": fields.get("transcription_translation_language") or "es"})
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+        canonical = []
+        for raw in raw_segments:
+            if not isinstance(raw, dict):
+                continue
+            text = raw.get("sentence", raw.get("text", ""))
+            speaker = raw.get("speaker") or None
+            canonical.append({
+                "index": len(canonical), "speaker": speaker,
+                "speaker_label": raw.get("speaker_label") or speaker,
+                "speaker_id": raw.get("speaker_id"),
+                "text": str(text or ""), "sentence": str(text or ""),
+                "start_time": raw.get("start_time", raw.get("start")),
+                "end_time": raw.get("end_time", raw.get("end")),
+            })
+        def number(name):
+            value = query.get(name, [None])[0]
+            if value is None or value == "":
+                return None
+            try:
+                return float(value)
+            except ValueError:
+                return None
+        start = number("start")
+        end = number("end")
+        max_segments = query.get("max_segments", [None])[0]
+        try:
+            max_segments = int(max_segments) if max_segments is not None else None
+        except ValueError:
+            max_segments = None
+        picked = []
+        for segment in canonical:
+            s_time = segment["start_time"]
+            e_time = segment["end_time"] if segment["end_time"] is not None else s_time
+            if start is not None and (e_time is None or e_time < start):
+                continue
+            if end is not None and (s_time is None or s_time > end):
+                continue
+            picked.append(segment)
+        next_start = None
+        if max_segments is not None and len(picked) > max_segments:
+            next_start = picked[max_segments]["start_time"]
+            picked = picked[:max_segments]
+        body = {"format": "json", "kind": "segments", "duration": AUDIO_SECONDS, "segments": picked}
+        if translation:
+            body["translation"] = True
+            body["translation_language"] = fields.get("transcription_translation_language") or "es"
+        if next_start is not None:
+            body["next_start"] = next_start
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
     def _config(self, route):
         if not self.config:
@@ -283,6 +386,29 @@ class Phone:
 
     def wait_in_view(self, index, timeout=WAIT):
         self.wait(f"(index) => {{ const s = ({STATE})(); return !!s && s.visible.includes(index); }}", index, timeout)
+
+    def load_all_long(self, timeout=60000):
+        """Scroll to the end of what is loaded until the lazy transcript has every segment."""
+        deadline = time.monotonic() + timeout / 1000
+        while time.monotonic() < deadline:
+            state = self.state()
+            if state and state["visible"] and state["visible"][-1] == LARGE_COUNT - 1 and state["toEnd"] <= 2:
+                return
+            before = self.page.evaluate("""() => {
+                const list = [...document.querySelectorAll('[data-tv-list]')].find((el) => el.getClientRects().length);
+                return list ? list.offsetHeight : 0; }""")
+            self.page.evaluate("() => { const s = document.querySelector('[data-phone-scroll]'); s.scrollTop = s.scrollHeight; }")
+            self.page.wait_for_function("""([before, last]) => {
+                const list = [...document.querySelectorAll('[data-tv-list]')].find((el) => el.getClientRects().length);
+                const s = document.querySelector('[data-phone-scroll]');
+                if (!list || !s) return false;
+                if (list.offsetHeight > before + 1) return true;
+                const state = (""" + STATE + """)();
+                return !!state && state.visible.includes(last)
+                    && Math.round(s.scrollHeight - s.scrollTop - s.clientHeight) <= 2;
+            }""", arg=[before, LARGE_COUNT - 1], timeout=15000)
+            self.page.wait_for_timeout(50)
+        raise AssertionError("the long transcript did not load to its end")
 
     def no_sideways_scroll(self, where):
         wide, window = self.page.evaluate(OVERFLOW)
@@ -874,6 +1000,8 @@ def test_the_switch_stays_pinned_over_a_long_transcript(phone, long_transcript):
     page.mouse.wheel(0, 1500)
     phone.wait("() => document.querySelector('[data-phone-scroll]').scrollTop >= 1400")
     pinned("after the wheel")
+    phone.load_all_long()
+    pinned("after loading the transcript")
     for fraction in (0.5, 1):
         page.evaluate("(f) => { const s = document.querySelector('[data-phone-scroll]'); s.scrollTop = (s.scrollHeight - s.clientHeight) * f; }", fraction)
         phone.wait(f"() => {{ const s = ({STATE})(); return !!s && s.visible.length > 0 && s.visible[0] > 100; }}")
@@ -882,17 +1010,21 @@ def test_the_switch_stays_pinned_over_a_long_transcript(phone, long_transcript):
     page.evaluate("() => { const s = document.querySelector('[data-phone-scroll]'); s.scrollTop = s.scrollHeight; }")
     phone.wait_in_view(LARGE_COUNT - 1)
     assert phone.segment(LARGE_COUNT - 1).inner_text().strip() == long_transcript[-1]["sentence"]
+    place = phone.state()["visible"][0]
     phone.shot("phone-layout-test-pinned-bar")
 
     # The switch, used where the reader is: the translation of the same place
     page.locator('[data-phone-switch-option="translation"]').click()
     phone.wait("() => document.querySelector('[data-phone-switch-option=\"translation\"]').getAttribute('aria-pressed') === 'true'")
-    phone.wait("() => [...document.querySelectorAll('[data-tv-list] [data-segment-index]')].some((el) => el.innerText.includes('Segmento'))")
+    phone.wait_in_view(place, timeout=60000)
+    assert phone.segment(place).inner_text().strip().startswith(f"Segmento {place}:")
     pinned("showing the translation")
     assert_small(phone.state(), "showing the translation")
-    assert not page.locator(SEGMENT).filter(has_text="Segment 1").count()
+    assert not page.locator(SEGMENT).filter(has_text="Segment 1:").count()
     page.locator('[data-phone-switch-option="transcription"]').click()
-    phone.wait("() => [...document.querySelectorAll('[data-tv-list] [data-segment-index]')].some((el) => /Segment \\d/.test(el.innerText))")
+    phone.wait("() => document.querySelector('[data-phone-switch-option=\"transcription\"]').getAttribute('aria-pressed') === 'true'")
+    phone.wait_in_view(place)
+    assert phone.segment(place).inner_text().strip().startswith(f"Segment {place}:")
     pinned("back on the transcription")
     phone.check("the pinned bar over a long transcript")
 
@@ -1371,8 +1503,28 @@ def test_desktop_switch_stays_in_view_while_the_transcript_scrolls(browser, phon
         switch = page.locator("#leftMainColumn .tabs-bar .tab")
         assert switch.count() == 2
         before = [box for box in (switch.nth(0).bounding_box(), switch.nth(1).bounding_box())]
-        page.evaluate("""() => { const list = [...document.querySelectorAll('#leftMainColumn [data-tv-list]')].find((el) => el.getClientRects().length);
-            let s = list.parentElement; while (s && !/auto|scroll/.test(getComputedStyle(s).overflowY)) s = s.parentElement; s.scrollTop = s.scrollHeight; }""")
+        deadline = time.monotonic() + WAIT / 1000
+        while time.monotonic() < deadline:
+            scrolled = page.evaluate("""() => {
+                const list = [...document.querySelectorAll('#leftMainColumn [data-tv-list]')].find((el) => el.getClientRects().length);
+                if (!list) return null;
+                let s = list.parentElement; while (s && !/auto|scroll/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
+                const before = list.offsetHeight;
+                s.scrollTop = s.scrollHeight;
+                return { before, toEnd: Math.round(s.scrollHeight - s.scrollTop - s.clientHeight) }; }""")
+            assert scrolled, "the transcript list is not on the page"
+            page.wait_for_function("""([before, last]) => {
+                const list = [...document.querySelectorAll('#leftMainColumn [data-tv-list]')].find((el) => el.getClientRects().length);
+                if (!list) return false;
+                if (list.offsetHeight > before + 1) return true;
+                const el = list.querySelector(`[data-segment-index="${last}"]`);
+                if (!el) return false;
+                let s = list.parentElement; while (s && !/auto|scroll/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
+                return Math.round(s.scrollHeight - s.scrollTop - s.clientHeight) <= 2;
+            }""", arg=[scrolled["before"], LARGE_COUNT - 1], timeout=15000)
+            if scrolled["toEnd"] <= 2 and page.locator(f"#leftMainColumn [data-segment-index='{LARGE_COUNT - 1}']").count():
+                break
+            page.wait_for_timeout(50)
         page.wait_for_function(f"(last) => !!document.querySelector(`#leftMainColumn [data-segment-index='${{last}}']`)", arg=LARGE_COUNT - 1, timeout=WAIT)
         after = [switch.nth(0).bounding_box(), switch.nth(1).bounding_box()]
         assert after == before, (before, after)

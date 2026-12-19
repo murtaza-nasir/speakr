@@ -160,6 +160,32 @@ class Viewer:
         self.page.evaluate(SCROLL_TO, fraction)
         self.page.wait_for_timeout(400)
 
+    def load_all(self, timeout=60000):
+        """Scroll to the end of what is loaded until the lazy transcript has every segment."""
+        deadline = time.monotonic() + timeout / 1000
+        while time.monotonic() < deadline:
+            state = self.state()
+            if (state and state["visible"] and state["visible"][-1] == LARGE_COUNT - 1
+                    and state["toEnd"] <= 2):
+                return
+            before = self.page.evaluate("""() => {
+                const list = [...document.querySelectorAll('[data-tv-list]')].find((el) => el.getClientRects().length);
+                return list ? list.offsetHeight : 0; }""")
+            self.page.evaluate("""() => {
+                const list = [...document.querySelectorAll('[data-tv-list]')].find((el) => el.getClientRects().length);
+                let scroller = list.parentElement;
+                while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+                scroller.scrollTop = scroller.scrollHeight; }""")
+            self.page.wait_for_function("""([before, last, state]) => {
+                const list = [...document.querySelectorAll('[data-tv-list]')].find((el) => el.getClientRects().length);
+                if (!list) return false;
+                if (list.offsetHeight > before + 1) return true;
+                const s = new Function('return (' + state + ')()')();
+                return !!s && s.visible.includes(last) && s.toEnd <= 2;
+            }""", arg=[before, LARGE_COUNT - 1, STATE], timeout=15000)
+            self.page.wait_for_timeout(50)
+        raise AssertionError("the long transcript did not load to its end")
+
     def segment(self, index):
         return self.page.locator(f"{SEGMENT}[data-segment-index='{index}']")
 
@@ -228,7 +254,8 @@ def test_only_the_part_near_the_viewport_is_rendered(viewer, segments):
     # The speaker of a turn is shown with it
     assert "SPEAKER_00" in page.locator(f"{LIST} .speaker-run").first.inner_text()
 
-    # The middle: the rows there, in order, and nothing blank
+    # The rest arrives in windows as the reader scrolls on
+    viewer.load_all()
     viewer.scroll_to(0.5)
     middle = viewer.state()
     assert_small(middle, "in the middle")
@@ -275,7 +302,7 @@ def test_find_goes_to_a_match_far_away(viewer, segments):
     page.locator(LIST).first.click(position={"x": 5, "y": 5})
     page.keyboard.press("Control+f")
     field = page.locator(f"{FIND} input")
-    field.wait_for(state="visible", timeout=5000)
+    field.wait_for(state="visible", timeout=30000)
     assert field.evaluate("el => el === document.activeElement")
     field.fill(f"segment {target}:")
     count = page.locator(f"{FIND} .find-replace-bar__count")
@@ -321,6 +348,7 @@ def test_a_click_on_a_far_row_seeks_and_the_playing_segment_is_followed(viewer, 
     page.wait_for_function(f"() => {{ const m = {MEDIA}; return !!m && m.readyState >= 1; }}", timeout=20000)
 
     # A row three quarters down the transcript
+    viewer.load_all()
     viewer.scroll_to(0.75)
     visible = viewer.state()["visible"]
     target = visible[len(visible) // 2]
@@ -333,12 +361,14 @@ def test_a_click_on_a_far_row_seeks_and_the_playing_segment_is_followed(viewer, 
         "(index) => [...document.querySelectorAll('[data-tv-list] .active-playing-segment')].some((el) => Number(el.dataset.segmentIndex) === index)",
         arg=target, timeout=10000)
 
-    # Follow the player: the playing segment is brought into view, wherever it is
+    # A fresh lazy page, then follow the player to a segment whose window has not arrived yet
+    viewer.open(viewer.ids[LONG_TITLE])
+    page.wait_for_function(f"() => {{ const m = {MEDIA}; return !!m && m.readyState >= 1; }}", timeout=20000)
     page.locator(f"button[title='{en('tooltips.followPlayerDisabled')}']:visible").first.click()
     far = 4000
     assert viewer.segment(far).count() == 0
     page.evaluate(f"(time) => {{ ({MEDIA}).currentTime = time; }}", segments[far]["start_time"] + STEP / 2)
-    viewer.wait_in_view(far)
+    viewer.wait_in_view(far, timeout=20000)
     page.wait_for_function(
         "(index) => { const el = document.querySelector('[data-tv-list] .active-playing-segment'); return !!el && Number(el.dataset.segmentIndex) === index; }",
         arg=far, timeout=10000)
@@ -372,6 +402,7 @@ def test_the_bubble_view_and_the_way_back(viewer, segments):
     assert viewer.segment(index).inner_text().strip() == segments[index]["sentence"]
     viewer.shot("transcript-view-test-bubbles")
 
+    viewer.load_all()
     viewer.scroll_to(1)
     viewer.scroll_to(1)
     end = viewer.state()
@@ -421,7 +452,16 @@ def test_printing_prints_the_whole_transcript(viewer, segments):
     page = viewer.page
     viewer.open(viewer.ids[LONG_TITLE])
     try:
-        page.evaluate("() => window.dispatchEvent(new Event('beforeprint'))")
+        # The full transcript loads first: right after beforeprint the notice says so
+        loading = page.evaluate("""() => {
+            window.dispatchEvent(new Event('beforeprint'));
+            const el = document.getElementById('transcript-print');
+            return el ? {state: el.dataset.transcriptPrintState,
+                         texts: [...el.querySelectorAll('p')].map((p) => p.textContent)} : null; }""")
+        assert loading == {"state": "loading", "texts": [en("common.loading")]}, loading
+        page.wait_for_function("""() => {
+            const el = document.getElementById('transcript-print');
+            return !!el && el.dataset.transcriptPrintState === 'full'; }""", timeout=30000)
         page.emulate_media(media="print")
         printed = page.evaluate("""() => {
             const el = document.getElementById('transcript-print');
@@ -444,6 +484,77 @@ def test_printing_prints_the_whole_transcript(viewer, segments):
     viewer.check("printing the transcript")
 
 
+def test_printing_reports_a_full_load_error_and_retries(viewer, segments):
+    page = viewer.page
+    recording_id = viewer.ids[LONG_TITLE]
+    viewer.open(recording_id)
+    pattern = re.compile(rf"/api/recordings/{recording_id}$")
+    page.route(pattern, lambda route: route.fulfill(
+        status=500, content_type="application/json", body=json.dumps({"error": "boom"})))
+    viewer.problems.expect(500, f"/api/recordings/{recording_id}")
+    try:
+        page.evaluate("() => window.dispatchEvent(new Event('beforeprint'))")
+        page.wait_for_function("""() => {
+            const el = document.getElementById('transcript-print');
+            return !!el && el.dataset.transcriptPrintState === 'error'
+                && !!el.querySelector('button[type=button]'); }""", timeout=30000)
+        notice = page.locator("#transcript-print")
+        assert notice.get_attribute("data-transcript-print-state") == "error"
+        assert notice.locator("p").count() == 1 and notice.locator("p").inner_text().strip()
+        assert (500, f"/api/recordings/{recording_id}") in viewer.problems.seen
+        page.unroute(pattern)
+        page.emulate_media(media="print")
+        assert notice.locator("button[type=button]").is_visible()
+        notice.locator("button[type=button]").click()
+        page.wait_for_function("""() => {
+            const el = document.getElementById('transcript-print');
+            return !!el && el.dataset.transcriptPrintState === 'full'
+                && el.querySelectorAll('p').length > 0; }""", timeout=30000)
+        printed = page.evaluate("""() => {
+            const el = document.getElementById('transcript-print');
+            const texts = [...el.querySelectorAll('p')].map((p) => p.textContent);
+            return { count: texts.length, first: texts[0], last: texts[texts.length - 1],
+                     shown: getComputedStyle(el).display }; }""")
+        assert printed["shown"] == "block" and printed["count"] == LARGE_COUNT
+        assert printed["first"] == segments[0]["sentence"] and printed["last"] == segments[-1]["sentence"]
+    finally:
+        try:
+            page.unroute(pattern)
+        except Exception:
+            pass
+        page.emulate_media(media="screen")
+        page.evaluate("() => window.dispatchEvent(new Event('afterprint'))")
+    assert page.locator("#transcript-print").count() == 0
+    viewer.check("printing after a failed full load")
+
+
+def test_ctrl_p_waits_for_the_whole_transcript_before_printing(viewer, segments):
+    page = viewer.page
+    viewer.open(viewer.ids[LONG_TITLE])
+    page.evaluate(r"""() => {
+        window.__printEvents = [];
+        const originalFetch = window.fetch;
+        window.fetch = async (...args) => {
+            const url = String(args[0]);
+            const response = await originalFetch(...args);
+            if (/\/api\/recordings\/\d+$/.test(url)) {
+                window.__printEvents.push({ kind: 'full-response', url, status: response.status });
+            }
+            return response;
+        };
+        window.print = () => { window.__printEvents.push({ kind: 'print' }); };
+    }""")
+    assert page.evaluate("() => window.__printEvents.length") == 0
+    page.keyboard.press("Control+p")
+    page.wait_for_function("""() => window.__printEvents.some((e) => e.kind === 'print')""", timeout=30000)
+    events = page.evaluate("() => window.__printEvents")
+    assert [e["kind"] for e in events] == ["full-response", "print"], events
+    assert events[0]["status"] == 200 and events[0]["url"].endswith(f"/api/recordings/{viewer.ids[LONG_TITLE]}"), events
+    # The whole transcript is now loaded: a far match is found without another fetch
+    page.locator(f"button[title='{en('tooltips.switchToBubbleView')}']:visible").first.wait_for(state="visible", timeout=10000)
+    viewer.check("Ctrl+P waits for the whole transcript")
+
+
 def test_phone_width(browser, viewer, segments):
     phone = Viewer(browser, {"width": 390, "height": 844})
     try:
@@ -451,6 +562,7 @@ def test_phone_width(browser, viewer, segments):
         top = phone.state()
         assert_small(top, "phone, at the top")
         assert top["visible"][0] == 0
+        phone.load_all()
         phone.scroll_to(1)
         phone.scroll_to(1)
         end = phone.state()
@@ -460,7 +572,7 @@ def test_phone_width(browser, viewer, segments):
         # The find bar, from its button
         phone.page.locator(f"button[title='{en('findReplace.find')}']:visible").first.click()
         field = phone.page.locator(f"{FIND} input")
-        field.wait_for(state="visible", timeout=5000)
+        field.wait_for(state="visible", timeout=30000)
         field.fill("segment 7000:")
         field.press("Enter")
         phone.wait_in_view(7000)

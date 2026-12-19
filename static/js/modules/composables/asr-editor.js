@@ -156,7 +156,35 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
 
     // ---- open / close --------------------------------------------------------
 
+    let asrEditorOpening = false;
     const openAsrEditorModal = async () => {
+        const initial = selectedRecording.value;
+        if (!initial) return;
+        // This run's transcription will replace the transcript: no edit now.
+        if (isTranscriptNotReadyStatus(initial.status)) {
+            showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
+            return;
+        }
+        if (!('transcription' in initial) && initial.id !== 'incognito' && !initial.incognito
+            && typeof utils.ensureFullTranscript === 'function') {
+            if (asrEditorOpening) return;
+            asrEditorOpening = true;
+            const id = initial.id;
+            const translation = !!viewingTranslation.value;
+            try {
+                await utils.ensureFullTranscript();
+            } catch (_) { /* validate the fresh record below */ }
+            finally {
+                asrEditorOpening = false;
+            }
+            const fresh = selectedRecording.value;
+            if (!fresh || fresh.id !== id || !!viewingTranslation.value !== translation
+                || !('transcription' in fresh)) return;
+            if (isTranscriptNotReadyStatus(fresh.status)) {
+                showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
+                return;
+            }
+        }
         const recording = selectedRecording.value;
         if (!recording) return;
         // This run's transcription will replace the transcript: no edit now.
@@ -305,9 +333,25 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
     };
 
     const updateRecording = (recordingId, fields) => {
-        if (selectedRecording.value && selectedRecording.value.id === recordingId) Object.assign(selectedRecording.value, fields);
+        const apply = (record) => {
+            if (!record || record.id !== recordingId) return;
+            const metadata = !('transcription' in record)
+                && ('has_transcription' in record || 'has_transcription_translation' in record || 'has_translation' in record);
+            if (!metadata) {
+                Object.assign(record, fields);
+                return;
+            }
+            // Metadata stays metadata: reflect the availability flags only.
+            if ('transcription' in fields) record.has_transcription = !!fields.transcription;
+            if ('transcription_translation' in fields) {
+                record.has_transcription_translation = !!fields.transcription_translation;
+                record.has_translation = !!fields.transcription_translation;
+            }
+            if ('participants' in fields) record.participants = fields.participants;
+        };
+        if (selectedRecording.value && selectedRecording.value.id === recordingId) apply(selectedRecording.value);
         const index = recordings.value.findIndex((r) => r.id === recordingId);
-        if (index !== -1 && recordings.value[index] !== selectedRecording.value) Object.assign(recordings.value[index], fields);
+        if (index !== -1 && recordings.value[index] !== selectedRecording.value) apply(recordings.value[index]);
     };
 
     /**
@@ -334,6 +378,21 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
         const session = current();
         if (!session || !selectedRecording.value) return false;
         if (asrEditorSaving && asrEditorSaving.value) return false;
+        const initial = selectedRecording.value;
+        if (!('transcription' in initial) && initial.id !== 'incognito' && !initial.incognito
+            && typeof utils.ensureFullTranscript === 'function') {
+            let loaded = null;
+            try {
+                loaded = await utils.ensureFullTranscript();
+            } catch (_) { loaded = null; }
+            const fresh = selectedRecording.value;
+            if (current() !== session || !fresh || fresh.id !== initial.id) return false;
+            if (!('transcription' in fresh) && !(loaded && 'transcription' in loaded)) {
+                setGlobalError(t('errors.saveTranscriptionFailedDetail', { error: t('errors.loadRecordingsFailed') }));
+                return false;
+            }
+        }
+        if (current() !== session || !selectedRecording.value) return false;
         clearTimeout(autosaveTimer);
         autosaveTimer = null;
 

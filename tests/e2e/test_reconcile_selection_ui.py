@@ -75,7 +75,7 @@ class Session:
         self.gone = False       # the server answers 404 for the hidden recording
         self.page.route(re.compile(r"/api/recordings/job-queue-status$"), self._status)
         self.page.route(re.compile(r"/api/recordings(\?.*)?$"), self._listing)
-        self.page.route(re.compile(r"/api/recordings/\d+$"), self._recording)
+        self.page.route(re.compile(r"/api/recordings/\d+(?:\?.*)?$"), self._recording)
 
     def _status(self, route):
         route.fulfill(status=200, content_type="application/json",
@@ -91,7 +91,8 @@ class Session:
         route.fulfill(response=response, body=json.dumps(body))
 
     def _recording(self, route):
-        recording_id = int(route.request.url.rsplit("/", 1)[1])
+        path = route.request.url.split("?")[0]
+        recording_id = int(path.rsplit("/", 1)[1])
         if route.request.method != "GET":
             return route.continue_()
         if recording_id == OTHER_ID:

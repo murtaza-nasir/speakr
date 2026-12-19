@@ -2931,8 +2931,19 @@ def get_recording_detail(recording_id):
         if refused:
             return jsonify(api_error('recording_not_found')), 404
 
+        include = request.args.get('include')
+        if include is not None and include != 'metadata':
+            return jsonify({'error': translate('server.apiError.invalid_include'),
+                            'code': 'invalid_parameter'}), 400
+
         rec_dict = _web_recording(recording)
         owns = rec_dict['is_owner']
+
+        if include == 'metadata':
+            rec_dict['has_transcription'] = bool(recording.transcription)
+            rec_dict['has_transcription_translation'] = bool(recording.transcription_translation)
+            rec_dict.pop('transcription', None)
+            rec_dict.pop('transcription_translation', None)
 
         # Add edit permission info (uses has_recording_access which checks group admin status)
         rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)

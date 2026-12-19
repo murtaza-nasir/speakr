@@ -26,7 +26,7 @@
                     :aria-label="t('findReplace.find')" :title="t('findReplace.find')">
                 <i class="fas fa-search" aria-hidden="true"></i>
             </button>
-            <button v-if="selectedRecording.transcription" type="button" class="ph-ib" data-phone-copy @click="copyTranscription"
+            <button v-if="hasTranscription(selectedRecording)" type="button" class="ph-ib" data-phone-copy @click="copyTranscription"
                     :aria-label="t('tooltips.copyTranscript')" :title="t('tooltips.copyTranscript')">
                 <i class="fas fa-copy" aria-hidden="true"></i>
             </button>
@@ -44,9 +44,32 @@
         <!-- The transcription at work -->
         {% with phone = True %}{% include 'components/detail/_transcript-progress.html' %}{% endwith %}
 
+        <!-- Lazy transcript loading states -->
+        <div v-if="processedTranscription.loading" class="text-center py-8" data-transcript-loading>
+            <div class="spinner spinner--lg mx-auto"></div>
+            <p class="text-sm text-[var(--text-muted)] mt-3" v-text="t('common.loading')"></p>
+        </div>
+        <div v-if="processedTranscription.loadError && processedTranscription.lazy"
+             class="banner banner--danger mb-3 flex items-start gap-2" role="alert" data-transcript-load-error>
+            <i class="fas fa-exclamation-triangle mt-0.5"></i>
+            <div class="flex-1"><span v-text="processedTranscription.loadError"></span></div>
+            <button type="button" class="btn btn--ghost" @click="retryTranscript" v-text="t('common.retry')"></button>
+        </div>
+        <div v-if="processedTranscription.fullLoading"
+             class="banner banner--info mb-3 flex items-center gap-2" data-transcript-full-loading>
+            <div class="spinner"></div>
+            <span v-text="t('common.loading')"></span>
+        </div>
+        <div v-if="processedTranscription.fullError"
+             class="banner banner--danger mb-3 flex items-start gap-2" role="alert" data-transcript-full-error>
+            <i class="fas fa-exclamation-triangle mt-0.5"></i>
+            <div class="flex-1"><span v-text="t('errors.loadRecordingsFailed')"></span></div>
+            <button type="button" class="btn btn--ghost" @click="ensureFullTranscript()" v-text="t('common.retry')"></button>
+        </div>
+
         <!-- No transcription state (only show if not processing and no transcription) -->
         {{ phone_empty('transcript', "t('transcription.noTranscription')", "t('transcription.emptyHint')", icon='fa-align-left',
-                       attrs='v-if="!selectedRecording.transcription && selectedRecording.status !== \'PROCESSING\'"') }}
+                       attrs='v-if="!processedTranscription.hasContent && !processedTranscription.loading && !processedTranscription.loadError && !viewingTranslation && !isTranscribing(selectedRecording)"') }}
 
         <!-- Error Display (when transcription is an error message) -->
         <div v-if="processedTranscription.isError" class="error-display-container p-2">
@@ -68,7 +91,7 @@
              empty states. Without a transcript, only the transcript's own
              empty state is shown. -->
         {% call phone_empty('translation', "t('translation.noTranslation')", icon='fa-language',
-                            attrs='v-if="viewingTranslation && !translationJobActive && selectedRecording.transcription && !selectedRecording.transcription_translation"') %}
+                            attrs='v-if="viewingTranslation && !translationJobActive && !processedTranscription.loading && !processedTranscription.loadError && hasTranscription(selectedRecording) && !hasTranslation(selectedRecording)"') %}
             <div v-if="selectedRecording.incognito" class="empty__body" :title="t('tooltips.translateTranscriptIncognito')"
                  v-text="t('translation.incognitoUnavailable')"></div>
             <div v-else-if="canTranslate(selectedRecording)" class="ph-empty__acts">
@@ -83,7 +106,7 @@
         {% endcall %}
 
         <!-- Transcription content (show regardless of processing state if transcription exists) -->
-        <div v-if="selectedRecording.transcription && !processedTranscription.isError && !(viewingTranslation && (translationJobActive || !(selectedRecording && selectedRecording.transcription_translation)))">
+        <div v-if="processedTranscription.hasContent && !processedTranscription.isError && !(viewingTranslation && translationJobActive)">
             <!-- Speaker-run layout: consecutive same-speaker segments
                  grouped under one .speaker-run so the speaker pill at
                  the top of the run can stay sticky for the WHOLE run.
@@ -136,6 +159,11 @@
                 </div>
                 <div class="tv-spacer tv-spacer--after" data-tv-after :style="{ height: transcriptView.after + 'px' }"></div>
             </div>
+        </div>
+        <div v-if="processedTranscription.loadingMore"
+             class="flex items-center justify-center gap-2 py-3 text-sm text-[var(--text-muted)]" data-transcript-loading-more>
+            <div class="spinner"></div>
+            <span v-text="t('common.loading')"></span>
         </div>
     </div>
 

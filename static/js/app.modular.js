@@ -30,6 +30,7 @@ import { usePWA } from './modules/composables/pwa.js';
 import { useNotifications } from './modules/composables/notifications.js';
 import { scrollSegmentIntoView, useTranscriptView } from './modules/composables/transcript-view.js';
 import { segmentRuns } from './modules/utils/transcript-window.js';
+import { createTranscriptFeed, emptySlot } from './modules/utils/transcript-loader.js';
 import { useBulkSelection } from './modules/composables/bulk-selection.js';
 import { useBulkOperations } from './modules/composables/bulk-operations.js';
 import { useFolders } from './modules/composables/folders.js';
@@ -339,6 +340,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const selectedTab = ref('summary');
             const searchQuery = ref('');
             const isLoadingRecordings = ref(true);
+            const recordingDetailError = ref(null);
             const globalError = ref(null);
 
             // Advanced filter state
@@ -2057,7 +2059,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const state = {
                 // Core
                 currentView, showUploadModal, uploadDeepLinkPending, labelDeepLinkPending, dragover, recordings, selectedRecording, selectedTab, searchQuery,
-                isLoadingRecordings, globalError, csrfToken,
+                isLoadingRecordings, recordingDetailError, globalError, csrfToken,
 
                 // Filters
                 showAdvancedFilters, filterTags, filterSpeakers, filterTagSearch, filterSpeakerSearch,
@@ -2472,6 +2474,135 @@ document.addEventListener('DOMContentLoaded', async () => {
             // COMPUTED PROPERTIES (define before composables that need them)
             // =========================================================================
 
+            // Lazy transcript slots of the open recording: metadata says
+            // whether a transcript and a translation exist, and the feed
+            // fills each slot in windows only when it is shown.
+            const transcriptSlots = reactive({
+                transcription: emptySlot(),
+                translation: emptySlot(),
+            });
+            const transcriptFeed = createTranscriptFeed({ slots: transcriptSlots });
+            // Set once the transcript views are created; the translation switch
+            // uses it to keep the segment being read at the top.
+            let transcriptViewComposable = null;
+            // State of the full-record fetch that actions needing the whole
+            // transcript (edit, find, print, speakers, copy, download) await.
+            const transcriptFull = reactive({ loading: false, error: null });
+            let transcriptFullPromise = null;
+            let transcriptFullId = null;
+
+            watch(() => (selectedRecording.value && selectedRecording.value.id != null
+                ? selectedRecording.value.id : null), () => {
+                transcriptFullPromise = null;
+                transcriptFullId = null;
+                transcriptFull.loading = false;
+                transcriptFull.error = null;
+            });
+
+            const ensureFullTranscript = () => {
+                const rec = selectedRecording.value;
+                if (!rec || rec.id === 'incognito' || rec.incognito || 'transcription' in rec) {
+                    return Promise.resolve(rec || null);
+                }
+                const id = rec.id;
+                if (transcriptFullPromise && transcriptFullId === id) return transcriptFullPromise;
+                transcriptFull.loading = true;
+                transcriptFull.error = null;
+                const promise = (async () => {
+                    let full = null;
+                    try {
+                        full = await recordingsComposable.ensureFullTranscript();
+                    } catch (_) {
+                        full = null;
+                    }
+                    if (transcriptFullId !== id || !selectedRecording.value || selectedRecording.value.id !== id) {
+                        return null;
+                    }
+                    transcriptFull.loading = false;
+                    if (!full || !('transcription' in full)) {
+                        transcriptFull.error = t('errors.loadRecordingsFailed');
+                        return null;
+                    }
+                    transcriptFullPromise = null;
+                    transcriptFullId = null;
+                    return full;
+                })();
+                transcriptFullId = id;
+                transcriptFullPromise = promise;
+                promise.finally(() => {
+                    if (transcriptFullPromise === promise) {
+                        transcriptFullPromise = null;
+                        transcriptFullId = null;
+                    }
+                }).catch(() => {});
+                return promise;
+            };
+
+            const retryTranscript = async () => {
+                const rec = selectedRecording.value;
+                if (!rec) return;
+                const metadataPending = !('transcription' in rec) && !rec.incognito
+                    && !('has_transcription' in rec)
+                    && !('has_transcription_translation' in rec)
+                    && !('has_translation' in rec);
+                if (metadataPending && recordingDetailError.value) {
+                    await recordingsComposable.selectRecording(rec);
+                    return;
+                }
+                if (transcriptFull.error) {
+                    transcriptFull.error = null;
+                    await ensureFullTranscript();
+                    return;
+                }
+                if (typeof transcriptFeed.retry === 'function') await transcriptFeed.retry();
+            };
+
+            // A full record (or an incognito one) carries its transcript and
+            // bypasses the lazy feed. Metadata and full records have distinct
+            // keys so same-id status refreshes do not reset the feed, while a
+            // full record arriving closes it.
+            const transcriptFeedKey = () => {
+                const rec = selectedRecording.value;
+                if (!rec || rec.id === undefined || rec.id === null) return '';
+                if (rec.id === 'incognito' || rec.incognito || 'transcription' in rec) return `${rec.id}:full`;
+                if ('has_transcription' in rec || 'has_transcription_translation' in rec || 'has_translation' in rec) {
+                    const has = rec.has_transcription ? 1 : 0;
+                    const translation = (rec.has_transcription_translation || rec.has_translation) ? 1 : 0;
+                    return `${rec.id}:meta:${has}:${translation}`;
+                }
+                return `${rec.id}:row`;
+            };
+            watch(transcriptFeedKey, (key) => {
+                const rec = selectedRecording.value;
+                if (!rec || !key) {
+                    transcriptFeed.close();
+                    return;
+                }
+                if (key.includes(':meta:')) {
+                    const pending = transcriptFeed.open(rec);
+                    if (pending && pending.catch) pending.catch(() => {});
+                } else if (key.endsWith(':row')) {
+                    // Until metadata arrives the detail is neither complete nor empty.
+                    transcriptFeed.open(null);
+                } else {
+                    transcriptFeed.close();
+                }
+            }, { immediate: true });
+            watch(viewingTranslation, async (translation) => {
+                const place = transcriptViewComposable ? transcriptViewComposable.topSegmentIndex() : null;
+                const recId = selectedRecording.value && selectedRecording.value.id != null
+                    ? selectedRecording.value.id : null;
+                const pending = transcriptFeed.setMode(!!translation);
+                if (pending && pending.catch) pending.catch(() => {});
+                if (place === null || !transcriptViewComposable) return;
+                try {
+                    await transcriptFeed.ensureIndex(place);
+                } catch (_) { /* the view falls back to its loaded part */ }
+                const current = selectedRecording.value;
+                if (!current || current.id !== recId || !!viewingTranslation.value !== !!translation) return;
+                transcriptViewComposable.revealSegment(place);
+            });
+
             const displayTranscription = computed(() => {
                 if (!selectedRecording.value) return '';
                 if (viewingTranslation.value) {
@@ -2504,80 +2635,38 @@ document.addEventListener('DOMContentLoaded', async () => {
             const translationProgress = computed(() => translationProgressPercent(translationJob.value));
 
             const processedTranscription = computed(() => {
-                if (!displayTranscription.value) {
-                    return { hasDialogue: false, content: '', speakers: [], simpleSegments: [], bubbleRows: [], isError: false };
-                }
+                const fullFlags = {
+                    lazy: false, partial: false, complete: true, loading: false, loadingMore: false,
+                    loadError: null, available: true, duration: null, translationLanguage: null,
+                    hasContent: false, fullLoading: transcriptFull.loading, fullError: transcriptFull.error,
+                };
+                const emptyResult = (flags) => ({
+                    hasDialogue: false, isJson: false, isError: false, content: '',
+                    speakers: [], simpleSegments: [], simpleSegmentRuns: [], bubbleRows: [],
+                    ...flags,
+                });
 
-                const transcription = displayTranscription.value;
-
-                // Check for error message format
-                const errorInfo = parseTranscriptionError(transcription);
-                if (errorInfo) {
-                    return {
-                        hasDialogue: false,
-                        isJson: false,
-                        isError: true,
-                        error: errorInfo,
-                        content: '',
-                        speakers: [],
-                        simpleSegments: [],
-                        bubbleRows: []
-                    };
-                }
-
-                let transcriptionData;
-
-                try {
-                    transcriptionData = JSON.parse(transcription);
-                } catch (e) {
-                    transcriptionData = null;
-                }
-
-                // Handle new simplified JSON format (array of segments)
-                if (transcriptionData && Array.isArray(transcriptionData)) {
-                    const wasDiarized = transcriptionData.some(segment => segment.speaker);
-
-                    if (!wasDiarized) {
-                        const segments = transcriptionData.map(segment => ({
-                            sentence: segment.sentence,
-                            startTime: segment.start_time,
-                        }));
-                        return {
-                            hasDialogue: false,
-                            isJson: true,
-                            content: segments.map(s => s.sentence).join('\n'),
-                            simpleSegments: segments,
-                            speakers: [],
-                            bubbleRows: []
-                        };
-                    }
-
-                    // Extract unique speakers in order of first appearance
-                    const speakers = [...new Set(transcriptionData.map(segment => segment.speaker).filter(Boolean))];
-
-                    // Build stable color map: assign colors 1, 2, 3... based on order of first appearance
-                    // This map is stored and reused - colors never change once assigned
-                    const speakerColors = {};
-                    speakers.forEach((speaker, index) => {
+                const assignSpeakerColors = (speakerList) => {
+                    const colors = {};
+                    speakerList.forEach((speaker) => {
                         // Use existing color if already mapped, otherwise assign next color
                         if (speakerColorMap.value[speaker]) {
-                            speakerColors[speaker] = speakerColorMap.value[speaker];
+                            colors[speaker] = speakerColorMap.value[speaker];
                         } else {
                             const colorIndex = Object.keys(speakerColorMap.value).length;
-                            speakerColors[speaker] = `speaker-color-${(colorIndex % SPEAKER_COLOR_COUNT) + 1}`;
-                            speakerColorMap.value[speaker] = speakerColors[speaker];
+                            colors[speaker] = `speaker-color-${(colorIndex % SPEAKER_COLOR_COUNT) + 1}`;
+                            speakerColorMap.value[speaker] = colors[speaker];
                         }
                     });
+                    return colors;
+                };
 
-                    const simpleSegments = transcriptionData.map(segment => ({
-                        speakerId: segment.speaker,
-                        speaker: segment.speaker,
-                        sentence: segment.sentence,
-                        // Use nullish coalescing so a real 0 (recording's first segment)
-                        // is preserved rather than falling through to segment.startTime.
-                        startTime: segment.start_time ?? segment.startTime,
-                        endTime: segment.end_time ?? segment.endTime,
-                        color: speakerColors[segment.speaker] || 'speaker-color-1'
+                const buildDialogue = (baseSegments, isJson) => {
+                    const speakers = [...new Set(baseSegments.map(segment => segment.speaker).filter(Boolean))];
+                    const speakerColors = assignSpeakerColors(speakers);
+                    const simpleSegments = baseSegments.map(segment => ({
+                        ...segment,
+                        color: speakerColors[segment.speaker] || 'speaker-color-1',
                     }));
 
                     const processedSimpleSegments = [];
@@ -2588,7 +2677,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     // speakerId, segments: [original simpleSegments] }.
                     const simpleSegmentRuns = [];
                     let lastSpeakerId = null;
-                    let runOffset = 0;  // index of the first segment in the current run
                     simpleSegments.forEach((segment, idx) => {
                         const isNewSpeaker = segment.speakerId !== lastSpeakerId;
                         processedSimpleSegments.push({
@@ -2599,7 +2687,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             // edit hits the exact segment — matches the public
                             // release and avoids v-memo/index drift.
                             _originalIndex: idx,
-                            showSpeaker: isNewSpeaker
+                            showSpeaker: isNewSpeaker,
                         });
                         if (isNewSpeaker) {
                             simpleSegmentRuns.push({
@@ -2608,13 +2696,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 speakerId: segment.speakerId,
                                 startTime: segment.startTime ?? segment.start_time,
                                 runOffset: idx,
-                                segments: []
+                                segments: [],
                             });
-                            runOffset = idx;
                         }
                         simpleSegmentRuns[simpleSegmentRuns.length - 1].segments.push({
                             ...segment,
-                            originalIndex: idx
+                            originalIndex: idx,
                         });
                         lastSpeakerId = segment.speakerId;
                     });
@@ -2627,43 +2714,82 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 speaker: segment.speaker,
                                 color: segment.color,
                                 isMe: segment.speaker && (typeof segment.speaker === 'string') && segment.speaker.toLowerCase().includes('me'),
-                                bubbles: []
+                                bubbles: [],
                             });
                             lastBubbleSpeakerId = segment.speakerId;
                         }
                         bubbleRows[bubbleRows.length - 1].bubbles.push({
                             sentence: segment.sentence,
                             startTime: segment.startTime ?? segment.start_time,
-                            color: segment.color
+                            color: segment.color,
                         });
                     });
 
                     return {
                         hasDialogue: true,
-                        isJson: true,
+                        isJson,
                         segments: simpleSegments,
                         simpleSegments: processedSimpleSegments,
-                        simpleSegmentRuns: simpleSegmentRuns,
-                        bubbleRows: bubbleRows,
+                        simpleSegmentRuns,
+                        bubbleRows,
                         speakers: speakers.map(speaker => ({
                             name: speaker,
-                            color: speakerColors[speaker]
-                        }))
+                            color: speakerColors[speaker],
+                        })),
                     };
+                };
 
-                } else {
+                const buildFromSegments = (baseSegments, isJson) => {
+                    const wasDiarized = baseSegments.some(segment => segment.speaker);
+                    if (!wasDiarized) {
+                        const segments = baseSegments.map(segment => ({
+                            sentence: segment.sentence,
+                            startTime: segment.startTime,
+                            endTime: segment.endTime ?? null,
+                        }));
+                        return {
+                            hasDialogue: false,
+                            isJson: true,
+                            content: segments.map(s => s.sentence).join('\n'),
+                            simpleSegments: segments,
+                            speakers: [],
+                            bubbleRows: [],
+                            simpleSegmentRuns: [],
+                        };
+                    }
+                    return buildDialogue(baseSegments, isJson);
+                };
+
+                const parsePlain = (transcription) => {
+                    // Check for error message format
+                    const errorInfo = parseTranscriptionError(transcription);
+                    if (errorInfo) {
+                        return {
+                            hasDialogue: false,
+                            isJson: false,
+                            isError: true,
+                            error: errorInfo,
+                            content: '',
+                            speakers: [],
+                            simpleSegments: [],
+                            simpleSegmentRuns: [],
+                            bubbleRows: [],
+                        };
+                    }
+
                     // Fallback for plain text transcription
                     const speakerRegex = /\[([^\]]+)\]:\s*/g;
                     const hasDialogue = speakerRegex.test(transcription);
-
                     if (!hasDialogue) {
                         return {
                             hasDialogue: false,
                             isJson: false,
+                            isError: false,
                             content: transcription,
                             speakers: [],
                             simpleSegments: [],
-                            bubbleRows: []
+                            simpleSegmentRuns: [],
+                            bubbleRows: [],
                         };
                     }
 
@@ -2675,17 +2801,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
 
                     const speakerList = Array.from(speakers);
-                    const speakerColors = {};
-                    speakerList.forEach((speaker) => {
-                        // Use existing color if already mapped, otherwise assign next color
-                        if (speakerColorMap.value[speaker]) {
-                            speakerColors[speaker] = speakerColorMap.value[speaker];
-                        } else {
-                            const colorIndex = Object.keys(speakerColorMap.value).length;
-                            speakerColors[speaker] = `speaker-color-${(colorIndex % SPEAKER_COLOR_COUNT) + 1}`;
-                            speakerColorMap.value[speaker] = speakerColors[speaker];
-                        }
-                    });
+                    const speakerColors = assignSpeakerColors(speakerList);
 
                     const segments = [];
                     const lines = transcription.split('\n');
@@ -2700,7 +2816,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     speakerId: currentSpeakerId,
                                     speaker: currentSpeakerId,
                                     sentence: currentText.trim(),
-                                    color: speakerColors[currentSpeakerId] || 'speaker-color-1'
+                                    color: speakerColors[currentSpeakerId] || 'speaker-color-1',
                                 });
                             }
                             currentSpeakerId = speakerMatch[1];
@@ -2712,7 +2828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 speakerId: null,
                                 speaker: null,
                                 sentence: line.trim(),
-                                color: 'speaker-color-1'
+                                color: 'speaker-color-1',
                             });
                         }
                     }
@@ -2722,7 +2838,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             speakerId: currentSpeakerId,
                             speaker: currentSpeakerId,
                             sentence: currentText.trim(),
-                            color: speakerColors[currentSpeakerId] || 'speaker-color-1'
+                            color: speakerColors[currentSpeakerId] || 'speaker-color-1',
                         });
                     }
 
@@ -2732,7 +2848,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         simpleSegments.push({
                             ...segment,
                             showSpeaker: segment.speakerId !== lastSpeakerId,
-                            sentence: segment.sentence || segment.text
+                            sentence: segment.sentence || segment.text,
                         });
                         lastSpeakerId = segment.speakerId;
                     });
@@ -2747,12 +2863,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 speaker: segment.speaker,
                                 color: segment.color,
                                 bubbles: [],
-                                isMe: segment.speaker && segment.speaker.toLowerCase().includes('me')
+                                isMe: segment.speaker && segment.speaker.toLowerCase().includes('me'),
                             };
                         }
                         currentRow.bubbles.push({
                             sentence: segment.sentence,
-                            color: segment.color
+                            color: segment.color,
                         });
                     });
                     if (currentRow) bubbleRows.push(currentRow);
@@ -2760,6 +2876,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return {
                         hasDialogue: true,
                         isJson: false,
+                        isError: false,
                         segments: segments,
                         simpleSegments: simpleSegments,
                         // The simple view renders the turns, also for a
@@ -2768,10 +2885,116 @@ document.addEventListener('DOMContentLoaded', async () => {
                         bubbleRows: bubbleRows,
                         speakers: speakerList.map(speaker => ({
                             name: speaker,
-                            color: speakerColors[speaker] || 'speaker-color-1'
-                        }))
+                            color: speakerColors[speaker] || 'speaker-color-1',
+                        })),
+                    };
+                };
+
+                const rec = selectedRecording.value;
+                if (!rec) return emptyResult({ ...fullFlags, available: false });
+
+                // Metadata-selected recording: the transcript comes from the
+                // lazy feed slots (or a plain/full list row that lacks fields).
+                const lazy = !('transcription' in rec) && !rec.incognito;
+                if (lazy) {
+                    const slot = transcriptSlots[viewingTranslation.value ? 'translation' : 'transcription'];
+                    const metadataPending = !('has_transcription' in rec)
+                        && !('has_transcription_translation' in rec)
+                        && !('has_translation' in rec);
+                    const metadataError = metadataPending ? (recordingDetailError.value || null) : null;
+                    const flags = {
+                        lazy: true,
+                        partial: !slot.complete,
+                        complete: slot.complete,
+                        loading: false,
+                        loadingMore: !!slot.loadingMore,
+                        loadError: slot.error || metadataError || null,
+                        available: slot.available,
+                        duration: slot.duration,
+                        translationLanguage: slot.translationLanguage,
+                        fullLoading: transcriptFull.loading,
+                        fullError: transcriptFull.error,
+                        hasContent: false,
+                    };
+                    const hasContent = slot.kind === 'plain'
+                        ? !!(slot.raw || '').trim()
+                        : (slot.kind === 'segments' && slot.segments.length > 0);
+                    flags.hasContent = hasContent;
+                    if (metadataPending && !hasContent) {
+                        return emptyResult({
+                            ...flags, loading: !metadataError, partial: true, complete: false,
+                            available: !metadataError,
+                        });
+                    }
+                    if (slot.status === 'error' || (slot.error && !hasContent)) {
+                        return emptyResult({ ...flags, loading: false, partial: true, complete: false });
+                    }
+                    if (!slot.available) {
+                        return emptyResult({ ...flags, complete: true, partial: false, loading: false });
+                    }
+                    if (slot.status === 'loading' || slot.status === 'idle' || slot.status === 'error') {
+                        if (!hasContent) {
+                            return emptyResult({ ...flags, loading: slot.status !== 'error', partial: true, complete: false });
+                        }
+                    }
+                    if (slot.kind === 'plain') {
+                        return { ...parsePlain(slot.raw || ''), ...flags, partial: !slot.complete };
+                    }
+                    if (slot.kind === 'segments') {
+                        const base = slot.segments.map(segment => ({
+                            speakerId: segment.speaker,
+                            speaker: segment.speaker,
+                            sentence: segment.sentence ?? segment.text ?? '',
+                            startTime: segment.start_time ?? null,
+                            endTime: segment.end_time ?? null,
+                        }));
+                        return { ...buildFromSegments(base, true), ...flags };
+                    }
+                    return emptyResult({ ...flags, loading: slot.available, partial: slot.available, complete: !slot.available });
+                }
+
+                const transcription = displayTranscription.value;
+                if (!transcription) {
+                    return emptyResult({ ...fullFlags, available: false });
+                }
+
+                // Check for error message format
+                const errorInfo = parseTranscriptionError(transcription);
+                if (errorInfo) {
+                    return {
+                        hasDialogue: false,
+                        isJson: false,
+                        isError: true,
+                        error: errorInfo,
+                        content: '',
+                        speakers: [],
+                        simpleSegments: [],
+                        simpleSegmentRuns: [],
+                        bubbleRows: [],
+                        ...fullFlags,
                     };
                 }
+
+                let transcriptionData;
+                try {
+                    transcriptionData = JSON.parse(transcription);
+                } catch (e) {
+                    transcriptionData = null;
+                }
+
+                if (transcriptionData && Array.isArray(transcriptionData)) {
+                    const base = transcriptionData.map(segment => ({
+                        speakerId: segment.speaker,
+                        speaker: segment.speaker,
+                        sentence: segment.sentence,
+                        // Use nullish coalescing so a real 0 (recording's first segment)
+                        // is preserved rather than falling through to segment.startTime.
+                        startTime: segment.start_time ?? segment.startTime,
+                        endTime: segment.end_time ?? segment.endTime,
+                    }));
+                    return { ...buildFromSegments(base, true), ...fullFlags, hasContent: true };
+                }
+                return { ...parsePlain(transcription), ...fullFlags, hasContent: true };
             });
 
             // Subtitle computed for fullscreen video overlay
@@ -2800,6 +3023,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             utils.selectRecording = recordingsComposable.selectRecording;
             // The recording chat's toasts open the recording that answered.
             utils.openRecordingById = recordingsComposable.selectRecordingById;
+            // Full transcript for the actions that need every segment, and the
+            // lazy feed's windows for the evidence that needs only a range.
+            utils.ensureFullTranscript = ensureFullTranscript;
+            utils.ensureTranscriptIndex = (index) => transcriptFeed.ensureIndex(index);
+            utils.ensureTranscriptTime = (time) => transcriptFeed.ensureTime(time);
+            utils.loadMoreTranscript = () => transcriptFeed.loadMore();
+            utils.retryTranscript = retryTranscript;
             utils.assistantName = window.speakrAssistantName || 'Ambrose';
             utils.onRecordingsDeleted = (ids) => chatThreads.drop(ids);
 
@@ -2814,12 +3044,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const rec = selectedRecording.value;
                 if (!id || id === 'incognito' || !rec) return;
                 if ('transcription' in rec) return;            // already a full detail object
+                // Metadata: the transcript feed loads the windows on demand
+                if ('has_transcription' in rec || 'has_transcription_translation' in rec || 'has_translation' in rec) return;
                 if (utils._hydratingSelectedRecording) return; // selectRecording is fetching it
                 try {
-                    const resp = await fetch(`/api/recordings/${id}`);
-                    if (!resp.ok) return;
-                    const full = await resp.json();
-                    if (selectedRecording.value && selectedRecording.value.id === id) {
+                    const full = await recordingsComposable.fetchRecordingDetail(id);
+                    if (!full) return;
+                    const current = selectedRecording.value;
+                    if (current && current.id === id && !('transcription' in current)) {
                         selectedRecording.value = full;
                         const idx = recordings.value.findIndex(r => r.id === id);
                         if (idx !== -1) recordings.value[idx] = full;
@@ -3173,7 +3405,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             utils.scrollSegmentIntoView = scrollSegmentIntoView;
 
             // The transcript views of the recording page, windowed.
-            const transcriptViewComposable = useTranscriptView({
+            transcriptViewComposable = useTranscriptView({
                 processedTranscription,
                 transcriptionViewMode,
                 recordingId: () => (selectedRecording.value ? selectedRecording.value.id : null),
@@ -3181,6 +3413,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 relayoutOn: [currentView, mobileTab, windowWidth, uiTheme, showTimestampsSimpleView, viewingTranslation, legendExpanded, leftColumnWidth],
                 scrollSegmentIntoView,
                 t,
+                isComplete: () => {
+                    const transcript = processedTranscription.value || {};
+                    return !transcript.lazy || !!transcript.complete;
+                },
+                ensureIndex: (index) => utils.ensureTranscriptIndex(index),
+                loadAll: () => ensureFullTranscript(),
+                loadMore: () => utils.loadMoreTranscript(),
+                canLoadMore: () => {
+                    const transcript = processedTranscription.value || {};
+                    return !!(transcript.lazy && !transcript.complete && !transcript.loadError
+                        && !transcript.loading && !transcript.loadingMore && transcript.available
+                        && transcript.hasContent);
+                },
             });
             utils.revealTranscriptSegment = transcriptViewComposable.revealSegment;
 
@@ -3406,7 +3651,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     if (recording.translation_duration_seconds) {
                         tooltipParts.push(`Translation: ${formatProcessingDuration(recording.translation_duration_seconds)}`);
-                    } else if (recording.transcription_translation && recording.translation_duration_seconds === null) {
+                    } else if ((recording.transcription_translation
+                            || recording.has_transcription_translation || recording.has_translation)
+                            && recording.translation_duration_seconds === null) {
                         // NULL duration alongside an existing translation means
                         // the source already matched the target and the text was
                         // copied without an LLM call.
@@ -5597,6 +5844,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 closeTranscriptFind: transcriptViewComposable.closeTranscriptFind,
                 goToTranscriptMatch: transcriptViewComposable.goToTranscriptMatch,
                 scrollToSegmentIndex,
+                ensureFullTranscript,
+                retryTranscript,
+                loadMoreTranscript: utils.loadMoreTranscript,
+                ensureTranscriptIndex: utils.ensureTranscriptIndex,
+                ensureTranscriptTime: utils.ensureTranscriptTime,
 
                 // Recording recovery
                 showRecoveryModal,

@@ -49,13 +49,13 @@
         <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="ph-row__label" v-text="t('tooltips.regenerateTitle')"></span>
     </button>
 
-    <div v-if="selectedRecording.transcription" class="ph-group" v-text="t('transcription.title')"></div>
+    <div v-if="hasTranscription(selectedRecording)" class="ph-group" v-text="t('transcription.title')"></div>
     <button v-if="!selectedRecording.incognito && processedTranscription.hasDialogue"
             :disabled="isTranscriptNotReady(selectedRecording)"
             type="button" class="ph-row" data-phone-action="speakers" @click="closePhoneSheet(); openSpeakerModal()">
         <i class="fas fa-user-tag" aria-hidden="true"></i><span class="ph-row__label" v-text="t('buttons.identifySpeakers')"></span>
     </button>
-    <button v-if="viewingTranslation ? selectedRecording.transcription_translation : selectedRecording.transcription"
+    <button v-if="viewingTranslation ? hasTranslation(selectedRecording) : hasTranscription(selectedRecording)"
             :disabled="isTranscriptNotReady(selectedRecording)"
             type="button" class="ph-row" data-phone-action="edit-transcript" @click="closePhoneSheet(); openTranscriptionEditor()">
         <i class="fas fa-edit" aria-hidden="true"></i><span class="ph-row__label" v-text="viewingTranslation ? t('tooltips.editTranslation') : t('tooltips.editTranscript')"></span>
@@ -66,7 +66,7 @@
         <i class="fas fa-comments" aria-hidden="true"></i><span class="ph-row__label" v-text="t('phone.showAsBubbles')"></span>
         <span class="ph-row__val" v-text="transcriptionViewMode === 'bubble' ? t('phone.on') : t('phone.off')"></span>
     </button>
-    <button v-if="selectedRecording.transcription && !selectedRecording.incognito"
+    <button v-if="hasTranscription(selectedRecording) && !selectedRecording.incognito"
             type="button" class="ph-row" data-phone-action="download-transcript" @click="closePhoneSheet(); downloadTranscript()">
         <i class="fas fa-download" aria-hidden="true"></i><span class="ph-row__label" v-text="t('transcription.downloadTranscript')"></span>
     </button>
@@ -74,7 +74,7 @@
             type="button" class="ph-row" data-phone-action="translate" :disabled="translationJobActive"
             @click="closePhoneSheet(); mobileTab = 'transcript'; viewingTranslation = true; generateTranslation()">
         <i class="fas fa-language" aria-hidden="true"></i>
-        <span class="ph-row__label" v-text="selectedRecording.transcription_translation ? t('phone.translateAgain') : t('tooltips.translateTranscript')"></span>
+        <span class="ph-row__label" v-text="hasTranslation(selectedRecording) ? t('phone.translateAgain') : t('tooltips.translateTranscript')"></span>
         <span v-if="selectedRecording.transcription_translation_language" class="ph-row__val" v-text="translationLanguageLabel(selectedRecording.transcription_translation_language)"></span>
     </button>
     <button v-if="canTranslate(selectedRecording)"

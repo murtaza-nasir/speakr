@@ -62,11 +62,27 @@ export const canReprocessTranscription = (recording) =>
 export const canReprocessSummary = (recording) =>
     canEditRecording(recording) && isSettledStatus(recording.status);
 
+// The recording has a stored transcript: the full record carries its text,
+// a metadata record only the flag. A missing value reads as no transcript.
+export const hasTranscription = (recording) => {
+    if (!recording) return false;
+    if ('transcription' in recording) return !!recording.transcription;
+    return !!recording.has_transcription;
+};
+
+// The recording has a stored translation, from the full record or its
+// metadata flags.
+export const hasTranslation = (recording) => {
+    if (!recording) return false;
+    if ('transcription_translation' in recording) return !!recording.transcription_translation;
+    return !!(recording.has_transcription_translation || recording.has_translation);
+};
+
 // Translate the transcript, or change the translation's preferences. An
 // incognito recording is never sent to the translation model.
 export const canTranslate = (recording) =>
     canEditRecording(recording) && isSettledStatus(recording.status)
-    && !!recording.transcription && !recording.incognito;
+    && hasTranscription(recording) && !recording.incognito;
 
 // Reset a stuck or failed recording (RESETTABLE_STATUSES).
 export const canResetRecording = (recording) =>

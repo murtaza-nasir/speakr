@@ -133,7 +133,8 @@ describe('the named rules reach the templates', () => {
         const names = { ...recordingRules, ...listFilters, ...folders };
         for (const name of ['isCompleted', 'isFailed', 'isTranscribing', 'isSummarizing', 'isProcessing',
             'isTranscriptNotReady', 'canEditRecording', 'canDeleteRecording', 'canDeleteAudio', 'canShareRecording',
-            'canAssignFolder', 'canReprocessTranscription', 'canReprocessSummary', 'canTranslate', 'canResetRecording',
+            'canAssignFolder', 'canReprocessTranscription', 'canReprocessSummary', 'canTranslate',
+            'hasTranscription', 'hasTranslation', 'canResetRecording',
             'hasReprocessActions', 'canRegenerateTitle', 'isVideoRecording', 'showsVideoMark', 'hasForeignFolder',
             'showsFolderChip', 'showsListFolderChip', 'showsListForeignFolder', 'hasListChips', 'listChipCount',
             'hasDetailChips', 'hasSharingBadge', 'isSharedOut', 'hasPublicLinks', 'recordingActionsShown',

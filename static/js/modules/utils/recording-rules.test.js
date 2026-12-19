@@ -29,7 +29,8 @@ describe('status', () => {
             'canReprocessSummary', 'canTranslate', 'canResetRecording', 'hasReprocessActions', 'canRegenerateTitle',
             'canDeleteAudio', 'isVideoRecording', 'showsVideoMark', 'hasForeignFolder', 'showsFolderChip',
             'showsListFolderChip', 'showsListForeignFolder', 'hasListChips', 'hasDetailChips', 'hasSharingBadge',
-            'isSharedOut', 'hasPublicLinks', 'isTranscribing', 'isSummarizing']) {
+            'isSharedOut', 'hasPublicLinks', 'isTranscribing', 'isSummarizing',
+            'hasTranscription', 'hasTranslation']) {
             expect(rules[name](null, { foldersEnabled: true, canDeleteRecordings: true }), name).toBe(false);
         }
         expect(rules.listChipCount(null, { foldersEnabled: true })).toBe(0);
@@ -79,6 +80,21 @@ describe('reprocessing', () => {
         expect(rules.canTranslate(rec({ transcription: '' }))).toBe(false);
         expect(rules.canTranslate(rec({ incognito: true }))).toBe(false);
         expect(rules.canTranslate(rec({ status: 'SUMMARIZING' }))).toBe(false);
+    });
+
+    it('reads the transcript and translation flags of a metadata record', () => {
+        const meta = { id: 4, status: 'COMPLETED', has_transcription: true, has_transcription_translation: false };
+        expect(rules.hasTranscription(meta)).toBe(true);
+        expect(rules.hasTranslation(meta)).toBe(false);
+        expect(rules.canTranslate(meta)).toBe(true);
+        expect(rules.hasTranscription({ ...meta, has_transcription: false })).toBe(false);
+        expect(rules.canTranslate({ ...meta, has_transcription: false })).toBe(false);
+        expect(rules.hasTranslation({ ...meta, has_transcription_translation: true })).toBe(true);
+        expect(rules.hasTranslation({ ...meta, has_translation: true })).toBe(true);
+        // A full record answers from its stored text, not a stale flag.
+        expect(rules.hasTranscription({ id: 4, transcription: '' , has_transcription: true })).toBe(false);
+        expect(rules.hasTranslation({ id: 4, transcription_translation: '', has_transcription_translation: true })).toBe(false);
+        expect(rules.hasTranslation({ id: 4, transcription_translation: '[]' })).toBe(true);
     });
 
     it('resets stuck or failed work, and offers nothing else while it runs', () => {

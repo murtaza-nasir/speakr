@@ -28,28 +28,54 @@ export function useTranscription(state, utils) {
         ? selectedRecording.value?.transcription_translation
         : selectedRecording.value?.transcription;
 
+    const lacksTranscription = (rec) => !!rec && !rec.incognito && rec.id !== 'incognito'
+        && !('transcription' in rec);
+    // Any record without the transcript field (a metadata answer or a light
+    // row) must stay that way when its availability changes.
+    const isMetadataRecord = (rec) => lacksTranscription(rec);
+
     const openTranscriptionEditor = () => {
-        if (!selectedRecording.value) return;
+        const initial = selectedRecording.value;
+        if (!initial) return;
         // This run's transcription will replace the transcript: no edit now.
-        if (isTranscriptNotReadyStatus(selectedRecording.value?.status)) {
+        if (isTranscriptNotReadyStatus(initial.status)) {
             showToast(t('messages.transcriptNotReadyForEdit'), 'fa-info-circle', 5000, 'info');
             return;
         }
-        const source = displayedTranscription();
-        if (!source) return;
+        const id = initial.id;
+        const translation = !!viewingTranslation.value;
+        const openNow = () => {
+            const current = selectedRecording.value;
+            if (!current || current.id !== id || !!viewingTranslation.value !== translation) return;
+            const source = displayedTranscription();
+            if (!source) return;
 
-        // Check if transcription is JSON (ASR format)
-        try {
-            const parsed = JSON.parse(source);
-            if (Array.isArray(parsed)) {
-                utils.openAsrEditorModal();
-            } else {
+            // Check if transcription is JSON (ASR format)
+            try {
+                const parsed = JSON.parse(source);
+                if (Array.isArray(parsed)) {
+                    utils.openAsrEditorModal();
+                } else {
+                    openTextEditorModal();
+                }
+            } catch (e) {
+                // Not JSON, use text editor
                 openTextEditorModal();
             }
-        } catch (e) {
-            // Not JSON, use text editor
-            openTextEditorModal();
+        };
+        if (!lacksTranscription(initial) || typeof utils.ensureFullTranscript !== 'function') {
+            openNow();
+            return;
         }
+        return Promise.resolve()
+            .then(() => utils.ensureFullTranscript())
+            .catch(() => null)
+            .then((full) => {
+                const current = selectedRecording.value;
+                if (!current || current.id !== id || !!viewingTranslation.value !== translation) return;
+                if (!full && !('transcription' in current)) return;
+                openNow();
+            });
     };
 
     const openTextEditorModal = () => {
@@ -76,15 +102,41 @@ export function useTranscription(state, utils) {
 
     // Resolves to true when the transcript was saved, false when it was not
     // (the error is shown here).
+    const applySavedContent = (record, translation, content) => {
+        if (!record) return;
+        if (!isMetadataRecord(record)) {
+            if (translation) record.transcription_translation = content;
+            else record.transcription = content;
+            return;
+        }
+        // Metadata stays metadata: only the availability flags change.
+        if (translation) {
+            record.has_transcription_translation = !!content;
+            record.has_translation = !!content;
+        } else {
+            record.has_transcription = !!content;
+        }
+    };
+
     const saveTranscriptionContent = async (content) => {
-        if (!selectedRecording.value) return false;
+        const initial = selectedRecording.value;
+        if (!initial) return false;
+        const id = initial.id;
+        const translation = !!viewingTranslation.value;
+        if (lacksTranscription(initial) && typeof utils.ensureFullTranscript === 'function') {
+            try {
+                await utils.ensureFullTranscript();
+            } catch (_) { /* keep going with the current record */ }
+            const current = selectedRecording.value;
+            if (!current || current.id !== id || !!viewingTranslation.value !== translation) return false;
+        }
 
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const payload = viewingTranslation.value
+            const payload = translation
                 ? { transcription_translation: content }
                 : { transcription: content };
-            const response = await fetch(`/recording/${selectedRecording.value.id}/update_transcription`, {
+            const response = await fetch(`/recording/${id}/update_transcription`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -96,20 +148,10 @@ export function useTranscription(state, utils) {
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || t('errors.updateTranscriptionFailed'));
 
-            // Update recording
-            if (viewingTranslation.value) {
-                selectedRecording.value.transcription_translation = content;
-                const index = recordings.value.findIndex(r => r.id === selectedRecording.value.id);
-                if (index !== -1) {
-                    recordings.value[index].transcription_translation = content;
-                }
-            } else {
-                selectedRecording.value.transcription = content;
-                const index = recordings.value.findIndex(r => r.id === selectedRecording.value.id);
-                if (index !== -1) {
-                    recordings.value[index].transcription = content;
-                }
-            }
+            const current = selectedRecording.value;
+            if (current && current.id === id) applySavedContent(current, translation, content);
+            const index = recordings.value.findIndex(r => r.id === id);
+            if (index !== -1) applySavedContent(recordings.value[index], translation, content);
 
             showToast(t('messages.transcriptionUpdated'), 'fa-check-circle');
             return true;

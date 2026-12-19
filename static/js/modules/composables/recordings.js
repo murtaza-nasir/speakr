@@ -9,6 +9,7 @@ import { confirmDialog } from '../utils/dialogs.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { isValidDateInput } from '../utils/date-filter.js';
 import { isInProgressStatus } from '../utils/recording-status.js';
+import { fullDetailUrl, metadataDetailUrl } from '../utils/transcript-loader.js';
 
 // Guarded: the module can run before i18n.js has loaded.
 const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
@@ -26,7 +27,8 @@ export function useRecordings(state, utils, reprocessComposable) {
         isMobileScreen, isSidebarCollapsed, isRecording, audioBlobURL, windowWidth,
         speakerColorMap,
         // Incognito mode
-        incognitoRecording
+        incognitoRecording,
+        recordingDetailError
     } = state;
 
     const { setGlobalError, showToast } = utils;
@@ -101,16 +103,20 @@ export function useRecordings(state, utils, reprocessComposable) {
         return data;
     };
 
-    // Full detail of one recording, revalidated with its weak ETag. A 304
-    // reuses the last full body instead of downloading the transcript again.
+    // Detail of one recording, revalidated with its weak ETag. The metadata
+    // answer (?include=metadata) and the full answer are different URLs and
+    // keep separate cache entries. A 304 reuses the last body instead of
+    // downloading it again.
     const detailEtags = new Map();
-    const fetchRecordingDetail = async (id) => {
+    const fetchDetailUrl = async (url) => {
         const { response, data } = await fetchRevalidated(
-            `/api/recordings/${id}`, detailEtags, String(id), MAX_DETAIL_ETAGS, MAX_DETAIL_CHARS);
+            url, detailEtags, url, MAX_DETAIL_ETAGS, MAX_DETAIL_CHARS);
         if (data) return data;
         if (!response.ok) return null;
         return await response.json();
     };
+    const fetchRecordingMetadata = (id) => fetchDetailUrl(metadataDetailUrl(id));
+    const fetchRecordingDetail = (id) => fetchDetailUrl(fullDetailUrl(id));
 
     const loadRecordings = async (page = 1, append = false, searchQueryParam = '') => {
         globalError.value = null;
@@ -324,47 +330,63 @@ export function useRecordings(state, utils, reprocessComposable) {
         }
 
         // Tell the hydration safety-net watcher that this path already fetches
-        // the full detail below, so it doesn't also fetch (avoids a double
+        // the detail below, so it doesn't also fetch (avoids a double
         // request on every normal selection). Set BEFORE the assignment so the
         // watcher, which fires on the next tick, sees the flag.
         if (recording && recording.id && utils) utils._hydratingSelectedRecording = true;
         selectedRecording.value = recording;
         // A later selection may finish loading first (a long recording
         // followed by a short one): only the latest selection may put its
-        // full record in view.
+        // detail in view.
         const selection = ++selectionCount;
+        if (recordingDetailError) recordingDetailError.value = null;
 
         if (recording && recording.id) {
             localStorage.setItem('lastSelectedRecordingId', recording.id);
 
             try {
-                let fullRecording = null;
+                let detail = null;
                 if (hydrated) {
-                    fullRecording = recording;
+                    detail = recording;
                 } else {
-                    fullRecording = await fetchRecordingDetail(recording.id);
+                    detail = await fetchRecordingMetadata(recording.id);
                 }
-                if (fullRecording) {
+                if (detail) {
                     if (selection !== selectionCount) return;
-                    selectedRecording.value = fullRecording;
+                    if (recordingDetailError) recordingDetailError.value = null;
+                    const current = selectedRecording.value;
+                    const alreadyFull = current && current.id === recording.id && 'transcription' in current;
+                    // A full record that arrived while metadata was in flight
+                    // (or a full list row) is never replaced by metadata.
+                    if (!alreadyFull) selectedRecording.value = detail;
 
                     const index = recordings.value.findIndex(r => r.id === recording.id);
                     if (index !== -1) {
-                        recordings.value[index] = fullRecording;
+                        const row = recordings.value[index];
+                        if (!('transcription' in row)) {
+                            recordings.value[index] = detail;
+                        } else if (alreadyFull) {
+                            recordings.value[index] = current;
+                        }
                     }
 
                     // Auto-start polling while work on the recording runs or waits
-                    if (isInProgressStatus(fullRecording.status)) {
-                        console.log(`[AUTO-POLL] Recording ${fullRecording.id} is in ${fullRecording.status} state, starting auto-polling`);
+                    if (isInProgressStatus(detail.status)) {
+                        console.log(`[AUTO-POLL] Recording ${detail.id} is in ${detail.status} state, starting auto-polling`);
                         if (reprocessComposable && reprocessComposable.startReprocessingPoll) {
-                            reprocessComposable.startReprocessingPoll(fullRecording.id);
+                            reprocessComposable.startReprocessingPoll(detail.id);
                         } else {
                             console.warn('[AUTO-POLL] reprocessComposable.startReprocessingPoll not available');
                         }
                     }
+                } else if (selection === selectionCount && recordingDetailError) {
+                    recordingDetailError.value = t('errors.loadRecordingsFailed');
                 }
             } catch (error) {
-                console.error('Error loading full recording:', error);
+                console.error('Error loading recording detail:', error);
+                if (selection === selectionCount && recordingDetailError) {
+                    recordingDetailError.value = (error && error.message) || t('errors.loadRecordingsFailed');
+                }
             } finally {
                 if (utils && selection === selectionCount) utils._hydratingSelectedRecording = false;
             }
@@ -409,13 +431,47 @@ export function useRecordings(state, utils, reprocessComposable) {
             return true;
         }
         try {
-            const full = await fetchRecordingDetail(id);
-            if (full) {
-                await selectRecording(full, { hydrated: true });
+            const detail = await fetchRecordingMetadata(id);
+            if (detail) {
+                await selectRecording(detail, { hydrated: true });
                 return true;
             }
         } catch (_) { /* unknown / inaccessible id — stay on the list */ }
         return false;
+    };
+
+    // Fetch the whole record (transcript included) of the open recording.
+    // The transcript UI and every action that needs the whole transcript
+    // (edit, find, print, speakers, translation, copy, export, chat) await
+    // this; a full or incognito recording returns at once. Concurrent callers
+    // share one request and a late answer never replaces another selection.
+    const fullRequests = new Map();
+    const ensureFullTranscript = async () => {
+        const rec = selectedRecording.value;
+        if (!rec || rec.id === undefined || rec.id === null) return rec || null;
+        if (rec.id === 'incognito' || 'transcription' in rec) return rec;
+        const id = rec.id;
+        if (fullRequests.has(id)) return fullRequests.get(id);
+        const request = (async () => {
+            try {
+                const full = await fetchRecordingDetail(id);
+                if (!full) return null;
+                const current = selectedRecording.value;
+                if (!current || current.id !== id) return null;
+                if ('transcription' in current) return current;
+                selectedRecording.value = full;
+                const index = recordings.value.findIndex(r => r.id === id);
+                if (index !== -1) recordings.value[index] = full;
+                return full;
+            } catch (error) {
+                console.error('Error loading full recording:', error);
+                return null;
+            } finally {
+                fullRequests.delete(id);
+            }
+        })();
+        fullRequests.set(id, request);
+        return request;
     };
 
     const hasUnsavedRecording = () => {
@@ -608,6 +664,9 @@ export function useRecordings(state, utils, reprocessComposable) {
 
     return {
         fetchRecordingsPage,
+        fetchRecordingMetadata,
+        fetchRecordingDetail,
+        ensureFullTranscript,
         loadRecordings,
         loadMoreRecordings,
         performSearch,
