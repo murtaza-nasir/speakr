@@ -4198,6 +4198,7 @@
       "membership_not_found": "Adhésion introuvable",
       "merge_failed": "Impossible de fusionner les enregistrements",
       "merge_needs_two": "Sélectionnez au moins deux enregistrements à fusionner",
+      "merge_too_many_sources": "Sélectionnez au plus {{max}} enregistrements à fusionner",
       "merge_needs_two_speakers": "Il faut au moins 2 intervenants pour une fusion",
       "message_required": "message est requis",
       "message_too_long": "La question est trop longue ({{max}} caractères au maximum).",

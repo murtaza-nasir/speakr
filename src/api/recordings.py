@@ -29,8 +29,8 @@ from src.models import (GroupMembership, InternalShare, ProcessingJob, Recording
 from src.models.recording_status import IN_PROGRESS_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
 from src.utils import is_transcription_error, md_to_html
 from src.utils.route_errors import internal_error
-from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
-                                    parse_flag)
+from src.utils.request_body import (clean_fields, flag_fields, id_args_error, json_body, json_object_body, is_db_id,
+                                    is_int_list, parse_flag)
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from werkzeug.exceptions import HTTPException
 from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE
@@ -456,6 +456,7 @@ def export_existing_recordings():
 
 @recordings_bp.route('/api/recordings/merge', methods=['POST'])
 @login_required
+@audit.emits('recording.merged')
 def merge_recordings_endpoint():
     """Merge two or more of the current user's recordings into a new one.
 
@@ -474,7 +475,7 @@ def merge_recordings_endpoint():
     recording is created immediately in PROCESSING and queued for the normal
     transcription + summarization pipeline. See src/services/recording_merge.py.
     """
-    from src.services.recording_merge import create_merge_recording, MergeError, _UNSET
+    from src.services.recording_merge import create_merge_recording, MergeError, _UNSET, MAX_MERGE_SOURCES
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -483,6 +484,8 @@ def merge_recordings_endpoint():
 
     if not isinstance(raw_ids, list) or len(raw_ids) < 2:
         return jsonify(api_error('merge_needs_two')), 400
+    if len(raw_ids) > MAX_MERGE_SOURCES:
+        return jsonify(api_error('merge_too_many_sources', max=MAX_MERGE_SOURCES)), 400
 
     try:
         recording_ids = [int(rid) for rid in raw_ids]
@@ -492,6 +495,11 @@ def merge_recordings_endpoint():
     if any(isinstance(rid, bool) for rid in raw_ids) or not is_int_list(recording_ids):
         return jsonify(api_error('invalid_recording_ids')), 400
 
+    # A non-string title is a client error, never a server fault: the merge
+    # worker calls .strip() on it.
+    title_error = clean_fields(data, {'title': ('str', None)})
+    if title_error:
+        return title_error
     title = data.get('title')
     # "false" keeps the originals: a flag is parsed, never cast (#665)
     flags, flag_error = flag_fields(data, ('delete_originals', 'remove_original_audio'))
@@ -499,6 +507,14 @@ def merge_recordings_endpoint():
         return flag_error
     delete_originals = flags.get('delete_originals', False)
     remove_original_audio = flags.get('remove_original_audio', False) and not delete_originals
+
+    # Deleting the sources or removing their audio is deletion: the normal
+    # delete routes refuse it while users_can_delete is off, so a merge with
+    # either flag must refuse it too, before any merge is created.
+    if delete_originals or remove_original_audio:
+        from src.services.recording_deletion import may_delete_recordings
+        if not may_delete_recordings(current_user):
+            return jsonify(api_error('recording_delete_admin_only')), 403
 
     # notes_source_id: which source's notes to keep on the merged recording.
     #   key absent      -> default to the first source
@@ -518,20 +534,28 @@ def merge_recordings_endpoint():
     else:
         notes_source_id = _UNSET
 
-    # Storage quota (#413): keeping the originals with their audio adds a copy.
-    # The answer names the two ways out the merge dialog offers.
-    if not delete_originals and not remove_original_audio:
-        from src.services.storage_quota import check_room, StorageQuotaExceeded
-        merged_bytes = db.session.query(db.func.coalesce(db.func.sum(Recording.file_size), 0)).filter(
-            Recording.id.in_([int(i) for i in recording_ids if str(i).isdigit()]),
-            owned_condition(current_user), Recording.audio_deleted_at.is_(None)).scalar() or 0
+    # Storage quota (#413): keeping the originals with their audio adds a copy,
+    # and the answer names the two ways out the merge dialog offers. Deleting
+    # the sources (or removing their audio) frees their bytes, but the merged
+    # audio is re-encoded at 192 kbps and can exceed the sum freed, so only
+    # the net growth over the freed bytes is exempt.
+    from src.services.storage_quota import check_room, StorageQuotaExceeded
+    from src.services.recording_merge import merge_quota_net_bytes
+    source_rows = Recording.query.filter(
+        Recording.id.in_(recording_ids),
+        owned_condition(current_user), Recording.audio_deleted_at.is_(None)).all()
+    net_bytes = merge_quota_net_bytes(source_rows, delete_originals=delete_originals,
+                                      remove_original_audio=remove_original_audio)
+    if net_bytes > 0:
         try:
-            check_room(current_user, int(merged_bytes))
+            check_room(current_user, int(net_bytes))
         except StorageQuotaExceeded as quota_error:
             body, status = quota_error.response()
-            data_out = body.get_json()
-            data_out['merge_options'] = ['remove_original_audio', 'delete_originals']
-            return jsonify(data_out), status
+            if not delete_originals and not remove_original_audio:
+                data_out = body.get_json()
+                data_out['merge_options'] = ['remove_original_audio', 'delete_originals']
+                return jsonify(data_out), status
+            return body, status
 
     try:
         recording = create_merge_recording(

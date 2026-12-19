@@ -37,7 +37,7 @@ from datetime import datetime
 
 from flask import current_app
 
-from src.services.recording_access import is_owner
+from src.services.recording_access import OWN, can, may_delete_recordings
 from src.database import db
 from src.services.recording_deletion import delete_recording_completely
 from src.models import Recording
@@ -52,6 +52,11 @@ from src.utils.ffmpeg_utils import _run_ffmpeg_command, FFmpegError
 _TARGET_SAMPLE_RATE = '44100'
 _TARGET_CHANNEL_LAYOUT = 'stereo'
 _MERGED_BITRATE = '192k'
+# The re-encoded merged audio runs at _MERGED_BITRATE, so its size is bounded
+# by the total duration at that bit rate (plus container overhead), however
+# low-bitrate the sources were.
+_MERGED_BYTES_PER_SECOND = 192_000 // 8
+_MERGED_OVERHEAD_BYTES = 64 * 1024
 
 # Statuses whose audio file is guaranteed stable (not being written/converted by
 # the pipeline). A source mid-transcription may have its audio_path swapped when
@@ -61,6 +66,10 @@ _STABLE_STATUSES = TRANSCRIPTION_ENDED_STATUSES
 # Distinguishes "caller did not choose a notes source" (default to the first
 # source, for API back-compat) from "explicitly keep no notes" (None).
 _UNSET = object()
+
+# Upper bound on the sources of one merge, matching MAX_JOIN_PARTS for joined
+# uploads: an unbounded list would build an unbounded concat filter and query.
+MAX_MERGE_SOURCES = 20
 
 
 class MergeError(Exception):
@@ -137,21 +146,26 @@ def _concat_audio(input_paths: list, output_path: str, spans=None) -> None:
     _run_ffmpeg_command(cmd, f"merge concat of {len(input_paths)} recordings")
 
 
-def _validate_sources(user, recording_ids, storage, require_settled=True):
+def _validate_sources(user, recording_ids, storage, require_settled=True, settled_exempt_ids=None):
     """Validate the requested sources and return them in caller order.
 
-    ``require_settled`` gates the "must be a settled/COMPLETED recording" check.
-    User-initiated merges keep it on (a source mid-processing could still have
-    its audio_path mutated by video->audio extraction). Trusted internal callers
-    that just produced the audio themselves — the recording-session stitch that
-    routes straight into a merge — pass False, since the audio is final the
-    moment the stitch finishes even though the recording is not COMPLETED. The
+    ``require_settled`` gates the settled-status check
+    (``TRANSCRIPTION_ENDED_STATUSES``): a source mid-processing could still
+    have its audio_path mutated by video->audio extraction, so
+    user-initiated merges keep it on. Trusted internal callers that just
+    produced the audio themselves may pass ``require_settled=False`` to skip
+    it for every source, or ``settled_exempt_ids`` to skip it only for the
+    listed recordings (the recording-session stitch exempts only its
+    just-produced clip; pre-existing sources are still validated). The
     ownership and audio-existence checks always apply.
 
     Raises MergeError on any problem. Returns the list of Recording rows.
     """
+    exempt_ids = set(settled_exempt_ids or ())
     if not recording_ids or len(recording_ids) < 2:
         raise MergeError("Select at least two recordings to merge.")
+    if len(recording_ids) > MAX_MERGE_SOURCES:
+        raise MergeError(f"Select at most {MAX_MERGE_SOURCES} recordings to merge.")
 
     # Preserve caller order while rejecting duplicates.
     seen = set()
@@ -165,9 +179,10 @@ def _validate_sources(user, recording_ids, storage, require_settled=True):
     recordings = []
     for rid in ordered_ids:
         rec = db.session.get(Recording, rid)
-        if not rec or not is_owner(rec, user):
+        # Merging is an OWN action: only the owner of each source may merge it.
+        if not rec or not can(user, rec, OWN):
             raise MergeError("One or more recordings were not found.")
-        if require_settled and rec.status not in _STABLE_STATUSES:
+        if require_settled and rec.id not in exempt_ids and rec.status not in _STABLE_STATUSES:
             raise MergeError(
                 f"\"{rec.title or 'A recording'}\" is still processing. "
                 "Wait for it to finish before merging."
@@ -181,19 +196,97 @@ def _validate_sources(user, recording_ids, storage, require_settled=True):
     return recordings
 
 
+def _counted_source_bytes(recordings):
+    """Bytes the sources' audio counts against the quota today: none for a
+    source whose audio was already removed."""
+    return sum(rec.file_size or 0 for rec in recordings if rec.audio_deleted_at is None)
+
+
+def merged_audio_estimate(recordings):
+    """Upper-bound estimate of the merged audio size.
+
+    The merge re-encodes at 192 kbps, so with every duration known the bound
+    is the total duration at that bit rate (plus container overhead); the
+    sources' own sizes also bound it from below as a fallback when a duration
+    is missing.
+    """
+    estimate = _counted_source_bytes(recordings)
+    durations = []
+    for rec in recordings:
+        try:
+            durations.append(float(rec.audio_duration_seconds))
+        except (TypeError, ValueError):
+            durations = None
+            break
+    if durations:
+        bound = int(sum(durations) * _MERGED_BYTES_PER_SECOND * 1.02) + _MERGED_OVERHEAD_BYTES
+        estimate = max(estimate, bound)
+    return estimate
+
+
+def merge_quota_net_bytes(recordings, delete_originals=False, remove_original_audio=False):
+    """Bytes a merge adds to the owner's storage quota.
+
+    Keeping the sources adds the whole merged file. Deleting the sources (or
+    removing their audio) frees their counted audio, so only the growth of
+    the estimate over the freed bytes needs room.
+    """
+    estimate = merged_audio_estimate(recordings)
+    if delete_originals or remove_original_audio:
+        return max(estimate - _counted_source_bytes(recordings), 0)
+    return estimate
+
+
+def _check_merged_room(recording, sources, merged_size, delete_originals, remove_original_audio):
+    """Refuse a merged file that would take its owner over the storage quota.
+
+    Checked on the exact size, on the net growth over the source audio the
+    merge is about to free, before anything is stored: on refusal the sources
+    keep their audio and no merged file is stored. Upload-join parts have no
+    source recordings here; their parts were quota-checked as uploads.
+    """
+    if not sources:
+        return
+    freed = _counted_source_bytes(sources) if (delete_originals or remove_original_audio) else 0
+    # Any size this row already counts (a retry) needs no new room.
+    net = merged_size - freed - (recording.file_size or 0)
+    if net <= 0:
+        return
+    from src.models import User
+    user = db.session.get(User, recording.user_id)
+    if user is None:
+        return
+    from src.services.storage_quota import StorageQuotaExceeded, check_room
+    try:
+        check_room(user, net)
+    except StorageQuotaExceeded as quota_error:
+        raise MergeError(
+            "The merged recording would exceed your storage quota. "
+            "Free up space or remove some recordings, then merge again."
+        ) from quota_error
+
+
 def create_merge_recording(user, recording_ids, title=None, delete_originals=False,
-                           require_settled=True, notes_source_id=_UNSET, remove_original_audio=False):
+                           require_settled=True, notes_source_id=_UNSET, remove_original_audio=False,
+                           settled_exempt_ids=None):
     """Validate sources and create a placeholder recording queued for merging.
 
-    Runs in the request (or, with ``require_settled=False``, from the stitch
-    worker for the merge-from-recording flow). Does NO ffmpeg — the heavy concat
-    happens later in ``run_merge_job``. Returns the new (QUEUED) Recording.
+    Runs in the request (or, from the stitch worker for the
+    merge-from-recording flow, with ``settled_exempt_ids`` holding only the
+    just-produced clip). Does NO ffmpeg — the heavy concat happens later in
+    ``run_merge_job``. Returns the new (QUEUED) Recording.
 
     Raises:
         MergeError: on validation failure.
     """
+    # A merge that deletes its sources or removes their audio may only be
+    # queued by a user who may delete recordings. Enforced here as well as at
+    # the route, so the trusted stitch path cannot bypass it either.
+    if (delete_originals or remove_original_audio) and not may_delete_recordings(user):
+        raise MergeError("You do not have permission to delete recordings.")
     storage = get_storage_service()
-    recordings = _validate_sources(user, recording_ids, storage, require_settled=require_settled)
+    recordings = _validate_sources(user, recording_ids, storage, require_settled=require_settled,
+                                   settled_exempt_ids=settled_exempt_ids)
     ordered_ids = [r.id for r in recordings]
     if delete_originals:
         _check_file_limit(ordered_ids)
@@ -283,6 +376,9 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     attach_tags(recording, [tag for rec in recordings for tag in rec.tags
                             if not tag_apply_error(user, recording, tag)])
 
+    from src.services import audit
+    audit.record_in_tx('recording.merged', recording=recording,
+                       details={'count': len(ordered_ids)})
     db.session.commit()
     announce_created(recording)
 
@@ -344,7 +440,7 @@ def run_merge_job(recording, params):
     else:
         for rid in source_ids:
             rec = db.session.get(Recording, rid)
-            if not rec or rec.user_id != recording.user_id:
+            if not rec or not can(recording.user_id, rec, OWN):
                 raise MergeError("A source recording is no longer available.")
             if not rec.audio_path or not storage.exists(rec.audio_path):
                 raise MergeError("Audio for a source recording is unavailable.")
@@ -387,6 +483,39 @@ def run_merge_job(recording, params):
         _safe_unlink(staging_path)
         raise MergeError("Failed to combine the audio files.")
 
+    # Storage quota: the request-time estimate cannot see another merge queued
+    # in the meantime, whose placeholder holds no bytes yet, so two concurrent
+    # merges could both pass it. Recheck the exact size here, before storing,
+    # on the net growth over the source audio the merge is about to free: the
+    # merged file is stored before the sources are freed, and a merge that
+    # deletes them (or removes their audio) must fit on that net growth just
+    # like one that keeps them must fit the whole merged file.
+    try:
+        _check_merged_room(recording, sources, merged_size, delete_originals, remove_original_audio)
+    except MergeError:
+        _safe_unlink(staging_path)
+        raise
+
+    from src.models import User
+    from src.services.storage_quota import StorageQuotaExceeded, check_room, reserve_room
+
+    quota_user = None
+    new_bytes = 0
+    if sources and not delete_originals and not remove_original_audio and recording.user_id:
+        quota_user = db.session.get(User, recording.user_id)
+        # Any size this row already counts (a retry) needs no new room.
+        new_bytes = max(merged_size - (recording.file_size or 0), 0)
+        if quota_user is not None and new_bytes:
+            try:
+                check_room(quota_user, new_bytes)
+            except StorageQuotaExceeded as quota_error:
+                _safe_unlink(staging_path)
+                raise MergeError(
+                    "The merged recording would exceed your storage quota. "
+                    "Free up space or remove some recordings, then merge again."
+                ) from quota_error
+
+    stored_object = None
     try:
         storage_key = storage.build_recording_key(recording.original_filename, recording.id, now=now)
         stored_object = storage.upload_local_file(
@@ -395,9 +524,28 @@ def run_merge_job(recording, params):
             content_type='audio/mp4',
             delete_source=True,
         )
+        if quota_user is not None and new_bytes:
+            # Definitive recheck under the per-user quota lock, held until the
+            # commit that stores file_size, so a concurrent merge that stored
+            # its file meanwhile is counted. The upload ran outside the lock.
+            reserve_room(quota_user, new_bytes)
         recording.audio_path = stored_object.locator
         recording.file_size = merged_size
         db.session.commit()
+    except StorageQuotaExceeded as quota_error:
+        db.session.rollback()
+        if stored_object is not None:
+            try:
+                storage.delete(stored_object.locator, missing_ok=True)
+            except Exception as cleanup_error:
+                current_app.logger.warning(
+                    f"Could not remove the merged file over quota for recording {recording.id}: "
+                    f"{type(cleanup_error).__name__}")
+        _safe_unlink(staging_path)
+        raise MergeError(
+            "The merged recording would exceed your storage quota. "
+            "Free up space or remove some recordings, then merge again."
+        ) from quota_error
     except Exception as e:
         current_app.logger.error(f"Merge storage upload failed for recording {recording.id}: {e}")
         db.session.rollback()
@@ -463,16 +611,40 @@ def _check_file_limit(source_ids):
         )
 
 
+def _sharing_scope(recording):
+    """The groups a recording is scoped to: its group folder's group (while
+    folders are on) and the group of each of its group tags. A recording with
+    no group folder and no group tag is private (empty scope)."""
+    from src.services.folder_assign import effective_folder
+    scope = set()
+    folder = effective_folder(recording)
+    if folder is not None and folder.group_id:
+        scope.add(folder.group_id)
+    scope.update(tag.group_id for tag in recording.tags if tag.group_id)
+    return scope
+
+
 def _move_attachments(source, merged):
     """Give the files of a source that is about to be deleted to the merged
     recording. Only the row's recording changes: the stored object, its size
     and the owner stay, so the storage in use is the same before and after.
-    Committed before the deletion, which then finds no file on the source."""
+    Not committed here: the deletion that follows commits in
+    delete_recording_completely, so the move and the deletion land together
+    or are rolled back together by the caller on failure.
+
+    A file moves only when the source's sharing scope is the merged
+    recording's scope. Otherwise it stays with the source and is deleted with
+    it, instead of becoming visible to a group (or another scope) the source
+    was never in."""
     from src.models import RecordingAttachment
+    if _sharing_scope(source) != _sharing_scope(merged):
+        current_app.logger.warning(
+            f"Not moving attachments of recording {source.id} to merged recording "
+            f"{merged.id}: sharing scopes differ")
+        return 0
     moved = (RecordingAttachment.query.filter_by(recording_id=source.id)
              .update({'recording_id': merged.id}, synchronize_session=False))
     if moved:
-        db.session.commit()
         # Both lists are read again: the deletion must not see the moved rows.
         db.session.expire(source, ['attachments'])
         db.session.expire(merged, ['attachments'])

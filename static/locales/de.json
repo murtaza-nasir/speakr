@@ -4198,6 +4198,7 @@
       "membership_not_found": "Mitgliedschaft nicht gefunden",
       "merge_failed": "Aufnahmen konnten nicht zusammengeführt werden",
       "merge_needs_two": "Wählen Sie mindestens zwei Aufnahmen zum Zusammenführen aus",
+      "merge_too_many_sources": "Wählen Sie höchstens {{max}} Aufnahmen zum Zusammenführen aus",
       "merge_needs_two_speakers": "Zum Zusammenführen werden mindestens 2 Sprecher benötigt",
       "message_required": "message ist erforderlich",
       "message_too_long": "Die Frage ist zu lang (höchstens {{max}} Zeichen).",

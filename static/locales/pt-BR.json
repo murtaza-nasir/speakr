@@ -4198,6 +4198,7 @@
       "membership_not_found": "Associação não encontrada",
       "merge_failed": "Não foi possível mesclar as gravações",
       "merge_needs_two": "Selecione pelo menos duas gravações para mesclar",
+      "merge_too_many_sources": "Selecione no máximo {{max}} gravações para mesclar",
       "merge_needs_two_speakers": "São necessários pelo menos 2 oradores para mesclar",
       "message_required": "message é obrigatório",
       "message_too_long": "A pergunta é longa demais (no máximo {{max}} caracteres).",
