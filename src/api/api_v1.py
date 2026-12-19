@@ -3914,6 +3914,8 @@ def delete_speaker(speaker_id):
         return jsonify(api_error('permission_denied')), 403
 
     db.session.delete(speaker)
+    from src.services.voice_profiles import invalidate_speaker_samples
+    invalidate_speaker_samples(speaker.id)
     db.session.commit()
 
     return jsonify({'success': True, 'message': translate('server.apiMessage.speakerDeleted')})

@@ -94,13 +94,19 @@ def cleanup_orphaned_speakers(dry_run=False):
             logger.info("Dry run: Would delete %d speakers", len(orphaned_speaker_ids))
         else:
             # Actually delete orphaned speakers
+            deleted_ids = []
             for speaker in orphaned_speakers:
                 logger.debug(
                     "Deleting orphaned speaker: id=%d, name='%s', user_id=%d, embedding_count=%d",
                     speaker.id, speaker.name, speaker.user_id, speaker.embedding_count or 0
                 )
+                deleted_ids.append(speaker.id)
                 db.session.delete(speaker)
                 stats['speakers_deleted'] += 1
+
+            if deleted_ids:
+                from src.services.voice_profiles import invalidate_speaker_samples
+                invalidate_speaker_samples(*deleted_ids)
 
             # Commit all deletions
             db.session.commit()

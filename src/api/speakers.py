@@ -212,7 +212,10 @@ def delete_speaker(speaker_id):
         if not speaker:
             return jsonify(api_error('speaker_not_found')), 404
 
+        speaker_id = speaker.id
         db.session.delete(speaker)
+        from src.services.voice_profiles import invalidate_speaker_samples
+        invalidate_speaker_samples(speaker_id)
         db.session.commit()
         return jsonify({'success': True})
 
@@ -232,11 +235,15 @@ def delete_all_speakers():
         # ON DELETE CASCADE rules, so the snippets and voice samples go first (#475).
         from src.models import SpeakerVoiceSample
         from src.models.speaker_snippet import SpeakerSnippet
+        from src.services.voice_profiles import invalidate_speaker_samples
         speaker_ids = db.session.query(Speaker.id).filter_by(user_id=current_user.id)
+        touched = [sid for (sid,) in speaker_ids]
         SpeakerSnippet.query.filter(SpeakerSnippet.speaker_id.in_(speaker_ids)).delete(
             synchronize_session=False)
         SpeakerVoiceSample.query.filter_by(user_id=current_user.id).delete()
         deleted_count = Speaker.query.filter_by(user_id=current_user.id).delete()
+        if touched:
+            invalidate_speaker_samples(*touched)
         db.session.commit()
         return jsonify({'success': True, 'deleted_count': deleted_count})
 
@@ -403,6 +410,7 @@ def delete_voice_sample(speaker_id, sample_id):
         db.session.flush()
         vp.refresh_speaker_summary(speaker)
         vp._calibration_cache.clear()
+        vp.invalidate_speaker_samples(speaker.id)
         db.session.commit()
         return jsonify({'success': True, 'summary': vp.voice_summary(speaker),
                         'speaker': speaker.to_dict()})
@@ -434,11 +442,13 @@ def clear_speaker_embeddings(speaker_id):
         # real average_embedding survived and voice matching kept working
         # after a "clear". Null out the actual columns.
         from src.models import SpeakerVoiceSample
+        from src.services.voice_profiles import invalidate_speaker_samples
         SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).delete()
         speaker.average_embedding = None
         speaker.embeddings_history = None
         speaker.embedding_count = 0
         speaker.confidence_score = None
+        invalidate_speaker_samples(speaker.id)
 
         db.session.commit()
 

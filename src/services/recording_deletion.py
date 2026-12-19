@@ -95,7 +95,12 @@ def delete_recording_completely(recording, storage=None, strict_media=False, rea
     # Voice samples outlive the recording, as the averaged profile always
     # did; they only lose the reference (SQLite does not apply SET NULL).
     from src.models import SpeakerVoiceSample
+    sample_speaker_ids = [sid for (sid,) in db.session.query(SpeakerVoiceSample.speaker_id)
+                          .filter(SpeakerVoiceSample.recording_id == recording_id).distinct()]
     SpeakerVoiceSample.query.filter_by(recording_id=recording_id).update({'recording_id': None})
+    if sample_speaker_ids:
+        from src.services.voice_profiles import invalidate_speaker_samples
+        invalidate_speaker_samples(*sample_speaker_ids)
 
     forget_recording_sessions(recording_id)
 

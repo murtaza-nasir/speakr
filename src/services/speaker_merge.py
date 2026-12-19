@@ -224,7 +224,7 @@ def _merge_voice_samples(target, sources):
     so nothing they learned is lost.
     """
     from src.models import SpeakerVoiceSample
-    from src.services.voice_profiles import _materialize_legacy
+    from src.services.voice_profiles import _materialize_legacy, invalidate_speaker_samples
     for speaker in [target] + list(sources):
         _materialize_legacy(speaker)
     src_ids = [source.id for source in sources]
@@ -233,6 +233,7 @@ def _merge_voice_samples(target, sources):
             SpeakerVoiceSample.speaker_id.in_(src_ids)
         ).update({'speaker_id': target.id}, synchronize_session=False)
     db.session.flush()
+    invalidate_speaker_samples(target.id, *src_ids)
 
 
 def preview_merge(target_id, source_ids, user_id):

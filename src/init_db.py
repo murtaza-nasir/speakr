@@ -119,6 +119,9 @@ def _remove_orphaned_speaker_rows(engine, app):
         samples = conn.execute(text(
             'DELETE FROM speaker_voice_sample '
             'WHERE speaker_id NOT IN (SELECT id FROM speaker)')).rowcount
+    if samples:
+        from src.services.voice_profiles import invalidate_speaker_samples
+        invalidate_speaker_samples()
     if snippets or samples:
         app.logger.info(f"Removed {snippets} orphaned speaker snippet(s) "
                         f"and {samples} orphaned voice sample(s)")

@@ -24,10 +24,14 @@ to date from the samples for the code and API fields that still read them.
 import logging
 import math
 import os
+import threading
 import time
+from collections import namedtuple
 from datetime import datetime
 
 import numpy as np
+from sqlalchemy import event
+from sqlalchemy.orm import Session
 
 from src.database import db
 
@@ -421,12 +425,156 @@ def _legacy_sample(speaker):
     return _Sample(vec, weight, None, speaker.created_at)
 
 
+# Short-lived per-process cache of a speaker's raw sample rows. The entries
+# are immutable snapshots, not ORM objects, so a cached row can be read by any
+# session or thread; samples_for() rebuilds the lightweight _Sample values and
+# filters them by the effective space on every call. Writes invalidate the
+# affected speakers' entries.
+_SAMPLES_CACHE = {}
+_SAMPLES_CACHE_TTL = 30
+_SAMPLES_CACHE_MAX_ENTRIES = 512
+_SAMPLES_CACHE_LOCK = threading.Lock()
+_SAMPLES_CACHE_VERSION = 0
+_SAMPLES_DIRTY_KEY = '_speaker_voice_samples_dirty'
+
+_SAMPLE_ROW_FIELDS = (
+    'id', 'user_id', 'speaker_id', 'recording_id', 'label', 'embedding',
+    'dimension', 'space_id', 'speech_seconds', 'source', 'weight',
+    'created_at', 'updated_at',
+)
+_SampleRow = namedtuple('_SampleRow', _SAMPLE_ROW_FIELDS)
+
+
+def _sample_snapshot(row):
+    return tuple(getattr(row, name) for name in _SAMPLE_ROW_FIELDS)
+
+
+def _drop_cached_samples(speaker_ids):
+    global _SAMPLES_CACHE_VERSION
+    with _SAMPLES_CACHE_LOCK:
+        _SAMPLES_CACHE_VERSION += 1
+        if speaker_ids is None:
+            _SAMPLES_CACHE.clear()
+        else:
+            for sid in speaker_ids:
+                if sid is not None:
+                    _SAMPLES_CACHE.pop(sid, None)
+
+
+def _mark_sample_session_dirty(speaker_ids):
+    try:
+        from flask import has_app_context
+        if not has_app_context():
+            return
+        info = db.session.info
+    except Exception:
+        return
+    dirty = info.setdefault(_SAMPLES_DIRTY_KEY, set())
+    if speaker_ids is None:
+        dirty.add(None)
+    else:
+        dirty.update(speaker_ids)
+
+
+def _invalidate_sample_cache(speaker_id=None, track_commit=False):
+    if speaker_id is None:
+        ids = None
+    elif isinstance(speaker_id, (set, frozenset, list, tuple)):
+        ids = {sid for sid in speaker_id if sid is not None}
+        if not ids:
+            return
+    else:
+        ids = {speaker_id}
+    _drop_cached_samples(ids)
+    if track_commit:
+        _mark_sample_session_dirty(ids)
+
+
+def invalidate_speaker_samples(*speaker_ids):
+    """Drop cached samples for these speakers, or all speakers when omitted."""
+    if not speaker_ids:
+        _invalidate_sample_cache(track_commit=True)
+        return
+    ids = {sid for sid in speaker_ids if sid is not None}
+    if ids:
+        _invalidate_sample_cache(ids, track_commit=True)
+
+
+@event.listens_for(Session, 'after_commit')
+def _invalidate_samples_after_commit(session):
+    dirty = session.info.pop(_SAMPLES_DIRTY_KEY, None)
+    if dirty:
+        _drop_cached_samples(None if None in dirty else dirty)
+
+
+@event.listens_for(Session, 'after_rollback')
+def _invalidate_samples_after_rollback(session):
+    dirty = session.info.pop(_SAMPLES_DIRTY_KEY, None)
+    if dirty:
+        _drop_cached_samples(None if None in dirty else dirty)
+
+
+def _speaker_cache_token(speaker):
+    # The id alone is not enough when a row is deleted and SQLite reuses the
+    # id: a fresh speaker carries a new creation time and must not inherit
+    # the old speaker's cached samples.
+    return (getattr(speaker, 'user_id', None), getattr(speaker, 'created_at', None))
+
+
+def _cached_rows_for_speakers(speakers):
+    wanted = []
+    seen = set()
+    for speaker in speakers:
+        sid = getattr(speaker, 'id', None)
+        if sid is None or sid in seen:
+            continue
+        seen.add(sid)
+        wanted.append((sid, _speaker_cache_token(speaker)))
+    if not wanted:
+        return {}
+    now = time.time()
+    with _SAMPLES_CACHE_LOCK:
+        version = _SAMPLES_CACHE_VERSION
+        if len(_SAMPLES_CACHE) > _SAMPLES_CACHE_MAX_ENTRIES:
+            for key, entry in list(_SAMPLES_CACHE.items()):
+                if now - entry[1] >= _SAMPLES_CACHE_TTL:
+                    _SAMPLES_CACHE.pop(key, None)
+        rows_by_speaker = {}
+        missing = []
+        for sid, token in wanted:
+            entry = _SAMPLES_CACHE.get(sid)
+            if entry is not None and entry[0] == token and now - entry[1] < _SAMPLES_CACHE_TTL:
+                rows_by_speaker[sid] = [_SampleRow(*values) for values in entry[2]]
+            else:
+                _SAMPLES_CACHE.pop(sid, None)
+                missing.append((sid, token))
+    if missing:
+        from src.models import SpeakerVoiceSample
+        missing_ids = [sid for sid, _ in missing]
+        db_rows = SpeakerVoiceSample.query.filter(
+            SpeakerVoiceSample.speaker_id.in_(missing_ids)).all()
+        grouped = {sid: [] for sid in missing_ids}
+        for row in db_rows:
+            grouped.setdefault(row.speaker_id, []).append(_sample_snapshot(row))
+        loaded_at = time.time()
+        with _SAMPLES_CACHE_LOCK:
+            if _SAMPLES_CACHE_VERSION == version:
+                for sid, token in missing:
+                    _SAMPLES_CACHE[sid] = (token, loaded_at, tuple(grouped.get(sid, [])))
+        for sid, _ in missing:
+            rows_by_speaker[sid] = [_SampleRow(*values) for values in grouped.get(sid, [])]
+    return rows_by_speaker
+
+
+def _cached_sample_rows(speaker):
+    return _cached_rows_for_speakers([speaker]).get(speaker.id, [])
+
+
 def samples_for(speaker, space_id, rows=None):
     """The person's samples in one (effective) space, legacy average included."""
-    from src.models import SpeakerVoiceSample
     target = effective_space(space_id)
     if rows is None:
-        rows = SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).all()
+        rows = _cached_sample_rows(speaker)
     out = []
     for row in rows:
         if effective_space(row.space_id) != target:
@@ -510,6 +658,7 @@ def _materialize_legacy(speaker):
         space_id=None, speech_seconds=None, source='legacy', weight=legacy.weight,
         created_at=speaker.created_at or datetime.utcnow()))
     db.session.flush()
+    _invalidate_sample_cache(speaker.id, track_commit=True)
 
 
 def record_sample(speaker, recording, label, vector, speech_seconds=None, source='confirmed'):
@@ -540,10 +689,13 @@ def record_sample(speaker, recording, label, vector, speech_seconds=None, source
                 "not adding it to the profile. The name may be wrong.",
                 label, recording.id, speaker.id, best)
             if existing is not None:
+                old_speaker_id = existing.speaker_id
                 db.session.delete(existing)
+                _invalidate_sample_cache(old_speaker_id, track_commit=True)
             return 'rejected'
 
     weight = AUTO_SAMPLE_WEIGHT if source == 'auto' else 1.0
+    old_speaker_id = existing.speaker_id if existing is not None else None
     if existing is None:
         existing = SpeakerVoiceSample(user_id=speaker.user_id, recording_id=recording.id, label=label)
         db.session.add(existing)
@@ -558,6 +710,7 @@ def record_sample(speaker, recording, label, vector, speech_seconds=None, source
     db.session.flush()
     _trim(speaker, space)
     _calibration_cache.clear()
+    _invalidate_sample_cache({speaker.id, old_speaker_id}, track_commit=True)
     return 'stored'
 
 
@@ -572,6 +725,7 @@ def _trim(speaker, space):
     for r in rows[:len(rows) - MAX_SAMPLES]:
         db.session.delete(r)
     db.session.flush()
+    _invalidate_sample_cache(speaker.id, track_commit=True)
 
 
 def refresh_speaker_summary(speaker):
@@ -619,9 +773,8 @@ def voice_summary(speaker, rows=None):
     The samples of the space of this instance (storage_space_id) are the
     current ones; every other stored sample is from another model.
     """
-    from src.models import SpeakerVoiceSample
     if rows is None:
-        rows = SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).all()
+        rows = _cached_sample_rows(speaker)
     space = storage_space_id()
     current = samples_for(speaker, space, rows)
     stored_current = len([s for s in current if s.row is not None])
@@ -636,18 +789,14 @@ def voice_summary(speaker, rows=None):
 # ------------------------------------------------------------------ matching
 
 def _user_profiles(user_id, space_id, exclude_speaker_ids=()):
-    from src.models import Speaker, SpeakerVoiceSample
+    from src.models import Speaker
     from src.utils.speaker_labels import is_generic_speaker_label
     # A row named like a diarization label is never a voice-match target.
     speakers = [sp for sp in Speaker.query.filter_by(user_id=user_id).all()
-                if not is_generic_speaker_label(sp.name)]
-    rows_by_speaker = {}
-    for row in SpeakerVoiceSample.query.filter_by(user_id=user_id).all():
-        rows_by_speaker.setdefault(row.speaker_id, []).append(row)
+                if not is_generic_speaker_label(sp.name) and sp.id not in exclude_speaker_ids]
+    rows_by_speaker = _cached_rows_for_speakers(speakers)
     profiles = []
     for sp in speakers:
-        if sp.id in exclude_speaker_ids:
-            continue
         rows = rows_by_speaker.get(sp.id, [])
         samples = samples_for(sp, space_id, rows)
         if not samples:
@@ -710,6 +859,7 @@ def forget_recording_samples(recording):
         db.session.delete(r)
     recording.speaker_label_map = None
     db.session.flush()
+    _invalidate_sample_cache(touched, track_commit=True)
     for sid in touched:
         sp = db.session.get(Speaker, sid)
         if sp is not None:
@@ -970,6 +1120,7 @@ def apply_names_to_profiles(recording, key_to_name, seconds_by_key, user, source
 
     recording.speaker_label_map = label_map or None
     db.session.flush()
+    _invalidate_sample_cache(touched, track_commit=True)
     from src.models import Speaker
     for sid in touched:
         sp = db.session.get(Speaker, sid)

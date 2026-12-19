@@ -15,12 +15,14 @@ import json
 import os
 import sys
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from functools import partial
 from unittest.mock import patch
 
 import numpy as np
 import pytest
+from sqlalchemy import event
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -53,10 +55,13 @@ def ctx():
     with app.app_context():
         saved = {k: SystemSetting.get_setting(k, None) for k in (vp.SETTING_CURRENT_SPACE, vp.SETTING_LEGACY_SPACE)}
         vp._calibration_cache.clear()
+        vp._drop_cached_samples(None)
+        db.session.info.pop(vp._SAMPLES_DIRTY_KEY, None)
         yield
         db.session.rollback()
         for k, v in saved.items():
             SystemSetting.set_setting(k, v or '', setting_type='string')
+        vp._drop_cached_samples(None)
         vp._calibration_cache.clear()
 
 
@@ -104,6 +109,23 @@ def _save_names(user, rec, mapping):
         r = _client(user).post(f"/recording/{rec.id}/update_speakers", json=body)
     assert r.status_code == 200, r.get_data(as_text=True)
     db.session.expire_all()
+
+
+@contextmanager
+def _sample_selects():
+    """Capture SELECT statements against speaker_voice_sample."""
+    statements = []
+
+    def before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
+        lowered = statement.lower()
+        if lowered.lstrip().startswith("select") and "speaker_voice_sample" in lowered:
+            statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", before_cursor_execute)
+    try:
+        yield statements
+    finally:
+        event.remove(db.engine, "before_cursor_execute", before_cursor_execute)
 
 
 # ------------------------------------------------------------- stage 1
@@ -709,3 +731,257 @@ def test_the_admin_card_marks_the_local_space_and_shows_it_as_the_one_in_use(loc
     assert full["supported"] is False and full["local"]["space_id"] == space
     db.session.delete(backend)
     db.session.commit()
+
+# ------------------------------------------------------- sample cache
+
+def test_sample_cache_is_reused_for_reads_and_counts(ctx):
+    user = _user()
+    ana = person()
+    _save_names(user, _recording(user, {"SPEAKER_00": near(ana, 0.05)}), {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    db.session.info.pop(vp._SAMPLES_DIRTY_KEY, None)
+    vp._drop_cached_samples(None)
+
+    with _sample_selects() as reads:
+        first = vp.samples_for(sp, None)
+    assert len(first) == 1 and len(reads) == 1
+    with _sample_selects() as reads:
+        second = vp.samples_for(sp, None)
+        matches = vp.find_matches(first[0].vector, user.id, threshold=0.5)
+        summary = vp.voice_summary(sp)
+    assert len(second) == 1
+    assert second[0].row is not None and second[0].row.speaker_id == sp.id
+    assert not isinstance(second[0].row, SpeakerVoiceSample)
+    assert [m["speaker_id"] for m in matches] == [sp.id]
+    assert summary["sample_count"] == 1 and summary["current_space_samples"] == 1
+    assert reads == []
+
+    # The snapshot does not need a live ORM session.
+    db.session.remove()
+    with _sample_selects() as reads:
+        after_remove = vp.samples_for(sp, None)
+    assert len(after_remove) == 1 and reads == []
+    assert after_remove[0].row.id == first[0].row.id
+
+
+def test_sample_cache_keeps_speakers_apart(ctx):
+    user = _user()
+    ana, bea = person(), person()
+    _save_names(user, _recording(user, {"SPEAKER_00": near(ana, 0.05)}), {"SPEAKER_00": "Ana"})
+    _save_names(user, _recording(user, {"SPEAKER_00": near(bea, 0.05)}), {"SPEAKER_00": "Bea"})
+    ana_sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    bea_sp = Speaker.query.filter_by(user_id=user.id, name="Bea").first()
+    vp._drop_cached_samples(None)
+    with _sample_selects() as reads:
+        ana_rows = vp.samples_for(ana_sp, None)
+    assert len(reads) == 1 and [r.row.speaker_id for r in ana_rows] == [ana_sp.id]
+    with _sample_selects() as reads:
+        bea_rows = vp.samples_for(bea_sp, None)
+    assert len(reads) == 1 and [r.row.speaker_id for r in bea_rows] == [bea_sp.id]
+    with _sample_selects() as reads:
+        both = vp._cached_rows_for_speakers([ana_sp, bea_sp])
+    assert reads == [] and set(both) == {ana_sp.id, bea_sp.id}
+
+
+def test_record_sample_invalidates_cache_on_create_and_move(ctx):
+    user = _user()
+    ana, bea = person(), person()
+    sp = _speaker(user, "Ana")
+    assert vp.samples_for(sp, None) == []  # cache an empty profile
+    rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    assert vp.record_sample(sp, rec, "SPEAKER_00", near(ana, 0.05)) == "stored"
+    created = vp.samples_for(sp, None)
+    assert len(created) == 1 and created[0].row.recording_id == rec.id
+    db.session.commit()
+    assert len(vp.samples_for(sp, None)) == 1  # prime the committed state
+
+    other = _speaker(user, "Bea")
+    assert vp.samples_for(other, None) == []
+    rec = db.session.get(Recording, rec.id)
+    assert vp.record_sample(other, rec, "SPEAKER_00", near(bea, 0.05)) == "stored"
+    assert vp.samples_for(sp, None) == []
+    moved = vp.samples_for(other, None)
+    assert len(moved) == 1 and moved[0].row.speaker_id == other.id
+    db.session.commit()
+
+
+def test_record_sample_rejection_clears_cached_existing_sample(ctx):
+    user = _user()
+    ana = person()
+    sp = _speaker(user, "Ana")
+    for _ in range(3):
+        rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+        assert vp.record_sample(sp, rec, "SPEAKER_00", near(ana, 0.05)) == "stored"
+    bad = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    assert vp.record_sample(sp, bad, "SPEAKER_00", near(ana, 0.05)) == "stored"
+    db.session.commit()
+    assert len(vp.samples_for(sp, None)) == 4  # prime all four
+    bad = db.session.get(Recording, bad.id)
+    assert vp.record_sample(sp, bad, "SPEAKER_00", -ana) == "rejected"
+    after = vp.samples_for(sp, None)
+    assert len(after) == 3 and bad.id not in {r.row.recording_id for r in after}
+    db.session.commit()
+    assert SpeakerVoiceSample.query.filter_by(speaker_id=sp.id).count() == 3
+
+
+def test_trim_invalidates_cached_samples(ctx, monkeypatch):
+    monkeypatch.setattr(vp, "MAX_SAMPLES", 3)
+    user = _user()
+    ana = person()
+    sp = _speaker(user, "Ana")
+    recs = []
+    for _ in range(3):
+        rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+        assert vp.record_sample(sp, rec, "SPEAKER_00", near(ana, 0.05)) == "stored"
+        recs.append(rec)
+    db.session.commit()
+    assert len(vp.samples_for(sp, None)) == 3  # prime all three
+    monkeypatch.setattr(vp, "MAX_SAMPLES", 2)
+    vp._trim(sp, None)
+    after = vp.samples_for(sp, None)
+    assert len(after) == 2
+    assert recs[0].id not in {r.row.recording_id for r in after}
+    db.session.commit()
+
+
+def test_legacy_materialization_and_forget_clear_cached_samples(ctx):
+    user = _user()
+    ana = person()
+    legacy = _speaker(user, "Legacy", average=ana, count=2)
+    virtual = vp.samples_for(legacy, None)
+    assert len(virtual) == 1 and virtual[0].row is None
+    vp._materialize_legacy(legacy)
+    materialized = vp.samples_for(legacy, None)
+    assert len(materialized) == 1 and materialized[0].row is not None
+    assert materialized[0].row.source == "legacy"
+    db.session.commit()
+
+    rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    _save_names(user, rec, {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    assert len(vp.samples_for(sp, None)) == 1  # prime the profile
+    rec = db.session.get(Recording, rec.id)
+    vp.forget_recording_samples(rec)
+    assert vp.samples_for(sp, None) == []
+    db.session.commit()
+    assert SpeakerVoiceSample.query.filter_by(speaker_id=sp.id).count() == 0
+
+
+def test_short_speech_resave_clears_cached_sample(ctx):
+    user = _user()
+    ana = person()
+    rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    _save_names(user, rec, {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    assert len(vp.samples_for(sp, None)) == 1  # prime the profile
+    rec = db.session.get(Recording, rec.id)
+    stats = vp.apply_names_to_profiles(rec, {"Ana": "Ana"}, {"Ana": 5.0}, user)
+    assert stats["skipped_short"] == 1
+    assert vp.samples_for(sp, None) == []
+    db.session.commit()
+    assert SpeakerVoiceSample.query.filter_by(speaker_id=sp.id).count() == 0
+
+
+def test_cached_samples_are_filtered_by_current_space_settings(ctx):
+    _fresh_spaces()
+    user = _user()
+    ana = person()
+    spaces = [VoiceEmbeddingSpace(dimension=DIM, canary_embedding=[float(x) for x in person()])
+              for _ in range(3)]
+    a, b, c = spaces
+    db.session.add_all(spaces)
+    db.session.commit()
+    try:
+        sp = _speaker(user, "Ana")
+        db.session.add_all([
+            SpeakerVoiceSample(user_id=user.id, speaker_id=sp.id, embedding=vp.to_bytes(near(ana, 0.05)),
+                               dimension=DIM, space_id=space_id, source='confirmed', weight=1.0)
+            for space_id in (None, a.id, b.id, c.id)
+        ])
+        db.session.commit()
+        sample_ids = {s.space_id: s.id for s in SpeakerVoiceSample.query.filter_by(speaker_id=sp.id).all()}
+        with patch.dict(os.environ, {"DISABLE_VOICE_EMBEDDING_CHECK": "false"}):
+            SystemSetting.set_setting(vp.SETTING_LEGACY_SPACE, str(a.id), setting_type='string')
+            SystemSetting.set_setting(vp.SETTING_CURRENT_SPACE, str(c.id), setting_type='string')
+            vp._drop_cached_samples(None)
+            with _sample_selects() as reads:
+                legacy_a = vp.samples_for(sp, None)
+            assert len(reads) == 1
+            assert {r.row.id for r in legacy_a} == {sample_ids[None], sample_ids[a.id]}
+            with _sample_selects() as reads:
+                summary_c = vp.voice_summary(sp)
+                again = vp.samples_for(sp, None)
+            assert reads == [] and len(again) == 2
+            assert summary_c["sample_count"] == 4 and summary_c["current_space_samples"] == 1
+
+            # Changing the settings re-filters the cached raw rows.
+            SystemSetting.set_setting(vp.SETTING_LEGACY_SPACE, str(b.id), setting_type='string')
+            SystemSetting.set_setting(vp.SETTING_CURRENT_SPACE, str(a.id), setting_type='string')
+            with _sample_selects() as reads:
+                legacy_b = vp.samples_for(sp, None)
+                only_a = vp.samples_for(sp, a.id)
+                summary_a = vp.voice_summary(sp)
+            assert reads == []
+            assert {r.row.id for r in legacy_b} == {sample_ids[None], sample_ids[b.id]}
+            assert {r.row.id for r in only_a} == {sample_ids[a.id]}
+            assert summary_a["sample_count"] == 4 and summary_a["current_space_samples"] == 1
+            assert summary_a["other_space_samples"] == 3
+    finally:
+        VoiceEmbeddingSpace.query.filter(VoiceEmbeddingSpace.id.in_([a.id, b.id, c.id])).delete(
+            synchronize_session=False)
+        db.session.commit()
+
+
+def test_api_sample_writes_clear_cached_samples(ctx):
+    user = _user()
+    ana = person()
+    for _ in range(2):
+        _save_names(user, _recording(user, {"SPEAKER_00": near(ana, 0.05)}), {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    sp_id = sp.id
+    assert len(vp.samples_for(sp, None)) == 2  # prime the profile
+    c = _client(user)
+    body = c.get(f"/speakers/{sp_id}/voice_samples").get_json()
+    sample_id = body["samples"][0]["id"]
+    assert c.delete(f"/speakers/{sp_id}/voice_samples/{sample_id}").status_code == 200
+    assert len(vp.samples_for(sp, None)) == 1
+    assert c.post(f"/speakers/{sp_id}/clear_embeddings").status_code == 200
+    assert vp.samples_for(sp, None) == []
+
+    rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    _save_names(user, rec, {"SPEAKER_00": "Bea"})
+    bea = Speaker.query.filter_by(user_id=user.id, name="Bea").first()
+    bea_id = bea.id
+    assert len(vp.samples_for(bea, None)) == 1
+    assert c.delete(f"/speakers/{bea_id}").status_code == 200
+    assert bea_id not in vp._SAMPLES_CACHE
+    assert vp.samples_for(Speaker(id=bea_id), None) == []
+
+
+def test_merge_and_recording_deletion_clear_cached_samples(ctx):
+    from src.services.speaker_merge import merge_speakers
+    from src.services.recording_deletion import delete_recording_completely
+    user = _user()
+    ana = person()
+    target = _speaker(user, "Ana")
+    source = _speaker(user, "Ana duplicate")
+    target_id, source_id = target.id, source.id
+    rec = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    rec_id = rec.id
+    _save_names(user, rec, {"SPEAKER_00": "Ana duplicate"})
+    assert len(vp.samples_for(source, None)) == 1
+    assert vp.samples_for(target, None) == []
+    merge_speakers(target_id, [source_id], user.id)
+    merged = vp.samples_for(db.session.get(Speaker, target_id), None)
+    assert len(merged) == 1 and merged[0].row.speaker_id == target_id
+
+    rec2 = _recording(user, {"SPEAKER_00": near(ana, 0.05)})
+    rec2_id = rec2.id
+    _save_names(user, rec2, {"SPEAKER_00": "Ana"})
+    sp = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    cached = vp.samples_for(sp, None)
+    assert len(cached) == 2 and {r.row.recording_id for r in cached} == {rec_id, rec2_id}
+    with patch("src.services.storage.get_storage_service"):
+        delete_recording_completely(db.session.get(Recording, rec2_id))
+    after = vp.samples_for(db.session.get(Speaker, target_id), None)
+    assert len(after) == 2 and {r.row.recording_id for r in after} == {rec_id, None}

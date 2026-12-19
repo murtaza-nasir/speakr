@@ -255,6 +255,9 @@ def apply(engine, planned):
             done['inquire_sessions_cleaned'] += conn.execute(
                 text('UPDATE inquire_session SET filter_speakers = :new WHERE id = :id AND filter_speakers = :old'),
                 {'new': item['new'], 'id': item['id'], 'old': item['old']}).rowcount
+    if planned['speakers'] and (done['speakers_removed'] or done['voice_samples_removed']):
+        from src.services.voice_profiles import invalidate_speaker_samples
+        invalidate_speaker_samples(*(speaker['id'] for speaker in planned['speakers']))
     return done
 
 
