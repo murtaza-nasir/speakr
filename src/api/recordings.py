@@ -500,6 +500,14 @@ def merge_recordings_endpoint():
     delete_originals = flags.get('delete_originals', False)
     remove_original_audio = flags.get('remove_original_audio', False) and not delete_originals
 
+    # Deleting the sources or removing their audio is deletion: the normal
+    # delete routes refuse it while users_can_delete is off, so a merge with
+    # either flag must refuse it too, before any merge is created.
+    if delete_originals or remove_original_audio:
+        from src.services.recording_deletion import may_delete_recordings
+        if not may_delete_recordings(current_user):
+            return jsonify(api_error('recording_delete_admin_only')), 403
+
     # notes_source_id: which source's notes to keep on the merged recording.
     #   key absent      -> default to the first source
     #   null            -> keep no notes
