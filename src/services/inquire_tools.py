@@ -121,7 +121,12 @@ class ToolContext:
 
 
 def tool_search_transcripts(ctx, args):
-    query = (args.get('query') or '').strip()
+    raw_query = args.get('query')
+    if raw_query is None:
+        raw_query = ''
+    if not isinstance(raw_query, str):
+        return {'error': "query must be a string"}
+    query = raw_query.strip()
     if not query:
         return {'error': "query is required"}
     top_k = min(max(int(args.get('top_k', 8) or 8), 1), 40)

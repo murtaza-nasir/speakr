@@ -93,6 +93,14 @@ def test_inquire_search_refuses_a_blank_query(world, query):
     assert resp.status_code == 400 and code_of(resp) == "no_query_provided"
 
 
+@pytest.mark.parametrize("query", [0, 1, True, False, ["budget"], {}, {"query": "budget"}], ids=repr)
+def test_inquire_search_refuses_a_non_string_query(world, query):
+    with patch("src.api.inquire.semantic_search_chunks") as search:
+        resp = send(world, "POST", "/api/inquire/search", json_body={"query": query})
+    assert resp.status_code == 400 and code_of(resp) == "no_query_provided"
+    search.assert_not_called()
+
+
 def test_inquire_search_refuses_a_query_over_the_limit_and_nul(world):
     resp = send(world, "POST", "/api/inquire/search", json_body={"query": "x" * (MAX_QUESTION_CHARS + 1)})
     assert resp.status_code == 400 and code_of(resp) == "message_too_long"

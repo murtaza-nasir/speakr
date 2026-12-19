@@ -542,6 +542,8 @@ def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
     Uses simple text matching instead of semantic search.
     Searches across user's own recordings and recordings shared with them.
     """
+    if not isinstance(query, str):
+        raise ValueError("query must be a string")
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         # A negative index would widen the result to the whole library (#628)
         raise ValueError("top_k must be a positive integer")
@@ -729,7 +731,14 @@ def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
         # A negative index would widen the result to the whole library (#628)
         raise ValueError("top_k must be a positive integer")
 
-    queries = list(queries)
+    if isinstance(queries, (str, bytes, bytearray, dict)):
+        raise ValueError("queries must be an iterable of strings")
+    try:
+        queries = list(queries)
+    except TypeError:
+        raise ValueError("queries must be an iterable of strings") from None
+    if any(not isinstance(query, str) for query in queries):
+        raise ValueError("each query must be a string")
     if not queries:
         return []
 

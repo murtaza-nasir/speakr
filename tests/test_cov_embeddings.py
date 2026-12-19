@@ -884,6 +884,22 @@ def test_basic_search_exception_returns_empty(api_emb):
             assert api_emb.basic_text_search_chunks(1, "x") == []
 
 
+@pytest.mark.parametrize("query", [123, True, False, ["budget"], {"query": "budget"}], ids=repr)
+def test_basic_search_refuses_a_non_string_query(api_emb, query):
+    with app.app_context():
+        with pytest.raises(ValueError, match="query must be a string"):
+            api_emb.basic_text_search_chunks(1, query)
+
+
+def test_basic_search_accepts_a_string_query(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["budget review"])
+        results = api_emb.basic_text_search_chunks(user.id, "budget")
+        assert [chunk.content for chunk, _score in results] == ["budget review"]
+
+
 # ===========================================================================
 # semantic_search_chunks
 # ===========================================================================
@@ -1283,6 +1299,22 @@ def test_semantic_many_keyword_fallback_keeps_the_keyword_mode(local_emb):
 def test_semantic_many_empty_query_list_returns_empty(api_emb):
     with app.app_context():
         assert api_emb.semantic_search_chunks_many(1, []) == []
+
+
+@pytest.mark.parametrize("query", [123, True, False, ["budget"], {"query": "budget"}], ids=repr)
+def test_semantic_search_refuses_a_non_string_query(api_emb, query):
+    with app.app_context():
+        with pytest.raises(ValueError, match="query must be a string"):
+            api_emb.semantic_search_chunks(1, query)
+        with pytest.raises(ValueError, match="query must be a string"):
+            api_emb.semantic_search_chunks_many(1, [query])
+
+
+@pytest.mark.parametrize("queries", [123, True, {"query": "budget"}], ids=repr)
+def test_semantic_search_many_refuses_a_non_iterable_queries_value(api_emb, queries):
+    with app.app_context():
+        with pytest.raises(ValueError, match="queries must be an iterable of strings"):
+            api_emb.semantic_search_chunks_many(1, queries)
 
 
 # ---------------------------------------------------------------------------

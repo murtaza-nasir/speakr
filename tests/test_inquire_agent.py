@@ -284,6 +284,33 @@ def test_search_tool_scopes_and_shapes(data, monkeypatch):
         assert hit['recording_id'] == data['r1'] and hit['time'] == '1:03'
 
 
+@pytest.mark.parametrize('query', [123, True, False, ['budget'], {'query': 'budget'}], ids=repr)
+def test_search_tool_refuses_a_non_string_query(data, monkeypatch, query):
+    calls = []
+    monkeypatch.setattr('src.services.inquire_tools.semantic_search_chunks',
+                        lambda *a, **k: calls.append('semantic') or [])
+    monkeypatch.setattr('src.services.inquire_tools.basic_text_search_chunks',
+                        lambda *a, **k: calls.append('keyword') or [])
+    with app.app_context():
+        ctx = ia.ToolContext(data['owner'], {}, {data['r1']}, {'summaries': True, 'notes': False})
+        res = ia.tool_search_transcripts(ctx, {'query': query})
+    assert res == {'error': 'query must be a string'}
+    assert calls == []
+
+
+def test_search_tool_accepts_a_string_query(data, monkeypatch):
+    seen = []
+    monkeypatch.setattr('src.services.inquire_tools.semantic_search_chunks',
+                        lambda uid, q, f, k: seen.append(q) or [])
+    monkeypatch.setattr('src.services.inquire_tools.basic_text_search_chunks',
+                        lambda uid, q, f, k: [])
+    with app.app_context():
+        ctx = ia.ToolContext(data['owner'], {}, {data['r1']}, {'summaries': True, 'notes': False})
+        res = ia.tool_search_transcripts(ctx, {'query': '  budget  '})
+    assert res['query'] == 'budget'
+    assert seen == ['budget']
+
+
 def test_search_tool_modes_and_keyword_fallback(data, monkeypatch):
     with app.app_context():
         r1 = db.session.get(Recording, data['r1'])
