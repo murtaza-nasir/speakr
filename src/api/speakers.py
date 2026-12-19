@@ -15,7 +15,7 @@ from src.database import db
 from src.models import Recording, Speaker
 from src.utils.ffmpeg_utils import extract_audio_segment, FFmpegError, FFmpegNotFoundError
 from src.utils.ffprobe import get_codec_info, FFProbeError
-from src.utils.search import LIKE_ESCAPE, contains_pattern
+from src.utils.search import text_contains
 from src.services.speaker_snippets import get_speaker_snippets, get_speaker_recordings_with_snippets
 from src.services.speaker_merge import merge_speakers, preview_merge, can_merge_speakers
 from src.utils.localization import api_error, translate
@@ -85,7 +85,7 @@ def search_speakers():
 
         stmt = Speaker.query.filter_by(user_id=current_user.id)
         if query:
-            stmt = stmt.filter(Speaker.name.ilike(contains_pattern(query), escape=LIKE_ESCAPE))
+            stmt = stmt.filter(text_contains(Speaker.name, query))
         speakers = stmt.order_by(Speaker.use_count.desc(), Speaker.last_used.desc()).all()
         # Diarization labels are never offered as saved speakers.
         speakers = [s for s in speakers if not is_generic_speaker_label(s.name)][:10]

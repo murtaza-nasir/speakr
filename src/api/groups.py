@@ -31,6 +31,8 @@ from src.services.auto_shares import drop_stale_auto_shares, ensure_recipient_st
 from src.auth.permissions import CREATE_GROUPS, group_has_grant, set_group_grant, user_can
 from sqlalchemy.exc import IntegrityError
 
+from src.utils.search import text_equals
+
 # Create blueprint
 groups_bp = Blueprint('groups', __name__)
 
@@ -85,7 +87,7 @@ def _group_name_taken(name, exclude_id=None):
     Checked when a group is created or renamed to a different name
     (update_team), never for a group keeping its own name.
     """
-    query = Group.query.filter(db.func.lower(Group.name) == name.lower())
+    query = Group.query.filter(text_equals(Group.name, name))
     if exclude_id is not None:
         query = query.filter(Group.id != exclude_id)
     return query.first() is not None

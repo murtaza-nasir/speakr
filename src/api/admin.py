@@ -21,7 +21,7 @@ from src.utils.route_errors import internal_error
 from src.utils.localization import translate, api_error
 from src.utils.request_body import (DB_INT_MAX, bool_field, flag_fields, id_args_error, int_args_error, is_int,
                                     json_object_body)
-from src.utils.search import contains_pattern, LIKE_ESCAPE
+from src.utils.search import contains_pattern, text_equals, LIKE_ESCAPE
 from src.services.retention import (is_recording_exempt_from_deletion, get_retention_days_for_recording,
                                     process_auto_deletion)
 from src.services.embeddings import EMBEDDINGS_AVAILABLE, process_recording_chunks
@@ -831,7 +831,7 @@ def _audit_filters():
         if user.isdigit():
             filters['user_id'] = int(user)
         else:
-            row = User.query.filter(db.func.lower(User.username) == user.lower()).first()
+            row = User.query.filter(text_equals(User.username, user)).first()
             # An unknown name matches nothing.
             filters['user_id'] = row.id if row is not None else -1
         used.append('user')

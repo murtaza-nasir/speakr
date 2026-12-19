@@ -6,10 +6,10 @@ import re
 from datetime import datetime
 from flask import current_app
 from flask_login import current_user
-from sqlalchemy import func
 
 from src.database import db
 from src.models import Speaker
+from src.utils.search import text_equals
 from src.utils.speaker_labels import (MAX_SPEAKER_NAME_LENGTH, is_generic_speaker_label, is_real_speaker_name,
                                       join_participants, speaker_name_too_long)
 
@@ -25,12 +25,14 @@ def find_user_speaker(user_id, name):
     profile for each spelling, splitting the use counts and voice embeddings
     between them (#395). When older data already holds several spellings, the
     most-used one wins. A diarization label (SPEAKER_00) is never a saved
-    speaker, so it finds nothing.
+    speaker, so it finds nothing. Letters outside ASCII are folded too
+    (text_equals): on SQLite, lower() left "Иван" unmatched by its own name
+    (#837).
     """
     if not name or is_generic_speaker_label(name):
         return None
     return (Speaker.query
-            .filter(Speaker.user_id == user_id, func.lower(Speaker.name) == name.strip().lower())
+            .filter(Speaker.user_id == user_id, text_equals(Speaker.name, name.strip()))
             .order_by(Speaker.use_count.desc(), Speaker.id.asc())
             .first())
 

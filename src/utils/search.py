@@ -71,6 +71,22 @@ def _unicode_fold(column, term):
     return func.speakr_casefold(column).like(contains_pattern(term.casefold()), escape=LIKE_ESCAPE)
 
 
+def text_equals(column, value):
+    """Condition: `column` equals `value` in any case of the letters (#837).
+
+    SQLite lower() folds A-Z only, so func.lower(column) compared with a
+    value lowered in Python never matches a stored capital outside ASCII
+    ("Иван", "Ωμέγα", "Östen"), not even for the same spelling. On SQLite
+    both sides are case-folded by Python (speakr_casefold, registered in
+    src/database.py); on PostgreSQL both sides go through its own lower().
+    The value is compared as given: the caller trims it.
+    """
+    from sqlalchemy import func
+    if _on_sqlite():
+        return func.speakr_casefold(column) == value.casefold()
+    return func.lower(column) == func.lower(value)
+
+
 def text_contains(column, term):
     """ILIKE condition: `column` (plain text, e.g. a title) contains `term`,
     in any case of the letters, Unicode letters on SQLite included."""

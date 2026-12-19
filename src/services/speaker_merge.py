@@ -17,6 +17,7 @@ import json
 
 from src.database import db
 from src.models import Speaker, SpeakerSnippet
+from src.utils.search import text_equals
 from src.services.speaker_embedding_matcher import (
     serialize_embedding,
     deserialize_embedding
@@ -138,11 +139,10 @@ def rename_speaker_in_recordings(user_id, old_name, new_name, speaker_id=None, n
     """
     from src.models import Recording, TranscriptChunk
 
-    old_key = old_name.strip().lower()
     chunks_updated = 0
     for chunk in TranscriptChunk.query.filter(
             TranscriptChunk.user_id == user_id,
-            db.func.lower(db.func.trim(TranscriptChunk.speaker_name)) == old_key).all():
+            text_equals(db.func.trim(TranscriptChunk.speaker_name), old_name.strip())).all():
         chunk.speaker_name = new_name
         chunks_updated += 1
 

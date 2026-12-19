@@ -60,7 +60,7 @@ from src.services.embeddings import process_recording_chunks
 from src.file_exporter import export_recording
 from src.utils.mime import (served_media_mime, recording_media_response,
                             stale_media_redirect_response)
-from src.utils.search import LIKE_ESCAPE, contains_pattern, text_contains, transcript_contains
+from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import ingest
 from src.services.recording_filters import (
@@ -1558,11 +1558,9 @@ def get_recordings_paginated():
                     tag_name = tag_filter.replace('_', ' ')
                     # Exact, case-insensitive: the filter is built from a tag
                     # the user picked (sidebar chip, or a /label/<name> link),
-                    # so 'foo' must not also drag in 'foobar'. lower() == is
+                    # so 'foo' must not also drag in 'foobar'. Equality is
                     # used over ilike so '%' and '_' in a tag name stay literal.
-                    tag_conditions.append(
-                        db.func.lower(Tag.name) == tag_name.lower()
-                    )
+                    tag_conditions.append(text_equals(Tag.name, tag_name))
 
                 stmt = stmt.join(RecordingTag).join(Tag).where(db.or_(*tag_conditions))
 
@@ -1577,8 +1575,7 @@ def get_recordings_paginated():
                         continue
                     # Replace underscores back to spaces for matching
                     speaker_name = speaker_filter.replace('_', ' ')
-                    speaker_conditions.append(Recording.participants.ilike(
-                        contains_pattern(speaker_name), escape=LIKE_ESCAPE))
+                    speaker_conditions.append(text_contains(Recording.participants, speaker_name))
                 if speaker_conditions:
                     stmt = stmt.where(db.or_(*speaker_conditions))
 
@@ -1591,7 +1588,6 @@ def get_recordings_paginated():
                 # - For shared recordings: search SharedRecordingState.personal_notes
 
                 # Every character typed is matched literally (#485)
-                pattern = contains_pattern(text_query)
                 text_conditions = [
                     text_contains(Recording.title, text_query),
                     text_contains(Recording.participants, text_query),
@@ -1608,7 +1604,7 @@ def get_recordings_paginated():
                 shared_notes_subq = select(SharedRecordingState.recording_id).where(
                     db.and_(
                         SharedRecordingState.user_id == current_user.id,
-                        SharedRecordingState.personal_notes.ilike(pattern, escape=LIKE_ESCAPE)
+                        text_contains(SharedRecordingState.personal_notes, text_query)
                     )
                 ).scalar_subquery()
 

@@ -115,7 +115,7 @@ def render_export_filename(recording, user):
     is appended to keep names unique.
     """
     from src.models import Recording
-    from sqlalchemy import func
+    from src.utils.search import text_equals
 
     template = (getattr(user, 'export_filename_template', None) or '').strip()
     if not template:
@@ -152,7 +152,7 @@ def render_export_filename(recording, user):
         collision = Recording.query.filter(
             Recording.user_id == recording.user_id,
             Recording.id != recording.id,
-            func.lower(Recording.export_filename) == result.lower()
+            text_equals(Recording.export_filename, result)
         ).first()
     except Exception:
         collision = None

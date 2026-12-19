@@ -19,6 +19,7 @@ import markdown
 from src.database import db
 from src.models import User, SystemSetting, GroupMembership
 from src.utils import password_check, is_safe_url
+from src.utils.search import text_equals
 from src.services import audit, login_lock
 from src.utils.localization import format_file_size, format_number, translate, api_error, request_language, LazyTranslation
 from src.auth.sso import (
@@ -356,7 +357,7 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
 
     user = User.find_by_email(identifier)
     if user is None and allow_username and identifier:
-        user = User.query.filter(db.func.lower(User.username) == identifier.lower()).first()
+        user = User.query.filter(text_equals(User.username, identifier)).first()
 
     # Every attempt pays for one bcrypt check and gets the same message,
     # whether or not the account exists or has a local password (#534).
