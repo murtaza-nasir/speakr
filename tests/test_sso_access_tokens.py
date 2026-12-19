@@ -786,3 +786,136 @@ def test_self_revoke_is_in_the_spec_and_capabilities(world):
     assert "delete" in spec["paths"]["/tokens/current"]
     body = world["client"].get("/api/v1/capabilities", headers=_bearer(world["provider"].token(sub))).get_json()
     assert body["features"]["token_self_revoke"] is True
+
+
+# --- Group rules (#839) -------------------------------------------------------
+
+@pytest.fixture
+def groups(world):
+    """SSO_ALLOWED_GROUPS is set; the access token must have the group claim."""
+    world["settings"].setenv("SSO_ALLOWED_GROUPS", "staff, speakr-users")
+    world["settings"].delenv("SSO_GROUPS_CLAIM", raising=False)
+    world["settings"].delenv("SSO_ADMIN_GROUPS", raising=False)
+    return world
+
+
+def _me(world, token):
+    return world["client"].get("/api/v1/users/me", headers=_bearer(token))
+
+
+def test_group_rules_unset_ignore_the_group_claim(world):
+    world["settings"].delenv("SSO_ALLOWED_GROUPS", raising=False)
+    uid, sub, _ = _alice(world)
+    assert _me(world, world["provider"].token(sub)).status_code == 200
+    assert _me(world, world["provider"].token(sub, groups=["guests"])).status_code == 200
+    assert _exchange(world, _mailr(world, sub), name="sync").status_code == 201
+
+
+def test_access_token_of_a_member_is_accepted(groups):
+    uid, sub, _ = _alice(groups)
+    assert _me(groups, groups["provider"].token(sub, groups=["other", "staff"])).status_code == 200
+    assert _me(groups, groups["provider"].token(sub, groups="speakr-users")).status_code == 200
+
+
+@pytest.mark.parametrize("claims, reason", [
+    ({"groups": ["guests"]}, "none of the 1 values"),
+    ({"groups": []}, "none of the 0 values"),
+    ({}, "claim (SSO_GROUPS_CLAIM) is missing"),
+    ({"roles": ["staff"]}, "claim (SSO_GROUPS_CLAIM) is missing"),
+    ({"_claim_names": {"groups": "src1"}}, "too many groups"),
+    ({"hasgroups": True}, "too many groups"),
+])
+def test_access_token_outside_the_groups_answers_like_an_invalid_token(groups, caplog, claims, reason):
+    uid, sub, _ = _alice(groups)
+    expected = _invalid_token_answer(groups)
+    with caplog.at_level("INFO"):
+        resp = _me(groups, groups["provider"].token(sub, **claims))
+    assert resp.status_code == 401 and resp.get_json() == expected
+    assert reason in caplog.text
+    assert f"user {uid} is in none of SSO_ALLOWED_GROUPS" in caplog.text
+
+
+def test_access_token_with_a_nested_or_roles_claim(groups):
+    uid, sub, _ = _alice(groups)
+    groups["settings"].setenv("SSO_GROUPS_CLAIM", "realm_access.roles")
+    assert _me(groups, groups["provider"].token(sub, realm_access={"roles": ["staff"]})).status_code == 200
+    assert _me(groups, groups["provider"].token(sub, groups=["staff"])).status_code == 401
+    groups["settings"].setenv("SSO_GROUPS_CLAIM", "roles")
+    assert _me(groups, groups["provider"].token(sub, roles=["speakr-users"])).status_code == 200
+
+
+def test_rfc9068_token_outside_the_groups_is_refused(groups):
+    uid, sub, _ = _alice(groups)
+    assert _me(groups, _rfc9068(groups, sub, groups=["staff"])).status_code == 200
+    assert _me(groups, _rfc9068(groups, sub, groups=["guests"])).status_code == 401
+
+
+def test_exchange_of_a_member_creates_a_token(groups):
+    uid, sub, _ = _alice(groups)
+    resp = _exchange(groups, _mailr(groups, sub, groups=["staff"]), name="sync")
+    assert resp.status_code == 201
+
+
+@pytest.mark.parametrize("claims", [{"groups": ["guests"]}, {}, {"_claim_names": {"groups": "src1"}}])
+def test_exchange_outside_the_groups_is_refused_with_a_code(groups, claims):
+    uid, sub, _ = _alice(groups)
+    resp = _exchange(groups, _mailr(groups, sub, **claims), name="sync")
+    assert resp.status_code == 403
+    assert resp.get_json() == {
+        "error": "This SSO identity is not in a group that is allowed to use Speakr",
+        "code": "sso_group_not_allowed"}
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+
+
+def test_exchange_outside_the_groups_by_a_client_that_may_not_exchange(groups):
+    uid, sub, _ = _alice(groups)
+    resp = _exchange(groups, groups["provider"].token(sub, groups=["guests"]), name="sync")
+    assert resp.status_code == 403 and resp.get_json()["code"] == "sso_exchange_not_allowed"
+
+
+def test_token_from_an_earlier_exchange_keeps_working_after_removal_from_the_groups(groups):
+    """The documented limit: membership is checked when the SSO token is
+    presented, not for a stored API token."""
+    uid, sub, _ = _alice(groups)
+    api_token = _exchange(groups, _mailr(groups, sub, groups=["staff"]), name="sync").get_json()["token"]
+    assert _exchange(groups, _mailr(groups, sub, groups=["guests"]), name="sync 2").status_code == 403
+    assert _me(groups, api_token).status_code == 200
+
+
+def test_access_token_never_changes_the_admin_right(groups):
+    groups["settings"].setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    uid, sub, _ = _alice(groups)
+    assert _me(groups, groups["provider"].token(sub, groups=["staff", "speakr-admins"])).status_code == 200
+    assert _exchange(groups, _mailr(groups, sub, groups=["staff", "speakr-admins"]), name="s").status_code == 201
+    with app.app_context():
+        user = db.session.get(User, uid)
+        assert not user.is_admin
+        user.is_admin = True
+        db.session.commit()
+    assert _me(groups, groups["provider"].token(sub, groups=["staff"])).status_code == 200
+    with app.app_context():
+        assert db.session.get(User, uid).is_admin is True
+
+
+def test_refused_access_token_is_recorded_in_the_audit_log(groups):
+    from src.services import audit
+    from tests.audit_log_support import max_id, reset_audit_settings, rows_after
+    uid, sub, _ = _alice(groups)
+    with app.app_context():
+        reset_audit_settings()
+        audit.flush()
+        audit.reset_memory()
+        start = max_id()
+    token = groups["provider"].token(sub, groups=["guests"])
+    # One row per minute for each address and account; the address is new,
+    # because ids of deleted accounts are given out again on SQLite.
+    h = secrets.token_hex(4)
+    address = {"REMOTE_ADDR": f"2001:db8:{h[:4]}:{h[4:]}::1"}
+    for _ in range(2):
+        resp = groups["client"].get("/api/v1/users/me", headers=_bearer(token), environ_base=address)
+        assert resp.status_code == 401
+    with app.app_context():
+        rows = rows_after(start, event="auth.login.failed")
+        assert [(r.target_user_id, r.outcome, r.details) for r in rows] == [
+            (uid, "failed", {"reason": "sso_group_not_allowed", "method": "sso_token"})]

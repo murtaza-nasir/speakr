@@ -4,7 +4,9 @@ The other SSO tests mock Authlib. These run the whole exchange: discovery,
 the token request, ID token signature and claim checks, and the sign-in.
 They guard Authlib upgrades: a provider that puts client_id in the JWS
 header must still sign in (#298), and forged or mismatched ID tokens must
-not.
+not. The group rules (#839) run here against the same provider: the group
+claim in the ID token or only at the UserInfo endpoint, SSO_ALLOWED_GROUPS,
+SSO_ADMIN_GROUPS and SSO_SCOPES.
 """
 import base64
 import hashlib
@@ -43,6 +45,7 @@ class Provider:
         self.next_token = {}
         self.nonce = None
         self.claims = {}
+        self.userinfo_calls = 0
         provider = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -65,6 +68,7 @@ class Provider:
                     self._json({"keys": [{"kty": "RSA", "kid": "k1", "use": "sig", "alg": "RS256",
                                           "n": _int_b64(pub.n), "e": _int_b64(pub.e)}]})
                 elif self.path == "/userinfo":
+                    provider.userinfo_calls += 1
                     self._json(provider.claims)
                 else:
                     self.send_response(404)
@@ -101,6 +105,9 @@ class Provider:
         claims = {"iss": self.issuer, "aud": CLIENT_ID, "iat": now, "exp": now + 300,
                   "nonce": self.nonce, **self.claims}
         claims.update(spec.get("claims", {}))
+        # Claims the provider publishes only at the UserInfo endpoint.
+        for name in spec.get("userinfo_only", ()):
+            claims.pop(name, None)
         header = {"alg": spec.get("alg", "RS256"), "kid": "k1", "typ": "JWT", **spec.get("header", {})}
         signing_input = f"{_b64(json.dumps(header).encode())}.{_b64(json.dumps(claims).encode())}"
         if header["alg"] == "none":
@@ -132,6 +139,9 @@ def sso(provider, monkeypatch):
     provider.claims = {"sub": f"oidc-{suffix}", "email": f"oidc_{suffix}@local.test",
                        "email_verified": True, "preferred_username": f"oidc_{suffix}", "name": "OIDC Test"}
     provider.next_token = {}
+    provider.userinfo_calls = 0
+    for name in ("SSO_GROUPS_CLAIM", "SSO_ALLOWED_GROUPS", "SSO_ADMIN_GROUPS", "SSO_SCOPES"):
+        monkeypatch.delenv(name, raising=False)
     yield provider
     sso_module._oauth = None
     with app.app_context():
@@ -144,6 +154,11 @@ def sso(provider, monkeypatch):
 def _sign_in(provider, **token):
     """Start a sign-in, let the provider issue an ID token shaped by `token`,
     and return whether the browser ended up signed in."""
+    return _sign_in_client(provider, **token)[0]
+
+
+def _sign_in_client(provider, **token):
+    """As _sign_in, and also the client and the authorization request."""
     client = app.test_client()
     start = client.get("/auth/sso/login")
     assert start.status_code == 200
@@ -155,7 +170,7 @@ def _sign_in(provider, **token):
     provider.next_token = token
     client.get(f"/auth/sso/callback?code=c&state={query['state'][0]}")
     with client.session_transaction() as session:
-        return session.get("_user_id") is not None
+        return session.get("_user_id") is not None, client, query
 
 
 def test_valid_id_token_signs_in(sso):
@@ -212,3 +227,179 @@ def test_token_from_another_issuer_is_refused(sso):
 
 def test_expired_token_is_refused(sso):
     assert not _sign_in(sso, claims={"exp": int(time.time()) - 3600, "iat": int(time.time()) - 7200})
+
+
+# --- Group rules (#839) -------------------------------------------------------
+
+def _account(provider):
+    with app.app_context():
+        db.session.rollback()
+        return User.query.filter_by(sso_subject=provider.claims["sub"]).first()
+
+
+def _flashes(client):
+    with client.session_transaction() as session:
+        return [message for _category, message in session.get("_flashes", [])]
+
+
+@pytest.fixture
+def another_admin():
+    """An administrator besides the account of the sign-in."""
+    suffix = uuid.uuid4().hex[:8]
+    with app.app_context():
+        user = User(username=f"oidcadm_{suffix}", email=f"oidcadm_{suffix}@local.test",
+                    password="x", is_admin=True)
+        db.session.add(user)
+        db.session.commit()
+        uid = user.id
+    yield uid
+    with app.app_context():
+        db.session.rollback()
+        user = db.session.get(User, uid)
+        if user is not None:
+            db.session.delete(user)
+            db.session.commit()
+
+
+def test_without_group_settings_nothing_changes(sso):
+    """The scopes are the default, the group claim is not looked at, the
+    UserInfo endpoint is not asked for it, and the admin right stays."""
+    signed_in, _client, query = _sign_in_client(sso)
+    assert signed_in
+    assert query["scope"] == ["openid email profile"]
+    assert sso.userinfo_calls == 0
+    assert _account(sso).is_admin is False
+    with app.app_context():
+        User.query.filter_by(sso_subject=sso.claims["sub"]).update({"is_admin": True})
+        db.session.commit()
+    sso.claims["groups"] = ["anything"]
+    assert _sign_in(sso)
+    assert _account(sso).is_admin is True
+    assert sso.userinfo_calls == 0
+
+
+def test_scopes_setting_is_sent_in_the_authorization_request(sso, monkeypatch):
+    monkeypatch.setenv("SSO_SCOPES", "openid email profile groups offline_access")
+    signed_in, _client, query = _sign_in_client(sso)
+    assert signed_in
+    assert query["scope"] == ["openid email profile groups offline_access"]
+
+
+def test_scopes_setting_always_has_openid(sso, monkeypatch):
+    monkeypatch.setenv("SSO_SCOPES", "email,groups")
+    assert _sign_in_client(sso)[2]["scope"] == ["openid email groups"]
+
+
+def test_member_of_an_allowed_group_signs_in(sso, monkeypatch):
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "speakr-users, staff")
+    sso.claims["groups"] = ["everyone", "staff"]
+    assert _sign_in(sso)
+    assert _account(sso) is not None
+    assert sso.userinfo_calls == 0
+
+
+def test_user_outside_the_allowed_groups_is_refused_and_gets_no_account(sso, monkeypatch):
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "speakr-users, staff")
+    sso.claims["groups"] = ["everyone", "guests"]
+    signed_in, client, _query = _sign_in_client(sso)
+    assert not signed_in
+    assert _account(sso) is None
+    with app.app_context():
+        assert User.find_by_email(sso.claims["email"]) is None
+    assert _flashes(client) == ["Your account is not in a group that is allowed to sign in with SSO"]
+
+
+def test_missing_group_claim_is_refused(sso, monkeypatch):
+    """Neither the ID token nor the UserInfo endpoint has the claim."""
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    assert not _sign_in(sso)
+    assert _account(sso) is None
+    assert sso.userinfo_calls == 1
+
+
+def test_entra_overage_shape_is_refused(sso, monkeypatch, caplog):
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    sso.claims["_claim_names"] = {"groups": "src1"}
+    sso.claims["_claim_sources"] = {"src1": {"endpoint": "https://graph.example/getMemberObjects"}}
+    with caplog.at_level("WARNING", logger="src.auth.sso_groups"):
+        assert not _sign_in(sso)
+    assert _account(sso) is None
+    assert "too many groups" in caplog.text
+
+
+def test_groups_only_at_the_userinfo_endpoint(sso, monkeypatch):
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    sso.claims["groups"] = ["staff"]
+    assert _sign_in(sso, userinfo_only=["groups"])
+    assert sso.userinfo_calls == 1
+    sso.claims["groups"] = ["guests"]
+    assert not _sign_in(sso, userinfo_only=["groups"])
+
+
+def test_roles_claim(sso, monkeypatch):
+    """Microsoft Entra ID app roles: SSO_GROUPS_CLAIM=roles."""
+    monkeypatch.setenv("SSO_GROUPS_CLAIM", "roles")
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "Speakr.User,Speakr.Admin")
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "Speakr.Admin")
+    sso.claims["groups"] = ["Speakr.User"]  # not the configured claim
+    assert not _sign_in(sso)
+    sso.claims["roles"] = ["Speakr.User"]
+    assert _sign_in(sso)
+    assert _account(sso).is_admin is False
+    sso.claims["roles"] = ["Speakr.Admin"]
+    assert _sign_in(sso)
+    assert _account(sso).is_admin is True
+
+
+def test_nested_claim(sso, monkeypatch):
+    """Keycloak realm roles: SSO_GROUPS_CLAIM=realm_access.roles."""
+    monkeypatch.setenv("SSO_GROUPS_CLAIM", "realm_access.roles")
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "speakr-users")
+    sso.claims["realm_access"] = {"roles": ["offline_access", "speakr-users"]}
+    assert _sign_in(sso)
+    sso.claims["realm_access"] = {"roles": ["offline_access"]}
+    assert not _sign_in(sso)
+
+
+def test_namespaced_claim(sso, monkeypatch):
+    monkeypatch.setenv("SSO_GROUPS_CLAIM", "https://speakr.example.com/groups")
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    sso.claims["https://speakr.example.com/groups"] = ["staff"]
+    assert _sign_in(sso)
+
+
+def test_admin_right_is_given_and_taken_away_at_sign_in(sso, monkeypatch, another_admin):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    sso.claims["groups"] = ["staff", "speakr-admins"]
+    assert _sign_in(sso)
+    assert _account(sso).is_admin is True
+    sso.claims["groups"] = ["staff"]
+    assert _sign_in(sso)
+    assert _account(sso).is_admin is False
+    # Without SSO_ALLOWED_GROUPS, a sign-in without the claim is accepted,
+    # and the account is not an administrator.
+    sso.claims["groups"] = ["speakr-admins"]
+    assert _sign_in(sso)
+    del sso.claims["groups"]
+    assert _sign_in(sso)
+    assert _account(sso).is_admin is False
+
+
+def test_last_administrator_keeps_the_admin_right_at_sign_in(sso, monkeypatch):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    sso.claims["groups"] = ["speakr-admins"]
+    assert _sign_in(sso)
+    uid = _account(sso).id
+    with app.app_context():
+        others = [u.id for u in User.query.filter(User.is_admin.is_(True), User.id != uid).all()]
+        User.query.filter(User.id.in_(others)).update({"is_admin": False}, synchronize_session=False)
+        db.session.commit()
+    try:
+        sso.claims["groups"] = ["staff"]
+        assert _sign_in(sso)
+        assert _account(sso).is_admin is True
+    finally:
+        with app.app_context():
+            db.session.rollback()
+            User.query.filter(User.id.in_(others)).update({"is_admin": True}, synchronize_session=False)
+            db.session.commit()

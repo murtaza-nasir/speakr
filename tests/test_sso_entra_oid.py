@@ -203,3 +203,34 @@ def test_sign_in_moves_the_object_key_from_another_account(signin):
     assert second != first and key == f"t:o-{n}"
     with app.app_context():
         assert db.session.get(User, first).sso_object_id is None
+
+
+# --- Group rules (#839) ----------------------------------------------------------
+
+GROUP_ID = "0b3f2c1e-7a55-4d0e-9c0a-2f1f6c1d9e11"
+
+
+def test_oid_matched_token_with_a_group_object_id(entra):
+    entra["settings"].setenv("SSO_ALLOWED_GROUPS", GROUP_ID)
+    assert _me(entra, _api_token(entra, groups=["11111111-2222-3333-4444-555555555555", GROUP_ID])).status_code == 200
+    assert _me(entra, _api_token(entra, groups=["11111111-2222-3333-4444-555555555555"])).status_code == 401
+    # Object IDs are compared with case.
+    assert _me(entra, _api_token(entra, groups=[GROUP_ID.upper()])).status_code == 401
+
+
+def test_oid_matched_token_with_app_roles(entra):
+    entra["settings"].setenv("SSO_GROUPS_CLAIM", "roles")
+    entra["settings"].setenv("SSO_ALLOWED_GROUPS", "Speakr.User")
+    assert _me(entra, _api_token(entra, roles=["Speakr.User"])).status_code == 200
+    assert _me(entra, _api_token(entra, roles=["Other.Role"])).status_code == 401
+    assert _me(entra, _api_token(entra, groups=["Speakr.User"])).status_code == 401
+
+
+def test_oid_matched_token_in_the_overage_shape_is_refused_with_a_hint(entra, caplog):
+    entra["settings"].setenv("SSO_ALLOWED_GROUPS", GROUP_ID)
+    token = _api_token(entra, _claim_names={"groups": "src1"},
+                       _claim_sources={"src1": {"endpoint": "https://graph.microsoft.com/v1.0/users/x/getMemberObjects"}})
+    with caplog.at_level(logging.INFO):
+        assert _me(entra, token).status_code == 401
+    assert "too many groups" in caplog.text and "SSO_GROUPS_CLAIM=roles" in caplog.text
+
