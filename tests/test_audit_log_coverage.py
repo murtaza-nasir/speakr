@@ -202,6 +202,7 @@ ADMIN_AUDITED = {
     'admin.migrate_existing_recordings_api': {'admin.inquire.processed'},
     'admin.admin_delete_user': {'admin.user.deleted', 'recording.deleted'},
     'recordings.bulk_delete_recordings': {'recording.deleted'},
+    'recordings.merge_recordings_endpoint': {'recording.merged'},
     'api_v1.batch_delete_recordings': {'recording.deleted'},
     'recordings.delete_job': {'recording.job.canceled', 'admin.job.canceled', 'admin.job.deleted'},
     'recordings.retry_failed_job': {'admin.job.retried'},
