@@ -15,8 +15,9 @@ token itself.
 - ``alg`` is one of ALLOWED_ALGORITHMS (asymmetric only; never ``none`` or HS*).
 - The signature is checked against the JWKS from the discovery document's
   ``jwks_uri``. No URL from the token (``jku``, ``x5u``) is ever fetched.
-- ``iss`` equals the discovery document's issuer, and that issuer is pinned
-  (``SSO_EXPECTED_ISSUER``, or the issuer part of the discovery URL).
+- ``iss`` equals the discovery document's issuer. With
+  ``SSO_EXPECTED_ISSUER`` set, a discovery document that names another
+  issuer is refused.
 - ``exp`` is in the future; ``nbf`` and ``iat`` are not in the future (with
   CLOCK_LEEWAY seconds of leeway).
 - The client is in SSO_API_ALLOWED_CLIENTS. For an RFC 9068 access token
@@ -315,16 +316,15 @@ def _http_get_json(url):
     return resp.json()
 
 
-def _expected_issuer(url, cfg):
-    """The issuer the discovery document must name, or None when it cannot be pinned.
-
-    SSO_EXPECTED_ISSUER pins it explicitly. Otherwise, for the standard
-    well-known URL, the issuer is the URL the document was fetched from
-    without its ``/.well-known/openid-configuration`` suffix.
-    """
+def _pinned_issuer(cfg):
+    """SSO_EXPECTED_ISSUER without a trailing slash, or None when it is not set."""
     pinned = cfg.get("expected_issuer")
-    if pinned:
-        return str(pinned).strip().rstrip("/") or None
+    return (str(pinned).strip().rstrip("/") or None) if pinned else None
+
+
+def _issuer_of_url(url):
+    """The issuer a standard discovery URL stands for: the URL without its
+    ``/.well-known/openid-configuration`` suffix. None for any other URL."""
     suffix = "/.well-known/openid-configuration"
     clean = (url or "").split("?", 1)[0].rstrip("/")
     if clean.endswith(suffix):
@@ -347,9 +347,20 @@ def _discovery():
         raise SSOTokenError(f"discovery document could not be fetched: {type(exc).__name__}")
     if not isinstance(doc, dict) or not doc.get("issuer") or not doc.get("jwks_uri"):
         raise SSOTokenError("discovery document has no issuer or jwks_uri")
-    expected = _expected_issuer(url, cfg)
-    if expected is not None and str(doc["issuer"]).rstrip("/") != expected:
-        raise SSOTokenError("discovery document issuer does not match the pinned issuer")
+    issuer = str(doc["issuer"]).rstrip("/")
+    pinned = _pinned_issuer(cfg)
+    if pinned is not None:
+        if issuer != pinned:
+            raise SSOTokenError("discovery document issuer does not match SSO_EXPECTED_ISSUER")
+    else:
+        # Not refused: a discovery URL with an internal address (a container
+        # name, another port) names the public issuer, and such an
+        # installation worked before the setting existed.
+        derived = _issuer_of_url(url)
+        if derived is not None and issuer != derived:
+            logger.warning("The SSO discovery document names the issuer %s, which is not the address "
+                           "it was fetched from. Set SSO_EXPECTED_ISSUER to that issuer to refuse "
+                           "any other.", issuer)
     with _cache_lock:
         _cache.update(discovery=doc, discovery_url=url, discovery_at=now)
     return doc
@@ -493,7 +504,8 @@ def _no_account_refusal(claims, client_id, matched_clients):
     from src.models import User
     if not _is_exchange_request():
         return SSOTokenError("no user is linked to this subject")
-    if not (exchange_clients() & set(matched_clients)):
+    # The same rule as exchange_client_for(): only the primary client counts.
+    if client_id not in exchange_clients():
         return SSOAccountRefused("sso_exchange_not_allowed",
                                  f"client {client_id!r} may not exchange")
     email = claims.get("email")

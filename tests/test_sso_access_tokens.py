@@ -244,23 +244,46 @@ def test_jwks_and_discovery_are_cached(world):
     assert p.calls[JWKS_URI] == 1
 
 
-def test_discovery_issuer_pinned(provider, settings, monkeypatch):
-    """The discovery document's issuer is pinned, not merely trusted."""
+def test_discovery_issuer_pinned(provider, settings, monkeypatch, caplog):
+    """SSO_EXPECTED_ISSUER pins the issuer of the discovery document."""
     fetch = provider.fetch
 
-    def evil_issuer(url):
+    def other_issuer(url):
         doc = fetch(url)
         if url == DISCOVERY:
-            doc = dict(doc, issuer="https://evil.example.test")
+            doc = dict(doc, issuer="https://public.example.test/")
         return doc
 
+    # Without the setting, an issuer that is not the address of the discovery
+    # URL (a discovery URL with an internal address) is accepted as before,
+    # with a warning.
     monkeypatch.delenv("SSO_EXPECTED_ISSUER", raising=False)
-    monkeypatch.setattr(sat, "_http_get_json", evil_issuer)
+    monkeypatch.setattr(sat, "_http_get_json", other_issuer)
+    sat.clear_cache()
+    with caplog.at_level("WARNING", logger=sat.logger.name):
+        assert sat._discovery()["issuer"] == "https://public.example.test/"
+    assert "SSO_EXPECTED_ISSUER" in caplog.text
+
+    # With it, that document is refused, and one naming the issuer is accepted
+    # (a trailing slash on either side does not matter).
+    monkeypatch.setenv("SSO_EXPECTED_ISSUER", ISSUER)
     sat.clear_cache()
     with pytest.raises(sat.SSOTokenError):
         sat._discovery()
+    monkeypatch.setenv("SSO_EXPECTED_ISSUER", "https://public.example.test")
+    sat.clear_cache()
+    assert sat._discovery()["issuer"] == "https://public.example.test/"
 
+    # The document of the provider, whose issuer is the address of the
+    # discovery URL, logs nothing.
+    monkeypatch.delenv("SSO_EXPECTED_ISSUER", raising=False)
     monkeypatch.setattr(sat, "_http_get_json", fetch)
+    sat.clear_cache()
+    caplog.clear()
+    with caplog.at_level("WARNING", logger=sat.logger.name):
+        assert sat._discovery()["issuer"] == ISSUER
+    assert "SSO_EXPECTED_ISSUER" not in caplog.text
+
     monkeypatch.setenv("SSO_EXPECTED_ISSUER", "https://other.example.test")
     sat.clear_cache()
     with pytest.raises(sat.SSOTokenError):

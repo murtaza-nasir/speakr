@@ -167,6 +167,15 @@ def test_unknown_subject_with_a_client_that_may_not_exchange(world):
     assert _account(sub) is None
 
 
+def test_unknown_subject_with_an_exchange_client_only_as_a_second_audience(world):
+    """The same answer as for a known user: only the primary client counts."""
+    sub = _sub(world, "second")
+    tok = world["provider"].token(sub, aud=[CLIENT, MAILR])   # Open WebUI's client first
+    resp = _exchange(world, tok)
+    assert resp.status_code == 403 and resp.get_json()["code"] == "sso_exchange_not_allowed"
+    assert _account(sub) is None
+
+
 def test_feature_off_gives_401_on_the_exchange(world):
     world["env"].setenv("SSO_API_TOKENS_ENABLED", "false")
     sub = _sub(world, "off")
