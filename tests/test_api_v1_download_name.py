@@ -63,7 +63,7 @@ def test_unicode_original_filename_is_rfc5987_encoded(owner, tmp_path, name):
 
 def test_illegal_characters_are_removed_but_unicode_survives(owner, tmp_path):
     with app.app_context():
-        _, header = _download(owner, tmp_path, 'a:b"d|e?f*g\nЗапись.mp3')
+        _, header = _download(owner, tmp_path, 'a/b\\c:d"e|f?g*h\nЗапись.mp3')
     assert '\n' not in header and '\r' not in header
     plain, star = _params(header)
     assert plain.isascii()
