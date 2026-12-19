@@ -1852,8 +1852,12 @@ window.AsrModels = AsrModels;
                     });
                 });
                 // Storage used against a quota in MB, as a percentage (#413).
+                // The quota of a user in bytes. The page asks for it here, so the
+                // template has no long number that iPhone Safari could turn into
+                // a telephone link (#840).
+                const quotaBytes = (u) => (u && u.storage_quota_mb ? u.storage_quota_mb * 1048576 : 0);
                 const storagePct = (u) => u && u.storage_quota_mb
-                    ? Math.round((u.storage_used || 0) / (u.storage_quota_mb * 1048576) * 1000) / 10 : 0;
+                    ? Math.round((u.storage_used || 0) / quotaBytes(u) * 1000) / 10 : 0;
                 // The colour of a budget or storage meter from the level the
                 // server sends with it (src/services/budget.py): 'warning',
                 // 'exceeded' or null. No percentage is compared here.
@@ -3600,7 +3604,7 @@ window.AsrModels = AsrModels;
                     voiceEmbedding, voiceEmbeddingBusy, checkVoiceEmbedding, rebaselineVoiceEmbedding,
                     localVoiceStatus, localVoiceCard,
                     statsDays, overview, overviewLoading, overviewCards, statusRows,
-                    userColumns, statsSort, sortUsersBy, sortedStatsUsers, budgetBarClass, storagePct, levelTextClass,
+                    userColumns, statsSort, sortUsersBy, sortedStatsUsers, budgetBarClass, storagePct, quotaBytes, levelTextClass,
                     formatCompact, formatCost, formatModelCost, formatSeconds, formatDay,
                     settings,
                     displayedSettings,

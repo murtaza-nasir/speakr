@@ -248,7 +248,7 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">${ user.recordings_count }</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">
-                                        ${ formatFileSize(user.storage_used) }<span v-if="user.storage_quota_mb" class="text-xs" :class="levelTextClass(user.storage_level) || 'text-[var(--text-muted)]'"> / ${ formatFileSize(user.storage_quota_mb * 1048576) }</span>
+                                        ${ formatFileSize(user.storage_used) }<span v-if="user.storage_quota_mb" class="text-xs" :class="levelTextClass(user.storage_level) || 'text-[var(--text-muted)]'"> / ${ formatFileSize(quotaBytes(user)) }</span>
                                     </td>
                                     <!-- Last active: relative time, the full date and time on hover -->
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-muted)]">
