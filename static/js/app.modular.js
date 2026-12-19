@@ -3141,7 +3141,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 fetchRecordingsPage: recordingsComposable.fetchRecordingsPage,
                 onRecordingsDeleted: (ids) => utils.onRecordingsDeleted(ids),
                 searchQuery,
-                showArchivedRecordings
+                showArchivedRecordings,
+                canDeleteRecordings
             });
 
             // Bridge merge-modal openers to the audio composable so the

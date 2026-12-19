@@ -102,7 +102,7 @@
                     <i class="fas fa-database" style="margin-top: 2px;"></i>
                     <div class="t-meta" v-text="mergeStorageNotice"></div>
                 </div>
-                <label v-for="opt in ['keep', 'remove_audio', 'delete']" :key="opt"
+                <label v-for="opt in mergeOriginalsOptions" :key="opt"
                        class="flex items-start gap-3 p-3 rounded-md border border-[var(--border-primary)] cursor-pointer hover:bg-[var(--bg-tertiary)] transition-colors"
                        :class="{ 'border-[var(--border-focus)]': mergeOriginals === opt }">
                     <input type="radio" :value="opt" v-model="mergeOriginals" name="merge-originals" class="mt-1">

@@ -22,7 +22,8 @@ export function useBulkOperations({
     fetchRecordingsPage,
     searchQuery,
     showArchivedRecordings,
-    onRecordingsDeleted
+    onRecordingsDeleted,
+    canDeleteRecordings
 }) {
     const _t = (k, fallback) => (typeof t === 'function' ? t(k) : (fallback || k));
     // Modal state
@@ -41,6 +42,11 @@ export function useBulkOperations({
     // What happens to the sources after a merge: 'keep', 'remove_audio' (keep
     // them without their audio, which frees the space, #413) or 'delete'.
     const mergeOriginals = ref('keep');
+    // Deleting the originals or removing their audio is a deletion: the server
+    // refuses both to a user who may not delete recordings (403), so only
+    // 'keep' is offered then.
+    const mayDeleteOriginals = () => !canDeleteRecordings || canDeleteRecordings.value !== false;
+    const mergeOriginalsOptions = computed(() => (mayDeleteOriginals() ? ['keep', 'remove_audio', 'delete'] : ['keep']));
     // Set when the server refused to keep a second copy for the storage quota.
     const mergeStorageNotice = ref('');
     const mergeInProgress = ref(false);
@@ -421,7 +427,7 @@ export function useBulkOperations({
             notes: clipNotes || '',
         }];
         mergeTitle.value = '';
-        mergeOriginals.value = 'delete';
+        mergeOriginals.value = mayDeleteOriginals() ? 'delete' : 'keep';
         mergeStorageNotice.value = '';
         mergeNotesSourceId.value = null;
         mergeAddPickerOpen.value = false;
@@ -442,7 +448,7 @@ export function useBulkOperations({
         mergeMode.value = 'bulk';
         mergeOrderedList.value = (seedRecordings || []).slice();
         mergeTitle.value = title || '';
-        mergeOriginals.value = deleteOriginals ? 'delete' : 'keep';
+        mergeOriginals.value = deleteOriginals && mayDeleteOriginals() ? 'delete' : 'keep';
         mergeStorageNotice.value = '';
         mergeNotesSourceId.value = null;
         mergeAddPickerOpen.value = false;
@@ -541,7 +547,10 @@ export function useBulkOperations({
 
             // Not enough room to keep a second copy (#413): keep the dialog
             // open, explain, and preselect keeping the originals without audio.
-            if (response.status === 507 && data.code === 'storage_quota_exceeded') {
+            // A merge that deletes the originals or removes their audio can be
+            // refused too (the merged audio can be larger than what is freed);
+            // that answer has no merge_options and is shown as an error.
+            if (response.status === 507 && data.code === 'storage_quota_exceeded' && Array.isArray(data.merge_options)) {
                 mergeStorageNotice.value = _t('mergeRecordings.storageNotice', 'There is not enough storage to keep the originals with their audio. Keep them without their audio, or delete them.');
                 mergeOriginals.value = 'remove_audio';
                 return;
@@ -818,6 +827,7 @@ export function useBulkOperations({
         mergeOrderedList,
         mergeTitle,
         mergeOriginals,
+        mergeOriginalsOptions,
         mergeStorageNotice,
         mergeInProgress,
         mergeAddPickerOpen,
