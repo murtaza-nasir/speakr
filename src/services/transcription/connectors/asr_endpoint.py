@@ -66,6 +66,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         max_file_size_bytes=None,
         max_duration_seconds=None,
         handles_chunking_internally=True,
+        unsupported_codecs=frozenset({'aac'}),
     )
 
     def __init__(self, config: Dict[str, Any]):
@@ -97,6 +98,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_duration_seconds=ASR_MAX_DURATION_SECONDS,
                 handles_chunking_internally=False,  # App handles chunking
                 recommended_chunk_seconds=recommended_chunk,
+                unsupported_codecs=frozenset({'aac'}),
             )
             logger.info(
                 f"ASR chunking enabled: max_duration={ASR_MAX_DURATION_SECONDS}s, "
@@ -108,6 +110,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_file_size_bytes=None,
                 max_duration_seconds=None,
                 handles_chunking_internally=True,
+                unsupported_codecs=frozenset({'aac'}),
             )
 
         # Add speaker embeddings capability if enabled
@@ -282,11 +285,27 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 if body_excerpt
                 else f"ASR request failed with status {e.response.status_code}"
             )
-            raise ProviderError(
+            error = ProviderError(
                 detail,
                 provider=self.PROVIDER_NAME,
                 status_code=e.response.status_code
-            ) from e
+            )
+            # The whole file was sent before this answer arrived. A 502/504
+            # from a gateway that gave up waiting leaves the outcome
+            # unknown, because the service may still be working on the
+            # audio: fail instead of re-uploading the file blind (#756).
+            # Any other status keeps the provider's Retry-After for the
+            # job queue to honour as the retry delay.
+            if e.response.status_code in (502, 504):
+                error.permanent = True
+            else:
+                try:
+                    retry_after = _retry_after(e.response)
+                except Exception:
+                    retry_after = None
+                if retry_after is not None:
+                    error.retry_after = retry_after
+            raise error from e
 
         except httpx.ReadTimeout as e:
             # The whole file was sent and the answer timed out. The service
@@ -309,8 +328,12 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             log_failure(logger, logging.ERROR, "ASR transcription failed", e)
             if isinstance(e, ProviderError):
                 # Same text, with the status code of the answer kept
-                raise ProviderError(f"ASR transcription failed: {error_msg}", provider=self.PROVIDER_NAME,
-                                    status_code=e.status_code) from e
+                error = ProviderError(f"ASR transcription failed: {error_msg}", provider=self.PROVIDER_NAME,
+                                      status_code=e.status_code)
+                for attr in ('permanent', 'retry_after'):
+                    if hasattr(e, attr):
+                        setattr(error, attr, getattr(e, attr))
+                raise error from e
             raise TranscriptionError(f"ASR transcription failed: {error_msg}") from e
 
     # -- Asynchronous jobs (WhisperX ASR service 0.5.0 and later) -----------

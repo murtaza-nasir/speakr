@@ -36,12 +36,21 @@ RETRY_BASE_DELAY_SECONDS = 5
 RETRY_MAX_DELAY_SECONDS = 300
 
 
-def retry_delay_seconds(retry_count):
-    """Seconds to wait before the next attempt, after retry_count failed attempts."""
+def retry_delay_seconds(retry_count, retry_after=None):
+    """Seconds to wait before the next attempt, after retry_count failed attempts.
+
+    A provider-supplied ``retry_after`` (its Retry-After) raises the delay
+    but never lowers it, and the cap still applies so a provider asking
+    for an hour does not park the job indefinitely.
+    """
     exponent = max(retry_count - 1, 0)
     if exponent >= 16:
-        return RETRY_MAX_DELAY_SECONDS
-    return min(RETRY_BASE_DELAY_SECONDS * 2 ** exponent, RETRY_MAX_DELAY_SECONDS)
+        delay = RETRY_MAX_DELAY_SECONDS
+    else:
+        delay = min(RETRY_BASE_DELAY_SECONDS * 2 ** exponent, RETRY_MAX_DELAY_SECONDS)
+    if isinstance(retry_after, (int, float)) and not isinstance(retry_after, bool) and retry_after > 0:
+        delay = min(max(delay, retry_after), RETRY_MAX_DELAY_SECONDS)
+    return delay
 POLL_INTERVAL = 1.0  # seconds between checking for new jobs
 # Hours a completed job row is kept after it ended (the daily cleanup).
 COMPLETED_JOB_RETENTION_HOURS = 7 * 24
@@ -727,7 +736,7 @@ class FairJobQueue:
                             # Re-queue for retry
                             job.status = 'queued'
                             job.started_at = None
-                            delay = retry_delay_seconds(job.retry_count)
+                            delay = retry_delay_seconds(job.retry_count, getattr(e, 'retry_after', None))
                             job.retry_after_at = datetime.utcnow() + timedelta(seconds=delay)
                             logger.info(f"Job {job_id} re-queued for retry ({job.retry_count}/{MAX_RETRIES}) in {delay}s")
                             if isinstance(e, SummaryStepFailed):
