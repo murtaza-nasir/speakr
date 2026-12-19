@@ -37,7 +37,7 @@ from datetime import datetime
 
 from flask import current_app
 
-from src.services.recording_access import is_owner
+from src.services.recording_access import is_owner, may_delete_recordings
 from src.database import db
 from src.services.recording_deletion import delete_recording_completely
 from src.models import Recording
@@ -192,6 +192,11 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     Raises:
         MergeError: on validation failure.
     """
+    # A merge that deletes its sources or removes their audio may only be
+    # queued by a user who may delete recordings. Enforced here as well as at
+    # the route, so the trusted stitch path cannot bypass it either.
+    if (delete_originals or remove_original_audio) and not may_delete_recordings(user):
+        raise MergeError("You do not have permission to delete recordings.")
     storage = get_storage_service()
     recordings = _validate_sources(user, recording_ids, storage, require_settled=require_settled)
     ordered_ids = [r.id for r in recordings]

@@ -304,6 +304,97 @@ def test_merge_endpoint_rejects_other_users_recording():
         assert resp.status_code == 400
 
 
+def test_merge_delete_originals_requires_deletion_permission():
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        before = Recording.query.count()
+        with patch("src.services.recording_deletion.users_can_delete", return_value=False), \
+             _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "delete_originals": True})
+        assert resp.status_code == 403
+        assert resp.get_json()["code"] == "recording_delete_admin_only"
+        enqueue.assert_not_called()
+        assert Recording.query.count() == before
+        assert db.session.get(Recording, r1.id) is not None
+        assert db.session.get(Recording, r2.id) is not None
+
+
+def test_merge_remove_original_audio_requires_deletion_permission():
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        before = Recording.query.count()
+        with patch("src.services.recording_deletion.users_can_delete", return_value=False), \
+             _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "remove_original_audio": True})
+        assert resp.status_code == 403
+        assert resp.get_json()["code"] == "recording_delete_admin_only"
+        enqueue.assert_not_called()
+        assert Recording.query.count() == before
+
+
+def test_merge_without_deletion_flags_works_when_deletion_disabled():
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        with patch("src.services.recording_deletion.users_can_delete", return_value=False), \
+             _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id],
+                                     "delete_originals": False, "remove_original_audio": False})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        enqueue.assert_called_once()
+
+
+def test_merge_delete_originals_succeeds_with_permission():
+    from src.services.recording_merge import run_merge_job
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        with patch("src.services.recording_deletion.users_can_delete", return_value=True), \
+             _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "delete_originals": True})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        merged_id = resp.get_json()["recording_id"]
+        with patch("src.services.recording_deletion.users_can_delete", return_value=True), \
+             _worker_mocks():
+            run_merge_job(db.session.get(Recording, merged_id),
+                          {"source_ids": [r1.id, r2.id], "delete_originals": True})
+        assert db.session.get(Recording, r1.id) is None
+        assert db.session.get(Recording, r2.id) is None
+        assert db.session.get(Recording, merged_id) is not None
+
+
+def test_try_kickoff_merge_with_delete_originals_requires_deletion_permission():
+    from src.services.recording_stitch import _try_kickoff_merge
+    with app.app_context():
+        user = _mk_user()
+        existing = _mk_recording(user, title="Existing", status="COMPLETED")
+        clip = _mk_recording(user, title="Clip", status="PROCESSING")
+        metadata = {"merge_intent": {"order": [existing.id, "__self__"], "delete_originals": True}}
+        with patch("src.services.recording_deletion.users_can_delete", return_value=False), \
+             _endpoint_mocks() as enqueue:
+            handled = _try_kickoff_merge(clip, user.id, metadata)
+        assert handled is False
+        enqueue.assert_not_called()
+
+
 def test_merge_endpoint_custom_title_applied():
     with app.app_context():
         user = _mk_user()
