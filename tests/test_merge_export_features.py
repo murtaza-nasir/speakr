@@ -648,10 +648,10 @@ def _mk_group_folder(owner, member):
     return group, folder
 
 
-def test_private_attachment_not_moved_to_group_folder(monkeypatch):
+def test_private_attachment_moves_with_its_recording_into_a_group_folder(monkeypatch):
     """A private source merged (with delete_originals) into a recording that
-    lands in a group folder must not hand its files to the group: only the
-    attachment whose source already shares the merged recording's scope moves."""
+    lands in a group folder keeps its files: they move to the merged recording
+    like its audio does, and are never deleted with the source."""
     from src.models import InternalShare, RecordingAttachment, SystemSetting
     from src.services.recording_merge import create_merge_recording, run_merge_job
     monkeypatch.setattr(sys.modules["src.app"], "ENABLE_INTERNAL_SHARING", True)
@@ -672,8 +672,7 @@ def test_private_attachment_not_moved_to_group_folder(monkeypatch):
                                                 delete_originals=True)
             merged_id = merged.id
             # The merged recording inherits the first source's group folder and
-            # is shared with the group member: moving the private file onto it
-            # would make it group-visible.
+            # is shared with the group member, with the audio of both sources.
             assert merged.folder_id == folder.id
             assert {s.shared_with_user_id for s in
                     InternalShare.query.filter_by(recording_id=merged_id)} == {member.id}
@@ -686,21 +685,19 @@ def test_private_attachment_not_moved_to_group_folder(monkeypatch):
             assert db.session.get(Recording, private_rec_id) is None
             db.session.expire_all()
             merged = db.session.get(Recording, merged_id)
-            assert [a.filename for a in merged.attachments] == ["group-slides.pdf"]
+            assert [a.filename for a in merged.attachments] == ["group-slides.pdf", "private-notes.txt"]
             assert db.session.get(RecordingAttachment, group_file[0]).recording_id == merged_id
-            # Nothing of the private source is reachable through the merged
-            # recording; its file is deleted with the private source, not moved.
-            assert db.session.get(RecordingAttachment, private_file[0]) is None
-            assert private_file[1] in storage.deleted
-            assert private_file[1] not in {a.locator for a in merged.attachments}
+            assert db.session.get(RecordingAttachment, private_file[0]).recording_id == merged_id
+            # No stored file of either source is deleted.
+            assert not {group_file[1], private_file[1]} & set(storage.deleted)
         finally:
             SystemSetting.query.filter_by(key='enable_folders').delete(synchronize_session=False)
             db.session.commit()
 
 
 def test_attachment_moved_when_scopes_match(monkeypatch):
-    """Positive control: sources already in the merged recording's group scope
-    keep their files on the merged recording."""
+    """Sources already in the merged recording's group folder keep their
+    files on the merged recording."""
     from src.models import InternalShare, RecordingAttachment, SystemSetting
     from src.services.recording_merge import create_merge_recording, run_merge_job
     monkeypatch.setattr(sys.modules["src.app"], "ENABLE_INTERNAL_SHARING", True)

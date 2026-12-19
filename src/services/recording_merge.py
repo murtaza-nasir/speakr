@@ -611,19 +611,6 @@ def _check_file_limit(source_ids):
         )
 
 
-def _sharing_scope(recording):
-    """The groups a recording is scoped to: its group folder's group (while
-    folders are on) and the group of each of its group tags. A recording with
-    no group folder and no group tag is private (empty scope)."""
-    from src.services.folder_assign import effective_folder
-    scope = set()
-    folder = effective_folder(recording)
-    if folder is not None and folder.group_id:
-        scope.add(folder.group_id)
-    scope.update(tag.group_id for tag in recording.tags if tag.group_id)
-    return scope
-
-
 def _move_attachments(source, merged):
     """Give the files of a source that is about to be deleted to the merged
     recording. Only the row's recording changes: the stored object, its size
@@ -632,16 +619,10 @@ def _move_attachments(source, merged):
     delete_recording_completely, so the move and the deletion land together
     or are rolled back together by the caller on failure.
 
-    A file moves only when the source's sharing scope is the merged
-    recording's scope. Otherwise it stays with the source and is deleted with
-    it, instead of becoming visible to a group (or another scope) the source
-    was never in."""
+    Every file moves, whatever folder or group tags the source had: the
+    merged recording holds the audio of every source, and its files with it
+    (docs/user-guide/transcripts.md, "Removing files")."""
     from src.models import RecordingAttachment
-    if _sharing_scope(source) != _sharing_scope(merged):
-        current_app.logger.warning(
-            f"Not moving attachments of recording {source.id} to merged recording "
-            f"{merged.id}: sharing scopes differ")
-        return 0
     moved = (RecordingAttachment.query.filter_by(recording_id=source.id)
              .update({'recording_id': merged.id}, synchronize_session=False))
     if moved:
