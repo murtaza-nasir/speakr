@@ -415,6 +415,8 @@ If the pieces are still files on your computer, join them while uploading instea
 - **From the sidebar.** Use the "select multiple" button, tick two or more recordings, and choose **Merge**. A dialog opens where you can reorder the sources with the up and down arrows, add more recordings from a searchable list, set a title, and optionally delete the originals once the merged recording is created.
 - **From the recording view.** After you finish an in-app recording, the **Upload recording & notes** button has a small arrow on its right edge. Its menu offers **Merge with an existing recording**, which lets you append the recording you just made onto one or more existing recordings — the common case being an interrupted recording you had to restart. The new recording is added to the end by default, since it continues the earlier one.
 
+A merge takes at most 20 recordings. Deleting the originals, and keeping them without their audio, are offered only when you may delete recordings (an administrator can turn deletion off for users).
+
 Because notes cannot be meaningfully combined, when more than one source has notes the dialog asks which recording's notes to keep (or to keep none). That same recording's prompt-template variables carry over as well, so the merged summary uses the intended context. **Participants and tags are combined from all sources**, and folder membership follows the first recording in the order.
 
 ## Best Practices for Quality Recordings
