@@ -29,6 +29,8 @@ describe('getFriendlyError', () => {
         expect(getFriendlyError('The transcription service rejected the API credentials.', t, undefined, 'auth'))
             .toEqual({ title: 'errors.authenticationError', guidance: 'errors.checkApiKeyGuidance' });
         expect(getFriendlyError('Too many requests', t, undefined, 'unknown').title).toBe('errors.rateLimitExceeded');
+        expect(getFriendlyError('File too large', t, undefined, 'size_limit'))
+            .toEqual({ title: 'errors.fileTooLargeTitle', guidance: 'errors.enableChunkingGuidance' });
     });
 
     it('falls back to the message text for an unknown code', () => {
