@@ -8,6 +8,7 @@
 // templates/includes/loading_overlay.html answers with a reload (#712).
 import * as AsrModels from '../modules/admin/asr-models.js';
 import { localVoiceLine, showLocalSpaceCard } from '../modules/admin/local-voice.js';
+import { loadChartJs } from '../modules/utils/chartjs-loader.js';
 
 const pageData = JSON.parse(document.getElementById('admin-bootstrap').textContent);
 
@@ -1731,18 +1732,34 @@ window.AsrModels = AsrModels;
                 // System Statistics: one read for a range of days, compared
                 // with the range before it.
                 const _t = (key, params) => i18nInstance ? i18nInstance.t(key, params) : key;
+                let overviewRequest = 0;
                 const loadOverview = async () => {
+                    const request = ++overviewRequest;
                     overviewLoading.value = true;
                     try {
                         const response = await fetch(`/admin/stats/overview?days=${statsDays.value}`);
                         if (!response.ok) throw new Error('Failed to load statistics');
-                        overview.value = await response.json();
+                        const data = await response.json();
+                        if (request !== overviewRequest) return;
+                        overview.value = data;
+                        // The overview is also fetched on mount while another
+                        // tab is visible; Chart.js is only needed once the
+                        // Statistics tab itself is shown.
+                        if (activeTab.value !== 'stats') return;
+                        try {
+                            await loadChartJs();
+                        } catch (error) {
+                            console.error('Error loading the chart library:', error);
+                            return;
+                        }
+                        if (request !== overviewRequest || activeTab.value !== 'stats') return;
                         await nextTick();
+                        if (request !== overviewRequest || activeTab.value !== 'stats') return;
                         renderStatsCharts();
                     } catch (error) {
-                        console.error('Error loading statistics:', error);
+                        if (request === overviewRequest) console.error('Error loading statistics:', error);
                     } finally {
-                        overviewLoading.value = false;
+                        if (request === overviewRequest) overviewLoading.value = false;
                     }
                 };
                 const setStatsDays = (days) => {
@@ -1868,12 +1885,12 @@ window.AsrModels = AsrModels;
                                    '147, 51, 234', '220, 38, 38', '101, 163, 13', '100, 116, 139'];
                 const _bar = (canvasId, labels, datasets, { stacked = false, legend = false, yTicks } = {}) => {
                     const ctx = document.getElementById(canvasId);
-                    if (!ctx || typeof Chart === 'undefined') return;
+                    if (!ctx || !window.Chart) return;
                     if (statsCharts[canvasId]) statsCharts[canvasId].destroy();
                     const isDark = document.documentElement.classList.contains('dark');
                     const textColor = isDark ? '#9ca3af' : '#6b7280';
                     const gridColor = isDark ? '#374151' : '#e5e7eb';
-                    statsCharts[canvasId] = new Chart(ctx, {
+                    statsCharts[canvasId] = new window.Chart(ctx, {
                         type: 'bar',
                         data: {
                             labels,
