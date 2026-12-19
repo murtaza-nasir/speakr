@@ -235,6 +235,49 @@ def test_merge_requires_two_recordings():
         assert resp.status_code == 400
 
 
+def test_merge_rejects_too_many_sources():
+    with app.app_context():
+        user = _mk_user()
+        sources = [_mk_recording(user) for _ in range(21)]
+        client = app.test_client()
+        _login(client, user)
+        before = Recording.query.filter_by(user_id=user.id).count()
+        with _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r.id for r in sources]})
+        assert resp.status_code == 400
+        assert "20" in resp.get_json()["error"]
+        enqueue.assert_not_called()
+        assert Recording.query.filter_by(user_id=user.id).count() == before
+
+
+def test_merge_accepts_cap():
+    with app.app_context():
+        user = _mk_user()
+        sources = [_mk_recording(user) for _ in range(20)]
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r.id for r in sources]})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        enqueue.assert_called_once()
+        assert enqueue.call_args.kwargs["params"]["source_ids"] == [r.id for r in sources]
+
+
+def test_create_merge_recording_rejects_too_many_sources():
+    import pytest
+    from src.services.recording_merge import MAX_MERGE_SOURCES, MergeError, create_merge_recording
+    with app.app_context():
+        user = _mk_user()
+        sources = [_mk_recording(user) for _ in range(MAX_MERGE_SOURCES + 1)]
+        before = Recording.query.filter_by(user_id=user.id).count()
+        with _endpoint_mocks():
+            with pytest.raises(MergeError, match=str(MAX_MERGE_SOURCES)):
+                create_merge_recording(user, [r.id for r in sources])
+        assert Recording.query.filter_by(user_id=user.id).count() == before
+
+
 def test_merge_endpoint_creates_processing_recording_and_enqueues_merge_job():
     with app.app_context():
         user = _mk_user()

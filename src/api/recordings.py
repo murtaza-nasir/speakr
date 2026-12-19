@@ -474,7 +474,7 @@ def merge_recordings_endpoint():
     recording is created immediately in PROCESSING and queued for the normal
     transcription + summarization pipeline. See src/services/recording_merge.py.
     """
-    from src.services.recording_merge import create_merge_recording, MergeError, _UNSET
+    from src.services.recording_merge import create_merge_recording, MergeError, _UNSET, MAX_MERGE_SOURCES
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -483,6 +483,8 @@ def merge_recordings_endpoint():
 
     if not isinstance(raw_ids, list) or len(raw_ids) < 2:
         return jsonify(api_error('merge_needs_two')), 400
+    if len(raw_ids) > MAX_MERGE_SOURCES:
+        return jsonify({'error': f'Select at most {MAX_MERGE_SOURCES} recordings to merge.'}), 400
 
     try:
         recording_ids = [int(rid) for rid in raw_ids]

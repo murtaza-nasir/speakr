@@ -62,6 +62,10 @@ _STABLE_STATUSES = TRANSCRIPTION_ENDED_STATUSES
 # source, for API back-compat) from "explicitly keep no notes" (None).
 _UNSET = object()
 
+# Upper bound on the sources of one merge, matching MAX_JOIN_PARTS for joined
+# uploads: an unbounded list would build an unbounded concat filter and query.
+MAX_MERGE_SOURCES = 20
+
 
 class MergeError(Exception):
     """Raised when a merge cannot be performed. The message is user-safe."""
@@ -152,6 +156,8 @@ def _validate_sources(user, recording_ids, storage, require_settled=True):
     """
     if not recording_ids or len(recording_ids) < 2:
         raise MergeError("Select at least two recordings to merge.")
+    if len(recording_ids) > MAX_MERGE_SOURCES:
+        raise MergeError(f"Select at most {MAX_MERGE_SOURCES} recordings to merge.")
 
     # Preserve caller order while rejecting duplicates.
     seen = set()
