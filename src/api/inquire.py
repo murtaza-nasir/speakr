@@ -40,6 +40,18 @@ USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
 INQUIRE_SEARCH_MAX_TOP_K = 50
 # InquireSession.session_name is a String(200) (#629)
 INQUIRE_SESSION_NAME_MAX_CHARS = 200
+# A full transcript injected into a single-shot answer is cut here even when
+# the transcript_length_limit setting says "no limit" (-1): that setting
+# bounds the summary prompts, but a whole recording must not be copied into
+# this chat unbounded.
+INQUIRE_FULL_TRANSCRIPT_MAX_CHARS = 30000
+
+
+def _quoted_prompt_value(text):
+    """A value quoted as JSON for a prompt field: the embedded quotes,
+    newlines and control characters are escaped, so the value cannot close
+    its field early and pass for a new instruction line."""
+    return json.dumps(text or '', ensure_ascii=False)
 
 # Retrieved RAG text in the single-shot prompt sits between these markers, as
 # tool results sit between theirs in the agent path. Content that carries a
@@ -312,7 +324,7 @@ def inquire_stream(user, data, mode='auto', tool_names=None):
             # Step 1: Router - Determine if RAG lookup is needed
             router_prompt = f"""Analyze this user query to determine if it requires searching through transcription content or if it's a simple formatting/clarification request.
 
-User query: "{user_message}"
+User query: {_quoted_prompt_value(user_message)}
 
 Respond with ONLY "RAG" if the query requires searching transcriptions (asking about content, conversations, specific information from recordings).
 Respond with ONLY "DIRECT" if it's a formatting request, clarification about previous responses, or doesn't require searching transcriptions.
@@ -352,7 +364,7 @@ Examples:
 
                     direct_prompt = f"""{assistant_identity(assistant_name, user_name, user_title, user_company)} Respond to their request directly using proper markdown formatting.
 
-User request: "{user_message}"
+User request: {_quoted_prompt_value(user_message)}
 
 Previous conversation context (if relevant):
 {json.dumps([{'role': m['role'], 'content': m['content']} for m in message_history[-2:]] if message_history else [])}
@@ -392,7 +404,7 @@ User context:
 - Title: {user_title}
 - Company: {user_company}
 
-User question: "{user_message}"
+User question: {_quoted_prompt_value(user_message)}
 Available context: Transcribed meetings and recordings with speakers: {', '.join(data.get('filter_speakers', []))}.
 
 Generate search terms that would find relevant content. Focus on:
@@ -413,7 +425,7 @@ Respond with only a JSON array of strings: ["term1", "term2", "term3", ...]"""
 User context:
 - Name: {user_name}
 
-User question: "{user_message}"
+User question: {_quoted_prompt_value(user_message)}
 
 Rules:
 - Return ONLY the key terms that would actually appear in a transcript — no filler words
@@ -825,11 +837,16 @@ Order your response with notes from the most recent meetings first. Always use p
                                     in_scope = recording_id in resolve_allowed_recording_ids(user_id, scope_filters)
                                     recording = db.session.get(Recording, recording_id) if in_scope else None
                                     if recording and recording.transcription:
-                                        # Apply transcript length limit
-                                        if transcript_limit == -1:
-                                            full_transcript = recording.transcription
-                                        else:
-                                            full_transcript = recording.transcription[:transcript_limit]
+                                        # Apply transcript length limit; the
+                                        # "no limit" setting (-1) still cuts a
+                                        # whole transcript at the default bound.
+                                        try:
+                                            limit = int(transcript_limit)
+                                        except (TypeError, ValueError):
+                                            limit = INQUIRE_FULL_TRANSCRIPT_MAX_CHARS
+                                        if limit <= 0:
+                                            limit = INQUIRE_FULL_TRANSCRIPT_MAX_CHARS
+                                        full_transcript = recording.transcription[:limit]
                                         
                                         # Add full transcript to context
                                         full_context = f"{context_text}\n\n<<FULL TRANSCRIPT - {_defuse_rag_context(recording.title)}>>\n{_defuse_rag_context(full_transcript)}\n<<END FULL TRANSCRIPT>>"

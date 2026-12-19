@@ -29,10 +29,11 @@ Key properties:
 import json
 import os
 import re
+import threading
 import time as time_mod
 
 from src.database import db
-from src.models import Recording, RecordingTag, User
+from src.models import GroupMembership, Recording, RecordingTag, Tag, User
 from src.utils.search import LIKE_ESCAPE, contains_pattern
 from src.services.embeddings import get_accessible_recording_ids
 from src.services.llm import call_chat_completion, TokenBudgetExceeded, extract_cache_tokens, get_chat_config
@@ -113,8 +114,21 @@ _TIME_BUDGET_NOTICE = ("I ran out of time before finishing. This answer uses onl
 
 
 # Remembers, per (base_url, model), whether native tool calling works, so
-# `auto` mode only pays the probe once per process lifetime.
+# `auto` mode only pays the probe once per process lifetime. Concurrent
+# requests read and write it under the lock.
 _NATIVE_TOOLS_SUPPORTED = {}
+_NATIVE_TOOLS_LOCK = threading.Lock()
+
+
+def _native_tools_known(mode_key):
+    """The remembered verdict for (base_url, model), or None when unknown."""
+    with _NATIVE_TOOLS_LOCK:
+        return _NATIVE_TOOLS_SUPPORTED.get(mode_key)
+
+
+def _remember_native_tools(mode_key, supported):
+    with _NATIVE_TOOLS_LOCK:
+        _NATIVE_TOOLS_SUPPORTED[mode_key] = supported
 
 
 # ---------------------------------------------------------------------------
@@ -140,18 +154,76 @@ def get_availability(user):
 # Scope: the set of recording ids the agent may touch this request
 # ---------------------------------------------------------------------------
 
+def _int_ids(values):
+    ids = set()
+    for value in values or ():
+        try:
+            ids.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _visible_tag_ids(user_id, tag_ids):
+    """The requested tag ids naming a tag this user can see: their own
+    personal tags and the group tags of their groups (the visibility rule of
+    src/services/library_labels.py)."""
+    wanted = _int_ids(tag_ids)
+    if not wanted:
+        return set()
+    member_groups = {gid for (gid,) in db.session.query(GroupMembership.group_id)
+                     .filter(GroupMembership.user_id == user_id)}
+    rows = db.session.query(Tag.id, Tag.user_id, Tag.group_id) \
+        .filter(Tag.id.in_(sorted(wanted))).all()
+    return {tid for tid, tag_user, tag_group in rows
+            if tag_user == user_id or (tag_group is not None and tag_group in member_groups)}
+
+
+def _visible_folder_ids(user_id, folder_ids, accessible):
+    """The requested folder ids visible on an accessible recording: the
+    owner's own folder, or the folder a share gave this user (the rule of
+    src/services/library_labels.filter_label_names)."""
+    wanted = _int_ids(folder_ids)
+    if not wanted or not accessible:
+        return set()
+    rows = db.session.query(Recording.id, Recording.user_id, Recording.folder_id) \
+        .filter(Recording.id.in_(sorted(accessible)), Recording.folder_id.in_(sorted(wanted))).all()
+    foreign = [rid for rid, owner, _f in rows if owner != user_id]
+    share_folder = {}
+    if foreign:
+        from src.services.recording_access import shares_of
+        share_folder = {rid: share.source_folder_id for rid, share in shares_of(user_id, foreign).items()}
+    return {folder for rid, owner, folder in rows
+            if owner == user_id or share_folder.get(rid) == folder}
+
+
 def resolve_allowed_recording_ids(user_id, filters):
     """Accessible recordings intersected with the UI filter set.
 
     Mirrors the filter semantics of semantic_search_chunks so search results
-    and direct reads can never disagree about what is in scope.
+    and direct reads can never disagree about what is in scope. A requested
+    tag or folder id that names a label this user cannot see is refused: it
+    contributes nothing (and when every requested id is invisible, nothing
+    is in scope), so an invisible label cannot be probed through a recording
+    someone else shared.
     """
     accessible = set(get_accessible_recording_ids(user_id))
     if not accessible:
         return set()
 
+    filters = dict(filters or {})
+    if filters.get('tag_ids'):
+        visible = _visible_tag_ids(user_id, filters['tag_ids'])
+        if not visible:
+            return set()
+        filters['tag_ids'] = sorted(_int_ids(filters['tag_ids']) & visible)
+    if filters.get('folder_ids'):
+        visible = _visible_folder_ids(user_id, filters['folder_ids'], accessible)
+        if not visible:
+            return set()
+        filters['folder_ids'] = sorted(_int_ids(filters['folder_ids']) & visible)
+
     q = db.session.query(Recording.id).filter(Recording.id.in_(accessible))
-    filters = filters or {}
 
     if filters.get('recording_ids'):
         q = q.filter(Recording.id.in_(filters['recording_ids']))
@@ -270,7 +342,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         mode_key = (cfg.get('base_url'), cfg.get('model_name'))
         mode = _tool_mode()
         if mode == 'auto':
-            known = _NATIVE_TOOLS_SUPPORTED.get(mode_key)
+            known = _native_tools_known(mode_key)
             mode = 'prompt' if known is False else 'native'
             if known is False and recording_scope and legacy_fallback is not None:
                 # This endpoint rejects tool calls: the transcript-only answer.
@@ -505,12 +577,12 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     # once without tools, as the transcript-only answer.
                     log_failure(app.logger, 'info', "Tool call rejected in the recording chat; answering without tools", e)
                     if _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
-                        _NATIVE_TOOLS_SUPPORTED[mode_key] = False
+                        _remember_native_tools(mode_key, False)
                     yield from legacy_fallback()
                     return
                 if mode == 'native' and _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
                     log_failure(app.logger, 'info', "Native tool calling unsupported by endpoint; switching to prompt mode", e)
-                    _NATIVE_TOOLS_SUPPORTED[mode_key] = False
+                    _remember_native_tools(mode_key, False)
                     mode = 'prompt'
                     messages = build_messages(mode, memory, history)
                     continue

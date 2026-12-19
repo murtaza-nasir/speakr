@@ -1,9 +1,9 @@
 """Split streamed model output into visible and thinking parts.
 
-The model may wrap its reasoning in ``<think>`` / ``<thinking>`` tags. The
-filter keeps partial tags buffered across chunks, so a tag split between two
-stream events is not leaked as visible text, and returns the pieces in the
-order they arrived.
+The model may wrap its reasoning in ``<think>``, ``<thinking>``, ``<thought>``,
+``<thoughts>`` or ``<reasoning>`` tags. The filter keeps partial tags buffered
+across chunks, so a tag split between two stream events is not leaked as
+visible text, and returns the pieces in the order they arrived.
 """
 
 import re
@@ -19,8 +19,10 @@ class ThinkingFilter:
     returns it as thinking, never as visible text.
     """
 
-    _TAG = re.compile(r'<(/?)think(?:ing)?>', re.IGNORECASE)
-    _TAGS = ('<think>', '<thinking>', '</think>', '</thinking>')
+    _TAG = re.compile(r'<(/?)(?:think(?:ing)?|thoughts?|reasoning)>', re.IGNORECASE)
+    _TAGS = ('<think>', '<thinking>', '</think>', '</thinking>',
+             '<thought>', '<thoughts>', '</thought>', '</thoughts>',
+             '<reasoning>', '</reasoning>')
 
     def __init__(self):
         self.buffer = ''
