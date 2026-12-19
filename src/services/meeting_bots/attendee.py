@@ -21,6 +21,8 @@ import binascii
 import hashlib
 import hmac
 import json
+import re
+from urllib.parse import quote
 
 from src.services.meeting_bots.base import (
     BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time,
@@ -47,6 +49,12 @@ _PLATFORM_STATES = {
     'fatal_error': 'failed',
     'data_deleted': 'failed',
 }
+
+# A bot id is one path segment: alphanumerics, dot, underscore and hyphen,
+# at most 255 characters. Anything else (a slash, a query mark, a space)
+# is refused at ingestion and percent-encoded at every use site below, so a
+# provider answer cannot steer a request to another path on its own host.
+_HANDLE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,254}')
 
 # Event sub types that name why a bot did not get in or was put out.
 _FAILURE_SUB_TYPES = {
@@ -92,17 +100,17 @@ class AttendeeAdapter(MeetingBotAdapter):
             body['webhooks'] = [{'url': self.callback_url, 'triggers': ['bot.state_change']}]
         answer = self._call('POST', '/api/v1/bots', json=body, expect=(200, 201))
         handle = answer.get('id') if isinstance(answer, dict) else None
-        if not isinstance(handle, str) or not handle:
+        if not isinstance(handle, str) or _HANDLE.fullmatch(handle) is None:
             raise ProviderError('Attendee answered without a bot id')
         return CreatedBot(handle, self._status_of_bot(answer))
 
     def bot_state(self, handle):
-        answer = self._call('GET', f'/api/v1/bots/{handle}')
+        answer = self._call('GET', f"/api/v1/bots/{quote(str(handle), safe='')}")
         return self._status_of_bot(answer)
 
     def leave(self, handle):
         try:
-            self._call('POST', f'/api/v1/bots/{handle}/leave')
+            self._call('POST', f"/api/v1/bots/{quote(str(handle), safe='')}/leave")
         except ProviderError as e:
             # 400: the bot is in a state that cannot leave (it left already).
             if e.status != 400:
@@ -110,7 +118,7 @@ class AttendeeAdapter(MeetingBotAdapter):
 
     def fetch_audio(self, handle, dest_path):
         try:
-            answer = self._call('GET', f'/api/v1/bots/{handle}/recording')
+            answer = self._call('GET', f"/api/v1/bots/{quote(str(handle), safe='')}/recording")
         except ProviderError as e:
             if e.status == 404:
                 raise NotReady('Attendee has no recording for the bot yet', status=404)
@@ -124,7 +132,7 @@ class AttendeeAdapter(MeetingBotAdapter):
     def recording_started_at(self, handle):
         """The time the recording started, from the recording endpoint, or None."""
         try:
-            answer = self._call('GET', f'/api/v1/bots/{handle}/recording')
+            answer = self._call('GET', f"/api/v1/bots/{quote(str(handle), safe='')}/recording")
         except ProviderError:
             return None
         return parse_time(answer.get('start_timestamp_ms')) if isinstance(answer, dict) else None
