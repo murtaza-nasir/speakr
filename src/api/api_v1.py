@@ -1776,6 +1776,7 @@ def _recording_list_item(r, refs=None, shared=None):
         'meeting_date': r.meeting_date.isoformat() if r.meeting_date else None,
         'file_size': r.file_size,
         'original_filename': r.original_filename,
+        'mime_type': r.mime_type,
         'participants': r.participants,
         'is_inbox': r.is_inbox,
         'is_highlighted': r.is_highlighted,
