@@ -177,7 +177,7 @@ def _visible_tag_ids(user_id, tag_ids):
     rows = db.session.query(Tag.id, Tag.user_id, Tag.group_id) \
         .filter(Tag.id.in_(sorted(wanted))).all()
     return {tid for tid, tag_user, tag_group in rows
-            if tag_user == user_id or (tag_group is not None and tag_group in member_groups)}
+            if ((tag_group in member_groups) if tag_group is not None else (tag_user == user_id))}
 
 
 def _visible_folder_ids(user_id, folder_ids, accessible):

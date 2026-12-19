@@ -158,6 +158,34 @@ def test_filter_ids_validated(library, monkeypatch):
             owner, {"folder_ids": [library["own_folder"]]})
 
 
+def test_group_tag_filter_follows_membership(library):
+    """A group tag is visible to the members of its group only, as in
+    src/services/library_labels.py: also for the user who made the tag."""
+    from src.models.organization import Group, GroupMembership
+    with app.app_context():
+        owner = library["owner"]
+        group = Group(name=f"hard_grp_{uuid.uuid4().hex[:8]}")
+        db.session.add(group)
+        db.session.flush()
+        tag = Tag(name=f"hard_group_tag_{group.id}", group_id=group.id, user_id=owner)
+        db.session.add(tag)
+        db.session.flush()
+        db.session.add(RecordingTag(recording_id=library["r_bob"], tag_id=tag.id, order=0))
+        db.session.commit()
+        try:
+            assert ia.resolve_allowed_recording_ids(owner, {"tag_ids": [tag.id]}) == set()
+            db.session.add(GroupMembership(group_id=group.id, user_id=owner))
+            db.session.commit()
+            assert ia.resolve_allowed_recording_ids(owner, {"tag_ids": [tag.id]}) == {library["r_bob"]}
+        finally:
+            db.session.rollback()
+            RecordingTag.query.filter_by(tag_id=tag.id).delete(synchronize_session=False)
+            GroupMembership.query.filter_by(group_id=group.id).delete(synchronize_session=False)
+            Tag.query.filter_by(id=tag.id).delete(synchronize_session=False)
+            Group.query.filter_by(id=group.id).delete(synchronize_session=False)
+            db.session.commit()
+
+
 # ---------------------------------------------------------------------------
 # Tool speaker and date arguments intersect the UI filters
 # ---------------------------------------------------------------------------
