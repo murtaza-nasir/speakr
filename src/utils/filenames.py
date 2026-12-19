@@ -128,7 +128,8 @@ def clean_download_name(name):
     Unlike werkzeug's secure_filename, non-ASCII letters are kept, so a
     recording named in Cyrillic or Japanese keeps its name on download.
     """
-    name = _ILLEGAL_IN_NAME.sub('', name or '')
+    name = os.path.basename((name or '').replace('\\', '/'))
+    name = _ILLEGAL_IN_NAME.sub('', name)
     return re.sub(r'\s+', ' ', name).strip()
 
 
