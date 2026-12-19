@@ -9,13 +9,52 @@ these tools lives in src/services/inquire_agent.py.
 
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 from src.database import db
 from src.models import Recording
 from src.services.embeddings import (basic_text_search_chunks, semantic_search_chunks, search_mode_of,
                                      SEARCH_MODE_KEYWORD)
 from src.utils.search import LIKE_ESCAPE, contains_pattern, transcript_contains
+
+
+def _bound_date(value):
+    """A date filter value (date, datetime or ISO string) as a date, or None."""
+    if value is None or value == '':
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return datetime.fromisoformat(str(value)).date()
+    except ValueError:
+        return None
+
+
+def _intersected_bounds(ctx, tool_bounds):
+    """The tool's date bounds intersected with the UI filter range: the
+    later start and the earlier end win, so a tool can only narrow the
+    range the user set, never widen it."""
+    out = {}
+    for key in ('date_from', 'date_to'):
+        ui = _bound_date(ctx.filters.get(key))
+        tool = tool_bounds.get(key)
+        if ui is not None and tool is not None:
+            out[key] = max(ui, tool) if key == 'date_from' else min(ui, tool)
+        else:
+            out[key] = ui if ui is not None else tool
+    return out
+
+
+def _participant_condition(names):
+    """SQL condition for recordings whose participants include any of the
+    names (one OR group); None when the group is empty."""
+    names = [n for n in names or () if n]
+    if not names:
+        return None
+    return db.or_(*[Recording.participants.ilike(contains_pattern(n), escape=LIKE_ESCAPE)
+                    for n in names])
 
 
 def _truncate_to_tokens(text, cap_tokens, pagination_hint=None):
@@ -145,13 +184,30 @@ def tool_search_transcripts(ctx, args):
         filters['recording_ids'] = sorted(narrowed)
     from src.utils.speaker_labels import real_speaker_names
     speakers = real_speaker_names(_name_list(args.get('speakers')))
+    ui_speakers = real_speaker_names(_name_list(ctx.filters.get('speaker_names')))
+    if speakers and ui_speakers:
+        # Intersect, do not replace: the search stays inside the recordings
+        # matching the UI speakers AND the tool's speakers. (The chunk
+        # search takes one OR group, so the AND is applied here, on the
+        # recording ids it is scoped to.)
+        current = filters.get('recording_ids') or sorted(ctx.allowed_ids)
+        q = db.session.query(Recording.id).filter(Recording.id.in_(current))
+        for group in (ui_speakers, speakers):
+            cond = _participant_condition(group)
+            if cond is not None:
+                q = q.filter(cond)
+        both = sorted(row[0] for row in q.all())
+        if not both:
+            return {'query': query, 'search_type': 'none', 'result_count': 0, 'results': [],
+                    'note': 'No recording in scope matches both the active speaker filters.'}
+        filters['recording_ids'] = both
     if speakers:
         filters['speaker_names'] = speakers
     for key, arg in (('date_from', 'date_from'), ('date_to', 'date_to')):
         if args.get(arg):
             try:
                 parsed = datetime.fromisoformat(str(args[arg])).date()
-                base = filters.get(key)
+                base = _bound_date(filters.get(key))
                 # intersect with the UI date range
                 if key == 'date_from':
                     filters[key] = max(base, parsed) if base else parsed
@@ -217,9 +273,13 @@ def tool_search_transcripts(ctx, args):
 def tool_list_recordings(ctx, args):
     q = Recording.query.filter(Recording.id.in_(ctx.allowed_ids))
     names = _name_list(args.get('participants')) or _name_list(args.get('participant'))
-    if names:
-        q = q.filter(db.or_(*[Recording.participants.ilike(contains_pattern(n), escape=LIKE_ESCAPE)
-                              for n in names]))
+    # The participant argument and the UI speaker filter are two OR groups
+    # joined by AND: the tool narrows within the UI filter, never replaces it.
+    from src.utils.speaker_labels import real_speaker_names
+    for group in (real_speaker_names(_name_list(ctx.filters.get('speaker_names'))), names):
+        cond = _participant_condition(group)
+        if cond is not None:
+            q = q.filter(cond)
     narrowed, notes = _label_filter(ctx, args)
     if narrowed is not None:
         q = q.filter(Recording.id.in_(sorted(narrowed)))
@@ -232,6 +292,7 @@ def tool_list_recordings(ctx, args):
                 _bounds[arg] = datetime.fromisoformat(str(args[arg])).date()
             except ValueError:
                 return {'error': f"{arg} must be an ISO date (YYYY-MM-DD)"}
+    _bounds = _intersected_bounds(ctx, _bounds)
     # Local calendar days of the user, as UTC bounds (#412).
     _start, _end = local_date_bounds(_bounds.get('date_from'), _bounds.get('date_to'), _zone)
     if _start is not None:
@@ -481,12 +542,17 @@ def tool_search_text(ctx, args):
     bounds, err = _parse_dates(args)
     if err:
         return {'error': err}
+    bounds = _intersected_bounds(ctx, bounds)
     q = db.session.query(Recording.id).filter(Recording.id.in_(ids)) if ids else None
     from src.utils.speaker_labels import real_speaker_names
     speakers = real_speaker_names(_name_list(args.get('speakers')))
-    if q is not None and speakers:
-        q = q.filter(db.or_(*[Recording.participants.ilike(contains_pattern(s), escape=LIKE_ESCAPE)
-                              for s in speakers]))
+    # UI speakers and tool speakers are ANDed OR groups, as in list_recordings.
+    ui_speakers = real_speaker_names(_name_list(ctx.filters.get('speaker_names')))
+    if q is not None:
+        for group in (ui_speakers, speakers):
+            cond = _participant_condition(group)
+            if cond is not None:
+                q = q.filter(cond)
     from src.utils.timezones import local_date_bounds, to_local, user_timezone_by_id
     zone = user_timezone_by_id(ctx.user_id)
     start, end = local_date_bounds(bounds.get('date_from'), bounds.get('date_to'), zone)

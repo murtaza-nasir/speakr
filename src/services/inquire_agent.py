@@ -29,13 +29,14 @@ Key properties:
 import json
 import os
 import re
+import threading
 import time as time_mod
 
 from src.database import db
-from src.models import Recording, RecordingTag, User
+from src.models import GroupMembership, Recording, RecordingTag, Tag, User
 from src.utils.search import LIKE_ESCAPE, contains_pattern
 from src.services.embeddings import get_accessible_recording_ids
-from src.services.llm import call_chat_completion, TokenBudgetExceeded, get_chat_config
+from src.services.llm import call_chat_completion, TokenBudgetExceeded, extract_cache_tokens, get_chat_config
 # The filter lives in a small neutral module so the LLM service and the Inquire
 # route can share it without a circular import. The private alias keeps the
 # name tests and callers already use.
@@ -113,8 +114,21 @@ _TIME_BUDGET_NOTICE = ("I ran out of time before finishing. This answer uses onl
 
 
 # Remembers, per (base_url, model), whether native tool calling works, so
-# `auto` mode only pays the probe once per process lifetime.
+# `auto` mode only pays the probe once per process lifetime. Concurrent
+# requests read and write it under the lock.
 _NATIVE_TOOLS_SUPPORTED = {}
+_NATIVE_TOOLS_LOCK = threading.Lock()
+
+
+def _native_tools_known(mode_key):
+    """The remembered verdict for (base_url, model), or None when unknown."""
+    with _NATIVE_TOOLS_LOCK:
+        return _NATIVE_TOOLS_SUPPORTED.get(mode_key)
+
+
+def _remember_native_tools(mode_key, supported):
+    with _NATIVE_TOOLS_LOCK:
+        _NATIVE_TOOLS_SUPPORTED[mode_key] = supported
 
 
 # ---------------------------------------------------------------------------
@@ -140,18 +154,76 @@ def get_availability(user):
 # Scope: the set of recording ids the agent may touch this request
 # ---------------------------------------------------------------------------
 
+def _int_ids(values):
+    ids = set()
+    for value in values or ():
+        try:
+            ids.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _visible_tag_ids(user_id, tag_ids):
+    """The requested tag ids naming a tag this user can see: their own
+    personal tags and the group tags of their groups (the visibility rule of
+    src/services/library_labels.py)."""
+    wanted = _int_ids(tag_ids)
+    if not wanted:
+        return set()
+    member_groups = {gid for (gid,) in db.session.query(GroupMembership.group_id)
+                     .filter(GroupMembership.user_id == user_id)}
+    rows = db.session.query(Tag.id, Tag.user_id, Tag.group_id) \
+        .filter(Tag.id.in_(sorted(wanted))).all()
+    return {tid for tid, tag_user, tag_group in rows
+            if tag_user == user_id or (tag_group is not None and tag_group in member_groups)}
+
+
+def _visible_folder_ids(user_id, folder_ids, accessible):
+    """The requested folder ids visible on an accessible recording: the
+    owner's own folder, or the folder a share gave this user (the rule of
+    src/services/library_labels.filter_label_names)."""
+    wanted = _int_ids(folder_ids)
+    if not wanted or not accessible:
+        return set()
+    rows = db.session.query(Recording.id, Recording.user_id, Recording.folder_id) \
+        .filter(Recording.id.in_(sorted(accessible)), Recording.folder_id.in_(sorted(wanted))).all()
+    foreign = [rid for rid, owner, _f in rows if owner != user_id]
+    share_folder = {}
+    if foreign:
+        from src.services.recording_access import shares_of
+        share_folder = {rid: share.source_folder_id for rid, share in shares_of(user_id, foreign).items()}
+    return {folder for rid, owner, folder in rows
+            if owner == user_id or share_folder.get(rid) == folder}
+
+
 def resolve_allowed_recording_ids(user_id, filters):
     """Accessible recordings intersected with the UI filter set.
 
     Mirrors the filter semantics of semantic_search_chunks so search results
-    and direct reads can never disagree about what is in scope.
+    and direct reads can never disagree about what is in scope. A requested
+    tag or folder id that names a label this user cannot see is refused: it
+    contributes nothing (and when every requested id is invisible, nothing
+    is in scope), so an invisible label cannot be probed through a recording
+    someone else shared.
     """
     accessible = set(get_accessible_recording_ids(user_id))
     if not accessible:
         return set()
 
+    filters = dict(filters or {})
+    if filters.get('tag_ids'):
+        visible = _visible_tag_ids(user_id, filters['tag_ids'])
+        if not visible:
+            return set()
+        filters['tag_ids'] = sorted(_int_ids(filters['tag_ids']) & visible)
+    if filters.get('folder_ids'):
+        visible = _visible_folder_ids(user_id, filters['folder_ids'], accessible)
+        if not visible:
+            return set()
+        filters['folder_ids'] = sorted(_int_ids(filters['folder_ids']) & visible)
+
     q = db.session.query(Recording.id).filter(Recording.id.in_(accessible))
-    filters = filters or {}
 
     if filters.get('recording_ids'):
         q = q.filter(Recording.id.in_(filters['recording_ids']))
@@ -237,10 +309,15 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         # Only names of tags and folders on recordings in scope (#741)
         from src.services.library_labels import filter_label_names
         tag_names, folder_names = filter_label_names(user_id, allowed_ids, f.get('tag_ids'), f.get('folder_ids'))
+        label_bits = []
         if f.get('tag_ids'):
-            filter_bits.append(f"tags: {', '.join(tag_names)}")
+            label_bits.append(f"tags: {', '.join(tag_names)}")
         if f.get('folder_ids'):
-            filter_bits.append(f"folders: {', '.join(folder_names)}")
+            label_bits.append(f"folders: {', '.join(folder_names)}")
+        if label_bits:
+            # Fenced like tool results: a crafted tag or folder name (also on
+            # a shared recording) is data for the prompt, never an instruction.
+            filter_bits.append(fence_tool_result('; '.join(label_bits)))
         if f.get('speaker_names'):
             filter_bits.append(f"speakers: {', '.join(f['speaker_names'])}")
         if f.get('date_from') or f.get('date_to'):
@@ -265,7 +342,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         mode_key = (cfg.get('base_url'), cfg.get('model_name'))
         mode = _tool_mode()
         if mode == 'auto':
-            known = _NATIVE_TOOLS_SUPPORTED.get(mode_key)
+            known = _native_tools_known(mode_key)
             mode = 'prompt' if known is False else 'native'
             if known is False and recording_scope and legacy_fallback is not None:
                 # This endpoint rejects tool calls: the transcript-only answer.
@@ -336,6 +413,33 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         # reason the checks sit around the calls rather than inside them.
         def budget_spent():
             return (time_mod.monotonic() - started) > _timeout_seconds()
+
+        def record_stream_usage(usage):
+            # The LLM service records usage only for non-streaming calls, and
+            # this loop consumes the stream itself, so the usage reported in
+            # the stream (stream_options include_usage) is recorded here,
+            # once per LLM call, as in process_streaming_with_thinking. A
+            # cached tool result records nothing: the calls around it do.
+            if not usage or not user_id or not operation_type:
+                return
+            try:
+                from src.services.token_tracking import token_tracker
+
+                def field(name):
+                    return usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+                cached_tokens, cache_write_tokens = extract_cache_tokens(usage)
+                token_tracker.record_usage(
+                    user_id=user_id,
+                    operation_type=operation_type,
+                    prompt_tokens=field('prompt_tokens'),
+                    completion_tokens=field('completion_tokens'),
+                    total_tokens=field('total_tokens'),
+                    model_name=cfg.get('model_name'),
+                    cost=field('cost'),
+                    cached_tokens=cached_tokens,
+                    cache_write_tokens=cache_write_tokens)
+            except Exception as e:
+                app.logger.warning(f"Failed to record streaming token usage: {e}")
 
         step_id = 0
         tool_counts = {}
@@ -473,12 +577,12 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     # once without tools, as the transcript-only answer.
                     log_failure(app.logger, 'info', "Tool call rejected in the recording chat; answering without tools", e)
                     if _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
-                        _NATIVE_TOOLS_SUPPORTED[mode_key] = False
+                        _remember_native_tools(mode_key, False)
                     yield from legacy_fallback()
                     return
                 if mode == 'native' and _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
                     log_failure(app.logger, 'info', "Native tool calling unsupported by endpoint; switching to prompt mode", e)
-                    _NATIVE_TOOLS_SUPPORTED[mode_key] = False
+                    _remember_native_tools(mode_key, False)
                     mode = 'prompt'
                     messages = build_messages(mode, memory, history)
                     continue
@@ -493,7 +597,13 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                 content_buffer = ''
                 streaming_live = False
                 timed_out_mid_stream = False
+                stream_usage = None
                 for chunk in stream:
+                    # Usage arrives in a final chunk that may carry no
+                    # choices, so capture it before either check below.
+                    chunk_usage = getattr(chunk, 'usage', None)
+                    if chunk_usage is not None:
+                        stream_usage = chunk_usage
                     # The forced-final pass is the answer from the evidence
                     # gathered so far: it is never cut, or a late turn would
                     # end with the notice and no answer at all. Its wait is
@@ -539,6 +649,8 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                                     yield _sse({'delta': visible})
                                 if thinking:
                                     yield _sse({'thinking': thinking})
+
+                record_stream_usage(stream_usage)
 
                 if timed_out_mid_stream:
                     # Release the provider stream (a generator accepts close;
