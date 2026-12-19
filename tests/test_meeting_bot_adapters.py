@@ -174,6 +174,42 @@ def test_attendee_create_names_the_webhook_when_speakr_has_an_address():
     assert 'bot_chat_message' not in session.calls[0]['json']
 
 
+@pytest.mark.parametrize('handle', ['a/b', '../bots', 'a?admin=1', 'a b', 'x' * 256])
+def test_handle_with_slash_is_rejected(handle):
+    adapter, _ = _attendee({('POST', '/api/v1/bots'): FakeResponse(201, dict(ATT['create'], id=handle))})
+    with pytest.raises(ProviderError):
+        adapter.create_bot('https://zoom.us/j/81234567890', 'zoom', 'Speakr recorder', None)
+
+
+def test_handle_is_encoded_in_path(tmp_path):
+    # A handle stored before ingestion validation existed must still not be
+    # able to change the requested path: every bot path encodes it.
+    url = ATT['recording_url']['url']
+    adapter, session = _attendee({
+        ('GET', '/api/v1/bots/a%20b'): ATT['create'],
+        ('POST', '/api/v1/bots/a%20b/leave'): {},
+        ('GET', '/api/v1/bots/a%20b/recording'): ATT['recording_url'],
+        ('GET', url): FakeResponse(200, b'ID3' + b'\x00' * 100),
+    })
+    adapter.bot_state('a b')
+    adapter.leave('a b')
+    assert adapter.fetch_audio('a b', str(tmp_path / 'a.part')) == '.mp3'
+    adapter.recording_started_at('a b')
+    paths = [call['url'] for call in session.calls[:2]] + [session.calls[2]['url'], session.calls[4]['url']]
+    assert all(path.endswith('/api/v1/bots/a%20b') or '/api/v1/bots/a%20b/' in path for path in paths)
+    assert all('a b' not in path and '/a/b' not in path for path in paths)
+
+
+def test_valid_handle_still_works():
+    handle = '123e4567-e89b-12d3-a456-426614174000'
+    adapter, session = _attendee({('POST', '/api/v1/bots'): FakeResponse(201, dict(ATT['create'], id=handle)),
+                                  ('GET', f'/api/v1/bots/{handle}'): ATT['create']})
+    created = adapter.create_bot('https://zoom.us/j/81234567890', 'zoom', 'Speakr recorder', None)
+    assert created.handle == handle
+    assert adapter.bot_state(handle).state == 'joining'
+    assert session.calls[-1]['url'].endswith(f'/api/v1/bots/{handle}')
+
+
 @pytest.mark.parametrize('answer, state, ready, reason', [
     ('create', 'joining', False, None),
     ('waiting_room', 'waiting_room', False, None),
