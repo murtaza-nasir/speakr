@@ -98,7 +98,14 @@ class VexaAdapter(MeetingBotAdapter):
         answer = self._call('POST', '/bots', json=body, expect=(200, 201))
         if not isinstance(answer, dict) or not isinstance(answer.get('id'), int):
             raise ProviderError('Vexa answered without a meeting id')
-        handle = json.dumps({'id': answer['id'], 'platform': answer.get('platform') or body['platform'],
+        answered_platform = answer.get('platform')
+        if answered_platform:
+            if not isinstance(answered_platform, str) or answered_platform not in _VEXA_PLATFORMS:
+                raise ProviderError('Vexa answered with an unknown platform', permanent=True)
+            platform_value = answered_platform
+        else:
+            platform_value = body['platform']
+        handle = json.dumps({'id': answer['id'], 'platform': platform_value,
                              'native': answer.get('native_meeting_id')}, separators=(',', ':'))
         return CreatedBot(handle, self._status_of_meeting(answer))
 

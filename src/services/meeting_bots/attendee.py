@@ -146,14 +146,21 @@ class AttendeeAdapter(MeetingBotAdapter):
         except (TypeError, ValueError):
             return False
         canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-        expected = base64.b64encode(hmac.new(self._secret_key(), canonical, hashlib.sha256).digest()).decode('ascii')
+        key = self._secret_key()
+        if key is None:
+            return False
+        expected = base64.b64encode(hmac.new(key, canonical, hashlib.sha256).digest()).decode('ascii')
         return hmac.compare_digest(expected, signature.strip())
 
     def _secret_key(self):
+        # The secret is the base64 form Attendee issues. Anything else fails
+        # closed here instead of being keyed with its raw bytes, so the two
+        # forms can never both verify.
         try:
-            return base64.b64decode(self.webhook_secret, validate=True)
-        except (binascii.Error, ValueError):
-            return self.webhook_secret.encode('utf-8')
+            key = base64.b64decode(self.webhook_secret, validate=True)
+        except (binascii.Error, TypeError, ValueError):
+            return None
+        return key or None
 
     def parse_webhook(self, payload):
         if not isinstance(payload, dict) or payload.get('trigger') != 'bot.state_change':

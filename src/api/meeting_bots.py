@@ -19,7 +19,19 @@ from flask_login import current_user, login_required
 from src.services.meeting_bots import service
 from src.services.meeting_bots.service import MeetingBotRefused
 from src.utils.localization import api_error, translate
+from src.utils.rate_limit import make_rate_limit as _make_rate_limit
 from src.utils.request_body import json_object_body
+
+limiter = None
+
+
+def init_meeting_bots_helpers(_limiter):
+    """Initialize extensions after app creation."""
+    global limiter
+    limiter = _limiter
+
+
+rate_limit = _make_rate_limit(lambda: limiter)
 
 meeting_bots_bp = Blueprint('meeting_bots', __name__)
 
@@ -117,6 +129,7 @@ def test_meeting_bot_connection():
 
 
 @meeting_bots_bp.route('/api/meeting-bots/webhook/<provider>', methods=['POST'])
+@rate_limit("30 per minute")
 def meeting_bot_webhook(provider):
     """Signed state changes from the provider; no session, CSRF-exempt (src/app.py)."""
     status, code = service.handle_webhook(provider, request.headers, request.get_data(cache=False))

@@ -132,6 +132,38 @@ def _bot(bot_id):
     return db.session.get(MeetingBot, bot_id)
 
 
+@pytest.fixture
+def live_webhook_limiter():
+    """An enabled limiter in place of the suite's disabled one, as in
+    tests/test_login_rate_limit.py: the decorator applies the limiter on the
+    first limited request and keeps it, so reset that cached wrapping."""
+    from unittest.mock import patch
+
+    from flask import Flask
+    from flask_limiter import Limiter
+    from flask_limiter.util import get_remote_address
+
+    import src.api.meeting_bots as meeting_bots_mod
+
+    live = Limiter(get_remote_address, storage_uri="memory://", enabled=True)
+    live.init_app(Flask("meeting-bot-webhook-limiter-host"))
+    view = app.view_functions["meeting_bots.meeting_bot_webhook"]
+    state = None
+    for cell in view.__closure__ or ():
+        if isinstance(cell.cell_contents, dict) and "limited" in cell.cell_contents:
+            state = cell.cell_contents
+            break
+    saved = state["limited"] if state is not None else None
+    if state is not None:
+        state["limited"] = None
+    try:
+        with patch.object(meeting_bots_mod, "limiter", live):
+            yield live
+    finally:
+        if state is not None:
+            state["limited"] = saved
+
+
 def _post_attendee_webhook(payload):
     client = app.test_client()
     return client.post('/api/meeting-bots/webhook/attendee', data=json.dumps(payload),
@@ -256,6 +288,36 @@ def test_webhooks_and_polling_reach_the_same_states(users, provider):
         a, b = _bot(first), _bot(second)
         assert a.state == b.state == 'recording'
         assert a.recording_started_at == b.recording_started_at == datetime(2026, 12, 5, 14, 1)
+
+
+def test_webhook_rate_limit(live_webhook_limiter):
+    """The provider webhook carries its own per-address limit on top of the
+    global one: a burst from one address answers 429, another still passes."""
+    view = app.view_functions["meeting_bots.meeting_bot_webhook"]
+    assert view._rate_limit == "30 per minute"
+    client = app.test_client()
+    here = {"REMOTE_ADDR": "203.0.113.21"}
+    codes = [client.post('/api/meeting-bots/webhook/attendee', data='{}',
+                         environ_overrides=here).status_code for _ in range(31)]
+    # Not configured in the suite environment, so an allowed request is a 404.
+    assert codes[:30] == [404] * 30
+    assert codes[30] == 429
+    assert client.post('/api/meeting-bots/webhook/attendee', data='{}',
+                       environ_overrides={"REMOTE_ADDR": "203.0.113.22"}).status_code == 404
+
+
+def test_invalid_provider_url_is_not_configured(monkeypatch):
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', 'attendee')
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://169.254.169.254/latest')
+    monkeypatch.setenv('MEETING_BOT_API_KEY', API_KEY)
+    monkeypatch.setenv('MEETING_BOT_WEBHOOK_SECRET', SECRET)
+    assert service.is_configured() is False
+    with pytest.raises(service.MeetingBotRefused) as refused:
+        service.get_adapter()
+    assert refused.value.code == 'not_configured' and refused.value.status == 503
+    assert '169.254.169.254' not in str(refused.value)
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://vexa-lite:8056')
+    assert service.is_configured() is True
 
 
 def test_unsigned_or_wrongly_signed_webhooks_are_refused(users, provider):

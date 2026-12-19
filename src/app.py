@@ -1229,7 +1229,7 @@ import src.services.notice_conditions  # noqa: F401,E402
 from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
 from src.api.recording_sessions import recording_sessions_bp
 from src.api.webhooks import webhooks_bp
-from src.api.meeting_bots import meeting_bots_bp
+from src.api.meeting_bots import init_meeting_bots_helpers, meeting_bots_bp
 
 # Database initialization (extracted to src/init_db.py)
 from src.init_db import initialize_database
@@ -1255,6 +1255,7 @@ chunking_service, version = initialize_config(app)
 
 # Initialize blueprint helpers (inject extensions and utility functions)
 init_auth_extensions(bcrypt, csrf, limiter)
+init_meeting_bots_helpers(limiter)
 init_tokens_helpers(bcrypt, csrf, limiter)
 init_shares_helpers(limiter)
 init_recordings_helpers(get_user_recording_status=get_user_recording_status, set_user_recording_status=set_user_recording_status, enrich_recording_dict_with_user_status=enrich_recording_dict_with_user_status, bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)

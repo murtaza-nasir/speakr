@@ -12,9 +12,11 @@ returned by a route or sent in a webhook. Errors carry no URL, handle or
 response body in their message.
 """
 
+import ipaddress
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlsplit
 
 from src.services.meeting_bots.platforms import detect_platform as _detect_platform
 
@@ -24,6 +26,47 @@ API_TIMEOUT = (10, 30)
 DOWNLOAD_TIMEOUT = (10, 120)
 # The largest recording that is downloaded: 4 GiB.
 MAX_DOWNLOAD_BYTES = 4 * 1024 ** 3
+
+# Cloud instance-metadata endpoints are never a meeting-bot provider.
+_CLOUD_METADATA_HOSTS = {'metadata.google.internal'}
+_CLOUD_METADATA_IPS = {ipaddress.ip_address('169.254.169.254'),
+                       ipaddress.ip_address('fd00:ec2::254')}
+
+
+def validate_api_url(api_url):
+    """The provider address to build adapter calls on, or ValueError.
+
+    The address is set by the administrator and the documented setups reach
+    it over a LAN or Docker-network address, so private, loopback and
+    single-label service names stay accepted. What refuses is an address
+    calls cannot be built on: no http(s) scheme or host, credentials, a
+    query or fragment, an invalid port, or a cloud metadata endpoint. The
+    refusal never repeats the address.
+    """
+    if not isinstance(api_url, str) or not api_url.strip():
+        raise ValueError('meeting bot provider URL is required')
+    value = api_url.strip()
+    if any(ord(char) <= 32 or ord(char) == 127 for char in value):
+        raise ValueError('meeting bot provider URL is invalid')
+    try:
+        parts = urlsplit(value)
+        _ = parts.port  # an invalid port raises here
+        host = (parts.hostname or '').lower().rstrip('.')
+    except ValueError:
+        raise ValueError('meeting bot provider URL is invalid') from None
+    if parts.scheme.lower() not in ('http', 'https') or not host:
+        raise ValueError('meeting bot provider URL is invalid')
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+        raise ValueError('meeting bot provider URL is invalid')
+    if host in _CLOUD_METADATA_HOSTS:
+        raise ValueError('meeting bot provider URL is invalid')
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and address in _CLOUD_METADATA_IPS:
+        raise ValueError('meeting bot provider URL is invalid')
+    return value.rstrip('/')
 
 
 class ProviderError(Exception):
@@ -84,7 +127,7 @@ class MeetingBotAdapter:
 
     def __init__(self, api_url, api_key, webhook_secret=None, callback_url=None, session=None):
         import requests
-        self.api_url = (api_url or '').rstrip('/')
+        self.api_url = validate_api_url(api_url)
         self.api_key = api_key or ''
         self.webhook_secret = webhook_secret or ''
         # The address of Speakr's webhook route for this provider, when the
