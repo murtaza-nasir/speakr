@@ -311,6 +311,11 @@ def _refuses_later_system_message(error):
             and bool(_SYSTEM_MESSAGE_REFUSED.search(str(error))))
 
 
+def _fold_pair_remembered(base_url, model_name):
+    with _fold_pairs_lock:
+        return (base_url, model_name) in _fold_pairs
+
+
 def _remember_fold_pair(base_url, model_name):
     with _fold_pairs_lock:
         if (base_url, model_name) in _fold_pairs:
@@ -378,7 +383,7 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
 
         # Only where the setting or an earlier refusal asks for it; the
         # messages of every other request are sent as they were passed in.
-        if ((_cfg(_FOLD_SYSTEM_MESSAGES) or (base_url, model_name) in _fold_pairs)
+        if ((_cfg(_FOLD_SYSTEM_MESSAGES) or _fold_pair_remembered(base_url, model_name))
                 and has_later_system_message(messages)):
             messages = fold_system_messages(messages)
 

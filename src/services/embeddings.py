@@ -4,6 +4,7 @@ Embedding generation and semantic search services.
 
 import os
 import re
+import threading
 import time
 import random
 from urllib.parse import urlsplit
@@ -70,6 +71,7 @@ EMBEDDINGS_AVAILABLE = LOCAL_EMBEDDINGS_AVAILABLE or (USE_API_EMBEDDINGS and cos
 # Initialize embedding model (lazy loading)
 _embedding_model = None
 _embedding_api_client = None
+_embedding_client_lock = threading.Lock()
 
 
 
@@ -105,22 +107,25 @@ def get_embedding_api_client():
         return None
 
     if _embedding_api_client is None:
-        try:
-            from openai import OpenAI
-            from src.services.llm import llm_timeout, LLM_MAX_RETRIES, http_client_no_proxy
-            _embedding_api_client = OpenAI(
-                api_key=EMBEDDING_API_KEY or "not-needed",
-                base_url=EMBEDDING_BASE_URL,
-                http_client=http_client_no_proxy,
-                timeout=llm_timeout,
-                max_retries=LLM_MAX_RETRIES,
-            )
-            current_app.logger.info(
-                f"Embedding API client initialized: base_url={EMBEDDING_BASE_URL}, model={EMBEDDING_MODEL}"
-            )
-        except Exception as e:
-            current_app.logger.error(f"Failed to initialize embedding API client: {e}")
-            return None
+        # Double-checked: concurrent first calls build the client once.
+        with _embedding_client_lock:
+            if _embedding_api_client is None:
+                try:
+                    from openai import OpenAI
+                    from src.services.llm import llm_timeout, LLM_MAX_RETRIES, http_client_no_proxy
+                    _embedding_api_client = OpenAI(
+                        api_key=EMBEDDING_API_KEY or "not-needed",
+                        base_url=EMBEDDING_BASE_URL,
+                        http_client=http_client_no_proxy,
+                        timeout=llm_timeout,
+                        max_retries=LLM_MAX_RETRIES,
+                    )
+                    current_app.logger.info(
+                        f"Embedding API client initialized: base_url={EMBEDDING_BASE_URL}, model={EMBEDDING_MODEL}"
+                    )
+                except Exception as e:
+                    current_app.logger.error(f"Failed to initialize embedding API client: {e}")
+                    return None
     return _embedding_api_client
 
 
@@ -131,6 +136,22 @@ _API_EMBED_MAX_ATTEMPTS = int(os.environ.get('EMBEDDING_API_MAX_RETRIES', '3'))
 # window is short: a provider that is back is used again after 30 s.
 _API_EMBED_COOLDOWN_SECONDS = int(os.environ.get('EMBEDDING_API_COOLDOWN_SECONDS', '30'))
 _api_embed_down_until = 0.0
+# The cooldown timestamp and the dimensions flag below are process-global and
+# written from concurrent searches/indexing; every read and write goes
+# through the helpers under this lock.
+_api_embed_state_lock = threading.Lock()
+
+
+def _api_embed_cooldown_until():
+    with _api_embed_state_lock:
+        return float(_api_embed_down_until)
+
+
+def _set_api_embed_cooldown(seconds_from_now):
+    """Arm the failure cooldown for `seconds_from_now`; 0 clears it."""
+    global _api_embed_down_until
+    with _api_embed_state_lock:
+        _api_embed_down_until = time.time() + seconds_from_now if seconds_from_now else 0.0
 _API_EMBED_BASE_BACKOFF_SECONDS = float(os.environ.get('EMBEDDING_API_BACKOFF_SECONDS', '1.5'))
 
 # Substrings of error messages that suggest the failure is transient and
@@ -158,6 +179,17 @@ def _is_transient_embedding_error(exc):
 _dimensions_rejected = False
 
 
+def _dimensions_rejected_now():
+    with _api_embed_state_lock:
+        return bool(_dimensions_rejected)
+
+
+def _mark_dimensions_rejected():
+    global _dimensions_rejected
+    with _api_embed_state_lock:
+        _dimensions_rejected = True
+
+
 def _is_dimensions_rejection(exc):
     """True when the error looks like the model rejecting the 'dimensions' kwarg."""
     return 'dimension' in str(exc).lower()
@@ -180,8 +212,6 @@ def _api_embed(texts, user_id=None, input_type="document"):
     When ``user_id`` is provided and the response includes a ``usage``
     block, record the call against the daily token-usage aggregate.
     """
-    global _dimensions_rejected, _api_embed_down_until
-
     client = get_embedding_api_client()
     if client is None or not texts:
         return []
@@ -204,9 +234,10 @@ def _api_embed(texts, user_id=None, input_type="document"):
     # for a cooldown window instead of burning ~9s of retries on every call
     # (searches fall back to keyword matching immediately; indexing fails
     # fast with the usual empty-list sentinel and is retried later).
-    if time.time() < _api_embed_down_until:
+    down_until = _api_embed_cooldown_until()
+    if time.time() < down_until:
         current_app.logger.warning(
-            f"Embedding API in failure cooldown for {_api_embed_down_until - time.time():.0f} s more; "
+            f"Embedding API in failure cooldown for {down_until - time.time():.0f} s more; "
             "skipping the call, searches use keyword matching")
         return []
 
@@ -221,7 +252,7 @@ def _api_embed(texts, user_id=None, input_type="document"):
     else:
         # Explicit floats also work with providers that cannot emit base64.
         kwargs = {'input': texts, 'model': EMBEDDING_MODEL, 'encoding_format': 'float'}
-        if EMBEDDING_DIMENSIONS is not None and not _dimensions_rejected:
+        if EMBEDDING_DIMENSIONS is not None and not _dimensions_rejected_now():
             kwargs['dimensions'] = EMBEDDING_DIMENSIONS
 
     last_exc = None
@@ -252,13 +283,13 @@ def _api_embed(texts, user_id=None, input_type="document"):
                 except Exception as track_err:
                     current_app.logger.warning(f"Failed to record embedding usage: {track_err}")
 
-            _api_embed_down_until = 0
+            _set_api_embed_cooldown(0.0)
             return [np.array(d.embedding, dtype=np.float32) for d in response.data]
 
         except Exception as e:
             last_exc = e
             if 'dimensions' in kwargs and _is_dimensions_rejection(e):
-                _dimensions_rejected = True
+                _mark_dimensions_rejected()
                 kwargs.pop('dimensions')
                 current_app.logger.warning(
                     f"Embedding model '{EMBEDDING_MODEL}' rejected the 'dimensions' "
@@ -274,7 +305,7 @@ def _api_embed(texts, user_id=None, input_type="document"):
                     f"transient={transient}): {describe_error(e)}"
                 )
                 current_app.logger.debug(f"Embedding API call failed: full error text: {e}")
-                _api_embed_down_until = time.time() + _API_EMBED_COOLDOWN_SECONDS
+                _set_api_embed_cooldown(_API_EMBED_COOLDOWN_SECONDS)
                 return []
             # Exponential backoff with light jitter so concurrent retries
             # do not all hit the provider at the same instant.
