@@ -146,19 +146,22 @@ def _concat_audio(input_paths: list, output_path: str, spans=None) -> None:
     _run_ffmpeg_command(cmd, f"merge concat of {len(input_paths)} recordings")
 
 
-def _validate_sources(user, recording_ids, storage, require_settled=True):
+def _validate_sources(user, recording_ids, storage, require_settled=True, settled_exempt_ids=None):
     """Validate the requested sources and return them in caller order.
 
-    ``require_settled`` gates the "must be a settled/COMPLETED recording" check.
-    User-initiated merges keep it on (a source mid-processing could still have
-    its audio_path mutated by video->audio extraction). Trusted internal callers
-    that just produced the audio themselves — the recording-session stitch that
-    routes straight into a merge — pass False, since the audio is final the
-    moment the stitch finishes even though the recording is not COMPLETED. The
+    ``require_settled`` gates the settled-status check
+    (``TRANSCRIPTION_ENDED_STATUSES``): a source mid-processing could still
+    have its audio_path mutated by video->audio extraction, so
+    user-initiated merges keep it on. Trusted internal callers that just
+    produced the audio themselves may pass ``require_settled=False`` to skip
+    it for every source, or ``settled_exempt_ids`` to skip it only for the
+    listed recordings (the recording-session stitch exempts only its
+    just-produced clip; pre-existing sources are still validated). The
     ownership and audio-existence checks always apply.
 
     Raises MergeError on any problem. Returns the list of Recording rows.
     """
+    exempt_ids = set(settled_exempt_ids or ())
     if not recording_ids or len(recording_ids) < 2:
         raise MergeError("Select at least two recordings to merge.")
     if len(recording_ids) > MAX_MERGE_SOURCES:
@@ -179,7 +182,7 @@ def _validate_sources(user, recording_ids, storage, require_settled=True):
         # Merging is an OWN action: only the owner of each source may merge it.
         if not rec or not can(user, rec, OWN):
             raise MergeError("One or more recordings were not found.")
-        if require_settled and rec.status not in _STABLE_STATUSES:
+        if require_settled and rec.id not in exempt_ids and rec.status not in _STABLE_STATUSES:
             raise MergeError(
                 f"\"{rec.title or 'A recording'}\" is still processing. "
                 "Wait for it to finish before merging."
@@ -264,12 +267,14 @@ def _check_merged_room(recording, sources, merged_size, delete_originals, remove
 
 
 def create_merge_recording(user, recording_ids, title=None, delete_originals=False,
-                           require_settled=True, notes_source_id=_UNSET, remove_original_audio=False):
+                           require_settled=True, notes_source_id=_UNSET, remove_original_audio=False,
+                           settled_exempt_ids=None):
     """Validate sources and create a placeholder recording queued for merging.
 
-    Runs in the request (or, with ``require_settled=False``, from the stitch
-    worker for the merge-from-recording flow). Does NO ffmpeg — the heavy concat
-    happens later in ``run_merge_job``. Returns the new (QUEUED) Recording.
+    Runs in the request (or, from the stitch worker for the
+    merge-from-recording flow, with ``settled_exempt_ids`` holding only the
+    just-produced clip). Does NO ffmpeg — the heavy concat happens later in
+    ``run_merge_job``. Returns the new (QUEUED) Recording.
 
     Raises:
         MergeError: on validation failure.
@@ -280,7 +285,8 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     if (delete_originals or remove_original_audio) and not may_delete_recordings(user):
         raise MergeError("You do not have permission to delete recordings.")
     storage = get_storage_service()
-    recordings = _validate_sources(user, recording_ids, storage, require_settled=require_settled)
+    recordings = _validate_sources(user, recording_ids, storage, require_settled=require_settled,
+                                   settled_exempt_ids=settled_exempt_ids)
     ordered_ids = [r.id for r in recordings]
     if delete_originals:
         _check_file_limit(ordered_ids)

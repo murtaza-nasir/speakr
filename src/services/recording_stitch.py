@@ -514,16 +514,17 @@ def _try_kickoff_merge(recording, user_id, metadata) -> bool:
         else:
             notes_source_id = _UNSET
 
-        # Trusted path: the clip's audio was just produced by the stitch, so it
-        # is final even though the recording is not COMPLETED (require_settled
-        # off). Ownership + audio-existence are still enforced.
+        # Trusted path: only the clip's audio was just produced by the stitch,
+        # so only it is exempt from the settled-status check. Pre-existing
+        # sources must be settled (their audio_path can still change while
+        # processing). Ownership + audio-existence are enforced for all.
         create_merge_recording(
             user,
             source_ids,
             title=(intent.get('title') or None),
             delete_originals=bool(intent.get('delete_originals', False)),
             remove_original_audio=bool(intent.get('remove_original_audio', False)),
-            require_settled=False,
+            settled_exempt_ids={recording.id},
             notes_source_id=notes_source_id,
         )
         return True

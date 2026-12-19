@@ -1226,6 +1226,58 @@ def test_try_kickoff_merge_other_users_source_falls_through():
             assert _try_kickoff_merge(clip, me.id, metadata) is False
 
 
+def test_stitch_rejects_processing_source():
+    from src.services.recording_stitch import _try_kickoff_merge
+    with app.app_context():
+        user = _mk_user()
+        existing = _mk_recording(user, title="Busy", status="PROCESSING")
+        clip = _mk_recording(user, title="Clip", status="PENDING")
+        metadata = {"merge_intent": {"order": [existing.id, "__self__"]}}
+        with _endpoint_mocks() as enqueue:
+            assert _try_kickoff_merge(clip, user.id, metadata) is False
+        enqueue.assert_not_called()
+
+
+def test_stitch_accepts_settled_sources():
+    from src.services.recording_stitch import _try_kickoff_merge
+    with app.app_context():
+        user = _mk_user()
+        existing = _mk_recording(user, title="Done", status="COMPLETED")
+        clip = _mk_recording(user, title="Clip", status="COMPLETED")
+        metadata = {"merge_intent": {"order": [existing.id, "__self__"]}}
+        with _endpoint_mocks() as enqueue:
+            assert _try_kickoff_merge(clip, user.id, metadata) is True
+        assert enqueue.call_args.kwargs["params"]["source_ids"] == [existing.id, clip.id]
+
+
+def test_stitch_allows_just_produced_clip():
+    from src.services.recording_stitch import _try_kickoff_merge
+    with app.app_context():
+        user = _mk_user()
+        existing = _mk_recording(user, title="Done", status="COMPLETED")
+        # The just-stitched clip is not settled yet, but its audio is final.
+        clip = _mk_recording(user, title="Clip", status="PENDING")
+        metadata = {"merge_intent": {"order": ["__self__", existing.id]}}
+        with _endpoint_mocks() as enqueue:
+            assert _try_kickoff_merge(clip, user.id, metadata) is True
+        assert enqueue.call_args.kwargs["params"]["source_ids"] == [clip.id, existing.id]
+
+
+def test_create_merge_recording_settled_exempt_ids_only_exempts_listed():
+    import pytest
+    from src.services.recording_merge import create_merge_recording, MergeError
+    with app.app_context():
+        user = _mk_user()
+        busy = _mk_recording(user, title="Busy", status="PROCESSING")
+        clip = _mk_recording(user, title="Clip", status="PENDING")
+        done = _mk_recording(user, title="Done", status="COMPLETED")
+        with _endpoint_mocks():
+            with pytest.raises(MergeError):
+                create_merge_recording(user, [busy.id, clip.id], settled_exempt_ids={clip.id})
+            merged = create_merge_recording(user, [done.id, clip.id], settled_exempt_ids={clip.id})
+        assert merged.processing_source == "merge"
+
+
 # --------------------------------------------------------------------------- #
 # #323 — Merge metadata preservation (notes pick, participants/tags union)
 # --------------------------------------------------------------------------- #
