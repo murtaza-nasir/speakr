@@ -7,11 +7,14 @@ bytes (a file), or a FakeResponse. Every call is kept in .calls.
 """
 
 import base64
+import copy
 import hashlib
 import hmac
 import json
 import os
 import time
+import uuid
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'meeting_bots')
@@ -78,6 +81,18 @@ class FakeSession:
     def get(self, url, headers=None, stream=False, timeout=None):
         self.calls.append({'method': 'GET', 'url': url, 'json': None, 'params': None, 'headers': headers})
         return self._answer('GET', url)
+
+
+def fresh_attendee_webhook(payload, *, created_at=None, delivery_id=None):
+    """A copy of a recorded Attendee webhook, ready to sign and post: a fresh
+    event time (now, or the given ISO text) and its own delivery id unless
+    one is given, so each post is a new, fresh delivery as Attendee sends."""
+    fresh = copy.deepcopy(payload)
+    data = fresh.get('data') if isinstance(fresh.get('data'), dict) else {}
+    fresh['data'] = data
+    data['created_at'] = created_at or datetime.now(timezone.utc).isoformat()
+    fresh['idempotency_key'] = delivery_id or str(uuid.uuid4())
+    return fresh
 
 
 def attendee_signature(payload, secret=SECRET):

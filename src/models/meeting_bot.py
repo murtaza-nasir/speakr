@@ -29,6 +29,10 @@ FAILURE_REASONS = ('not_admitted', 'removed', 'invalid_url', 'blocked_by_policy'
                    'provider_error', 'max_duration')
 # Days an ended bot stays in the history list.
 RETENTION_DAYS = 7
+# How long a claimed webhook delivery is kept (service.purge): far beyond
+# the 300-second freshness window a signed Attendee event must satisfy, so
+# a delivery id is never forgotten while a replay of it could still pass.
+WEBHOOK_DELIVERY_RETENTION_DAYS = 1
 
 
 class MeetingBot(db.Model):
@@ -93,3 +97,31 @@ class MeetingBot(db.Model):
 
     def __repr__(self):
         return f'<MeetingBot {self.id} {self.platform} {self.state}>'
+
+
+class MeetingBotWebhookDelivery(db.Model):
+    """One provider webhook delivery already claimed (src/services/meeting_bots/).
+
+    Attendee signs each delivery with its own idempotency_key; the service
+    inserts a row for a delivery before acting on it, under a unique
+    (provider, delivery_id), so the same delivery sent again is
+    acknowledged and goes no further, in any process and after a restart.
+    Rows are removed by service.purge once they are far older than the
+    freshness window. The table comes from create_all() on every start
+    (src/init_db.py), like the other model-only tables, so no numbered
+    migration is needed; the unique constraint is plain SQLAlchemy and
+    holds on SQLite and PostgreSQL alike.
+    """
+
+    __tablename__ = 'meeting_bot_webhook_delivery'
+    __table_args__ = (
+        db.UniqueConstraint('provider', 'delivery_id', name='uq_meeting_bot_webhook_delivery'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    provider = db.Column(db.String(20), nullable=False)
+    delivery_id = db.Column(db.String(200), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<MeetingBotWebhookDelivery {self.provider} {self.delivery_id}>'

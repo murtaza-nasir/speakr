@@ -6,6 +6,7 @@ SHARED-DB: every row a test makes belongs to users it creates, and those
 are removed afterwards.
 """
 
+import copy
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -21,14 +22,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import (
-    AuditEvent, MeetingBot, ProcessingJob, Recording, User, Webhook, WebhookDelivery,
+    AuditEvent, MeetingBot, MeetingBotWebhookDelivery, ProcessingJob, Recording, User, Webhook,
+    WebhookDelivery,
 )
 from src.services import audit
 from src.services.meeting_bots import service
 from src.services.meeting_bots.attendee import AttendeeAdapter
 from src.services.meeting_bots.vexa import VexaAdapter
 from tests.meeting_bot_support import (
-    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, vexa_headers,
+    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, fresh_attendee_webhook,
+    recorded, vexa_headers,
 )
 from tests.support import login_client
 
@@ -102,6 +105,9 @@ def users():
 
     yield make
     with app.app_context():
+        # Claimed webhook deliveries belong to no user; none may outlive the
+        # test that posted them into the next test's shared database.
+        MeetingBotWebhookDelivery.query.delete()
         for uid in made:
             MeetingBot.query.filter_by(user_id=uid).delete()
             for rec in Recording.query.filter_by(user_id=uid).all():
@@ -132,7 +138,10 @@ def _bot(bot_id):
     return db.session.get(MeetingBot, bot_id)
 
 
-def _post_attendee_webhook(payload):
+def _post_attendee_webhook(payload, *, created_at=None, delivery_id=None):
+    # A recorded payload, signed as a fresh delivery: by default its own
+    # event time and delivery id, as a live Attendee would send it.
+    payload = fresh_attendee_webhook(payload, created_at=created_at, delivery_id=delivery_id)
     client = app.test_client()
     return client.post('/api/meeting-bots/webhook/attendee', data=json.dumps(payload),
                        headers={'X-Webhook-Signature': attendee_signature(payload),
@@ -249,24 +258,62 @@ def test_webhooks_and_polling_reach_the_same_states(users, provider):
     provider.routes[('POST', '/api/v1/bots')] = FakeResponse(201, dict(ATT['create'], id='bot_polled'))
     second = _send(polled).get_json()['bot']['id']
 
-    assert _post_attendee_webhook(ATT['webhook_recording']).status_code == 200
-    provider.routes[('GET', '/api/v1/bots/bot_polled')] = ATT['recording']
+    moment = datetime.now(timezone.utc).isoformat()
+    assert _post_attendee_webhook(ATT['webhook_recording'], created_at=moment).status_code == 200
+    # The polled bot reports the same recording event, at the same time.
+    polled_state = copy.deepcopy(ATT['recording'])
+    for event in polled_state['events']:
+        if event.get('type') == 'joined_meeting':
+            event['created_at'] = moment
+    provider.routes[('GET', '/api/v1/bots/bot_polled')] = polled_state
     with app.app_context():
         service.poll_once()
         a, b = _bot(first), _bot(second)
         assert a.state == b.state == 'recording'
-        assert a.recording_started_at == b.recording_started_at == datetime(2026, 12, 5, 14, 1)
+        assert a.recording_started_at == b.recording_started_at \
+            == datetime.fromisoformat(moment).replace(tzinfo=None)
 
 
 def test_unsigned_or_wrongly_signed_webhooks_are_refused(users, provider):
     _send(users())
     client = app.test_client()
-    payload = ATT['webhook_recording']
+    payload = fresh_attendee_webhook(ATT['webhook_recording'])
     assert client.post('/api/meeting-bots/webhook/attendee', data=json.dumps(payload)).status_code == 401
     assert client.post('/api/meeting-bots/webhook/attendee', data=json.dumps(payload),
                        headers={'X-Webhook-Signature': attendee_signature(payload, secret='b3RoZXI=')}
                        ).status_code == 401
     assert client.post('/api/meeting-bots/webhook/vexa', data=json.dumps(payload)).status_code == 404
+
+
+def test_replayed_delivery_id_rejected(users, provider):
+    """The same signed delivery twice: the second is acknowledged and
+    processed no further (no second read of the provider, no new claim)."""
+    uid = users()
+    bot_id = _send(uid).get_json()['bot']['id']
+    assert _post_attendee_webhook(ATT['webhook_recording']).status_code == 200
+    moment = datetime.now(timezone.utc).isoformat()
+    delivery_id = f'replay-{uuid.uuid4()}'
+    # Leaving the meeting: processing, but the audio is not ready, so the
+    # handler reads the bot from the provider once per processed delivery.
+    assert _post_attendee_webhook(ATT['webhook_left'], created_at=moment,
+                                  delivery_id=delivery_id).status_code == 200
+    with app.app_context():
+        assert _bot(bot_id).state == 'processing'
+        assert MeetingBotWebhookDelivery.query.filter_by(provider='attendee',
+                                                         delivery_id=delivery_id).count() == 1
+
+    def bot_reads():
+        return [call for call in provider.calls
+                if call['method'] == 'GET' and call['url'].endswith(f'/api/v1/bots/{HANDLE}')]
+
+    reads = bot_reads()
+    assert _post_attendee_webhook(ATT['webhook_left'], created_at=moment,
+                                  delivery_id=delivery_id).status_code == 200
+    assert bot_reads() == reads
+    with app.app_context():
+        assert _bot(bot_id).state == 'processing'
+        assert MeetingBotWebhookDelivery.query.filter_by(provider='attendee',
+                                                         delivery_id=delivery_id).count() == 1
 
 
 def test_a_bot_that_is_not_admitted_fails_with_the_reason(users, provider):
@@ -349,7 +396,7 @@ def test_ready_audio_creates_one_recording_and_the_fetch_fills_it(users, provide
     bot_id = _send(uid, title='Board meeting').get_json()['bot']['id']
     assert _post_attendee_webhook(ATT['webhook_recording']).status_code == 200
     _ended(provider, mp3)
-    # The end, twice: a replayed webhook creates nothing more.
+    # The end, twice: a second delivery creates nothing more.
     assert _post_attendee_webhook(ATT['webhook_ended']).status_code == 200
     assert _post_attendee_webhook(ATT['webhook_ended']).status_code == 200
     with app.app_context():
@@ -358,14 +405,14 @@ def test_ready_audio_creates_one_recording_and_the_fetch_fills_it(users, provide
         assert Recording.query.filter_by(user_id=uid).count() == 1
         rec = db.session.get(Recording, bot.recording_id)
         assert (rec.status, rec.processing_source) == ('STITCHING', 'meeting_bot')
-        assert rec.meeting_date == datetime(2026, 12, 5, 14, 1)
+        assert rec.meeting_date == bot.recording_started_at is not None
 
         job = _run_job(rec.id)
         assert job.status == 'completed', job.error_message
         rec = db.session.get(Recording, bot.recording_id)
         assert rec.status in ('QUEUED', 'PENDING') and rec.audio_path
         assert rec.title == 'Board meeting' and rec.title_source == 'user'
-        assert rec.meeting_date == datetime(2026, 12, 5, 14, 1)
+        assert rec.meeting_date == bot.recording_started_at
         assert _bot(bot_id).state == 'done'
 
         # A replay of the job finds the recording filled and adds nothing.
@@ -442,7 +489,7 @@ def test_the_default_title_is_a_placeholder_the_title_step_replaces(users, provi
         rec = db.session.get(Recording, _bot(bot_id).recording_id)
         _run_job(rec.id)
         rec = db.session.get(Recording, rec.id)
-        assert rec.title.startswith('Teams meeting 2026-12-05 ')
+        assert rec.title.startswith(f"Teams meeting {_bot(bot_id).recording_started_at:%Y-%m-%d} ")
         assert rec.title_source is None and is_placeholder_title(rec.title, rec.original_filename)
 
 

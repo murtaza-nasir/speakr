@@ -26,6 +26,11 @@ name, records the audio and leaves. The rules held here:
 - Privacy: the meeting URL is cleared when the bot ends, and neither it nor
   the provider handle is logged, returned or sent in a webhook. Ended bots
   are removed after RETENTION_DAYS.
+- A provider webhook is processed once: Attendee's signed event time must
+  be fresh (300 seconds, as Vexa's window) and its delivery id
+  (idempotency_key) is claimed in meeting_bot_webhook_delivery before the
+  payload acts, so a replayed delivery is acknowledged and goes no
+  further (handle_webhook).
 - The poll (poll_once, every MEETING_BOT_POLL_INTERVAL_SECONDS on one
   process) reads the state of every bot that has not ended, for installs the
   provider's webhooks cannot reach, makes a bot leave after
@@ -41,7 +46,10 @@ from datetime import datetime, timedelta
 
 from src.database import db
 from src.models import Folder, MeetingBot, Recording, Tag, User
-from src.models.meeting_bot import ACTIVE_STATES, ENDED_STATES, LIVE_STATES, RETENTION_DAYS, STATES
+from src.models.meeting_bot import (
+    ACTIVE_STATES, ENDED_STATES, LIVE_STATES, RETENTION_DAYS, STATES, WEBHOOK_DELIVERY_RETENTION_DAYS,
+    MeetingBotWebhookDelivery,
+)
 from src.services.meeting_bots import branding
 from src.utils.secret_env import secret_from_env
 from src.services.meeting_bots.attendee import AttendeeAdapter
@@ -646,12 +654,27 @@ def handle_webhook(provider, headers, body):
         payload = json.loads(body)
     except (TypeError, ValueError):
         return 400, 'invalid_json'
+    # One delivery is processed once: claim it in this transaction before
+    # the payload acts. A replay (the same delivery id again, from any
+    # process) fails the unique constraint and is acknowledged without
+    # going further, so it drives no second transition or fetch.
+    delivery_id = adapter.webhook_delivery_id(payload)
+    if delivery_id is not None:
+        from sqlalchemy.exc import IntegrityError
+        db.session.add(MeetingBotWebhookDelivery(provider=provider, delivery_id=delivery_id))
+        try:
+            db.session.flush()
+        except IntegrityError:
+            db.session.rollback()
+            return 200, None
     parsed = adapter.parse_webhook(payload)
     if parsed is None:
+        db.session.commit()
         return 200, None
     key, status = parsed
     bot = _bot_by_key(adapter, key)
     if bot is None:
+        db.session.commit()
         return 200, None
     events = []
     apply_status(bot, status, events)
@@ -755,6 +778,11 @@ def purge(now=None):
     # An ended bot never keeps its link, whatever wrote the row.
     MeetingBot.query.filter(MeetingBot.state.in_(ENDED_STATES), MeetingBot.meeting_url.isnot(None)) \
         .update({'meeting_url': None}, synchronize_session=False)
+    # Claimed deliveries are kept far longer than the freshness window in
+    # which a replay could still be signed-fresh, then forgotten.
+    (MeetingBotWebhookDelivery.query
+     .filter(MeetingBotWebhookDelivery.created_at < now - timedelta(days=WEBHOOK_DELIVERY_RETENTION_DAYS))
+     .delete(synchronize_session=False))
     db.session.commit()
     return removed
 

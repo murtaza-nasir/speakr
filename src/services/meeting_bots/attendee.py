@@ -13,7 +13,10 @@
   data.event_type (post_processing_completed when the audio is ready),
   signed in X-Webhook-Signature: base64 HMAC-SHA256 of the payload as
   canonical JSON (sorted keys, no spaces), keyed with the project's
-  webhook secret decoded from base64.
+  webhook secret decoded from base64. The signed payload also carries the
+  delivery's idempotency_key and its event time (data.created_at): both
+  are required, and the time must be fresh, as Vexa's window, so a
+  captured delivery cannot be replayed.
 """
 
 import base64
@@ -21,6 +24,7 @@ import binascii
 import hashlib
 import hmac
 import json
+from datetime import datetime, timezone
 
 from src.services.meeting_bots.base import (
     BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time,
@@ -63,6 +67,10 @@ _FAILURE_SUB_TYPES = {
     'unable_to_connect_to_meeting': 'invalid_url',
     'meeting_ended_before_bot_joined': 'not_admitted',
 }
+
+# Seconds a signed webhook's event time may differ from now: the same
+# window Vexa's signed timestamp gets (vexa.WEBHOOK_TOLERANCE_SECONDS).
+WEBHOOK_TOLERANCE_SECONDS = 300
 
 
 class AttendeeAdapter(MeetingBotAdapter):
@@ -139,7 +147,29 @@ class AttendeeAdapter(MeetingBotAdapter):
             return False
         canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         expected = base64.b64encode(hmac.new(self._secret_key(), canonical, hashlib.sha256).digest()).decode('ascii')
-        return hmac.compare_digest(expected, signature.strip())
+        if not hmac.compare_digest(expected, signature.strip()):
+            return False
+        # Replay protection, as Vexa's timestamp window: the signed payload
+        # must name its delivery (the service deduplicates on it, see
+        # webhook_delivery_id) and its event time must be fresh, so a
+        # captured, validly signed delivery ages out at once instead of
+        # being accepted whenever it is sent again. A delivery delayed
+        # past the window is lost as a webhook, not as a bot: the poll
+        # (service.poll_once) reads the same state.
+        if self.webhook_delivery_id(payload) is None:
+            return False
+        data = payload.get('data') if isinstance(payload.get('data'), dict) else {}
+        created_at = parse_time(data.get('created_at'))
+        if created_at is None:
+            return False
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return abs((now - created_at).total_seconds()) <= WEBHOOK_TOLERANCE_SECONDS
+
+    def webhook_delivery_id(self, payload):
+        if not isinstance(payload, dict):
+            return None
+        delivery_id = payload.get('idempotency_key')
+        return delivery_id if isinstance(delivery_id, str) and delivery_id else None
 
     def _secret_key(self):
         try:

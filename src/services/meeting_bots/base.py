@@ -124,6 +124,12 @@ class MeetingBotAdapter:
         the webhook secret. False without a secret."""
         raise NotImplementedError
 
+    def webhook_delivery_id(self, payload):
+        """The provider's identifier for this one delivery of a webhook
+        payload, or None when the provider gives a payload none (the
+        service then relies on the signed timestamp alone, as Vexa's)."""
+        return None
+
     def parse_webhook(self, payload):
         """(handle key, BotStatus) for a webhook payload about a bot, else None."""
         raise NotImplementedError
