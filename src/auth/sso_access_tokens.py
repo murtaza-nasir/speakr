@@ -172,12 +172,12 @@ def exchange_clients():
 
 
 def exchange_client_for(sso_token):
-    """The client to record for an exchange of this token, or None when the
-    token names no client that may exchange. azp is preferred."""
-    allowed = exchange_clients() & set(sso_token.clients)
-    if not allowed:
-        return None
-    return sso_token.client_id if sso_token.client_id in allowed else sorted(allowed)[0]
+    """The client to record for an exchange of this token, or None when its
+    primary client may not exchange. The primary client is ``client_id``
+    (azp when present, else the first matched aud); an exchange-capable
+    client named only as a secondary audience is never selected, so the
+    granted scopes derive from the primary client's ceiling."""
+    return sso_token.client_id if sso_token.client_id in exchange_clients() else None
 
 
 def granted_scopes(client_id=None):

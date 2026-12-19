@@ -1547,8 +1547,8 @@ def exchange_sso_token():
     if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) or expires_in_days < 0:
         return jsonify(api_error('invalid_expires_in_days')), 400
 
-    # The ceiling of the exchanging client (SSO_API_CLIENT_SCOPES within
-    # SSO_API_SCOPES). An empty ceiling refuses every exchange with 400.
+    # The ceiling of the primary exchanging client (SSO_API_CLIENT_SCOPES
+    # within SSO_API_SCOPES). An empty ceiling refuses every exchange with 400.
     allowed = granted_scopes(client_id)
     if not allowed:
         current_app.logger.info("SSO token exchange refused for user %s: client %s has no scope",

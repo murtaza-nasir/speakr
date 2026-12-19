@@ -143,16 +143,30 @@ def test_listed_client_with_no_scope_left_is_refused(scoped, value):
     assert scoped["client"].get("/api/v1/users/me", headers=_bearer(_mailr(scoped, sub))).status_code == 200
 
 
-def test_exchange_for_a_second_client_with_no_scope_is_400(scoped):
-    # The token names two clients: it is checked as MAILR (allowed scopes),
-    # and exchanged for CLIENT, whose ceiling is empty.
+def test_exchange_uses_primary_scope_ceiling(scoped):
+    # CLIENT is the primary client (first matched aud) with a read-only
+    # ceiling; MAILR in aud must not widen the granted scopes.
+    uid, sub, _ = _alice(scoped)
+    tok = scoped["provider"].token(sub, aud=[CLIENT, MAILR])
+    refused = _exchange(scoped, tok, name="too much", scopes=["read", "write"])
+    assert refused.status_code == 400
+    assert refused.get_json()["allowed_scopes"] == ["read"]
+    body = _exchange(scoped, tok, name="primary").get_json()
+    assert body["scopes"] == ["read"] and body["sso_client_id"] == CLIENT
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 1
+
+
+def test_exchange_rejected_when_azp_primary_may_not_exchange(scoped):
+    # azp is the primary client. MAILR may not exchange here, so the
+    # exchange-capable CLIENT in aud must not be selected instead.
     uid, sub, _ = _alice(scoped)
     scoped["settings"].setenv("SSO_API_EXCHANGE_CLIENTS", CLIENT)
     scoped["settings"].setenv("SSO_API_CLIENT_SCOPES", f"{CLIENT}=bogus")
     tok = scoped["provider"].token(sub, aud=[CLIENT, MAILR], azp=MAILR)
     resp = _exchange(scoped, tok, name="x")
-    assert resp.status_code == 400
-    assert resp.get_json()["allowed_scopes"] == [] and resp.get_json()["code"] == "invalid_parameter"
+    assert resp.status_code == 403
+    assert resp.get_json()["code"] == "sso_exchange_not_allowed"
     with app.app_context():
         assert APIToken.query.filter_by(user_id=uid).count() == 0
 
