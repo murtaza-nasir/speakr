@@ -78,7 +78,8 @@ IDLE, WORKING, BACKLOG, STALLED = 'idle', 'working', 'backlog', 'stalled'
 # The columns the tab may show. params, provider_task and restore_state are
 # never loaded.
 _SHOWN_COLUMNS = (
-    ProcessingJob.id, ProcessingJob.user_id, ProcessingJob.recording_id, ProcessingJob.job_type,
+    ProcessingJob.id, ProcessingJob.user_id, ProcessingJob.recording_id, ProcessingJob.session_id,
+    ProcessingJob.job_type,
     ProcessingJob.status, ProcessingJob.error_message, ProcessingJob.retry_count, ProcessingJob.retry_after_at,
     ProcessingJob.is_new_upload, ProcessingJob.progress_done, ProcessingJob.progress_total,
     ProcessingJob.progress_kind, ProcessingJob.stage, ProcessingJob.stage_detail,
@@ -425,27 +426,44 @@ def list_page(filters, page=1, per_page=DEFAULT_PER_PAGE, now=None):
     }
 
 
-def job_row(job_id, now=None):
-    """One job as a row of the list, or None when it is gone."""
+def _job_row_with_job(job_id, now=None):
+    """The serialized row and the loaded job row, or (None, None)."""
     db.session.expire_all()
     found = _shown(db.session.query(ProcessingJob, User.username)
                    .join(User, User.id == ProcessingJob.user_id)
                    .filter(ProcessingJob.id == job_id)).first()
     if found is None:
-        return None
+        return None, None
     job, username = found
-    return serialize(job, username, _positions([job]).get(job.id), now)
+    return serialize(job, username, _positions([job]).get(job.id), now), job
+
+
+def job_row(job_id, now=None):
+    """One job as a row of the list, or None when it is gone."""
+    row, _job = _job_row_with_job(job_id, now)
+    return row
 
 
 def details(job_id, now=None):
     """One job with its timeline and the other jobs of its recording, or None."""
     now = now or datetime.utcnow()
-    row = job_row(job_id, now)
+    row, job = _job_row_with_job(job_id, now)
     if row is None:
         return None
-    others = _shown(ProcessingJob.query.filter(ProcessingJob.recording_id == row['recording_id'],
-                                               ProcessingJob.id != job_id)) \
-        .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc()).limit(20).all()
+    if job.recording_id is not None:
+        query = ProcessingJob.query.filter(ProcessingJob.recording_id == job.recording_id,
+                                           ProcessingJob.id != job_id)
+    elif job.session_id is not None:
+        # A recording-less job (a deferred join part) has no recording to
+        # share; its siblings are the jobs of the same session, never every
+        # job whose recording_id is NULL.
+        query = ProcessingJob.query.filter(ProcessingJob.recording_id.is_(None),
+                                           ProcessingJob.session_id == job.session_id,
+                                           ProcessingJob.id != job_id)
+    else:
+        query = None
+    others = (_shown(query).order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+              .limit(20).all() if query is not None else [])
     row['timeline'] = timeline(row)
     row['other_jobs'] = [{
         'id': other.id, 'job_type': other.job_type, 'state': state_of(other),

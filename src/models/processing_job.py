@@ -23,7 +23,16 @@ class ProcessingJob(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
-    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='CASCADE'), nullable=False, index=True)
+    # NULL for an upload-session job that has no placeholder recording yet
+    # (the deferred join of sliced upload parts builds its recording when it
+    # runs). Those jobs name their session through session_id instead.
+    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='CASCADE'), nullable=True, index=True)
+    session_id = db.Column(
+        db.String(36),
+        db.ForeignKey('recording_session.id', ondelete='SET NULL'),
+        nullable=True,
+        index=True,
+    )
 
     # Job type: transcribe, summarize, reprocess_transcription, reprocess_summary
     job_type = db.Column(db.String(50), nullable=False)

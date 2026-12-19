@@ -7,7 +7,7 @@ import * as FailedUploads from '../db/failed-uploads.js';
 import * as IncognitoStorage from '../db/incognito-storage.js';
 import * as RecordingDB from '../db/recording-persistence.js';
 import { getUploadCsrfToken, isCsrfRejection } from '../csrf.js';
-import { followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from '../db/sliced-file-upload.js';
+import { followJoinGroup, followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from '../db/sliced-file-upload.js';
 import { computeUploadTimeout } from '../utils/upload-timeout.js';
 import { recorderInUse } from '../utils/recorder-state.js';
 import { isInProgressStatus } from '../utils/recording-status.js';
@@ -101,17 +101,22 @@ export function useUpload(state, utils) {
     };
     const handleJoinDragEnd = () => { joinDragClientId.value = null; };
 
-    // One part failed: stop the others and discard what the server holds, so
-    // the user retries the whole join with the files they still have.
-    const failJoinGroup = async (failedItem, message) => {
-        const group = failedItem.join.group;
+    // Stop a join's items and discard what the server holds, so the user
+    // retries the whole join with the files they still have. `except` is the
+    // item whose own request failed (already marked failed by its caller).
+    const failJoinItems = async (group, message, except = null) => {
         for (const item of uploadQueue.value) {
-            if (item === failedItem || !item.join || item.join.group !== group) continue;
+            if (item === except || !item.join || item.join.group !== group) continue;
+            if (item.status === 'failed') {
+                item.joinWaiting = null;
+                continue;
+            }
             if (['ready', 'uploading', 'pending', 'completed'].includes(item.status)) {
                 item.joinCancelled = true;
                 item.status = 'failed';
                 item.error = message;
                 item.progress = 0;
+                item.joinWaiting = null;
                 if (item._xhr) {
                     try { item._xhr.abort(); } catch (_) { /* already finished */ }
                 }
@@ -126,6 +131,90 @@ export function useUpload(state, utils) {
         } catch (e) {
             console.warn('[Upload] Could not discard the uploaded parts of a failed join:', e);
         }
+    };
+
+    // One part failed: stop the others and discard what the server holds, so
+    // the user retries the whole join with the files they still have.
+    const failJoinGroup = async (failedItem, message) => {
+        await failJoinItems(failedItem.join.group, message, failedItem);
+    };
+
+    // Watchers for joins whose parts finish in background jobs on the
+    // server (a sliced join's finalize answers join_pending before the
+    // joined recording exists). One poll per group, kept off the upload
+    // concurrency slots.
+    const joinGroupWatchers = new Map();
+
+    const joinGroupHasActiveItems = (group) => uploadQueue.value.some(item =>
+        item.join && item.join.group === group
+        && !item.uploadCanceled && !item.joinCancelled
+        && !['failed', 'completed'].includes(item.status));
+
+    const updateJoinGroupProgress = (group, status) => {
+        for (const item of uploadQueue.value) {
+            if (!item.join || item.join.group !== group || item.status !== 'pending' || item.recordingId) continue;
+            const previous = item.joinWaiting || { received: 0, total: item.join.count };
+            item.joinWaiting = {
+                received: Number.isFinite(status.received) ? status.received : previous.received,
+                total: Number.isFinite(status.total) ? status.total : previous.total,
+            };
+        }
+    };
+
+    // A deferred join finished: one queue row stands for the joined
+    // recording, the rest collapse into it, and the recording is listed.
+    const settleJoinedGroup = (group, status) => {
+        const items = uploadQueue.value.filter(item => item.join && item.join.group === group);
+        if (!items.length) return;  // canceled or already collapsed
+        const statusRecording = status.recording
+            || (status.recording_id != null ? { id: status.recording_id } : null);
+        if (!statusRecording || statusRecording.id == null) return;
+        const survivor = items.reduce((best, item) =>
+            (item.join.index ?? 0) < (best.join.index ?? 0) ? item : best, items[0]);
+        uploadQueue.value = uploadQueue.value.filter(item =>
+            item === survivor || !(item.join && item.join.group === group));
+        survivor.displayName = statusRecording.title || survivor.displayName;
+        survivor.recordingId = statusRecording.id;
+        survivor.status = 'pending';
+        survivor.progress = 100;
+        survivor.error = null;
+        survivor.joinWaiting = null;
+        survivor.serverProcessing = false;
+        if (!recordings.value.some(r => r.id === statusRecording.id)) {
+            recordings.value.unshift(statusRecording);
+            if (totalRecordings) totalRecordings.value++;
+        }
+    };
+
+    const watchJoinGroup = (group) => {
+        if (!group || joinGroupWatchers.has(group)) return;
+        const watcher = followJoinGroup(group, {
+            isCanceled: () => !joinGroupHasActiveItems(group),
+            onUpdate: (status) => updateJoinGroupProgress(group, status),
+        }).then(async (status) => {
+            if (!status) {
+                if (!joinGroupHasActiveItems(group)) return;
+                const message = t('progressQueue.uploadFailed');
+                await failJoinItems(group, message);
+                setGlobalError(message);
+                return;
+            }
+            if (status.state === 'joined') {
+                settleJoinedGroup(group, status);
+                return;
+            }
+            if (status.state === 'failed') {
+                if (!uploadQueue.value.some(item => item.join && item.join.group === group)) return;
+                const message = status.error || t('progressQueue.uploadFailed');
+                await failJoinItems(group, message);
+                setGlobalError(message);
+            }
+        }).catch((error) => {
+            console.warn('[Upload] Could not follow the joined upload:', error);
+        }).finally(() => {
+            joinGroupWatchers.delete(group);
+        });
+        joinGroupWatchers.set(group, watcher);
     };
 
     // Probe a File for its audio/video duration without uploading it.
@@ -892,13 +981,18 @@ export function useUpload(state, utils) {
             if (fileItem.uploadCanceled) return;
 
             // One part of a join is stored; the part that completes the group
-            // gets the recording back.
+            // gets the recording back on the ordinary path. A sliced join
+            // part answers join_pending for every part, because its part is
+            // stored by a background job; follow the group's completion in
+            // the background, off the upload slots, and collapse its rows
+            // once the joined recording exists.
             if (data.join_pending) {
                 // Stays active until the rest of its join arrives.
                 fileItem.status = 'pending';
                 fileItem.progress = 100;
                 fileItem.serverProcessing = false;
                 fileItem.joinWaiting = { received: data.received, total: data.total };
+                if (sliced && fileItem.join) watchJoinGroup(fileItem.join.group);
                 return;
             }
             if (fileItem.join) {

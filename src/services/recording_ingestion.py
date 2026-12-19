@@ -1368,7 +1368,8 @@ def ingest(
 
         # Joining several files into one recording (upload dialog). A retry
         # of a part whose group was already joined gets that recording.
-        from src.services.upload_join import parse_join_fields, joined_recording, JoinError
+        from src.services.upload_join import (
+            parse_join_fields, joined_recording, group_is_discarded, JoinError)
         try:
             join = parse_join_fields(form)
         except JoinError as e:
@@ -1379,11 +1380,13 @@ def ingest(
                 response_data = already.to_dict(viewer_user=owner)
                 response_data['idempotent_replay'] = True
                 return jsonify(response_data), success_status
+            if group_is_discarded(owner.id, join[0]):
+                return jsonify(api_error('join_group_discarded')), 409
             if existing_recording is not None:
                 # A join part has no recording of its own until the group is
                 # complete, so it cannot fill a placeholder created up front.
-                # The sliced-upload endpoint keeps join parts on its
-                # synchronous path for this reason.
+                # A sliced-upload join part therefore runs in a recording-less
+                # job that lets this path create the joined recording.
                 raise ValueError('a join part cannot fill an existing recording')
 
         # A retry of an upload whose answer was lost gets the recording the

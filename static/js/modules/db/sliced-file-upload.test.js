@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { SLICE_BYTES, followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from './sliced-file-upload.js';
+import { SLICE_BYTES, followJoinGroup, followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from './sliced-file-upload.js';
 
 const MB = 1024 * 1024;
 
@@ -27,6 +27,7 @@ let sliceResponses;
 let finalizeResponse;
 let fetchCalls;
 let sessionStatus;
+let joinStatus;
 let defaultSliceResponse;
 let store;
 
@@ -37,6 +38,7 @@ function _installMocks() {
     defaultSliceResponse = { status: 204, text: '' };
     finalizeResponse = { status: 202, text: JSON.stringify({ id: 42, title: 'talk' }) };
     sessionStatus = null;
+    joinStatus = null;
 
     global.window = { csrfManager: { refreshToken: async () => 'fresh-token' } };
     global.document = { querySelector: () => null };
@@ -50,6 +52,15 @@ function _installMocks() {
 
     global.fetch = vi.fn(async (url, options) => {
         fetchCalls.push({ url, options });
+        if (url.startsWith('/upload/join/')) {
+            const answer = nextOf(joinStatus);
+            if (!answer) return { status: 404, ok: false, text: async () => '' };
+            if (answer.networkError) throw new Error('Network error');
+            if (answer.httpStatus) {
+                return { status: answer.httpStatus, ok: false, text: async () => 'error' };
+            }
+            return { status: 200, ok: true, text: async () => JSON.stringify(answer) };
+        }
         if (options.method === 'POST') {
             return {
                 status: 201,
@@ -856,5 +867,71 @@ describe('following a finalized upload to its recording (replay_duplicate_upload
         const seen = [];
         await uploadFileInSlices(fakeFile(20 * MB), new Map(), { onSession: (id) => seen.push(id) });
         expect(seen).toEqual(['sess-1']);
+    });
+});
+
+describe('following a deferred join group', () => {
+    const noWait = { wait: async () => {} };
+
+    beforeEach(() => { _installMocks(); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('reports pending progress and resolves with the joined recording', async () => {
+        joinStatus = [
+            { state: 'pending', received: 0, total: 2 },
+            { state: 'pending', received: 1, total: 2 },
+            { state: 'joined', received: 2, total: 2, recording_id: 42,
+              recording: { id: 42, title: 'Combined' } },
+        ];
+        const updates = [];
+        const result = await followJoinGroup('group-abcdefgh', {
+            ...noWait, onUpdate: (status) => updates.push(status),
+        });
+        expect(result).toMatchObject({ state: 'joined', recording_id: 42 });
+        expect(result.recording.title).toBe('Combined');
+        expect(updates.map((u) => u.received)).toEqual([0, 1]);
+        expect(fetchCalls.filter((c) => c.url === '/upload/join/group-abcdefgh')).toHaveLength(3);
+    });
+
+    it('resolves with a failed group and its error', async () => {
+        joinStatus = [
+            { state: 'pending', received: 1, total: 2 },
+            { state: 'failed', received: 1, total: 2, failed: true, error: 'bad slice' },
+        ];
+        const updates = [];
+        const result = await followJoinGroup('group-abcdefgh', {
+            ...noWait, onUpdate: (status) => updates.push(status),
+        });
+        expect(result).toMatchObject({ state: 'failed', error: 'bad slice' });
+        expect(updates).toHaveLength(1);
+    });
+
+    it('keeps polling through network and server errors, and returns null when the group is gone', async () => {
+        joinStatus = [
+            { networkError: true },
+            { httpStatus: 502 },
+            { state: 'pending', received: 1, total: 2 },
+            { state: 'joined', recording_id: 7, recording: { id: 7 } },
+        ];
+        const updates = [];
+        const result = await followJoinGroup('group-abcdefgh', {
+            ...noWait, onUpdate: (status) => updates.push(status),
+        });
+        expect(result.recording_id).toBe(7);
+        expect(updates).toHaveLength(1);
+        expect(fetchCalls.filter((c) => c.url === '/upload/join/group-abcdefgh')).toHaveLength(4);
+
+        joinStatus = null;
+        expect(await followJoinGroup('group-missing', noWait)).toBeNull();
+    });
+
+    it('stops when the upload was canceled or the time is up', async () => {
+        joinStatus = [{ state: 'pending', received: 0, total: 2 }];
+        const before = fetchCalls.length;
+        expect(await followJoinGroup('group-abcdefgh', {
+            ...noWait, isCanceled: () => true,
+        })).toBeNull();
+        expect(fetchCalls).toHaveLength(before);
+        expect(await followJoinGroup('group-abcdefgh', { ...noWait, maxWaitMs: 0 })).toBeNull();
     });
 });

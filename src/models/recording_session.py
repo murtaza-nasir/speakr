@@ -86,6 +86,15 @@ class RecordingSession(db.Model):
 
     upload_total_bytes = db.Column(db.BigInteger, nullable=True)
 
+    # The group of a sliced upload whose parts are joined into one recording.
+    # Set on the completing part's session so the deferred join job and later
+    # status/replay requests can find the parts without the request form.
+    join_group = db.Column(db.String(64), nullable=True, index=True)
+
+    # How many parts the join group expects. Kept after a failed join clears
+    # finalize_metadata so the status endpoint can still report the total.
+    join_count = db.Column(db.Integer, nullable=True)
+
     # Status transitions are guarded by the API; see RECORDING_SESSION_STATUSES.
     status = db.Column(db.String(20), nullable=False, default='recording', index=True)
 
@@ -146,6 +155,7 @@ class RecordingSession(db.Model):
             'kind': self.kind,
             'upload_filename': self.upload_filename,
             'upload_total_bytes': self.upload_total_bytes,
+            'join_group': self.join_group,
             'chunk_count': self.chunk_count,
             'bytes_received': self.bytes_received,
             'created_at': self.created_at.isoformat() if self.created_at else None,

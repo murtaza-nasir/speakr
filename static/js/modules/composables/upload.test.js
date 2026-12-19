@@ -63,6 +63,7 @@ vi.mock('../db/sliced-file-upload.js', () => ({
     shouldSliceUpload: () => sliced.on,
     uploadFileInSlices: vi.fn(),
     followSlicedUpload: vi.fn(),
+    followJoinGroup: vi.fn(),
 }));
 const confirmDialog = vi.fn(async () => false);
 vi.mock('../utils/dialogs.js', () => ({ confirmDialog: (...args) => confirmDialog(...args) }));
@@ -826,5 +827,186 @@ describe('a file the user already has (replay_duplicate_uploads)', () => {
             expect(item.duplicateReplay).toBeUndefined();
             expect(state.recordings.value.map((r) => r.id)).toEqual([200]);
         });
+    });
+});
+
+describe('a sliced join whose parts finish in background jobs', () => {
+    const fileItem = (name, index, overrides = {}) => recordingItem({
+        file: new File([new Uint8Array(16)], name, { type: 'audio/mpeg' }),
+        fromInProgressRecording: false, recordingSessionStartTime: null,
+        clientId: `client-join-${index}`,
+        join: { group: 'group-abcdefgh', index, count: 2, title: 'Combined' },
+        displayName: `${name} · ${index + 1}/2`,
+        ...overrides,
+    });
+    const joinPending = (index, received = 0, total = 2) => ({
+        join_pending: true, join_group: 'group-abcdefgh', join_index: index,
+        received, total,
+    });
+
+    beforeEach(() => {
+        sliced.on = true;
+        SlicedUpload.followJoinGroup.mockReset();
+        SlicedUpload.uploadFileInSlices.mockReset();
+        delete globalThis.fetch;
+    });
+
+    it('polls the group off the upload slots and collapses its rows once joined', async () => {
+        let resolveGroup;
+        let pollArgs;
+        SlicedUpload.followJoinGroup.mockImplementation((group, options) => {
+            pollArgs = { group, options };
+            return new Promise((resolve) => { resolveGroup = resolve; });
+        });
+        SlicedUpload.uploadFileInSlices.mockImplementation(async (file, form) =>
+            joinPending(Number(form.get('join_index')), 0, 2));
+
+        const { state, upload } = makeComposable();
+        state.recordings.value = [{ id: 9, title: 'Existing' }];
+        state.totalRecordings.value = 1;
+        const first = fileItem('part1.mp3', 0);
+        const second = fileItem('part2.mp3', 1);
+        state.uploadQueue.value.push(first, second);
+
+        upload.startProcessingQueue();
+        await flush();
+
+        expect(SlicedUpload.followJoinGroup).toHaveBeenCalledTimes(1);
+        expect(pollArgs.group).toBe('group-abcdefgh');
+        expect([first.status, second.status]).toEqual(['pending', 'pending']);
+        expect([first.joinWaiting, second.joinWaiting]).toEqual([
+            { received: 0, total: 2 }, { received: 0, total: 2 },
+        ]);
+        // The group poll does not hold an upload slot.
+        expect(state.isProcessingActive.value).toBe(false);
+
+        pollArgs.options.onUpdate({ state: 'pending', received: 1, total: 2 });
+        expect(first.joinWaiting).toEqual({ received: 1, total: 2 });
+        expect(second.joinWaiting).toEqual({ received: 1, total: 2 });
+
+        resolveGroup({
+            state: 'joined', recording_id: 42, received: 2, total: 2,
+            recording: { id: 42, title: 'Combined meeting', status: 'QUEUED' },
+        });
+        await flush();
+
+        expect(state.uploadQueue.value).toEqual([first]);
+        expect(first.recordingId).toBe(42);
+        expect(first.displayName).toBe('Combined meeting');
+        expect(first.status).toBe('pending');
+        expect(first.progress).toBe(100);
+        expect(first.joinWaiting).toBeNull();
+        expect(state.recordings.value.map((r) => r.id)).toEqual([42, 9]);
+        expect(state.totalRecordings.value).toBe(2);
+    });
+
+    it('marks the pending rows failed and discards the group when the join fails', async () => {
+        let resolveGroup;
+        SlicedUpload.followJoinGroup.mockImplementation(() => new Promise((resolve) => { resolveGroup = resolve; }));
+        SlicedUpload.uploadFileInSlices.mockImplementation(async (file, form) =>
+            joinPending(Number(form.get('join_index')), 0, 2));
+        const deleted = [];
+        globalThis.fetch = vi.fn(async (url, opts) => {
+            deleted.push({ url, opts });
+            return { ok: true, status: 200, json: async () => ({ success: true, removed: 2 }) };
+        });
+
+        const { state, utils, upload } = makeComposable();
+        const first = fileItem('part1.mp3', 0);
+        const second = fileItem('part2.mp3', 1);
+        state.uploadQueue.value.push(first, second);
+        upload.startProcessingQueue();
+        await flush();
+
+        resolveGroup({ state: 'failed', received: 1, total: 2, error: 'Reassembled 0 bytes from 0 slices' });
+        await flush();
+
+        expect([first.status, second.status]).toEqual(['failed', 'failed']);
+        expect([first.error, second.error]).toEqual([
+            'Reassembled 0 bytes from 0 slices', 'Reassembled 0 bytes from 0 slices',
+        ]);
+        expect(first.joinWaiting).toBeNull();
+        expect(second.joinWaiting).toBeNull();
+        expect(utils.setGlobalError).toHaveBeenCalledWith('Reassembled 0 bytes from 0 slices');
+        expect(state.recordings.value).toEqual([]);
+        expect(deleted).toHaveLength(1);
+        expect(deleted[0].url).toBe('/upload/join/group-abcdefgh');
+        expect(deleted[0].opts.method).toBe('DELETE');
+    });
+
+    it('ignores a joined answer when its group was canceled and removed meanwhile', async () => {
+        let resolveGroup;
+        let pollArgs;
+        SlicedUpload.followJoinGroup.mockImplementation((group, options) => {
+            pollArgs = { group, options };
+            return new Promise((resolve) => { resolveGroup = resolve; });
+        });
+        SlicedUpload.uploadFileInSlices.mockImplementation((file, form, options) => {
+            if (file.name === 'part1.mp3') return Promise.resolve(joinPending(0, 0, 2));
+            return new Promise((resolve, reject) => {
+                options.onXhr({ abort: () => reject(new Error('Upload canceled')) });
+            });
+        });
+        const deleted = [];
+        globalThis.fetch = vi.fn(async (url, opts) => {
+            deleted.push({ url, opts });
+            return { ok: true, status: 200, json: async () => ({ success: true, removed: 1 }) };
+        });
+
+        const { state, upload } = makeComposable();
+        const first = fileItem('part1.mp3', 0);
+        const second = fileItem('part2.mp3', 1);
+        state.uploadQueue.value.push(first, second);
+        upload.startProcessingQueue();
+        await flush();
+        expect(second.status).toBe('uploading');
+        expect(state.uploadQueue.value).toContain(first);
+
+        expect(await upload.cancelUpload(second.clientId)).toMatchObject({ ok: true, action: 'abort' });
+        expect(state.uploadQueue.value).toEqual([]);
+        expect(pollArgs.options.isCanceled()).toBe(true);
+
+        resolveGroup({ state: 'joined', recording_id: 99, recording: { id: 99, title: 'Late' } });
+        await flush();
+
+        expect(state.recordings.value).toEqual([]);
+        expect(state.totalRecordings.value).toBe(0);
+    });
+
+    it('leaves the ordinary synchronous join path without a group poll', async () => {
+        sliced.on = false;
+        delete globalThis.fetch;
+        globalThis.XMLHttpRequest = class {
+            constructor() { this.upload = {}; this.headers = {}; }
+            open(method, url) { this.url = url; }
+            setRequestHeader(key, value) { this.headers[key] = value; }
+            getResponseHeader() { return 'application/json'; }
+            send(form) {
+                const index = Number(form.get('join_index'));
+                queueMicrotask(() => {
+                    this.upload.onload?.();
+                    this.status = 202;
+                    this.responseText = JSON.stringify(index === 0
+                        ? joinPending(0, 1, 2)
+                        : { id: 77, title: 'Joined sync', joined_parts: 2 });
+                    this.onload?.();
+                });
+            }
+            abort() {}
+        };
+
+        const { state, upload } = makeComposable();
+        const first = fileItem('part1.mp3', 0);
+        const second = fileItem('part2.mp3', 1);
+        state.uploadQueue.value.push(first, second);
+        upload.startProcessingQueue();
+        await flush();
+
+        expect(SlicedUpload.followJoinGroup).not.toHaveBeenCalled();
+        expect(state.uploadQueue.value).toHaveLength(1);
+        expect(state.uploadQueue.value[0].recordingId).toBe(77);
+        expect(state.uploadQueue.value[0].displayName).toBe('Joined sync');
+        expect(state.recordings.value.map((r) => r.id)).toEqual([77]);
+        expect(state.totalRecordings.value).toBe(1);
     });
 });

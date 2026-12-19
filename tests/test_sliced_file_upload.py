@@ -5,8 +5,10 @@ fixed-size byte slices past a reverse proxy whose body limit is below the
 file size, then finalizes through /finalize-upload. That endpoint answers
 with a placeholder recording and enqueues an ingest job, which byte-joins
 the slices and runs them through the same ingestion pipeline POST /upload
-uses. A join part is the exception and still runs in the request, because
-the part that completes the group must return the joined recording id.
+uses. A join part answers join_pending at once instead: its recording-less
+ingest job stores the part and creates the joined recording when its part
+completes the group, and the client discovers that recording by polling
+GET /upload/join/<group>.
 
 The external effects of that pipeline (codec probe, conversion, storage,
 job queue) are mocked with the harness the /upload tests already use, and
@@ -28,15 +30,15 @@ import tempfile
 import threading
 import uuid
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import ClientUpload, ProcessingJob, Recording, RecordingSession
-from src.models.upload_join import UploadJoinPart
+from src.models import ClientUpload, ProcessingJob, Recording, RecordingSession, User
+from src.models.upload_join import UploadJoinPart, UploadJoinGroup
 from src.services.job_queue import job_queue
 from src.services.storage_quota import StorageQuotaExceeded
 from src.api.recording_sessions import (
@@ -80,6 +82,62 @@ def _send_slices(client, session_id, payload, slice_bytes=SLICE_BYTES):
             content_type="application/octet-stream",
         )
         assert response.status_code == 204, (index, response.data)
+
+
+def _run_join_ingest(session_id, user_id):
+    """Claim and run a recording-less join ingest, as the worker would."""
+    job_queue.init_app(app)
+    job = (ProcessingJob.query
+           .filter(ProcessingJob.recording_id.is_(None),
+                   ProcessingJob.session_id == session_id,
+                   ProcessingJob.job_type == "ingest_upload",
+                   ProcessingJob.user_id == user_id)
+           .order_by(ProcessingJob.id.desc())
+           .first())
+    assert job is not None, "join finalize did not enqueue a recording-less ingest job"
+    job_id = job.id
+    job.status = "processing"
+    job.started_at = datetime.utcnow()
+    db.session.commit()
+    job_queue._process_job(job)
+    db.session.expire_all()
+    return db.session.get(ProcessingJob, job_id)
+
+
+def _join_part_post(client, session_id, group, index, count, **form):
+    data = {"join_group": group, "join_index": str(index), "join_count": str(count)}
+    data.update(form)
+    return client.post(
+        f"/upload/session/{session_id}/finalize-upload",
+        data=data,
+        content_type="multipart/form-data",
+    )
+
+
+def _open_and_slice(client, payload, filename, total_bytes=None):
+    session_id = _open_session(client, filename=filename, mime_type="audio/mpeg",
+                               total_bytes=len(payload) if total_bytes is None else total_bytes)["session_id"]
+    _send_slices(client, session_id, payload)
+    return session_id
+
+
+def _drop_user_join_data(user, sessions=()):
+    for session_id in sessions:
+        row = db.session.get(RecordingSession, session_id)
+        if row is not None:
+            db.session.delete(row)
+    db.session.commit()
+    UploadJoinPart.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    UploadJoinGroup.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    ProcessingJob.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    db.session.commit()
+    for rec in Recording.query.filter_by(user_id=user.id).all():
+        db.session.delete(rec)
+    db.session.commit()
+    user_row = db.session.get(type(user), user.id)
+    if user_row is not None:
+        db.session.delete(user_row)
+        db.session.commit()
 
 
 def _run_ingest_upload(recording_id, user_id):
@@ -565,57 +623,822 @@ def test_the_two_finalize_routes_reject_each_others_sessions():
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 
-def test_a_join_part_keeps_the_synchronous_path():
-    """The completing part must return the joined recording in its own
-    response, so join parts still ingest in-request and queue no deferred
-    ingest job."""
+def test_a_sliced_join_part_answers_pending_and_the_job_creates_the_joined_recording():
+    """The completing part no longer ingests in the request: every join part
+    answers join_pending at once, and its recording-less job stores the part.
+    The part that completes the group creates the joined recording, which
+    the client discovers through the join status endpoint."""
     upload_folder = _tmp_upload_folder()
     with app.app_context():
         app.config["UPLOAD_FOLDER"] = upload_folder
-        user = _mk_user("slice_join")
+        user = _mk_user("slice_join_deferred")
         client = app.test_client()
         _login(client, user)
-
         group = uuid.uuid4().hex
         payload = _payload(SLICE_BYTES)
         staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            first_session = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(first_session)
+            with _upload_mocks(staging, patch_enqueue=False):
+                with patch("src.api.recording_sessions.byte_join") as byte_join, \
+                     patch("src.utils.file_hash.compute_file_sha256") as compute_hash, \
+                     patch("src.services.recording_ingestion.probe_upload") as probe:
+                    first = _join_part_post(client, first_session, group, 0, 2,
+                                            title="Combined", language="fr")
+                assert first.status_code == 202, first.data
+                assert first.get_json() == {
+                    "join_pending": True, "join_group": group, "join_index": 0,
+                    "received": 0, "total": 2,
+                }
+                # The request neither read, hashed nor probed the file and
+                # made no per-part placeholder recording.
+                assert not byte_join.called
+                assert not compute_hash.called
+                assert not probe.called
+                assert Recording.query.filter_by(user_id=user.id).count() == 0
 
-        with _upload_mocks(staging) as (storage, enqueue):
-            first_session = _open_session(client, filename="part1.mp3", mime_type="audio/mpeg",
-                                          total_bytes=len(payload))["session_id"]
-            _send_slices(client, first_session, payload)
-            first = client.post(
-                f"/upload/session/{first_session}/finalize-upload",
-                data={"join_group": group, "join_index": "0", "join_count": "2"},
-                content_type="multipart/form-data",
-            )
-            assert first.status_code == 202, first.data
-            assert first.get_json()["join_pending"] is True
+                session = db.session.get(RecordingSession, first_session)
+                assert session.status == "finalizing"
+                assert session.join_group == group
+                stored = json.loads(session.finalize_metadata)
+                assert stored["form"]["join_group"] == group
+                assert stored["form"]["join_index"] == "0"
+                assert stored["form"]["join_count"] == "2"
+                assert stored["form"]["title"] == "Combined"
+                assert stored["form"]["language"] == "fr"
+                job = (ProcessingJob.query
+                       .filter_by(user_id=user.id, session_id=first_session,
+                                  job_type="ingest_upload")
+                       .one())
+                assert job.recording_id is None
+                assert job.status == "queued"
+                assert json.loads(job.params) == {"session_id": first_session}
 
-            second_session = _open_session(client, filename="part2.mp3", mime_type="audio/mpeg",
-                                           total_bytes=len(payload))["session_id"]
-            _send_slices(client, second_session, payload)
-            second = client.post(
-                f"/upload/session/{second_session}/finalize-upload",
-                data={"join_group": group, "join_index": "1", "join_count": "2"},
-                content_type="multipart/form-data",
-            )
+                pending = client.get(f"/upload/join/{group}")
+                assert pending.status_code == 200, pending.data
+                pending_body = pending.get_json()
+                assert pending_body["state"] == "pending"
+                assert pending_body["received"] == 0
+                assert pending_body["total"] == 2
+                assert pending_body["recording_id"] is None
+                assert pending_body["recording"] is None
+                assert pending_body["failed"] is False
+                assert pending_body["error"] is None
 
-        assert second.status_code == 202, second.data
-        body = second.get_json()
-        assert body["id"]
-        assert body["joined_parts"] == 2
-        assert [call.kwargs["job_type"] for call in enqueue.call_args_list] == ["merge"]
-        assert ProcessingJob.query.filter_by(
-            user_id=user.id, job_type="ingest_upload").count() == 0
-        assert db.session.get(RecordingSession, first_session).status == "finalized"
-        assert db.session.get(RecordingSession, second_session).status == "finalized"
-        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", first_session))
-        assert not os.path.isdir(os.path.join(upload_folder, "_sessions", second_session))
+                first_job = _run_join_ingest(first_session, user.id)
+                assert first_job.status == "completed"
+                db.session.expire_all()
+                first_row = db.session.get(RecordingSession, first_session)
+                assert first_row.status == "finalized"
+                assert first_row.finalized_recording_id is None
+                assert first_row.upload_filename is None
+                assert first_row.finalize_metadata is None
+                assert not os.path.isdir(os.path.join(upload_folder, "_sessions", first_session))
+                part0 = UploadJoinPart.query.filter_by(
+                    user_id=user.id, group_id=group, part_index=0).one()
+                assert part0.claimed_at is None
+                assert part0.recording_id is None
+                assert part0.audio_path.startswith("local://recordings/test/join-")
+                assert part0.audio_path.endswith("/part1.mp3")
+                assert Recording.query.filter_by(user_id=user.id).count() == 0
 
-        UploadJoinPart.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+                waiting = client.get(f"/upload/join/{group}").get_json()
+                assert waiting["state"] == "pending"
+                assert waiting["received"] == 1
+                assert waiting["total"] == 2
+
+                second_session = _open_and_slice(client, payload, "part2.mp3")
+                sessions.append(second_session)
+                second = _join_part_post(client, second_session, group, 1, 2,
+                                         title="Combined", language="fr")
+                assert second.status_code == 202, second.data
+                assert second.get_json() == {
+                    "join_pending": True, "join_group": group, "join_index": 1,
+                    "received": 1, "total": 2,
+                }
+                second_job = _run_join_ingest(second_session, user.id)
+                assert second_job.status == "completed"
+
+                db.session.expire_all()
+                joined = Recording.query.filter_by(user_id=user.id).one()
+                assert joined.title == "Combined"
+                assert joined.original_filename == "part1.m4a"
+                assert joined.status == "QUEUED"
+                parts = (UploadJoinPart.query
+                         .filter_by(user_id=user.id, group_id=group)
+                         .order_by(UploadJoinPart.part_index).all())
+                assert [p.recording_id for p in parts] == [joined.id, joined.id]
+                assert all(p.claimed_at is not None for p in parts)
+                second_row = db.session.get(RecordingSession, second_session)
+                assert second_row.status == "finalized"
+                assert second_row.finalized_recording_id == joined.id
+                assert second_row.upload_filename is None
+                assert not os.path.isdir(os.path.join(upload_folder, "_sessions", second_session))
+
+                merge_jobs = ProcessingJob.query.filter_by(
+                    user_id=user.id, recording_id=joined.id, job_type="merge").all()
+                assert len(merge_jobs) == 1
+                merge_params = json.loads(merge_jobs[0].params)
+                assert merge_params["part_ids"] == [p.id for p in parts]
+                assert merge_params["transcribe_params"]["language"] == "fr"
+
+                joined_status = client.get(f"/upload/join/{group}").get_json()
+                assert joined_status["state"] == "joined"
+                assert joined_status["received"] == 2
+                assert joined_status["total"] == 2
+                assert joined_status["recording_id"] == joined.id
+                assert joined_status["recording"]["id"] == joined.id
+                assert joined_status["recording"]["title"] == "Combined"
+                assert joined_status["failed"] is False
+                assert joined_status["error"] is None
+
+                replay = _join_part_post(client, first_session, group, 0, 2)
+                assert replay.status_code == 202, replay.data
+                replay_body = replay.get_json()
+                assert replay_body["id"] == joined.id
+                assert replay_body["idempotent_replay"] is True
+                assert ProcessingJob.query.filter_by(
+                    user_id=user.id, session_id=first_session,
+                    job_type="ingest_upload").count() == 1
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_join_part_retry_replays_or_requeues_without_duplicating_the_job():
+    """A lost response is safe to retry at every point: an enqueue failure can
+    be retried, a finalizing part re-enqueues idempotently, and a finalized
+    pending part is answered from the group without queueing another job."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_retry")
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            session_id = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(session_id)
+            with patch("src.api.recording_sessions.job_queue.enqueue",
+                       side_effect=RuntimeError("queue unavailable")):
+                failed = _join_part_post(client, session_id, group, 0, 2)
+            assert failed.status_code == 500, failed.data
+            failed_body = failed.get_json()
+            assert failed_body["join_pending"] is True
+            assert failed_body["join_group"] == group
+            assert failed_body["join_index"] == 0
+            assert failed_body["received"] == 0
+            assert failed_body["total"] == 2
+            assert "queue_error" in failed_body
+            assert db.session.get(RecordingSession, session_id).status == "finalizing"
+            assert ProcessingJob.query.filter_by(user_id=user.id).count() == 0
+
+            retried = _join_part_post(client, session_id, group, 0, 2)
+            assert retried.status_code == 202, retried.data
+            assert retried.get_json()["join_pending"] is True
+            assert retried.get_json()["idempotent_replay"] is True
+            assert ProcessingJob.query.filter_by(user_id=user.id).count() == 1
+
+            again = _join_part_post(client, session_id, group, 0, 2)
+            assert again.status_code == 202, again.data
+            assert again.get_json()["idempotent_replay"] is True
+            assert ProcessingJob.query.filter_by(user_id=user.id).count() == 1
+
+            with _upload_mocks(staging, patch_enqueue=False):
+                job = _run_join_ingest(session_id, user.id)
+            assert job.status == "completed"
+            assert db.session.get(RecordingSession, session_id).status == "finalized"
+
+            after = _join_part_post(client, session_id, group, 0, 2)
+            assert after.status_code == 202, after.data
+            assert after.get_json() == {
+                "join_pending": True, "join_group": group, "join_index": 0,
+                "received": 1, "total": 2, "idempotent_replay": True,
+            }
+            assert ProcessingJob.query.filter_by(user_id=user.id).count() == 1
+
+            recovered = client.post(
+                f"/upload/session/{session_id}/finalize-upload",
+                data={}, content_type="multipart/form-data")
+            assert recovered.status_code == 202, recovered.data
+            assert recovered.get_json()["join_pending"] is True
+            assert recovered.get_json()["join_group"] == group
+            assert recovered.get_json()["total"] == 2
+            assert recovered.get_json()["idempotent_replay"] is True
+            assert ProcessingJob.query.filter_by(user_id=user.id).count() == 1
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_failed_join_ingest_fails_its_session_and_discards_the_group():
+    """A byte join failure fails the recording-less job once, marks its
+    session failed with the error, removes its slices, and discards the
+    group's unclaimed part media; the status endpoint reports the failure."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_fail")
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            first_session = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(first_session)
+            with _upload_mocks(staging, patch_enqueue=False):
+                first = _join_part_post(client, first_session, group, 0, 2)
+                assert first.status_code == 202, first.data
+                first_job = _run_join_ingest(first_session, user.id)
+                assert first_job.status == "completed"
+                part0 = UploadJoinPart.query.filter_by(
+                    user_id=user.id, group_id=group, part_index=0).one()
+                part0_locator = part0.audio_path
+                assert part0_locator
+
+                second_session = _open_and_slice(client, payload, "part2.mp3")
+                sessions.append(second_session)
+                second = _join_part_post(client, second_session, group, 1, 2)
+                assert second.status_code == 202, second.data
+                storage = MagicMock()
+                with patch("src.services.storage.get_storage_service", return_value=storage), \
+                     patch("src.api.recording_sessions.byte_join",
+                           side_effect=OSError("No space left on device")):
+                    second_job = _run_join_ingest(second_session, user.id)
+
+                assert second_job.status == "failed"
+                assert second_job.retry_count == 1
+                assert "No space left on device" in (second_job.error_message or "")
+                session_row = db.session.get(RecordingSession, second_session)
+                assert session_row.status == "failed"
+                assert "reassemble" in (session_row.error_message or "")
+                assert session_row.upload_filename is None
+                assert session_row.finalize_metadata is None
+                assert session_row.join_group == group
+                assert session_row.join_count == 2
+                assert not os.path.isdir(os.path.join(upload_folder, "_sessions", second_session))
+                assert db.session.get(RecordingSession, first_session).status == "finalized"
+                assert Recording.query.filter_by(user_id=user.id).count() == 0
+                assert UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).count() == 0
+                storage.delete.assert_called_once_with(part0_locator, missing_ok=True)
+
+                status = client.get(f"/upload/join/{group}")
+                assert status.status_code == 200, status.data
+                body = status.get_json()
+                assert body["state"] == "failed"
+                assert body["failed"] is True
+                assert "reassemble" in (body["error"] or "")
+                assert body["recording_id"] is None
+                assert body["recording"] is None
+                assert body["total"] == 2
+                assert body["received"] == 0
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_discard_before_the_finalize_claim_aborts_without_queueing():
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_claim_race")
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        sessions = []
+        try:
+            session_id = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(session_id)
+            discarded = client.delete(f"/upload/join/{group}")
+            assert discarded.status_code == 200, discarded.data
+            with patch("src.api.recording_sessions.job_queue.enqueue") as enqueue:
+                response = _join_part_post(client, session_id, group, 0, 2)
+
+            assert response.status_code == 409, response.data
+            assert response.get_json()["code"] == "join_group_discarded"
+            assert not enqueue.called
+            assert ProcessingJob.query.filter_by(user_id=user.id).count() == 0
+            assert Recording.query.filter_by(user_id=user.id).count() == 0
+            db.session.expire_all()
+            row = db.session.get(RecordingSession, session_id)
+            assert row.status == "aborted"
+            assert row.upload_filename is None
+            assert row.finalize_metadata is None
+            assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_discard_while_the_completing_part_is_ingested_discards_the_group():
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_store_race")
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            first_session = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(first_session)
+            second_session = _open_and_slice(client, payload, "part2.mp3")
+            sessions.append(second_session)
+            with _upload_mocks(staging, patch_enqueue=False) as (storage, _):
+                first = _join_part_post(client, first_session, group, 0, 2)
+                assert first.status_code == 202, first.data
+                first_job = _run_join_ingest(first_session, user.id)
+                assert first_job.status == "completed"
+                assert UploadJoinPart.query.filter_by(
+                    user_id=user.id, group_id=group).count() == 1
+                assert len(storage.uploaded) == 1
+
+                second = _join_part_post(client, second_session, group, 1, 2)
+                assert second.status_code == 202, second.data
+
+                from src.services import upload_join as uj
+                original_store = uj.store_part
+
+                def discard_before_store(*args, **kwargs):
+                    # The dialog discards the group after the worker's
+                    # ingest started but before this part is stored.
+                    uj.discard_join_group(user.id, group)
+                    return original_store(*args, **kwargs)
+
+                with patch("src.services.upload_join.store_part",
+                           side_effect=discard_before_store):
+                    second_job = _run_join_ingest(second_session, user.id)
+
+            assert second_job.status == "completed"
+            db.session.expire_all()
+            assert db.session.get(RecordingSession, second_session).status == "aborted"
+            assert db.session.get(RecordingSession, first_session).status == "finalized"
+            assert uj.group_is_discarded(user.id, group)
+            assert UploadJoinPart.query.filter_by(
+                user_id=user.id, group_id=group).count() == 0
+            assert Recording.query.filter_by(user_id=user.id).count() == 0
+            assert len(storage.uploaded) == 2
+            assert len(storage.deleted) == 1
+            assert ProcessingJob.query.filter_by(
+                user_id=user.id, job_type="merge").count() == 0
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def _start_thread_with_context(target):
+    """Run ``target`` under its own app context and capture its return/error."""
+    outcome = {}
+
+    def run():
+        with app.app_context():
+            try:
+                outcome["value"] = target()
+            except BaseException as exc:
+                outcome["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def _post_join_part_in_context(session_id, user_id, group, index=0, count=2):
+    thread_client = app.test_client()
+    _login(thread_client, db.session.get(User, user_id))
+    response = _join_part_post(thread_client, session_id, group, index, count)
+    return response.status_code, response.get_json()
+
+
+def test_a_discard_during_a_paused_join_worker_cannot_store_a_part():
+    """DELETE wins while the worker is paused before store_part: resuming
+    must not upload or commit a part for the discarded group."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_pause_store")
+        user_id = user.id
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            first_session = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(first_session)
+            second_session = _open_and_slice(client, payload, "part2.mp3")
+            sessions.append(second_session)
+            with _upload_mocks(staging, patch_enqueue=False) as (storage, _), \
+                 patch("src.services.storage.get_storage_service", return_value=storage):
+                first = _join_part_post(client, first_session, group, 0, 2)
+                assert first.status_code == 202, first.data
+                first_job = _run_join_ingest(first_session, user_id)
+                assert first_job.status == "completed"
+                assert UploadJoinPart.query.filter_by(
+                    user_id=user_id, group_id=group).count() == 1
+                second = _join_part_post(client, second_session, group, 1, 2)
+                assert second.status_code == 202, second.data
+
+                from src.services import upload_join as uj
+                original_store = uj.store_part
+                entered = threading.Event()
+                release = threading.Event()
+
+                def paused_store(*args, **kwargs):
+                    entered.set()
+                    assert release.wait(10)
+                    return original_store(*args, **kwargs)
+
+                db.session.expire_all()
+                with patch("src.services.upload_join.store_part",
+                           side_effect=paused_store):
+                    worker, outcome = _start_thread_with_context(
+                        lambda: _run_join_ingest(second_session, user_id).id)
+                    try:
+                        assert entered.wait(10), "worker never reached store_part"
+                        discarded = client.delete(f"/upload/join/{group}")
+                        assert discarded.status_code == 200, discarded.data
+                        assert discarded.get_json() == {"success": True, "removed": 1}
+                    finally:
+                        release.set()
+                        worker.join(timeout=15)
+                    assert not worker.is_alive()
+                    assert "error" not in outcome, outcome.get("error")
+                    job_id = outcome["value"]
+
+                db.session.expire_all()
+                assert db.session.get(ProcessingJob, job_id).status == "completed"
+                assert db.session.get(RecordingSession, second_session).status == "aborted"
+                assert db.session.get(RecordingSession, first_session).status == "finalized"
+                assert uj.group_is_discarded(user_id, group)
+                assert UploadJoinPart.query.filter_by(
+                    user_id=user_id, group_id=group).count() == 0
+                assert Recording.query.filter_by(user_id=user_id).count() == 0
+                assert ProcessingJob.query.filter_by(
+                    user_id=user_id, job_type="merge").count() == 0
+                assert not os.path.isdir(os.path.join(upload_folder, "_sessions", second_session))
+                assert len(storage.uploaded) == 2
+                assert len(storage.deleted) == 2
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_discard_after_a_join_part_is_stored_removes_it_before_claim():
+    """A part committed just before DELETE is removed by the discard, and the
+    paused worker's claim then refuses without recreating anything."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_pause_claim")
+        user_id = user.id
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            first_session = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(first_session)
+            second_session = _open_and_slice(client, payload, "part2.mp3")
+            sessions.append(second_session)
+            with _upload_mocks(staging, patch_enqueue=False) as (storage, _), \
+                 patch("src.services.storage.get_storage_service", return_value=storage):
+                assert _join_part_post(client, first_session, group, 0, 2).status_code == 202
+                assert _run_join_ingest(first_session, user_id).status == "completed"
+                assert _join_part_post(client, second_session, group, 1, 2).status_code == 202
+
+                from src.services import upload_join as uj
+                original_claim = uj.claim_group
+                entered = threading.Event()
+                release = threading.Event()
+
+                def paused_claim(*args, **kwargs):
+                    entered.set()
+                    assert release.wait(10)
+                    return original_claim(*args, **kwargs)
+
+                db.session.expire_all()
+                with patch("src.services.upload_join.claim_group",
+                           side_effect=paused_claim):
+                    worker, outcome = _start_thread_with_context(
+                        lambda: _run_join_ingest(second_session, user_id).id)
+                    try:
+                        assert entered.wait(10), "worker never reached claim_group"
+                        db.session.expire_all()
+                        assert UploadJoinPart.query.filter_by(
+                            user_id=user_id, group_id=group).count() == 2
+                        discarded = client.delete(f"/upload/join/{group}")
+                        assert discarded.status_code == 200, discarded.data
+                        assert discarded.get_json() == {"success": True, "removed": 2}
+                        assert UploadJoinPart.query.filter_by(
+                            user_id=user_id, group_id=group).count() == 0
+                    finally:
+                        release.set()
+                        worker.join(timeout=15)
+                    assert not worker.is_alive()
+                    assert "error" not in outcome, outcome.get("error")
+                    job_id = outcome["value"]
+
+                db.session.expire_all()
+                assert db.session.get(ProcessingJob, job_id).status == "completed"
+                assert db.session.get(RecordingSession, second_session).status == "aborted"
+                assert db.session.get(RecordingSession, first_session).status == "finalized"
+                assert uj.group_is_discarded(user_id, group)
+                assert UploadJoinPart.query.filter_by(
+                    user_id=user_id, group_id=group).count() == 0
+                assert Recording.query.filter_by(user_id=user_id).count() == 0
+                assert ProcessingJob.query.filter_by(
+                    user_id=user_id, job_type="merge").count() == 0
+                assert len(storage.uploaded) == 2
+                assert len(storage.deleted) == 2
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_discard_after_claim_stops_the_worker_from_joining():
+    """DELETE after claim preserves the claimed parts in its own transaction;
+    the paused worker's create then sees the tombstone and removes them
+    instead of creating or queueing a joined recording."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_pause_create")
+        user_id = user.id
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        staging = os.path.join(upload_folder, f"stg_{uuid.uuid4().hex[:6]}")
+        sessions = []
+        try:
+            first_session = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(first_session)
+            second_session = _open_and_slice(client, payload, "part2.mp3")
+            sessions.append(second_session)
+            with _upload_mocks(staging, patch_enqueue=False) as (storage, _), \
+                 patch("src.services.storage.get_storage_service", return_value=storage):
+                assert _join_part_post(client, first_session, group, 0, 2).status_code == 202
+                assert _run_join_ingest(first_session, user_id).status == "completed"
+                assert _join_part_post(client, second_session, group, 1, 2).status_code == 202
+
+                from src.services import upload_join as uj
+                original_create = uj.create_joined_recording
+                entered = threading.Event()
+                release = threading.Event()
+
+                def paused_create(*args, **kwargs):
+                    entered.set()
+                    assert release.wait(10)
+                    return original_create(*args, **kwargs)
+
+                db.session.expire_all()
+                with patch("src.services.upload_join.create_joined_recording",
+                           side_effect=paused_create):
+                    worker, outcome = _start_thread_with_context(
+                        lambda: _run_join_ingest(second_session, user_id).id)
+                    try:
+                        assert entered.wait(10), "worker never reached create_joined_recording"
+                        db.session.expire_all()
+                        claimed = UploadJoinPart.query.filter_by(
+                            user_id=user_id, group_id=group).all()
+                        assert len(claimed) == 2
+                        assert all(p.claimed_at is not None for p in claimed)
+                        discarded = client.delete(f"/upload/join/{group}")
+                        assert discarded.status_code == 200, discarded.data
+                        assert discarded.get_json() == {"success": True, "removed": 0}
+                        db.session.expire_all()
+                        still = UploadJoinPart.query.filter_by(
+                            user_id=user_id, group_id=group).all()
+                        assert len(still) == 2
+                        assert all(p.claimed_at is not None for p in still)
+                    finally:
+                        release.set()
+                        worker.join(timeout=15)
+                    assert not worker.is_alive()
+                    assert "error" not in outcome, outcome.get("error")
+                    job_id = outcome["value"]
+
+                db.session.expire_all()
+                assert db.session.get(ProcessingJob, job_id).status == "completed"
+                assert db.session.get(RecordingSession, second_session).status == "aborted"
+                assert db.session.get(RecordingSession, first_session).status == "finalized"
+                assert uj.group_is_discarded(user_id, group)
+                assert UploadJoinPart.query.filter_by(
+                    user_id=user_id, group_id=group).count() == 0
+                assert Recording.query.filter_by(user_id=user_id).count() == 0
+                assert ProcessingJob.query.filter_by(
+                    user_id=user_id, job_type="merge").count() == 0
+                assert sorted(storage.deleted) == sorted(
+                    f"local://{key}" for _path, key in storage.uploaded)
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_discard_while_finalize_is_in_flight_before_claim_refuses_it():
+    """A pre-finalize session has no join_group yet; DELETE commits the
+    tombstone, and the paused finalize must then refuse rather than claim
+    the session and enqueue a job."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_preclaim_race")
+        user_id = user.id
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        sessions = []
+        try:
+            session_id = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(session_id)
+            from src.services import upload_join as uj
+            original_parse = uj.parse_join_fields
+            entered = threading.Event()
+            release = threading.Event()
+
+            def paused_parse(form):
+                parsed = original_parse(form)
+                entered.set()
+                assert release.wait(10)
+                return parsed
+
+            with patch("src.services.upload_join.parse_join_fields",
+                       side_effect=paused_parse):
+                worker, outcome = _start_thread_with_context(
+                    lambda: _post_join_part_in_context(session_id, user_id, group))
+                try:
+                    assert entered.wait(10), "finalize never reached parse_join_fields"
+                    db.session.expire_all()
+                    row = db.session.get(RecordingSession, session_id)
+                    assert row.status == "recording"
+                    assert row.join_group is None
+                    discarded = client.delete(f"/upload/join/{group}")
+                    assert discarded.status_code == 200, discarded.data
+                    assert discarded.get_json() == {"success": True, "removed": 0}
+                finally:
+                    release.set()
+                    worker.join(timeout=15)
+                assert not worker.is_alive()
+                assert "error" not in outcome, outcome.get("error")
+                status_code, body = outcome["value"]
+
+            assert status_code == 409, body
+            assert body["code"] == "join_group_discarded"
+            db.session.expire_all()
+            assert db.session.get(RecordingSession, session_id).status == "aborted"
+            assert UploadJoinPart.query.filter_by(
+                user_id=user_id, group_id=group).count() == 0
+            assert Recording.query.filter_by(user_id=user_id).count() == 0
+            assert ProcessingJob.query.filter_by(user_id=user_id).count() == 0
+            assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_discard_while_a_claimed_finalize_is_in_flight_refuses_it():
+    """DELETE aborts a finalizing join session; the paused finalize then
+    rechecks the tombstone under the group lock and enqueues nothing."""
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_finalize_race")
+        user_id = user.id
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        sessions = []
+        try:
+            session_id = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(session_id)
+            import src.api.recording_sessions as sessions_api
+            original_finalize = sessions_api._finalize_sliced_join_into_job
+            entered = threading.Event()
+            release = threading.Event()
+
+            def paused_finalize(session, join, replayed=False):
+                entered.set()
+                assert release.wait(10)
+                return original_finalize(session, join, replayed=replayed)
+
+            with patch("src.api.recording_sessions._finalize_sliced_join_into_job",
+                       side_effect=paused_finalize):
+                worker, outcome = _start_thread_with_context(
+                    lambda: _post_join_part_in_context(session_id, user_id, group))
+                try:
+                    assert entered.wait(10), "finalize never reached group recheck"
+                    db.session.expire_all()
+                    row = db.session.get(RecordingSession, session_id)
+                    assert row.status == "finalizing"
+                    assert row.join_group == group
+                    assert row.join_count == 2
+                    assert row.finalize_metadata
+                    discarded = client.delete(f"/upload/join/{group}")
+                    assert discarded.status_code == 200, discarded.data
+                    assert discarded.get_json() == {"success": True, "removed": 0}
+                finally:
+                    release.set()
+                    worker.join(timeout=15)
+                assert not worker.is_alive()
+                assert "error" not in outcome, outcome.get("error")
+                status_code, body = outcome["value"]
+
+            assert status_code == 409, body
+            assert body["code"] == "join_group_discarded"
+            db.session.expire_all()
+            assert db.session.get(RecordingSession, session_id).status == "aborted"
+            assert UploadJoinPart.query.filter_by(
+                user_id=user_id, group_id=group).count() == 0
+            assert Recording.query.filter_by(user_id=user_id).count() == 0
+            assert ProcessingJob.query.filter_by(user_id=user_id).count() == 0
+            assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_a_join_job_whose_slice_vanished_fails_the_session_and_cleans_up():
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_gone")
+        client = app.test_client()
+        _login(client, user)
+        group = uuid.uuid4().hex
+        payload = _payload(SLICE_BYTES)
+        sessions = []
+        try:
+            session_id = _open_and_slice(client, payload, "part1.mp3")
+            sessions.append(session_id)
+            response = _join_part_post(client, session_id, group, 0, 2)
+            assert response.status_code == 202, response.data
+            os.remove(os.path.join(upload_folder, "_sessions", session_id, "chunk-000001.bin"))
+
+            job = _run_join_ingest(session_id, user.id)
+
+            assert job.status == "failed"
+            assert job.retry_count == 1
+            session_row = db.session.get(RecordingSession, session_id)
+            assert session_row.status == "failed"
+            assert "Reassembled 0 bytes" in (session_row.error_message or "")
+            assert not os.path.isdir(os.path.join(upload_folder, "_sessions", session_id))
+            assert UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).count() == 0
+            assert Recording.query.filter_by(user_id=user.id).count() == 0
+        finally:
+            _drop_user_join_data(user, sessions)
+    shutil.rmtree(upload_folder, ignore_errors=True)
+
+
+def test_cleanup_re_enqueues_a_stalled_join_part_as_a_recording_less_job():
+    upload_folder = _tmp_upload_folder()
+    with app.app_context():
+        app.config["UPLOAD_FOLDER"] = upload_folder
+        user = _mk_user("slice_join_cleanup")
+        group = uuid.uuid4().hex
+        session = RecordingSession(
+            user_id=user.id, kind="sliced_upload", status="finalizing",
+            upload_filename="part1.mp3", mime_type="audio/mpeg",
+            upload_total_bytes=SLICE_BYTES, join_group=group,
+            finalize_metadata=json.dumps({
+                "form": {"join_group": group, "join_index": "0",
+                         "join_count": "2"},
+                "recorded_in_app": False,
+            }),
+            last_seen_at=datetime.utcnow() - timedelta(hours=48),
+        )
+        db.session.add(session)
         db.session.commit()
-        _cleanup(db.session.get(Recording, body["id"]), user)
+        session_id = session.id
+        try:
+            cleanup_expired_sessions(app)
+            db.session.expire_all()
+            job = (ProcessingJob.query
+                   .filter_by(user_id=user.id, session_id=session_id,
+                              job_type="ingest_upload")
+                   .one())
+            assert job.recording_id is None
+            assert job.status == "queued"
+            assert json.loads(job.params) == {"session_id": session_id}
+            row = db.session.get(RecordingSession, session_id)
+            assert row.status == "finalizing"
+            assert row.last_seen_at > datetime.utcnow() - timedelta(hours=1)
+        finally:
+            _drop_user_join_data(user, [session_id])
     shutil.rmtree(upload_folder, ignore_errors=True)
 
 

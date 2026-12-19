@@ -201,9 +201,31 @@ def settle_recording(recording, job, ran):
     return 'canceled'
 
 
+_UNSET = object()
+
+
+def _job_session_key(job):
+    """Session id that identifies a job: the column, else params.session_id."""
+    session_id = getattr(job, 'session_id', None)
+    if session_id is not None:
+        return session_id
+    raw = getattr(job, 'params', None)
+    if not raw:
+        return None
+    try:
+        params = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return None
+    if isinstance(params, dict):
+        value = params.get('session_id')
+        return str(value) if value is not None else None
+    return None
+
+
 def _view(job):
     """The fields of a job that outlive its row."""
     return SimpleNamespace(id=job.id, job_type=job.job_type, recording_id=job.recording_id,
+                           session_id=getattr(job, 'session_id', None),
                            user_id=job.user_id, restore_state=job.restore_state,
                            provider_task=job.provider_task, params=job.params)
 
@@ -223,7 +245,7 @@ def _cancel_dependents(parent):
     from src.models import ProcessingJob
     from src.services import job_control
 
-    if parent.job_type not in _TRANSCRIPTION_SIDE:
+    if parent.job_type not in _TRANSCRIPTION_SIDE or parent.recording_id is None:
         return
     others = ProcessingJob.query.filter(
         ProcessingJob.recording_id == parent.recording_id,
@@ -257,6 +279,10 @@ def _cancel_remote(view):
 def _audit_cancel(view, recording):
     """recording.job.canceled, in the transaction of the cancel. The kind is
     the job type, a name from the code."""
+    if view.recording_id is None:
+        # A recording-less job (a deferred join part) has no recording audit
+        # row; its own admin action is audited by job_actions.
+        return
     from src.services import audit
     audit.record_in_tx('recording.job.canceled', recording_id=view.recording_id,
                        recording_owner_id=recording.user_id if recording is not None else None,
@@ -297,7 +323,8 @@ def cancel_job(job_id):
             delete(ProcessingJob).where(ProcessingJob.id == job_id, ProcessingJob.status == 'queued')
         ).rowcount
         if removed:
-            recording = db.session.get(Recording, view.recording_id)
+            recording = (db.session.get(Recording, view.recording_id)
+                         if view.recording_id is not None else None)
             outcome = settle_recording(recording, view, ran=False) if recording else 'unchanged'
             _cancel_dependents(view)
             _audit_cancel(view, recording)
@@ -310,7 +337,9 @@ def cancel_job(job_id):
 
         if job_control.request_cancel(job_id):
             _cancel_dependents(view)
-            _audit_cancel(view, db.session.get(Recording, view.recording_id))
+            recording = (db.session.get(Recording, view.recording_id)
+                         if view.recording_id is not None else None)
+            _audit_cancel(view, recording)
             db.session.commit()
             # The service stops working on the audio now, not at the
             # worker's next poll. The mark is committed first: the worker
@@ -327,12 +356,17 @@ def cancel_job(job_id):
 
 # --- the worker side ------------------------------------------------------------
 
-def _another_job(job, recording_id, created_at):
+def _another_job(job, recording_id, created_at, session_id=_UNSET):
     """The row has the id of the canceled job but is a later job (#675)."""
-    return job.recording_id != recording_id or (created_at is not None and job.created_at != created_at)
+    if job.recording_id != recording_id or (created_at is not None and job.created_at != created_at):
+        return True
+    if session_id is not _UNSET and _job_session_key(job) != session_id:
+        return True
+    return False
 
 
-def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_created_at=None):
+def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_created_at=None,
+                        session_id=_UNSET):
     """Remove a running job that stopped for a cancel and settle its recording.
 
     Called by the job queue in the worker thread, after the job's code has
@@ -348,7 +382,7 @@ def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_create
     # The job's code wrote the recording from its own session.
     db.session.expire_all()
     job = db.session.get(ProcessingJob, job_id)
-    if job is None or _another_job(job, recording_id, job_created_at):
+    if job is None or _another_job(job, recording_id, job_created_at, session_id):
         return
     view = _view(job)
     # The WhisperX connector removes its job at the poll that sees the
@@ -361,7 +395,8 @@ def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_create
         logger.warning(f"Could not remove the ASR job of canceled job {job_id}: {type(e).__name__}")
 
     outcome = 'unchanged'
-    recording = db.session.get(Recording, recording_id)
+    recording = (db.session.get(Recording, recording_id)
+                 if recording_id is not None else None)
     replaced = (recording is not None and loaded_created_at is not None
                 and recording.created_at != loaded_created_at)
     if recording is not None and not replaced:
@@ -381,7 +416,7 @@ def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_create
         _cancel_dependents(view)
 
     job = db.session.get(ProcessingJob, job_id)
-    if job is not None and not _another_job(job, recording_id, job_created_at):
+    if job is not None and not _another_job(job, recording_id, job_created_at, session_id):
         db.session.delete(job)
     db.session.commit()
     logger.info(f"Job {job_id} canceled while it ran; recording {recording_id}: {outcome}")

@@ -157,6 +157,31 @@ class SlicedUploadIngestDeferred(Exception):
     """
 
 
+_UNSET = object()
+
+
+def _job_session_key(job):
+    """Session id that identifies a job: the column, else params.session_id.
+
+    Older rows and tests create jobs with the session id only in params, and
+    the column may be absent from a row created before the migration.
+    """
+    session_id = getattr(job, 'session_id', None)
+    if session_id is not None:
+        return session_id
+    raw = getattr(job, 'params', None)
+    if not raw:
+        return None
+    try:
+        params = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return None
+    if isinstance(params, dict):
+        value = params.get('session_id')
+        return str(value) if value is not None else None
+    return None
+
+
 def job_progress_writer(job_id, kind='chunks'):
     """A callback that stores ``(done, total)`` on a running job.
 
@@ -424,7 +449,8 @@ class FairJobQueue:
 
                         # Also update Recording.status to reflect active processing
                         from src.models import Recording
-                        recording = db.session.get(Recording, candidate_job.recording_id)
+                        recording = (db.session.get(Recording, candidate_job.recording_id)
+                                     if candidate_job.recording_id is not None else None)
                         # A conversion leaves the recording QUEUED: its
                         # transcription is queued next, and the status should
                         # not go from PROCESSING back to QUEUED (#543).
@@ -535,9 +561,10 @@ class FairJobQueue:
         # The id alone does not name this job: SQLite gives a new job the id
         # of a deleted row that held the highest id (#675).
         job_created_at = job.created_at
+        job_session_id = _job_session_key(job)
 
         def own_job():
-            return self._own_job(job_id, recording_id, job_created_at)
+            return self._own_job(job_id, recording_id, job_created_at, session_id=job_session_id)
 
         with self._app_context():
             from src.database import db
@@ -554,13 +581,14 @@ class FairJobQueue:
                     logger.error(f"Job {job_id} not found when trying to process")
                     return
 
-                # Get recording
-                recording = db.session.get(Recording, recording_id)
-                if not recording:
+                # Get recording (a recording-less job names a session instead)
+                recording = (db.session.get(Recording, recording_id)
+                             if recording_id is not None else None)
+                if recording_id is not None and not recording:
                     raise ValueError(f"Recording {recording_id} not found")
                 # Tells this recording from a later upload that received its
                 # id after a delete (SQLite reuses the highest id, #597).
-                loaded_created_at = recording.created_at
+                loaded_created_at = recording.created_at if recording is not None else None
 
                 # Webhook fan-out for "started" events (#275) is now
                 # emitted INSIDE each job handler after the
@@ -606,34 +634,36 @@ class FairJobQueue:
                 # still marked completed. Background jobs (translation,
                 # Inquire chunks) send no webhooks or emails.
                 terminal_error = None
-                if not is_background(job_type):
+                if recording_id is not None and not is_background(job_type):
                     try:
                         terminal_error = self._terminal_failure_error(job_type, recording_id, runner_outcome)
                     except Exception as e:
                         logger.warning(f"Outcome check on job {job_id} failed: {e}")
 
-                if terminal_error:
-                    # The transcription ended FAILED without raising: it
-                    # returned no text (#406) or the transcription budget
-                    # was used up. The job ran to its end, so the notices
-                    # are those of a failed transcription, sent once (#595
-                    # left both silent).
-                    self._emit_failure_notices(job_type, recording_id, terminal_error, job_id)
-                elif runner_outcome is SUMMARY_QUEUED:
-                    # The summary job ends the processing and sends the
-                    # notices of the transcription (D#663).
-                    try:
-                        self._settle_handed_off(recording_id)
-                    except Exception as e:
-                        logger.warning(f"Check of the summary job after job {job_id} failed: {describe_error(e)}")
-                elif not is_background(job_type):
-                    self._emit_completion_notices(
-                        'transcribe' if is_auto_summary(job_type, params) else job_type, recording_id, job_id)
+                if recording_id is not None:
+                    if terminal_error:
+                        # The transcription ended FAILED without raising: it
+                        # returned no text (#406) or the transcription budget
+                        # was used up. The job ran to its end, so the notices
+                        # are those of a failed transcription, sent once (#595
+                        # left both silent).
+                        self._emit_failure_notices(job_type, recording_id, terminal_error, job_id)
+                    elif runner_outcome is SUMMARY_QUEUED:
+                        # The summary job ends the processing and sends the
+                        # notices of the transcription (D#663).
+                        try:
+                            self._settle_handed_off(recording_id)
+                        except Exception as e:
+                            logger.warning(f"Check of the summary job after job {job_id} failed: {describe_error(e)}")
+                    elif not is_background(job_type):
+                        self._emit_completion_notices(
+                            'transcribe' if is_auto_summary(job_type, params) else job_type, recording_id, job_id)
 
             except job_control.JobCanceled:
                 # The owner canceled the job and its code stopped at a safe
                 # point. Not a failure: no retry, no webhook, no email.
-                self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at)
+                self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at,
+                                      session_id=job_session_id)
 
             except Exception as e:
                 error_str = str(e)
@@ -647,9 +677,11 @@ class FairJobQueue:
                     pass
 
                 from src.tasks.processing import RecordingDeletedDuringJob
-                current = db.session.get(Recording, recording_id)
-                if (current is None or isinstance(e, RecordingDeletedDuringJob)
-                        or (loaded_created_at is not None and current.created_at != loaded_created_at)):
+                current = (db.session.get(Recording, recording_id)
+                           if recording_id is not None else None)
+                if (recording_id is not None
+                        and (current is None or isinstance(e, RecordingDeletedDuringJob)
+                             or (loaded_created_at is not None and current.created_at != loaded_created_at))):
                     # Deleted while the job ran, or the id now belongs to a
                     # new upload (#597): nothing to retry or report, and the
                     # row with this id is not this job's to write. The job
@@ -665,7 +697,8 @@ class FairJobQueue:
                 if control.cancel_requested():
                     # The job failed while a cancel was waiting for its next
                     # safe point: the cancel decides, and no failure is reported.
-                    self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at)
+                    self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at,
+                                          session_id=job_session_id)
                     return
 
                 from src.services.meeting_bots.service import MeetingBotTargetMismatch
@@ -694,8 +727,13 @@ class FairJobQueue:
                 log_failure(logger, logging.ERROR, f"Job {job_id} ({job_type}) for recording {recording_id} failed",
                             e, traceback=True)
 
-                # Check if this is a permanent error that shouldn't be retried
-                is_permanent_error = getattr(e, 'permanent', False) or self._is_permanent_error(error_str)
+                # Check if this is a permanent error that shouldn't be retried.
+                # A recording-less job has no recording to mark FAILED through
+                # the retry path, so every failure is permanent.
+                if recording_id is None:
+                    is_permanent_error = True
+                else:
+                    is_permanent_error = getattr(e, 'permanent', False) or self._is_permanent_error(error_str)
 
                 # From here on error_str is what is stored, shown, and sent by
                 # webhook and email: the provider's short message, without
@@ -723,7 +761,8 @@ class FairJobQueue:
                         job.retry_count += 1
 
                         # Only retry if: not a permanent error AND under retry limit
-                        if not is_permanent_error and job.retry_count < MAX_RETRIES:
+                        if (recording_id is not None and not is_permanent_error
+                                and job.retry_count < MAX_RETRIES):
                             # Re-queue for retry
                             job.status = 'queued'
                             job.started_at = None
@@ -743,7 +782,8 @@ class FairJobQueue:
                             # No attempt is left to poll a job still saved from
                             # this one, so it is removed from the ASR service.
                             self._release_remote_task(job)
-                            recording = db.session.get(Recording, recording_id)
+                            recording = (db.session.get(Recording, recording_id)
+                                         if recording_id is not None else None)
 
                             if is_permanent_error:
                                 logger.info(f"Job {job_id} failed with permanent error (no retry): {describe_error(e)}")
@@ -800,7 +840,7 @@ class FairJobQueue:
                             # see the eventual success or permanent failure
                             # that follows the retry loop. Background jobs send
                             # no webhooks or emails.
-                            notify_failure = not is_background(job_type)
+                            notify_failure = recording_id is not None and not is_background(job_type)
 
                         db.session.commit()
                 except _ROW_GONE:
@@ -899,14 +939,14 @@ class FairJobQueue:
                     f"outcome was stored; nothing more is stored or sent")
 
     @staticmethod
-    def _own_job(job_id, recording_id, created_at):
+    def _own_job(job_id, recording_id, created_at, session_id=_UNSET):
         """The row of a claimed job, read fresh; None when it is gone.
 
         Also None when the id now names another job: deleting a recording
         deletes its jobs, and SQLite gives the next new job the id of a
         deleted row that held the highest id (#675). A stale worker must not
-        complete, retry or delete that job. The recording and the creation
-        time read at the claim tell the two apart.
+        complete, retry or delete that job. The recording, the session and the
+        creation time read at the claim tell the two apart.
         """
         from src.database import db
         from src.models import ProcessingJob
@@ -918,14 +958,22 @@ class FairJobQueue:
             logger.info(f"Job {job_id} was removed while it ran and its id now names another job; "
                         f"that job is left alone")
             return None
+        if session_id is not _UNSET and _job_session_key(job) != session_id:
+            logger.info(f"Job {job_id} was removed while it ran and its id now names another job "
+                        f"for session {session_id}; that job is left alone")
+            return None
         return job
 
     @staticmethod
-    def _finish_canceled(job_id, recording_id, loaded_created_at=None, job_created_at=None):
+    def _finish_canceled(job_id, recording_id, loaded_created_at=None, job_created_at=None,
+                         session_id=_UNSET):
         """Remove a canceled job and settle its recording (src/services/job_cancel.py)."""
         try:
             from src.services.job_cancel import finish_canceled_job
-            finish_canceled_job(job_id, recording_id, loaded_created_at, job_created_at=job_created_at)
+            kwargs = {'job_created_at': job_created_at}
+            if session_id is not _UNSET:
+                kwargs['session_id'] = session_id
+            finish_canceled_job(job_id, recording_id, loaded_created_at, **kwargs)
         except Exception as e:
             logger.error(f"Could not finish the cancel of job {job_id}: {describe_error(e)}", exc_info=True)
             try:
@@ -1088,22 +1136,29 @@ class FairJobQueue:
         )
 
     def _run_ingest_upload(self, job, recording, params, job_type=None):
-        """Fill a sliced upload's placeholder recording off the request path.
+        """Fill a sliced upload off the request path.
 
-        The request has already created the recording and answered with its
-        id; this job reassembles the slices and runs the ordinary upload
-        pipeline into that row, so hashing, probing and conversion never
-        hold a request slot. A failure marks the session and the placeholder
-        failed and removes the slices (see
-        :func:`src.api.recording_sessions.run_sliced_upload_ingest`).
+        A non-join sliced upload has a placeholder recording already created
+        by the request, whose id the client has; this job reassembles the
+        slices and runs the ordinary upload pipeline into that row. A join
+        part has no placeholder recording (recording is None) and instead
+        stores its part and, when it completes, group, creates the joined
+        recording off the request path. Hashing, probing and conversion never
+        hold a request slot. Failures mark the session (and placeholder when
+        there is one) failed and remove the slices.
         """
         from src.models import RecordingSession
         from src.database import db
         from src.api.recording_sessions import run_sliced_upload_ingest
 
-        session_id = (params or {}).get('session_id')
+        session_id = (params or {}).get('session_id') or getattr(job, 'session_id', None)
         if not session_id:
             raise ValueError("ingest_upload job missing required 'session_id' param")
+
+        if recording is None:
+            from src.api.recording_sessions import run_sliced_join_ingest
+            run_sliced_join_ingest(session_id, user_id=job.user_id)
+            return
 
         # Never let a mismatched job write to a recording it does not own.
         sess = db.session.get(RecordingSession, session_id)
@@ -1228,27 +1283,49 @@ class FairJobQueue:
         job_type: str,
         params: Dict[str, Any] = None,
         is_new_upload: bool = False,
-        restore_state: Dict[str, Any] = None
+        restore_state: Dict[str, Any] = None,
+        *,
+        _in_transaction: bool = False
     ) -> int:
         """
         Add a job to the database queue.
 
         Args:
             user_id: ID of the user who owns this job
-            recording_id: ID of the recording to process
+            recording_id: ID of the recording to process, or None for an
+                ``ingest_upload`` of a recording-less join part session
             job_type: Type of job (transcribe, summarize, reprocess_transcription, reprocess_summary)
             params: Optional parameters for the job
             is_new_upload: True if this is a new file upload (for cleanup on failure)
             restore_state: What a reprocess cleared before it queued this job
                 (job_cancel.snapshot_for_reprocess), put back by a cancel
+            _in_transaction: Internal. Commit the caller's current transaction
+                together with the job, so a lock held by the caller also
+                serialises the enqueue against competing writers.
 
         Returns:
             The created job ID
         """
-        with self._app_context():
+        if _in_transaction and not self._in_own_app_context():
+            raise RuntimeError("in-transaction enqueue requires the caller's app context")
+        with self._app_context(reuse=_in_transaction):
             from src.database import db
-            from src.models import ProcessingJob, Recording
+            from src.models import ProcessingJob, Recording, RecordingSession
             from sqlalchemy.exc import IntegrityError
+
+            session_id = None
+            if isinstance(params, dict) and params.get('session_id') is not None:
+                session_id = str(params.get('session_id'))
+
+            if recording_id is None:
+                if job_type != 'ingest_upload':
+                    raise ValueError(f"Only ingest_upload jobs may have no recording (got {job_type})")
+                if not session_id:
+                    raise ValueError("ingest_upload job without a recording requires params['session_id']")
+                session = db.session.get(RecordingSession, session_id)
+                if session is None or session.user_id != user_id:
+                    raise ValueError(
+                        f"Recording session {session_id} not found for user {user_id}")
 
             # Take this session's connection before the lock (D564). A
             # thread that holds the lock must never wait for the pool: with
@@ -1257,22 +1334,35 @@ class FairJobQueue:
             db.session.connection()
 
             with self._enqueue_lock:
-                # Check for existing active job of the SAME TYPE for this recording
-                # Allow different job types to coexist (e.g., transcribe and summarize)
-                existing = ProcessingJob.query.filter(
-                    ProcessingJob.recording_id == recording_id,
-                    ProcessingJob.job_type == job_type,
-                    ProcessingJob.status.in_(['queued', 'processing'])
-                ).first()
+                # Check for existing active job of the SAME TYPE for this
+                # recording (or session, when there is no recording). Allow
+                # different job types to coexist (e.g., transcribe and summarize)
+                if recording_id is None:
+                    active = (
+                        ProcessingJob.session_id == session_id,
+                        ProcessingJob.job_type == job_type,
+                        ProcessingJob.status.in_(['queued', 'processing']),
+                    )
+                else:
+                    active = (
+                        ProcessingJob.recording_id == recording_id,
+                        ProcessingJob.job_type == job_type,
+                        ProcessingJob.status.in_(['queued', 'processing']),
+                    )
+                existing = ProcessingJob.query.filter(*active).first()
 
                 if existing:
-                    logger.warning(f"Job of type {job_type} already exists for recording {recording_id}: {existing.id}")
+                    if _in_transaction:
+                        db.session.commit()
+                    logger.warning(f"Job of type {job_type} already exists for "
+                                   f"{'recording ' + str(recording_id) if recording_id is not None else 'session ' + str(session_id)}: {existing.id}")
                     return existing.id
 
                 # Create new job
                 job = ProcessingJob(
                     user_id=user_id,
                     recording_id=recording_id,
+                    session_id=session_id,
                     job_type=job_type,
                     params=json.dumps(params) if params else None,
                     is_new_upload=is_new_upload,
@@ -1280,8 +1370,10 @@ class FairJobQueue:
                 )
                 db.session.add(job)
 
-                # Update recording status based on job type
-                recording = db.session.get(Recording, recording_id)
+                # Update recording status based on job type (a recording-less
+                # job has no recording yet: the join creates it when it runs)
+                recording = (db.session.get(Recording, recording_id)
+                             if recording_id is not None else None)
                 if recording:
                     if is_background(job_type):
                         # Leave recording status untouched.
@@ -1301,19 +1393,16 @@ class FairJobQueue:
                 except IntegrityError:
                     # Another process inserted an active job between our check
                     # and this commit. The partial unique index on
-                    # (recording_id, job_type) rejected ours: answer with the
-                    # winner so callers still see one job id per recording and
-                    # type.
+                    # (recording_id, job_type) or (session_id, job_type)
+                    # rejected ours: answer with the winner so callers still
+                    # see one job id per recording/session and type.
                     db.session.rollback()
-                    existing = ProcessingJob.query.filter(
-                        ProcessingJob.recording_id == recording_id,
-                        ProcessingJob.job_type == job_type,
-                        ProcessingJob.status.in_(['queued', 'processing'])
-                    ).first()
+                    existing = ProcessingJob.query.filter(*active).first()
                     if existing:
                         logger.info(
-                            f"Job of type {job_type} was created concurrently for recording "
-                            f"{recording_id}: {existing.id}"
+                            f"Job of type {job_type} was created concurrently for "
+                            f"{'recording ' + str(recording_id) if recording_id is not None else 'session ' + str(session_id)}: "
+                            f"{existing.id}"
                         )
                         return existing.id
                     raise
@@ -1323,27 +1412,36 @@ class FairJobQueue:
                     self.start()
 
                 queue_name = queue_name_for(job_type)
-                logger.info(f"Enqueued {queue_name} job {job.id} (type={job_type}) for user {user_id}, recording {recording_id}")
+                logger.info(f"Enqueued {queue_name} job {job.id} (type={job_type}) for user {user_id}, "
+                            f"recording {recording_id}, session {session_id}")
                 return job.id
 
     def purge_orphaned_jobs(self):
-        """Delete the jobs whose recording no longer exists; returns how many.
+        """Delete jobs whose recording or session no longer exists; returns how many.
 
         The foreign key cascades only where the database enforces it, and
         SQLite runs without foreign keys, so a recording removed outside
-        delete_recording_completely leaves its jobs behind (#625).
+        delete_recording_completely leaves its jobs behind (#625). A
+        recording-less job (a deferred join part) belongs to its session: it
+        is orphaned when that session is gone or the job never named one.
         """
         with self._app_context():
             from src.database import db
-            from src.models import ProcessingJob, Recording
+            from src.models import ProcessingJob, Recording, RecordingSession
 
-            orphans = ProcessingJob.query.filter(ProcessingJob.recording_id.notin_(db.select(Recording.id)))
+            orphans = ProcessingJob.query.filter(db.or_(
+                db.and_(ProcessingJob.recording_id.isnot(None),
+                        ProcessingJob.recording_id.notin_(db.select(Recording.id))),
+                db.and_(ProcessingJob.recording_id.is_(None),
+                        db.or_(ProcessingJob.session_id.is_(None),
+                               ProcessingJob.session_id.notin_(db.select(RecordingSession.id)))),
+            ))
             for job in orphans.filter(ProcessingJob.provider_task.isnot(None)).all():
                 self._release_remote_task(job)
             deleted = orphans.delete(synchronize_session=False)
             db.session.commit()
             if deleted:
-                logger.info(f"Purged {deleted} jobs of deleted recordings")
+                logger.info(f"Purged {deleted} orphaned jobs")
             return deleted
 
     def recover_orphaned_jobs(self):
@@ -1359,12 +1457,13 @@ class FairJobQueue:
 
             # Canceled, and the worker stopped with the process before its
             # next safe point: the cancel is finished here, not run again.
-            canceled = [(job.id, job.recording_id) for job in ProcessingJob.query.filter(
-                ProcessingJob.status == 'processing',
-                ProcessingJob.cancel_requested_at.isnot(None)
-            ).all()]
-            for job_id, recording_id in canceled:
-                self._finish_canceled(job_id, recording_id)
+            canceled = [(job.id, job.recording_id, _job_session_key(job))
+                        for job in ProcessingJob.query.filter(
+                            ProcessingJob.status == 'processing',
+                            ProcessingJob.cancel_requested_at.isnot(None)
+                        ).all()]
+            for job_id, recording_id, session_id in canceled:
+                self._finish_canceled(job_id, recording_id, session_id=session_id)
 
             orphaned = ProcessingJob.query.filter(
                 ProcessingJob.status == 'processing'

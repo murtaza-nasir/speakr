@@ -24,7 +24,7 @@ from src.database import db
 from src.utils.filenames import content_disposition, download_extension, download_fallback_name
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
 from src.models import (GroupMembership, InternalShare, ProcessingJob, Recording,
-                        RecordingTag, SystemSetting, Tag, TranscriptChunk,
+                        RecordingSession, RecordingTag, SystemSetting, Tag, TranscriptChunk,
                         TranscriptTemplate, User)
 from src.models.recording_status import IN_PROGRESS_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
 from src.utils import is_transcription_error, md_to_html
@@ -2288,28 +2288,42 @@ def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename,
                       trim_start=None, trim_end=None, processing_source='upload'):
     """Store one file of a join; the file that completes the group creates the recording."""
     from src.services.upload_join import (
-        store_part, claim_group, create_joined_recording, joined_recording, received_count)
+        store_part, claim_group, create_joined_recording, joined_recording,
+        received_count, join_write_blocked)
     group, index, count = join
-    store_part(owner, join, filepath, original_filename=original_filename, file_size=file_size,
-               mime_type=mime_type, duration=duration, meeting_date=meeting_date,
-               storage=storage, now=now, trim_start=trim_start, trim_end=trim_end)
 
-    parts = claim_group(owner.id, group, count)
-    if parts is None:
+    def _blocked_or_pending():
         recording = joined_recording(owner.id, group)
         if recording is not None:
             response_data = recording.to_dict(viewer_user=owner)
-        else:
-            response_data = {'join_pending': True, 'join_group': group, 'join_index': index,
-                             'received': received_count(owner.id, group), 'total': count}
+            if duplicate_warning:
+                response_data['duplicate_warning'] = duplicate_warning
+            return jsonify(response_data), success_status
+        if join_write_blocked(owner.id, group):
+            return jsonify(api_error('join_group_discarded')), 409
+        response_data = {'join_pending': True, 'join_group': group, 'join_index': index,
+                         'received': received_count(owner.id, group), 'total': count}
         if duplicate_warning:
             response_data['duplicate_warning'] = duplicate_warning
         return jsonify(response_data), success_status
+
+    part = store_part(owner, join, filepath, original_filename=original_filename,
+                      file_size=file_size, mime_type=mime_type, duration=duration,
+                      meeting_date=meeting_date, storage=storage, now=now,
+                      trim_start=trim_start, trim_end=trim_end)
+    if part is None:
+        return _blocked_or_pending()
+
+    parts = claim_group(owner.id, group, count)
+    if parts is None:
+        return _blocked_or_pending()
 
     recording = create_joined_recording(
         owner, parts, title=title, notes=notes, folder=folder, tags=tags,
         prompt_variables=prompt_variables, transcribe_params=transcribe_params,
         source=processing_source)
+    if recording is None:
+        return _blocked_or_pending()
     current_app.logger.info(f"Joined {count} uploaded files into recording {recording.id}")
     from src.services.recording_create import announce_created
     announce_created(recording)
@@ -2320,12 +2334,108 @@ def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename,
     return jsonify(response_data), success_status
 
 
+@recordings_bp.route('/upload/join/<string:group>', methods=['GET'])
+@login_required
+def upload_join_status(group):
+    """State of a deferred upload join for the dialog's completion poll.
+
+    A group is joined once its joined recording exists, failed when one of
+    its sliced parts failed, and pending otherwise. Total comes from the
+    stored parts or, before any part is stored, the form saved on a
+    finalizing session. A group with neither parts nor live sessions is
+    unknown to this user.
+    """
+    from src.models.upload_join import UploadJoinPart
+    from src.services.upload_join import (
+        parse_join_fields, joined_recording, received_count, JoinError,
+    )
+    parts = UploadJoinPart.query.filter_by(
+        user_id=current_user.id, group_id=group).order_by(UploadJoinPart.part_index).all()
+    sessions = RecordingSession.query.filter_by(
+        user_id=current_user.id, join_group=group).all()
+    relevant = [s for s in sessions if s.status not in ('aborted', 'expired')]
+    if not parts and not relevant:
+        return jsonify(api_error('join_group_not_found')), 404
+
+    recording = joined_recording(current_user.id, group)
+    if recording is None:
+        for s in relevant:
+            if s.finalized_recording_id:
+                found = db.session.get(Recording, s.finalized_recording_id)
+                if found is not None and found.user_id == current_user.id:
+                    recording = found
+                    break
+
+    total = parts[0].part_count if parts else 0
+    if not total:
+        from src.models.upload_join import UploadJoinGroup
+        group_row = UploadJoinGroup.query.filter_by(
+            user_id=current_user.id, group_id=group).first()
+        if group_row is not None and group_row.part_count:
+            total = group_row.part_count
+    if not total:
+        for s in relevant:
+            if s.join_count:
+                total = s.join_count
+                break
+    if not total:
+        for s in relevant:
+            try:
+                metadata = json.loads(s.finalize_metadata or '{}') or {}
+            except (TypeError, ValueError):
+                metadata = {}
+            form = metadata.get('form') if isinstance(metadata, dict) else None
+            if not isinstance(form, dict):
+                continue
+            try:
+                parsed = parse_join_fields(form)
+            except JoinError:
+                continue
+            if parsed and parsed[0] == group:
+                total = parsed[2]
+                break
+
+    failed_sessions = [s for s in relevant if s.status == 'failed']
+    error = None
+    if recording is not None:
+        state = 'joined'
+    elif failed_sessions:
+        failed = max(failed_sessions,
+                     key=lambda s: s.last_seen_at or s.created_at or datetime.min)
+        state = 'failed'
+        error = failed.error_message
+    else:
+        state = 'pending'
+    return jsonify({
+        'join_group': group,
+        'state': state,
+        'received': received_count(current_user.id, group),
+        'total': total,
+        'recording_id': recording.id if recording is not None else None,
+        'recording': recording.to_dict(viewer_user=current_user) if recording is not None else None,
+        'failed': state == 'failed',
+        'error': error,
+    })
+
+
 @recordings_bp.route('/upload/join/<string:group>', methods=['DELETE'])
 @login_required
 def discard_upload_join(group):
     """Discard the uploaded parts of a join the dialog gave up on."""
-    from src.services.upload_join import discard_group
-    removed = discard_group(current_user.id, group)
+    from src.api.recording_sessions import _remove_session_dir
+    from src.services.upload_join import discard_join_group
+    removed, locators, aborted_ids = discard_join_group(current_user.id, group)
+    for session_id in aborted_ids:
+        _remove_session_dir(session_id)
+    if locators:
+        from src.services.storage import get_storage_service
+        storage = get_storage_service()
+        for locator in locators:
+            try:
+                storage.delete(locator, missing_ok=True)
+            except Exception as e:
+                current_app.logger.warning(
+                    f"Could not delete discarded join part media: {e}")
     return jsonify({'success': True, 'removed': removed})
 
 
@@ -3073,6 +3183,7 @@ def get_job_queue_status():
         # Inquire chunk jobs run unseen after a recording is completed.
         all_jobs = ProcessingJob.query.filter(
             ProcessingJob.user_id == current_user.id,
+            ProcessingJob.recording_id.isnot(None),
             ProcessingJob.job_type.notin_(job_queue.jobs_for_queue('index')),
             db.or_(
                 ProcessingJob.status.in_(['queued', 'processing']),

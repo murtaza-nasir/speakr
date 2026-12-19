@@ -185,10 +185,26 @@ def retry(job_id, user, *, admin=False):
     if job.status != 'failed':
         return _refuse(job, user, admin, 'admin.job.retried', 'job_retry_failed_only', 400, {'action': RETRY})
 
+    # A recording-less job belongs to a sliced-upload session; once that
+    # session ended there is nothing left for a retry to ingest.
+    if job.recording_id is None:
+        from src.models import RecordingSession
+        from src.models.recording_session import RECORDING_SESSION_ENDED
+        session = (db.session.get(RecordingSession, job.session_id)
+                   if job.session_id else None)
+        if session is None or session.status in RECORDING_SESSION_ENDED:
+            return _refuse(job, user, admin, 'admin.job.retried',
+                           'job_session_ended', 409, {'action': RETRY})
+
     # Only one job of a type may be queued or running per recording
-    # (ux_processing_job_active_type), so a newer one blocks the retry.
+    # (ux_processing_job_active_type), or per session for a recording-less
+    # job (ux_processing_job_active_session), so a newer one blocks the retry.
+    if job.recording_id is None:
+        active_key = ProcessingJob.session_id == job.session_id
+    else:
+        active_key = ProcessingJob.recording_id == job.recording_id
     active = ProcessingJob.query.filter(
-        ProcessingJob.recording_id == job.recording_id,
+        active_key,
         ProcessingJob.job_type == job.job_type,
         ProcessingJob.status.in_(ACTIVE_JOB_STATES),
     ).first()
@@ -307,7 +323,8 @@ def delete(job_id, user, *, admin=False):
 
     recording_deleted = False
     if job.status == 'failed' and job.is_new_upload:
-        recording = db.session.get(Recording, job.recording_id)
+        recording = (db.session.get(Recording, job.recording_id)
+                     if job.recording_id is not None else None)
         if recording:
             if recording.audio_path:
                 from src.utils.log_filters import loggable_error

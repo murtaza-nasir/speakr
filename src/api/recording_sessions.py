@@ -35,10 +35,12 @@ answers with a placeholder Recording row in ``STITCHING`` status and
 enqueues an ``ingest_upload`` job; the worker (see
 :func:`run_sliced_upload_ingest`) byte-joins the slices and runs the same
 ``ingest_uploaded_recording`` pipeline ``POST /upload`` uses, filling that
-placeholder. The request therefore never hashes, probes or converts the
-file. A join part is the one exception: the request that completes a join
-must return the joined recording id synchronously, so join parts keep the
-synchronous path (see ``_finalize_sliced_join_part``).
+placeholder. A join part has no placeholder recording: its request answers
+``join_pending`` and enqueues a recording-less ``ingest_upload`` job tied to
+its session; the worker (see :func:`run_sliced_join_ingest`) joins its
+slices and stores the part, and the part that completes the group creates
+the joined recording off the request thread. The request therefore never
+hashes, probes or converts the file in either path.
 
 The recorder path is async too: its endpoint creates a placeholder
 Recording row in ``STITCHING`` status, enqueues a ``stitch`` job via the
@@ -65,6 +67,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from datetime import datetime, timedelta
 
 from flask import Blueprint, request, jsonify, current_app
@@ -130,12 +133,11 @@ def _max_chunk_bytes():
 def _ingest_heartbeat_seconds():
     """How often an in-progress ingest stamps the session it is working on.
 
-    A sliced upload's ingest runs in a job, and a join part still runs inside
-    the request. Either way its liveness cannot be inferred from any timeout:
-    under gunicorn's ``gthread`` worker, which is what Speakr ships,
-    ``--timeout`` bounds the accept loop's silence, not a request's duration
-    (``notify()`` fires every iteration regardless of what the thread pool is
-    doing), so a request in a pool thread is never aborted. An ingest
+    A sliced upload's ingest runs in a job, both for the placeholder path and
+    for a join part. Its liveness cannot be inferred from any timeout: under
+    gunicorn's ``gthread`` worker, which is what Speakr ships, ``--timeout``
+    bounds the accept loop's silence, not a job's duration (``notify()`` fires
+    every iteration regardless of what the thread pool is doing). An ingest
     therefore says so itself, every interval, and a session whose stamp has
     gone quiet for three intervals is one whose worker is gone.
     """
@@ -766,25 +768,119 @@ class ReassembledUpload(FileStorage):
         shutil.move(self._path, dst)
 
 
+def _load_finalize_metadata(session):
+    """Decode the session's stored finalize metadata, {} when unusable."""
+    try:
+        metadata = json.loads(session.finalize_metadata or '{}') or {}
+    except (TypeError, ValueError):
+        metadata = {}
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _upload_metadata_from_request():
+    """The upload form fields and quota decision to remember for the job.
+
+    Runs in the request because the job later has neither the multipart form
+    nor the request's authentication/token context. The browser's IANA zone is
+    recorded here too, while the request still knows it.
+    """
+    from src.services.recording_ingestion import upload_recorded_in_app
+    form = request.form.to_dict()
+    recorded_in_app = upload_recorded_in_app(current_user, request.form)
+    client_timezone = form.get('client_timezone')
+    if client_timezone:
+        from src.utils.timezones import record_browser_timezone
+        record_browser_timezone(current_user, client_timezone)
+    return form, recorded_in_app
+
+
+def _session_join_fields(session):
+    """(group, index, count) for a join session, else None.
+
+    A new session stored its full form in finalize_metadata; once it ends
+    that metadata is cleared, so the retry's request form is the fallback
+    (which also covers sessions from before ``join_group`` was saved).
+    """
+    from src.services.upload_join import parse_join_fields, JoinError
+
+    sources = []
+    metadata = _load_finalize_metadata(session)
+    stored_form = metadata.get('form')
+    if isinstance(stored_form, dict):
+        sources.append(stored_form)
+    try:
+        sources.append(request.form.to_dict())
+    except RuntimeError:
+        pass
+    for source in sources:
+        try:
+            parsed = parse_join_fields(source)
+        except JoinError:
+            continue
+        if parsed and (not session.join_group or parsed[0] == session.join_group):
+            return parsed
+    if not session.join_group:
+        return None
+    # The group is known but its form is gone (or incomplete): recover the
+    # count from the parts, the saved column or the request when possible.
+    from src.models.upload_join import UploadJoinPart
+    parts = UploadJoinPart.query.filter_by(user_id=session.user_id, group_id=session.join_group).all()
+    total = parts[0].part_count if parts else (session.join_count or 0)
+    index = 0
+    try:
+        raw_index = request.form.get('join_index')
+        if raw_index is not None and str(raw_index).strip().lstrip('-').isdigit():
+            index = int(str(raw_index).strip())
+    except RuntimeError:
+        pass
+    return session.join_group, index, total
+
+
+def _is_join_session(session):
+    if session.join_group:
+        return True
+    if session.finalized_recording_id:
+        return False
+    return _session_join_fields(session) is not None
+
+
+def _join_pending_body(user_id, join, *, replayed=False):
+    from src.services.upload_join import received_count
+    group, index, count = join
+    body = {
+        'join_pending': True,
+        'join_group': group,
+        'join_index': index,
+        'received': received_count(user_id, group),
+        'total': count,
+    }
+    if replayed:
+        body['idempotent_replay'] = True
+    return body
+
+
 @recording_sessions_bp.route('/upload/session/<string:session_id>/finalize-upload', methods=['POST'])
 @login_required
 def finalize_sliced_upload(session_id):
     """Reassemble a sliced file upload and ingest it.
 
     The body is the same multipart form ``POST /upload`` takes, minus the
-    file part: the bytes come from the session's slices instead. The
-    response exposes the recording id as ``id``, exactly as that endpoint's
-    response does, so a client can treat the two transports interchangeably.
+    file part: the bytes come from the session's slices instead. A non-join
+    upload's response exposes the placeholder recording id as ``id``, exactly
+    as that endpoint's response does; its job fills that row. A join part
+    answers with ``join_pending`` and a recording-less job stores the part,
+    creating the joined recording when its part completes the group.
 
-    Ingestion is deferred: the request claims the session, creates a
-    placeholder Recording, stores the form on the session and enqueues an
-    ``ingest_upload`` job, then answers with that recording. The job
-    byte-joins the slices and runs the ordinary upload pipeline (hash,
-    duplicate detection, probe, conversion, storage, tags/folder and the
-    transcription kickoff), so no request thread is held for the hashing,
-    probing or conversion. Concurrent calls are claimed atomically so only
-    one of them creates a recording, and a retry replays the recording the
-    first call created, including while its job is still running.
+    Ingestion is deferred: the request claims the session, stores the form
+    (and for a join part its group) on the session and enqueues an
+    ``ingest_upload`` job, then answers immediately. The job byte-joins the
+    slices and runs the ordinary upload pipeline (hash, duplicate detection,
+    probe, conversion, storage, tags/folder and the transcription kickoff),
+    so no request thread is held for the hashing, probing or conversion.
+    Concurrent calls are claimed atomically so only one of them creates a
+    recording (or join job). A retry replays the placeholder, or for a join
+    part re-enqueues the recording-less job while it is finalizing and
+    reports the group's joined recording once it exists.
 
     The session is claimed BEFORE its directory is read, because a slice
     POST still in flight would otherwise be able to land between the
@@ -794,21 +890,9 @@ def finalize_sliced_upload(session_id):
     of ingesting as a truncated recording.
 
     A session already ``finalizing`` is claimable again only when its
-    placeholder is missing (see :func:`_ingest_abandoned_after_seconds`):
-    with a recording id there is nothing to recover, and the retry replays
-    that recording instead.
-
-    One case stays synchronous on purpose. A request carrying
-    ``join_group``/``join_index``/``join_count`` is one part of a
-    multi-file join; the part that completes the group creates and returns
-    the joined recording, and the upload dialog depends on receiving that
-    id in this response. Deferring a join part would answer only
-    ``join_pending`` for the completing part, leaving the dialog waiting
-    for a recording that no later request reports. Join parts therefore
-    keep the in-request pipeline, hash and probe included. This exclusion
-    is deliberate and conservative, not an oversight; joins should move
-    to the deferred path in a separate change that also adjusts the client
-    to learn the joined recording's id asynchronously.
+    placeholder is missing and its heartbeat is stale (see
+    :func:`_ingest_abandoned_after_seconds`): with a recording id there is
+    nothing to recover, and the retry replays that recording instead.
     """
     session = db.session.get(RecordingSession, session_id)
     err = _ensure_owned(session)
@@ -829,23 +913,41 @@ def finalize_sliced_upload(session_id):
     if session.status == 'finalizing' and session.finalized_recording_id:
         return _replay_sliced_upload_response(session)
 
+    # A join part has no placeholder recording. While finalizing, its retry
+    # discovers a joined recording or re-enqueues the recording-less job.
+    if session.status == 'finalizing' and _is_join_session(session):
+        return _replay_sliced_upload_response(session)
+
     if session.status not in ('recording', 'finalizing'):
         return jsonify({
             **api_error('session_cannot_finalize', status=session.status),
         }), 409
 
-    # Decided before claiming so the branch is visible in one place: a join
-    # part keeps the synchronous path (see the docstring), everything else
-    # is deferred. An invalid join form is refused here with the same answer
-    # ingest would give.
-    from src.services.upload_join import parse_join_fields, JoinError
+    # An invalid join form is refused here with the same answer ingest would
+    # give, before the session is claimed.
+    from src.services.upload_join import parse_join_fields, lock_group, JoinError
     try:
         join = parse_join_fields(request.form)
     except JoinError as e:
         return jsonify({'error': str(e)}), 400
 
+    join_payload = None
+    if join:
+        form, recorded_in_app = _upload_metadata_from_request()
+        join_payload = json.dumps({'form': form, 'recorded_in_app': recorded_in_app})
+
     now = datetime.utcnow()
     abandoned_before = now - timedelta(seconds=_ingest_abandoned_after_seconds())
+    claim_values = {'status': 'finalizing', 'last_seen_at': now}
+    if join:
+        group_row = lock_group(current_user.id, join[0], join[2])
+        if group_row.discarded_at is not None:
+            db.session.rollback()
+            _abort_join_session(session.id)
+            return jsonify(api_error('join_group_discarded')), 409
+        claim_values['join_group'] = join[0]
+        claim_values['join_count'] = join[2]
+        claim_values['finalize_metadata'] = join_payload
     claimed = db.session.query(RecordingSession).filter(
         RecordingSession.id == session.id,
         db.or_(
@@ -855,20 +957,28 @@ def finalize_sliced_upload(session_id):
                 RecordingSession.last_seen_at < abandoned_before,
             ),
         ),
-    ).update({'status': 'finalizing', 'last_seen_at': now}, synchronize_session=False)
+    ).update(claim_values, synchronize_session=False)
     if not claimed:
         db.session.rollback()
         return jsonify(api_error('session_already_finalizing')), 409
     db.session.commit()
+    db.session.expire(session)
 
     dir_path = _session_dir(session.id)
     slice_paths = session_chunk_paths(dir_path)
-    slice_bytes = sum(os.path.getsize(p) for p in slice_paths)
+    try:
+        slice_bytes = sum(os.path.getsize(p) for p in slice_paths)
+    except OSError:
+        slice_bytes = 0
     if not slice_paths or slice_bytes != session.upload_total_bytes:
-        _fail_sliced_upload(session, (
+        message = (
             f'Reassembled {slice_bytes} bytes from {len(slice_paths)} slices, '
             f'expected {session.upload_total_bytes}'
-        ))
+        )
+        if join:
+            _fail_sliced_join_upload(session, message, join[0])
+        else:
+            _fail_sliced_upload(session, message)
         return jsonify({
             **api_error('slice_size_mismatch'),
             'received_bytes': slice_bytes,
@@ -876,56 +986,69 @@ def finalize_sliced_upload(session_id):
         }), 409
 
     if join:
-        return _finalize_sliced_join_part(session, dir_path, slice_paths)
+        return _finalize_sliced_join_into_job(session, join)
     return _finalize_sliced_into_ingest_job(session)
 
 
-def _finalize_sliced_join_part(session, dir_path, slice_paths):
-    """Run one part of a multi-file join through the synchronous pipeline.
+def _finalize_sliced_join_into_job(session, join, replayed=False):
+    """Enqueue the recording-less ingest job for one join part.
 
-    Deliberately excluded from the deferred path: the part that completes
-    the group must create and return the joined recording in its own
-    response, and the upload dialog uses that id to collapse the group's
-    queue entries. A deferred part could only answer ``join_pending``, so
-    the completing part's recording would exist with no response carrying
-    its id. Hash, duplicate detection, probe and conversion therefore still
-    run in this request for join parts. Moving joins to the deferred path
-    needs a client change that fetches the joined recording's id after the
-    group completes; until then this carve-out is intentional.
+    The request has no recording to hand back: the joined recording is
+    created by whichever part completes the group, and the client discovers
+    it through GET /upload/join/<group> or its own history. The job carries
+    only the session id; the form and group are on the session row.
     """
-    joined_path = os.path.join(dir_path, 'joined.bin')
-    with _ingest_heartbeat(session.id):
-        try:
-            byte_join(slice_paths, joined_path)
-        except OSError as e:
-            current_app.logger.error(f"Could not join slices for session {session.id}: {e}")
-            _fail_sliced_upload(session, f'Could not reassemble slices: {e}')
-            return jsonify(api_error('slice_reassembly_failed')), 500
-
-        from src.api.recordings import ingest_uploaded_recording
-        result = ingest_uploaded_recording(
-            owner=current_user,
-            uploaded_file=ReassembledUpload(joined_path, session.upload_filename),
-            form=request.form,
-            original_filename=session.upload_filename,
+    group, index, count = join
+    from src.services.upload_join import lock_group
+    session_id = session.id
+    user_id = session.user_id
+    group_row = lock_group(user_id, group, count)
+    if group_row.discarded_at is not None:
+        db.session.rollback()
+        _abort_join_session(session_id)
+        return jsonify(api_error('join_group_discarded')), 409
+    live = (RecordingSession.query
+            .filter_by(id=session_id, user_id=user_id)
+            .populate_existing()
+            .first())
+    if (live is None or live.status != 'finalizing'
+            or (live.join_group is not None and live.join_group != group)):
+        status = live.status if live is not None else 'aborted'
+        db.session.rollback()
+        return jsonify({
+            **api_error('session_cannot_finalize', status=status),
+        }), 409
+    if live.join_group is None:
+        live.join_group = group
+    if live.join_count is None:
+        live.join_count = count
+    if group_row.part_count is None:
+        group_row.part_count = count
+    body = _join_pending_body(user_id, join, replayed=replayed)
+    try:
+        # Enqueue in this transaction so the group lock still held here
+        # serialises the job insert with a discard: the job row and the
+        # session updates commit atomically before a discard can win.
+        job_queue.enqueue(
+            user_id=session.user_id,
+            recording_id=None,
+            job_type='ingest_upload',
+            params={'session_id': session.id},
+            is_new_upload=True,
+            _in_transaction=True,
         )
-
-    response, status = result if isinstance(result, tuple) else (result, 200)
-    if 200 <= status < 300:
-        body = response.get_json(silent=True) or {}
-        session.status = 'finalized'
-        session.finalized_at = datetime.utcnow()
-        session.finalized_recording_id = body.get('id')
-        session.last_seen_at = datetime.utcnow()
-        # The file name is on the recording now. A retry of this request is
-        # answered from the recording, and the resume check of the browser
-        # reads kind, size and status only.
-        session.upload_filename = None
+        # A patched/replayed enqueue may not have committed the caller's
+        # transaction; committing here also releases the group lock.
         db.session.commit()
-        _remove_session_dir(session.id)
-    else:
-        _fail_sliced_upload(session, f'Ingestion rejected the upload (HTTP {status})')
-    return result
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(
+            f"Could not enqueue ingest job for join part session {session.id}: {e}")
+        return jsonify({
+            **body,
+            'queue_error': unexpected_error_body(e)['error'],
+        }), 500
+    return jsonify(body), 202
 
 
 def _finalize_sliced_into_ingest_job(session):
@@ -939,16 +1062,7 @@ def _finalize_sliced_into_ingest_job(session):
     storage and the transcription kickoff all still run in the ordinary
     pipeline, just off the request thread.
     """
-    from src.services.recording_ingestion import upload_recorded_in_app
-
-    form = request.form.to_dict()
-    recorded_in_app = upload_recorded_in_app(current_user, request.form)
-    # The browser's zone is a fact about this request, and ingestion later
-    # runs without one, so it is recorded here rather than left to the job.
-    client_timezone = form.get('client_timezone')
-    if client_timezone:
-        from src.utils.timezones import record_browser_timezone
-        record_browser_timezone(current_user, client_timezone)
+    form, recorded_in_app = _upload_metadata_from_request()
     from src.services.recording_create import new_recording
     recording = new_recording(
         current_user.id,
@@ -1006,15 +1120,50 @@ class SlicedUploadIngestError(Exception):
     permanent = True
 
 
-def _complete_sliced_upload_session(session):
-    """Mark a session finalized and reclaim its directory."""
-    session.status = 'finalized'
-    session.finalized_at = datetime.utcnow()
-    session.last_seen_at = datetime.utcnow()
-    session.upload_filename = None
-    session.finalize_metadata = None
-    db.session.commit()
-    _remove_session_dir(session.id)
+def _conditional_session_update(session_id, criteria, values):
+    """Conditional update of one session, retrying a SQLite busy snapshot."""
+    from sqlalchemy.exc import OperationalError
+    attempts = 0
+    while True:
+        try:
+            updated = db.session.query(RecordingSession).filter(
+                RecordingSession.id == session_id, *criteria,
+            ).update(values, synchronize_session=False)
+            db.session.commit()
+            return updated
+        except OperationalError as e:
+            db.session.rollback()
+            if 'locked' in str(e).lower() and attempts < 100:
+                attempts += 1
+                time.sleep(min(0.01 * attempts, 0.05))
+                continue
+            raise
+
+
+def _complete_sliced_upload_session(session, finalized_recording_id=None):
+    """Mark a session finalized and reclaim its directory.
+
+    The update is conditional on the session still finalizing: a group
+    discard that aborted the session while its job was running must not be
+    overwritten by the job's late completion.
+    """
+    session_id = session.id
+    now = datetime.utcnow()
+    values = {
+        'status': 'finalized',
+        'finalized_at': now,
+        'last_seen_at': now,
+        'upload_filename': None,
+        'finalize_metadata': None,
+    }
+    if finalized_recording_id is not None:
+        values['finalized_recording_id'] = finalized_recording_id
+    completed = _conditional_session_update(
+        session_id, (RecordingSession.status == 'finalizing',), values)
+    db.session.expire(session)
+    if completed:
+        _remove_session_dir(session_id)
+    return bool(completed)
 
 
 def run_sliced_upload_ingest(session_id, recording_id):
@@ -1056,7 +1205,7 @@ def run_sliced_upload_ingest(session_id, recording_id):
         # Ingestion committed but the session update did not (a crash
         # between them): the recording is already filled, so only the
         # session state and the slices are left to settle.
-        _complete_sliced_upload_session(session)
+        _complete_sliced_upload_session(session, recording.id)
         return
 
     metadata = {}
@@ -1117,8 +1266,7 @@ def run_sliced_upload_ingest(session_id, recording_id):
             delete_attachment_files(recording)
             db.session.delete(recording)
             db.session.commit()
-        session.finalized_recording_id = filled_id
-        _complete_sliced_upload_session(session)
+        _complete_sliced_upload_session(session, filled_id)
         return
 
     body = response.get_json(silent=True) or {}
@@ -1141,6 +1289,200 @@ def run_sliced_upload_ingest(session_id, recording_id):
     raise SlicedUploadIngestError(message)
 
 
+def _discard_join_parts(user_id, group):
+    """Remove a failed group's unclaimed parts and their media, best effort."""
+    if not group:
+        return 0
+    from src.services.upload_join import discard_group
+    try:
+        return discard_group(user_id, group)
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.warning(f"Could not discard join group {group}: {e}")
+        return 0
+
+
+def _fail_sliced_join_upload(session, message, group=None, count=None):
+    """Mark a join part failed, reclaim its slices and drop the group parts.
+
+    Like :func:`_fail_sliced_upload` but for a recording-less join part:
+    the session is the only row this request owns, and its update is
+    conditional so a group discard that already aborted it stands. Returns
+    whether the session row was updated.
+    """
+    from src.services.upload_join import parse_join_fields, remember_group_count, JoinError
+    session_id = session.id
+    user_id = session.user_id
+    group = group or session.join_group
+    declared = count if count is not None else session.join_count
+    if not declared and group:
+        try:
+            metadata = json.loads(session.finalize_metadata or '{}') or {}
+            form = metadata.get('form') if isinstance(metadata, dict) else None
+            parsed = parse_join_fields(form) if isinstance(form, dict) else None
+            if parsed and parsed[0] == group:
+                declared = parsed[2]
+        except (TypeError, ValueError, JoinError):
+            pass
+    now = datetime.utcnow()
+    updated = _conditional_session_update(
+        session_id,
+        (RecordingSession.status.in_(('recording', 'finalizing')),),
+        {
+            'status': 'failed',
+            'error_message': message,
+            'last_seen_at': now,
+            'upload_filename': None,
+            'finalize_metadata': None,
+        },
+    )
+    db.session.expire(session)
+    if updated:
+        _remove_session_dir(session_id)
+    if group:
+        try:
+            remember_group_count(user_id, group, declared)
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.warning(
+                f"Could not remember join group {group} count: {e}")
+        _discard_join_parts(user_id, group)
+    return bool(updated)
+
+
+def run_sliced_join_ingest(session_id, user_id=None):
+    """Deferred half of a join part's sliced upload finalize.
+
+    Called by a recording-less ``ingest_upload`` job. Byte-joins the
+    session's slices and runs the ordinary upload pipeline for one join
+    part: the ordinary join path stores the part and, when it completes
+    the group, creates the joined recording. On success the session is
+    finalized (with the joined recording id only for the part that created
+    it, whose job owns no other record of it). On failure the session and
+    the group are cleaned up and :class:`SlicedUploadIngestError` raised so
+    the job fails without retrying. A duplicate job delivered after the
+    session ended does nothing.
+    """
+    from src.models import User
+    from src.services.upload_join import (
+        parse_join_fields, joined_recording, group_is_discarded, active_join_session,
+        JoinError,
+    )
+
+    session = db.session.get(RecordingSession, session_id)
+    if session is None:
+        raise SlicedUploadIngestError(f'recording session {session_id} not found')
+    if user_id is not None and session.user_id != user_id:
+        raise SlicedUploadIngestError(
+            f'recording session {session_id} does not belong to user {user_id}')
+    if not session.is_sliced_upload:
+        raise SlicedUploadIngestError(
+            f'recording session {session_id} is not a sliced upload')
+    if session.status in ('finalized', 'aborted', 'expired', 'failed'):
+        return
+    if session.status != 'finalizing':
+        raise SlicedUploadIngestError(
+            f'recording session {session_id} is {session.status}, not finalizing')
+
+    metadata = _load_finalize_metadata(session)
+    form = metadata.get('form') if isinstance(metadata.get('form'), dict) else {}
+    recorded_in_app = bool(metadata.get('recorded_in_app'))
+    try:
+        parsed_join = parse_join_fields(form)
+    except JoinError:
+        parsed_join = None
+    group = session.join_group or (parsed_join[0] if parsed_join else None)
+    declared_count = parsed_join[2] if parsed_join else session.join_count
+
+    def fail(message):
+        updated = _fail_sliced_join_upload(session, message, group, declared_count)
+        if updated:
+            raise SlicedUploadIngestError(message)
+
+    if not group or parsed_join is None or parsed_join[0] != group:
+        fail(f'recording session {session_id} has no valid join fields')
+        return
+
+    existing = joined_recording(session.user_id, group)
+    if existing is not None:
+        # A retried job whose group was completed meanwhile: no byte-join
+        # or part store is needed, only the session state and directory.
+        if not _complete_sliced_upload_session(session, existing.id):
+            _remove_session_dir(session.id)
+        return
+
+    if group_is_discarded(session.user_id, group):
+        # The dialog discarded the group before this job stored its part.
+        _abort_join_session(session.id)
+        return
+
+    dir_path = _session_dir(session.id)
+    slice_paths = session_chunk_paths(dir_path)
+    try:
+        slice_bytes = sum(os.path.getsize(p) for p in slice_paths)
+    except OSError as e:
+        current_app.logger.error(f"Could not inspect slices for session {session.id}: {e}")
+        fail(f'Could not reassemble slices: {e}')
+        return
+    if not slice_paths or slice_bytes != session.upload_total_bytes:
+        message = (f'Reassembled {slice_bytes} bytes from {len(slice_paths)} slices, '
+                   f'expected {session.upload_total_bytes}')
+        fail(message)
+        return
+
+    owner = db.session.get(User, session.user_id)
+    if owner is None:
+        fail(f'owner {session.user_id} of recording session {session.id} no longer exists')
+        return
+
+    joined_path = os.path.join(dir_path, 'joined.bin')
+    with active_join_session(session.id, session.user_id, group), \
+            _ingest_heartbeat(session.id):
+        try:
+            byte_join(slice_paths, joined_path)
+        except OSError as e:
+            current_app.logger.error(f"Could not join slices for session {session.id}: {e}")
+            fail(f'Could not reassemble slices: {e}')
+            return
+
+        from src.api.recordings import ingest_uploaded_recording
+        result = ingest_uploaded_recording(
+            owner=owner,
+            uploaded_file=ReassembledUpload(joined_path, session.upload_filename),
+            form=form,
+            original_filename=session.upload_filename,
+            recorded_in_app=recorded_in_app,
+        )
+
+    response, status = result if isinstance(result, tuple) else (result, 200)
+    if 200 <= status < 300:
+        body = response.get_json(silent=True) or {}
+        if not _complete_sliced_upload_session(session, body.get('id')):
+            _remove_session_dir(session_id)
+        return
+
+    body = response.get_json(silent=True) or {}
+    if status == 409 and body.get('code') == 'join_group_discarded':
+        # The dialog discarded the group while this worker was ingesting;
+        # the discard already aborted the session and removed its slices.
+        db.session.expire(session)
+        current = db.session.get(RecordingSession, session_id)
+        if current is None or current.status != 'finalizing':
+            _remove_session_dir(session_id)
+        return
+    if status == 409 and body.get('code') == 'upload_in_progress':
+        # A claim left by a worker that died inside its window. The file is
+        # fine, so the pending session stays finalizing for a later attempt.
+        raise SlicedUploadIngestDeferred(
+            body.get('error') or 'Upload is still being stored')
+    if status == 409 and body.get('code') == 'upload_canceled':
+        _fail_sliced_join_upload(session, body.get('error') or 'Upload canceled',
+                                 group, declared_count)
+        return
+    message = body.get('error') or f'Ingestion rejected the upload (HTTP {status})'
+    fail(message)
+
+
 def _replay_sliced_upload_response(session):
     """Answer a retry of a finalize whose response the client lost.
 
@@ -1150,24 +1492,38 @@ def _replay_sliced_upload_response(session):
     While the placeholder is still ``STITCHING`` the job may have been lost
     with the process that queued it, so the replay enqueues it again; the
     queue dedupes an active job, making the replay safe.
+
+    A join part has no placeholder of its own. Its replay reports the
+    joined recording when the group has one (completing a still-finalizing
+    session), or answers ``join_pending``; while finalizing it re-enqueues
+    the recording-less job, and once finalized it does not enqueue again.
     """
     existing = (db.session.get(Recording, session.finalized_recording_id)
                 if session.finalized_recording_id else None)
-    if existing is None and not session.finalized_recording_id:
-        # A file uploaded as part of a join finalizes without a recording of
-        # its own; the retry carries the same join fields.
-        from src.services.upload_join import parse_join_fields, joined_recording, received_count, JoinError
-        try:
-            join = parse_join_fields(request.form)
-        except JoinError:
-            join = None
-        if join:
-            group, index, count = join
-            existing = joined_recording(current_user.id, group)
+    if existing is not None and existing.user_id != current_user.id:
+        existing = None
+
+    if _is_join_session(session):
+        from src.services.upload_join import joined_recording
+        join = _session_join_fields(session)
+        if join is not None:
             if existing is None:
-                return jsonify({'join_pending': True, 'join_group': group, 'join_index': index,
-                                'received': received_count(current_user.id, group),
-                                'total': count, 'idempotent_replay': True}), 202
+                existing = joined_recording(current_user.id, join[0])
+            if existing is None:
+                if session.status == 'finalizing':
+                    return _finalize_sliced_join_into_job(session, join, replayed=True)
+                return jsonify(_join_pending_body(
+                    current_user.id, join, replayed=True)), 202
+            if existing.user_id != current_user.id:
+                return jsonify({
+                    **api_error('session_recording_gone'),
+                }), 409
+            if session.status == 'finalizing':
+                _complete_sliced_upload_session(session, existing.id)
+            response_data = existing.to_dict(viewer_user=current_user)
+            response_data['idempotent_replay'] = True
+            return jsonify(response_data), 202
+
     if existing is None or existing.user_id != current_user.id:
         return jsonify({
             **api_error('session_recording_gone'),
@@ -1205,21 +1561,34 @@ def _fail_sliced_upload(session, message, recording=None):
     failed after the request had already answered with its id, so the row is
     marked failed with the message the ordinary upload path would have
     returned to the client.
+
+    The session update is conditional on it still recording or finalizing,
+    so a late failure cannot overwrite a discard that already aborted it.
     """
-    session.status = 'failed'
-    session.error_message = message
-    session.last_seen_at = datetime.utcnow()
-    session.upload_filename = None
-    session.finalize_metadata = None
-    if recording is not None:
+    session_id = session.id
+    recording_id = recording.id if recording is not None else None
+    now = datetime.utcnow()
+    updated = db.session.query(RecordingSession).filter(
+        RecordingSession.id == session_id,
+        RecordingSession.status.in_(('recording', 'finalizing')),
+    ).update({
+        'status': 'failed',
+        'error_message': message,
+        'last_seen_at': now,
+        'upload_filename': None,
+        'finalize_metadata': None,
+    }, synchronize_session=False)
+    db.session.expire(session)
+    if recording_id is not None:
         # The ingest may have deleted the row itself (a canceled upload),
         # so re-read it instead of writing to a detached instance.
-        recording = db.session.get(Recording, recording.id)
-    if recording is not None:
-        from src.services.recording_outcome import mark_failed
-        mark_failed(recording, message)
+        recording = db.session.get(Recording, recording_id)
+        if recording is not None:
+            from src.services.recording_outcome import mark_failed
+            mark_failed(recording, message)
     db.session.commit()
-    _remove_session_dir(session.id)
+    if updated:
+        _remove_session_dir(session_id)
 
 
 @recording_sessions_bp.route('/upload/session/<string:session_id>', methods=['DELETE'])
@@ -1256,6 +1625,25 @@ def abort_session(session_id):
     return ('', 204)
 
 
+def _abort_join_session(session_id, now=None):
+    """Abort one join part session and remove its slices. Commits."""
+    now = now or datetime.utcnow()
+    aborted = _conditional_session_update(
+        session_id,
+        (RecordingSession.status.in_(('recording', 'finalizing')),),
+        {
+            'status': 'aborted',
+            'last_seen_at': now,
+            'upload_filename': None,
+            'finalize_metadata': None,
+        },
+    )
+    if aborted:
+        _remove_session_dir(session_id)
+    return bool(aborted)
+
+
+
 # --- Cleanup hook -----------------------------------------------------------
 
 def _owns_finalized_recording(session):
@@ -1289,8 +1677,10 @@ def cleanup_expired_sessions(app=None):
     - ``finalizing`` (already has a placeholder recording) but never reached
       a terminal state → **re-enqueue** the job that finishes it, the stitch
       for a recorder session and the deferred ingest for a sliced upload
-      (enqueue dedupes an already-active job). Bumping ``last_seen_at`` here
-      naturally rate-limits this to once per TTL window.
+      (enqueue dedupes an already-active job). A finalizing join part has
+      no placeholder: its group is on the session, so its recording-less
+      ingest is re-enqueued instead. Bumping ``last_seen_at`` here naturally
+      rate-limits this to once per TTL window.
 
     Returns the number of sessions acted on.
     """
@@ -1322,6 +1712,21 @@ def cleanup_expired_sessions(app=None):
                         f"Auto-finalized abandoned recording session {s.id} "
                         f"({s.chunk_count} chunks) for user {s.user_id}"
                     )
+                elif (s.status == 'finalizing' and s.is_sliced_upload
+                      and s.join_group):
+                    s.last_seen_at = datetime.utcnow()
+                    db.session.commit()
+                    # A join part has no placeholder recording; its job is
+                    # recording-less and finds the session, group and form
+                    # through the session row.
+                    try:
+                        job_queue.enqueue(user_id=s.user_id, recording_id=None,
+                                          job_type='ingest_upload', params={'session_id': s.id},
+                                          is_new_upload=True)
+                        rekicked += 1
+                        app.logger.info(f"Re-enqueued ingest_upload for stalled join session {s.id}")
+                    except Exception as e:
+                        app.logger.warning(f"Could not re-enqueue ingest_upload for join session {s.id}: {e}")
                 elif s.status == 'finalizing' and _owns_finalized_recording(s):
                     s.last_seen_at = datetime.utcnow()
                     db.session.commit()

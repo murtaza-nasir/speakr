@@ -9,6 +9,12 @@ joins the parts' audio (see services/upload_join.py).
 
 A part's row outlives its media by a day, so a retried upload of a part whose
 group was already joined is answered with the joined recording.
+
+UploadJoinGroup is the per-user, per-group coordination row: it serialises
+finalize, ingest, claim and discard of one group (and stores the group's part
+count when no part rows remain). Its ``discarded_at`` tombstone stops an
+in-flight finalize or worker from committing a part or recording after the
+dialog discarded the group.
 """
 
 from datetime import datetime
@@ -37,4 +43,19 @@ class UploadJoinPart(db.Model):
     meeting_date = db.Column(db.DateTime, nullable=True)
     claimed_at = db.Column(db.DateTime, nullable=True)  # set once, when the group is joined
     recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class UploadJoinGroup(db.Model):
+    """Per-user join group coordination row and discard tombstone."""
+    __tablename__ = 'upload_join_group'
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'group_id', name='uq_upload_join_group'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    group_id = db.Column(db.String(64), nullable=False, index=True)
+    part_count = db.Column(db.Integer, nullable=True)
+    discarded_at = db.Column(db.DateTime, nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

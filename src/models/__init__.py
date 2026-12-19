@@ -42,7 +42,7 @@ from .notification import (
 from .processing_job import ProcessingJob
 from .meeting_bot import MeetingBot
 from .recording_session import RecordingSession, RECORDING_SESSION_KINDS, RECORDING_SESSION_STATUSES
-from .upload_join import UploadJoinPart
+from .upload_join import UploadJoinPart, UploadJoinGroup
 from .client_upload import ClientUpload
 from .token_usage import TokenUsage
 from .transcription_usage import TranscriptionUsage
@@ -99,6 +99,7 @@ __all__ = [
     'MeetingBot',
     'RecordingSession',
     'UploadJoinPart',
+    'UploadJoinGroup',
     'ClientUpload',
     'RECORDING_SESSION_KINDS',
     'RECORDING_SESSION_STATUSES',

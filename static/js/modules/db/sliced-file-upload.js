@@ -7,7 +7,9 @@
  * sends the same file as fixed-size byte slices through the
  * recording-session endpoints instead, then POSTs the upload form to
  * /finalize-upload, which byte-joins the slices server-side and ingests
- * the result exactly as POST /upload would.
+ * the result exactly as POST /upload would. A join part's finalize answers
+ * join_pending at once and finishes in a background job, so its joined
+ * recording is followed through GET /upload/join/<group>.
  *
  * SLICE_BYTES mirrors the server's RECORDING_SESSION_MAX_CHUNK_BYTES
  * default; the create response is authoritative, so a deployment that
@@ -393,7 +395,9 @@ function finalizeCouldStillLand(status) {
  * A transport failure or an inconclusive status here is marked resumable:
  * the server may be ingesting at that moment, so the slices have to
  * survive, and a retry gets back the recording that call produced rather
- * than sending the file a second time.
+ * than sending the file a second time. A join part's 202 carries
+ * join_pending instead of an id: the recording appears only once the group
+ * finishes and is found through followJoinGroup.
  */
 async function finalize(sessionId, formData, tokenRef, options) {
     const url = `${SESSION_BASE}/${encodeURIComponent(sessionId)}/finalize-upload`;
@@ -512,6 +516,60 @@ export async function followSlicedUpload(sessionId, options = {}) {
         if (!session) return null;
         if (session.status === 'finalized') return session.finalized_recording_id ?? null;
         if (session.status !== 'finalizing') return null;
+        delay = Math.min(Math.round(delay * 1.5), 10000);
+    }
+    return null;
+}
+
+// How often, and for how long, a deferred join's completion is polled.
+const JOIN_POLL_MS = 2000;
+const JOIN_WAIT_MS = 30 * 60 * 1000;
+
+/**
+ * Follow a deferred join until its group is joined or failed.
+ *
+ * A sliced join part's finalize answers join_pending while its part is
+ * still being stored, so the joined recording appears later under the
+ * group. Reads GET /upload/join/<group> and calls `onUpdate` with every
+ * pending answer (received/total), so a progress row can show the group
+ * filling up. Resolves to the final status ({ state: 'joined'|'failed',
+ * recording, recording_id, error, ... }), or null when the wait runs out,
+ * the server no longer knows the group, or `isCanceled` stops the poll.
+ * A status endpoint that cannot be reached is retried like a slow join.
+ */
+export async function followJoinGroup(group, options = {}) {
+    const wait = options.wait || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    const deadline = Date.now() + (options.maxWaitMs ?? JOIN_WAIT_MS);
+    const url = `/upload/join/${encodeURIComponent(group)}`;
+    let delay = options.firstDelayMs ?? 1500;
+    while (Date.now() < deadline) {
+        await wait(delay);
+        if (options.isCanceled?.()) return null;
+        let response;
+        try {
+            response = await fetch(url, { credentials: 'same-origin' });
+        } catch (_) {
+            delay = Math.min(Math.round(delay * 1.5), 10000);
+            continue;
+        }
+        if (response.status === 404) return null;
+        if (!response.ok) {
+            delay = Math.min(Math.round(delay * 1.5), 10000);
+            continue;
+        }
+        let status;
+        try {
+            status = parseJson(await response.text());
+        } catch (_) {
+            status = null;
+        }
+        if (!status) {
+            delay = Math.min(Math.round(delay * 1.5), 10000);
+            continue;
+        }
+        if (options.isCanceled?.()) return null;
+        if (status.state === 'joined' || status.state === 'failed') return status;
+        try { options.onUpdate?.(status); } catch (_) { /* a progress callback cannot stop the poll */ }
         delay = Math.min(Math.round(delay * 1.5), 10000);
     }
     return null;

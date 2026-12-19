@@ -110,6 +110,7 @@ class _FakeStorage:
     def __init__(self, staging_dir):
         self._staging = staging_dir
         self.uploaded = []
+        self.deleted = []
 
     def get_staging_dir(self):
         os.makedirs(self._staging, exist_ok=True)
@@ -121,6 +122,10 @@ class _FakeStorage:
     def upload_local_file(self, local_path, key, *, content_type=None, delete_source=False):
         self.uploaded.append((local_path, key))
         return _FakeStoredObject(locator=f"local://{key}", key=key)
+
+    def delete(self, locator, missing_ok=True):
+        self.deleted.append(locator)
+        return True
 
     def exists(self, locator):
         return any(locator == f"local://{key}" for _path, key in self.uploaded)

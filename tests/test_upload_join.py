@@ -25,8 +25,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import User, Recording, Tag, Folder, RecordingTag, ProcessingJob
-from src.models.upload_join import UploadJoinPart
+from src.models import User, Recording, Tag, Folder, RecordingTag, ProcessingJob, RecordingSession
+from src.models.upload_join import UploadJoinPart, UploadJoinGroup
 from src.services import upload_join as uj
 
 from tests.support import LoginClient as _Client, login_client
@@ -43,11 +43,17 @@ def ctx(tmp_path):
         db.session.rollback()
         for uid in _users:
             UploadJoinPart.query.filter_by(user_id=uid).delete()
+            UploadJoinGroup.query.filter_by(user_id=uid).delete()
+            RecordingSession.query.filter_by(user_id=uid).delete()
             rec_ids = [r.id for r in Recording.query.filter_by(user_id=uid).all()]
             if rec_ids:
                 RecordingTag.query.filter(RecordingTag.recording_id.in_(rec_ids)).delete(synchronize_session=False)
                 ProcessingJob.query.filter(ProcessingJob.recording_id.in_(rec_ids)).delete(synchronize_session=False)
                 Recording.query.filter(Recording.id.in_(rec_ids)).delete(synchronize_session=False)
+            ProcessingJob.query.filter(
+                ProcessingJob.user_id == uid,
+                ProcessingJob.recording_id.is_(None),
+            ).delete(synchronize_session=False)
             Tag.query.filter_by(user_id=uid).delete()
             Folder.query.filter_by(user_id=uid).delete()
         db.session.commit()
@@ -323,6 +329,164 @@ def test_invalid_join_fields_are_rejected(ctx, fields):
     assert UploadJoinPart.query.filter_by(user_id=user.id).count() == 0
 
 
+# ------------------------------------------------------------ deferred join status
+
+def test_join_status_reports_pending_joined_and_failed(ctx):
+    user = _user()
+    c, group = _client(user), _group()
+
+    with _upload_mocks(ctx):
+        _part(c, group, 0, 2)
+    pending = c.get(f"/upload/join/{group}")
+    assert pending.status_code == 200, pending.data
+    body = pending.get_json()
+    assert body == {
+        "join_group": group, "state": "pending", "received": 1, "total": 2,
+        "recording_id": None, "recording": None, "failed": False, "error": None,
+    }
+
+    with _upload_mocks(ctx):
+        joined = c.post("/upload", data={
+            "join_group": group, "join_index": "1", "join_count": "2",
+            "file": (io.BytesIO(b"second-part"), "part2.mp3"),
+        }, content_type="multipart/form-data").get_json()
+    done = c.get(f"/upload/join/{group}").get_json()
+    assert done["state"] == "joined"
+    assert done["received"] == 2 and done["total"] == 2
+    assert done["recording_id"] == joined["id"]
+    assert done["recording"]["id"] == joined["id"]
+    assert done["failed"] is False and done["error"] is None
+
+    failed_group = _group()
+    failure = RecordingSession(
+        user_id=user.id, kind="sliced_upload", status="failed",
+        join_group=failed_group, error_message="Could not reassemble slices",
+        finalize_metadata=json.dumps({"form": {
+            "join_group": failed_group, "join_index": "0", "join_count": "3",
+        }}),
+    )
+    db.session.add(failure)
+    db.session.commit()
+    failed = c.get(f"/upload/join/{failed_group}").get_json()
+    assert failed["state"] == "failed"
+    assert failed["failed"] is True
+    assert failed["error"] == "Could not reassemble slices"
+    assert failed["received"] == 0 and failed["total"] == 3
+    assert failed["recording_id"] is None and failed["recording"] is None
+
+    # A group whose joined recording exists is reported joined even when a
+    # part of it left a failed session behind.
+    db.session.add(RecordingSession(
+        user_id=user.id, kind="sliced_upload", status="failed",
+        join_group=group, error_message="late failure",
+    ))
+    db.session.commit()
+    still_joined = c.get(f"/upload/join/{group}").get_json()
+    assert still_joined["state"] == "joined"
+    assert still_joined["recording_id"] == joined["id"]
+
+
+def test_join_status_is_scoped_to_the_owner_and_unknown_groups_are_404(ctx):
+    alice, bob = _user(), _user()
+    group = _group()
+    with _upload_mocks(ctx):
+        _part(_client(alice), group, 0, 2)
+    assert _client(bob).get(f"/upload/join/{group}").status_code == 404
+    missing = _client(alice).get(f"/upload/join/{_group()}")
+    assert missing.status_code == 404
+    assert missing.get_json()["code"] == "join_group_not_found"
+
+
+def test_discarding_a_join_aborts_sessions_without_touching_the_job(ctx):
+    user = _user()
+    c, group = _client(user), _group()
+    upload_folder = str(ctx / "uploads")
+    old_folder = app.config.get("UPLOAD_FOLDER")
+    app.config["UPLOAD_FOLDER"] = upload_folder
+    try:
+        session = RecordingSession(
+            user_id=user.id, kind="sliced_upload", status="finalizing",
+            join_group=group, upload_filename="part1.mp3",
+            upload_total_bytes=128, chunk_count=1, bytes_received=128,
+            finalize_metadata=json.dumps({"form": {
+                "join_group": group, "join_index": "0", "join_count": "2",
+            }}),
+        )
+        db.session.add(session)
+        db.session.flush()
+        session_id = session.id
+        job = ProcessingJob(user_id=user.id, recording_id=None, session_id=session_id,
+                            job_type="ingest_upload", params=json.dumps({"session_id": session_id}),
+                            status="queued")
+        db.session.add(job)
+        session_dir = os.path.join(upload_folder, "_sessions", session_id)
+        os.makedirs(session_dir, exist_ok=True)
+        with open(os.path.join(session_dir, "chunk-000001.bin"), "wb") as f:
+            f.write(b"x" * 128)
+        db.session.commit()
+        job_id = job.id
+
+        unclaimed = UploadJoinPart(user_id=user.id, group_id=group, part_index=1, part_count=2,
+                                   audio_path="local://join/unclaimed")
+        claimed = UploadJoinPart(user_id=user.id, group_id=group, part_index=0, part_count=2,
+                                 audio_path="local://join/claimed", claimed_at=datetime.utcnow())
+        db.session.add_all([unclaimed, claimed])
+        db.session.commit()
+        storage = _FakeStorage(ctx)
+        with patch("src.services.storage.get_storage_service", return_value=storage):
+            r = c.delete(f"/upload/join/{group}")
+
+        assert r.status_code == 200
+        assert r.get_json() == {"success": True, "removed": 1}
+        assert storage.deleted == ["local://join/unclaimed"]
+        db.session.expire_all()
+        row = db.session.get(RecordingSession, session_id)
+        assert row.status == "aborted"
+        assert row.upload_filename is None
+        assert row.finalize_metadata is None
+        assert not os.path.isdir(session_dir)
+        job_row = db.session.get(ProcessingJob, job_id)
+        assert job_row is not None
+        assert job_row.status == "queued"
+        assert job_row.session_id == session_id
+        assert {p.audio_path for p in UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).all()} == {
+            "local://join/claimed",
+        }
+    finally:
+        if old_folder is not None:
+            app.config["UPLOAD_FOLDER"] = old_folder
+
+
+def test_discarding_a_join_without_parts_does_not_resolve_storage(ctx):
+    user = _user()
+    c, group = _client(user), _group()
+    upload_folder = str(ctx / "uploads")
+    old_folder = app.config.get("UPLOAD_FOLDER")
+    app.config["UPLOAD_FOLDER"] = upload_folder
+    try:
+        session = RecordingSession(
+            user_id=user.id, kind="sliced_upload", status="finalizing",
+            join_group=group, upload_filename="part1.mp3",
+            upload_total_bytes=0, chunk_count=0, bytes_received=0,
+        )
+        db.session.add(session)
+        db.session.commit()
+        session_id = session.id
+        session_dir = os.path.join(upload_folder, "_sessions", session_id)
+        os.makedirs(session_dir, exist_ok=True)
+        with patch("src.services.storage.get_storage_service") as get_storage:
+            r = c.delete(f"/upload/join/{group}")
+        assert r.status_code == 200
+        assert r.get_json() == {"success": True, "removed": 0}
+        assert not get_storage.called
+        db.session.expire_all()
+        assert db.session.get(RecordingSession, session_id).status == "aborted"
+        assert not os.path.isdir(session_dir)
+    finally:
+        if old_folder is not None:
+            app.config["UPLOAD_FOLDER"] = old_folder
+
+
 # ------------------------------------------------------------ giving up and cleanup
 
 def test_discarding_a_join_removes_its_parts(ctx):
@@ -337,6 +501,75 @@ def test_discarding_a_join_removes_its_parts(ctx):
     assert r.get_json() == {"success": True, "removed": 2}
     assert UploadJoinPart.query.filter_by(user_id=user.id).count() == 0
     assert len(storage.deleted) == 2
+    assert uj.group_is_discarded(user.id, group)
+
+
+def test_a_late_part_of_a_discarded_join_is_refused_without_storing(ctx):
+    user = _user()
+    c, group = _client(user), _group()
+    with _upload_mocks(ctx):
+        _part(c, group, 0, 2)
+    with patch("src.services.storage.get_storage_service", return_value=_FakeStorage(ctx)):
+        discarded = c.delete(f"/upload/join/{group}")
+    assert discarded.status_code == 200
+
+    with _upload_mocks(ctx) as (storage, enqueue, _):
+        late = _part(c, group, 1, 2)
+    assert late.status_code == 409
+    assert late.get_json()["code"] == "join_group_discarded"
+    assert storage.stored == []
+    assert not enqueue.called
+    assert UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).count() == 0
+    assert Recording.query.filter_by(user_id=user.id).count() == 0
+
+
+def test_discarded_group_refuses_store_claim_and_create(ctx):
+    user = _user()
+    group = _group()
+    uj.discard_join_group(user.id, group)
+    staged = ctx / "staged.mp3"
+    staged.write_bytes(b"late")
+    storage = _FakeStorage(ctx)
+    part = uj.store_part(
+        user, (group, 0, 2), str(staged), original_filename="part1.mp3",
+        file_size=4, mime_type="audio/mpeg", duration=1.0,
+        meeting_date=datetime.utcnow(), storage=storage)
+    assert part is None
+    assert len(storage.stored) == 1 and len(storage.deleted) == 1
+    assert UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).count() == 0
+
+    part = UploadJoinPart(
+        user_id=user.id, group_id=group, part_index=0, part_count=2,
+        audio_path="local://join/late", original_filename="part1.mp3",
+        file_size=4, mime_type="audio/mpeg", audio_duration_seconds=1.0)
+    db.session.add(part)
+    db.session.commit()
+    assert uj.claim_group(user.id, group, 2) is None
+    db.session.expire_all()
+    assert db.session.get(UploadJoinPart, part.id).claimed_at is None
+    storage = _FakeStorage(ctx)
+    with patch("src.services.storage.get_storage_service", return_value=storage):
+        assert uj.create_joined_recording(user, [part]) is None
+    assert Recording.query.filter_by(user_id=user.id).count() == 0
+    assert UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).count() == 0
+    assert storage.deleted == ["local://join/late"]
+
+
+def test_failure_cleanup_keeps_the_group_and_its_declared_total(ctx):
+    user = _user()
+    group = _group()
+    with _upload_mocks(ctx):
+        _part(_client(user), group, 0, 3)
+    uj.remember_group_count(user.id, group, 3)
+    removed = uj.discard_group(user.id, group, storage=_FakeStorage(ctx))
+    assert removed == 1
+    assert not uj.group_is_discarded(user.id, group)
+    row = UploadJoinGroup.query.filter_by(user_id=user.id, group_id=group).one()
+    assert row.part_count == 3
+    assert UploadJoinPart.query.filter_by(user_id=user.id, group_id=group).count() == 0
+    with _upload_mocks(ctx):
+        again = _part(_client(user), group, 0, 3)
+    assert again.status_code == 202, again.data
 
 
 def test_cleanup_removes_stale_parts_but_waits_for_a_pending_merge(ctx):
@@ -364,6 +597,21 @@ def test_cleanup_removes_stale_parts_but_waits_for_a_pending_merge(ctx):
     left = {p.group_id for p in UploadJoinPart.query.filter_by(user_id=user.id).all()}
     assert left == {"waiting123", "fresh12345"}
     assert storage.deleted == ["local://a"]
+
+
+def test_cleanup_removes_only_stale_discard_tombstones(ctx):
+    user = _user()
+    old = datetime.utcnow() - timedelta(hours=30)
+    db.session.add_all([
+        UploadJoinGroup(user_id=user.id, group_id="oldgroup123", discarded_at=old),
+        UploadJoinGroup(user_id=user.id, group_id="freshgroup", discarded_at=datetime.utcnow()),
+        UploadJoinGroup(user_id=user.id, group_id="livegroup1", created_at=old),
+    ])
+    db.session.commit()
+    removed = uj.cleanup_stale_parts(storage=_FakeStorage(ctx))
+    assert removed == 1
+    left = {g.group_id for g in UploadJoinGroup.query.filter_by(user_id=user.id).all()}
+    assert left == {"freshgroup", "livegroup1"}
 
 
 # ------------------------------------------------------------ the merge job

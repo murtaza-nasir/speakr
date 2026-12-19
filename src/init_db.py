@@ -386,6 +386,100 @@ def unique_upload_idempotency_key(app, engine):
     drop_index_if_exists(engine, 'ix_recording_user_idem', 'recording')
 
 
+def _make_processing_job_recording_nullable(engine, app):
+    """Make processing_job.recording_id nullable on SQLite.
+
+    drop_not_null() cannot swap this column in place because the table's own
+    FOREIGN KEY (recording_id) REFERENCES recording (id) ON DELETE CASCADE
+    makes SQLite refuse to DROP COLUMN. Rebuild just this table inside one
+    transaction, preserving every column, value, foreign key and index, and
+    make the one constraint change.
+    """
+    raw_connection = engine.raw_connection()
+    try:
+        dbapi_connection = raw_connection.driver_connection
+        previous_isolation = dbapi_connection.isolation_level
+        dbapi_connection.isolation_level = None
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute('PRAGMA foreign_keys = OFF')
+            cursor.execute('BEGIN IMMEDIATE')
+            columns = cursor.execute('PRAGMA table_info("processing_job")').fetchall()
+            recording = next((row for row in columns if row[1] == 'recording_id'), None)
+            if recording is None or recording[3] == 0:
+                cursor.execute('ROLLBACK')
+                return False
+            indexes = cursor.execute(
+                "SELECT name, sql FROM sqlite_master "
+                "WHERE type = 'index' AND tbl_name = 'processing_job' AND sql IS NOT NULL"
+            ).fetchall()
+            foreign_keys = cursor.execute('PRAGMA foreign_key_list("processing_job")').fetchall()
+            old_names = {row[1] for row in columns}
+
+            # session_id was added just before this helper; if an old database
+            # could not get it through ADD COLUMN, include it in the rebuild.
+            if 'session_id' not in old_names:
+                columns.append((len(columns), 'session_id', 'VARCHAR(36)', 0, None, 0))
+                foreign_keys.append((max((row[0] for row in foreign_keys), default=-1) + 1,
+                                     0, 'recording_session', 'session_id', 'id',
+                                     'NO ACTION', 'SET NULL', 'NONE'))
+
+            defs = []
+            for _cid, name, sql_type, notnull, default, _pk in columns:
+                definition = f'"{name}" {sql_type or "TEXT"}'
+                if notnull and name != 'recording_id':
+                    definition += ' NOT NULL'
+                if default is not None:
+                    definition += f' DEFAULT {default}'
+                defs.append(definition)
+            pk_columns = [row[1] for row in sorted(columns, key=lambda row: row[5]) if row[5]]
+            if pk_columns:
+                defs.append('PRIMARY KEY (' + ', '.join(f'"{name}"' for name in pk_columns) + ')')
+
+            grouped_fks = {}
+            for row in foreign_keys:
+                grouped_fks.setdefault(row[0], []).append(row)
+            for rows in grouped_fks.values():
+                rows.sort(key=lambda row: row[1])
+                target = rows[0][2]
+                from_cols = ', '.join(f'"{row[3]}"' for row in rows)
+                to_cols = ', '.join(f'"{row[4] or "id"}"' for row in rows)
+                clause = f'FOREIGN KEY({from_cols}) REFERENCES "{target}" ({to_cols})'
+                if rows[0][6] and rows[0][6] != 'NO ACTION':
+                    clause += f' ON DELETE {rows[0][6]}'
+                if rows[0][5] and rows[0][5] != 'NO ACTION':
+                    clause += f' ON UPDATE {rows[0][5]}'
+                defs.append(clause)
+
+            cursor.execute('ALTER TABLE "processing_job" RENAME TO "processing_job__migrating"')
+            cursor.execute('CREATE TABLE "processing_job" (' + ', '.join(defs) + ')')
+            names = ', '.join(f'"{row[1]}"' for row in columns)
+            cursor.execute(
+                f'INSERT INTO "processing_job" ({names}) '
+                f'SELECT {names} FROM "processing_job__migrating"'
+            )
+            cursor.execute('DROP TABLE "processing_job__migrating"')
+            for _name, sql in indexes:
+                cursor.execute(sql)
+            cursor.execute('COMMIT')
+        except Exception:
+            try:
+                cursor.execute('ROLLBACK')
+            except Exception:
+                pass
+            raise
+        finally:
+            try:
+                cursor.execute('PRAGMA foreign_keys = ON')
+            except Exception:
+                pass
+            cursor.close()
+            dbapi_connection.isolation_level = previous_isolation
+    finally:
+        raw_connection.close()
+    return True
+
+
 def _run_migrations(app, engine):
     """Apply every schema migration. Assumes the migration lock is held."""
     failures = []
@@ -994,8 +1088,32 @@ def _run_migrations(app, engine):
         add_column('recording_session', 'kind', "VARCHAR(20) DEFAULT 'recorder'")
         add_column('recording_session', 'upload_filename', 'VARCHAR(255)')
         add_column('recording_session', 'upload_total_bytes', 'BIGINT')
+        add_column('recording_session', 'join_group', 'VARCHAR(64)')
+        add_column('recording_session', 'join_count', 'INTEGER')
         if create_index_if_not_exists(engine, 'ix_recording_session_kind', 'recording_session', 'kind'):
             app.logger.info("Added index on recording_session.kind")
+        if create_index_if_not_exists(engine, 'ix_recording_session_join_group', 'recording_session', 'join_group'):
+            app.logger.info("Added index on recording_session.join_group")
+
+    with _migration_section(app, failures, "recording-less processing jobs"):
+        # A deferred sliced-upload join runs before any recording exists, so a
+        # processing job may name a session instead of a recording.
+        add_column('processing_job', 'session_id',
+                   'VARCHAR(36) REFERENCES recording_session (id) ON DELETE SET NULL')
+        if create_index_if_not_exists(engine, 'ix_processing_job_session_id', 'processing_job', 'session_id'):
+            app.logger.info("Added index on processing_job.session_id")
+        try:
+            columns = {col['name']: col for col in inspect(engine).get_columns('processing_job')}
+            recording_column = columns.get('recording_id')
+            if recording_column is not None and not recording_column.get('nullable', True):
+                if engine.dialect.name == 'sqlite':
+                    changed = _make_processing_job_recording_nullable(engine, app)
+                else:
+                    changed = drop_not_null(engine, 'processing_job', 'recording_id')
+                if changed:
+                    app.logger.info("Made processing_job.recording_id nullable")
+        except Exception as e:
+            app.logger.warning(f"Could not make processing_job.recording_id nullable: {e}")
 
     with _migration_section(app, failures, "group creators and permission grants"):
         # Who created each group (#576). Existing groups keep NULL: their
@@ -1121,7 +1239,7 @@ def _run_migrations(app, engine):
                 with engine.begin() as conn:
                     dupes = conn.execute(text(
                         "SELECT recording_id, job_type, MAX(id) FROM processing_job "
-                        "WHERE status IN ('queued', 'processing') "
+                        "WHERE recording_id IS NOT NULL AND status IN ('queued', 'processing') "
                         "GROUP BY recording_id, job_type HAVING COUNT(*) > 1"
                     )).fetchall()
                     for recording_id, job_type, keep_id in dupes:
@@ -1138,10 +1256,34 @@ def _run_migrations(app, engine):
                             "Marked duplicate active processing jobs as failed in %d groups",
                             len(dupes),
                         )
+                    session_dupes = conn.execute(text(
+                        "SELECT session_id, job_type, MAX(id) FROM processing_job "
+                        "WHERE session_id IS NOT NULL AND status IN ('queued', 'processing') "
+                        "GROUP BY session_id, job_type HAVING COUNT(*) > 1"
+                    )).fetchall()
+                    for session_id, job_type, keep_id in session_dupes:
+                        conn.execute(text(
+                            "UPDATE processing_job SET status = 'failed', "
+                            "completed_at = CURRENT_TIMESTAMP, "
+                            "error_message = COALESCE(error_message, '') || "
+                            "' (superseded by a concurrent duplicate job)' "
+                            "WHERE session_id = :s AND job_type = :t "
+                            "AND status IN ('queued', 'processing') AND id <> :keep"
+                        ), {'s': session_id, 't': job_type, 'keep': keep_id})
+                    if session_dupes:
+                        app.logger.warning(
+                            "Marked duplicate active session processing jobs as failed in %d groups",
+                            len(session_dupes),
+                        )
                     conn.execute(text(
                         "CREATE UNIQUE INDEX IF NOT EXISTS ux_processing_job_active_type "
                         "ON processing_job (recording_id, job_type) "
-                        "WHERE status IN ('queued', 'processing')"
+                        "WHERE status IN ('queued', 'processing') AND recording_id IS NOT NULL"
+                    ))
+                    conn.execute(text(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS ux_processing_job_active_session "
+                        "ON processing_job (session_id, job_type) "
+                        "WHERE status IN ('queued', 'processing') AND session_id IS NOT NULL"
                     ))
             except Exception as e:
                 # Never block startup on this: enqueue() still has its lock and
