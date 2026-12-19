@@ -391,7 +391,15 @@ def test_lazy_translation_resolves_when_used():
 # ---------------------------------------------------------------------------
 
 TRIM_KEYS = ['trimToggle', 'trimStart', 'trimEnd', 'trimKept', 'trimPreview', 'trimPreviewFailed']
-NON_ENGLISH = ['de', 'es', 'fr', 'ru', 'zh', 'pt-BR']
+NON_ENGLISH = ['de', 'es', 'fr', 'lv', 'ru', 'zh', 'pt-BR']
+
+
+def test_upload_trim_labels_cover_every_non_english_catalog():
+    locale_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               'static', 'locales')
+    discovered = {f[:-5] for f in os.listdir(locale_dir) if f.endswith('.json')} - {'en'}
+    assert discovered, 'no non-English catalogs found; the locale directory scan is broken'
+    assert set(NON_ENGLISH) == discovered
 
 
 def _upload_catalog(lang):
