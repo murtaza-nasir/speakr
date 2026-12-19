@@ -19,12 +19,20 @@ from src.services.meeting_bots.base import NotReady, ProviderError
 from src.services.meeting_bots.platforms import MeetingUrlError, detect_platform
 from src.services.meeting_bots.vexa import VexaAdapter
 from tests.meeting_bot_support import (
-    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, vexa_headers,
+    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, stub_download_dns,
+    vexa_headers,
 )
 
 ATT = recorded('attendee')
 VEX = recorded('vexa')
 HANDLE = ATT['create']['id']
+
+
+@pytest.fixture(autouse=True)
+def _download_dns(monkeypatch):
+    # Download URLs are validated against DNS before being fetched; the
+    # recorded hosts resolve to a public address here, with no network.
+    stub_download_dns(monkeypatch)
 
 
 # --- Links ---------------------------------------------------------------------
@@ -201,6 +209,7 @@ def test_attendee_fetch_downloads_the_short_lived_url_at_once(tmp_path):
     assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
     assert dest.read_bytes()[:3] == b'ID3'
     assert session.calls[-1]['url'] == url
+    assert session.calls[-1]['allow_redirects'] is False
 
 
 def test_attendee_fetch_before_the_recording_exists_is_not_ready(tmp_path):
@@ -226,6 +235,94 @@ def test_attendee_partial_download_is_a_temporary_error(tmp_path):
     with pytest.raises(ProviderError) as failed:
         adapter.fetch_audio(HANDLE, str(tmp_path / 'a.part'))
     assert not failed.value.permanent and 'incomplete' in str(failed.value)
+
+
+@pytest.mark.parametrize('url', [
+    'http://127.0.0.1/secret',
+    'https://127.0.0.1/secret',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://internal.test/secret',
+    'http://93.184.216.34/recording.mp3',
+    'https://user:pw@93.184.216.34/recording.mp3',
+    'ftp://93.184.216.34/recording.mp3',
+    'https://[::1/secret',
+])
+def test_download_rejects_private_host(tmp_path, url):
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
+                                  ('GET', url): FakeResponse(200, b'SECRET')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent
+    assert not dest.exists()
+    assert url not in [call['url'] for call in session.calls]
+    assert '127.0.0.1' not in str(failed.value) and '169.254' not in str(failed.value)
+
+
+def test_download_does_not_follow_redirect_to_a_private_host(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    internal = 'https://127.0.0.1/secret'
+    adapter, session = _attendee({
+        ('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+        ('GET', start): FakeResponse(302, b'', headers={'Location': internal}),
+        ('GET', internal): FakeResponse(200, b'SECRET')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent
+    assert not dest.exists()
+    assert internal not in [call['url'] for call in session.calls]
+    assert session.calls[-1]['allow_redirects'] is False
+
+
+def test_download_refuses_a_redirect_downgrading_to_http(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    downgrade = 'http://93.184.216.34/recording.mp3'
+    adapter, session = _attendee({
+        ('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+        ('GET', start): FakeResponse(302, b'', headers={'Location': downgrade}),
+        ('GET', downgrade): FakeResponse(200, b'ID3audio')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent and not dest.exists()
+    assert downgrade not in [call['url'] for call in session.calls]
+
+
+def test_download_allows_public_https(tmp_path):
+    url = 'https://downloads.example.test/recording.mp3'
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
+                                  ('GET', url): FakeResponse(200, b'ID3' + b'\x00' * 10)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
+    assert dest.read_bytes()[:3] == b'ID3'
+    assert session.calls[-1]['allow_redirects'] is False
+
+
+def test_download_follows_a_redirect_validated_at_each_hop(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    final = 'https://cdn.example.test/recording.mp3'
+    adapter, session = _attendee({
+        ('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+        ('GET', start): FakeResponse(302, b'', headers={'Location': final}),
+        ('GET', final): FakeResponse(200, b'ID3' + b'\x00' * 10)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
+    assert dest.read_bytes()[:3] == b'ID3'
+    assert [call['url'] for call in session.calls if call['url'] in (start, final)] == [start, final]
+    assert all(call['allow_redirects'] is False for call in session.calls if call['url'] in (start, final))
+
+
+def test_download_refuses_a_redirect_loop(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    adapter, _ = _attendee({
+        ('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+        ('GET', start): FakeResponse(302, b'', headers={'Location': start})})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent and 'redirected too many times' in str(failed.value)
+    assert not dest.exists()
 
 
 def test_attendee_leave_tolerates_a_bot_that_left_already():
@@ -315,6 +412,7 @@ def test_vexa_fetch_reads_the_master_audio(tmp_path):
     assert adapter.fetch_audio(VEXA_HANDLE, str(dest)) == '.wav'
     assert dest.read_bytes()[:4] == b'RIFF'
     assert session.calls[-1]['headers'] == {'X-API-Key': API_KEY}
+    assert session.calls[-1]['allow_redirects'] is False
 
 
 def test_vexa_leave_and_chat_use_the_native_meeting_id():

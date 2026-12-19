@@ -116,8 +116,10 @@ class AttendeeAdapter(MeetingBotAdapter):
                 raise NotReady('Attendee has no recording for the bot yet', status=404)
             raise
         url = answer.get('url') if isinstance(answer, dict) else None
-        if not isinstance(url, str) or not url.startswith(('https://', 'http://')):
+        if not isinstance(url, str) or not url:
             raise NotReady('Attendee has no recording download for the bot yet')
+        # _download validates the provider-supplied URL (HTTPS to a public
+        # host, redirects re-validated) before fetching anything.
         self._download(url, dest_path)
         return '.mp3'
 

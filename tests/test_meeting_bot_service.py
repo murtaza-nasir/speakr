@@ -28,7 +28,8 @@ from src.services.meeting_bots import service
 from src.services.meeting_bots.attendee import AttendeeAdapter
 from src.services.meeting_bots.vexa import VexaAdapter
 from tests.meeting_bot_support import (
-    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, vexa_headers,
+    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, stub_download_dns,
+    vexa_headers,
 )
 from tests.support import login_client
 
@@ -44,6 +45,13 @@ TEAMS_URL = f'https://teams.live.com/meet/9876543210123?p={PASSCODE}'
 MEET_URL = f'https://meet.google.com/abc-defg-hij?authuser={PASSCODE}'
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which('ffmpeg'), reason='ffmpeg is not installed')
+
+
+@pytest.fixture(autouse=True)
+def _download_dns(monkeypatch):
+    # The recorded download URL is validated against DNS before being
+    # fetched; it resolves to a public address here, with no network.
+    stub_download_dns(monkeypatch)
 
 
 @pytest.fixture
