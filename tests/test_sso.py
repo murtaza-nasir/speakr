@@ -601,6 +601,18 @@ def test_userinfo_fills_missing_fields_from_id_token(app_ctx):
         assert claims["preferred_username"] == "ann"
 
 
+def test_empty_id_token_claim_is_filled_from_userinfo(app_ctx):
+    """An empty string in the ID token is what starts the UserInfo call, so
+    it must not hide the value that call returns."""
+    with env(SSO_DEFAULT_USERNAME_CLAIM=None, SSO_DEFAULT_NAME_CLAIM=None):
+        oauth = _FakeOAuth({"sub": "abc", "email": "a@b.co", "name": "Ann", "preferred_username": "ann"})
+        idt = {"sub": "abc", "email": "", "name": "", "preferred_username": "ann", "email_verified": False}
+        claims = sso.resolve_userinfo(oauth, {"userinfo": idt})
+        assert oauth.sso.calls == 1
+        assert claims["email"] == "a@b.co" and claims["name"] == "Ann"
+        assert claims["email_verified"] is False
+
+
 def test_verified_email_required_blocks_userinfo_overlay_unverified(cleanup_users):
     """With require_verified_email, an ID-token false blocks linking even
     when the UserInfo endpoint claims true for the same sub."""

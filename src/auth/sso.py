@@ -120,8 +120,9 @@ def resolve_userinfo(oauth, token) -> Dict:
     token. When any claim we consume is missing from the ID token, fetch the
     endpoint and use its claims only to fill gaps: claims already present in
     the (signature-verified) ID token take precedence, so the endpoint cannot
-    elevate e.g. ``email_verified`` from false to true. Endpoint claims are
-    discarded if their ``sub`` does not match the ID token's (OIDC Core 5.3.2).
+    elevate e.g. ``email_verified`` from false to true. An empty string in
+    the ID token counts as a gap. Endpoint claims are discarded if their
+    ``sub`` does not match the ID token's (OIDC Core 5.3.2).
     """
     cfg = get_sso_config()
     claims = dict(token.get("userinfo") or {})
@@ -144,7 +145,7 @@ def resolve_userinfo(oauth, token) -> Dict:
         return claims
 
     merged = {k: v for k, v in endpoint_claims.items() if v is not None}
-    merged.update({k: v for k, v in claims.items() if v is not None})
+    merged.update({k: v for k, v in claims.items() if v is not None and v != ""})
     return merged
 
 
