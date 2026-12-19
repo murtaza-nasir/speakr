@@ -20,6 +20,12 @@ A tray app for recording both sides of a Teams, Zoom, Meet or WhatsApp call, the
 
 A desktop client based on Minutes for Speakr, with a compact floating recorder, recording search, a transcript and summary workspace, and an English and Simplified Chinese interface. Automatic summarization and the transcription and summary settings of a folder can be changed from the app.
 
+## speakr-mcp
+
+**Type:** MCP server for AI assistants. **Source:** [github.com/jjsmackay/speakr-mcp](https://github.com/jjsmackay/speakr-mcp) (MIT).
+
+A Model Context Protocol (MCP) server for assistants such as Claude Code and Claude Desktop. With it, an assistant can search your recordings, read their summaries, notes and transcripts, and ask questions across them with Inquire. The server is used with an [API token](api-tokens.md) and is read-only unless its write tools are turned on. Speakr v0.11 or later is required. Transcripts and Inquire answers are text from recordings, so an assistant that also has other tools should treat them as untrusted input.
+
 ## Adding an app
 
 To suggest an app for this page, please open a discussion with a link to its source code.

@@ -251,6 +251,10 @@ With Microsoft Entra ID, more steps are needed in Entra, in Open WebUI and in Sp
 
 ---
 
+### MCP clients
+
+For assistants that use the Model Context Protocol (MCP), such as Claude Code and Claude Desktop, a community MCP server is listed under [Unofficial Companion Apps](companion-apps.md#speakr-mcp).
+
 ## Stats
 
 Dashboard-compatible statistics endpoint, designed for integration with homepage widgets like [gethomepage.dev](https://gethomepage.dev/).
