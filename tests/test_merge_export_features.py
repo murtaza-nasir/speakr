@@ -410,6 +410,49 @@ def test_merge_endpoint_custom_title_applied():
         assert merged.title == "Combined Call"
 
 
+def test_merge_rejects_non_string_title():
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "title": 123})
+        assert resp.status_code == 400
+        assert resp.get_json()["code"] == "field_must_be_string"
+
+
+def test_merge_accepts_string_title():
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "title": "Combined Call"})
+        assert resp.status_code == 200
+        merged = db.session.get(Recording, resp.get_json()["recording_id"])
+        assert merged.title == "Combined Call"
+
+
+def test_merge_accepts_missing_title():
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id]})
+        assert resp.status_code == 200
+        assert resp.get_json()["recording_id"] not in (r1.id, r2.id)
+
+
 def test_run_merge_job_concats_uploads_and_enqueues_transcribe():
     from src.services.recording_merge import create_merge_recording, run_merge_job
     with app.app_context():
