@@ -104,6 +104,114 @@ Set `SSO_DISABLE_PASSWORD_LOGIN=true` to enforce SSO-only authentication for reg
 
 This is useful for organizations that want to enforce SSO for all users while keeping emergency admin access available.
 
+## Access and Administrators From Groups
+
+Access to Speakr and the admin right can be taken from a claim of the provider that lists the groups or the roles of the user. Four variables in `.env` control this. All four are unset by default, and an installation that sets none of them behaves as before. Speakr is restarted after a change.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SSO_GROUPS_CLAIM` | `groups` | The claim that lists the groups of the user. See [How the claim is read](#how-the-claim-is-read). |
+| `SSO_ALLOWED_GROUPS` | unset | Comma-separated groups. When set, an SSO sign-in is refused unless the claim holds at least one of them. |
+| `SSO_ADMIN_GROUPS` | unset | Comma-separated groups whose members are administrators. When set, the admin right is given or taken away at each SSO sign-in. See [Administrators](#administrators). |
+| `SSO_SCOPES` | `openid email profile` | The scopes of the authorization request, separated by spaces or commas. `openid` is always sent. An extra scope is added here for a provider that sends the group claim only for that scope. |
+
+```
+SSO_GROUPS_CLAIM=groups
+SSO_ALLOWED_GROUPS=speakr-users,speakr-admins
+SSO_ADMIN_GROUPS=speakr-admins
+```
+
+A group in `SSO_ADMIN_GROUPS` is not allowed to sign in by that alone. With `SSO_ALLOWED_GROUPS` set, the administrator groups are listed there too.
+
+### How the claim is read
+
+- The claim is looked up by its exact name first, so a namespaced claim such as `https://example.com/groups` is found. A name that is not a claim is then read as a path with dots: `realm_access.roles` is the `roles` entry of the `realm_access` claim.
+- The claim is taken from the ID token. When a group rule is set and the ID token lacks the claim, the UserInfo endpoint is requested for it.
+- The claim is a list of strings. A claim that is one string is read as one group and is never split at spaces or commas.
+- Values are compared exactly, after spaces at both ends are removed. Upper and lower case count: `Staff` does not match `staff`, and an object ID is written as the provider sends it.
+- The groups of a setting are separated by commas, so a group whose name has a comma cannot be listed.
+- A missing claim is read as no group at all. With `SSO_ALLOWED_GROUPS`, the sign-in is refused, and with `SSO_ADMIN_GROUPS`, the user is not an administrator. In both cases, a line that names the missing claim is written to the Speakr log at WARNING level.
+
+### What is refused
+
+With `SSO_ALLOWED_GROUPS` set, the rule applies wherever an SSO identity is presented:
+
+| Path | Result outside the groups |
+|---|---|
+| SSO sign-in in the browser | The sign-in page is shown with a message. No account is created, and no existing account is linked. |
+| **Account > Single Sign-On > Link** | The account is not linked. |
+| Native mobile app, sign-in through the server | The same check as in the browser. No sign-in code is given to the app. |
+| [SSO access token](#api-access-with-sso-access-tokens) on the API | `401`, as for an invalid token. |
+| `POST /api/v1/tokens/exchange` | `403` with `"code": "sso_group_not_allowed"`. A native mobile app that signs in at the provider itself uses this route. |
+
+Each refusal is recorded in the [audit log](audit-log.md) as `auth.login.failed` with the reason `sso_group_not_allowed`.
+
+An access token of another app must hold the group claim itself. No UserInfo request is made for such a token, so a token without the claim is refused while `SSO_ALLOWED_GROUPS` is set. The provider is then configured to add the claim to the access tokens of that app.
+
+A sign-in with a password is not checked against the groups. With `SSO_DISABLE_PASSWORD_LOGIN=true`, regular users sign in through SSO only, and the groups then decide who has access.
+
+An account that exists already is not deleted or changed when its user leaves the groups. The next SSO sign-in is refused, and the recordings stay with the account.
+
+### Administrators
+
+With `SSO_ADMIN_GROUPS` set, the admin right is set at each SSO sign-in, in the browser and in the native mobile app through the server: a member of a listed group becomes an administrator, and every other user loses the admin right. A new account of a member is an administrator from its first sign-in.
+
+- The admin right is never taken from the last administrator. A warning is written to the log, and the account stays an administrator.
+- A sign-in with a password changes nothing. An administrator who signs in with a password only, such as the account from `ADMIN_USERNAME`, is not affected and remains as emergency access.
+- Linking an account under **Account > Single Sign-On** changes nothing. The rule applies at the next SSO sign-in of the linked account.
+- An SSO access token and the token exchange never change the admin right.
+- A change made in **User Management** to an account that signs in with SSO lasts until the next SSO sign-in of that account.
+- Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `sso_groups`.
+
+### When membership is checked
+
+Membership is checked at the sign-in, and for an SSO access token at each request. A browser session that is running and the API tokens of an account, including tokens from the token exchange and the token of the native mobile app, are not checked again. After a user is removed from a group at the provider, the session and the tokens keep working until the session ends or the tokens expire or are revoked. The same holds for the admin right, which changes at the next SSO sign-in.
+
+### Microsoft Entra ID
+
+The recommended setup uses app roles, because the `roles` claim holds readable names and has no limit that depends on the number of groups of a user.
+
+1. In the Microsoft Entra admin center, open **App registrations**, the registration of Speakr, then **App roles**. Create one role for users and one for administrators, for example with the values `Speakr.User` and `Speakr.Admin`.
+2. Open **Enterprise apps**, the application of Speakr, then **Users and groups**, and assign users or groups to the roles. Assigning a group needs a Microsoft Entra ID P1 license or higher.
+3. Set the variables. The `roles` claim of the ID token holds the value of each assigned role.
+
+    ```
+    SSO_GROUPS_CLAIM=roles
+    SSO_ALLOWED_GROUPS=Speakr.User,Speakr.Admin
+    SSO_ADMIN_GROUPS=Speakr.Admin
+    ```
+
+The groups of the directory can be used directly instead:
+
+1. In the registration of Speakr, open **Token configuration** and select **Add groups claim**. Select the group types. The claim must be in the ID token, because the UserInfo endpoint of Entra does not return groups.
+2. By default, the `groups` claim holds the object ID of each group. `SSO_ALLOWED_GROUPS` and `SSO_ADMIN_GROUPS` then list object IDs, written exactly as they appear in the token.
+3. Group names in place of object IDs are available for groups that are synchronized from an on-premises Active Directory (`sAMAccountName`). For groups that exist only in Entra, display names are sent only with the **Groups assigned to the application** option and the `cloud_displayname` property of the claim.
+
+For a user in more than 200 groups, Entra leaves the `groups` claim out of the token and sends the `_claim_names` and `_claim_sources` claims in its place. Microsoft Graph is not queried by Speakr. Such a sign-in is refused, and `too many groups` is written to the log. This is avoided with app roles, or with the **Groups assigned to the application** option, which limits the claim to the groups that are assigned to the application. That option needs a P1 license, and only direct members of an assigned group are counted.
+
+For [SSO access tokens](#entra-id-with-open-webui), the access token for the Speakr API must hold the same claim.
+
+### Keycloak
+
+No group claim is sent by default.
+
+- **Groups.** Add a protocol mapper of the type **Group Membership** to the client of Speakr, with the claim name `groups`, and have it add the claim to the ID token. With **Full group path** on, each value is a path such as `/staff/admins`, and the path is written in `SSO_ALLOWED_GROUPS` with its leading slash. With it off, each value is the name of the group alone, such as `admins`.
+- **Realm roles.** Set `SSO_GROUPS_CLAIM=realm_access.roles`. The built-in mapper adds realm roles to the access token only, so the **realm roles** mapper of the `roles` client scope is changed to add the claim to the ID token as well. Client roles are in `resource_access.<client-id>.roles`.
+
+### Authentik
+
+The default `profile` scope mapping returns the names of the groups of the user in the `groups` claim, so no extra scope is needed. The default values of `SSO_GROUPS_CLAIM` and `SSO_SCOPES` apply.
+
+### Authelia
+
+The `groups` claim belongs to the `groups` scope. Add the scope to the request, and allow it for the client of Speakr in the Authelia configuration:
+
+```
+SSO_SCOPES=openid email profile groups
+```
+
+By default, Authelia makes the claim available at the UserInfo endpoint and not in the ID token. The claim is read from there.
+
 ## PKCE
 
 Speakr sends a PKCE code challenge (`S256`, RFC 7636) with every authorization request and the matching verifier at the token exchange. Nothing needs to be configured for it. Providers that enforce PKCE for confidential clients, such as kanidm in its default mode, accept the login; providers that ignore PKCE are unaffected.
@@ -192,6 +300,8 @@ Every check must pass:
 
     With `sso_api_subject_claim` set to `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Both claims must equal the tenant ID and object ID that were stored at the last SSO sign-in to Speakr. They are stored only when the ID token of the sign-in has both claims, as with Microsoft Entra ID.
 
+With `SSO_ALLOWED_GROUPS` set, the token must also hold the group claim with at least one allowed group, as described in [What is refused](#what-is-refused).
+
 A token that fails any check gets the same `401` answer as an invalid API token. The reason is written to the Speakr log at INFO level, without the token.
 
 A request with an SSO access token is treated like a request with an API token that has the scopes in `sso_api_scopes`. The same scope checks and rate limits apply. The rate limits count per user, and the account budget is shared with the user's API tokens. Such a request does not count as a browser sign-in. The token is accepted only in the `Authorization: Bearer` header, never in `?token=`.
@@ -265,6 +375,7 @@ A token created this way appears in the user's **Account settings > API tokens**
 - **Login fails immediately**: verify `SSO_DISCOVERY_URL`, client credentials, and that the redirect URI matches exactly.
 - **User created without email**: some IdPs do not return `email`; user is created with a placeholder email based on `sub`.
 - **Domain rejected**: confirm `SSO_ALLOWED_DOMAINS` and that the IdP returns an `email` claim.
+- **Sign-in refused because of the group**: the Speakr log names the reason at WARNING level (`SSO sign-in refused for subject ...`): a missing claim, or no value of the claim in `SSO_ALLOWED_GROUPS`. With `LOG_LEVEL=DEBUG`, the values of the claim are listed, which shows the exact form in which the provider sends them. See [Access and Administrators From Groups](#access-and-administrators-from-groups).
 - **Already linked**: ensure each SSO subject is unique; users can unlink from Account settings to re-link to a different account.
 - **An app gets 401 with an SSO access token**: the Speakr log names the failed check at INFO level (`SSO access token refused: ...`). The usual causes are a client ID missing from `sso_api_allowed_clients`, an opaque access token, a user who has never signed in to Speakr with SSO, or a different issuer for the app and for Speakr. With Microsoft Entra ID, see [Entra ID with Open WebUI](#entra-id-with-open-webui) for a Graph token (`nonce in the header`), a v1.0 token (`v1.0 access token`), and a pairwise `sub` (`no user is linked to this subject`).
 

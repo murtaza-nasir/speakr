@@ -139,6 +139,7 @@ When the access token is valid but no Speakr account has its subject, the exchan
 |--------|--------|------------|
 | `403` | `sso_registration_closed` | No Speakr account is linked to the person. The person signs in to Speakr once with SSO. |
 | `403` | `sso_exchange_not_allowed` | The client of the token may not exchange. |
+| `403` | `sso_group_not_allowed` | The administrator limits SSO access to certain groups, and the token names none of them. See [Access and Administrators From Groups](../admin-guide/sso-setup.md#access-and-administrators-from-groups). |
 | `409` | `sso_link_required` | The token carries a verified `email` claim, and a Speakr account with that email exists. The person signs in to Speakr once with SSO, which links that account. |
 
 Any other API call with such a token gets the usual `401`.
