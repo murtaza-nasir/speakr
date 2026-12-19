@@ -22,6 +22,7 @@ from src.utils import password_check, is_safe_url
 from src.utils.search import text_equals
 from src.services import audit, login_lock
 from src.utils.localization import format_file_size, format_number, translate, api_error, request_language, LazyTranslation
+from src.auth import sso_groups
 from src.auth.sso import (
     init_sso_client,
     is_sso_enabled,
@@ -534,6 +535,13 @@ def sso_callback():
         link_user_id = None
         next_url = None
 
+    # SSO_ALLOWED_GROUPS (#839) applies to a sign-in and to a link alike: an
+    # identity outside the groups creates, links and signs in to nothing.
+    if not sso_groups.is_allowed(userinfo, 'SSO account link' if link_user_id else 'SSO sign-in'):
+        _audit_login_failed(current_user if link_user_id else None, 'sso_group_not_allowed', method='sso')
+        flash(translate('server.sso.groupNotAllowed'), 'danger')
+        return redirect(url_for('auth.account' if link_user_id else 'auth.login'))
+
     if link_user_id:
         target_user = db.session.get(User, int(link_user_id))
         if not target_user:
@@ -566,6 +574,18 @@ def sso_callback():
         return redirect(url_for('auth.login'))
     except Exception as e:
         current_app.logger.warning(f"SSO login error: {e}")
+        _audit_login_failed(None, 'sso_error', method='sso')
+        flash(translate('server.flash.ssoLoginIncomplete'), 'danger')
+        return redirect(url_for('auth.login'))
+
+    # SSO_ADMIN_GROUPS (#839): the admin right follows the group claim of
+    # this sign-in. A failure ends the sign-in, so that an account that
+    # should lose the right is not signed in with it.
+    try:
+        sso_groups.sync_admin(user, userinfo)
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.warning(f"SSO admin mapping error: {e}")
         _audit_login_failed(None, 'sso_error', method='sso')
         flash(translate('server.flash.ssoLoginIncomplete'), 'danger')
         return redirect(url_for('auth.login'))

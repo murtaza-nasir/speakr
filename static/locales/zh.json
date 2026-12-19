@@ -3975,6 +3975,7 @@
       "autoRegistrationDisabled": "SSO 自动注册已停用",
       "domainNotAllowed": "此邮箱域名不允许通过 SSO 注册",
       "emailNotVerified": "SSO 邮箱地址未经验证",
+      "groupNotAllowed": "您的账户不属于任何允许通过 SSO 登录的群组",
       "missingSubject": "SSO 用户信息中不包含 'sub'"
     },
     "budget": {
@@ -4422,6 +4423,7 @@
       "field_too_long": "{{field}} 最多 {{max}} 个字符",
       "sso_scopes_not_allowed": "scopes 必须是 SSO 访问令牌允许范围的子集：{{allowed}}",
       "sso_exchange_not_allowed": "此应用不允许换取 SSO 访问令牌",
+      "sso_group_not_allowed": "此 SSO 身份不属于任何允许使用 Speakr 的群组",
       "sso_registration_closed": "此 SSO 身份未关联 Speakr 账户。请先用 SSO 登录 Speakr 一次",
       "sso_link_required": "已存在使用此电子邮件的 Speakr 账户。请用 SSO 登录 Speakr 一次以关联该账户",
       "group_create_not_permitted": "您没有创建群组的权限。",

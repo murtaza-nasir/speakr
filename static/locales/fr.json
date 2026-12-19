@@ -3975,6 +3975,7 @@
       "autoRegistrationDisabled": "L'inscription automatique par SSO est désactivée",
       "domainNotAllowed": "Le domaine de l'adresse e-mail n'est pas autorisé pour l'inscription par SSO",
       "emailNotVerified": "L'adresse e-mail SSO n'est pas vérifiée",
+      "groupNotAllowed": "Votre compte n'appartient à aucun groupe autorisé à se connecter avec le SSO",
       "missingSubject": "Les informations utilisateur SSO ne contiennent pas 'sub'"
     },
     "budget": {
@@ -4422,6 +4423,7 @@
       "field_too_long": "{{field}} doit comporter au plus {{max}} caractères",
       "sso_scopes_not_allowed": "scopes doit être un sous-ensemble des portées autorisées pour les jetons d'accès SSO : {{allowed}}",
       "sso_exchange_not_allowed": "L'échange d'un jeton d'accès SSO n'est pas autorisé pour cette application",
+      "sso_group_not_allowed": "Cette identité SSO n'appartient à aucun groupe autorisé à utiliser Speakr",
       "sso_registration_closed": "Aucun compte Speakr n'est lié à cette identité SSO. Connectez-vous d'abord une fois à Speakr avec le SSO",
       "sso_link_required": "Un compte Speakr avec cette adresse e-mail existe déjà. Connectez-vous une fois à Speakr avec le SSO pour le lier",
       "group_create_not_permitted": "Vous n’êtes pas autorisé à créer des groupes.",

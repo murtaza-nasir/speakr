@@ -123,7 +123,8 @@ EVENTS = {
     'admin.user.changed': ('admin', frozenset({'fields'})),
     'admin.user.password_set': ('admin', frozenset({'self'})),
     'admin.user.unlocked': ('admin', _NONE),
-    'admin.user.role_changed': ('admin', frozenset({'old', 'new'})),
+    # source: 'sso_groups' when SSO_ADMIN_GROUPS changed the role at a sign-in.
+    'admin.user.role_changed': ('admin', frozenset({'old', 'new', 'source'})),
     'admin.user.deleted': ('admin', frozenset({'username', 'recordings_deleted'})),
     'admin.setting.changed': ('admin', frozenset({'key', 'old', 'new', 'users_updated'})),
     'admin.llm_model.created': ('admin', frozenset({'model', 'fields'})),

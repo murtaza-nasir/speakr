@@ -54,7 +54,32 @@ def get_sso_config() -> Dict[str, Optional[str]]:
         # (GHSA-w4q5-3526-j82j). Set SSO_REQUIRE_VERIFIED_EMAIL=false ONLY for a
         # trusted IdP that does not send an email_verified claim.
         "require_verified_email": _str_to_bool(os.environ.get("SSO_REQUIRE_VERIFIED_EMAIL", "true")),
+        # Group rules (#839, src/auth/sso_groups.py) and the scopes of the
+        # authorization request. All unset: no group rule, the default scopes.
+        "groups_claim": os.environ.get("SSO_GROUPS_CLAIM", "groups"),
+        "allowed_groups": os.environ.get("SSO_ALLOWED_GROUPS"),
+        "admin_groups": os.environ.get("SSO_ADMIN_GROUPS"),
+        "scopes": sso_scopes(os.environ.get("SSO_SCOPES")),
     }
+
+
+DEFAULT_SCOPES = "openid email profile"
+
+
+def sso_scopes(value: Optional[str]) -> str:
+    """The scope of the authorization request from SSO_SCOPES.
+
+    Names are separated by spaces or commas. ``openid`` is always sent, and
+    an empty value gives the default."""
+    names = []
+    for name in str(value or "").replace(",", " ").split():
+        if name not in names:
+            names.append(name)
+    if not names:
+        return DEFAULT_SCOPES
+    if "openid" not in names:
+        names.insert(0, "openid")
+    return " ".join(names)
 
 
 def is_sso_enabled() -> bool:
@@ -92,7 +117,7 @@ def init_sso_client(app) -> Optional[OAuth]:
         client_id=cfg["client_id"],
         client_secret=cfg["client_secret"],
         client_kwargs={
-            "scope": "openid email profile",
+            "scope": cfg["scopes"],
             # PKCE (RFC 7636). Authlib derives the verifier per login and
             # sends code_challenge/code_challenge_method on the authorize
             # request; IdPs that enforce PKCE for confidential clients
@@ -127,7 +152,7 @@ def resolve_userinfo(oauth, token) -> Dict:
     cfg = get_sso_config()
     claims = dict(token.get("userinfo") or {})
     wanted = ("email", cfg["username_claim"] or "preferred_username", cfg["name_claim"] or "name")
-    if claims and all(claims.get(c) for c in wanted):
+    if claims and all(claims.get(c) for c in wanted) and not _group_claim_missing(claims):
         return claims
 
     try:
@@ -147,6 +172,13 @@ def resolve_userinfo(oauth, token) -> Dict:
     merged = {k: v for k, v in endpoint_claims.items() if v is not None}
     merged.update({k: v for k, v in claims.items() if v is not None and v != ""})
     return merged
+
+
+def _group_claim_missing(claims: Dict) -> bool:
+    """True when a group rule is set and the ID token has no group claim, so
+    the UserInfo endpoint is asked for it (#839)."""
+    from src.auth import sso_groups
+    return sso_groups.claim_is_missing(claims)
 
 
 def is_domain_allowed(email: Optional[str]) -> bool:

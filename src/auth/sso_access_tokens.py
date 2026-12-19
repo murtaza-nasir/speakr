@@ -34,6 +34,9 @@ token itself.
   ``sub`` than the ID token of Speakr's sign-in; ``oid`` is the same for every
   application in a tenant. Nobody is registered here, and email is never used
   to match.
+- With SSO_ALLOWED_GROUPS set (#839, src/auth/sso_groups.py), the token has
+  the group claim with at least one allowed group. The exchange route
+  answers a failure of this check with sso_group_not_allowed.
 
 A valid token whose ``sub`` matches no user is refused with a code on the
 exchange route (see refusal_response); every other route gives the usual
@@ -106,6 +109,7 @@ class SSOAccountRefused(Exception):
 
 # The status of each refusal on the exchange route.
 REFUSAL_STATUS = {
+    "sso_group_not_allowed": 403,
     "sso_registration_closed": 403,
     "sso_exchange_not_allowed": 403,
     "sso_link_required": 409,
@@ -518,6 +522,31 @@ def _no_account_refusal(claims, client_id, matched_clients):
     return SSOAccountRefused("sso_registration_closed", "no user is linked to this subject")
 
 
+def _check_groups(claims, client_id, matched_clients, user):
+    """Apply SSO_ALLOWED_GROUPS to an access token (src/auth/sso_groups.py).
+
+    The token must have the group claim itself: no UserInfo request is made
+    for the token of another client, and a token without the claim is
+    refused. The admin right is never changed here. The exchange route
+    answers with sso_group_not_allowed; every other route gives 401."""
+    from src.auth import sso_groups
+    if sso_groups.is_allowed(claims, f"SSO access token of client {client_id!r}", logging.INFO):
+        return
+    try:
+        from src.services import audit
+        audit.record('auth.login.failed', outcome='failed', actor_kind='anonymous',
+                     target_user_id=user.id,
+                     details={'reason': 'sso_group_not_allowed', 'method': 'sso_token'},
+                     dedup=audit.DEDUP_LOGIN_FAILED)
+    except Exception:
+        logger.info("Audit event for a refused SSO access token was not recorded", exc_info=True)
+    if not _is_exchange_request():
+        raise SSOTokenError(f"user {user.id} is in none of SSO_ALLOWED_GROUPS")
+    if not (exchange_clients() & set(matched_clients)):
+        raise SSOAccountRefused("sso_exchange_not_allowed", f"client {client_id!r} may not exchange")
+    raise SSOAccountRefused("sso_group_not_allowed", f"user {user.id} is in none of SSO_ALLOWED_GROUPS")
+
+
 def _is_exchange_request():
     from flask import has_request_context, request
     return has_request_context() and request.endpoint == "api_v1.exchange_sso_token"
@@ -572,6 +601,7 @@ def validate(value):
             raise _no_account_refusal(claims, client_id, matched_clients)
         if not getattr(user, "is_active", True):
             raise SSOTokenError(f"user {user.id} is not active")
+        _check_groups(claims, client_id, matched_clients, user)
         return SSOAccessToken(user, client_id, scopes, claims, matched_clients)
     except SSOTokenError as exc:
         logger.info("SSO access token refused: %s", exc)

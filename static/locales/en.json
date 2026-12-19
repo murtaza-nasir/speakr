@@ -3975,6 +3975,7 @@
       "autoRegistrationDisabled": "SSO auto-registration is disabled",
       "domainNotAllowed": "Email domain is not allowed for SSO sign-up",
       "emailNotVerified": "SSO email address is not verified",
+      "groupNotAllowed": "Your account is not in a group that is allowed to sign in with SSO",
       "missingSubject": "SSO userinfo does not include 'sub'"
     },
     "budget": {
@@ -4422,6 +4423,7 @@
       "field_too_long": "{{field}} must be at most {{max}} characters",
       "sso_scopes_not_allowed": "scopes must be a subset of the scopes allowed for SSO access tokens: {{allowed}}",
       "sso_exchange_not_allowed": "Exchanging an SSO access token is not allowed for this app",
+      "sso_group_not_allowed": "This SSO identity is not in a group that is allowed to use Speakr",
       "sso_registration_closed": "No Speakr account is linked to this SSO identity. Sign in to Speakr once with SSO first",
       "sso_link_required": "A Speakr account with this email already exists. Sign in to Speakr once with SSO to link it",
       "group_create_not_permitted": "You do not have permission to create groups.",

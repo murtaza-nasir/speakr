@@ -3975,6 +3975,7 @@
       "autoRegistrationDisabled": "SSO automātiskā reģistrācija ir atspējota",
       "domainNotAllowed": "E-pasta domēns nav atļauts SSO reģistrācijai",
       "emailNotVerified": "SSO e-pasta adrese nav apstiprināta",
+      "groupNotAllowed": "Jūsu konts nav nevienā grupā, kurai atļauts pierakstīties ar SSO",
       "missingSubject": "SSO lietotāja informācijā nav iekļauts 'sub'"
     },
     "budget": {
@@ -4422,6 +4423,7 @@
       "field_too_long": "{{field}} nedrīkst būt garāks par {{max}} rakstzīmēm",
       "sso_scopes_not_allowed": "Tvērumiem jābūt SSO piekļuves tokeniem atļauto tvērumu apakškopai: {{allowed}}",
       "sso_exchange_not_allowed": "Šai lietotnei SSO piekļuves tokena apmaiņa nav atļauta",
+      "sso_group_not_allowed": "Šī SSO identitāte nav nevienā grupā, kurai atļauts izmantot Speakr",
       "sso_registration_closed": "Šai SSO identitātei nav piesaistīts neviens Speakr konts. Vispirms vienreiz pierakstieties Speakr, izmantojot SSO",
       "sso_link_required": "Speakr konts ar šo e-pasta adresi jau pastāv. Vienreiz pierakstieties Speakr ar SSO, lai to piesaistītu",
       "group_create_not_permitted": "Jums nav atļaujas izveidot grupas.",
