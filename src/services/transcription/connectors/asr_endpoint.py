@@ -66,6 +66,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         max_file_size_bytes=None,
         max_duration_seconds=None,
         handles_chunking_internally=True,
+        unsupported_codecs=frozenset({'aac'}),
     )
 
     def __init__(self, config: Dict[str, Any]):
@@ -97,6 +98,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_duration_seconds=ASR_MAX_DURATION_SECONDS,
                 handles_chunking_internally=False,  # App handles chunking
                 recommended_chunk_seconds=recommended_chunk,
+                unsupported_codecs=frozenset({'aac'}),
             )
             logger.info(
                 f"ASR chunking enabled: max_duration={ASR_MAX_DURATION_SECONDS}s, "
@@ -108,6 +110,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_file_size_bytes=None,
                 max_duration_seconds=None,
                 handles_chunking_internally=True,
+                unsupported_codecs=frozenset({'aac'}),
             )
 
         # Add speaker embeddings capability if enabled
