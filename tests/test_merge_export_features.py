@@ -31,9 +31,10 @@ app.config["WTF_CSRF_ENABLED"] = False
 # Helpers
 # --------------------------------------------------------------------------- #
 
-def _mk_user(prefix="mx"):
+def _mk_user(prefix="mx", quota_mb=None):
     suffix = uuid.uuid4().hex[:8]
-    user = User(username=f"{prefix[:11]}_{suffix}", email=f"{prefix}_{suffix}@local.test", password="x")
+    user = User(username=f"{prefix[:11]}_{suffix}", email=f"{prefix}_{suffix}@local.test", password="x",
+                storage_quota_mb=quota_mb)
     db.session.add(user)
     db.session.commit()
     return user
@@ -211,13 +212,13 @@ def _endpoint_mocks():
 
 
 @contextmanager
-def _worker_mocks():
+def _worker_mocks(merged_size=2048):
     """Mock the worker-phase (run_merge_job): storage + ffmpeg concat + enqueue."""
     fake_storage = _FakeStorage()
 
     def _fake_concat(input_paths, output_path, spans=None):
         with open(output_path, "wb") as f:
-            f.write(b"\x00" * 2048)
+            f.write(b"\x00" * merged_size)
 
     with patch("src.services.recording_merge.get_storage_service", return_value=fake_storage), \
          patch("src.services.recording_merge._concat_audio", side_effect=_fake_concat), \
@@ -1034,6 +1035,132 @@ def test_run_merge_job_empty_output_raises():
              patch("src.services.recording_merge.job_queue.enqueue", return_value=1):
             with pytest.raises(MergeError):
                 run_merge_job(merged, {"source_ids": [r1.id, r2.id]})
+
+
+def test_merge_over_quota_returns_507():
+    with app.app_context():
+        user = _mk_user(quota_mb=1)
+        r1 = _mk_recording(user, title="A", file_size=400_000)
+        r2 = _mk_recording(user, title="B", file_size=400_000)
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id]})
+        assert resp.status_code == 507
+        body = resp.get_json()
+        assert body["code"] == "storage_quota_exceeded"
+        assert body["merge_options"] == ["remove_original_audio", "delete_originals"]
+        assert Recording.query.filter_by(user_id=user.id).count() == 2
+        enqueue.assert_not_called()
+
+
+def test_single_merge_within_quota_succeeds():
+    from src.services.recording_merge import run_merge_job
+    from src.services.storage_quota import storage_used
+    with app.app_context():
+        user = _mk_user(quota_mb=3)
+        r1 = _mk_recording(user, title="A", file_size=600_000)
+        r2 = _mk_recording(user, title="B", file_size=600_000)
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id]})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        merged = db.session.get(Recording, resp.get_json()["recording_id"])
+        with _worker_mocks(merged_size=700_000) as (_storage, enqueue):
+            run_merge_job(merged, {"source_ids": [r1.id, r2.id]})
+        db.session.expire_all()
+        merged = db.session.get(Recording, merged.id)
+        assert merged.file_size == 700_000
+        assert merged.audio_path.startswith("local://")
+        assert enqueue.call_args.kwargs["job_type"] == "transcribe"
+        assert storage_used(user.id) == 1_900_000
+
+
+def test_concurrent_merges_cannot_both_exceed_quota():
+    """Two merges queued before either stores its audio: both pass the
+    request-time estimate (the placeholders hold no bytes), so the worker
+    re-checks the exact merged size when storing. Simulated in sequence, as
+    the workers serialize: the first stores, the second refuses."""
+    import pytest
+    from src.services.recording_merge import MergeError, run_merge_job
+    from src.services.storage_quota import storage_used
+    with app.app_context():
+        user = _mk_user(quota_mb=3)
+        a1 = _mk_recording(user, title="A1", file_size=400_000)
+        a2 = _mk_recording(user, title="A2", file_size=400_000)
+        b1 = _mk_recording(user, title="B1", file_size=400_000)
+        b2 = _mk_recording(user, title="B2", file_size=400_000)
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp_a = client.post("/api/recordings/merge",
+                                 json={"recording_ids": [a1.id, a2.id]})
+            resp_b = client.post("/api/recordings/merge",
+                                 json={"recording_ids": [b1.id, b2.id]})
+        assert resp_a.status_code == 200 and resp_b.status_code == 200
+        merged_a = db.session.get(Recording, resp_a.get_json()["recording_id"])
+        merged_b = db.session.get(Recording, resp_b.get_json()["recording_id"])
+        assert merged_a.audio_path is None and merged_a.file_size is None
+        assert merged_b.audio_path is None and merged_b.file_size is None
+
+        with _worker_mocks(merged_size=900_000):
+            run_merge_job(merged_a, {"source_ids": [a1.id, a2.id]})
+
+        with _worker_mocks(merged_size=900_000) as (_storage, enqueue_b):
+            with pytest.raises(MergeError) as refused:
+                run_merge_job(merged_b, {"source_ids": [b1.id, b2.id]})
+        assert "quota" in str(refused.value).lower()
+        enqueue_b.assert_not_called()
+
+        db.session.expire_all()
+        assert db.session.get(Recording, merged_a.id).file_size == 900_000
+        refused_row = db.session.get(Recording, merged_b.id)
+        assert refused_row.audio_path is None and refused_row.file_size is None
+        assert storage_used(user.id) == 2_500_000
+        for rid in (b1.id, b2.id):
+            source = db.session.get(Recording, rid)
+            assert source is not None and source.audio_deleted_at is None
+
+
+def test_merge_worker_rechecks_quota_under_lock_after_upload():
+    """The interleaving the sequential test cannot reach: this merge passes
+    the pre-upload check, another merge stores its file while this one is
+    uploading, and the definitive reserve under the quota lock refuses it
+    and removes the uploaded object. Simulated by committing the concurrent
+    recording inside the fake upload, with no threads or sleeps."""
+    import pytest
+    from src.services.recording_merge import MergeError, run_merge_job
+    from src.services.storage_quota import storage_used
+    with app.app_context():
+        user = _mk_user(quota_mb=3)
+        b1 = _mk_recording(user, title="B1", file_size=400_000)
+        b2 = _mk_recording(user, title="B2", file_size=400_000)
+        client = app.test_client()
+        _login(client, user)
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [b1.id, b2.id]})
+        assert resp.status_code == 200
+        merged = db.session.get(Recording, resp.get_json()["recording_id"])
+
+        def _store_concurrently(local_path, key, *, content_type=None, delete_source=False):
+            _mk_recording(user, title="Concurrent", file_size=1_600_000)
+            return _FakeStoredObject(locator=f"local://{key}", key=key)
+
+        with _worker_mocks(merged_size=900_000) as (storage, enqueue):
+            storage.upload_local_file = MagicMock(side_effect=_store_concurrently)
+            with pytest.raises(MergeError) as refused:
+                run_merge_job(merged, {"source_ids": [b1.id, b2.id]})
+        assert "quota" in str(refused.value).lower()
+        enqueue.assert_not_called()
+        assert len(storage.deleted) == 1
+        db.session.expire_all()
+        refused_row = db.session.get(Recording, merged.id)
+        assert refused_row.audio_path is None and refused_row.file_size is None
+        assert storage_used(user.id) == 2_400_000
 
 
 # --------------------------------------------------------------------------- #
