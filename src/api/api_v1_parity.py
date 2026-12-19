@@ -28,8 +28,9 @@ from src.utils.request_body import is_db_id, json_object_body
 
 ALLOWED_NATIVE_REDIRECTS = frozenset({
     'io.github.murtazanasir.speakr:/oauth2redirect',
-    'io.github.murtazanasir.speakr.debug:/oauth2redirect',
 })
+
+_DEBUG_NATIVE_REDIRECT = 'io.github.murtazanasir.speakr.debug:/oauth2redirect'
 
 _PKCE_RE = re.compile(r'^[A-Za-z0-9_-]{43,128}$')
 
@@ -49,7 +50,13 @@ def is_native_legacy_full_scope_allowed():
 
 
 def is_valid_native_redirect(uri):
-    return isinstance(uri, str) and uri in ALLOWED_NATIVE_REDIRECTS
+    if not isinstance(uri, str):
+        return False
+    if uri in ALLOWED_NATIVE_REDIRECTS:
+        return True
+    if uri == _DEBUG_NATIVE_REDIRECT:
+        return os.environ.get('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'false').lower() in ('true', '1', 'yes')
+    return False
 
 
 def is_valid_pkce_challenge(challenge):
@@ -60,6 +67,10 @@ def _native_auth_dir():
     base = current_app.config.get('UPLOAD_FOLDER') or '/tmp'
     d = os.path.join(base, '_native_auth')
     os.makedirs(d, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(d, 0o700)
+    except OSError:
+        pass
     return d
 
 
@@ -122,14 +133,21 @@ def consume_native_sso_code(code, code_verifier, redirect_uri):
             os.unlink(claimed_path)
         except OSError:
             pass
-    if time.time() > float(data.get('expires_at', 0)):
+    try:
+        expires_at = float(data.get('expires_at', 0))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if time.time() > expires_at:
         return None
     if not hmac.compare_digest(str(data.get('redirect_uri', '')), redirect_uri):
         return None
     computed = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
     if not hmac.compare_digest(computed, str(data.get('code_challenge', ''))):
         return None
-    return int(data['user_id'])
+    try:
+        return int(data['user_id'])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 def _native_token_request_params(data):

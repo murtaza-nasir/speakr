@@ -255,10 +255,12 @@ def test_downsample_spk1_peaks(tmp_path):
     assert all(0.99 <= b <= 1.0 for b in bars)
 
 
-def test_native_sso_pkce_exchange_security(client):
+def test_native_sso_pkce_exchange_security(client, monkeypatch):
     import base64
     import hashlib
     from src.api.api_v1_parity import issue_native_sso_code, is_valid_native_redirect
+
+    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
 
     assert is_valid_native_redirect('io.github.murtazanasir.speakr:/oauth2redirect') is True
     assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is True
@@ -310,6 +312,62 @@ def test_native_sso_pkce_exchange_security(client):
     me = client.get('/api/v1/users/me', headers={'Authorization': f'Bearer {token}'})
     assert me.status_code == 200
     assert me.get_json()['username'] == 'ssopkceuser'
+
+
+def test_malformed_code_returns_none(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import os
+    import time
+
+    from src.api.api_v1_parity import _native_auth_dir, consume_native_sso_code, issue_native_sso_code
+
+    monkeypatch.setitem(flask_app.config, 'UPLOAD_FOLDER', str(tmp_path))
+    monkeypatch.delenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', raising=False)
+    verifier = 'a' * 64
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
+    with flask_app.app_context():
+        auth_dir = _native_auth_dir()
+        for payload in (
+            {'user_id': 'not-a-number', 'code_challenge': challenge,
+             'redirect_uri': redirect_uri, 'expires_at': 'not-a-time'},
+            {'user_id': 'not-a-number', 'code_challenge': challenge,
+             'redirect_uri': redirect_uri, 'expires_at': time.time() + 60},
+        ):
+            code = issue_native_sso_code(7, challenge, redirect_uri)
+            digest = hashlib.sha256(code.encode('ascii')).hexdigest()
+            path = os.path.join(auth_dir, f'{digest}.json')
+            with open(path, 'w', encoding='utf-8') as fh:
+                json.dump(payload, fh)
+            assert consume_native_sso_code(code, verifier, redirect_uri) is None
+
+
+def test_auth_dir_perms_hardened(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from src.api.api_v1_parity import _native_auth_dir
+
+    monkeypatch.setitem(flask_app.config, 'UPLOAD_FOLDER', str(tmp_path))
+    auth_dir = tmp_path / '_native_auth'
+    auth_dir.mkdir()
+    os.chmod(auth_dir, 0o755)
+    with flask_app.app_context():
+        result = _native_auth_dir()
+    assert result == str(auth_dir)
+    assert stat.S_IMODE(os.stat(result).st_mode) == 0o700
+
+
+def test_debug_redirect_gated(monkeypatch):
+    from src.api.api_v1_parity import is_valid_native_redirect
+
+    monkeypatch.delenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', raising=False)
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr:/oauth2redirect') is True
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is False
+    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is True
 
 
 def test_v1_internal_shares_canonical_lifecycle(client):

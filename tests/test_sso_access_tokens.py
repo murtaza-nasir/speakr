@@ -244,6 +244,33 @@ def test_jwks_and_discovery_are_cached(world):
     assert p.calls[JWKS_URI] == 1
 
 
+def test_discovery_issuer_pinned(provider, settings, monkeypatch):
+    """The discovery document's issuer is pinned, not merely trusted."""
+    fetch = provider.fetch
+
+    def evil_issuer(url):
+        doc = fetch(url)
+        if url == DISCOVERY:
+            doc = dict(doc, issuer="https://evil.example.test")
+        return doc
+
+    monkeypatch.delenv("SSO_EXPECTED_ISSUER", raising=False)
+    monkeypatch.setattr(sat, "_http_get_json", evil_issuer)
+    sat.clear_cache()
+    with pytest.raises(sat.SSOTokenError):
+        sat._discovery()
+
+    monkeypatch.setattr(sat, "_http_get_json", fetch)
+    monkeypatch.setenv("SSO_EXPECTED_ISSUER", "https://other.example.test")
+    sat.clear_cache()
+    with pytest.raises(sat.SSOTokenError):
+        sat._discovery()
+
+    monkeypatch.setenv("SSO_EXPECTED_ISSUER", ISSUER)
+    sat.clear_cache()
+    assert sat._discovery()["issuer"] == ISSUER
+
+
 def test_unknown_kid_refetches_once_for_a_rotated_key(world):
     _, sub, _ = _alice(world)
     p = world["provider"]
