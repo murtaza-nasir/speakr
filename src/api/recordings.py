@@ -534,20 +534,28 @@ def merge_recordings_endpoint():
     else:
         notes_source_id = _UNSET
 
-    # Storage quota (#413): keeping the originals with their audio adds a copy.
-    # The answer names the two ways out the merge dialog offers.
-    if not delete_originals and not remove_original_audio:
-        from src.services.storage_quota import check_room, StorageQuotaExceeded
-        merged_bytes = db.session.query(db.func.coalesce(db.func.sum(Recording.file_size), 0)).filter(
-            Recording.id.in_(recording_ids),
-            owned_condition(current_user), Recording.audio_deleted_at.is_(None)).scalar() or 0
+    # Storage quota (#413): keeping the originals with their audio adds a copy,
+    # and the answer names the two ways out the merge dialog offers. Deleting
+    # the sources (or removing their audio) frees their bytes, but the merged
+    # audio is re-encoded at 192 kbps and can exceed the sum freed, so only
+    # the net growth over the freed bytes is exempt.
+    from src.services.storage_quota import check_room, StorageQuotaExceeded
+    from src.services.recording_merge import merge_quota_net_bytes
+    source_rows = Recording.query.filter(
+        Recording.id.in_(recording_ids),
+        owned_condition(current_user), Recording.audio_deleted_at.is_(None)).all()
+    net_bytes = merge_quota_net_bytes(source_rows, delete_originals=delete_originals,
+                                      remove_original_audio=remove_original_audio)
+    if net_bytes > 0:
         try:
-            check_room(current_user, int(merged_bytes))
+            check_room(current_user, int(net_bytes))
         except StorageQuotaExceeded as quota_error:
             body, status = quota_error.response()
-            data_out = body.get_json()
-            data_out['merge_options'] = ['remove_original_audio', 'delete_originals']
-            return jsonify(data_out), status
+            if not delete_originals and not remove_original_audio:
+                data_out = body.get_json()
+                data_out['merge_options'] = ['remove_original_audio', 'delete_originals']
+                return jsonify(data_out), status
+            return body, status
 
     try:
         recording = create_merge_recording(

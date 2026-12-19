@@ -52,6 +52,11 @@ from src.utils.ffmpeg_utils import _run_ffmpeg_command, FFmpegError
 _TARGET_SAMPLE_RATE = '44100'
 _TARGET_CHANNEL_LAYOUT = 'stereo'
 _MERGED_BITRATE = '192k'
+# The re-encoded merged audio runs at _MERGED_BITRATE, so its size is bounded
+# by the total duration at that bit rate (plus container overhead), however
+# low-bitrate the sources were.
+_MERGED_BYTES_PER_SECOND = 192_000 // 8
+_MERGED_OVERHEAD_BYTES = 64 * 1024
 
 # Statuses whose audio file is guaranteed stable (not being written/converted by
 # the pipeline). A source mid-transcription may have its audio_path swapped when
@@ -186,6 +191,75 @@ def _validate_sources(user, recording_ids, storage, require_settled=True):
             )
         recordings.append(rec)
     return recordings
+
+
+def _counted_source_bytes(recordings):
+    """Bytes the sources' audio counts against the quota today: none for a
+    source whose audio was already removed."""
+    return sum(rec.file_size or 0 for rec in recordings if rec.audio_deleted_at is None)
+
+
+def merged_audio_estimate(recordings):
+    """Upper-bound estimate of the merged audio size.
+
+    The merge re-encodes at 192 kbps, so with every duration known the bound
+    is the total duration at that bit rate (plus container overhead); the
+    sources' own sizes also bound it from below as a fallback when a duration
+    is missing.
+    """
+    estimate = _counted_source_bytes(recordings)
+    durations = []
+    for rec in recordings:
+        try:
+            durations.append(float(rec.audio_duration_seconds))
+        except (TypeError, ValueError):
+            durations = None
+            break
+    if durations:
+        bound = int(sum(durations) * _MERGED_BYTES_PER_SECOND * 1.02) + _MERGED_OVERHEAD_BYTES
+        estimate = max(estimate, bound)
+    return estimate
+
+
+def merge_quota_net_bytes(recordings, delete_originals=False, remove_original_audio=False):
+    """Bytes a merge adds to the owner's storage quota.
+
+    Keeping the sources adds the whole merged file. Deleting the sources (or
+    removing their audio) frees their counted audio, so only the growth of
+    the estimate over the freed bytes needs room.
+    """
+    estimate = merged_audio_estimate(recordings)
+    if delete_originals or remove_original_audio:
+        return max(estimate - _counted_source_bytes(recordings), 0)
+    return estimate
+
+
+def _check_merged_room(recording, sources, merged_size, delete_originals, remove_original_audio):
+    """Refuse a merged file that would take its owner over the storage quota.
+
+    Checked on the exact size, on the net growth over the source audio the
+    merge is about to free, before anything is stored: on refusal the sources
+    keep their audio and no merged file is stored. Upload-join parts have no
+    source recordings here; their parts were quota-checked as uploads.
+    """
+    if not sources:
+        return
+    freed = _counted_source_bytes(sources) if (delete_originals or remove_original_audio) else 0
+    net = merged_size - freed
+    if net <= 0:
+        return
+    from src.models import User
+    user = db.session.get(User, recording.user_id)
+    if user is None:
+        return
+    from src.services.storage_quota import StorageQuotaExceeded, check_room
+    try:
+        check_room(user, net)
+    except StorageQuotaExceeded as quota_error:
+        raise MergeError(
+            "The merged recording would exceed your storage quota. "
+            "Free up space or remove some recordings, then merge again."
+        ) from quota_error
 
 
 def create_merge_recording(user, recording_ids, title=None, delete_originals=False,
@@ -401,6 +475,14 @@ def run_merge_job(recording, params):
         current_app.logger.error(f"Merge concat failed for recording {recording.id}: {e}")
         _safe_unlink(staging_path)
         raise MergeError("Failed to combine the audio files.")
+
+    # The merged file is stored before the sources are freed, so it must fit
+    # on the net growth over the audio that is about to go.
+    try:
+        _check_merged_room(recording, sources, merged_size, delete_originals, remove_original_audio)
+    except MergeError:
+        _safe_unlink(staging_path)
+        raise
 
     try:
         storage_key = storage.build_recording_key(recording.original_filename, recording.id, now=now)
