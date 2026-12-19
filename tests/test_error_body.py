@@ -199,3 +199,24 @@ def test_asr_nginx_error_keeps_the_status_once_and_drops_the_signature(caplog):
 def test_a_real_message_in_an_html_page_survives():
     assert summarize_error_body(REAL_MESSAGE_PAGE) == \
         'HTML error page: RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB'
+
+
+def test_a_server_signature_trailing_text_in_the_same_block_is_stripped():
+    assert summarize_error_body(
+        '<html><body><p>502 Bad Gateway nginx/1.30.8</p></body></html>') == \
+        'HTML error page: 502 Bad Gateway'
+    assert summarize_error_body(
+        '<html><body><p>502 Bad Gateway Apache/2.4.62 (Debian) Server at upstream Port 80</p>'
+        '</body></html>') == 'HTML error page: 502 Bad Gateway'
+    assert summarize_error_body(
+        '<html><body><p>RuntimeError: CUDA out of memory nginx/1.30.8</p></body></html>') == \
+        'HTML error page: RuntimeError: CUDA out of memory'
+
+
+def test_ordinary_text_ending_in_a_server_name_is_kept():
+    assert summarize_error_body(
+        '<html><body><p>unable to reach the caddy service</p></body></html>') == \
+        'HTML error page: unable to reach the caddy service'
+    assert summarize_error_body(
+        '<html><body><p>the nginx proxy is misconfigured</p></body></html>') == \
+        'HTML error page: the nginx proxy is misconfigured'
