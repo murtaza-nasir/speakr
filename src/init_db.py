@@ -16,7 +16,7 @@ from functools import partial
 
 from sqlalchemy import text, inspect
 
-from src.database import db
+from src.database import db, optimize_sqlite_database
 from src.models import Recording, TranscriptChunk, SystemSetting
 from src.services.embeddings import process_recording_chunks
 from src.utils import (
@@ -306,6 +306,13 @@ def initialize_database(app):
             app.logger.warning(f"Could not create the schema_migrations ledger: {e}")
 
         _run_migrations(app, engine)
+
+        if engine.name == 'sqlite':
+            try:
+                optimize_sqlite_database(engine)
+                app.logger.info("SQLite planner statistics optimized")
+            except Exception as e:
+                app.logger.warning(f"Could not optimize SQLite database: {e}")
 
 
 def clear_text_user_limits(engine, logger):

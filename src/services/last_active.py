@@ -36,7 +36,7 @@ from sqlalchemy import create_engine, or_, text, update
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.pool import NullPool
 
-from src.database import db
+from src.database import db, set_sqlite_busy_timeout
 from src.models import User
 
 logger = logging.getLogger(__name__)
@@ -99,6 +99,10 @@ def _write_engine():
             # The busy timeout of this connection only.
             connect_args['timeout'] = LOCK_WAIT_SECONDS
         engine = create_engine(main.url, poolclass=NullPool, connect_args=connect_args)
+        if main.dialect.name == 'sqlite':
+            # The global listener raises busy_timeout for app connections;
+            # restore this side write's much shorter wait.
+            set_sqlite_busy_timeout(engine, int(LOCK_WAIT_SECONDS * 1000))
         _engines[main] = engine
     return engine
 
