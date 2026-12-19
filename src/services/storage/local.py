@@ -29,7 +29,7 @@ class LocalStorageBackend:
         if locator.scheme == 'legacy_local_abs':
             if not locator.path:
                 raise ValueError('legacy absolute local path is empty')
-            return str(Path(locator.path).resolve())
+            return locator.path
         if locator.scheme == 'legacy_local_rel':
             if not locator.key:
                 raise ValueError('legacy relative local path is empty')
