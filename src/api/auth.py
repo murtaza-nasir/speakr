@@ -409,6 +409,9 @@ def login():
             flash(translate('server.flash.loginFailed'), 'danger')
         else:
 
+            # Rotate the session on authentication so a pre-existing
+            # (possibly fixated) session ID cannot be reused after login.
+            session.clear()
             login_user(user, remember=form.remember.data)
             audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,
                          details={'method': 'password', 'remember': bool(form.remember.data)})
@@ -581,6 +584,9 @@ def sso_callback():
             resp.headers['Cache-Control'] = 'no-store'
             return resp
 
+    # Rotate the session on authentication (see the password login).
+    # remember/next_url were already taken out of the session above.
+    session.clear()
     login_user(user, remember=remember)
     audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,
                  details={'method': 'sso', 'remember': remember})

@@ -101,6 +101,11 @@ def _client_logged_in_as(user):
     yield client
 
 
+def _session_cookie_value(client):
+    cookie = client.get_cookie(app.config.get('SESSION_COOKIE_NAME', 'session'))
+    return cookie.value if cookie is not None else None
+
+
 @contextlib.contextmanager
 def _auto_translation_admin(allow):
     """Set the global auto-translation switch the account page reads, then
@@ -192,6 +197,52 @@ def test_login_success_sets_session_and_redirects(cleanup_users):
     assert '/login' not in resp.headers['Location']
     with client.session_transaction() as s:
         assert s.get('_user_id') == str(user.id)
+
+
+def test_password_login_rotates_session_id(cleanup_users):
+    # A fixated pre-login session (marker planted before authentication)
+    # must not survive login: the cookie value changes and the planted
+    # key is gone from the authenticated session.
+    user = _mk_user(cleanup_users)
+    client = app.test_client()
+    with client.session_transaction() as s:
+        s['fixated_marker'] = 'attacker-known'
+    pre_login_cookie = _session_cookie_value(client)
+    assert pre_login_cookie
+    resp = client.post('/login', data={'email': user.email, 'password': GOOD_PW})
+    assert resp.status_code == 302
+    post_login_cookie = _session_cookie_value(client)
+    assert post_login_cookie and post_login_cookie != pre_login_cookie
+    with client.session_transaction() as s:
+        assert s.get('_user_id') == str(user.id)
+        assert 'fixated_marker' not in s
+
+
+def test_old_session_id_rejected_after_login(cleanup_users):
+    # The pre-login cookie carries no sign-in, so replaying it after the
+    # victim signed in must not authenticate either. Flask-Login caches
+    # the resolved user on ``g`` for the shared app context of this test,
+    # so pop it to make the replay request re-run the user loader against
+    # the replayed session (pattern in tests/test_recording_sessions.py).
+    from flask import g
+    user = _mk_user(cleanup_users)
+    client = app.test_client()
+    with client.session_transaction() as s:
+        s['fixated_marker'] = 'attacker-known'
+    pre_login_cookie = _session_cookie_value(client)
+    resp = client.post('/login', data={'email': user.email, 'password': GOOD_PW})
+    assert resp.status_code == 302
+    replay = app.test_client()
+    replay.set_cookie(app.config.get('SESSION_COOKIE_NAME', 'session'), pre_login_cookie)
+    try:
+        g.pop('_login_user', None)
+    except RuntimeError:
+        pass
+    resp = replay.get('/account')
+    assert resp.status_code == 302
+    assert '/login' in resp.headers['Location']
+    with replay.session_transaction() as s:
+        assert '_user_id' not in s
 
 
 def test_login_respects_safe_next(cleanup_users):
@@ -1036,6 +1087,37 @@ def test_sso_callback_success_logs_in_user(cleanup_users):
         assert '/login' not in resp.headers['Location']
         with client.session_transaction() as s:
             assert s.get('_user_id') == str(user.id)
+
+
+def test_sso_login_rotates_session_id(cleanup_users):
+    # Same rotation as the password login, and clearing the session must
+    # not lose the remember/next values already taken out of it.
+    sub = "sub-" + uuid.uuid4().hex
+    user = _mk_user(cleanup_users, password=None, sso_subject=sub)
+    oauth = mock.MagicMock()
+    oauth.sso.authorize_access_token.return_value = {'userinfo': {'sub': sub}}
+    with _sso_on(), \
+            mock.patch.object(auth_mod, 'get_sso_client', return_value=oauth), \
+            mock.patch.object(auth_mod, 'create_or_update_sso_user', return_value=user):
+        client = app.test_client()
+        with client.session_transaction() as s:
+            s['fixated_marker'] = 'attacker-known'
+            s['sso_remember'] = True
+            s['sso_next'] = '/recordings'
+        pre_login_cookie = _session_cookie_value(client)
+        assert pre_login_cookie
+        resp = client.get('/auth/sso/callback')
+        assert resp.status_code == 302
+        assert resp.headers['Location'].endswith('/recordings')
+        post_login_cookie = _session_cookie_value(client)
+        assert post_login_cookie and post_login_cookie != pre_login_cookie
+        remember_name = app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+        assert any(c.startswith(remember_name + "=")
+                   and "Expires=Thu, 01 Jan 1970" not in c
+                   for c in resp.headers.getlist("Set-Cookie"))
+        with client.session_transaction() as s:
+            assert s.get('_user_id') == str(user.id)
+            assert 'fixated_marker' not in s
 
 
 def test_sso_callback_token_error_redirects_to_login():
