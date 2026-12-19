@@ -518,6 +518,123 @@ def test_a_failed_merge_leaves_the_originals_audio():
             assert db.session.get(Recording, rid).audio_deleted_at is None
 
 
+def _sized_concat(size):
+    def _concat(input_paths, output_path, spans=None):
+        with open(output_path, "wb") as f:
+            f.write(b"\x00" * size)
+    return _concat
+
+
+def _quota_merge_setup(file_size, duration):
+    """A user with a 1 MiB storage quota and two completed sources."""
+    user = _mk_user()
+    user.storage_quota_mb = 1
+    db.session.commit()
+    r1 = _mk_recording(user, title="A", file_size=file_size, audio_duration_seconds=duration)
+    r2 = _mk_recording(user, title="B", file_size=file_size, audio_duration_seconds=duration)
+    client = app.test_client()
+    _login(client, user)
+    return user, r1, r2, client
+
+
+def test_merge_delete_originals_rejects_over_quota():
+    """Deleting the sources frees their bytes, but the merged audio is
+    re-encoded at 192 kbps: when that upper bound goes over the quota the
+    merge is refused with 507 and no merged recording is created."""
+    with app.app_context():
+        # Two 30-second sources of 300,000 bytes at near-full quota: the
+        # 192 kbps merged bound (about 1.44 MB) exceeds the sum freed.
+        user, r1, r2, client = _quota_merge_setup(300_000, 30)
+        before = Recording.query.filter_by(user_id=user.id).count()
+        with _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "delete_originals": True})
+        assert resp.status_code == 507
+        assert resp.get_json()["code"] == "storage_quota_exceeded"
+        assert Recording.query.filter_by(user_id=user.id).count() == before
+        enqueue.assert_not_called()
+
+
+def test_merge_remove_original_audio_rejects_over_quota():
+    """The same net check applies when only the sources' audio is removed."""
+    with app.app_context():
+        user, r1, r2, client = _quota_merge_setup(300_000, 30)
+        before = Recording.query.filter_by(user_id=user.id).count()
+        with _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1.id, r2.id], "remove_original_audio": True})
+        assert resp.status_code == 507
+        assert resp.get_json()["code"] == "storage_quota_exceeded"
+        assert Recording.query.filter_by(user_id=user.id).count() == before
+        enqueue.assert_not_called()
+
+
+def test_merge_delete_originals_succeeds_within_quota():
+    """When the merged bound fits in the bytes the deletion frees, the merge
+    proceeds and the final usage stays within the quota."""
+    from src.services.recording_merge import run_merge_job
+    from src.services.storage_quota import storage_used
+    with app.app_context():
+        user, r1, r2, client = _quota_merge_setup(300_000, 10)
+        r1_id, r2_id = r1.id, r2.id
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge",
+                               json={"recording_ids": [r1_id, r2_id], "delete_originals": True})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        merged_id = resp.get_json()["recording_id"]
+        merged = db.session.get(Recording, merged_id)
+
+        fake_storage = _FakeStorage()
+        with patch("src.services.recording_merge.get_storage_service", return_value=fake_storage), \
+             patch("src.services.recording_merge._concat_audio", side_effect=_sized_concat(500_000)), \
+             patch("src.services.recording_merge.job_queue.enqueue", return_value=1):
+            run_merge_job(merged, {"source_ids": [r1_id, r2_id], "delete_originals": True})
+
+        assert db.session.get(Recording, r1_id) is None
+        assert db.session.get(Recording, r2_id) is None
+        assert storage_used(user.id) == 500_000 <= 1024 * 1024
+
+
+def test_run_merge_job_refuses_merged_audio_over_quota_after_deletion():
+    """The worker checks the exact net (merged size minus the source audio
+    that will be freed) before storing: a merged file that lands over the
+    quota is refused, nothing is stored, and the sources keep their audio."""
+    from src.services.recording_merge import MergeError, create_merge_recording, run_merge_job
+    import pytest
+    with app.app_context():
+        for create_kwargs, params in (
+            ({"delete_originals": True}, {"delete_originals": True}),
+            ({"remove_original_audio": True}, {"remove_original_audio": True}),
+        ):
+            user = _mk_user()
+            user.storage_quota_mb = 1
+            db.session.commit()
+            r1 = _mk_recording(user, title="A", file_size=400_000)
+            r2 = _mk_recording(user, title="B", file_size=400_000)
+            r1_id, r2_id = r1.id, r2.id
+            with _endpoint_mocks():
+                merged = create_merge_recording(user, [r1_id, r2_id], **create_kwargs)
+            merged_id = merged.id
+
+            fake_storage = _FakeStorage()
+            upload = MagicMock(side_effect=fake_storage.upload_local_file)
+            fake_storage.upload_local_file = upload
+            with patch("src.services.recording_merge.get_storage_service", return_value=fake_storage), \
+                 patch("src.services.recording_merge._concat_audio", side_effect=_sized_concat(1_100_000)), \
+                 patch("src.services.recording_merge.job_queue.enqueue", return_value=1) as enqueue:
+                with pytest.raises(MergeError, match="storage quota"):
+                    run_merge_job(merged, {"source_ids": [r1_id, r2_id], **params})
+
+            upload.assert_not_called()
+            enqueue.assert_not_called()
+            db.session.expire_all()
+            merged = db.session.get(Recording, merged_id)
+            assert merged.audio_path is None and merged.file_size is None
+            for rid in (r1_id, r2_id):
+                source = db.session.get(Recording, rid)
+                assert source is not None and source.audio_deleted_at is None
+
+
 def test_run_merge_job_empty_output_raises():
     from src.services.recording_merge import create_merge_recording, run_merge_job, MergeError
     import pytest
