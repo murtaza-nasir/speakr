@@ -30,7 +30,8 @@ def files(world, tmp_path, monkeypatch):
         presign_ttl_seconds=60, presign_public_ttl_seconds=60, s3_bucket_name='bucket'))
     monkeypatch.setattr(attachments, 'get_storage_service', lambda: storage)
     keys = ('enable_attachments', 'max_attachment_size_mb', 'max_attachments_per_recording',
-            'enable_internal_sharing', 'enable_public_sharing', 'allow_public_attachments')
+            'allowed_attachment_extensions', 'enable_internal_sharing', 'enable_public_sharing',
+            'allow_public_attachments')
     with app.app_context():
         saved = {row.key: row.value for row in SystemSetting.query.filter(SystemSetting.key.in_(keys))}
         for key in keys:
@@ -537,3 +538,64 @@ def test_upload_answers_404_when_the_recording_disappears_during_the_storage_wri
     with patch.object(storage, 'save_fileobj', side_effect=while_uploading):
         assert upload(files).status_code == 404
     assert not any(p.is_file() for p in tmp_path.rglob('*'))
+
+
+def test_an_empty_extension_list_keeps_every_file(files):
+    assert upload(files, name='agenda').status_code == 201
+    assert upload(files, name='tool.exe', data=b'exe').status_code == 201
+
+
+def test_a_list_allows_only_the_final_extension(files, tmp_path):
+    owner = files['owner_client']
+    with app.app_context():
+        system_settings.save('allowed_attachment_extensions', 'pdf, txt')
+    kept = upload(files, name='合同.PDF', data=b'pdf').json
+    assert kept['filename'] == '合同.PDF'
+    assert upload(files, name='notes.txt.', data=b'txt').status_code == 201
+    assert upload(files, name='virus.exe.pdf', data=b'pdf-exe').status_code == 201
+    refused = {
+        'slides.docx': 'attachment_extension_not_allowed',
+        'virus.pdf.exe': 'attachment_extension_not_allowed',
+        'malware.exe.': 'attachment_extension_not_allowed',
+        'agenda': 'attachment_extension_not_allowed',
+        'notes.tar.gz': 'attachment_extension_not_allowed',
+        'empty.exe': 'attachment_extension_not_allowed',
+    }
+    for name, code in refused.items():
+        response = upload(files, data=b'', name=name)
+        assert response.status_code == 400, name
+        assert response.json['code'] == code, name
+        assert 'pdf, txt' in response.json['error']
+    with app.app_context():
+        assert storage_quota.storage_used(files['owner']) == len(b'pdf') + len(b'txt') + len(b'pdf-exe')
+    names = {item['filename'] for item in owner.get(files['detail']).json['attachments']}
+    assert names == {'合同.PDF', 'notes.txt', 'virus.exe.pdf'}
+    # A stored file stays available after its extension leaves the list.
+    with app.app_context():
+        system_settings.save('allowed_attachment_extensions', 'txt')
+    url = files['url'] + '/' + kept['id']
+    with owner.get(url) as download:
+        assert download.data == b'pdf'
+    assert upload(files, name='more.pdf').status_code == 400
+    assert owner.delete(url).status_code == 204
+    with app.app_context():
+        system_settings.save('allowed_attachment_extensions', 'gz')
+    assert upload(files, name='notes.tar.gz', data=b'gz').status_code == 201
+
+
+def test_an_unreadable_extension_list_blocks_every_new_file(files, tmp_path, monkeypatch):
+    monkeypatch.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'doc, docx; zip, ../bat')
+    with app.app_context():
+        system_settings.save('allowed_attachment_extensions', None)
+        assert system_settings.get('allowed_attachment_extensions') == 'doc, docx; zip, ../bat'
+    refused = upload(files, name='notes.doc', data=b'doc')
+    assert refused.status_code == 400
+    assert refused.json['code'] == 'attachment_extensions_invalid'
+    assert refused.json['code'] != 'attachment_extension_not_allowed'
+    assert not any(p.is_file() for p in tmp_path.rglob('*'))
+    with app.app_context():
+        assert storage_quota.storage_used(files['owner']) == 0
+    assert files['owner_client'].get('/api/config').json['allowed_attachment_extensions'] is None
+    listed = next(row for row in files['other_client'].get('/admin/settings').json
+                  if row['key'] == 'allowed_attachment_extensions')
+    assert listed['value'] == 'doc, docx; zip, ../bat'

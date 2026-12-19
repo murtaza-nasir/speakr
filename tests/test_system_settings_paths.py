@@ -33,6 +33,7 @@ app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
 
 TOUCHED = ('enable_attachments', 'max_attachment_size_mb', 'max_attachments_per_recording',
+           'allowed_attachment_extensions',
            'enable_internal_sharing', 'enable_public_sharing', 'allow_registration',
            'session_idle_timeout_minutes', 'max_concurrent_uploads', 'user_search_scope',
            'asr_timeout_seconds', 'default_auto_summarization', 'llm_config_json', 'asr_config_json')
@@ -186,6 +187,36 @@ def test_attachment_defaults_and_positive_size_limit(admin, clean_env):
     assert _config(admin)['enable_attachments'] is False
     assert _save(admin, 'enable_attachments', True).status_code == 200
     assert _config(admin)['enable_attachments'] is True
+
+
+def test_attachment_extensions_are_a_comma_list(admin, clean_env):
+    assert _config(admin)['allowed_attachment_extensions'] == ''
+    assert _listed(admin, 'allowed_attachment_extensions')['value'] == ''
+    assert _save(admin, 'allowed_attachment_extensions', 'doc,  docx').status_code == 200
+    assert _listed(admin, 'allowed_attachment_extensions')['value'] == 'doc,docx'
+    assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx'
+    assert _read(lambda: system_settings.get('allowed_attachment_extensions')) == 'doc,docx'
+    # A saved list wins over an unreadable environment value.
+    clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'doc, ../bat')
+    assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx'
+    bad = _save(admin, 'allowed_attachment_extensions', 'doc, docx; zip, ../bat')
+    assert bad.status_code == 400
+    assert bad.json['code'] == 'invalid_attachment_extensions'
+    assert 'docx; zip' in bad.json['error'] and '../bat' in bad.json['error']
+    assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx'
+    for raw in ('doc,', 'tar.gz', 'doc docx', 'a' * 17, 'doc, ,docx'):
+        refused = _save(admin, 'allowed_attachment_extensions', raw)
+        assert refused.status_code == 400, raw
+        assert refused.json['code'] == 'invalid_attachment_extensions', raw
+    assert _save(admin, 'allowed_attachment_extensions', '').status_code == 200
+    # Clearing the saved value returns to the unreadable .env, which blocks
+    # the client list instead of allowing every extension.
+    assert _config(admin)['allowed_attachment_extensions'] is None
+    listed = _listed(admin, 'allowed_attachment_extensions')
+    assert listed['value'] == 'doc, ../bat' and listed['source'] == 'env'
+    clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'DOC, .txt')
+    assert _config(admin)['allowed_attachment_extensions'] == 'doc,txt'
+    assert _listed(admin, 'allowed_attachment_extensions')['value'] == 'doc,txt'
 
 
 def test_file_count_limit_is_a_positive_whole_number(admin, clean_env):

@@ -4,7 +4,8 @@ import { confirmDialog } from '../utils/dialogs.js';
 import { attachmentIcon } from '../utils/attachment-list.js';
 
 export function useAttachments(state, { t, showToast }) {
-    const { selectedRecording, csrfToken, maxAttachmentSizeMB, maxAttachmentsPerRecording, filesPosition } = state;
+    const { selectedRecording, csrfToken, maxAttachmentSizeMB, maxAttachmentsPerRecording,
+        allowedAttachmentExtensions, filesPosition } = state;
     const { computed, ref } = Vue;
     const api = createApiClient(csrfToken);
     const pending = ref(new Set());
@@ -29,6 +30,13 @@ export function useAttachments(state, { t, showToast }) {
     const filesFull = computed(() => {
         const max = maxAttachmentsPerRecording?.value;
         return !!max && attachments.value.length >= max;
+    });
+    // A list guides the picker. Empty and an unreadable list (null) leave the
+    // picker open; the server still decides.
+    const attachmentAccept = computed(() => {
+        const list = allowedAttachmentExtensions?.value;
+        if (!list) return null;
+        return String(list).split(',').filter(Boolean).map((ext) => `.${ext}`).join(',');
     });
 
     const base = (id) => `/api/recordings/${id}/attachments`;
@@ -110,7 +118,7 @@ export function useAttachments(state, { t, showToast }) {
 
     return {
         attachments, canManageAttachments, attachmentsBusy: busy,
-        filesAbove, filesExpanded, setFilesExpanded, filesFull, attachLabel,
+        filesAbove, filesExpanded, setFilesExpanded, filesFull, attachLabel, attachmentAccept,
         attachmentUrl, attachmentIcon, uploadAttachments, deleteAttachment,
     };
 }

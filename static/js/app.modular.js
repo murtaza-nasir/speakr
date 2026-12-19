@@ -428,6 +428,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const maxFileSizeMB = ref(250);
             const maxAttachmentSizeMB = ref(null);
             const maxAttachmentsPerRecording = ref(null);
+            const allowedAttachmentExtensions = ref(null);
             const chunkingEnabled = ref(true);
             const chunkingMode = ref('size');
             const chunkingLimit = ref(20);
@@ -2080,7 +2081,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Upload
                 uploadQueue, allJobs, currentlyProcessingFile, processingProgress, processingMessage,
                 isProcessingActive, pollInterval, progressPopupMinimized,
-                maxFileSizeMB, maxAttachmentSizeMB, maxAttachmentsPerRecording, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
+                  maxFileSizeMB, maxAttachmentSizeMB, maxAttachmentsPerRecording, allowedAttachmentExtensions, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
                 maxConcurrentUploads, recordingDisclaimer, showRecordingDisclaimerModal, pendingRecordingMode,
                 uploadDisclaimer, showUploadDisclaimerModal,
                 whatsNew, dismissWhatsNew,
@@ -5112,6 +5113,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         maxFileSizeMB.value = config.max_file_size_mb || 250;
                         maxAttachmentSizeMB.value = config.max_attachment_size_mb;
                         maxAttachmentsPerRecording.value = config.max_attachments_per_recording;
+                        allowedAttachmentExtensions.value = config.allowed_attachment_extensions;
                         chunkingEnabled.value = config.chunking_enabled !== false;
                         chunkingMode.value = config.chunking_mode || 'size';
                         chunkingLimit.value = config.chunking_limit || 20;
