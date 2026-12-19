@@ -66,7 +66,6 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         max_file_size_bytes=None,
         max_duration_seconds=None,
         handles_chunking_internally=True,
-        unsupported_codecs=frozenset({'aac'}),
     )
 
     def __init__(self, config: Dict[str, Any]):
@@ -98,8 +97,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_duration_seconds=ASR_MAX_DURATION_SECONDS,
                 handles_chunking_internally=False,  # App handles chunking
                 recommended_chunk_seconds=recommended_chunk,
-                unsupported_codecs=frozenset({'aac'}),
-            )
+                    )
             logger.info(
                 f"ASR chunking enabled: max_duration={ASR_MAX_DURATION_SECONDS}s, "
                 f"recommended_chunk={recommended_chunk}s"
@@ -110,8 +108,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 max_file_size_bytes=None,
                 max_duration_seconds=None,
                 handles_chunking_internally=True,
-                unsupported_codecs=frozenset({'aac'}),
-            )
+                    )
 
         # Add speaker embeddings capability if enabled
         if self.return_embeddings:
@@ -290,13 +287,14 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 provider=self.PROVIDER_NAME,
                 status_code=e.response.status_code
             )
-            # The whole file was sent before this answer arrived. A 502/504
-            # from a gateway that gave up waiting leaves the outcome
-            # unknown, because the service may still be working on the
-            # audio: fail instead of re-uploading the file blind (#756).
-            # Any other status keeps the provider's Retry-After for the
-            # job queue to honour as the retry delay.
-            if e.response.status_code in (502, 504):
+            # The whole file was sent before this answer arrived. A 504 is a
+            # gateway that gave up waiting: the service may still be working
+            # on the audio, so the job fails instead of sending the file
+            # again, as after a read timeout (#756). A 502 is retried: the
+            # service behind the gateway is down or restarting, and nothing
+            # is working on the audio. Any other status keeps the provider's
+            # Retry-After for the job queue to use as the retry delay.
+            if e.response.status_code == 504:
                 error.permanent = True
             else:
                 try:

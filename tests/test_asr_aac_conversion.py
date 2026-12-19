@@ -18,7 +18,6 @@ from src.models import ProcessingJob, Recording, User
 from src.services.job_queue import CONVERT_JOBS, job_queue
 from src.services.storage import get_storage_service
 from src.services.transcription import get_registry
-from src.services.transcription.connectors import asr_endpoint as asr_endpoint_module
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
 from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
 from src.utils.audio_conversion import convert_if_needed, get_codec_info
@@ -137,24 +136,7 @@ def test_an_mp3_is_left_alone_for_the_asr_endpoint(asr_endpoint, user, tmp_path)
         assert _stored_bytes(rec.audio_path) == payload
 
 
-def test_aac_is_converted_for_the_asr_endpoint_without_the_legacy_flag(tmp_path, monkeypatch):
-    monkeypatch.setattr("src.utils.audio_conversion.AUDIO_CODEC", "mp3")
-    _aac(tmp_path)
-    path = tmp_path / "in.m4a"
-    specs = ASREndpointConnector({'base_url': 'http://asr.test:9000'}).SPECIFICATIONS
-    with app.app_context():
-        result = convert_if_needed(
-            str(path),
-            codec_info=get_codec_info(str(path)),
-            connector_specs=specs,
-            delete_original=False,
-        )
-    assert result.was_converted is True
-    assert result.original_codec == 'aac'
-    assert result.final_codec == 'mp3'
-
-
-def test_mp3_upload_is_left_alone(tmp_path, monkeypatch):
+def test_an_mp3_is_left_alone_with_the_connector_specifications(tmp_path, monkeypatch):
     monkeypatch.setattr("src.utils.audio_conversion.AUDIO_CODEC", "mp3")
     _mp3(tmp_path)
     path = tmp_path / "in.mp3"
@@ -167,14 +149,6 @@ def test_mp3_upload_is_left_alone(tmp_path, monkeypatch):
             delete_original=False,
         )
     assert result.was_converted is False
-
-
-def test_aac_is_declared_unsupported_in_every_asr_endpoint_spec(monkeypatch):
-    assert ASREndpointConnector.SPECIFICATIONS.unsupported_codecs == frozenset({'aac'})
-    for chunking in (False, True):
-        monkeypatch.setattr(asr_endpoint_module, "ASR_ENABLE_CHUNKING", chunking)
-        specs = ASREndpointConnector({'base_url': 'http://asr.test:9000'}).SPECIFICATIONS
-        assert specs.unsupported_codecs == frozenset({'aac'})
 
 
 def test_aac_is_converted_by_the_legacy_flag_without_connector_specs(tmp_path, monkeypatch):

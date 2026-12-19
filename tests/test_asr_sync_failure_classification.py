@@ -93,12 +93,18 @@ def _transcribe_status(status, headers=None):
     return exc.value
 
 
-@pytest.mark.parametrize('status', [502, 504])
-def test_a_gateway_answer_after_the_upload_is_not_resent(status):
+def test_a_gateway_timeout_after_the_upload_is_not_resent():
     """A gateway that gave up waiting may leave the service still working."""
-    error = _transcribe_status(status)
+    error = _transcribe_status(504)
     assert getattr(error, 'permanent', False) is True
-    assert f'status {status}' in str(error)
+    assert 'status 504' in str(error)
+
+
+def test_a_bad_gateway_answer_is_retried():
+    """A 502 means the service behind the gateway is down or restarting."""
+    error = _transcribe_status(502, {'Retry-After': '20'})
+    assert getattr(error, 'permanent', False) is False
+    assert getattr(error, 'retry_after', None) == 20
 
 
 def test_a_busy_answer_keeps_its_retry_after_for_the_job_queue():
