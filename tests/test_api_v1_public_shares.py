@@ -61,12 +61,11 @@ def _post(world, body=None, token="share", secure=True):
 
 
 def test_create_then_reuse_without_changing_flags(world):
-    with patch.dict(os.environ, {"APP_BASE_URL": ""}):
-        first = _post(world)
+    first = _post(world)
     body = first.get_json()
     assert first.status_code == 201 and body["existing"] is False
     assert (body["share"]["share_summary"], body["share"]["share_notes"]) == (True, False)
-    assert body["share_url"].startswith("/share/")
+    assert body["share_url"].startswith("https://") and "/share/" in body["share_url"]
     again = _post(world, {"share_notes": True})
     assert again.status_code == 200 and again.get_json()["existing"] is True
     assert again.get_json()["flags_differ"] is True and again.get_json()["share"]["share_notes"] is False
@@ -189,15 +188,6 @@ def test_share_url_and_list_use_app_base_url(world):
     assert made.status_code == 201
     urls = [made.get_json()["share_url"]] + [s["share_url"] for s in listed.get_json()["shares"]]
     assert all(u.startswith("https://speakr.example.com/share/") for u in urls), urls
-
-
-def test_share_url_requires_app_base_url(world):
-    """Without APP_BASE_URL the link is relative: the request Host is not trusted."""
-    with patch.dict(os.environ, {"APP_BASE_URL": ""}):
-        made = _post(world)
-    assert made.status_code == 201
-    url = made.get_json()["share_url"]
-    assert url.startswith("/share/") and "localhost" not in url and "attacker" not in url
 
 
 def test_http_app_base_url_refuses_even_with_a_forwarded_proto(world):
