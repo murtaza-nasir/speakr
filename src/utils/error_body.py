@@ -55,13 +55,16 @@ _SERVER_SIGNATURE = re.compile(
     r'(?i)(?:nginx|openresty|apache|caddy|microsoft-iis|envoy|traefik)(?:/[\w.\-]+)?'
     r'(?:\s*\([^)]*\))?(?:\s+server at\b.*)?')
 # The same signature trailing real text in one fragment ("502 Bad Gateway nginx/1.30.8").
-# It must carry a version, a parenthetical or a "Server at" tail, so an ordinary
-# sentence that merely ends in a server name ("... reach the caddy service") is kept.
+# It must have a version number ("nginx/1.30.8", "Apache/2.4.62 (Debian) Server at
+# host Port 80") or be "Apache Server at host Port 80", so that a sentence about a
+# server ("could not connect to nginx (connection refused)", "the apache server at
+# 10.0.0.5 refused the connection") and a path or address that ends in a server
+# name ("/etc/nginx/nginx.conf") are kept. Every repetition is bounded: an
+# unbounded one made the search quadratic in the length of the page.
 _SERVER_TRAILING = re.compile(
-    r'(?i)\s*\b(?:nginx|openresty|apache|caddy|microsoft-iis|envoy|traefik)'
-    r'(?:/[\w.\-]+(?:\s*\([^)]*\))?(?:\s+server at\b.*)?'
-    r'|\s*\([^)]*\)(?:\s+server at\b.*)?'
-    r'|\s+server at\b.*)$')
+    r'(?i)(?<![\w/.\-])(?:nginx|openresty|apache|caddy|microsoft-iis|envoy|traefik)'
+    r'(?:/\d[\w.\-]{0,40}(?:\s?\([^()]{0,80}\))?(?:\s+server at\s.{0,200})?'
+    r'|\s+server at\s\S{1,255}\s+port\s+\d{1,5})$')
 
 
 def html_to_text(text):

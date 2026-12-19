@@ -220,3 +220,42 @@ def test_ordinary_text_ending_in_a_server_name_is_kept():
     assert summarize_error_body(
         '<html><body><p>the nginx proxy is misconfigured</p></body></html>') == \
         'HTML error page: the nginx proxy is misconfigured'
+
+
+def _page(text):
+    return f'<html><body><p>{text}</p></body></html>'
+
+
+def test_a_bare_apache_signature_trailing_text_is_stripped():
+    assert summarize_error_body(_page('503 Service Unavailable Apache Server at speakr.example.com Port 443')) == \
+        'HTML error page: 503 Service Unavailable'
+    assert summarize_error_body(_page('502 Bad Gateway openresty/1.25.3.1')) == 'HTML error page: 502 Bad Gateway'
+    assert summarize_error_body(_page('502 Bad Gateway Microsoft-IIS/10.0')) == 'HTML error page: 502 Bad Gateway'
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('Could not connect to nginx (connection refused)', None),
+    ('upstream error from envoy (503 UC)', None),
+    ('the apache server at 10.0.0.5 refused the connection', None),
+    ('Read https://docs.example.com/caddy/reverse_proxy', None),
+    ('proxy_pass in nginx/conf.d is wrong', None),
+    # The directories are still replaced, and the file name is kept.
+    ('Check /etc/nginx/nginx.conf', 'Check <path>/nginx.conf'),
+    ('See the log in /var/log/nginx/error.log', 'See the log in <path>/error.log'),
+    ('See the log in /var/log/nginx/1.log', 'See the log in <path>/1.log'),
+])
+def test_a_sentence_about_a_server_is_not_a_signature(text, expected):
+    assert summarize_error_body(_page(text)) == 'HTML error page: ' + (expected or text)
+
+
+@pytest.mark.parametrize('piece', ['nginx (', 'nginx/1 (', 'x nginx server at ', 'apache/2 server at x ',
+                                   'nginx/1' + '.2' * 30 + ' '])
+def test_a_long_page_without_block_elements_is_summarised_quickly(piece):
+    """One piece of text of about 600,000 characters; an unbounded pattern
+    needed about 20 seconds here."""
+    import time
+    body = _page(piece * (600_000 // len(piece)))
+    start = time.perf_counter()
+    summary = summarize_error_body(body)
+    assert time.perf_counter() - start < 3
+    assert summary.startswith('HTML error page') and len(summary) <= 220
