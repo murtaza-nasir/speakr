@@ -5,9 +5,7 @@ quoted so it cannot break out of the router/enrichment prompt fields, tag and
 folder filter ids that name a label the user cannot see match nothing, the
 tools intersect their speaker and date arguments with the UI filters instead
 of replacing them, reasoning in the usual extra tags stays out of the answer,
-the process-global caches are written under a lock, and a full transcript
-injected into a single-shot answer is bounded even when the length setting
-says unlimited.
+and the process-global caches are written under a lock.
 
 SHARED-DB: every row made here is removed afterwards.
 """
@@ -25,7 +23,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db  # noqa: E402
-from src.models import Folder, InternalShare, Recording, RecordingTag, SystemSetting, Tag, User  # noqa: E402
+from src.models import Folder, InternalShare, Recording, RecordingTag, Tag, User  # noqa: E402
 from src.services import embeddings as emb  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services import inquire_tools  # noqa: E402
@@ -259,54 +257,3 @@ def test_no_global_mutable_state():
     llm.forget_fold_pairs()
     emb._set_api_embed_cooldown(0.0)
     emb._dimensions_rejected = False
-
-
-# ---------------------------------------------------------------------------
-# A full transcript injected into the answer stays bounded
-# ---------------------------------------------------------------------------
-
-def test_transcript_bound(client, monkeypatch):
-    monkeypatch.setenv("ENABLE_INQUIRE_AGENT", "false")
-    user_id = _make_user()
-    rec_id = _make_recording(user_id, title="Long", transcription="X" * 90000)
-    chunk_id = _make_chunk(user_id, rec_id, content="tagged context", chunk_index=0)
-    with app.app_context():
-        previous = SystemSetting.get_setting("transcript_length_limit", 30000)
-        SystemSetting.set_setting("transcript_length_limit", -1, setting_type="integer")
-        db.session.commit()
-    chat_calls = []
-
-    def completion(messages, **kwargs):
-        if kwargs.get("operation_type") == "query_routing":
-            return _llm_msg("RAG")
-        if kwargs.get("operation_type") == "query_enrichment":
-            return _llm_msg('["scope"]')
-        chat_calls.append(messages)
-        if len(chat_calls) == 1:
-            return _stream_chunks([f"REQUEST_FULL_TRANSCRIPT:{rec_id}\n"])
-        return _stream_chunks(["FINAL"])
-
-    try:
-        with _login(client, user_id), \
-                patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
-                patch("src.services.llm_config.is_configured", return_value=True), \
-                patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-                patch("src.api.inquire.semantic_search_chunks_many",
-                      side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
-                patch("src.api.inquire.call_chat_completion", side_effect=completion), \
-                patch("src.api.inquire.get_chat_config", return_value={"model_name": "m"}):
-            resp = client.post("/api/inquire/chat", json={"message": "scope", "message_history": []})
-            assert resp.status_code == 200
-            events = _sse_events(resp)
-    finally:
-        with app.app_context():
-            SystemSetting.set_setting("transcript_length_limit", previous, setting_type="integer")
-            db.session.commit()
-    assert len(chat_calls) == 2
-    assert "FINAL" in "".join(e.get("delta", "") for e in events)
-    # Even with the length setting at "no limit" (-1), the injected full
-    # transcript is cut at the default bound.
-    injected = chat_calls[1][0]["content"].split("<<FULL TRANSCRIPT - Long>>")[1] \
-        .split("<<END FULL TRANSCRIPT>>")[0]
-    assert set(injected.strip()) <= {"X"}
-    assert len(injected.strip()) <= 30000

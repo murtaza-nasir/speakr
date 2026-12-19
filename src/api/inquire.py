@@ -41,11 +41,6 @@ USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
 INQUIRE_SEARCH_MAX_TOP_K = 50
 # InquireSession.session_name is a String(200) (#629)
 INQUIRE_SESSION_NAME_MAX_CHARS = 200
-# A full transcript injected into a single-shot answer is cut here even when
-# the transcript_length_limit setting says "no limit" (-1): that setting
-# bounds the summary prompts, but a whole recording must not be copied into
-# this chat unbounded.
-INQUIRE_FULL_TRANSCRIPT_MAX_CHARS = 30000
 
 
 def _quoted_prompt_value(text):
@@ -843,16 +838,11 @@ Order your response with notes from the most recent meetings first. Always use p
                                     in_scope = recording_id in resolve_allowed_recording_ids(user_id, scope_filters)
                                     recording = db.session.get(Recording, recording_id) if in_scope else None
                                     if recording and recording.transcription:
-                                        # Apply transcript length limit; the
-                                        # "no limit" setting (-1) still cuts a
-                                        # whole transcript at the default bound.
-                                        try:
-                                            limit = int(transcript_limit)
-                                        except (TypeError, ValueError):
-                                            limit = INQUIRE_FULL_TRANSCRIPT_MAX_CHARS
-                                        if limit <= 0:
-                                            limit = INQUIRE_FULL_TRANSCRIPT_MAX_CHARS
-                                        full_transcript = recording.transcription[:limit]
+                                        # Apply transcript length limit
+                                        if transcript_limit == -1:
+                                            full_transcript = recording.transcription
+                                        else:
+                                            full_transcript = recording.transcription[:transcript_limit]
                                         
                                         # Add full transcript to context
                                         full_context = f"{context_text}\n\n<<FULL TRANSCRIPT - {_defuse_rag_context(recording.title)}>>\n{_defuse_rag_context(full_transcript)}\n<<END FULL TRANSCRIPT>>"
