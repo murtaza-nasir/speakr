@@ -12,6 +12,14 @@
     and the default theme, never the look for new accounts. Because signed-out
     pages write nothing, a stored value is always a choice someone made.
     Changes are saved with window.speakrSaveTheme. -#}
+{#- Every page includes this file in <head>, so the tag below is on every
+    page. iPhone Safari turns runs of digits into <a href="tel:..."> links
+    while it parses the page. Vue compiles its templates from that DOM, and a
+    link inside an expression (the 1048576 of the admin storage column) stops
+    the compiler with "Unexpected token '<'": the page never mounts (#840).
+    The date, address and email detectors of iOS web views rewrite text the
+    same way. No page relies on a link made by a detector. -#}
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <script>window.speakrThemeDefaults = {{ theme_defaults|tojson }};</script>
 {% if account_theme %}
 <script>

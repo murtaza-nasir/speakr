@@ -240,6 +240,53 @@ def english_client():
         yield client
 
 
+FORMAT_DETECTION = '<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">'
+THEME_ACCOUNT_INCLUDE = "{% include 'includes/theme_account.html' %}"
+
+
+def test_format_detection_is_declared_once_in_the_include_of_every_page():
+    """iPhone Safari must not rewrite digits into tel: links before Vue compiles the page (#840)."""
+    include = _read("includes/theme_account.html")
+    assert include.count(FORMAT_DETECTION) == 1
+    # Before the first script: detection is off from the start of the page.
+    assert include.index(FORMAT_DETECTION) < include.index("<script")
+    declared = []
+    for dirpath, _, files in os.walk(TEMPLATES):
+        for name in files:
+            if name.endswith(".html") and "format-detection" in open(os.path.join(dirpath, name), encoding="utf-8").read():
+                declared.append(os.path.relpath(os.path.join(dirpath, name), TEMPLATES))
+    assert declared == ["includes/theme_account.html"]
+
+
+@pytest.mark.parametrize("rel", PAGES)
+def test_each_page_template_has_the_format_detection_tag_in_head(rel):
+    text = _read(rel)
+    head = text.split("</head>", 1)[0]
+    assert head.count(THEME_ACCOUNT_INCLUDE) == 1, rel
+    assert THEME_ACCOUNT_INCLUDE not in text.split("</head>", 1)[1], rel
+
+
+def _assert_format_detection(html, path):
+    assert html.count(FORMAT_DETECTION) == 1, path
+    assert 'format-detection' in html.split("</head>", 1)[0], path
+    assert html.index(FORMAT_DETECTION) < html.index("<script"), path
+
+
+@pytest.mark.parametrize("path", ["/", "/account", "/admin", "/inquire"])
+def test_rendered_signed_in_pages_turn_format_detection_off(english_client, path):
+    with patch("src.app.ENABLE_INQUIRE_MODE", True), patch("src.api.inquire.ENABLE_INQUIRE_MODE", True):
+        response = english_client.get(path)
+    assert response.status_code == 200, path
+    _assert_format_detection(response.get_data(as_text=True), path)
+
+
+@pytest.mark.parametrize("path", ["/login"])
+def test_rendered_signed_out_pages_turn_format_detection_off(path):
+    response = app.test_client().get(path)
+    assert response.status_code == 200, path
+    _assert_format_detection(response.get_data(as_text=True), path)
+
+
 @pytest.mark.parametrize("path", ["/", "/account", "/admin", "/inquire"])
 def test_rendered_pages_embed_the_users_language_before_i18n(german_client, path):
     with patch("src.app.ENABLE_INQUIRE_MODE", True), patch("src.api.inquire.ENABLE_INQUIRE_MODE", True):
