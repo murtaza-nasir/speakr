@@ -36,7 +36,8 @@ from src.database import db
 from src.models import GroupMembership, Recording, RecordingTag, Tag, User
 from src.utils.search import LIKE_ESCAPE, contains_pattern
 from src.services.embeddings import get_accessible_recording_ids
-from src.services.llm import call_chat_completion, TokenBudgetExceeded, extract_cache_tokens, get_chat_config
+from src.services.llm import (call_chat_completion, TokenBudgetExceeded, get_chat_config,
+                              record_stream_usage as _record_stream_usage)
 # The filter lives in a small neutral module so the LLM service and the Inquire
 # route can share it without a circular import. The private alias keeps the
 # name tests and callers already use.
@@ -418,28 +419,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             # The LLM service records usage only for non-streaming calls, and
             # this loop consumes the stream itself, so the usage reported in
             # the stream (stream_options include_usage) is recorded here,
-            # once per LLM call, as in process_streaming_with_thinking. A
-            # cached tool result records nothing: the calls around it do.
-            if not usage or not user_id or not operation_type:
-                return
-            try:
-                from src.services.token_tracking import token_tracker
-
-                def field(name):
-                    return usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
-                cached_tokens, cache_write_tokens = extract_cache_tokens(usage)
-                token_tracker.record_usage(
-                    user_id=user_id,
-                    operation_type=operation_type,
-                    prompt_tokens=field('prompt_tokens'),
-                    completion_tokens=field('completion_tokens'),
-                    total_tokens=field('total_tokens'),
-                    model_name=cfg.get('model_name'),
-                    cost=field('cost'),
-                    cached_tokens=cached_tokens,
-                    cache_write_tokens=cache_write_tokens)
-            except Exception as e:
-                app.logger.warning(f"Failed to record streaming token usage: {e}")
+            # once per LLM call. A cached tool result records nothing: the
+            # calls around it do.
+            _record_stream_usage(usage, user_id, operation_type, cfg.get('model_name'))
 
         step_id = 0
         tool_counts = {}

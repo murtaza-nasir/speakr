@@ -24,7 +24,8 @@ from src.services.embeddings import (get_accessible_recording_ids, semantic_sear
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
-from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
+from src.services.llm import (call_chat_completion, get_chat_config, process_streaming_with_thinking,
+                              record_stream_usage, TokenBudgetExceeded)
 from src.services.thinking_filter import ThinkingFilter
 from src.services.inquire_prompts import _defuse
 from src.utils.request_body import json_object_body
@@ -808,7 +809,12 @@ Order your response with notes from the most recent meetings first. Always use p
             response_buffer = ""
             thinking_filter = ThinkingFilter()
 
+            stream_usage = None
             for chunk in stream:
+                # Usage arrives in a last chunk that may have no choices
+                chunk_usage = getattr(chunk, 'usage', None)
+                if chunk_usage is not None:
+                    stream_usage = chunk_usage
                 if not chunk.choices:
                     continue
                 content = chunk.choices[0].delta.content
@@ -896,6 +902,10 @@ Order your response with notes from the most recent meetings first. Always use p
                     # buffered across chunks and preserving their order.
                     for kind, text in thinking_filter.feed_events(content):
                         yield f"data: {json.dumps({kind: text})}\n\n"
+
+            # This loop reads the stream itself, so its usage is recorded
+            # here; the LLM service records non-streaming calls only.
+            record_stream_usage(stream_usage, user_id, 'chat', get_chat_config().get('model_name'))
 
             # Handle any remaining content
             for kind, text in thinking_filter.flush_events():

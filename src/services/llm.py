@@ -653,6 +653,47 @@ def format_api_error_message(error_str):
     return f"[Summary generation failed: {error_str}]"
 
 
+def record_stream_usage(usage, user_id, operation_type, model_name=None):
+    """Record the usage a stream reported in its last chunk (stream_options
+    include_usage), for a caller that reads the stream itself.
+
+    Non-streaming calls are recorded in _run_completion and streams read by
+    process_streaming_with_thinking are recorded there; a caller with its own
+    loop over the chunks calls this once per LLM call. Usage without a token
+    count records nothing, and a failure is logged, never raised.
+    """
+    if not usage or not user_id or not operation_type:
+        return
+
+    def field(name):
+        return usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+
+    def count(name):
+        value = field(name)
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    prompt_tokens, completion_tokens, total_tokens = (
+        count('prompt_tokens'), count('completion_tokens'), count('total_tokens'))
+    if prompt_tokens is None and completion_tokens is None and total_tokens is None:
+        return
+    try:
+        from src.services.token_tracking import token_tracker
+        cached_tokens, cache_write_tokens = extract_cache_tokens(usage)
+        token_tracker.record_usage(
+            user_id=user_id,
+            operation_type=operation_type,
+            prompt_tokens=prompt_tokens or 0,
+            completion_tokens=completion_tokens or 0,
+            total_tokens=total_tokens if total_tokens is not None
+            else (prompt_tokens or 0) + (completion_tokens or 0),
+            model_name=model_name or _cfg('TEXT_MODEL_NAME'),
+            cost=count('cost'),
+            cached_tokens=cached_tokens,
+            cache_write_tokens=cache_write_tokens)
+    except Exception as e:
+        logger.warning(f"Failed to record streaming token usage: {e}")
+
+
 def process_streaming_with_thinking(stream, user_id=None, operation_type=None, model_name=None, app=None):
     """
     Generator that processes a streaming response and separates thinking content.

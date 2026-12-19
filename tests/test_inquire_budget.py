@@ -113,3 +113,52 @@ def test_cached_tool_result_does_not_double_count(data, monkeypatch):
         finally:
             db.session.rollback()
             _clear_usage(data['owner'])
+
+
+def test_single_shot_streaming_answer_records_usage(monkeypatch):
+    """The single-shot (non-agent) answer reads its stream in the route, so
+    the route records the usage the stream reported, once."""
+    from tests.test_cov_inquire import (
+        _get_chunk_pair, _llm_msg, _login, _make_chunk, _make_recording, _make_user, _sse_events)
+
+    monkeypatch.setenv('ENABLE_INQUIRE_AGENT', 'false')
+    user_id = _make_user()
+    rec_id = _make_recording(user_id)
+    chunk_id = _make_chunk(user_id, rec_id, content='plain words')
+
+    def completion(messages, **kwargs):
+        if kwargs.get('operation_type') == 'query_routing':
+            return _llm_msg('RAG')
+        if kwargs.get('operation_type') == 'query_enrichment':
+            return _llm_msg('["scope"]')
+        return iter([text_chunk('an '), text_chunk('answer'), _usage_chunk(11, 4)])
+
+    client = app.test_client()
+    with _login(client, user_id), \
+            patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+            patch('src.services.llm_config.is_configured', return_value=True), \
+            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.api.inquire.semantic_search_chunks_many',
+                  side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
+            patch('src.api.inquire.call_chat_completion', side_effect=completion), \
+            patch('src.api.inquire.get_chat_config', return_value={'model_name': 'm'}), \
+            patch.object(token_tracker, 'record_usage') as record:
+        resp = client.post('/api/inquire/chat', json={'message': 'scope'})
+        assert resp.status_code == 200
+        events = _sse_events(resp)
+    assert 'an answer' in ''.join(e.get('delta', '') for e in events)
+    chat = [call.kwargs for call in record.call_args_list if call.kwargs.get('operation_type') == 'chat']
+    assert len(chat) == 1
+    assert (chat[0]['prompt_tokens'], chat[0]['completion_tokens'], chat[0]['total_tokens']) == (11, 4, 15)
+    assert chat[0]['user_id'] == user_id and chat[0]['model_name'] == 'm'
+
+
+def test_stream_usage_without_token_counts_records_nothing():
+    from src.services.llm import record_stream_usage
+    with patch.object(token_tracker, 'record_usage') as record:
+        record_stream_usage(NS(prompt_tokens=None, completion_tokens=None, total_tokens=None), 1, 'chat', 'm')
+        record_stream_usage(None, 1, 'chat', 'm')
+        record_stream_usage({'prompt_tokens': 3, 'completion_tokens': 2}, None, 'chat', 'm')
+        record.assert_not_called()
+        record_stream_usage({'prompt_tokens': 3, 'completion_tokens': 2}, 1, 'chat', 'm')
+    assert record.call_count == 1 and record.call_args.kwargs['total_tokens'] == 5
