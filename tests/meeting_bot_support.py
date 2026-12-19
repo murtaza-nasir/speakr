@@ -25,6 +25,25 @@ def recorded(provider):
         return json.load(fh)
 
 
+def stub_download_dns(monkeypatch):
+    """Stand in for DNS in download URL validation: recorded download hosts
+    resolve to a public address, the private targets under test to theirs.
+    A test needing another answer patches _resolved_addresses again."""
+    from src.services.meeting_bots import base as bot_base
+    by_host = {
+        '127.0.0.1': ['127.0.0.1'],
+        '::1': ['::1'],
+        'localhost': ['127.0.0.1'],
+        '169.254.169.254': ['169.254.169.254'],
+        'internal.test': ['10.0.0.5'],
+    }
+
+    def resolve(host):
+        return list(by_host.get(host, ['93.184.216.34']))
+
+    monkeypatch.setattr(bot_base, '_resolved_addresses', resolve)
+
+
 class FakeResponse:
     def __init__(self, status_code=200, body=None, headers=None):
         self.status_code = status_code
@@ -72,11 +91,13 @@ class FakeSession:
         return FakeResponse(404, {'error': 'not found'})
 
     def request(self, method, url, json=None, params=None, headers=None, timeout=None, allow_redirects=True):
-        self.calls.append({'method': method, 'url': url, 'json': json, 'params': params, 'headers': headers})
+        self.calls.append({'method': method, 'url': url, 'json': json, 'params': params, 'headers': headers,
+                           'allow_redirects': allow_redirects})
         return self._answer(method, url)
 
-    def get(self, url, headers=None, stream=False, timeout=None):
-        self.calls.append({'method': 'GET', 'url': url, 'json': None, 'params': None, 'headers': headers})
+    def get(self, url, headers=None, stream=False, timeout=None, allow_redirects=True):
+        self.calls.append({'method': 'GET', 'url': url, 'json': None, 'params': None, 'headers': headers,
+                           'allow_redirects': allow_redirects})
         return self._answer('GET', url)
 
 
