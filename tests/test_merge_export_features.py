@@ -453,6 +453,138 @@ def test_merge_moves_the_files_of_deleted_sources_to_the_merged_recording():
         assert storage_used(user.id) == 2048 + 60
 
 
+def _mk_group_folder(owner, member):
+    from src.models import Folder, Group, GroupMembership
+    group = Group(name=f"g_{uuid.uuid4().hex[:8]}")
+    db.session.add(group)
+    db.session.commit()
+    db.session.add_all([
+        GroupMembership(user_id=owner.id, group_id=group.id, role="admin"),
+        GroupMembership(user_id=member.id, group_id=group.id, role="member"),
+    ])
+    db.session.commit()
+    folder = Folder(name=f"f_{uuid.uuid4().hex[:8]}", user_id=owner.id, group_id=group.id,
+                    auto_share_on_apply=True, share_with_group_lead=False)
+    db.session.add(folder)
+    db.session.commit()
+    return group, folder
+
+
+def test_private_attachment_not_moved_to_group_folder(monkeypatch):
+    """A private source merged (with delete_originals) into a recording that
+    lands in a group folder must not hand its files to the group: only the
+    attachment whose source already shares the merged recording's scope moves."""
+    from src.models import InternalShare, RecordingAttachment, SystemSetting
+    from src.services.recording_merge import create_merge_recording, run_merge_job
+    monkeypatch.setattr(sys.modules["src.app"], "ENABLE_INTERNAL_SHARING", True)
+    with app.app_context():
+        SystemSetting.set_setting('enable_folders', 'true', setting_type='boolean')
+        db.session.commit()
+        try:
+            owner = _mk_user("gp")
+            member = _mk_user("gm")
+            _group, folder = _mk_group_folder(owner, member)
+            group_rec = _mk_recording(owner, title="Group part", folder_id=folder.id)
+            private_rec = _mk_recording(owner, title="Private part")
+            group_file = _attach(group_rec, "group-slides.pdf", 10, 1)
+            private_file = _attach(private_rec, "private-notes.txt", 20, 2)
+            group_rec_id, private_rec_id = group_rec.id, private_rec.id
+            with _endpoint_mocks():
+                merged = create_merge_recording(owner, [group_rec_id, private_rec_id],
+                                                delete_originals=True)
+            merged_id = merged.id
+            # The merged recording inherits the first source's group folder and
+            # is shared with the group member: moving the private file onto it
+            # would make it group-visible.
+            assert merged.folder_id == folder.id
+            assert {s.shared_with_user_id for s in
+                    InternalShare.query.filter_by(recording_id=merged_id)} == {member.id}
+
+            with _worker_mocks() as (storage, _enqueue):
+                run_merge_job(merged, {"source_ids": [group_rec_id, private_rec_id],
+                                       "delete_originals": True})
+
+            assert db.session.get(Recording, group_rec_id) is None
+            assert db.session.get(Recording, private_rec_id) is None
+            db.session.expire_all()
+            merged = db.session.get(Recording, merged_id)
+            assert [a.filename for a in merged.attachments] == ["group-slides.pdf"]
+            assert db.session.get(RecordingAttachment, group_file[0]).recording_id == merged_id
+            # Nothing of the private source is reachable through the merged
+            # recording; its file is deleted with the private source, not moved.
+            assert db.session.get(RecordingAttachment, private_file[0]) is None
+            assert private_file[1] in storage.deleted
+            assert private_file[1] not in {a.locator for a in merged.attachments}
+        finally:
+            SystemSetting.query.filter_by(key='enable_folders').delete(synchronize_session=False)
+            db.session.commit()
+
+
+def test_attachment_moved_when_scopes_match(monkeypatch):
+    """Positive control: sources already in the merged recording's group scope
+    keep their files on the merged recording."""
+    from src.models import InternalShare, RecordingAttachment, SystemSetting
+    from src.services.recording_merge import create_merge_recording, run_merge_job
+    monkeypatch.setattr(sys.modules["src.app"], "ENABLE_INTERNAL_SHARING", True)
+    with app.app_context():
+        SystemSetting.set_setting('enable_folders', 'true', setting_type='boolean')
+        db.session.commit()
+        try:
+            owner = _mk_user("gp")
+            member = _mk_user("gm")
+            _group, folder = _mk_group_folder(owner, member)
+            r1 = _mk_recording(owner, title="A", folder_id=folder.id)
+            r2 = _mk_recording(owner, title="B", folder_id=folder.id)
+            first = _attach(r1, "slides.pdf", 10, 1)
+            second = _attach(r2, "agenda.txt", 20, 2)
+            r1_id, r2_id = r1.id, r2.id
+            with _endpoint_mocks():
+                merged = create_merge_recording(owner, [r1_id, r2_id], delete_originals=True)
+            merged_id = merged.id
+            assert {s.shared_with_user_id for s in
+                    InternalShare.query.filter_by(recording_id=merged_id)} == {member.id}
+
+            with _worker_mocks() as (storage, _enqueue):
+                run_merge_job(merged, {"source_ids": [r1_id, r2_id], "delete_originals": True})
+
+            assert db.session.get(RecordingAttachment, first[0]).recording_id == merged_id
+            assert db.session.get(RecordingAttachment, second[0]).recording_id == merged_id
+            assert not {first[1], second[1]} & set(storage.deleted)
+            db.session.expire_all()
+            merged = db.session.get(Recording, merged_id)
+            assert [a.filename for a in merged.attachments] == ["slides.pdf", "agenda.txt"]
+        finally:
+            SystemSetting.query.filter_by(key='enable_folders').delete(synchronize_session=False)
+            db.session.commit()
+
+
+def test_attachment_move_rolls_back_on_failure():
+    """A failure while moving a file leaves the row on its source (the caller
+    rolls back), so no file is half-moved and the source is not deleted."""
+    import pytest
+    from sqlalchemy.orm import Session
+    from src.models import RecordingAttachment
+    from src.services.recording_merge import _move_attachments, create_merge_recording
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        slides = _attach(r1, "slides.pdf", 10, 1)
+        r1_id, r2_id = r1.id, r2.id
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
+        merged_id = merged.id
+        source = db.session.get(Recording, r1_id)
+        with patch.object(Session, "commit", side_effect=RuntimeError("boom")):
+            with pytest.raises(RuntimeError):
+                _move_attachments(source, merged)
+        db.session.rollback()
+        db.session.expire_all()
+        assert db.session.get(Recording, r1_id) is not None
+        assert db.session.get(RecordingAttachment, slides[0]).recording_id == r1_id
+        assert RecordingAttachment.query.filter_by(recording_id=merged_id).count() == 0
+
+
 def test_merge_leaves_the_files_on_sources_that_are_kept():
     from src.models import RecordingAttachment
     from src.services.recording_merge import create_merge_recording, run_merge_job
