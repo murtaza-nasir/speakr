@@ -5,6 +5,8 @@ from Attendee v1.111.0 and Vexa v0.13.4 (tests/fixtures/meeting_bots/).
 """
 
 import base64
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -254,6 +256,64 @@ def test_attendee_webhook_signature_is_checked_over_canonical_json():
     assert not other.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
 
 
+def test_secret_decoding_consistent():
+    """The Attendee secret is base64 form only: a raw secret never verifies,
+    even when the signature was made with the raw bytes."""
+    payload = ATT['webhook_ended']
+    body = json.dumps(payload).encode()
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                           separators=(',', ':')).encode('utf-8')
+    for raw in ('attendee-test-secret', 'abc'):
+        adapter, _ = _attendee(secret=raw)
+        signature = base64.b64encode(
+            hmac.new(raw.encode('utf-8'), canonical, hashlib.sha256).digest()).decode('ascii')
+        assert not adapter.verify_webhook({'X-Webhook-Signature': signature}, body)
+    adapter, _ = _attendee()
+    assert adapter.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
+
+
+@pytest.mark.parametrize('url', [
+    '',
+    None,
+    123,
+    'bots.test:8000',
+    'ftp://bots.test:8000',
+    'http://',
+    'http://user:pw@bots.test:8000',
+    'http://bots.test:8000?x=1',
+    'http://bots.test:8000#frag',
+    'http://bots.test:notaport',
+    'http://bots.test:99999',
+    'http://bots .test:8000',
+    'http://169.254.169.254/latest',
+    'http://169.254.169.254./latest',
+    'http://metadata.google.internal',
+    'http://metadata.google.internal./',
+    'https://[fd00:ec2::254]',
+])
+def test_provider_url_validated(url):
+    with pytest.raises(ValueError):
+        AttendeeAdapter(url, API_KEY, session=FakeSession())
+    with pytest.raises(ValueError):
+        VexaAdapter(url, API_KEY, session=FakeSession())
+
+
+@pytest.mark.parametrize('url', [
+    'http://bots.test:8000',
+    'http://vexa-lite:8056',
+    'http://192.168.1.10:8056',
+    'http://localhost:8000',
+    'https://bots.example.com',
+    'https://bots.example.com/prefix',
+])
+def test_provider_url_accepts_documented_self_hosted_forms(url):
+    # The documented setups reach the provider over a LAN or Docker-network
+    # address (docs/admin-guide/meeting-bots.md), so those forms stay valid;
+    # only malformed, credential-bearing and cloud-metadata addresses refuse.
+    adapter = AttendeeAdapter(url, API_KEY, session=FakeSession())
+    assert adapter.api_url == url.rstrip('/')
+
+
 def test_attendee_webhook_is_parsed_into_a_status():
     adapter, _ = _attendee()
     key, status = adapter.parse_webhook(ATT['webhook_ended'])
@@ -325,6 +385,25 @@ def test_vexa_leave_and_chat_use_the_native_meeting_id():
     assert session.calls[1]['json'] == {'text': 'Speakr is recording'}
     teams = json.dumps({'id': 1, 'platform': 'teams', 'native': '123'})
     assert adapter.post_notice(teams, 'x') is False
+
+
+def test_platform_validated():
+    """A platform the provider answers with outside Vexa's known set is
+    refused instead of being stored in the bot handle; a missing one falls
+    back to the platform that was asked for."""
+    for bad in ('webex', '../../etc', 123, ['google_meet']):
+        answer = dict(VEX['create'], platform=bad)
+        adapter, _ = _vexa({('POST', '/bots'): FakeResponse(201, answer)})
+        with pytest.raises(ProviderError) as failed:
+            adapter.create_bot('https://meet.google.com/abc-defg-hij', 'google_meet',
+                               'Speakr recorder', None)
+        assert failed.value.permanent
+        assert str(bad) not in str(failed.value)
+    answer = {k: v for k, v in VEX['create'].items() if k != 'platform'}
+    adapter, _ = _vexa({('POST', '/bots'): FakeResponse(201, answer)})
+    created = adapter.create_bot('https://meet.google.com/abc-defg-hij', 'google_meet',
+                                 'Speakr recorder', None)
+    assert json.loads(created.handle)['platform'] == 'google_meet'
 
 
 def test_vexa_webhook_signature_covers_the_timestamp_and_the_raw_body():
