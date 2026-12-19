@@ -377,6 +377,18 @@ def test_other_pages_version_the_shared_assets(german_client, path):
         assert f'/static/{asset}{query}"' in html, (path, asset)
 
 
+def test_admin_page_loads_chart_js_on_demand():
+    text = _read("admin.html")
+    assert "chart.umd.min.js" not in text
+    assert '<meta name="app-version" content="{{ app_version }}">' in text
+
+
+def test_admin_page_does_not_preload_chart_js(english_client):
+    html = english_client.get("/admin").get_data(as_text=True)
+    assert "chart.umd.min.js" not in html
+    assert f'<meta name="app-version" content="{_app_version_value()}">' in html
+
+
 SCRIPT_TAG = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S)
 
 
