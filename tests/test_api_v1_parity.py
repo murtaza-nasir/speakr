@@ -98,17 +98,20 @@ def _minted_token(token_id):
         return {'created_at': tok.created_at, 'expires_at': tok.expires_at, 'scopes': tok.scope_list}
 
 
-def test_native_login_default_expiry_is_bounded(client):
-    from datetime import timedelta
+def test_native_login_defaults_are_unchanged(client):
+    """A client that sends neither scopes nor an expiry (the Android app of
+    v0.12.6) gets a full token without expiry, as before."""
     _native_login_user('natdef1')
-    ok = client.post('/api/v1/auth/login', json={
-        'username': 'natdef1', 'password': 'SecretPass123!', 'token_name': 'Native Default Test',
-    })
-    assert ok.status_code == 201, ok.get_json()
-    minted = _minted_token(ok.get_json()['token_id'])
-    assert minted['expires_at'] is not None
-    assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
-    assert minted['scopes'] == ['read']
+    for body in ({}, {'expires_in_days': 0}):
+        ok = client.post('/api/v1/auth/login', json=dict(
+            body, username='natdef1', password='SecretPass123!', token_name='Native Default Test'))
+        assert ok.status_code == 201, ok.get_json()
+        answer = ok.get_json()
+        assert answer['expires_at'] is None and answer['scopes'] == ['full']
+        minted = _minted_token(answer['token_id'])
+        assert minted['expires_at'] is None and minted['scopes'] == ['full']
+        headers = {'Authorization': f"Bearer {answer['token']}"}
+        assert client.get('/api/v1/users/me', headers=headers).status_code == 200
 
 
 def test_native_login_honors_requested_scopes(client):
@@ -128,6 +131,7 @@ def test_native_login_honors_requested_scopes(client):
         'username': 'natread1', 'password': 'SecretPass123!', 'scopes': ['read'],
     })
     assert ok.status_code == 201, ok.get_json()
+    assert ok.get_json()['scopes'] == ['read']
     assert _minted_token(ok.get_json()['token_id'])['scopes'] == ['read']
     headers = {'Authorization': f"Bearer {ok.get_json()['token']}"}
     assert client.get('/api/v1/users/me', headers=headers).status_code == 200
@@ -141,26 +145,17 @@ def test_native_login_honors_requested_scopes(client):
     assert put.get_json()['code'] == 'insufficient_scope'
 
 
-def test_native_login_full_scope_requires_explicit_opt_in(client):
+def test_native_login_honors_requested_expiry_and_refuses_invalid_options(client):
     from datetime import timedelta
-    _native_login_user('natopt1')
-    # expires_in_days: 0 without the opt-in flag is bounded, not permanent.
+    from src.models import APIToken
+    user_id = _native_login_user('natopt1')
     ok = client.post('/api/v1/auth/login', json={
-        'username': 'natopt1', 'password': 'SecretPass123!', 'expires_in_days': 0,
+        'username': 'natopt1', 'password': 'SecretPass123!', 'expires_in_days': 30,
     })
     assert ok.status_code == 201, ok.get_json()
+    assert ok.get_json()['expires_at'] is not None
     minted = _minted_token(ok.get_json()['token_id'])
-    assert minted['expires_at'] is not None
     assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
-
-    # The deliberate opt-in for a permanent token still works, as does an
-    # explicitly requested full scope.
-    permanent = client.post('/api/v1/auth/login', json={
-        'username': 'natopt1', 'password': 'SecretPass123!', 'expires_in_days': 0,
-        'allow_non_expiring': True,
-    })
-    assert permanent.status_code == 201, permanent.get_json()
-    assert _minted_token(permanent.get_json()['token_id'])['expires_at'] is None
 
     full = client.post('/api/v1/auth/login', json={
         'username': 'natopt1', 'password': 'SecretPass123!', 'scopes': ['full'],
@@ -168,23 +163,43 @@ def test_native_login_full_scope_requires_explicit_opt_in(client):
     assert full.status_code == 201, full.get_json()
     assert _minted_token(full.get_json()['token_id'])['scopes'] == ['full']
 
+    with flask_app.app_context():
+        before = APIToken.query.filter_by(user_id=user_id).count()
+    for body, status, code in (
+        ({'expires_in_days': 36501}, 400, 'invalid_expires_in_days'),
+        ({'expires_in_days': 10 ** 12}, 400, 'invalid_expires_in_days'),
+        ({'expires_in_days': -1}, 400, 'invalid_expires_in_days'),
+        ({'expires_in_days': True}, 400, 'invalid_expires_in_days'),
+        ({'expires_in_days': '30'}, 400, 'invalid_expires_in_days'),
+        ({'scopes': []}, 400, 'invalid_parameter'),
+        ({'scopes': ['bogus']}, 400, 'invalid_parameter'),
+        ({'scopes': 'read'}, 400, 'invalid_parameter'),
+        ({'scopes': ['full', 'read']}, 400, 'invalid_parameter'),
+        # The voice scope is given in Account settings only (#705).
+        ({'scopes': ['read', 'voice']}, 403, 'voice_scope_session_only'),
+    ):
+        resp = client.post('/api/v1/auth/login', json=dict(
+            body, username='natopt1', password='SecretPass123!'))
+        assert resp.status_code == status, (body, resp.get_json())
+        assert resp.get_json()['code'] == code, (body, resp.get_json())
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=user_id).count() == before
 
-def test_native_sso_exchange_defaults_are_bounded_and_scoped(client, monkeypatch):
+
+def test_native_sso_exchange_defaults_and_options(client):
     import base64
     import hashlib
     from datetime import timedelta
 
     from src.api.api_v1_parity import issue_native_sso_code
 
-    # The debug redirect scheme is gated by SSO_NATIVE_ALLOW_DEBUG_REDIRECT.
-    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
-
     user_id = _native_login_user('natssodef')
     verifier = 'c' * 64
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
-    redirect_uri = 'io.github.murtazanasir.speakr.debug:/oauth2redirect'
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
     with flask_app.app_context():
         code = issue_native_sso_code(user_id, challenge, redirect_uri)
+        code2 = issue_native_sso_code(user_id, challenge, redirect_uri)
 
     # An invalid scope list is refused before the single-use code is consumed.
     bad = client.post('/api/v1/auth/sso/exchange-code', json={
@@ -193,14 +208,23 @@ def test_native_sso_exchange_defaults_are_bounded_and_scoped(client, monkeypatch
     })
     assert bad.status_code == 400
 
+    # What the Android app of v0.12.6 sends: a full token without expiry.
     ok = client.post('/api/v1/auth/sso/exchange-code', json={
         'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
     })
     assert ok.status_code == 201, ok.get_json()
+    assert ok.get_json()['expires_at'] is None and ok.get_json()['scopes'] == ['full']
     minted = _minted_token(ok.get_json()['token_id'])
-    assert minted['expires_at'] is not None
+    assert minted['expires_at'] is None and minted['scopes'] == ['full']
+
+    limited = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code2, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+        'scopes': ['read', 'upload'], 'expires_in_days': 30,
+    })
+    assert limited.status_code == 201, limited.get_json()
+    minted = _minted_token(limited.get_json()['token_id'])
+    assert minted['scopes'] == ['read', 'upload']
     assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
-    assert minted['scopes'] == ['read']
 
 
 def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client):
@@ -225,7 +249,7 @@ def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client)
         db.session.commit()
         rec_id = rec.id
 
-    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'ParityPass123!', 'scopes': ['full']})
+    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'ParityPass123!'})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
@@ -401,7 +425,7 @@ def test_v1_internal_shares_canonical_lifecycle(client):
         db.session.commit()
         rec_id = rec.id
 
-    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'OwnerPass123!', 'scopes': ['full']})
+    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'OwnerPass123!'})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
@@ -446,7 +470,7 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
         db.session.add(u)
         db.session.commit()
 
-    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'SpecPass123!', 'scopes': ['full']})
+    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'SpecPass123!'})
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
     for kind in ('summary', 'transcript', 'initial_prompt', 'export', 'naming'):
@@ -480,7 +504,7 @@ def test_v1_sprints_2_to_4_canonical_delegates(client):
         db.session.add(u)
         db.session.commit()
 
-    login = client.post('/api/v1/auth/login', json={'username': 's24user', 'password': 'Pass1234!', 'scopes': ['full']})
+    login = client.post('/api/v1/auth/login', json={'username': 's24user', 'password': 'Pass1234!'})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 

@@ -39,14 +39,9 @@ def is_native_server_sso_allowed():
     return os.environ.get('SSO_NATIVE_SERVER_FLOW', 'true').lower() != 'false'
 
 
-NATIVE_TOKEN_DEFAULT_EXPIRES_IN_DAYS = 30
-NATIVE_TOKEN_DEFAULT_SCOPES = ('read',)
+# The same upper limit as for a token made in Account settings, so the
+# expiry date cannot overflow.
 NATIVE_TOKEN_MAX_EXPIRES_IN_DAYS = 36500
-
-
-def is_native_legacy_full_scope_allowed():
-    """Legacy opt-in: a native login that omits scopes mints a full token."""
-    return os.environ.get('NATIVE_LOGIN_LEGACY_FULL_SCOPE', 'false').strip().lower() in ('true', '1', 'yes')
 
 
 def is_valid_native_redirect(uri):
@@ -153,31 +148,27 @@ def consume_native_sso_code(code, code_verifier, redirect_uri):
 def _native_token_request_params(data):
     """Validate the minting options of a native login.
 
-    Returns (expires_in_days, scopes_value, error_response). The expiry is
-    bounded by default: an omitted or zero value means the default lifetime
-    unless the caller explicitly sends allow_non_expiring. Requested scopes
-    are honored through the same validation as manually created tokens; an
-    omitted scope list gets the least-privilege default, or a full token
-    only under the deployment legacy opt-in.
+    Returns (expires_in_days, scopes_value, error_response). The defaults are
+    those of a token made in Account settings, and of every native client
+    since v0.12.6: no expiry when expires_in_days is omitted or 0, and full
+    access when scopes is omitted. A client that sends either one gets a
+    token limited to it, through the same validation as a manually created
+    token.
     """
-    allow_non_expiring = data.get('allow_non_expiring', False)
-    if not isinstance(allow_non_expiring, bool):
-        return None, None, (jsonify(api_error('invalid_boolean_flag', key='allow_non_expiring')), 400)
-    expires_in_days = data.get('expires_in_days', NATIVE_TOKEN_DEFAULT_EXPIRES_IN_DAYS)
+    expires_in_days = data.get('expires_in_days', 0)
     if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) \
             or expires_in_days < 0 or expires_in_days > NATIVE_TOKEN_MAX_EXPIRES_IN_DAYS:
         return None, None, (jsonify(api_error('invalid_expires_in_days')), 400)
-    if expires_in_days == 0 and not allow_non_expiring:
-        expires_in_days = NATIVE_TOKEN_DEFAULT_EXPIRES_IN_DAYS
+    scopes_value = None
     if 'scopes' in data:
         from src.models.api_token import parse_scopes
         scopes_value, error = parse_scopes(data.get('scopes'))
         if error:
             return None, None, (jsonify({'error': error, 'code': 'invalid_parameter'}), 400)
-    elif is_native_legacy_full_scope_allowed():
-        scopes_value = None
-    else:
-        scopes_value = json.dumps(sorted(NATIVE_TOKEN_DEFAULT_SCOPES))
+        # The voice scope is given in Account settings only (#705).
+        from src.services import voice_identify
+        if scopes_value is not None and voice_identify.SCOPE in json.loads(scopes_value):
+            return None, None, (jsonify(api_error('voice_scope_session_only')), 403)
     return expires_in_days, scopes_value, None
 
 
@@ -254,7 +245,7 @@ PARITY_OPENAPI_PATHS = {
         'post': {
             'tags': ['Tokens'],
             'summary': 'Exchange local username/email and password for a personal API token',
-            'description': 'Optional scopes are honored as given (default ["read"]); expires_in_days defaults to 30 and 0 is accepted only with allow_non_expiring true. The answer includes expires_at and scopes.',
+            'description': 'Optional scopes limit the token (full access when omitted); optional expires_in_days sets its lifetime (0 or omitted: no expiry). The answer includes expires_at and scopes.',
             'security': [],
             'responses': {'201': {'description': 'Issued API token and user profile'}},
         },
@@ -263,7 +254,7 @@ PARITY_OPENAPI_PATHS = {
         'post': {
             'tags': ['Tokens'],
             'summary': 'Exchange a single-use PKCE-bound native SSO code for an API token',
-            'description': 'Optional scopes are honored as given (default ["read"]); expires_in_days defaults to 30 and 0 is accepted only with allow_non_expiring true. The answer includes expires_at and scopes. Invalid minting options are refused before the code is consumed.',
+            'description': 'Optional scopes limit the token (full access when omitted); optional expires_in_days sets its lifetime (0 or omitted: no expiry). The answer includes expires_at and scopes. Invalid options are refused before the code is consumed.',
             'security': [],
             'responses': {'201': {'description': 'Issued API token and user profile'}},
         },
