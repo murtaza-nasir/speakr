@@ -169,12 +169,15 @@ def test_native_login_full_scope_requires_explicit_opt_in(client):
     assert _minted_token(full.get_json()['token_id'])['scopes'] == ['full']
 
 
-def test_native_sso_exchange_defaults_are_bounded_and_scoped(client):
+def test_native_sso_exchange_defaults_are_bounded_and_scoped(client, monkeypatch):
     import base64
     import hashlib
     from datetime import timedelta
 
     from src.api.api_v1_parity import issue_native_sso_code
+
+    # The debug redirect scheme is gated by SSO_NATIVE_ALLOW_DEBUG_REDIRECT.
+    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
 
     user_id = _native_login_user('natssodef')
     verifier = 'c' * 64
