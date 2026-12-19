@@ -467,12 +467,13 @@ def _move_attachments(source, merged):
     """Give the files of a source that is about to be deleted to the merged
     recording. Only the row's recording changes: the stored object, its size
     and the owner stay, so the storage in use is the same before and after.
-    Committed before the deletion, which then finds no file on the source."""
+    Not committed here: the deletion that follows commits in
+    delete_recording_completely, so the move and the deletion land together
+    or are rolled back together by the caller on failure."""
     from src.models import RecordingAttachment
     moved = (RecordingAttachment.query.filter_by(recording_id=source.id)
              .update({'recording_id': merged.id}, synchronize_session=False))
     if moved:
-        db.session.commit()
         # Both lists are read again: the deletion must not see the moved rows.
         db.session.expire(source, ['attachments'])
         db.session.expire(merged, ['attachments'])
