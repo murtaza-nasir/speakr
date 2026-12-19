@@ -237,10 +237,9 @@ def convert_if_needed(
     original_size = os.path.getsize(filepath)
     real_cut = bool(keep_start) or keep_end is not None
     if getattr(connector_specs, 'preserve_original_audio', False) and not real_cut:
-        from src.utils.mime import guess_media_type
         return ConversionResult(
             output_path=filepath,
-            mime_type=guess_media_type(original_filename) or 'application/octet-stream',
+            mime_type=_output_mime_type(filepath, codec_info=codec_info),
             was_converted=False, was_compressed=False,
             original_size=original_size, final_size=original_size)
 
@@ -450,7 +449,7 @@ def convert_if_needed(
                     logger.info(f"File already in target codec {compress_target_codec}, no compression needed")
                     return ConversionResult(
                         output_path=filepath,
-                        mime_type=_guess_mime_type(filepath),
+                        mime_type=_output_mime_type(filepath, codec_info=codec_info),
                         was_converted=False,
                         was_compressed=False,
                         original_size=original_size,
@@ -520,7 +519,7 @@ def convert_if_needed(
 
     return ConversionResult(
         output_path=filepath,
-        mime_type=_guess_mime_type(filepath),
+        mime_type=_output_mime_type(filepath, codec_info=codec_info),
         was_converted=False,
         was_compressed=False,
         original_size=original_size,
@@ -530,15 +529,13 @@ def convert_if_needed(
     )
 
 
-def _guess_mime_type(filepath: str) -> str:
-    """
-    Guess MIME type from file extension.
+def _output_mime_type(filepath: str, codec_info=None) -> str:
+    """The MIME type of the file conversion left, from its contents (#759).
 
-    Args:
-        filepath: Path to the file
-
-    Returns:
-        MIME type string
+    An output the conversion did not change is still the uploaded bytes, so an
+    MP3 named ``.flac`` reports ``audio/mpeg``, not the extension's guess. The
+    probe already ran for such a file; ``codec_info`` carries it when the
+    caller has one. The extension counts only when no probe can read the file.
     """
-    from src.utils.mime import guess_media_type
-    return guess_media_type(filepath) or 'application/octet-stream'
+    from src.utils.mime import stored_media_mime
+    return stored_media_mime(filepath, codec_info=codec_info)
