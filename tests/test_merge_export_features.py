@@ -559,8 +559,10 @@ def test_attachment_moved_when_scopes_match(monkeypatch):
 
 
 def test_attachment_move_rolls_back_on_failure():
-    """A failure while moving a file leaves the row on its source (the caller
-    rolls back), so no file is half-moved and the source is not deleted."""
+    """A failure at the commit that follows the move leaves the row on its
+    source (the caller rolls back), so no file is half-moved and the source
+    is not deleted. The move itself no longer commits: it lands with the
+    deletion's commit in delete_recording_completely."""
     import pytest
     from sqlalchemy.orm import Session
     from src.models import RecordingAttachment
@@ -575,14 +577,84 @@ def test_attachment_move_rolls_back_on_failure():
             merged = create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
         merged_id = merged.id
         source = db.session.get(Recording, r1_id)
+        _move_attachments(source, merged)
         with patch.object(Session, "commit", side_effect=RuntimeError("boom")):
             with pytest.raises(RuntimeError):
-                _move_attachments(source, merged)
+                db.session.commit()
         db.session.rollback()
         db.session.expire_all()
         assert db.session.get(Recording, r1_id) is not None
         assert db.session.get(RecordingAttachment, slides[0]).recording_id == r1_id
         assert RecordingAttachment.query.filter_by(recording_id=merged_id).count() == 0
+
+
+def test_merge_deletion_failure_rolls_back_the_attachment_move():
+    """Moving a source's files and deleting the source commit together: when
+    the deletion fails, the caller's rollback also undoes the move, so each
+    source keeps its files and nothing is left on the merged recording."""
+    from src.models import RecordingAttachment
+    from src.services.recording_merge import create_merge_recording, run_merge_job
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        slides = _attach(r1, "slides.pdf", 10, 1)
+        agenda = _attach(r2, "agenda.txt", 20, 2)
+        r1_id, r2_id = r1.id, r2.id
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
+        merged_id = merged.id
+
+        def _fail_delete(recording, **kwargs):
+            raise RuntimeError("delete failed")
+
+        with _worker_mocks() as (storage, _enqueue), \
+             patch("src.services.recording_merge.delete_recording_completely", side_effect=_fail_delete):
+            run_merge_job(merged, {"source_ids": [r1_id, r2_id], "delete_originals": True})
+
+        assert db.session.get(Recording, r1_id) is not None
+        assert db.session.get(Recording, r2_id) is not None
+        assert db.session.get(RecordingAttachment, slides[0]).recording_id == r1_id
+        assert db.session.get(RecordingAttachment, agenda[0]).recording_id == r2_id
+        assert RecordingAttachment.query.filter_by(recording_id=merged_id).count() == 0
+        assert not {slides[1], agenda[1]} & set(storage.deleted)
+
+
+def test_merge_deletion_failure_keeps_only_the_failed_source():
+    """The commit boundary is per source: a source deleted before the failure
+    stays deleted with its files on the merged recording; the source whose
+    deletion failed keeps its files."""
+    from src.models import RecordingAttachment
+    from src.services import recording_merge
+    from src.services.recording_merge import create_merge_recording, run_merge_job
+    with app.app_context():
+        user = _mk_user()
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        slides = _attach(r1, "slides.pdf", 10, 1)
+        agenda = _attach(r2, "agenda.txt", 20, 2)
+        r1_id, r2_id = r1.id, r2.id
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [r1_id, r2_id], delete_originals=True)
+        merged_id = merged.id
+
+        real_delete = recording_merge.delete_recording_completely
+        calls = []
+
+        def _fail_second(recording, **kwargs):
+            calls.append(recording.id)
+            if len(calls) == 1:
+                return real_delete(recording, **kwargs)
+            raise RuntimeError("delete failed")
+
+        with _worker_mocks() as (_storage, _enqueue), \
+             patch("src.services.recording_merge.delete_recording_completely", side_effect=_fail_second):
+            run_merge_job(merged, {"source_ids": [r1_id, r2_id], "delete_originals": True})
+
+        assert db.session.get(Recording, r1_id) is None
+        assert db.session.get(RecordingAttachment, slides[0]).recording_id == merged_id
+        assert db.session.get(Recording, r2_id) is not None
+        assert db.session.get(RecordingAttachment, agenda[0]).recording_id == r2_id
 
 
 def test_merge_leaves_the_files_on_sources_that_are_kept():
