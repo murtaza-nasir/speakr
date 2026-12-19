@@ -89,7 +89,7 @@ ERROR_PATTERNS = [
         ],
         'title': 'File Too Large',
         'message': "The audio file is larger than the transcription service's size limit.",
-        'guidance': "Raise the transcription service's size limit, or reduce the audio to a lower bitrate and accept the quality loss. Where the deployment supports it (ASR_ENABLE_CHUNKING=true with ASR_MAX_DURATION_SECONDS), chunking splits the file into several sequential transcription requests inside the same job, each with its own retry budget, then merges the speakers of every chunk into one list.",
+        'guidance': "An administrator can raise the service's size limit, or set ASR_ENABLE_CHUNKING=true with ASR_MAX_DURATION_SECONDS so long recordings are sent in parts.",
         'icon': 'fa-file-audio',
         'type': 'size_limit'
     },

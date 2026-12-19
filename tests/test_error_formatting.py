@@ -40,8 +40,6 @@ def test_size_limit_guidance_names_the_service_limit_and_the_chunking_settings(t
     guidance = result["guidance"]
     assert "compress" not in guidance.lower()
     assert "limit" in guidance.lower()
-    assert "lower bitrate" in guidance.lower()
-    assert "sequential" in guidance.lower() and "retry budget" in guidance.lower()
     assert "ASR_ENABLE_CHUNKING" in guidance and "ASR_MAX_DURATION_SECONDS" in guidance
 
 
