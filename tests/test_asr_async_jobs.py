@@ -186,6 +186,13 @@ class Clock:
         self.t += seconds
 
 
+@pytest.fixture(autouse=True)
+def _reset_shared_http_client():
+    asr.close_shared_http_client()
+    yield
+    asr.close_shared_http_client()
+
+
 @pytest.fixture
 def clock(monkeypatch):
     c = Clock()

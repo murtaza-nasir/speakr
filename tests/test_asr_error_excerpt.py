@@ -54,14 +54,19 @@ class _Client:
 
 
 def test_provider_error_carries_the_exception_from_a_long_body():
+    from src.services.transcription.connectors import asr_endpoint as asr_module
     connector = ASREndpointConnector({'base_url': 'http://asr.test:9000', 'timeout': 5})
     body = '{"detail":"' + TRACEBACK.replace('\n', '\\n') + '"}'
     from src.services.transcription.base import TranscriptionRequest
     import io
     req = TranscriptionRequest(audio_file=io.BytesIO(b'x'), filename='a.mp3')
-    with patch('src.services.transcription.connectors.asr_endpoint.httpx.Client', return_value=_Client(body)), \
-            patch.object(ASREndpointConnector, 'timeout', 5):
-        with pytest.raises(ProviderError) as exc:
-            connector.transcribe(req)
+    asr_module.close_shared_http_client()
+    try:
+        with patch('src.services.transcription.connectors.asr_endpoint.httpx.Client', return_value=_Client(body)), \
+                patch.object(ASREndpointConnector, 'timeout', 5):
+            with pytest.raises(ProviderError) as exc:
+                connector.transcribe(req)
+    finally:
+        asr_module.close_shared_http_client()
     assert 'status 500' in str(exc.value)
     assert 'RuntimeError: CUDA out of memory' in str(exc.value)

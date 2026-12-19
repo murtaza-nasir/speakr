@@ -6,12 +6,14 @@ that expose a /asr endpoint. A WhisperX ASR service that advertises the
 asynchronous jobs API in /health (0.5.0 and later) is used through POST /jobs.
 """
 
+import atexit
 import email.utils
 import hashlib
 import json
 import logging
 import os
 import re
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -39,6 +41,47 @@ from src.services.job_control import JobCanceled
 
 from src.utils.error_text import describe_body, log_failure
 logger = logging.getLogger(__name__)
+
+
+# One HTTP client per process for every ASR endpoint connector and request.
+# The connection pool is bounded, and requests pass their own timeouts.
+HTTP_CLIENT_MAX_CONNECTIONS = 20
+HTTP_CLIENT_MAX_KEEPALIVE_CONNECTIONS = 10
+HTTP_CLIENT_DEFAULT_TIMEOUT_SECONDS = 30.0
+_shared_http_client: Optional[httpx.Client] = None
+_shared_http_client_lock = threading.Lock()
+_shared_http_client_atexit_registered = False
+
+
+def close_shared_http_client() -> None:
+    """Close the process-wide ASR endpoint client. Safe to call repeatedly."""
+    global _shared_http_client
+    with _shared_http_client_lock:
+        client, _shared_http_client = _shared_http_client, None
+    if client is not None:
+        try:
+            client.close()
+        except Exception:
+            logger.debug("ASR endpoint shared HTTP client could not be closed", exc_info=True)
+
+
+def _get_shared_http_client() -> httpx.Client:
+    """Return the process-wide ASR endpoint client, creating it on first use."""
+    global _shared_http_client, _shared_http_client_atexit_registered
+    with _shared_http_client_lock:
+        if _shared_http_client is None:
+            _shared_http_client = httpx.Client(
+                limits=httpx.Limits(
+                    max_connections=HTTP_CLIENT_MAX_CONNECTIONS,
+                    max_keepalive_connections=HTTP_CLIENT_MAX_KEEPALIVE_CONNECTIONS,
+                ),
+                timeout=httpx.Timeout(HTTP_CLIENT_DEFAULT_TIMEOUT_SECONDS),
+                verify=True,
+            )
+            if not _shared_http_client_atexit_registered:
+                atexit.register(close_shared_http_client)
+                _shared_http_client_atexit_registered = True
+        return _shared_http_client
 
 
 class ASREndpointConnector(BaseTranscriptionConnector):
@@ -228,29 +271,29 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             logger.info(f"Sending ASR request to {url} with params: {loggable_params(params)} (timeout: {self.timeout}s)")
             logger.debug(f"ASR request params in full: {params}")
 
-            with self._http_client() as client:
-                response = client.post(url, params=params, files=files, timeout=timeout)
-                logger.info(f"ASR request completed with status: {response.status_code}")
-                response.raise_for_status()
+            client = self._http_client()
+            response = client.post(url, params=params, files=files, timeout=timeout)
+            logger.info(f"ASR request completed with status: {response.status_code}")
+            response.raise_for_status()
 
-                # Parse the JSON response
-                response_text = response.text
-                try:
-                    data = response.json()
-                except Exception as json_err:
-                    if response_text.strip().startswith('<'):
-                        logger.error(f"ASR returned HTML error page (status {response.status_code})")
-                        raise ProviderError(
-                            f"ASR service returned HTML error page",
-                            provider=self.PROVIDER_NAME,
-                            status_code=response.status_code
-                        )
-                    else:
-                        raise ProviderError(
-                            f"ASR service returned invalid response: {json_err}",
-                            provider=self.PROVIDER_NAME,
-                            status_code=response.status_code
-                        )
+            # Parse the JSON response
+            response_text = response.text
+            try:
+                data = response.json()
+            except Exception as json_err:
+                if response_text.strip().startswith('<'):
+                    logger.error(f"ASR returned HTML error page (status {response.status_code})")
+                    raise ProviderError(
+                        f"ASR service returned HTML error page",
+                        provider=self.PROVIDER_NAME,
+                        status_code=response.status_code
+                    )
+                else:
+                    raise ProviderError(
+                        f"ASR service returned invalid response: {json_err}",
+                        provider=self.PROVIDER_NAME,
+                        status_code=response.status_code
+                    )
 
             return self._parse_response(data)
 
@@ -315,8 +358,9 @@ class ASREndpointConnector(BaseTranscriptionConnector):
 
     # -- Asynchronous jobs (WhisperX ASR service 0.5.0 and later) -----------
 
-    def _http_client(self, **kwargs) -> httpx.Client:
-        return httpx.Client(**kwargs)
+    def _http_client(self) -> httpx.Client:
+        """The process-wide client shared by every connector and request."""
+        return _get_shared_http_client()
 
     def _async_jobs_enabled(self) -> bool:
         """The asr_async_jobs setting (ASR_ASYNC_JOBS in .env, default on)."""
@@ -330,21 +374,21 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         /health gives no JSON. Services before 0.5.0 report no such object.
         """
         try:
-            with self._http_client(timeout=HEALTH_TIMEOUT_SECONDS) as client:
-                for path in ('/health', '/'):
-                    try:
-                        response = client.get(f"{self.base_url}{path}")
-                        data = response.json()
-                    except (httpx.HTTPError, ValueError):
-                        continue
-                    if not isinstance(data, dict):
-                        continue
-                    capabilities = data.get('capabilities')
-                    version = capabilities.get('jobs_api_version') if isinstance(capabilities, dict) else None
-                    if (isinstance(capabilities, dict) and capabilities.get('async_jobs') is True
-                            and type(version) is int and version == JOBS_API_VERSION):
-                        return capabilities
-                    return None
+            client = self._http_client()
+            for path in ('/health', '/'):
+                try:
+                    response = client.get(f"{self.base_url}{path}", timeout=HEALTH_TIMEOUT_SECONDS)
+                    data = response.json()
+                except (httpx.HTTPError, ValueError):
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                capabilities = data.get('capabilities')
+                version = capabilities.get('jobs_api_version') if isinstance(capabilities, dict) else None
+                if (isinstance(capabilities, dict) and capabilities.get('async_jobs') is True
+                        and type(version) is int and version == JOBS_API_VERSION):
+                    return capabilities
+                return None
         except Exception as e:
             logger.debug(f"ASR capability check failed: {e}")
         return None
@@ -388,64 +432,64 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         resubmits_left = 1
 
         try:
-            with self._http_client() as client:
-                try:
-                    while True:
-                        if job_id is None:
-                            job_id = self._submit_job(client, request, job_params, headers, deadline)
-                            if save({'job_id': job_id, 'base_url': self.base_url}) is False:
-                                # Nothing would remove this job later.
-                                gone_id, job_id = job_id, None
-                                self._delete_job(client, gone_id)
-                                raise TranscriptionError(_PROCESSING_JOB_GONE.format(job_id=gone_id))
-                        try:
-                            data = self._wait_for_result(client, job_id, request, deadline)
-                            break
-                        except _RemoteJobGone as gone:
-                            # From here the job is either unknown to the
-                            # service or deleted below.
+            client = self._http_client()
+            try:
+                while True:
+                    if job_id is None:
+                        job_id = self._submit_job(client, request, job_params, headers, deadline)
+                        if save({'job_id': job_id, 'base_url': self.base_url}) is False:
+                            # Nothing would remove this job later.
                             gone_id, job_id = job_id, None
-                            if gone.still_stored:
-                                self._delete_job(client, gone_id)
-                            if save(None) is False:
-                                # The processing job was deleted (with its
-                                # recording, or on its own): nothing is submitted.
-                                raise TranscriptionError(_PROCESSING_JOB_GONE.format(job_id=gone_id)) from None
-                            if resubmits_left <= 0:
-                                raise ProviderError(
-                                    f"ASR job {gone_id} was lost on the service ({gone}) after a new submit",
-                                    provider=self.PROVIDER_NAME) from None
-                            resubmits_left -= 1
-                            logger.warning(f"ASR job {gone_id}: {gone}; the audio is submitted again")
-                        except RemoteJobFailed:
-                            # The service does not reuse a failed or cancelled
-                            # job, so a retry submits again and this one is
-                            # removed from the service.
-                            failed_id, job_id = job_id, None
-                            self._delete_job(client, failed_id)
-                            save(None)
-                            raise
+                            self._delete_job(client, gone_id)
+                            raise TranscriptionError(_PROCESSING_JOB_GONE.format(job_id=gone_id))
+                    try:
+                        data = self._wait_for_result(client, job_id, request, deadline)
+                        break
+                    except _RemoteJobGone as gone:
+                        # From here the job is either unknown to the
+                        # service or deleted below.
+                        gone_id, job_id = job_id, None
+                        if gone.still_stored:
+                            self._delete_job(client, gone_id)
+                        if save(None) is False:
+                            # The processing job was deleted (with its
+                            # recording, or on its own): nothing is submitted.
+                            raise TranscriptionError(_PROCESSING_JOB_GONE.format(job_id=gone_id)) from None
+                        if resubmits_left <= 0:
+                            raise ProviderError(
+                                f"ASR job {gone_id} was lost on the service ({gone}) after a new submit",
+                                provider=self.PROVIDER_NAME) from None
+                        resubmits_left -= 1
+                        logger.warning(f"ASR job {gone_id}: {gone}; the audio is submitted again")
+                    except RemoteJobFailed:
+                        # The service does not reuse a failed or cancelled
+                        # job, so a retry submits again and this one is
+                        # removed from the service.
+                        failed_id, job_id = job_id, None
+                        self._delete_job(client, failed_id)
+                        save(None)
+                        raise
 
-                    response = self._parse_response(data)
-                except BaseException as stop:
-                    # A timeout, failed polls, an unreadable result or a
-                    # shutdown: a saved job is left for the retry that
-                    # resumes it. A job nothing saved is removed now, and so
-                    # is the job of a canceled processing job: no retry
-                    # follows a cancel.
-                    canceled = isinstance(stop, JobCanceled)
-                    if job_id is not None and (canceled or not resumable):
-                        reason = "the processing job was canceled" if canceled else "nothing can resume it"
-                        logger.info(f"ASR job {job_id}: deleted on the service, {reason}")
-                        if self._delete_job(client, job_id) and canceled:
-                            # Confirmed gone: nothing is left for the queue
-                            # to remove. Unconfirmed, the saved task stays
-                            # and the queue tries once more.
-                            save(None)
-                    raise
-                self._delete_job(client, job_id)
-                save(None)
-                return response
+                response = self._parse_response(data)
+            except BaseException as stop:
+                # A timeout, failed polls, an unreadable result or a
+                # shutdown: a saved job is left for the retry that
+                # resumes it. A job nothing saved is removed now, and so
+                # is the job of a canceled processing job: no retry
+                # follows a cancel.
+                canceled = isinstance(stop, JobCanceled)
+                if job_id is not None and (canceled or not resumable):
+                    reason = "the processing job was canceled" if canceled else "nothing can resume it"
+                    logger.info(f"ASR job {job_id}: deleted on the service, {reason}")
+                    if self._delete_job(client, job_id) and canceled:
+                        # Confirmed gone: nothing is left for the queue
+                        # to remove. Unconfirmed, the saved task stays
+                        # and the queue tries once more.
+                        save(None)
+                raise
+            self._delete_job(client, job_id)
+            save(None)
+            return response
 
         except (_JobsUnavailable, TranscriptionError):
             raise
@@ -603,8 +647,8 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 or not _valid_job_id(saved.get('job_id')):
             return True
         try:
-            with self._http_client(timeout=CANCEL_TIMEOUT_SECONDS) as client:
-                return self._delete_job(client, saved['job_id'])
+            client = self._http_client()
+            return self._delete_job(client, saved['job_id'])
         except Exception as e:
             logger.warning(f"ASR job {saved['job_id']} could not be deleted on the service: {e}")
             return False
@@ -727,19 +771,19 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         not, in which case we return an empty list.
         """
         try:
-            with httpx.Client(timeout=10.0) as client:
-                resp = client.get(f"{self.base_url}/v1/models")
-                if resp.status_code != 200:
-                    return []
-                data = resp.json().get('data', [])
-                return [
-                    {
-                        'id': m.get('id'),
-                        'label': m.get('id'),
-                        'owned_by': m.get('owned_by', 'unknown'),
-                    }
-                    for m in data if m.get('id')
-                ]
+            client = self._http_client()
+            resp = client.get(f"{self.base_url}/v1/models", timeout=10.0)
+            if resp.status_code != 200:
+                return []
+            data = resp.json().get('data', [])
+            return [
+                {
+                    'id': m.get('id'),
+                    'label': m.get('id'),
+                    'owned_by': m.get('owned_by', 'unknown'),
+                }
+                for m in data if m.get('id')
+            ]
         except Exception as e:
             logger.warning(f"asr_endpoint /v1/models probe failed: {e}")
             return []
@@ -747,16 +791,16 @@ class ASREndpointConnector(BaseTranscriptionConnector):
     def health_check(self) -> bool:
         """Check if ASR endpoint is reachable."""
         try:
-            with httpx.Client(timeout=10.0) as client:
-                # Try common health check endpoints
-                for endpoint in ['/health', '/']:
-                    try:
-                        response = client.get(f"{self.base_url}{endpoint}")
-                        if response.status_code < 500:
-                            return True
-                    except Exception:
-                        continue
-                return False
+            client = self._http_client()
+            # Try common health check endpoints
+            for endpoint in ['/health', '/']:
+                try:
+                    response = client.get(f"{self.base_url}{endpoint}", timeout=10.0)
+                    if response.status_code < 500:
+                        return True
+                except Exception:
+                    continue
+            return False
         except Exception:
             return False
 
@@ -764,9 +808,10 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         health_status = None
         last_error = None
         last_status = None
+        client = self._http_client()
         for path in ('/health', '/'):
             try:
-                response = httpx.get(f'{self.base_url}{path}', timeout=PROBE_TIMEOUT_SECONDS)
+                response = client.get(f'{self.base_url}{path}', timeout=PROBE_TIMEOUT_SECONDS)
             except httpx.HTTPError as error:
                 last_error = error
                 continue
@@ -782,7 +827,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             return ProbeResult(ok=False, message='The ASR service did not answer.')
         models = []
         try:
-            response = httpx.get(f'{self.base_url}/v1/models', timeout=PROBE_TIMEOUT_SECONDS)
+            response = client.get(f'{self.base_url}/v1/models', timeout=PROBE_TIMEOUT_SECONDS)
             if response.status_code == 200:
                 models = probe_result_from_response(response).models
         except httpx.HTTPError:
@@ -989,8 +1034,8 @@ def cancel_remote_job(base_url: str, job_id: str, timeout: float = CANCEL_TIMEOU
     if not _valid_job_id(job_id) or not base_url:
         return False
     try:
-        with httpx.Client(timeout=timeout) as client:
-            response = client.delete(f"{base_url.rstrip('/')}/jobs/{job_id}")
+        client = _get_shared_http_client()
+        response = client.delete(f"{base_url.rstrip('/')}/jobs/{job_id}", timeout=timeout)
         logger.info(f"ASR job {job_id}: cancel answered {response.status_code}")
         return response.status_code in (200, 404)
     except Exception as e:

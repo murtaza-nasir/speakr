@@ -56,6 +56,13 @@ class Service:
         return [r for r in self.requests if r.url.path == path]
 
 
+@pytest.fixture(autouse=True)
+def _reset_shared_http_client():
+    asr_module.close_shared_http_client()
+    yield
+    asr_module.close_shared_http_client()
+
+
 @pytest.fixture
 def connect(monkeypatch):
     """connect(service, **config): a connector whose HTTP clients talk to ``service``."""
@@ -194,3 +201,67 @@ def test_the_service_is_healthy_when_health_or_the_root_answers_below_500(connec
     service = Service(health=health, _=root)
     assert connect(service).health_check() is healthy
     assert [r.url.path for r in service.requests] == asked
+
+
+# --------------------------------------------------------------------------- #
+# The shared HTTP client
+# --------------------------------------------------------------------------- #
+
+def test_the_same_shared_client_is_reused_by_two_connectors_and_their_requests(monkeypatch):
+    service = Service()
+    real_client = httpx.Client
+    created = []
+
+    def client(**kwargs):
+        kwargs.pop("transport", None)
+        instance = real_client(transport=httpx.MockTransport(service), **kwargs)
+        created.append(instance)
+        return instance
+
+    monkeypatch.delenv("ASR_ASYNC_JOBS", raising=False)
+    monkeypatch.setattr(asr_module.httpx, "Client", client)
+
+    first = ASREndpointConnector({"base_url": "http://asr.test:9000"})
+    second = ASREndpointConnector({"base_url": "http://asr.test:9000"})
+    first.transcribe(request())
+    second.transcribe(request())
+
+    assert len(created) == 1
+    assert len(service.sent("/asr")) == 2
+    assert first._http_client() is second._http_client() is created[0]
+
+
+def test_the_shared_client_has_a_bounded_connection_pool_and_sane_defaults(monkeypatch):
+    seen = {}
+    real_client = httpx.Client
+
+    def client(**kwargs):
+        seen.update(kwargs)
+        kwargs.pop("transport", None)
+        return real_client(transport=httpx.MockTransport(Service()), **kwargs)
+
+    monkeypatch.setattr(asr_module.httpx, "Client", client)
+    shared = asr_module._get_shared_http_client()
+
+    limits = seen["limits"]
+    assert limits.max_connections == asr_module.HTTP_CLIENT_MAX_CONNECTIONS
+    assert limits.max_keepalive_connections == asr_module.HTTP_CLIENT_MAX_KEEPALIVE_CONNECTIONS
+    assert 0 < limits.max_keepalive_connections <= limits.max_connections <= 100
+    timeout = seen["timeout"]
+    assert timeout.connect == timeout.read == timeout.write == timeout.pool == (
+        asr_module.HTTP_CLIENT_DEFAULT_TIMEOUT_SECONDS)
+    assert seen["verify"] is True
+    assert shared is asr_module._get_shared_http_client()
+
+
+def test_closing_the_shared_client_is_safe_to_repeat(connect):
+    service = Service()
+    connect(service).transcribe(request())
+    client = asr_module._get_shared_http_client()
+    assert not client.is_closed
+
+    asr_module.close_shared_http_client()
+    asr_module.close_shared_http_client()
+
+    assert client.is_closed
+    assert asr_module._shared_http_client is None

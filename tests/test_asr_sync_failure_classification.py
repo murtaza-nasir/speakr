@@ -18,6 +18,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.services.transcription.base import TranscriptionRequest
+from src.services.transcription.connectors import asr_endpoint as asr_module
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
 
 
@@ -43,10 +44,14 @@ class _Client:
 def _transcribe(error):
     request = TranscriptionRequest(audio_file=io.BytesIO(b'x'), filename='clip.mp3')
     connector = ASREndpointConnector({'base_url': 'http://asr.test:9000', 'timeout': 5})
-    with patch('src.services.transcription.connectors.asr_endpoint.httpx.Client',
-               return_value=_Client(error)):
-        with pytest.raises(Exception) as exc:
-            connector.transcribe(request)
+    asr_module.close_shared_http_client()
+    try:
+        with patch('src.services.transcription.connectors.asr_endpoint.httpx.Client',
+                   return_value=_Client(error)):
+            with pytest.raises(Exception) as exc:
+                connector.transcribe(request)
+    finally:
+        asr_module.close_shared_http_client()
     return exc.value
 
 

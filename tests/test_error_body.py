@@ -123,12 +123,17 @@ def _request():
 
 
 def _asr_error(status, body, caplog):
+    from src.services.transcription.connectors import asr_endpoint as asr_module
     from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
     connector = ASREndpointConnector({'base_url': 'http://asr.test:9000', 'timeout': 5})
-    with patch('src.services.transcription.connectors.asr_endpoint.httpx.Client',
-               return_value=_Client(status, body)), caplog.at_level(logging.DEBUG):
-        with pytest.raises(TranscriptionError) as exc:
-            connector.transcribe(_request())
+    asr_module.close_shared_http_client()
+    try:
+        with patch('src.services.transcription.connectors.asr_endpoint.httpx.Client',
+                   return_value=_Client(status, body)), caplog.at_level(logging.DEBUG):
+            with pytest.raises(TranscriptionError) as exc:
+                connector.transcribe(_request())
+    finally:
+        asr_module.close_shared_http_client()
     return str(exc.value)
 
 

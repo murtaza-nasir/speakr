@@ -124,13 +124,18 @@ def _send(connector, model, status=200, body=None):
         return httpx.Response(200, json={"text": "hello", "language": "en", "segments": []})
 
     transport = httpx.MockTransport(handler)
-    with patch("src.services.transcription.connectors.asr_endpoint.httpx.Client",
-               lambda *a, **k: REAL_HTTPX_CLIENT(transport=transport)):
-        try:
-            connector.transcribe(TranscriptionRequest(
-                audio_file=io.BytesIO(b"RIFF"), filename="clip.wav", mime_type="audio/wav", model=model))
-        except Exception:
-            pass
+    from src.services.transcription.connectors import asr_endpoint as asr_module
+    asr_module.close_shared_http_client()
+    try:
+        with patch("src.services.transcription.connectors.asr_endpoint.httpx.Client",
+                   lambda *a, **k: REAL_HTTPX_CLIENT(transport=transport)):
+            try:
+                connector.transcribe(TranscriptionRequest(
+                    audio_file=io.BytesIO(b"RIFF"), filename="clip.wav", mime_type="audio/wav", model=model))
+            except Exception:
+                pass
+    finally:
+        asr_module.close_shared_http_client()
     return seen
 
 

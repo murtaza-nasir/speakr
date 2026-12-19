@@ -54,13 +54,18 @@ class FakeHttp:
 
 @pytest.fixture
 def fake_http(monkeypatch):
+    from src.services.transcription.connectors import asr_endpoint as asr_module
+    asr_module.close_shared_http_client()
+
     def install(handler):
         fake = FakeHttp(handler)
         monkeypatch.setattr(httpx, 'get', fake.get)
         monkeypatch.setattr(httpx, 'head', fake.head)
+        monkeypatch.setattr(asr_module, '_get_shared_http_client', lambda: fake)
         return fake
 
-    return install
+    yield install
+    asr_module.close_shared_http_client()
 
 
 def models_payload(*ids):
