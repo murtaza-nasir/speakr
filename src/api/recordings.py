@@ -29,8 +29,8 @@ from src.models import (GroupMembership, InternalShare, ProcessingJob, Recording
 from src.models.recording_status import IN_PROGRESS_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
 from src.utils import is_transcription_error, md_to_html
 from src.utils.route_errors import internal_error
-from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
-                                    parse_flag)
+from src.utils.request_body import (clean_fields, flag_fields, id_args_error, json_body, json_object_body, is_db_id,
+                                    is_int_list, parse_flag)
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from werkzeug.exceptions import HTTPException
 from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE
@@ -492,6 +492,11 @@ def merge_recordings_endpoint():
     if any(isinstance(rid, bool) for rid in raw_ids) or not is_int_list(recording_ids):
         return jsonify(api_error('invalid_recording_ids')), 400
 
+    # A non-string title is a client error, never a server fault: the merge
+    # worker calls .strip() on it.
+    title_error = clean_fields(data, {'title': ('str', None)})
+    if title_error:
+        return title_error
     title = data.get('title')
     # "false" keeps the originals: a flag is parsed, never cast (#665)
     flags, flag_error = flag_fields(data, ('delete_originals', 'remove_original_audio'))
