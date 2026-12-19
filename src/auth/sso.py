@@ -117,8 +117,10 @@ def resolve_userinfo(oauth, token) -> Dict:
     IdPs (Keycloak, Azure AD, LemonLDAP::NG) only publish ``email``, ``name``
     and ``preferred_username`` at the UserInfo endpoint, not inside the ID
     token. When any claim we consume is missing from the ID token, fetch the
-    endpoint and overlay its claims. Endpoint claims are discarded if their
-    ``sub`` does not match the ID token's (OIDC Core 5.3.2).
+    endpoint and use its claims only to fill gaps: claims already present in
+    the (signature-verified) ID token take precedence, so the endpoint cannot
+    elevate e.g. ``email_verified`` from false to true. Endpoint claims are
+    discarded if their ``sub`` does not match the ID token's (OIDC Core 5.3.2).
     """
     cfg = get_sso_config()
     claims = dict(token.get("userinfo") or {})
@@ -140,8 +142,8 @@ def resolve_userinfo(oauth, token) -> Dict:
         )
         return claims
 
-    merged = dict(claims)
-    merged.update({k: v for k, v in endpoint_claims.items() if v is not None})
+    merged = {k: v for k, v in endpoint_claims.items() if v is not None}
+    merged.update({k: v for k, v in claims.items() if v is not None})
     return merged
 
 

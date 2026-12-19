@@ -579,6 +579,52 @@ def test_resolve_userinfo_id_token_claims_survive_merge(app_ctx):
         assert claims["name"] == "From IDT"  # None from endpoint must not clobber
 
 
+def test_id_token_email_verified_wins_over_userinfo(app_ctx):
+    """ID-token ``email_verified: false`` must not be elevated by UserInfo."""
+    with env(SSO_DEFAULT_USERNAME_CLAIM=None, SSO_DEFAULT_NAME_CLAIM=None):
+        oauth = _FakeOAuth({"sub": "abc", "email": "a@b.co", "email_verified": True})
+        idt = {"sub": "abc", "email_verified": False}
+        claims = sso.resolve_userinfo(oauth, {"userinfo": idt})
+        assert claims["email_verified"] is False
+
+
+def test_userinfo_fills_missing_fields_from_id_token(app_ctx):
+    """UserInfo supplements claims absent from the ID token only."""
+    with env(SSO_DEFAULT_USERNAME_CLAIM=None, SSO_DEFAULT_NAME_CLAIM=None):
+        oauth = _FakeOAuth(
+            {"sub": "abc", "email": "endpoint@b.co", "name": "Ann", "preferred_username": "ann"}
+        )
+        idt = {"sub": "abc", "email": "id-token@b.co"}
+        claims = sso.resolve_userinfo(oauth, {"userinfo": idt})
+        assert claims["email"] == "id-token@b.co"
+        assert claims["name"] == "Ann"
+        assert claims["preferred_username"] == "ann"
+
+
+def test_verified_email_required_blocks_userinfo_overlay_unverified(cleanup_users):
+    """With require_verified_email, an ID-token false blocks linking even
+    when the UserInfo endpoint claims true for the same sub."""
+    with env(
+        SSO_ALLOWED_DOMAINS=None,
+        SSO_REQUIRE_VERIFIED_EMAIL="true",
+        SSO_DEFAULT_USERNAME_CLAIM=None,
+        SSO_DEFAULT_NAME_CLAIM=None,
+    ):
+        existing = _mk_user(cleanup_users, email="victim-overlay@example.com")
+        sub = "sub-" + uuid.uuid4().hex[:10]
+        cleanup_users["subjects"].add(sub)
+        oauth = _FakeOAuth(
+            {"sub": sub, "email": "victim-overlay@example.com", "email_verified": True}
+        )
+        idt = {"sub": sub, "email": "victim-overlay@example.com", "email_verified": False}
+        merged = sso.resolve_userinfo(oauth, {"userinfo": idt})
+        with pytest.raises(PermissionError):
+            sso.create_or_update_sso_user(merged)
+        db.session.expire_all()
+        refreshed = db.session.get(User, existing.id)
+        assert refreshed.sso_subject is None
+
+
 def test_resolve_userinfo_no_id_token_claims_uses_endpoint(app_ctx):
     with env(SSO_DEFAULT_USERNAME_CLAIM=None, SSO_DEFAULT_NAME_CLAIM=None):
         oauth = _FakeOAuth({"sub": "abc", "email": "a@b.co"})
