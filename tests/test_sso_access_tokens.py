@@ -244,6 +244,33 @@ def test_jwks_and_discovery_are_cached(world):
     assert p.calls[JWKS_URI] == 1
 
 
+def test_discovery_issuer_pinned(provider, settings, monkeypatch):
+    """The discovery document's issuer is pinned, not merely trusted."""
+    fetch = provider.fetch
+
+    def evil_issuer(url):
+        doc = fetch(url)
+        if url == DISCOVERY:
+            doc = dict(doc, issuer="https://evil.example.test")
+        return doc
+
+    monkeypatch.delenv("SSO_EXPECTED_ISSUER", raising=False)
+    monkeypatch.setattr(sat, "_http_get_json", evil_issuer)
+    sat.clear_cache()
+    with pytest.raises(sat.SSOTokenError):
+        sat._discovery()
+
+    monkeypatch.setattr(sat, "_http_get_json", fetch)
+    monkeypatch.setenv("SSO_EXPECTED_ISSUER", "https://other.example.test")
+    sat.clear_cache()
+    with pytest.raises(sat.SSOTokenError):
+        sat._discovery()
+
+    monkeypatch.setenv("SSO_EXPECTED_ISSUER", ISSUER)
+    sat.clear_cache()
+    assert sat._discovery()["issuer"] == ISSUER
+
+
 def test_unknown_kid_refetches_once_for_a_rotated_key(world):
     _, sub, _ = _alice(world)
     p = world["provider"]
@@ -542,9 +569,32 @@ def test_exchange_needs_a_client_in_both_lists(world, exchange_clients):
 
 def test_exchange_records_the_exchanging_client_from_an_aud_list(world):
     uid, sub, _ = _alice(world)
-    tok = world["provider"].token(sub, aud=["openwebui-client", MAILR])
+    # MAILR is the primary client (first matched aud) and may exchange.
+    tok = world["provider"].token(sub, aud=[MAILR, "openwebui-client"])
     body = _exchange(world, tok, name="both").get_json()
     assert body["sso_client_id"] == MAILR
+
+
+def test_primary_client_not_exchange_capable_rejected(world):
+    uid, sub, _ = _alice(world)
+    # The primary client (openwebui-client) may not exchange; MAILR being in
+    # aud as a secondary audience must not be selected for the exchange.
+    tok = world["provider"].token(sub, aud=["openwebui-client", MAILR])
+    resp = _exchange(world, tok, name="both")
+    assert resp.status_code == 403
+    assert resp.get_json()["code"] == "sso_exchange_not_allowed"
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+
+
+def test_single_exchange_capable_client_still_works(world):
+    uid, sub, _ = _alice(world)
+    resp = _exchange(world, _mailr(world, sub), name="single")
+    assert resp.status_code == 201
+    body = resp.get_json()
+    assert body["sso_client_id"] == MAILR and body["scopes"] == ["read"]
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid, sso_client_id=MAILR).count() == 1
 
 
 def test_exchange_with_an_invalid_sso_token_is_401(world):

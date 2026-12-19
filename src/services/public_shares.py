@@ -140,17 +140,18 @@ def _emit(event_type, share):
 
 
 def public_url(public_id):
-    """Absolute link to a public share (#498).
+    """Link to a public share (#498).
 
-    Built from APP_BASE_URL when it is set, so X-Forwarded-Host cannot choose
-    the host of the link. Otherwise the host comes from the request, as before.
+    Absolute only from APP_BASE_URL, so X-Forwarded-Host cannot choose the
+    host of the link. Without APP_BASE_URL the path is relative: the
+    request's host is never trusted to build an absolute link.
     """
     from flask import url_for
     from src.services.email import get_app_base_url
     base = get_app_base_url()
     if base:
         return base + url_for('shares.view_shared_recording', public_id=public_id)
-    return url_for('shares.view_shared_recording', public_id=public_id, _external=True)
+    return url_for('shares.view_shared_recording', public_id=public_id)
 
 
 def link_is_https():

@@ -78,6 +78,131 @@ def test_native_password_login_mints_bearer_token(client):
     assert caps.get_json()['features']['native_auth'] is True
 
 
+def _native_login_user(username):
+    with flask_app.app_context():
+        u = User(
+            username=username,
+            email=f'{username}@example.com',
+            password=bcrypt.generate_password_hash('SecretPass123!').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+        return u.id
+
+
+def _minted_token(token_id):
+    from src.models import APIToken
+    with flask_app.app_context():
+        tok = db.session.get(APIToken, token_id)
+        return {'created_at': tok.created_at, 'expires_at': tok.expires_at, 'scopes': tok.scope_list}
+
+
+def test_native_login_default_expiry_is_bounded(client):
+    from datetime import timedelta
+    _native_login_user('natdef1')
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'natdef1', 'password': 'SecretPass123!', 'token_name': 'Native Default Test',
+    })
+    assert ok.status_code == 201, ok.get_json()
+    minted = _minted_token(ok.get_json()['token_id'])
+    assert minted['expires_at'] is not None
+    assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
+    assert minted['scopes'] == ['read']
+
+
+def test_native_login_honors_requested_scopes(client):
+    user_id = _native_login_user('natread1')
+    with flask_app.app_context():
+        rec = Recording(
+            user_id=user_id,
+            title='Native Scoped Recording',
+            audio_path='native-scoped.mp3',
+            status='completed',
+        )
+        db.session.add(rec)
+        db.session.commit()
+        rec_id = rec.id
+
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'natread1', 'password': 'SecretPass123!', 'scopes': ['read'],
+    })
+    assert ok.status_code == 201, ok.get_json()
+    assert _minted_token(ok.get_json()['token_id'])['scopes'] == ['read']
+    headers = {'Authorization': f"Bearer {ok.get_json()['token']}"}
+    assert client.get('/api/v1/users/me', headers=headers).status_code == 200
+
+    put = client.put(
+        f'/api/v1/recordings/{rec_id}/transcript',
+        headers=headers,
+        json={'segments': [{'speaker': 'Speaker 1', 'text': 'Nope', 'start': 0.0, 'end': 1.0}]},
+    )
+    assert put.status_code == 403
+    assert put.get_json()['code'] == 'insufficient_scope'
+
+
+def test_native_login_full_scope_requires_explicit_opt_in(client):
+    from datetime import timedelta
+    _native_login_user('natopt1')
+    # expires_in_days: 0 without the opt-in flag is bounded, not permanent.
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'natopt1', 'password': 'SecretPass123!', 'expires_in_days': 0,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    minted = _minted_token(ok.get_json()['token_id'])
+    assert minted['expires_at'] is not None
+    assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
+
+    # The deliberate opt-in for a permanent token still works, as does an
+    # explicitly requested full scope.
+    permanent = client.post('/api/v1/auth/login', json={
+        'username': 'natopt1', 'password': 'SecretPass123!', 'expires_in_days': 0,
+        'allow_non_expiring': True,
+    })
+    assert permanent.status_code == 201, permanent.get_json()
+    assert _minted_token(permanent.get_json()['token_id'])['expires_at'] is None
+
+    full = client.post('/api/v1/auth/login', json={
+        'username': 'natopt1', 'password': 'SecretPass123!', 'scopes': ['full'],
+    })
+    assert full.status_code == 201, full.get_json()
+    assert _minted_token(full.get_json()['token_id'])['scopes'] == ['full']
+
+
+def test_native_sso_exchange_defaults_are_bounded_and_scoped(client, monkeypatch):
+    import base64
+    import hashlib
+    from datetime import timedelta
+
+    from src.api.api_v1_parity import issue_native_sso_code
+
+    # The debug redirect scheme is gated by SSO_NATIVE_ALLOW_DEBUG_REDIRECT.
+    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
+
+    user_id = _native_login_user('natssodef')
+    verifier = 'c' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr.debug:/oauth2redirect'
+    with flask_app.app_context():
+        code = issue_native_sso_code(user_id, challenge, redirect_uri)
+
+    # An invalid scope list is refused before the single-use code is consumed.
+    bad = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+        'scopes': ['bogus'],
+    })
+    assert bad.status_code == 400
+
+    ok = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    minted = _minted_token(ok.get_json()['token_id'])
+    assert minted['expires_at'] is not None
+    assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
+    assert minted['scopes'] == ['read']
+
+
 def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client):
     with flask_app.app_context():
         from src.models import SystemSetting; SystemSetting.set_setting('enable_attachments', 'true')
@@ -100,7 +225,7 @@ def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client)
         db.session.commit()
         rec_id = rec.id
 
-    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'ParityPass123!'})
+    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'ParityPass123!', 'scopes': ['full']})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
@@ -133,10 +258,12 @@ def test_downsample_spk1_peaks(tmp_path):
     assert all(0.99 <= b <= 1.0 for b in bars)
 
 
-def test_native_sso_pkce_exchange_security(client):
+def test_native_sso_pkce_exchange_security(client, monkeypatch):
     import base64
     import hashlib
     from src.api.api_v1_parity import issue_native_sso_code, is_valid_native_redirect
+
+    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
 
     assert is_valid_native_redirect('io.github.murtazanasir.speakr:/oauth2redirect') is True
     assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is True
@@ -190,6 +317,62 @@ def test_native_sso_pkce_exchange_security(client):
     assert me.get_json()['username'] == 'ssopkceuser'
 
 
+def test_malformed_code_returns_none(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import os
+    import time
+
+    from src.api.api_v1_parity import _native_auth_dir, consume_native_sso_code, issue_native_sso_code
+
+    monkeypatch.setitem(flask_app.config, 'UPLOAD_FOLDER', str(tmp_path))
+    monkeypatch.delenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', raising=False)
+    verifier = 'a' * 64
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
+    with flask_app.app_context():
+        auth_dir = _native_auth_dir()
+        for payload in (
+            {'user_id': 'not-a-number', 'code_challenge': challenge,
+             'redirect_uri': redirect_uri, 'expires_at': 'not-a-time'},
+            {'user_id': 'not-a-number', 'code_challenge': challenge,
+             'redirect_uri': redirect_uri, 'expires_at': time.time() + 60},
+        ):
+            code = issue_native_sso_code(7, challenge, redirect_uri)
+            digest = hashlib.sha256(code.encode('ascii')).hexdigest()
+            path = os.path.join(auth_dir, f'{digest}.json')
+            with open(path, 'w', encoding='utf-8') as fh:
+                json.dump(payload, fh)
+            assert consume_native_sso_code(code, verifier, redirect_uri) is None
+
+
+def test_auth_dir_perms_hardened(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from src.api.api_v1_parity import _native_auth_dir
+
+    monkeypatch.setitem(flask_app.config, 'UPLOAD_FOLDER', str(tmp_path))
+    auth_dir = tmp_path / '_native_auth'
+    auth_dir.mkdir()
+    os.chmod(auth_dir, 0o755)
+    with flask_app.app_context():
+        result = _native_auth_dir()
+    assert result == str(auth_dir)
+    assert stat.S_IMODE(os.stat(result).st_mode) == 0o700
+
+
+def test_debug_redirect_gated(monkeypatch):
+    from src.api.api_v1_parity import is_valid_native_redirect
+
+    monkeypatch.delenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', raising=False)
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr:/oauth2redirect') is True
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is False
+    monkeypatch.setenv('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'true')
+    assert is_valid_native_redirect('io.github.murtazanasir.speakr.debug:/oauth2redirect') is True
+
+
 def test_v1_internal_shares_canonical_lifecycle(client):
     from src.models import SystemSetting
     with flask_app.app_context():
@@ -218,7 +401,7 @@ def test_v1_internal_shares_canonical_lifecycle(client):
         db.session.commit()
         rec_id = rec.id
 
-    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'OwnerPass123!'})
+    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'OwnerPass123!', 'scopes': ['full']})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
@@ -263,7 +446,7 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
         db.session.add(u)
         db.session.commit()
 
-    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'SpecPass123!'})
+    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'SpecPass123!', 'scopes': ['full']})
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
     for kind in ('summary', 'transcript', 'initial_prompt', 'export', 'naming'):
@@ -297,7 +480,7 @@ def test_v1_sprints_2_to_4_canonical_delegates(client):
         db.session.add(u)
         db.session.commit()
 
-    login = client.post('/api/v1/auth/login', json={'username': 's24user', 'password': 'Pass1234!'})
+    login = client.post('/api/v1/auth/login', json={'username': 's24user', 'password': 'Pass1234!', 'scopes': ['full']})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
