@@ -6,11 +6,11 @@ from uuid import uuid4
 
 from flask import Blueprint, abort, current_app, jsonify, request, send_file
 from flask_login import current_user, login_required
-from sqlalchemy.orm.exc import StaleDataError
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from src.database import db
-from src.models import RecordingAttachment
+from src.models import Recording, RecordingAttachment
 from src.services import audit, recording_access, storage_quota
 from src.services.public_shares import active_share_or_404, link_includes_attachments
 from src.services.storage import get_storage_service
@@ -77,7 +77,7 @@ def upload_attachment(recording_id):
     if error:
         return error
     upload = request.files.get('file')
-    if not upload or len(list(request.files.items(multi=True))) != 1:
+    if not upload or not upload.filename or len(list(request.files.items(multi=True))) != 1:
         return jsonify(api_error('no_file_selected')), 400
     basename = upload.filename.replace('\\', '/').rsplit('/', 1)[-1]
     filename = shorten_filename(clean_download_name(basename).strip(' .'))
@@ -97,6 +97,8 @@ def upload_attachment(recording_id):
 
     try:
         created_at = recording.created_at
+        owner_id = recording.user_id
+        recording_pk = recording.id
         storage_quota.check_room(current_user, size)
         storage = get_storage_service()
         key = storage.build_recording_key('attachment-' + uuid4().hex, recording_id)
@@ -106,6 +108,14 @@ def upload_attachment(recording_id):
             # Keep slow storage I/O outside the quota lock. Recheck under
             # the lock in case a concurrent upload used the remaining room.
             storage_quota.reserve_room(current_user, size)
+            # Fresh column readout (not the identity-mapped object) before the
+            # flush: a recording deleted or transferred during the slow
+            # storage write must refuse here, where the session is still clean.
+            current = db.session.query(Recording.id, Recording.user_id, Recording.created_at) \
+                .filter_by(id=recording_pk).first()
+            if current is None or (current.id, current.user_id, current.created_at) \
+                    != (recording_pk, owner_id, created_at):
+                raise StaleDataError('Recording changed during attachment upload')
             item = RecordingAttachment(recording_id=recording_id, filename=filename,
                                        file_size=size, locator=locator)
             db.session.add(item)
@@ -114,8 +124,10 @@ def upload_attachment(recording_id):
             # The flush updates the parent’s updated_at, holding its write
             # lock until commit. Recheck after storage I/O, including when
             # SQLite has reused the id of a deleted recording.
-            db.session.refresh(recording, ['user_id', 'created_at'])
-            if recording.created_at != created_at or not recording_access.is_owner(recording, current_user):
+            db.session.refresh(recording, ['id', 'user_id', 'created_at'])
+            if (recording.id != recording_pk or recording.user_id != owner_id
+                    or recording.created_at != created_at
+                    or not recording_access.is_owner(recording, current_user)):
                 raise StaleDataError('Recording changed during attachment upload')
             # Counted again under the write lock: two uploads that both passed
             # the first check cannot both be stored past the limit.
@@ -128,11 +140,12 @@ def upload_attachment(recording_id):
             try:
                 storage.delete(locator, missing_ok=True)
             except Exception as exc:
-                current_app.logger.warning("Could not clean up attachment for recording %s: %s",
-                                           recording_id, type(exc).__name__)
+                current_app.logger.warning("Could not clean up orphaned attachment object %s "
+                                           "for recording %s: %s", locator, recording_id,
+                                           type(exc).__name__)
             raise
         return jsonify(data), 201
-    except StaleDataError:
+    except (StaleDataError, ObjectDeletedError):
         return jsonify(api_error('recording_not_found')), 404
     except _TooManyFiles:
         return _too_many()
@@ -142,7 +155,17 @@ def upload_attachment(recording_id):
         return internal_error(exc)
 
 
-def _download(recording_id, attachment_id):
+def _download(recording_id, attachment_id, *, authorized=False):
+    """Stream an attachment object. The caller must have authorized access first.
+
+    Both routes enforce it (login plus VIEW, or an active share link that
+    includes attachments) and pass authorized=True. Refusing by default keeps
+    a future caller from exposing files by forgetting the check.
+    """
+    if not authorized:
+        current_app.logger.warning("Attachment download refused without caller authorization "
+                                   "for recording %s", recording_id)
+        return jsonify(api_error('not_found')), 404
     item = RecordingAttachment.query.filter_by(recording_id=recording_id, id=attachment_id).first()
     if not item:
         return jsonify(api_error('not_found')), 404
@@ -178,7 +201,7 @@ def download_shared_attachment(public_id, attachment_id):
     share = active_share_or_404(public_id)
     if not link_includes_attachments(share):
         abort(404)
-    response = current_app.make_response(_download(share.recording_id, attachment_id))
+    response = current_app.make_response(_download(share.recording_id, attachment_id, authorized=True))
     if response.status_code == 200:
         audit.record('recording.downloaded', actor_kind='public_link', recording_id=share.recording_id,
                      recording_owner_id=share.user_id, details={'part': 'attachment'})
@@ -190,7 +213,7 @@ def download_shared_attachment(public_id, attachment_id):
 @audit.access('recording.downloaded', details={'part': 'attachment'})
 def download_attachment(recording_id, attachment_id):
     _, error = _authorized(recording_id, recording_access.VIEW)
-    return error or _download(recording_id, attachment_id)
+    return error or _download(recording_id, attachment_id, authorized=True)
 
 
 @attachments_bp.delete(FILES + '/<string:attachment_id>')
@@ -226,7 +249,9 @@ def delete_attachment(recording_id, attachment_id):
         except Exception as restore_error:
             db.session.rollback()
             current_app.logger.error("Attachment %s of recording %s was removed from the list but its "
-                                     "stored object could not be deleted: %s", kept['id'], recording_id,
-                                     type(restore_error).__name__)
+                                     "stored object %s could not be deleted and the row could not be "
+                                     "restored (storage delete: %s, row restore: %s)",
+                                     kept['id'], recording_id, kept['locator'],
+                                     type(exc).__name__, type(restore_error).__name__)
         return internal_error(exc)
     return '', 204

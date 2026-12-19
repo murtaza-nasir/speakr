@@ -2,6 +2,7 @@
 
 import io
 import json
+import logging
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -442,3 +443,116 @@ def test_public_download_needs_an_active_link_for_this_recording(files, reason):
         db.session.commit()
     url = f"/share/attachments/{link['public_id']}/{item['id']}"
     assert app.test_client().get(url).status_code == 404
+
+
+def test_download_without_caller_authorization_is_not_exposed(files, caplog):
+    item = upload(files).json
+    url = files['url'] + '/' + item['id']
+    with app.test_request_context(url):
+        with caplog.at_level(logging.WARNING):
+            response, status = attachments._download(files['rec'], item['id'])
+    assert status == 404
+    assert response.get_json()['code'] == 'not_found'
+    assert 'without caller authorization' in caplog.text
+    # The routes still gate, and an authorized caller still downloads.
+    assert files['other_client'].get(url).status_code == 404
+    with files['owner_client'].get(url) as download:
+        assert download.data == b'content'
+
+
+def test_legacy_absolute_locator_is_resolved_where_it_was_recorded(tmp_path):
+    from src.services.storage.interfaces import StorageLocator
+    from src.services.storage.local import LocalStorageBackend
+
+    root = tmp_path / 'root'
+    backend = LocalStorageBackend(str(root))
+    inside = root / 'old.mp3'
+    inside.write_bytes(b'x')
+    locator = StorageLocator(scheme='legacy_local_abs', raw=str(inside), path=str(inside))
+    assert backend.resolve_path(locator) == str(inside.resolve())
+    outside = tmp_path / 'outside.mp3'
+    outside.write_bytes(b'x')
+    escaping = StorageLocator(scheme='legacy_local_abs', raw=str(outside), path=str(outside))
+    assert backend.resolve_path(escaping) == str(outside.resolve())
+    traversal = StorageLocator(scheme='legacy_local_abs', raw=str(root / '..' / 'outside.mp3'),
+                               path=str(root / '..' / 'outside.mp3'))
+    assert backend.resolve_path(traversal) == str(outside.resolve())
+
+
+def test_cleanup_failure_after_the_reserve_is_logged_with_the_locator(files, caplog):
+    storage = files['storage']
+    orphans = []
+
+    def failing_delete(locator, **kwargs):
+        orphans.append(locator)
+        raise OSError('storage error')
+
+    with patch.object(storage_quota, 'reserve_room',
+                      side_effect=storage_quota.StorageQuotaExceeded(MB, MB)), \
+            patch.object(storage, 'delete', side_effect=failing_delete):
+        with caplog.at_level(logging.WARNING):
+            response = upload(files)
+    assert response.status_code == 507
+    assert orphans
+    assert 'orphaned' in caplog.text and orphans[0] in caplog.text
+
+
+def test_upload_with_none_filename_is_a_400_not_a_crash(files, monkeypatch):
+    from types import SimpleNamespace
+
+    from werkzeug.datastructures import FileStorage, ImmutableMultiDict
+
+    fake_files = ImmutableMultiDict({'file': FileStorage(stream=io.BytesIO(b'content'), filename=None)})
+    monkeypatch.setattr(attachments, 'request', SimpleNamespace(files=fake_files, method='POST'))
+    with app.app_context():
+        monkeypatch.setattr(attachments, 'current_user', db.session.get(User, files['owner']))
+    owner_client = files['owner_client']
+    owner_client.get(files['detail'])
+    cookie = f"session={owner_client.get_cookie('session').value}"
+    with app.test_request_context(files['url'], method='POST', headers={'Cookie': cookie}):
+        response, status = attachments.upload_attachment(files['rec'])
+    assert status == 400
+    assert response.get_json()['code'] == 'no_file_selected'
+
+
+def test_delete_restore_failure_logs_the_locator(files, caplog):
+    item = upload(files).json
+    url = files['url'] + '/' + item['id']
+    with app.app_context():
+        locator = db.session.get(RecordingAttachment, item['id']).locator
+    storage = files['storage']
+    real_commit = db.session.commit
+    commits = []
+
+    def flaky_commit(*args, **kwargs):
+        commits.append(1)
+        if len(commits) == 1:
+            return real_commit(*args, **kwargs)
+        raise RuntimeError('database error')
+
+    with patch.object(storage, 'delete', side_effect=OSError('storage error')), \
+            patch.object(db.session, 'commit', side_effect=flaky_commit):
+        with caplog.at_level(logging.ERROR):
+            response = files['owner_client'].delete(url)
+    assert response.status_code == 500
+    assert locator in caplog.text and 'could not be restored' in caplog.text
+    # The row could not be put back, but the object is still there to retry.
+    with app.app_context():
+        assert db.session.get(RecordingAttachment, item['id']) is None
+    assert storage.exists(locator)
+
+
+def test_upload_answers_404_when_the_recording_disappears_during_the_storage_write(files, tmp_path):
+    storage = files['storage']
+    save = storage.save_fileobj
+
+    def while_uploading(*args, **kwargs):
+        stored = save(*args, **kwargs)
+        with app.app_context():
+            db.session.delete(db.session.get(Recording, files['rec']))
+            db.session.commit()
+        return stored
+
+    with patch.object(storage, 'save_fileobj', side_effect=while_uploading):
+        assert upload(files).status_code == 404
+    assert not any(p.is_file() for p in tmp_path.rglob('*'))
