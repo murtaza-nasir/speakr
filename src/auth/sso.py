@@ -39,6 +39,7 @@ def get_sso_config() -> Dict[str, Optional[str]]:
         "client_id": os.environ.get("SSO_CLIENT_ID"),
         "client_secret": secret_from_env("SSO_CLIENT_SECRET", None),
         "discovery_url": os.environ.get("SSO_DISCOVERY_URL"),
+        "expected_issuer": (os.environ.get("SSO_EXPECTED_ISSUER") or "").strip() or None,
         "redirect_uri": os.environ.get("SSO_REDIRECT_URI"),
         "auto_register": _str_to_bool(os.environ.get("SSO_AUTO_REGISTER", "true")),
         "allowed_domains": os.environ.get("SSO_ALLOWED_DOMAINS"),
