@@ -38,6 +38,16 @@ def is_native_server_sso_allowed():
     return os.environ.get('SSO_NATIVE_SERVER_FLOW', 'true').lower() != 'false'
 
 
+NATIVE_TOKEN_DEFAULT_EXPIRES_IN_DAYS = 30
+NATIVE_TOKEN_DEFAULT_SCOPES = ('read',)
+NATIVE_TOKEN_MAX_EXPIRES_IN_DAYS = 36500
+
+
+def is_native_legacy_full_scope_allowed():
+    """Legacy opt-in: a native login that omits scopes mints a full token."""
+    return os.environ.get('NATIVE_LOGIN_LEGACY_FULL_SCOPE', 'false').strip().lower() in ('true', '1', 'yes')
+
+
 def is_valid_native_redirect(uri):
     return isinstance(uri, str) and uri in ALLOWED_NATIVE_REDIRECTS
 
@@ -122,10 +132,41 @@ def consume_native_sso_code(code, code_verifier, redirect_uri):
     return int(data['user_id'])
 
 
-def _issue_native_token_response(user, token_name, method, expires_in_days=0):
+def _native_token_request_params(data):
+    """Validate the minting options of a native login.
+
+    Returns (expires_in_days, scopes_value, error_response). The expiry is
+    bounded by default: an omitted or zero value means the default lifetime
+    unless the caller explicitly sends allow_non_expiring. Requested scopes
+    are honored through the same validation as manually created tokens; an
+    omitted scope list gets the least-privilege default, or a full token
+    only under the deployment legacy opt-in.
+    """
+    allow_non_expiring = data.get('allow_non_expiring', False)
+    if not isinstance(allow_non_expiring, bool):
+        return None, None, (jsonify(api_error('invalid_boolean_flag', key='allow_non_expiring')), 400)
+    expires_in_days = data.get('expires_in_days', NATIVE_TOKEN_DEFAULT_EXPIRES_IN_DAYS)
+    if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) \
+            or expires_in_days < 0 or expires_in_days > NATIVE_TOKEN_MAX_EXPIRES_IN_DAYS:
+        return None, None, (jsonify(api_error('invalid_expires_in_days')), 400)
+    if expires_in_days == 0 and not allow_non_expiring:
+        expires_in_days = NATIVE_TOKEN_DEFAULT_EXPIRES_IN_DAYS
+    if 'scopes' in data:
+        from src.models.api_token import parse_scopes
+        scopes_value, error = parse_scopes(data.get('scopes'))
+        if error:
+            return None, None, (jsonify({'error': error, 'code': 'invalid_parameter'}), 400)
+    elif is_native_legacy_full_scope_allowed():
+        scopes_value = None
+    else:
+        scopes_value = json.dumps(sorted(NATIVE_TOKEN_DEFAULT_SCOPES))
+    return expires_in_days, scopes_value, None
+
+
+def _issue_native_token_response(user, token_name, method, expires_in_days, scopes_value):
     """Mint an API token for native login/SSO and return the canonical payload."""
     from src.api.tokens import issue_token
-    resp, status = issue_token(user.id, token_name, expires_in_days, None)
+    resp, status = issue_token(user.id, token_name, expires_in_days, scopes_value)
     if status != 201:
         return resp, status
     payload = resp.get_json() or {}
@@ -134,6 +175,8 @@ def _issue_native_token_response(user, token_name, method, expires_in_days=0):
     return jsonify({
         'token': payload.get('token'),
         'token_id': payload.get('id'),
+        'expires_at': payload.get('expires_at'),
+        'scopes': payload.get('scopes'),
         'user': {
             'id': user.id,
             'username': user.username,
@@ -193,6 +236,7 @@ PARITY_OPENAPI_PATHS = {
         'post': {
             'tags': ['Tokens'],
             'summary': 'Exchange local username/email and password for a personal API token',
+            'description': 'Optional scopes are honored as given (default ["read"]); expires_in_days defaults to 30 and 0 is accepted only with allow_non_expiring true. The answer includes expires_at and scopes.',
             'security': [],
             'responses': {'201': {'description': 'Issued API token and user profile'}},
         },
@@ -201,6 +245,7 @@ PARITY_OPENAPI_PATHS = {
         'post': {
             'tags': ['Tokens'],
             'summary': 'Exchange a single-use PKCE-bound native SSO code for an API token',
+            'description': 'Optional scopes are honored as given (default ["read"]); expires_in_days defaults to 30 and 0 is accepted only with allow_non_expiring true. The answer includes expires_at and scopes. Invalid minting options are refused before the code is consumed.',
             'security': [],
             'responses': {'201': {'description': 'Issued API token and user profile'}},
         },
@@ -525,13 +570,17 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         if body_error:
             return body_error
         token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
+        expires_in_days, scopes_value, params_error = _native_token_request_params(data)
+        if params_error:
+            return params_error
         user_id = consume_native_sso_code(data.get('code'), data.get('code_verifier'), data.get('redirect_uri'))
         if user_id is None:
             return jsonify({'error': translate('server.flash.ssoLoginFailed'), 'code': 'invalid_sso_code'}), 401
         user = db.session.get(User, user_id)
         if not user:
             return jsonify({'error': translate('server.flash.userNotFound'), 'code': 'invalid_sso_code'}), 401
-        return _issue_native_token_response(user, token_name, method='sso')
+        return _issue_native_token_response(user, token_name, method='sso',
+                                            expires_in_days=expires_in_days, scopes_value=scopes_value)
 
     @bp.route('/auth/login', methods=['POST'])
     @public_route
@@ -544,11 +593,11 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         identifier = (data.get('username') or data.get('email') or '').strip()
         password = data.get('password') or ''
         token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
-        expires_in_days = data.get('expires_in_days', 0)
         if not identifier or not isinstance(password, str) or not password:
             return jsonify(api_error('missing_required_field', field='username')), 400
-        if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) or expires_in_days < 0:
-            return jsonify(api_error('invalid_expires_in_days')), 400
+        expires_in_days, scopes_value, params_error = _native_token_request_params(data)
+        if params_error:
+            return params_error
 
         user, refusal = authenticate_password_credentials(identifier, password, allow_username=True)
         if refusal == 'password_login_disabled':
@@ -557,7 +606,8 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
             return jsonify({'error': translate('server.flash.verificationLinkInvalid'), 'code': 'email_not_verified'}), 403
         if refusal is not None:
             return jsonify({'error': translate('server.flash.loginFailed'), 'code': 'invalid_credentials'}), 401
-        return _issue_native_token_response(user, token_name, method='password', expires_in_days=expires_in_days)
+        return _issue_native_token_response(user, token_name, method='password',
+                                            expires_in_days=expires_in_days, scopes_value=scopes_value)
 
     # ---- Waveform Peaks ----------------------------------------------------
 
