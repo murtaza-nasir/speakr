@@ -387,6 +387,31 @@ def run_merge_job(recording, params):
         _safe_unlink(staging_path)
         raise MergeError("Failed to combine the audio files.")
 
+    # Storage quota: the request-time estimate cannot see another merge queued
+    # in the meantime, whose placeholder holds no bytes yet, so two concurrent
+    # merges could both pass it. Recheck the exact size here, before storing.
+    # Only a merge that keeps its sources adds the whole merged file; one that
+    # deletes them (or removes their audio) frees their bytes instead.
+    from src.models import User
+    from src.services.storage_quota import StorageQuotaExceeded, check_room, reserve_room
+
+    quota_user = None
+    new_bytes = 0
+    if sources and not delete_originals and not remove_original_audio and recording.user_id:
+        quota_user = db.session.get(User, recording.user_id)
+        # Any size this row already counts (a retry) needs no new room.
+        new_bytes = max(merged_size - (recording.file_size or 0), 0)
+        if quota_user is not None and new_bytes:
+            try:
+                check_room(quota_user, new_bytes)
+            except StorageQuotaExceeded as quota_error:
+                _safe_unlink(staging_path)
+                raise MergeError(
+                    "The merged recording would exceed your storage quota. "
+                    "Free up space or remove some recordings, then merge again."
+                ) from quota_error
+
+    stored_object = None
     try:
         storage_key = storage.build_recording_key(recording.original_filename, recording.id, now=now)
         stored_object = storage.upload_local_file(
@@ -395,9 +420,28 @@ def run_merge_job(recording, params):
             content_type='audio/mp4',
             delete_source=True,
         )
+        if quota_user is not None and new_bytes:
+            # Definitive recheck under the per-user quota lock, held until the
+            # commit that stores file_size, so a concurrent merge that stored
+            # its file meanwhile is counted. The upload ran outside the lock.
+            reserve_room(quota_user, new_bytes)
         recording.audio_path = stored_object.locator
         recording.file_size = merged_size
         db.session.commit()
+    except StorageQuotaExceeded as quota_error:
+        db.session.rollback()
+        if stored_object is not None:
+            try:
+                storage.delete(stored_object.locator, missing_ok=True)
+            except Exception as cleanup_error:
+                current_app.logger.warning(
+                    f"Could not remove the merged file over quota for recording {recording.id}: "
+                    f"{type(cleanup_error).__name__}")
+        _safe_unlink(staging_path)
+        raise MergeError(
+            "The merged recording would exceed your storage quota. "
+            "Free up space or remove some recordings, then merge again."
+        ) from quota_error
     except Exception as e:
         current_app.logger.error(f"Merge storage upload failed for recording {recording.id}: {e}")
         db.session.rollback()
