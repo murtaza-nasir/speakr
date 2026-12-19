@@ -416,11 +416,11 @@ def get_config():
             'enable_audio_removed_filter': enable_audio_removed_filter,
             # The hot settings the browser reads (src/utils/system_settings.py),
             # with the search scope in effect in place of the saved one.
-              **system_settings.exposed_values(),
-              # An unreadable allow-list is null here. exposed_values sends the
-              # stored text, which would look like a list the picker could use.
-              'allowed_attachment_extensions': system_settings.attachment_extensions_for_client(),
-              'user_search_scope': _user_search_scope(),
+            **system_settings.exposed_values(),
+            # An unreadable allow-list is null here. exposed_values sends the
+            # stored text, which would look like a list the picker could use.
+            'allowed_attachment_extensions': system_settings.attachment_extensions_for_client(),
+            'user_search_scope': _user_search_scope(),
             'can_delete_recordings': can_delete,
             'users_can_delete_enabled': users_can_delete(),
             'enable_folders': _folders_enabled(),

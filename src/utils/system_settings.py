@@ -28,6 +28,10 @@ Parsing, one rule per source:
 - saved: blank means not set (the admin save clears with an empty value and
   stores "true" or "false" for a switch). An integer or number that cannot be
   read, or a value outside the declared choices, means not set.
+- allowed_attachment_extensions, from either source, is the one exception: a
+  list that cannot be read is not "not set" (which would allow every
+  extension). get() returns its text as written and new uploads are refused
+  until it is corrected (interpret_attachment_extensions).
 
 tests/test_system_settings_owner.py fails when another module reads one of
 these .env variables, keeps its own map of keys, variables or defaults, or

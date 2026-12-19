@@ -2081,7 +2081,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Upload
                 uploadQueue, allJobs, currentlyProcessingFile, processingProgress, processingMessage,
                 isProcessingActive, pollInterval, progressPopupMinimized,
-                  maxFileSizeMB, maxAttachmentSizeMB, maxAttachmentsPerRecording, allowedAttachmentExtensions, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
+                maxFileSizeMB, maxAttachmentSizeMB, maxAttachmentsPerRecording, allowedAttachmentExtensions, chunkingEnabled, chunkingMode, chunkingLimit, chunkingLimitDisplay,
                 maxConcurrentUploads, recordingDisclaimer, showRecordingDisclaimerModal, pendingRecordingMode,
                 uploadDisclaimer, showUploadDisclaimerModal,
                 whatsNew, dismissWhatsNew,

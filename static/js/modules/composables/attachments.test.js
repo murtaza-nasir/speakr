@@ -21,13 +21,13 @@ function setup(recording = {}, { maxFiles = 20, position = null, keep = false } 
     const selectedRecording = ref({ id: 1, is_owner: true, attachments: [], ...recording });
     const showToast = vi.fn();
     const filesPosition = ref(position);
-      const maxAttachmentsPerRecording = ref(maxFiles);
-      const allowedAttachmentExtensions = ref(null);
-      const ui = useAttachments({
-          selectedRecording, csrfToken: ref('csrf'), maxAttachmentSizeMB: ref(1), maxAttachmentsPerRecording,
-          allowedAttachmentExtensions, filesPosition,
-      }, { t: (key, params) => (params?.count ? `${key}:${params.count}` : key), showToast });
-      return { ...ui, selectedRecording, showToast, filesPosition, maxAttachmentsPerRecording, allowedAttachmentExtensions };
+    const maxAttachmentsPerRecording = ref(maxFiles);
+    const allowedAttachmentExtensions = ref(null);
+    const ui = useAttachments({
+        selectedRecording, csrfToken: ref('csrf'), maxAttachmentSizeMB: ref(1), maxAttachmentsPerRecording,
+        allowedAttachmentExtensions, filesPosition,
+    }, { t: (key, params) => (params?.count ? `${key}:${params.count}` : key), showToast });
+    return { ...ui, selectedRecording, showToast, filesPosition, maxAttachmentsPerRecording, allowedAttachmentExtensions };
 }
 // What Vue does after a change: run the watchers whose source has a new value
 const flush = () => watchers.forEach((w) => {
@@ -63,16 +63,16 @@ describe('recording files', () => {
             expect(fetch).not.toHaveBeenCalled();
         });
 
-      it('offers the picker only the extensions in a readable list', () => {
-          const ui = setup();
-          expect(ui.attachmentAccept.value).toBeNull();
-          ui.allowedAttachmentExtensions.value = '';
-          expect(ui.attachmentAccept.value).toBeNull();
-          ui.allowedAttachmentExtensions.value = 'doc,docx';
-          expect(ui.attachmentAccept.value).toBe('.doc,.docx');
-      });
+    it('offers the picker only the extensions in a readable list', () => {
+        const ui = setup();
+        expect(ui.attachmentAccept.value).toBeNull();
+        ui.allowedAttachmentExtensions.value = '';
+        expect(ui.attachmentAccept.value).toBeNull();
+        ui.allowedAttachmentExtensions.value = 'doc,docx';
+        expect(ui.attachmentAccept.value).toBe('.doc,.docx');
+    });
 
-      it('skips oversize files, reports server refusals and permits retrying', async () => {
+    it('skips oversize files, reports server refusals and permits retrying', async () => {
         const ui = setup();
         fetch.mockResolvedValueOnce(Response.json({}, { status: 507 }));
         const event = pick(new File([new Uint8Array(1024 * 1024 + 1)], 'large.pdf'), slides());
