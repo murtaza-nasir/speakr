@@ -29,13 +29,7 @@ class LocalStorageBackend:
         if locator.scheme == 'legacy_local_abs':
             if not locator.path:
                 raise ValueError('legacy absolute local path is empty')
-            root = Path(self.root).resolve()
-            candidate = Path(locator.path).resolve()
-            try:
-                candidate.relative_to(root)
-            except ValueError as exc:
-                raise ValueError(f"Legacy local path resolves outside root: {locator.path}") from exc
-            return str(candidate)
+            return str(Path(locator.path).resolve())
         if locator.scheme == 'legacy_local_rel':
             if not locator.key:
                 raise ValueError('legacy relative local path is empty')

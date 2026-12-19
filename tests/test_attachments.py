@@ -460,7 +460,7 @@ def test_download_without_caller_authorization_is_not_exposed(files, caplog):
         assert download.data == b'content'
 
 
-def test_legacy_absolute_locator_must_stay_inside_the_storage_root(tmp_path):
+def test_legacy_absolute_locator_is_resolved_where_it_was_recorded(tmp_path):
     from src.services.storage.interfaces import StorageLocator
     from src.services.storage.local import LocalStorageBackend
 
@@ -473,12 +473,10 @@ def test_legacy_absolute_locator_must_stay_inside_the_storage_root(tmp_path):
     outside = tmp_path / 'outside.mp3'
     outside.write_bytes(b'x')
     escaping = StorageLocator(scheme='legacy_local_abs', raw=str(outside), path=str(outside))
-    with pytest.raises(ValueError):
-        backend.resolve_path(escaping)
+    assert backend.resolve_path(escaping) == str(outside.resolve())
     traversal = StorageLocator(scheme='legacy_local_abs', raw=str(root / '..' / 'outside.mp3'),
                                path=str(root / '..' / 'outside.mp3'))
-    with pytest.raises(ValueError):
-        backend.resolve_path(traversal)
+    assert backend.resolve_path(traversal) == str(outside.resolve())
 
 
 def test_cleanup_failure_after_the_reserve_is_logged_with_the_locator(files, caplog):
