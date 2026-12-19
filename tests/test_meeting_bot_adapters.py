@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -21,8 +22,8 @@ from src.services.meeting_bots.base import NotReady, ProviderError
 from src.services.meeting_bots.platforms import MeetingUrlError, detect_platform
 from src.services.meeting_bots.vexa import VexaAdapter
 from tests.meeting_bot_support import (
-    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, stub_download_dns,
-    vexa_headers,
+    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, fresh_attendee_webhook,
+    recorded, stub_download_dns, vexa_headers,
 )
 
 ATT = recorded('attendee')
@@ -378,7 +379,7 @@ def test_attendee_errors_hold_no_answer_text():
 
 def test_attendee_webhook_signature_is_checked_over_canonical_json():
     adapter, _ = _attendee()
-    payload = ATT['webhook_ended']
+    payload = fresh_attendee_webhook(ATT['webhook_ended'])
     body = json.dumps(payload, indent=2).encode()  # whitespace does not matter, the content does
     assert adapter.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
     tampered = dict(payload, bot_id='bot_other')
@@ -392,7 +393,7 @@ def test_attendee_webhook_signature_is_checked_over_canonical_json():
 def test_secret_decoding_consistent():
     """The Attendee secret is base64 form only: a raw secret never verifies,
     even when the signature was made with the raw bytes."""
-    payload = ATT['webhook_ended']
+    payload = fresh_attendee_webhook(ATT['webhook_ended'])
     body = json.dumps(payload).encode()
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
                            separators=(',', ':')).encode('utf-8')
@@ -445,6 +446,27 @@ def test_provider_url_accepts_documented_self_hosted_forms(url):
     # only malformed, credential-bearing and cloud-metadata addresses refuse.
     adapter = AttendeeAdapter(url, API_KEY, session=FakeSession())
     assert adapter.api_url == url.rstrip('/')
+
+
+def test_fresh_webhook_accepted():
+    adapter, _ = _attendee()
+    payload = fresh_attendee_webhook(ATT['webhook_ended'])
+    body = json.dumps(payload).encode()
+    assert adapter.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
+
+
+def test_stale_webhook_rejected():
+    adapter, _ = _attendee()
+    now = datetime.now(timezone.utc)
+    for moment in (now - timedelta(seconds=3600), now + timedelta(seconds=3600)):
+        payload = fresh_attendee_webhook(ATT['webhook_ended'], created_at=moment.isoformat())
+        body = json.dumps(payload).encode()
+        assert not adapter.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
+    # A signed payload without a delivery id cannot be deduplicated.
+    payload = fresh_attendee_webhook(ATT['webhook_ended'])
+    del payload['idempotency_key']
+    body = json.dumps(payload).encode()
+    assert not adapter.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
 
 
 def test_attendee_webhook_is_parsed_into_a_status():
