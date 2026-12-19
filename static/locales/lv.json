@@ -4197,6 +4197,7 @@
       "membership_not_found": "Dalība nav atrasta",
       "merge_failed": "Neizdevās apvienot ierakstus",
       "merge_needs_two": "Atlasiet vismaz divus ierakstus, ko apvienot",
+      "merge_too_many_sources": "Atlasiet ne vairāk kā {{max}} ierakstus, ko apvienot",
       "merge_needs_two_speakers": "Lai apvienotu, nepieciešami vismaz 2 runātāji",
       "message_required": "Nepieciešams ziņojums",
       "message_too_long": "Jautājums ir pārāk garš (maksimums: {{max}} rakstzīmes).",

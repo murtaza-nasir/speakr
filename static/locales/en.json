@@ -4197,6 +4197,7 @@
       "membership_not_found": "Membership not found",
       "merge_failed": "Couldn't merge recordings",
       "merge_needs_two": "Select at least two recordings to merge",
+      "merge_too_many_sources": "Select at most {{max}} recordings to merge",
       "merge_needs_two_speakers": "Need at least 2 speakers to merge",
       "message_required": "message is required",
       "message_too_long": "The question is too long (at most {{max}} characters).",

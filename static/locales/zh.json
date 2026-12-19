@@ -4197,6 +4197,7 @@
       "membership_not_found": "未找到成员关系",
       "merge_failed": "无法合并录音",
       "merge_needs_two": "请至少选择两条录音进行合并",
+      "merge_too_many_sources": "请最多选择 {{max}} 条录音进行合并",
       "merge_needs_two_speakers": "至少需要 2 位发言人才能合并",
       "message_required": "message 为必填项",
       "message_too_long": "问题太长（最多 {{max}} 个字符）。",

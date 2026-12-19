@@ -485,7 +485,7 @@ def merge_recordings_endpoint():
     if not isinstance(raw_ids, list) or len(raw_ids) < 2:
         return jsonify(api_error('merge_needs_two')), 400
     if len(raw_ids) > MAX_MERGE_SOURCES:
-        return jsonify({'error': f'Select at most {MAX_MERGE_SOURCES} recordings to merge.'}), 400
+        return jsonify(api_error('merge_too_many_sources', max=MAX_MERGE_SOURCES)), 400
 
     try:
         recording_ids = [int(rid) for rid in raw_ids]
