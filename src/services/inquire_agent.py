@@ -237,10 +237,15 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         # Only names of tags and folders on recordings in scope (#741)
         from src.services.library_labels import filter_label_names
         tag_names, folder_names = filter_label_names(user_id, allowed_ids, f.get('tag_ids'), f.get('folder_ids'))
+        label_bits = []
         if f.get('tag_ids'):
-            filter_bits.append(f"tags: {', '.join(tag_names)}")
+            label_bits.append(f"tags: {', '.join(tag_names)}")
         if f.get('folder_ids'):
-            filter_bits.append(f"folders: {', '.join(folder_names)}")
+            label_bits.append(f"folders: {', '.join(folder_names)}")
+        if label_bits:
+            # Fenced like tool results: a crafted tag or folder name (also on
+            # a shared recording) is data for the prompt, never an instruction.
+            filter_bits.append(fence_tool_result('; '.join(label_bits)))
         if f.get('speaker_names'):
             filter_bits.append(f"speakers: {', '.join(f['speaker_names'])}")
         if f.get('date_from') or f.get('date_to'):
