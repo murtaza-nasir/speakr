@@ -54,6 +54,14 @@ _HTML_BLOCK = re.compile(
 _SERVER_SIGNATURE = re.compile(
     r'(?i)(?:nginx|openresty|apache|caddy|microsoft-iis|envoy|traefik)(?:/[\w.\-]+)?'
     r'(?:\s*\([^)]*\))?(?:\s+server at\b.*)?')
+# The same signature trailing real text in one fragment ("502 Bad Gateway nginx/1.30.8").
+# It must carry a version, a parenthetical or a "Server at" tail, so an ordinary
+# sentence that merely ends in a server name ("... reach the caddy service") is kept.
+_SERVER_TRAILING = re.compile(
+    r'(?i)\s*\b(?:nginx|openresty|apache|caddy|microsoft-iis|envoy|traefik)'
+    r'(?:/[\w.\-]+(?:\s*\([^)]*\))?(?:\s+server at\b.*)?'
+    r'|\s*\([^)]*\)(?:\s+server at\b.*)?'
+    r'|\s+server at\b.*)$')
 
 
 def html_to_text(text):
@@ -61,12 +69,14 @@ def html_to_text(text):
 
     A piece of text that only names the server ("nginx/1.30.8") is dropped,
     and so is one that repeats the piece before it: a gateway page states its
-    status in <title> and again in <h1> (#757).
+    status in <title> and again in <h1> (#757). A signature trailing real text
+    in the same piece is stripped, keeping that text.
     """
     text = _HTML_DROP.sub(' ', text)
     kept = []
     for fragment in _HTML_BLOCK.split(text):
         fragment = re.sub(r'\s+', ' ', html.unescape(_HTML_TAG.sub(' ', fragment))).strip()
+        fragment = _SERVER_TRAILING.sub('', fragment).strip()
         if not fragment or _SERVER_SIGNATURE.fullmatch(fragment):
             continue
         if kept and fragment.casefold() == kept[-1].casefold():
