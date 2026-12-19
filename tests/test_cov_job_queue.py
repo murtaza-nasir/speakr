@@ -550,6 +550,17 @@ def test_retry_delay_is_capped():
     assert jq.retry_delay_seconds(20) == jq.RETRY_MAX_DELAY_SECONDS
 
 
+@pytest.mark.parametrize("provider_delay, expected", [(120, 120), (3600, 300), (1, 5)])
+def test_a_provider_retry_after_raises_the_retry_delay(track, provider_delay, expected):
+    """The larger of the backoff and the provider's Retry-After wins, capped."""
+    error = RuntimeError("temporary network blip")
+    error.retry_after = provider_delay
+    jid, _ = _fail_summary(track, error)
+    refreshed = db.session.get(ProcessingJob, jid)
+    assert refreshed.status == "queued"
+    assert (refreshed.retry_after_at - datetime.utcnow()).total_seconds() == pytest.approx(expected, abs=1)
+
+
 def test_permanent_error_is_not_delayed_or_retried(track):
     jid, rid = _fail_summary(track, RuntimeError("Error code: 413 - file too large"))
     refreshed = db.session.get(ProcessingJob, jid)
