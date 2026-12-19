@@ -167,7 +167,12 @@ def collect_references(storage) -> References:
         try:
             path = storage.resolve_local_filesystem_path(locator)
         except Exception:
-            continue  # unreadable locator, or one resolving outside the root
+            # Unreadable locator, or one resolving outside the root (a legacy
+            # absolute path from before UPLOAD_FOLDER moved). Its basename
+            # still protects a same-named file inside the root, below.
+            if audio_deleted is False:
+                refs.missing_names.add(os.path.basename(locator.rstrip('/')))
+            continue
         if not isinstance(path, str):
             continue
         real = os.path.realpath(path)
