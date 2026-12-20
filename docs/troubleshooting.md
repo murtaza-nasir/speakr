@@ -235,6 +235,26 @@ Even with ASR enabled, you must explicitly request diarization when uploading or
 
 After transcription, speakers appear as generic labels (SPEAKER_01, etc.). You must manually [identify speakers](user-guide/transcripts.md#speaker-identification) by clicking the labels and assigning names. Manage your [speaker library](user-guide/settings.md#speakers-management-tab) in account settings.
 
+### Several Saved Speakers With the Same Name
+
+In v0.12.7 and earlier, with the SQLite database, a saved speaker whose name has a capital letter outside the English alphabet (for example "Иван", "Élodie" or "Östen") was not found by its own name. Each time that name was saved in a recording, another speaker with the same name was created, and no voice sample was stored for it. Later releases find the speaker. The speakers created before stay in [Speakers Management](user-guide/settings.md#speakers-management-tab) until they are merged.
+
+A user can merge them by hand with **Merge speakers**. An administrator can merge them for all users with a command in the container. Without `--apply` the command changes nothing and prints what it would merge:
+
+```bash
+docker compose exec app python scripts/merge_duplicate_speakers.py
+```
+
+Each group in the output is one name of one user: the speaker that is kept, then the speakers merged into it, with their ids, voice sample counts and use counts. The speaker with the most voice samples is kept, then the one used most often, then the oldest. Names are compared without regard to case, as Speakr does when a name is saved, so "John Smith" and "john smith" are one group as well. Speakers of different users are never merged, and diarization labels such as `SPEAKER_00` are not touched.
+
+To merge, [back up the database](getting-started/installation.md#backup-strategy) first, then run the command with `--apply`. A merge cannot be undone.
+
+```bash
+docker compose exec app python scripts/merge_duplicate_speakers.py --apply
+```
+
+The voice samples and snippets of the merged speakers move to the kept speaker, the use counts are added, and the recordings show the name of the kept speaker. `--user` with a user id or a username limits the command to one user. The command can run while Speakr is running, and a second run finds nothing to merge.
+
 ### PyTorch 2.6 Weights Loading Error (WhisperX ASR Service)
 
 If you're getting an error like this when trying to transcribe:

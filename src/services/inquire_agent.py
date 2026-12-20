@@ -34,7 +34,7 @@ import time as time_mod
 
 from src.database import db
 from src.models import Recording, RecordingTag, User
-from src.utils.search import LIKE_ESCAPE, contains_pattern
+from src.utils.search import text_contains
 from src.services.embeddings import get_accessible_recording_ids
 from src.services.llm import (call_chat_completion, TokenBudgetExceeded, get_chat_config,
                               record_stream_usage as _record_stream_usage)
@@ -202,7 +202,7 @@ def resolve_allowed_recording_ids(user_id, filters):
         q = q.filter(Recording.folder_id.in_(filters['folder_ids']), visible_folder_condition(user_id))
     if filters.get('speaker_names'):
         q = q.filter(db.or_(*[
-            Recording.participants.ilike(contains_pattern(name), escape=LIKE_ESCAPE)
+            text_contains(Recording.participants, name)
             for name in filters['speaker_names']
         ]))
     # Local calendar days of the user, as UTC bounds (#412).

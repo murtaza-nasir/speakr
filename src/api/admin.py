@@ -21,7 +21,7 @@ from src.utils.route_errors import internal_error
 from src.utils.localization import translate, api_error
 from src.utils.request_body import (DB_INT_MAX, bool_field, flag_fields, id_args_error, int_args_error, is_int,
                                     json_object_body)
-from src.utils.search import contains_pattern, text_equals, LIKE_ESCAPE
+from src.utils.search import text_contains, text_equals
 from src.services.retention import (is_recording_exempt_from_deletion, get_retention_days_for_recording,
                                     process_auto_deletion)
 from src.services.embeddings import EMBEDDINGS_AVAILABLE, process_recording_chunks
@@ -267,10 +267,9 @@ def admin_get_users():
     search = (request.args.get('search') or '').strip()
 
     if search:
-        pattern = contains_pattern(search)
         base_query = base_query.filter(db.or_(
-            User.username.ilike(pattern, escape=LIKE_ESCAPE),
-            User.email.ilike(pattern, escape=LIKE_ESCAPE),
+            text_contains(User.username, search),
+            text_contains(User.email, search),
         ))
 
     total = base_query.count()

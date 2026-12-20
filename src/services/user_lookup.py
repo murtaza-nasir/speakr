@@ -18,7 +18,7 @@ result carries the email address only for a site admin.
 
 from src.database import db
 from src.models import GroupMembership, User
-from src.utils.search import LIKE_ESCAPE, contains_pattern
+from src.utils.search import text_contains, text_equals
 from src.utils import system_settings
 
 SCOPE_EVERYONE = 'everyone'
@@ -60,7 +60,7 @@ def _exact_matches(identifier):
     """Accounts with exactly this username, then the one with exactly this email address."""
     users = User.query.filter(User.username == identifier).all()
     if '@' in identifier:
-        by_email = User.query.filter(db.func.lower(User.email) == identifier.lower()).first()
+        by_email = User.query.filter(text_equals(User.email, identifier.lower())).first()
         if by_email is not None and all(user.id != by_email.id for user in users):
             users.append(by_email)
     return users
@@ -97,7 +97,7 @@ def search_users(requester, query, scope=None):
 
     partial = User.query.filter(
         User.id != requester.id,
-        User.username.ilike(contains_pattern(query), escape=LIKE_ESCAPE),
+        text_contains(User.username, query),
     )
     if scope == SCOPE_GROUPS:
         own_groups = db.session.query(GroupMembership.group_id).filter(

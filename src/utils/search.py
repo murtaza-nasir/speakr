@@ -87,6 +87,16 @@ def text_equals(column, value):
     return func.lower(column) == func.lower(value)
 
 
+def text_key(column):
+    """`column` folded as text_equals compares it: two values that give the
+    same key are the same value for text_equals. On SQLite the key is the
+    Python case fold (speakr_casefold), on PostgreSQL its own lower().
+    scripts/merge_duplicate_speakers.py groups saved speakers by it, so it
+    merges what the speaker lookup treats as one speaker."""
+    from sqlalchemy import func
+    return func.speakr_casefold(column) if _on_sqlite() else func.lower(column)
+
+
 def text_contains(column, term):
     """ILIKE condition: `column` (plain text, e.g. a title) contains `term`,
     in any case of the letters, Unicode letters on SQLite included."""

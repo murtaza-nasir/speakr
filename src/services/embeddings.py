@@ -33,7 +33,7 @@ if cosine_similarity is None:
 from src.database import db
 from src.models import Recording, TranscriptChunk, RecordingTag
 from src.services.recording_scope import get_accessible_recording_ids
-from src.utils.search import LIKE_ESCAPE, contains_pattern
+from src.utils.search import text_contains
 from src.utils.error_text import describe_error
 from src.utils.secret_env import secret_from_env
 
@@ -552,7 +552,7 @@ def _searchable_chunks_query(user_id, filters=None):
         if filters.get('speaker_names'):
             # Filter by the participants field on the recording.
             speaker_conditions = [
-                Recording.participants.ilike(contains_pattern(speaker_name), escape=LIKE_ESCAPE)
+                text_contains(Recording.participants, speaker_name)
                 for speaker_name in filters['speaker_names']
             ]
             chunks_query = chunks_query.filter(db.or_(*speaker_conditions))
@@ -618,7 +618,7 @@ def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
             # Filter: match ANY keyword (OR) to get candidates
             text_conditions = []
             for word in query_words:
-                text_conditions.append(TranscriptChunk.content.ilike(contains_pattern(word), escape=LIKE_ESCAPE))
+                text_conditions.append(text_contains(TranscriptChunk.content, word))
             chunks_query = chunks_query.filter(or_(*text_conditions))
 
             # Rank IN SQL before limiting. The previous code applied
@@ -629,13 +629,13 @@ def basic_text_search_chunks(user_id, query, filters=None, top_k=5):
             # full phrase counting double so exact-phrase hits always
             # outrank scattered single-word matches.
             score_expr = sum(
-                case((TranscriptChunk.content.ilike(contains_pattern(word), escape=LIKE_ESCAPE), 1), else_=0)
+                case((text_contains(TranscriptChunk.content, word), 1), else_=0)
                 for word in query_words
             )
             phrase = query.lower().strip()
             if len(query_words) > 1 and len(phrase) >= 5:
                 score_expr = score_expr + case(
-                    (TranscriptChunk.content.ilike(contains_pattern(phrase), escape=LIKE_ESCAPE), len(query_words)),
+                    (text_contains(TranscriptChunk.content, phrase), len(query_words)),
                     else_=0,
                 )
             chunks = (chunks_query

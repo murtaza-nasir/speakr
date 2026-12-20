@@ -15,7 +15,7 @@ from src.database import db
 from src.models import Recording
 from src.services.embeddings import (basic_text_search_chunks, semantic_search_chunks, search_mode_of,
                                      SEARCH_MODE_KEYWORD)
-from src.utils.search import LIKE_ESCAPE, contains_pattern, transcript_contains
+from src.utils.search import text_contains, transcript_contains
 
 
 def _bound_date(value):
@@ -53,8 +53,7 @@ def _participant_condition(names):
     names = [n for n in names or () if n]
     if not names:
         return None
-    return db.or_(*[Recording.participants.ilike(contains_pattern(n), escape=LIKE_ESCAPE)
-                    for n in names])
+    return db.or_(*[text_contains(Recording.participants, n) for n in names])
 
 
 def _truncate_to_tokens(text, cap_tokens, pagination_hint=None):
@@ -569,7 +568,7 @@ def tool_search_text(ctx, args):
         return {**result, 'result_count': 0, 'recording_count': 0, 'results': []}
 
     def matches(column):
-        return and_(*[column.ilike(contains_pattern(t), escape=LIKE_ESCAPE) for t in terms])
+        return and_(*[text_contains(column, t) for t in terms])
 
     def base(rec):
         hit = {'recording_id': rec.id, 'title': rec.title or 'Untitled Recording',

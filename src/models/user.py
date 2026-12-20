@@ -7,7 +7,6 @@ and the Speaker model for tracking speaker profiles used in diarization.
 
 from datetime import datetime
 from flask_login import UserMixin
-from sqlalchemy import func
 from src.database import db
 
 
@@ -219,15 +218,16 @@ class User(db.Model, UserMixin):
     def find_by_email(cls, email):
         """Case-insensitive lookup by email.
 
-        Uses ``func.lower`` on the column so it matches regardless of the
-        stored case — a user whose address was stored mixed-case (before
-        normalization existed, or via an SSO provider) still resolves, with
-        no migration required.
+        The column is compared in any case of its letters, so a user whose
+        address was stored mixed-case (before normalization existed, or via
+        an SSO provider) still resolves, with no migration required. Letters
+        outside ASCII are folded on SQLite too (text_equals, #837).
         """
         if not email:
             return None
+        from src.utils.search import text_equals
         return cls.query.filter(
-            func.lower(cls.email) == cls.normalize_email(email)
+            text_equals(cls.email, cls.normalize_email(email))
         ).first()
 
 
