@@ -258,6 +258,20 @@ def test_webhooks_and_polling_reach_the_same_states(users, provider):
         assert a.recording_started_at == b.recording_started_at == datetime(2026, 12, 5, 14, 1)
 
 
+def test_invalid_provider_url_is_not_configured(monkeypatch):
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', 'attendee')
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://169.254.169.254/latest')
+    monkeypatch.setenv('MEETING_BOT_API_KEY', API_KEY)
+    monkeypatch.setenv('MEETING_BOT_WEBHOOK_SECRET', SECRET)
+    assert service.is_configured() is False
+    with pytest.raises(service.MeetingBotRefused) as refused:
+        service.get_adapter()
+    assert refused.value.code == 'not_configured' and refused.value.status == 503
+    assert '169.254.169.254' not in str(refused.value)
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://vexa-lite:8056')
+    assert service.is_configured() is True
+
+
 def test_unsigned_or_wrongly_signed_webhooks_are_refused(users, provider):
     _send(users())
     client = app.test_client()

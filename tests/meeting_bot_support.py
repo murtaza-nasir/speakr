@@ -72,11 +72,13 @@ class FakeSession:
         return FakeResponse(404, {'error': 'not found'})
 
     def request(self, method, url, json=None, params=None, headers=None, timeout=None, allow_redirects=True):
-        self.calls.append({'method': method, 'url': url, 'json': json, 'params': params, 'headers': headers})
+        self.calls.append({'method': method, 'url': url, 'json': json, 'params': params, 'headers': headers,
+                           'allow_redirects': allow_redirects})
         return self._answer(method, url)
 
-    def get(self, url, headers=None, stream=False, timeout=None):
-        self.calls.append({'method': 'GET', 'url': url, 'json': None, 'params': None, 'headers': headers})
+    def get(self, url, headers=None, stream=False, timeout=None, allow_redirects=True):
+        self.calls.append({'method': 'GET', 'url': url, 'json': None, 'params': None, 'headers': headers,
+                           'allow_redirects': allow_redirects})
         return self._answer('GET', url)
 
 

@@ -12,9 +12,11 @@ returned by a route or sent in a webhook. Errors carry no URL, handle or
 response body in their message.
 """
 
+import ipaddress
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urljoin, urlparse, urlsplit
 
 from src.services.meeting_bots.platforms import detect_platform as _detect_platform
 
@@ -24,6 +26,62 @@ API_TIMEOUT = (10, 30)
 DOWNLOAD_TIMEOUT = (10, 120)
 # The largest recording that is downloaded: 4 GiB.
 MAX_DOWNLOAD_BYTES = 4 * 1024 ** 3
+# Redirects a recording download may follow, each one re-validated before it
+# is fetched (see MeetingBotAdapter._validate_download_url).
+MAX_DOWNLOAD_REDIRECTS = 5
+_REDIRECT_STATUSES = (301, 302, 303, 307, 308)
+
+
+def _effective_port(parsed):
+    """The port ``parsed`` names, or the scheme default; None when invalid."""
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port is not None:
+        return port
+    return 443 if (parsed.scheme or '').lower() == 'https' else 80
+
+# Cloud instance-metadata endpoints are never a meeting-bot provider.
+_CLOUD_METADATA_HOSTS = {'metadata.google.internal'}
+_CLOUD_METADATA_IPS = {ipaddress.ip_address('169.254.169.254'),
+                       ipaddress.ip_address('fd00:ec2::254')}
+
+
+def validate_api_url(api_url):
+    """The provider address to build adapter calls on, or ValueError.
+
+    The address is set by the administrator and the documented setups reach
+    it over a LAN or Docker-network address, so private, loopback and
+    single-label service names stay accepted. What refuses is an address
+    calls cannot be built on: no http(s) scheme or host, credentials, a
+    query or fragment, an invalid port, or a cloud metadata endpoint. The
+    refusal never repeats the address.
+    """
+    if not isinstance(api_url, str) or not api_url.strip():
+        raise ValueError('meeting bot provider URL is required')
+    value = api_url.strip()
+    if any(ord(char) <= 32 or ord(char) == 127 for char in value):
+        raise ValueError('meeting bot provider URL is invalid')
+    try:
+        parts = urlsplit(value)
+        _ = parts.port  # an invalid port raises here
+        host = (parts.hostname or '').lower().rstrip('.')
+    except ValueError:
+        raise ValueError('meeting bot provider URL is invalid') from None
+    if parts.scheme.lower() not in ('http', 'https') or not host:
+        raise ValueError('meeting bot provider URL is invalid')
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+        raise ValueError('meeting bot provider URL is invalid')
+    if host in _CLOUD_METADATA_HOSTS:
+        raise ValueError('meeting bot provider URL is invalid')
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and address in _CLOUD_METADATA_IPS:
+        raise ValueError('meeting bot provider URL is invalid')
+    return value.rstrip('/')
 
 
 class ProviderError(Exception):
@@ -84,7 +142,7 @@ class MeetingBotAdapter:
 
     def __init__(self, api_url, api_key, webhook_secret=None, callback_url=None, session=None):
         import requests
-        self.api_url = (api_url or '').rstrip('/')
+        self.api_url = validate_api_url(api_url)
         self.api_key = api_key or ''
         self.webhook_secret = webhook_secret or ''
         # The address of Speakr's webhook route for this provider, when the
@@ -171,36 +229,101 @@ class MeetingBotAdapter:
     def _headers(self):
         return {}
 
-    def _download(self, url, dest_path, headers=None):
-        """Stream url to dest_path. A short or oversized file raises ProviderError."""
-        import requests
+    def _is_provider_url(self, url):
+        """Whether url is on the configured provider's own origin.
+
+        The provider address is set by the administrator and commonly sits on
+        a private or loopback docker network over plain HTTP (a Vexa raw file
+        is fetched from that very origin); a download URL on any other origin
+        comes from the provider's answer and is treated as untrusted.
+        """
+        if not isinstance(url, str):
+            return False
         try:
-            with self.session.get(url, headers=headers or {}, stream=True, timeout=DOWNLOAD_TIMEOUT) as response:
-                if response.status_code in (403, 404, 410):
-                    # An expired download link: a new one is asked for on the next attempt.
-                    raise ProviderError(f"{self.name} recording download was refused (HTTP {response.status_code})",
-                                        status=response.status_code)
-                if response.status_code != 200 and response.status_code != 206:
-                    raise ProviderError(f"{self.name} recording download failed (HTTP {response.status_code})",
-                                        status=response.status_code)
-                expected = response.headers.get('Content-Length')
-                written = 0
-                with open(dest_path, 'wb') as fh:
-                    for chunk in response.iter_content(chunk_size=1024 * 1024):
-                        if not chunk:
-                            continue
-                        written += len(chunk)
-                        if written > MAX_DOWNLOAD_BYTES:
-                            raise ProviderError(f"{self.name} recording is larger than the download limit",
+            origin_url = urlparse(self.api_url)
+            parsed = urlparse(url)
+            if not origin_url.hostname or not parsed.hostname:
+                return False
+            return (parsed.hostname.lower(), _effective_port(parsed)) == \
+                (origin_url.hostname.lower(), _effective_port(origin_url))
+        except ValueError:
+            return False
+
+    def _validate_download_url(self, url):
+        """Refuse a download URL Speakr must not fetch (permanent ProviderError).
+
+        Every URL actually fetched is checked here, the first one and each
+        redirect target before it is requested: it must be an http(s) URL
+        with a host and a valid port, without userinfo. The message never
+        holds the URL.
+        """
+        refused = ProviderError(f"{self.name} recording download URL was refused", permanent=True)
+        if not isinstance(url, str) or not url:
+            raise refused
+        try:
+            parsed = urlparse(url)
+            scheme = (parsed.scheme or '').lower()
+            host = parsed.hostname
+            has_userinfo = bool(parsed.username or parsed.password)
+            bad_port = _effective_port(parsed) is None
+        except ValueError:
+            raise refused
+        if scheme not in ('http', 'https') or not host or has_userinfo or bad_port:
+            raise refused
+
+    def _download(self, url, dest_path, headers=None):
+        """Stream url to dest_path. A short or oversized file raises ProviderError.
+
+        Redirects are followed by hand (allow_redirects=False on every
+        request) so each hop is validated by _validate_download_url before
+        it is fetched, and the provider's headers are sent only while the
+        download stays on the provider's own origin.
+        """
+        import requests
+        current_url = url
+        for hop in range(MAX_DOWNLOAD_REDIRECTS + 1):
+            self._validate_download_url(current_url)
+            hop_headers = headers if (headers and self._is_provider_url(current_url)) else {}
+            try:
+                with self.session.get(current_url, headers=hop_headers or {}, stream=True,
+                                      timeout=DOWNLOAD_TIMEOUT, allow_redirects=False) as response:
+                    if response.status_code in _REDIRECT_STATUSES:
+                        location = response.headers.get('Location')
+                        if not location:
+                            raise ProviderError(
+                                f"{self.name} recording download failed (HTTP {response.status_code})",
+                                status=response.status_code)
+                        if hop == MAX_DOWNLOAD_REDIRECTS:
+                            raise ProviderError(f"{self.name} recording download redirected too many times",
                                                 permanent=True)
-                        fh.write(chunk)
-        except requests.RequestException as e:
-            raise ProviderError(f"{self.name} recording download broke off ({type(e).__name__})")
-        if expected is not None and expected.isdigit() and int(expected) != written:
-            raise ProviderError(f"{self.name} recording download is incomplete ({written} of {expected} bytes)")
-        if written == 0:
-            raise ProviderError(f"{self.name} recording is empty", permanent=True)
-        return written
+                        current_url = urljoin(current_url, location)
+                        continue
+                    if response.status_code in (403, 404, 410):
+                        # An expired download link: a new one is asked for on the next attempt.
+                        raise ProviderError(f"{self.name} recording download was refused (HTTP {response.status_code})",
+                                            status=response.status_code)
+                    if response.status_code != 200 and response.status_code != 206:
+                        raise ProviderError(f"{self.name} recording download failed (HTTP {response.status_code})",
+                                            status=response.status_code)
+                    expected = response.headers.get('Content-Length')
+                    written = 0
+                    with open(dest_path, 'wb') as fh:
+                        for chunk in response.iter_content(chunk_size=1024 * 1024):
+                            if not chunk:
+                                continue
+                            written += len(chunk)
+                            if written > MAX_DOWNLOAD_BYTES:
+                                raise ProviderError(f"{self.name} recording is larger than the download limit",
+                                                    permanent=True)
+                            fh.write(chunk)
+            except requests.RequestException as e:
+                raise ProviderError(f"{self.name} recording download broke off ({type(e).__name__})")
+            if expected is not None and expected.isdigit() and int(expected) != written:
+                raise ProviderError(f"{self.name} recording download is incomplete ({written} of {expected} bytes)")
+            if written == 0:
+                raise ProviderError(f"{self.name} recording is empty", permanent=True)
+            return written
+        raise ProviderError(f"{self.name} recording download redirected too many times", permanent=True)
 
 
 def parse_time(value):

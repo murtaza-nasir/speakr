@@ -174,6 +174,42 @@ def test_attendee_create_names_the_webhook_when_speakr_has_an_address():
     assert 'bot_chat_message' not in session.calls[0]['json']
 
 
+@pytest.mark.parametrize('handle', ['a/b', '../bots', 'a?admin=1', 'a b', 'x' * 256])
+def test_handle_with_slash_is_rejected(handle):
+    adapter, _ = _attendee({('POST', '/api/v1/bots'): FakeResponse(201, dict(ATT['create'], id=handle))})
+    with pytest.raises(ProviderError):
+        adapter.create_bot('https://zoom.us/j/81234567890', 'zoom', 'Speakr recorder', None)
+
+
+def test_handle_is_encoded_in_path(tmp_path):
+    # A handle stored before ingestion validation existed must still not be
+    # able to change the requested path: every bot path encodes it.
+    url = ATT['recording_url']['url']
+    adapter, session = _attendee({
+        ('GET', '/api/v1/bots/a%20b'): ATT['create'],
+        ('POST', '/api/v1/bots/a%20b/leave'): {},
+        ('GET', '/api/v1/bots/a%20b/recording'): ATT['recording_url'],
+        ('GET', url): FakeResponse(200, b'ID3' + b'\x00' * 100),
+    })
+    adapter.bot_state('a b')
+    adapter.leave('a b')
+    assert adapter.fetch_audio('a b', str(tmp_path / 'a.part')) == '.mp3'
+    adapter.recording_started_at('a b')
+    paths = [call['url'] for call in session.calls[:2]] + [session.calls[2]['url'], session.calls[4]['url']]
+    assert all(path.endswith('/api/v1/bots/a%20b') or '/api/v1/bots/a%20b/' in path for path in paths)
+    assert all('a b' not in path and '/a/b' not in path for path in paths)
+
+
+def test_valid_handle_still_works():
+    handle = '123e4567-e89b-12d3-a456-426614174000'
+    adapter, session = _attendee({('POST', '/api/v1/bots'): FakeResponse(201, dict(ATT['create'], id=handle)),
+                                  ('GET', f'/api/v1/bots/{handle}'): ATT['create']})
+    created = adapter.create_bot('https://zoom.us/j/81234567890', 'zoom', 'Speakr recorder', None)
+    assert created.handle == handle
+    assert adapter.bot_state(handle).state == 'joining'
+    assert session.calls[-1]['url'].endswith(f'/api/v1/bots/{handle}')
+
+
 @pytest.mark.parametrize('answer, state, ready, reason', [
     ('create', 'joining', False, None),
     ('waiting_room', 'waiting_room', False, None),
@@ -228,6 +264,60 @@ def test_attendee_partial_download_is_a_temporary_error(tmp_path):
     assert not failed.value.permanent and 'incomplete' in str(failed.value)
 
 
+@pytest.mark.parametrize('url', [
+    'https://user:pw@93.184.216.34/recording.mp3',
+    'ftp://93.184.216.34/recording.mp3',
+    'https://[::1/secret',
+    'https://93.184.216.34:99999/recording.mp3',
+])
+def test_download_rejects_malformed_url(tmp_path, url):
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
+                                  ('GET', url): FakeResponse(200, b'SECRET')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent
+    assert not dest.exists()
+    assert url not in [call['url'] for call in session.calls]
+    assert '93.184' not in str(failed.value) and 'pw' not in str(failed.value)
+
+
+def test_download_allows_public_https(tmp_path):
+    url = 'https://downloads.example.test/recording.mp3'
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
+                                  ('GET', url): FakeResponse(200, b'ID3' + b'\x00' * 10)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
+    assert dest.read_bytes()[:3] == b'ID3'
+    assert session.calls[-1]['allow_redirects'] is False
+
+
+def test_download_follows_a_redirect_validated_at_each_hop(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    final = 'https://cdn.example.test/recording.mp3'
+    adapter, session = _attendee({
+        ('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+        ('GET', start): FakeResponse(302, b'', headers={'Location': final}),
+        ('GET', final): FakeResponse(200, b'ID3' + b'\x00' * 10)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
+    assert dest.read_bytes()[:3] == b'ID3'
+    assert [call['url'] for call in session.calls if call['url'] in (start, final)] == [start, final]
+    assert all(call['allow_redirects'] is False for call in session.calls if call['url'] in (start, final))
+
+
+def test_download_refuses_a_redirect_loop(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    adapter, _ = _attendee({
+        ('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+        ('GET', start): FakeResponse(302, b'', headers={'Location': start})})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent and 'redirected too many times' in str(failed.value)
+    assert not dest.exists()
+
+
 def test_attendee_leave_tolerates_a_bot_that_left_already():
     adapter, session = _attendee({('POST', f'/api/v1/bots/{HANDLE}/leave'): FakeResponse(400, {'error': 'x'})})
     adapter.leave(HANDLE)
@@ -252,6 +342,48 @@ def test_attendee_webhook_signature_is_checked_over_canonical_json():
     assert not adapter.verify_webhook({}, body)
     other, _ = _attendee(secret='')
     assert not other.verify_webhook({'X-Webhook-Signature': attendee_signature(payload)}, body)
+
+
+@pytest.mark.parametrize('url', [
+    '',
+    None,
+    123,
+    'bots.test:8000',
+    'ftp://bots.test:8000',
+    'http://',
+    'http://user:pw@bots.test:8000',
+    'http://bots.test:8000?x=1',
+    'http://bots.test:8000#frag',
+    'http://bots.test:notaport',
+    'http://bots.test:99999',
+    'http://bots .test:8000',
+    'http://169.254.169.254/latest',
+    'http://169.254.169.254./latest',
+    'http://metadata.google.internal',
+    'http://metadata.google.internal./',
+    'https://[fd00:ec2::254]',
+])
+def test_provider_url_validated(url):
+    with pytest.raises(ValueError):
+        AttendeeAdapter(url, API_KEY, session=FakeSession())
+    with pytest.raises(ValueError):
+        VexaAdapter(url, API_KEY, session=FakeSession())
+
+
+@pytest.mark.parametrize('url', [
+    'http://bots.test:8000',
+    'http://vexa-lite:8056',
+    'http://192.168.1.10:8056',
+    'http://localhost:8000',
+    'https://bots.example.com',
+    'https://bots.example.com/prefix',
+])
+def test_provider_url_accepts_documented_self_hosted_forms(url):
+    # The documented setups reach the provider over a LAN or Docker-network
+    # address (docs/admin-guide/meeting-bots.md), so those forms stay valid;
+    # only malformed, credential-bearing and cloud-metadata addresses refuse.
+    adapter = AttendeeAdapter(url, API_KEY, session=FakeSession())
+    assert adapter.api_url == url.rstrip('/')
 
 
 def test_attendee_webhook_is_parsed_into_a_status():
@@ -325,6 +457,25 @@ def test_vexa_leave_and_chat_use_the_native_meeting_id():
     assert session.calls[1]['json'] == {'text': 'Speakr is recording'}
     teams = json.dumps({'id': 1, 'platform': 'teams', 'native': '123'})
     assert adapter.post_notice(teams, 'x') is False
+
+
+def test_platform_validated():
+    """A platform the provider answers with outside Vexa's known set is
+    refused instead of being stored in the bot handle; a missing one falls
+    back to the platform that was asked for."""
+    for bad in ('webex', '../../etc', 123, ['google_meet']):
+        answer = dict(VEX['create'], platform=bad)
+        adapter, _ = _vexa({('POST', '/bots'): FakeResponse(201, answer)})
+        with pytest.raises(ProviderError) as failed:
+            adapter.create_bot('https://meet.google.com/abc-defg-hij', 'google_meet',
+                               'Speakr recorder', None)
+        assert failed.value.permanent
+        assert str(bad) not in str(failed.value)
+    answer = {k: v for k, v in VEX['create'].items() if k != 'platform'}
+    adapter, _ = _vexa({('POST', '/bots'): FakeResponse(201, answer)})
+    created = adapter.create_bot('https://meet.google.com/abc-defg-hij', 'google_meet',
+                                 'Speakr recorder', None)
+    assert json.loads(created.handle)['platform'] == 'google_meet'
 
 
 def test_vexa_webhook_signature_covers_the_timestamp_and_the_raw_body():
