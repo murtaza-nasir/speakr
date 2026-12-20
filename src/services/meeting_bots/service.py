@@ -151,7 +151,8 @@ def webhook_path(provider):
     return f'/api/meeting-bots/webhook/{provider}'
 
 
-# A provider webhook is a state change of a few hundred bytes. This cap is
+# A safety bound on unauthenticated webhook bodies. The recorded provider
+# samples in tests/fixtures/meeting_bots are under 500 bytes each. This cap is
 # independent of the global upload limit, which can be raised in admin settings.
 WEBHOOK_MAX_BODY_BYTES = 256 * 1024
 _WEBHOOK_READ_CHUNK_BYTES = 64 * 1024
