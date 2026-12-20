@@ -43,6 +43,38 @@ class FFProbeNotFoundError(FFProbeError):
     pass
 
 
+class ProbeData(dict):
+    """The JSON object ffprobe printed, plus its warning log on stderr.
+
+    The mapping holds exactly the keys ffprobe returned, so comparisons and
+    JSON serialization match a plain dict. ``stderr`` carries the decoded
+    log of the same run, where ffprobe writes its duration-estimate warning.
+    """
+
+    __slots__ = ('stderr',)
+
+    def __init__(self, *args, stderr: str = '', **kwargs):
+        super().__init__(*args, **kwargs)
+        self.stderr = stderr
+
+
+class CodecInfo(dict):
+    """Codec information derived from one raw ffprobe payload.
+
+    The mapping holds exactly the codec fields, so comparisons and JSON
+    serialization match a plain dict. ``probe_data`` is the raw payload it
+    was read from, ``repaired`` marks a probe of a repaired file.
+    """
+
+    __slots__ = ('probe_data', 'repaired')
+
+    def __init__(self, *args, probe_data: Optional[Dict[str, Any]] = None,
+                 repaired: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.probe_data = probe_data
+        self.repaired = repaired
+
+
 def has_audio_stream(codec_info: Dict[str, Any]) -> bool:
     """True when the probed file has at least one audio stream."""
     return bool(codec_info.get('has_audio') or codec_info.get('audio_codec'))
@@ -92,7 +124,10 @@ def probe(filename: str, cmd: str = 'ffprobe', timeout: Optional[int] = None) ->
 
         # ffprobe copies metadata tag values into its JSON as raw bytes, so
         # the output is not guaranteed to be valid UTF-8 (e.g. GBK ID3 tags).
-        return json.loads(decode_ffmpeg_output(out))
+        parsed = json.loads(decode_ffmpeg_output(out))
+        if isinstance(parsed, dict):
+            return ProbeData(parsed, stderr=decode_ffmpeg_output(err))
+        return parsed
     except subprocess.TimeoutExpired:
         if p:
             p.kill()
@@ -143,6 +178,20 @@ def mp3_duration_is_estimated(filename: str, timeout: Optional[int] = None) -> b
         return False
 
 
+def mp3_duration_is_estimated_from_probe(codec_info: Optional[Dict[str, Any]]) -> Optional[bool]:
+    """Whether the probe that produced ``codec_info`` warned about MP3 duration.
+
+    The raw probe's stderr carries ffprobe's "Estimating duration from
+    bitrate" warning, the same signal :func:`mp3_duration_is_estimated` reads.
+    Returns None when no probe log is available, so the caller checks the file.
+    """
+    probe_data = getattr(codec_info, 'probe_data', None)
+    stderr = getattr(probe_data, 'stderr', None)
+    if stderr is None:
+        return None
+    return 'Estimating duration from bitrate' in stderr
+
+
 def _positive_or_absent(value) -> bool:
     """True when an ffprobe stream field is missing or a positive number."""
     if value is None:
@@ -153,7 +202,7 @@ def _positive_or_absent(value) -> bool:
         return False
 
 
-def get_codec_info(filename: str, timeout: Optional[int] = None) -> Dict[str, Any]:
+def get_codec_info(filename: str, timeout: Optional[int] = None) -> CodecInfo:
     """
     Get codec information for a media file.
 
@@ -236,7 +285,7 @@ def get_codec_info(filename: str, timeout: Optional[int] = None) -> Dict[str, An
                 if result['video_codec'] is None:  # Use first video stream
                     result['video_codec'] = codec_name
 
-    return result
+    return CodecInfo(result, probe_data=probe_data)
 
 
 def try_repair_malformed_webm(filename: str, timeout: Optional[int] = None,
@@ -307,6 +356,8 @@ def try_repair_malformed_webm(filename: str, timeout: Optional[int] = None,
         return None
 
     logger.info(f"WebM repair: trimmed {offset} leading bytes to reach EBML header in {loggable_path(filename)}")
+    if isinstance(codec_info, CodecInfo):
+        codec_info.repaired = True
     return codec_info
 
 
@@ -489,6 +540,17 @@ def get_creation_date(filename: str, timeout: Optional[int] = None, use_file_mti
             return _get_file_mtime(filename)
         return None
 
+    return creation_date_from_probe(probe_data, filename=filename, use_file_mtime=use_file_mtime)
+
+
+def creation_date_from_probe(probe_data: Dict[str, Any], filename: Optional[str] = None,
+                             use_file_mtime: bool = True) -> Optional[datetime]:
+    """Extract the recording date from a probe payload already in hand.
+
+    The tag search and log lines are :func:`get_creation_date`'s; that helper
+    calls this one for the payload of the file it probes. ``filename`` names
+    the file in logs and supplies the modification time fallback.
+    """
     # Tags to check for creation date (in order of preference)
     date_tags = ['creation_time', 'date', 'encoded_date', 'date_recorded', 'recording_time']
 
@@ -518,13 +580,14 @@ def get_creation_date(filename: str, timeout: Optional[int] = None, use_file_mti
                             return parsed
 
     # Fall back to file modification time
-    if use_file_mtime:
+    if use_file_mtime and filename is not None:
         mtime = _get_file_mtime(filename)
         if mtime:
             logger.debug(f"Using file modification time as creation date: {mtime}")
             return mtime
 
-    logger.debug(f"No creation date found for {filename}")
+    if filename is not None:
+        logger.debug(f"No creation date found for {filename}")
     return None
 
 

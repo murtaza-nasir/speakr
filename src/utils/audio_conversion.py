@@ -110,6 +110,9 @@ def get_supported_codecs(needs_chunking: bool = False, connector_specs: Optional
     return base_codecs
 
 
+_MP3_NOT_GIVEN = object()
+
+
 def needs_conversion_for_upload(
     filepath: str,
     *,
@@ -120,6 +123,7 @@ def needs_conversion_for_upload(
     keep_start: Optional[int] = None,
     keep_end: Optional[int] = None,
     stored_extension: Optional[str] = None,
+    mp3_estimated: Any = _MP3_NOT_GIVEN,
 ) -> bool:
     """Whether ``convert_if_needed`` would change the upload.
 
@@ -133,6 +137,10 @@ def needs_conversion_for_upload(
     the one the convert job sees. The staging path can lack it: a name
     written only in non-ASCII letters keeps no extension there. Without it
     the extension of ``filepath`` is read.
+
+    ``mp3_estimated`` is the answer a probe already read for an MP3. Omitted
+    derives it from ``codec_info``'s raw probe; an explicit None checks the
+    file.
     """
     try:
         real_cut = bool(keep_start) or keep_end is not None
@@ -173,8 +181,14 @@ def needs_conversion_for_upload(
                 return True
 
         if audio_codec == 'mp3':
-            from src.utils.ffprobe import mp3_duration_is_estimated
-            if mp3_duration_is_estimated(filepath):
+            estimated = mp3_estimated
+            if estimated is _MP3_NOT_GIVEN:
+                from src.utils.ffprobe import mp3_duration_is_estimated_from_probe
+                estimated = mp3_duration_is_estimated_from_probe(codec_info)
+            if estimated is None:
+                from src.utils.ffprobe import mp3_duration_is_estimated
+                estimated = mp3_duration_is_estimated(filepath)
+            if estimated:
                 return True
         return False
     except Exception as e:
@@ -502,9 +516,13 @@ def convert_if_needed(
     final_size = original_size
     if audio_codec == 'mp3':
         try:
-            from src.utils.ffprobe import mp3_duration_is_estimated
+            from src.utils.ffprobe import (mp3_duration_is_estimated,
+                                           mp3_duration_is_estimated_from_probe)
             from src.utils.ffmpeg_utils import remux_mp3_in_place
-            if mp3_duration_is_estimated(filepath):
+            estimated = mp3_duration_is_estimated_from_probe(codec_info)
+            if estimated is None:
+                estimated = mp3_duration_is_estimated(filepath)
+            if estimated:
                 logger.info(
                     f"MP3 {loggable_path(filepath)} is missing a Xing/VBR header "
                     f"(duration estimated from bitrate) — remuxing losslessly"

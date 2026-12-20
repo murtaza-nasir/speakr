@@ -36,6 +36,10 @@ try:
 except (TypeError, ValueError):
     _SUBPROCESS_TIMEOUT_SECONDS = 3600
 
+# Distinguishes an omitted known_duration (measure it here, as before) from an
+# explicit None (a probe found no duration for this file).
+_DURATION_NOT_GIVEN = object()
+
 
 @dataclass
 class EffectiveChunkingConfig:
@@ -272,7 +276,10 @@ class AudioChunkingService:
         self,
         file_path: str,
         use_asr_endpoint: bool = False,
-        connector_specs: Optional['ConnectorSpecifications'] = None
+        connector_specs: Optional['ConnectorSpecifications'] = None,
+        *,
+        known_duration: Any = _DURATION_NOT_GIVEN,
+        file_size: Optional[int] = None,
     ) -> bool:
         """
         Check if a file needs to be chunked based on connector specs, ENV settings, and file size.
@@ -292,6 +299,10 @@ class AudioChunkingService:
             file_path: Path to the audio file
             use_asr_endpoint: DEPRECATED - use connector_specs instead
             connector_specs: Optional ConnectorSpecifications from the active connector
+            known_duration: Duration a probe already read for this file. An
+                explicit None is an unknown duration; omitted measures the file.
+            file_size: Size a caller read before the file could change;
+                omitted reads the file's current size.
 
         Returns:
             True if file might need chunking, False otherwise
@@ -310,7 +321,8 @@ class AudioChunkingService:
             return False
 
         try:
-            file_size = os.path.getsize(file_path)
+            if file_size is None:
+                file_size = os.path.getsize(file_path)
 
             if chunking_config.mode == 'size':
                 # For size-based limits, we can determine immediately
@@ -321,8 +333,12 @@ class AudioChunkingService:
                 return needs_it
             elif chunking_config.mode == 'duration':
                 # For duration-based limits, we need to check the actual duration
-                # Try to get duration without conversion first (fast check)
-                duration = self.get_audio_duration(file_path)
+                # Try to get duration without conversion first (fast check).
+                # A caller that already probed the file passes the duration in.
+                if known_duration is _DURATION_NOT_GIVEN:
+                    duration = self.get_audio_duration(file_path)
+                else:
+                    duration = known_duration
                 if duration:
                     needs_it = duration > chunking_config.limit_value
                     if chunking_config.max_size_mb is not None:

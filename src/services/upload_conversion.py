@@ -60,12 +60,17 @@ def _mark_cut_applied():
     job.params = json.dumps(stored)
 
 
-def conversion_settings(local_path):
+_DURATION_NOT_GIVEN = object()
+
+
+def conversion_settings(local_path, *, known_duration=_DURATION_NOT_GIVEN):
     """The connector specifications and the chunking need the convert job decides with.
 
     Returns ``(connector_specs, needs_chunking)``. The upload request reads
     the same pair before it skips the convert job, so a job is skipped only
-    when the job itself would have left the file as it is.
+    when the job itself would have left the file as it is. A caller that
+    already has the file's probed duration passes ``known_duration`` so the
+    chunking check need not probe it again.
     """
     from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE, chunking_service
 
@@ -83,9 +88,15 @@ def conversion_settings(local_path):
                 connector_specs = connector.specifications
         except Exception as e:
             current_app.logger.warning(f"Could not get connector specs for conversion: {e}")
-    needs_chunking = bool(
-        chunking_service and chunking_service.needs_chunking(local_path, use_asr_endpoint, connector_specs)
-    )
+    if known_duration is _DURATION_NOT_GIVEN:
+        needs_chunking = bool(
+            chunking_service and chunking_service.needs_chunking(local_path, use_asr_endpoint, connector_specs)
+        )
+    else:
+        needs_chunking = bool(
+            chunking_service and chunking_service.needs_chunking(
+                local_path, use_asr_endpoint, connector_specs, known_duration=known_duration)
+        )
     return connector_specs, needs_chunking
 
 
@@ -154,7 +165,12 @@ def convert_uploaded_recording(recording_id, params):
         # AAC is converted for an ASR endpoint chosen by the active connector,
         # not only by the deprecated USE_ASR_ENDPOINT flag (#754).
         from src.services.transcription.registry import asr_endpoint_in_use
-        connector_specs, needs_chunking = conversion_settings(local_path)
+        if (not already_cut and probe_still_describes(params.get('codec_info'))
+                and params.get('duration') is not None):
+            connector_specs, needs_chunking = conversion_settings(
+                local_path, known_duration=params.get('duration'))
+        else:
+            connector_specs, needs_chunking = conversion_settings(local_path)
         try:
             if already_cut:
                 output_path = local_path
