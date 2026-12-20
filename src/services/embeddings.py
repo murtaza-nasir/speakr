@@ -506,7 +506,8 @@ def _attach_recordings(scored_chunks):
 def _searchable_chunks_query(user_id, filters=None):
     """The chunk query over every recording the user may search, with `filters` applied.
 
-    Returns None when the user can reach no recording. Callers add the
+    Returns None when the user can reach no recording, or when no tag id of
+    the tag filter names a tag the user can see. Callers add the
     embedding-presence condition they need; the text fallback does not.
     """
     # Get all accessible recording IDs (own + shared)
@@ -528,15 +529,25 @@ def _searchable_chunks_query(user_id, filters=None):
                 or filters.get('date_from') or filters.get('date_to')):
             chunks_query = chunks_query.join(Recording)
 
+        # A tag or folder id that names a label the user cannot see matches
+        # nothing (src/services/library_labels.py), so a label of another
+        # user cannot be probed through a recording that user shared.
         if filters.get('tag_ids'):
+            from src.services.library_labels import visible_tag_ids
+            tag_ids = sorted(visible_tag_ids(user_id, filters['tag_ids']))
+            if not tag_ids:
+                return None
             chunks_query = chunks_query.join(
                 RecordingTag, Recording.id == RecordingTag.recording_id
-            ).filter(RecordingTag.tag_id.in_(filters['tag_ids']))
+            ).filter(RecordingTag.tag_id.in_(tag_ids))
 
         if filters.get('folder_ids'):
+            from src.services.library_labels import visible_folder_condition
             # A subquery, so that no second join to Recording is needed (#428)
             chunks_query = chunks_query.filter(TranscriptChunk.recording_id.in_(
-                db.session.query(Recording.id).filter(Recording.folder_id.in_(filters['folder_ids']))))
+                db.session.query(Recording.id).filter(
+                    Recording.folder_id.in_(filters['folder_ids']),
+                    visible_folder_condition(user_id))))
 
         if filters.get('speaker_names'):
             # Filter by the participants field on the recording.

@@ -182,6 +182,42 @@ class LibraryLabels:
         return out
 
 
+def _int_ids(values):
+    ids = set()
+    for value in values or ():
+        try:
+            ids.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def visible_tag_ids(user_id, tag_ids):
+    """The requested tag ids that name a tag this user can see: their own
+    personal tags and the group tags of their groups (the rule at the top of
+    this module). A search that filters by any other tag id matches nothing,
+    so a tag of another user cannot be probed through a shared recording."""
+    wanted = _int_ids(tag_ids)
+    if not wanted:
+        return set()
+    member_groups = {gid for (gid,) in db.session.query(GroupMembership.group_id)
+                     .filter(GroupMembership.user_id == user_id)}
+    rows = db.session.query(Tag.id, Tag.user_id, Tag.group_id) \
+        .filter(Tag.id.in_(sorted(wanted))).all()
+    return {tid for tid, tag_user, tag_group in rows
+            if ((tag_group in member_groups) if tag_group is not None else (tag_user == user_id))}
+
+
+def visible_folder_condition(user_id):
+    """A condition on Recording: its folder is one this user can see on it
+    (the rule at the top of this module; the condition itself is
+    recording_access.visible_folder_condition). A search that filters by
+    folder id adds this condition, so a folder of another user matches
+    nothing through a shared recording."""
+    from src.services.recording_access import visible_folder_condition as condition
+    return condition(user_id)
+
+
 def filter_label_names(user_id, recording_ids, tag_ids, folder_ids):
     """(tag names, folder names) of the requested filter ids that describe
     recordings in scope, for the prompt's filter description (#741).

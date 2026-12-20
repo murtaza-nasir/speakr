@@ -112,13 +112,17 @@ def _parse_date(value, end_of_day=False):
     return parsed, False
 
 
-def folder_condition(folder_id, include_children=False):
+def folder_condition(folder_id, include_children=False, viewer_id=None):
     """The folder filter of a search: none for no filter.
 
     folder_id is an integer, 'none' for recordings in no folder, or None.
     include_children adds the folder's descendants, as on /recordings
-    (#585, #799); it has no effect without an integer folder_id.
+    (#585, #799); it has no effect without an integer folder_id. With
+    viewer_id, a folder id matches a recording only while that user can see
+    the folder on it (src/services/library_labels.py): a folder of another
+    user matches nothing through a shared recording.
     """
+    from sqlalchemy import and_
     from src.models import Recording
     if folder_id is None:
         return None
@@ -126,8 +130,25 @@ def folder_condition(folder_id, include_children=False):
         return Recording.folder_id.is_(None)
     if include_children:
         from src.services.folder_tree import folder_filter_ids
-        return Recording.folder_id.in_(folder_filter_ids(folder_id))
-    return Recording.folder_id == folder_id
+        condition = Recording.folder_id.in_(folder_filter_ids(folder_id))
+    else:
+        condition = Recording.folder_id == folder_id
+    if viewer_id is not None:
+        from src.services.library_labels import visible_folder_condition
+        condition = and_(condition, visible_folder_condition(viewer_id))
+    return condition
+
+
+def tag_condition(tag_id, viewer_id):
+    """The tag filter of a search: a tag the user cannot see matches nothing
+    (src/services/library_labels.py)."""
+    from sqlalchemy import false
+    from src.models import Recording, RecordingTag
+    from src.services.library_labels import visible_tag_ids
+    if not visible_tag_ids(viewer_id, [tag_id]):
+        return false()
+    return Recording.id.in_(
+        db.session.query(RecordingTag.recording_id).filter(RecordingTag.tag_id == tag_id))
 
 
 def date_column(date_field='meeting_date'):
@@ -155,15 +176,14 @@ def date_conditions(date_from=None, date_to=None, date_field='meeting_date'):
 def candidate_query(user, terms, fields, recording_ids=None, tag_id=None, folder_id=None,
                     date_from=None, date_to=None, date_field='meeting_date', scope='own',
                     include_children=False):
-    from src.models import Recording, RecordingTag
+    from src.models import Recording
     from src.services.recording_scope import scope_condition
     query = Recording.query.filter(scope_condition(user.id, scope))
     if recording_ids:
         query = query.filter(Recording.id.in_(recording_ids))
     if tag_id:
-        query = query.filter(Recording.id.in_(
-            db.session.query(RecordingTag.recording_id).filter(RecordingTag.tag_id == tag_id)))
-    folder = folder_condition(folder_id, include_children)
+        query = query.filter(tag_condition(tag_id, user.id))
+    folder = folder_condition(folder_id, include_children, viewer_id=user.id)
     if folder is not None:
         query = query.filter(folder)
     when = date_column(date_field)
@@ -265,7 +285,7 @@ def semantic_search(user, query_text, limit=20, recording_ids=None, tag_id=None,
     from src.services.embeddings import SearchResults, search_mode_of, semantic_search_chunks
     from src.services.recording_scope import scope_condition
     candidates = db.session.query(Recording.id).filter(scope_condition(user.id, scope))
-    folder = folder_condition(folder_id, include_children)
+    folder = folder_condition(folder_id, include_children, viewer_id=user.id)
     if folder is not None:
         candidates = candidates.filter(folder)
     # The dates are applied here, as in a keyword search. The chunk search

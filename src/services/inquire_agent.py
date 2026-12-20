@@ -33,7 +33,7 @@ import threading
 import time as time_mod
 
 from src.database import db
-from src.models import GroupMembership, Recording, RecordingTag, Tag, User
+from src.models import Recording, RecordingTag, User
 from src.utils.search import LIKE_ESCAPE, contains_pattern
 from src.services.embeddings import get_accessible_recording_ids
 from src.services.llm import (call_chat_completion, TokenBudgetExceeded, get_chat_config,
@@ -165,39 +165,6 @@ def _int_ids(values):
     return ids
 
 
-def _visible_tag_ids(user_id, tag_ids):
-    """The requested tag ids naming a tag this user can see: their own
-    personal tags and the group tags of their groups (the visibility rule of
-    src/services/library_labels.py)."""
-    wanted = _int_ids(tag_ids)
-    if not wanted:
-        return set()
-    member_groups = {gid for (gid,) in db.session.query(GroupMembership.group_id)
-                     .filter(GroupMembership.user_id == user_id)}
-    rows = db.session.query(Tag.id, Tag.user_id, Tag.group_id) \
-        .filter(Tag.id.in_(sorted(wanted))).all()
-    return {tid for tid, tag_user, tag_group in rows
-            if ((tag_group in member_groups) if tag_group is not None else (tag_user == user_id))}
-
-
-def _visible_folder_ids(user_id, folder_ids, accessible):
-    """The requested folder ids visible on an accessible recording: the
-    owner's own folder, or the folder a share gave this user (the rule of
-    src/services/library_labels.filter_label_names)."""
-    wanted = _int_ids(folder_ids)
-    if not wanted or not accessible:
-        return set()
-    rows = db.session.query(Recording.id, Recording.user_id, Recording.folder_id) \
-        .filter(Recording.id.in_(sorted(accessible)), Recording.folder_id.in_(sorted(wanted))).all()
-    foreign = [rid for rid, owner, _f in rows if owner != user_id]
-    share_folder = {}
-    if foreign:
-        from src.services.recording_access import shares_of
-        share_folder = {rid: share.source_folder_id for rid, share in shares_of(user_id, foreign).items()}
-    return {folder for rid, owner, folder in rows
-            if owner == user_id or share_folder.get(rid) == folder}
-
-
 def resolve_allowed_recording_ids(user_id, filters):
     """Accessible recordings intersected with the UI filter set.
 
@@ -206,23 +173,23 @@ def resolve_allowed_recording_ids(user_id, filters):
     tag or folder id that names a label this user cannot see is refused: it
     contributes nothing (and when every requested id is invisible, nothing
     is in scope), so an invisible label cannot be probed through a recording
-    someone else shared.
+    someone else shared. The rule is src/services/library_labels.py
+    (visible_tag_ids, visible_folder_condition), as in the chunk search.
     """
     accessible = set(get_accessible_recording_ids(user_id))
     if not accessible:
         return set()
 
+    from src.services.library_labels import visible_folder_condition, visible_tag_ids
     filters = dict(filters or {})
     if filters.get('tag_ids'):
-        visible = _visible_tag_ids(user_id, filters['tag_ids'])
-        if not visible:
+        filters['tag_ids'] = sorted(visible_tag_ids(user_id, filters['tag_ids']))
+        if not filters['tag_ids']:
             return set()
-        filters['tag_ids'] = sorted(_int_ids(filters['tag_ids']) & visible)
     if filters.get('folder_ids'):
-        visible = _visible_folder_ids(user_id, filters['folder_ids'], accessible)
-        if not visible:
+        filters['folder_ids'] = sorted(_int_ids(filters['folder_ids']))
+        if not filters['folder_ids']:
             return set()
-        filters['folder_ids'] = sorted(_int_ids(filters['folder_ids']) & visible)
 
     q = db.session.query(Recording.id).filter(Recording.id.in_(accessible))
 
@@ -232,7 +199,7 @@ def resolve_allowed_recording_ids(user_id, filters):
         q = q.join(RecordingTag, Recording.id == RecordingTag.recording_id) \
              .filter(RecordingTag.tag_id.in_(filters['tag_ids']))
     if filters.get('folder_ids'):
-        q = q.filter(Recording.folder_id.in_(filters['folder_ids']))
+        q = q.filter(Recording.folder_id.in_(filters['folder_ids']), visible_folder_condition(user_id))
     if filters.get('speaker_names'):
         q = q.filter(db.or_(*[
             Recording.participants.ilike(contains_pattern(name), escape=LIKE_ESCAPE)

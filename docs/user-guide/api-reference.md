@@ -1262,7 +1262,7 @@ Finds words in the titles, participants, notes, summaries and transcripts of you
 | `fields` | string | all | Comma list of `title`, `participants`, `notes`, `summary`, `transcript` (keyword mode) |
 | `scope` | string | `own` | `own`, `shared` or `all` (see [List Recordings](#list-recordings)) |
 | `recording_ids` | string | - | Comma list of recording ids |
-| `tag_id`, `folder_id` | - | - | As on [List Recordings](#list-recordings) |
+| `tag_id`, `folder_id` | - | - | As on [List Recordings](#list-recordings), for the tags and folders you can see: your own tags and folders, and the tags and folders of your groups. On a recording shared with you, a personal tag or folder of its owner matches nothing. |
 | `include_children` | boolean | `false` | With an integer `folder_id`, also search the recordings in all descendant folders, as on [List Recordings](#list-recordings). It has no effect without `folder_id` or with `folder_id=none`. |
 | `speaker` | string | - | Transcript hits of this speaker only (exact name, any case). A diarization label such as `SPEAKER_00` is ignored, as if the parameter was not sent. |
 | `date_from`, `date_to` | string | - | ISO dates or date-times; a date alone includes that whole day |
@@ -1870,6 +1870,7 @@ Answers a question from the recordings you can read, with the search behind Ask 
 
 - `question`: at most 10,000 characters after leading and trailing spaces are removed. A longer one answers `400` with `{"code": "invalid_parameter"}` and no model call is made.
 - `history`: the earlier messages of the conversation, in the form and with the limits of `conversation_history` in [Chat with Recording](#chat-with-recording).
+- `filters`: `tag_ids` and `folder_ids` name tags and folders you can see (your own, and those of your groups). An id of a tag or folder you cannot see, such as a personal tag of the owner of a recording shared with you, matches nothing.
 - `mode`: `rag`, `agent` (`403 feature_disabled` when the agent is off) or `auto` (the agent when it is on).
 - `scope`: `own`, `shared` or `all`, as on [List Recordings](#list-recordings).
 - `stream: true` returns the server-sent events of the web app's Inquire (`delta`, `status`, `agent_step`, `agent_summary`, `error`, and `search_mode` when the search ran as a keyword search).

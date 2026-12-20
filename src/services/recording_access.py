@@ -340,6 +340,23 @@ def not_owned_condition(user):
     return Recording.user_id != _user_id(user)
 
 
+def visible_folder_condition(user):
+    """SQL condition on Recording: its folder is one user sees on it.
+
+    The owner sees the folder of a recording; anyone else only while it is
+    the folder that shared the recording with them (the rule of
+    recording_scope.visible_folder and src/services/library_labels.py).
+    """
+    from sqlalchemy import or_
+    from src.models import InternalShare, Recording
+    uid = _user_id(user)
+    shared_through_folder = db.session.query(InternalShare.id).filter(
+        InternalShare.recording_id == Recording.id,
+        InternalShare.shared_with_user_id == uid,
+        InternalShare.source_folder_id == Recording.folder_id).exists()
+    return or_(Recording.user_id == uid, shared_through_folder)
+
+
 def _shared_ids_query(user_id):
     from src.models import InternalShare
     return db.session.query(InternalShare.recording_id).filter(InternalShare.shared_with_user_id == user_id)
