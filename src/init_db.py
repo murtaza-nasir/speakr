@@ -1653,7 +1653,7 @@ def _run_migrations(app, engine):
                             remaining = total_needing - processed
                             if remaining > 0:
                                 app.logger.info(f"Successfully processed {processed} recordings. {remaining} recordings remaining.")
-                                app.logger.info("Use the admin migration API or run 'python migrate_existing_recordings.py' to process remaining recordings.")
+                                app.logger.info("Use the admin migration API or run 'python scripts/migrate_existing_recordings.py' to process remaining recordings.")
                             else:
                                 app.logger.info(f"Successfully processed all {processed} recordings for inquire mode.")
                         else:

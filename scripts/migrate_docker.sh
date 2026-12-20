@@ -19,7 +19,7 @@ echo ""
 echo "🔍 Checking how many recordings still need processing..."
 
 # First, do a dry run to see what would be processed
-docker compose exec app python migrate_existing_recordings.py --dry-run
+docker compose exec app python scripts/migrate_existing_recordings.py --dry-run
 
 echo ""
 echo "⚠️  Do you want to proceed with processing these recordings?"
@@ -29,7 +29,7 @@ echo
 
 if [[ $REPLY =~ ^[Yy]$ ]]; then
     echo "🚀 Starting migration..."
-    docker compose exec app python migrate_existing_recordings.py --process --batch-size 5
+    docker compose exec app python scripts/migrate_existing_recordings.py --process --batch-size 5
     
     if [ $? -eq 0 ]; then
         echo "✅ Migration completed successfully!"
