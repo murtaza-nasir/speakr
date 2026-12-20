@@ -22,6 +22,8 @@ The meeting view opens, and the bot joins the meeting.
 
 Most meetings hold a guest in the lobby or waiting room. While the bot waits, the meeting view shows **Waiting to be admitted** and the bot's name. Someone in the meeting admits it in the same way as any other guest. The recording starts when the bot is in the meeting.
 
+The meeting view can show **Waiting to be admitted** for up to about 30 seconds after the bot was admitted. The bot is already recording during that time, and the full audio is in the recording.
+
 ## The meeting view
 
 The meeting view follows the bot while it works:

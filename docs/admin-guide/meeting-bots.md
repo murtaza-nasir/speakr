@@ -183,6 +183,7 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 | A user sees no **Record a meeting** tab | `MEETING_BOT_PROVIDER` is empty, or the user does not have **Can record meetings with the bot**, or `MEETING_BOT_API_URL` is empty or was refused. In the last case the log has a line that begins with `MEETING_BOT_API_URL was refused:`. |
 | "All meeting bots of this server are in use" | `meeting_bot_max_concurrent` is reached, or Vexa's `max_concurrent_bots` of the Speakr user is lower. |
 | The bot stays at **Waiting to be admitted** | The meeting holds the bot in the lobby. Someone in the meeting admits it under its name. |
+| The meeting view still shows **Joining** or **Waiting to be admitted** after the bot was admitted | The state is read from the service every `MEETING_BOT_POLL_INTERVAL_SECONDS` (default 30), so a change is shown up to that many seconds late. The recording is not affected: the audio and the start time are those of the service. For a shorter delay, lower the interval (5 at the least) or set up webhooks. See [Status updates](#status-updates-polling-and-webhooks). |
 | **Not admitted to the meeting** | Nobody admitted the bot before the service gave up. |
 | **Could not join the meeting** | The platform refused the bot before the lobby, as Google Meet often does (see above). |
 | **Blocked by the meeting's policy** | The organiser's tenant or account does not allow guests or bots. |
