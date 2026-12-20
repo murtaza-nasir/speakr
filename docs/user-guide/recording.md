@@ -417,6 +417,8 @@ If the pieces are still files on your computer, join them while uploading instea
 
 A merge takes at most 20 recordings. Deleting the originals, and keeping them without their audio, are offered only when you may delete recordings (an administrator can turn deletion off for users).
 
+When the originals are deleted, their [files](transcripts.md#files) are moved to the merged recording. The dialog says so before you confirm, when one of the selected recordings has a file. Originals that are kept, with or without their audio, keep their files.
+
 Because notes cannot be meaningfully combined, when more than one source has notes the dialog asks which recording's notes to keep (or to keep none). That same recording's prompt-template variables carry over as well, so the merged summary uses the intended context. **Participants and tags are combined from all sources**, and folder membership follows the first recording in the order.
 
 ## Best Practices for Quality Recordings

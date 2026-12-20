@@ -1517,3 +1517,175 @@ def test_merge_quota_sums_the_owned_sources():
             resp = client.post("/api/recordings/merge", json={"recording_ids": [r1.id, r2.id]})
         assert resp.status_code == 200, resp.get_data(as_text=True)
         assert seen == [(user.id, 300)]
+
+
+# --------------------------------------------------------------------------- #
+# Merge follow-ups: the quota sentence, the worker quota check, the audit actor
+# and the file count of the list
+# --------------------------------------------------------------------------- #
+
+import pytest
+
+
+@pytest.mark.parametrize("flags", [{}, {"delete_originals": True}, {"remove_original_audio": True}])
+def test_merge_quota_refusal_has_a_sentence_about_the_merge(flags):
+    """A merge refused for the storage quota says so in a sentence about the
+    merge. The code, the status and the byte fields are those of every quota
+    refusal, so API clients are unaffected."""
+    with app.app_context():
+        user, r1, r2, client = _quota_merge_setup(400_000, 30)
+        with _endpoint_mocks() as enqueue:
+            resp = client.post("/api/recordings/merge", json={"recording_ids": [r1.id, r2.id], **flags})
+        assert resp.status_code == 507
+        body = resp.get_json()
+        assert body["code"] == "storage_quota_exceeded"
+        assert body["used_bytes"] == 800_000 and body["quota_bytes"] == 1024 * 1024
+        assert body["available_bytes"] == 1024 * 1024 - 800_000
+        assert body["file_bytes"] > 0
+        assert body["error"].startswith("This merge would exceed your storage quota: 781.3 KB of 1 MB used")
+        assert "upload" not in body["error"].lower()
+        assert ("merge_options" in body) == (not flags)
+        enqueue.assert_not_called()
+
+
+def test_merge_quota_sentence_is_translated():
+    with app.app_context():
+        user, r1, r2, client = _quota_merge_setup(400_000, 30)
+        user.ui_language = "de"
+        db.session.commit()
+        with _endpoint_mocks():
+            resp = client.post("/api/recordings/merge", json={"recording_ids": [r1.id, r2.id]},
+                               headers={"Accept-Language": "de"})
+        body = resp.get_json()
+        assert resp.status_code == 507 and body["code"] == "storage_quota_exceeded"
+        assert body["error"].startswith("Diese Zusammenführung würde Ihr Speicherkontingent überschreiten")
+
+
+def test_v1_merge_quota_refusal_has_the_same_body():
+    """POST /api/v1/recordings/merge is the same view: the same sentence."""
+    from src.models import APIToken
+    from src.utils.token_auth import hash_token
+    with app.app_context():
+        user, r1, r2, _client = _quota_merge_setup(400_000, 30)
+        plain = f"tok-{uuid.uuid4().hex}"
+        db.session.add(APIToken(user_id=user.id, token_hash=hash_token(plain), name="mq"))
+        db.session.commit()
+        with _endpoint_mocks():
+            resp = app.test_client().post("/api/v1/recordings/merge",
+                                          json={"recording_ids": [r1.id, r2.id], "delete_originals": True},
+                                          headers={"Authorization": f"Bearer {plain}"})
+        assert resp.status_code == 507, resp.get_data(as_text=True)
+        body = resp.get_json()
+        assert body["code"] == "storage_quota_exceeded" and "merge_options" not in body
+        assert body["error"].startswith("This merge would exceed your storage quota")
+
+
+@pytest.mark.parametrize("flags", [{}, {"delete_originals": True}, {"remove_original_audio": True}])
+def test_merge_worker_refuses_before_storing_in_every_mode(flags):
+    """The worker checks the exact merged size once before the upload, for a
+    merge that keeps its sources and for one that deletes them or removes
+    their audio: nothing is uploaded and the sources stay as they are."""
+    from src.services.recording_merge import MergeError, create_merge_recording, run_merge_job
+    with app.app_context():
+        user = _mk_user(quota_mb=1)
+        r1 = _mk_recording(user, title="A", file_size=100_000)
+        r2 = _mk_recording(user, title="B", file_size=100_000)
+        r1_id, r2_id = r1.id, r2.id
+        with _endpoint_mocks():
+            merged = create_merge_recording(user, [r1_id, r2_id], **flags)
+        merged_id = merged.id
+
+        fake_storage = _FakeStorage()
+        upload = MagicMock(side_effect=fake_storage.upload_local_file)
+        fake_storage.upload_local_file = upload
+        # Keeping the sources needs the whole merged file, the other two modes
+        # the growth over the 200,000 bytes they free: 1,300,000 fits neither.
+        with patch("src.services.recording_merge.get_storage_service", return_value=fake_storage), \
+             patch("src.services.recording_merge._concat_audio", side_effect=_sized_concat(1_300_000)), \
+             patch("src.services.storage_quota.reserve_room") as reserve, \
+             patch("src.services.recording_merge.job_queue.enqueue", return_value=1) as enqueue:
+            with pytest.raises(MergeError, match="storage quota"):
+                run_merge_job(merged, {"source_ids": [r1_id, r2_id], **flags})
+
+        upload.assert_not_called()
+        reserve.assert_not_called()
+        enqueue.assert_not_called()
+        assert fake_storage.deleted == []
+        db.session.expire_all()
+        merged = db.session.get(Recording, merged_id)
+        assert merged.audio_path is None and merged.file_size is None
+        for rid in (r1_id, r2_id):
+            source = db.session.get(Recording, rid)
+            assert source is not None and source.audio_deleted_at is None
+
+
+def test_merge_started_from_a_recording_is_audited_with_its_user():
+    """The stitch worker creates such a merge outside a request. The audit
+    row names the user who started it, not the actor "system"."""
+    from flask import has_request_context
+    from src.models import AuditEvent
+    from src.services.recording_stitch import _try_kickoff_merge
+    with app.app_context():
+        assert not has_request_context()
+        user = _mk_user("mk")
+        existing = _mk_recording(user, title="Existing", status="COMPLETED")
+        clip = _mk_recording(user, title="Clip", status="PROCESSING")
+        metadata = {"merge_intent": {"order": [existing.id, "__self__"], "title": "Combined"}}
+        with _endpoint_mocks():
+            assert _try_kickoff_merge(clip, user.id, metadata) is True
+        merged = Recording.query.filter_by(user_id=user.id, title="Combined").one()
+        row = AuditEvent.query.filter_by(event="recording.merged", recording_id=merged.id).one()
+        assert (row.actor_kind, row.actor_user_id, row.actor_token_id) == ("session", user.id, None)
+        assert row.recording_owner_id == user.id
+        assert row.ip is None and row.user_agent is None
+
+
+def test_merge_from_a_request_keeps_the_actor_of_the_request():
+    """An API token that merges is recorded as that token, as before."""
+    from src.models import APIToken, AuditEvent
+    from src.utils.token_auth import hash_token
+    with app.app_context():
+        user = _mk_user("mt")
+        r1 = _mk_recording(user, title="A")
+        r2 = _mk_recording(user, title="B")
+        plain = f"tok-{uuid.uuid4().hex}"
+        token = APIToken(user_id=user.id, token_hash=hash_token(plain), name="mt")
+        db.session.add(token)
+        db.session.commit()
+        with _endpoint_mocks():
+            resp = app.test_client().post("/api/v1/recordings/merge", json={"recording_ids": [r1.id, r2.id]},
+                                          headers={"Authorization": f"Bearer {plain}"})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        row = AuditEvent.query.filter_by(event="recording.merged",
+                                         recording_id=resp.get_json()["recording_id"]).one()
+        assert (row.actor_kind, row.actor_user_id, row.actor_token_id) == ("api_token", user.id, token.id)
+
+
+def test_recording_list_has_the_file_count_for_the_merge_dialog():
+    """The merge dialog reads attachment_count from the list rows: the number
+    of files of each recording, and 0 while files are turned off."""
+    from src.models import SystemSetting
+    from src.utils import system_settings
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key="enable_attachments").first()
+        before = row.value if row else None
+        user = _mk_user("fc")
+        with_files = _mk_recording(user, title="With files")
+        without = _mk_recording(user, title="Without files")
+        _attach(with_files, "a.pdf", 10, 1)
+        _attach(with_files, "b.pdf", 10, 2)
+        client = app.test_client()
+        _login(client, user)
+        try:
+            system_settings.save("enable_attachments", "true")
+            rows = {r["id"]: r for r in client.get("/api/recordings?per_page=100").get_json()["recordings"]}
+            assert rows[with_files.id]["attachment_count"] == 2
+            assert rows[without.id]["attachment_count"] == 0
+            # The per-row path of single-row callers gives the same number.
+            assert db.session.get(Recording, with_files.id).to_list_dict(viewer_user=user)["attachment_count"] == 2
+            system_settings.save("enable_attachments", "false")
+            rows = {r["id"]: r for r in client.get("/api/recordings?per_page=100").get_json()["recordings"]}
+            assert rows[with_files.id]["attachment_count"] == 0
+            assert db.session.get(Recording, with_files.id).to_list_dict(viewer_user=user)["attachment_count"] == 0
+        finally:
+            system_settings.save("enable_attachments", before)

@@ -555,6 +555,17 @@ class Recording(db.Model):
             ).scalar() or 0
             duplicate_info = self._dup_from_map_or_query(duplicate_info_map)
 
+        from src.utils import system_settings
+        if batch is not None:
+            attachment_count = batch.attachment_counts.get(self.id, 0)
+        elif system_settings.get('enable_attachments'):
+            from src.models.attachment import RecordingAttachment
+            attachment_count = db.session.query(func.count(RecordingAttachment.id)).filter(
+                RecordingAttachment.recording_id == self.id
+            ).scalar() or 0
+        else:
+            attachment_count = 0
+
         tags_ser, folder_ser, folder_id_ser = self._serialize_tags_and_folder(viewer_user, share_map, batch)
 
         return {
@@ -592,6 +603,10 @@ class Recording(db.Model):
             'duplicate_info': duplicate_info,
             'shared_with_count': shared_with_count,
             'public_share_count': public_share_count,
+            # The number of files (0 while files are turned off): the merge
+            # dialog says that the files of deleted originals are moved,
+            # without loading the files of every recording.
+            'attachment_count': attachment_count,
             'audio_duration': self.get_audio_duration(),
             'keep_audio_only': self.keep_audio_only,
         }

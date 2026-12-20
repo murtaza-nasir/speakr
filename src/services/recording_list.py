@@ -16,9 +16,11 @@ from sqlalchemy.orm import defer, joinedload, selectinload, with_expression
 from src.services.recording_access import is_owner, shares_of
 from src.database import db
 from src.models import (
-    Folder, GroupMembership, InternalShare, Recording, RecordingTag, Share, SharedRecordingState, Tag, User,
+    Folder, GroupMembership, InternalShare, Recording, RecordingAttachment, RecordingTag, Share,
+    SharedRecordingState, Tag, User,
 )
 from src.models.recording import copy_span_fields, resolved_span
+from src.utils import system_settings
 
 # Long columns the list payload never reads. Nothing on the list path may
 # touch them: a deferred column read later costs one query per row.
@@ -166,6 +168,9 @@ class RecordingListBatch:
 
         self.shared_with_counts = _counts(InternalShare.recording_id, ids)
         self.public_share_counts = _counts(Share.recording_id, ids)
+        # Files per recording, for the merge dialog (Recording.to_list_dict).
+        self.attachment_counts = (_counts(RecordingAttachment.recording_id, ids)
+                                  if system_settings.get('enable_attachments') else {})
 
         self.states = {}
         if foreign_ids:

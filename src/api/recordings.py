@@ -70,7 +70,7 @@ from src.services.recording_filters import (
 )
 # get_accessible_recording_ids stays importable from here (tests/test_accessible_recording_ids.py).
 from src.services.recording_scope import get_accessible_recording_ids  # noqa: F401
-from src.utils.localization import api_error, format_number, skipped_entry, translate
+from src.utils.localization import api_error, format_file_size, format_number, skipped_entry, translate
 from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
 from src.utils.error_text import log_failure, user_error_text
@@ -550,12 +550,17 @@ def merge_recordings_endpoint():
         try:
             check_room(current_user, int(net_bytes))
         except StorageQuotaExceeded as quota_error:
-            body, status = quota_error.response()
+            # The code and the byte fields are those of every quota refusal;
+            # only the sentence is about a merge and not about an upload.
+            data_out = quota_error.to_dict()
+            data_out['error'] = translate(
+                'server.apiError.merge_storage_quota',
+                used=format_file_size(quota_error.used_bytes),
+                quota=format_file_size(quota_error.quota_bytes),
+                needed=format_file_size(quota_error.file_bytes))
             if not delete_originals and not remove_original_audio:
-                data_out = body.get_json()
                 data_out['merge_options'] = ['remove_original_audio', 'delete_originals']
-                return jsonify(data_out), status
-            return body, status
+            return jsonify(data_out), 507
 
     try:
         recording = create_merge_recording(

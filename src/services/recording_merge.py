@@ -376,9 +376,13 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     attach_tags(recording, [tag for rec in recordings for tag in rec.tags
                             if not tag_apply_error(user, recording, tag)])
 
+    from flask import has_request_context
     from src.services import audit
+    # A merge started from a recording is created by the stitch worker, with
+    # no request: the actor is the user who started it, never "system".
+    actor = {} if has_request_context() else {'actor_kind': 'session', 'actor_user_id': user.id}
     audit.record_in_tx('recording.merged', recording=recording,
-                       details={'count': len(ordered_ids)})
+                       details={'count': len(ordered_ids)}, **actor)
     db.session.commit()
     announce_created(recording)
 
@@ -497,23 +501,16 @@ def run_merge_job(recording, params):
         raise
 
     from src.models import User
-    from src.services.storage_quota import StorageQuotaExceeded, check_room, reserve_room
+    from src.services.storage_quota import StorageQuotaExceeded, reserve_room
 
+    # A merge that keeps its sources with their audio is checked once more
+    # after the upload, under the quota lock (reserve_room below).
     quota_user = None
     new_bytes = 0
     if sources and not delete_originals and not remove_original_audio and recording.user_id:
         quota_user = db.session.get(User, recording.user_id)
         # Any size this row already counts (a retry) needs no new room.
         new_bytes = max(merged_size - (recording.file_size or 0), 0)
-        if quota_user is not None and new_bytes:
-            try:
-                check_room(quota_user, new_bytes)
-            except StorageQuotaExceeded as quota_error:
-                _safe_unlink(staging_path)
-                raise MergeError(
-                    "The merged recording would exceed your storage quota. "
-                    "Free up space or remove some recordings, then merge again."
-                ) from quota_error
 
     stored_object = None
     try:

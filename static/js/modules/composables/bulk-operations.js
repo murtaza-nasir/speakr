@@ -47,6 +47,19 @@ export function useBulkOperations({
     // 'keep' is offered then.
     const mayDeleteOriginals = () => !canDeleteRecordings || canDeleteRecordings.value !== false;
     const mergeOriginalsOptions = computed(() => (mayDeleteOriginals() ? ['keep', 'remove_audio', 'delete'] : ['keep']));
+    // A merge that deletes the originals moves their files to the merged
+    // recording (docs/user-guide/transcripts.md, "Removing files"); the dialog
+    // says so before the merge is confirmed, when an original has a file.
+    // List dicts have `attachment_count`; an opened recording has the list
+    // itself, which also counts a file added since the list was loaded. The
+    // recorded clip is new and has no files.
+    const _entryFileCount = (r) => {
+        if (!r || r.__self__) return 0;
+        if (Array.isArray(r.attachments)) return r.attachments.length;
+        return Number(r.attachment_count) || 0;
+    };
+    const mergeMovesFiles = computed(() => mergeOriginals.value === 'delete'
+        && mergeOrderedList.value.some(r => _entryFileCount(r) > 0));
     // Set when the server refused to keep a second copy for the storage quota.
     const mergeStorageNotice = ref('');
     const mergeInProgress = ref(false);
@@ -828,6 +841,7 @@ export function useBulkOperations({
         mergeTitle,
         mergeOriginals,
         mergeOriginalsOptions,
+        mergeMovesFiles,
         mergeStorageNotice,
         mergeInProgress,
         mergeAddPickerOpen,
