@@ -58,22 +58,29 @@ SEGMENTS = [
 
 
 
-def test_update_speakers_reuses_the_saved_spelling(ctx):
+@pytest.mark.parametrize("spelling, entered, other", [
+    pytest.param("John Smith", "john smith", "Ana", id="ascii"),
+    pytest.param("Иван Петров", "иван петров", "Ana", id="cyrillic"),
+    pytest.param("Иван Петров", "Иван Петров", "Ana", id="exact"),
+    pytest.param("İlker", "İlker", "Ana", id="dotted-i"),
+    pytest.param("Weiß", "weiß", "Weiss", id="distinct-sharp-s"),
+])
+def test_update_speakers_reuses_the_saved_spelling(ctx, spelling, entered, other):
     user = _user()
-    db.session.add(Speaker(name="John Smith", user_id=user.id, use_count=3))
+    db.session.add(Speaker(name=spelling, user_id=user.id, use_count=3))
     db.session.commit()
     rec = _recording(user, SEGMENTS)
 
     r = _client(user).post(f"/recording/{rec.id}/update_speakers", json={
-        "speaker_map": {"SPEAKER_00": {"name": "john smith"}, "SPEAKER_01": {"name": "Ana"}},
+        "speaker_map": {"SPEAKER_00": {"name": entered}, "SPEAKER_01": {"name": other}},
     })
     assert r.status_code == 200
     saved = json.loads(db.session.get(Recording, rec.id).transcription)
-    assert [s["speaker"] for s in saved] == ["John Smith", "Ana", "SPEAKER_02"]
+    assert [s["speaker"] for s in saved] == [spelling, other, "SPEAKER_02"]
     rows = Speaker.query.filter_by(user_id=user.id).all()
-    assert sorted(s.name for s in rows) == ["Ana", "John Smith"]
-    assert next(s for s in rows if s.name == "John Smith").use_count == 4
-    assert db.session.get(Recording, rec.id).participants == "Ana, John Smith"
+    assert sorted(s.name for s in rows) == [other, spelling]
+    assert next(s for s in rows if s.name == spelling).use_count == 4
+    assert db.session.get(Recording, rec.id).participants == f"{other}, {spelling}"
 
 
 def test_two_labels_with_one_name_merge_into_one_speaker(ctx):
@@ -89,12 +96,13 @@ def test_two_labels_with_one_name_merge_into_one_speaker(ctx):
     assert Speaker.query.filter_by(user_id=user.id).count() == 1
 
 
+@pytest.mark.parametrize("name", ["Ana", "Анна"], ids=["ascii", "cyrillic"])
 @pytest.mark.parametrize("route", ["update_speakers", "update_transcript"])
-def test_both_routes_update_voice_profiles_and_snippets(ctx, route):
+def test_both_routes_update_voice_profiles_and_snippets(ctx, route, name):
     from src.models import SpeakerVoiceSample
     user = _user()
     rec = _recording(user, SEGMENTS, embeddings={"SPEAKER_00": EMB, "SPEAKER_01": EMB})
-    body = {"speaker_map": {"SPEAKER_00": {"name": "Ana"}}}
+    body = {"speaker_map": {"SPEAKER_00": {"name": name}}}
     if route == "update_transcript":
         staged = json.loads(rec.transcription)
         staged[2]["speaker"] = "SPEAKER_00"   # a staged per-line reassignment
@@ -107,15 +115,15 @@ def test_both_routes_update_voice_profiles_and_snippets(ctx, route):
         r = _client(user).post(f"/recording/{rec.id}/{route}", json=body)
 
     assert r.status_code == 200
-    ana = Speaker.query.filter_by(user_id=user.id, name="Ana").first()
+    speaker = Speaker.query.filter_by(user_id=user.id, name=name).one()
     samples = SpeakerVoiceSample.query.filter_by(recording_id=rec.id).all()
-    assert [(s.speaker_id, s.label, s.source) for s in samples] == [(ana.id, "SPEAKER_00", "confirmed")]
-    assert ana.average_embedding is not None and ana.embedding_count == 1
+    assert [(s.speaker_id, s.label, s.source) for s in samples] == [(speaker.id, "SPEAKER_00", "confirmed")]
+    assert speaker.average_embedding is not None and speaker.embedding_count == 1
     snip.assert_called_once()
-    assert snip.call_args.args[1] == {"SPEAKER_00": {"name": "Ana"}}
+    assert snip.call_args.args[1] == {"SPEAKER_00": {"name": name}}
     saved = json.loads(db.session.get(Recording, rec.id).transcription)
     if route == "update_transcript":
-        assert saved[2]["speaker"] == "Ana"
+        assert saved[2]["speaker"] == name
 
 
 def test_is_me_without_a_name_uses_the_account_name(ctx):

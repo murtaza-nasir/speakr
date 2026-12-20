@@ -29,8 +29,10 @@ def find_user_speaker(user_id, name):
     """
     if not name or is_generic_speaker_label(name):
         return None
+    # Use the same casing rules on both sides, including the database locale.
+    lower = func.speakr_lower if db.engine.dialect.name == 'sqlite' else func.lower
     return (Speaker.query
-            .filter(Speaker.user_id == user_id, func.lower(Speaker.name) == name.strip().lower())
+            .filter(Speaker.user_id == user_id, lower(Speaker.name) == lower(name.strip()))
             .order_by(Speaker.use_count.desc(), Speaker.id.asc())
             .first())
 
