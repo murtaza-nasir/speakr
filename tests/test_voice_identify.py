@@ -318,7 +318,9 @@ def test_an_administrator_sets_the_permission(world):
             answer = client.put(f"/admin/users/{world['owner']}", json={"can_use_voice_identify": True})
             assert answer.status_code == 200 and answer.get_json()["can_use_voice_identify"] is True
             assert db.session.get(User, world["owner"]).can_use_voice_identify is True
-            listed = client.get("/admin/users?per_page=500").get_json()
+            # Searched by name: the suite creates more users than one page holds.
+            owner_name = db.session.get(User, world["owner"]).username
+            listed = client.get("/admin/users", query_string={"search": owner_name}).get_json()
             row = next(u for u in listed["users"] if u["id"] == world["owner"])
             assert row["can_use_voice_identify"] is True
             refused = client.put(f"/admin/users/{world['owner']}", json={"can_use_voice_identify": "yes"})
