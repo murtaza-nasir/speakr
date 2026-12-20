@@ -19,7 +19,6 @@ from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from sqlalchemy import select
 from sqlalchemy.orm import load_only
-from sqlalchemy.exc import IntegrityError
 
 from src.database import db
 from src.utils.filenames import content_disposition, download_extension, download_fallback_name
