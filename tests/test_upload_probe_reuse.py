@@ -228,7 +228,7 @@ def test_probe_upload_marks_a_repaired_probe_for_chunking(tmp_path):
     path = tmp_path / "rec.webm"
     path.write_bytes(b"x" * 100)
     info = CodecInfo(_codec(audio_codec="opus", format_name="matroska,webm"),
-                     probe_data=ProbeData({}, stderr=""))
+                     probe_data=ProbeData({}, stderr=""), repaired=True)
     with app.app_context(), \
          patch.object(recording_ingestion, "get_codec_info", side_effect=FFProbeError("EBML header not found")), \
          patch.object(recording_ingestion, "try_repair_malformed_webm", return_value=info):

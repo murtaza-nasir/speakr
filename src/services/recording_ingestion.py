@@ -670,11 +670,6 @@ def probe_upload(*, filepath, original_filename):
         if os.path.splitext(original_filename)[1].lower() in ('.webm', '.weba', '.mkv', '.mka'):
             repaired_info = try_repair_malformed_webm(filepath, timeout=probe_timeout)
             if repaired_info is not None:
-                if getattr(repaired_info, 'repaired', None) is False:
-                    try:
-                        repaired_info.repaired = True
-                    except (AttributeError, TypeError):
-                        pass
                 codec_info = repaired_info
                 probe_error = None
                 current_app.logger.info(f"Recovered malformed WebM header for {loggable_path(filepath)}; probe succeeded after trim")
