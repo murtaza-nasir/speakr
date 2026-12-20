@@ -47,6 +47,20 @@ from src.utils.rate_limit import make_rate_limit as _make_rate_limit
 rate_limit = _make_rate_limit(lambda: limiter)
 
 
+TOKEN_NAME_MAX_LENGTH = 100
+
+
+def _token_name_error(value):
+    """The 400 answer for a token name that is not a string or too long, else None."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return jsonify(api_error('field_must_be_string', field='name')), 400
+    if len(value) > TOKEN_NAME_MAX_LENGTH:
+        return jsonify(api_error('token_name_too_long', max=TOKEN_NAME_MAX_LENGTH)), 400
+    return None
+
+
 def generate_token():
     """
     Generate a secure random API token.
@@ -98,10 +112,9 @@ def create_token():
     name = data.get('name', 'Unnamed Token')
     if name is None:
         name = 'Unnamed Token'
-    if not isinstance(name, str):
-        return jsonify(api_error('field_must_be_string', field='name')), 400
-    if len(name) > 100:
-        return jsonify(api_error('token_name_too_long', max=100)), 400
+    name_error = _token_name_error(name)
+    if name_error:
+        return name_error
     expires_in_days = data.get('expires_in_days', 0)
 
     # Validate expiration
@@ -262,7 +275,11 @@ def update_token(token_id):
 
         return body_error
     new_name = data.get('name')
-    if 'scopes' not in data and not new_name:
+    name_error = _token_name_error(new_name)
+    if name_error:
+        return name_error
+    usable_name = new_name if isinstance(new_name, str) and new_name.strip() else None
+    if 'scopes' not in data and not usable_name:
         return jsonify(api_error('name_required')), 400
 
     # Scopes can only be narrowed (mailr spec G1): a wider set needs a new
@@ -286,8 +303,8 @@ def update_token(token_id):
                             'code': 'invalid_parameter'}), 400
         api_token.scopes = new_value
 
-    if new_name:
-        api_token.name = new_name
+    if usable_name:
+        api_token.name = usable_name
     from src.services import audit
     audit.record_in_tx('token.changed', details={
         'token_id': api_token.id, 'scopes': api_token.scope_list if 'scopes' in data else None})
