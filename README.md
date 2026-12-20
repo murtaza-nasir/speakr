@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.7-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.8-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -244,7 +244,16 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.7)
+## Latest Release (v0.12.8)
+
+- SSO group rules: access and the administrator role can be decided by the groups of the identity provider, with `SSO_ALLOWED_GROUPS`, `SSO_ADMIN_GROUPS`, `SSO_GROUPS_CLAIM` and `SSO_SCOPES`. The settings for Microsoft Entra ID, Keycloak, Authentik and Authelia are in the [SSO guide](https://murtaza-nasir.github.io/speakr/admin-guide/sso-setup/#access-and-administrators-from-groups).
+- Attachment extensions: an administrator can limit the extensions of attached files in Admin > System settings (`allowed_attachment_extensions`).
+- Fixed on SQLite: a saved speaker, tag, group or username with a capital letter outside ASCII, such as "Иван" or "Élodie", is found by its name again. Duplicate speakers from earlier versions can be merged with `scripts/merge_duplicate_speakers.py`; see [troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting/).
+- Fixed: the admin dashboard in Safari on iPhone, the advice for a "File too large" error, and repeated uploads to the transcription service after a 504 answer.
+- Merge: at most 20 recordings can be merged at once, deleting the originals is offered only to users who may delete recordings, and the storage quota is checked.
+- Security: the session is renewed at sign-in, native SSO sign-in and attachment handling are checked more strictly, a tag or folder filter is applied only for tags and folders that the user can see, and the addresses of the meeting bot service are validated.
+
+### v0.12.7
 
 - API v1 user preferences: `GET /api/v1/users/me` now returns saved AI prompt, language, calendar extraction, and summary-notes preferences (`summary_prompt`, `title_prompt`, `transcription_language`, `output_language`, `extract_events`, `summary_include_notes`) so native mobile clients load your existing account settings accurately.
 - API v1 tag parity: `GET / POST / PUT /api/v1/tags` now persist and return full tag processing, retention, and watch-folder fields (`default_transcription_model`, `default_hotwords`, `default_initial_prompt`, `retention_days`, `protect_from_deletion`, `is_auto_process`) matching Speakr Web.
@@ -265,19 +274,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - Merge: when recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording. A merge is refused when the recordings together have more files than the limit per recording.
 - Processing queue: the panel is closed when the last row is cleared.
 
-### v0.12.4
 
-- Local voice embeddings: for a transcription service that returns speaker labels without voice embeddings, the embeddings can be computed inside Speakr with an included CPU model (CAM++). Speakers of a chunked recording are then matched across chunks, and names are suggested from saved voice profiles. The setting is off by default and is switched on in Admin > System settings. See the [model configuration guide](https://murtaza-nasir.github.io/speakr/admin-guide/model-configuration).
-- Automatic transcript corrections: a recurring misspelling of a name or term can be corrected with a rule in Account > Prompt options. The rules are applied to each new transcript before the summary is written.
-- Tencent: enrolled speakers can be recognized by name. The enrolled voiceprint IDs are entered in the Tencent model profile.
-- OpenAI Transcribe: several expected languages can be entered as Language hints in the advanced options of a model profile.
-- Third-party notices: the components included in Speakr and their licenses are listed in `THIRD-PARTY-NOTICES.md`.
-- Fixed: overlapping turns of one speaker are counted once toward the speech minimum for chunk matching, and speech of a second speaker is excluded from the reference clips used for diarization of later chunks.
-
-
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.7) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.8) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
