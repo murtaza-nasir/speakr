@@ -14,7 +14,8 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from statistics import median
 
-from sqlalchemy import case, extract
+from sqlalchemy import case, extract, literal_column
+from sqlalchemy.orm import load_only
 
 from src.database import db
 from src.models import Recording, TokenUsage, TranscriptionUsage, User
@@ -25,6 +26,9 @@ RANGES = (7, 30, 90)
 SOURCES = ('upload', 'recording', 'merge', 'other')
 _SOURCE_MAP = {'upload': 'upload', 'auto_process': 'upload', 'recording': 'recording',
                'recording_session': 'recording', 'merge': 'merge'}
+# The columns the overview reads. The two budget columns are loaded for
+# budget.usage_summaries; this module does not read them itself.
+_USER_COLUMNS = ('id', 'username', 'storage_quota_mb', 'monthly_token_budget', 'monthly_transcription_budget')
 
 
 def _source(value):
@@ -38,36 +42,105 @@ def _days(start, end):
         d += timedelta(days=1)
 
 
-def _usage_window(start, end):
-    """Tokens, cost and transcription seconds between two dates, inclusive."""
-    tok = db.session.query(TokenUsage.operation_type, db.func.sum(TokenUsage.total_tokens),
-                           db.func.sum(TokenUsage.cost), db.func.sum(TokenUsage.request_count),
-                           db.func.sum(TokenUsage.cached_tokens), db.func.sum(TokenUsage.cache_write_tokens)) \
-        .filter(TokenUsage.date >= start, TokenUsage.date <= end).group_by(TokenUsage.operation_type).all()
-    tr = db.session.query(db.func.sum(TranscriptionUsage.audio_duration_seconds),
-                          db.func.sum(TranscriptionUsage.estimated_cost)) \
-        .filter(TranscriptionUsage.date >= start, TranscriptionUsage.date <= end).first()
-    out = {'llm_cost': 0.0, 'embedding_cost': 0.0, 'ai_requests': 0, 'cache_reads': 0, 'cache_writes': 0,
-           'transcription_seconds': int(tr[0] or 0), 'transcription_cost': float(tr[1] or 0)}
-    for op, _tokens, cost, requests, cached, written in tok:
-        out['cache_reads'] += int(cached or 0)
-        out['cache_writes'] += int(written or 0)
-        if token_tracker.is_embedding_op(op):
-            out['embedding_cost'] += float(cost or 0)
-        else:
-            out['llm_cost'] += float(cost or 0)
-            out['ai_requests'] += int(requests or 0)
-    out['cost'] = round(out['llm_cost'] + out['embedding_cost'] + out['transcription_cost'], 6)
-    return out
+def _iso_day(value):
+    """A calendar day from a SQL date or text result, as YYYY-MM-DD."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)[:10]
 
 
-def _recordings_window(start, end):
-    """Recordings created between two dates: count and active users."""
+def _day_expression(column):
+    """The UTC calendar day of a datetime column as YYYY-MM-DD text.
+
+    SQLite's date() returns text and PostgreSQL's to_char returns text.
+    None on a dialect with neither, where the caller falls back to reading
+    the recording rows and bucketing in Python.
+    """
+    dialect = db.engine.dialect.name
+    if dialect == 'sqlite':
+        return db.func.date(column)
+    if dialect == 'postgresql':
+        return db.func.to_char(column, literal_column("'YYYY-MM-DD'"))
+    return None
+
+
+def _empty_window():
+    return {'llm_cost': 0.0, 'embedding_cost': 0.0, 'ai_requests': 0, 'cache_reads': 0, 'cache_writes': 0,
+            'transcription_seconds': 0, 'transcription_cost': 0.0}
+
+
+def _usage_windows(start, today, prev_start):
+    """Tokens, cost and transcription seconds for the range and the one before it.
+
+    The two ranges are adjacent (prev_start..start-1 and start..today), so
+    both are read with one grouped token query and one transcription query,
+    splitting the sums on TokenUsage.date >= start.
+    """
+    cur, prev = _empty_window(), _empty_window()
+
+    def sum_when(condition, column):
+        return db.func.sum(case((condition, column), else_=0))
+
+    tok_cur = TokenUsage.date >= start
+    tok_prev = TokenUsage.date < start
+    tok = db.session.query(
+        TokenUsage.operation_type,
+        sum_when(tok_cur, TokenUsage.cost),
+        sum_when(tok_cur, TokenUsage.request_count),
+        sum_when(tok_cur, TokenUsage.cached_tokens),
+        sum_when(tok_cur, TokenUsage.cache_write_tokens),
+        sum_when(tok_prev, TokenUsage.cost),
+        sum_when(tok_prev, TokenUsage.request_count),
+        sum_when(tok_prev, TokenUsage.cached_tokens),
+        sum_when(tok_prev, TokenUsage.cache_write_tokens),
+    ).filter(TokenUsage.date >= prev_start, TokenUsage.date <= today) \
+     .group_by(TokenUsage.operation_type).all()
+    for op, c_cost, c_requests, c_cached, c_written, p_cost, p_requests, p_cached, p_written in tok:
+        embedding = token_tracker.is_embedding_op(op)
+        for out, cost, requests, cached, written in (
+                (cur, c_cost, c_requests, c_cached, c_written),
+                (prev, p_cost, p_requests, p_cached, p_written)):
+            out['cache_reads'] += int(cached or 0)
+            out['cache_writes'] += int(written or 0)
+            if embedding:
+                out['embedding_cost'] += float(cost or 0)
+            else:
+                out['llm_cost'] += float(cost or 0)
+                out['ai_requests'] += int(requests or 0)
+
+    tr_cur = TranscriptionUsage.date >= start
+    tr_prev = TranscriptionUsage.date < start
+    tr = db.session.query(
+        sum_when(tr_cur, TranscriptionUsage.audio_duration_seconds),
+        sum_when(tr_cur, TranscriptionUsage.estimated_cost),
+        sum_when(tr_prev, TranscriptionUsage.audio_duration_seconds),
+        sum_when(tr_prev, TranscriptionUsage.estimated_cost),
+    ).filter(TranscriptionUsage.date >= prev_start, TranscriptionUsage.date <= today).first()
+    for out, seconds, cost in ((cur, tr[0], tr[1]), (prev, tr[2], tr[3])):
+        out['transcription_seconds'] = int(seconds or 0)
+        out['transcription_cost'] = float(cost or 0)
+
+    for out in (cur, prev):
+        out['cost'] = round(out['llm_cost'] + out['embedding_cost'] + out['transcription_cost'], 6)
+    return cur, prev
+
+
+def _recordings_windows(start, today, prev_start):
+    """Recordings created in the range and the one before it: count and active users."""
     lo = datetime.combine(start, datetime.min.time())
-    hi = datetime.combine(end + timedelta(days=1), datetime.min.time())
-    count, users = db.session.query(db.func.count(Recording.id), db.func.count(db.distinct(Recording.user_id))) \
-        .filter(Recording.created_at >= lo, Recording.created_at < hi).first()
-    return int(count or 0), int(users or 0)
+    hi = datetime.combine(today + timedelta(days=1), datetime.min.time())
+    prev_lo = datetime.combine(prev_start, datetime.min.time())
+    row = db.session.query(
+        db.func.count(case((Recording.created_at >= lo, Recording.id))),
+        db.func.count(db.func.distinct(case((Recording.created_at >= lo, Recording.user_id)))),
+        db.func.count(case((Recording.created_at < lo, Recording.id))),
+        db.func.count(db.func.distinct(case((Recording.created_at < lo, Recording.user_id)))),
+    ).filter(Recording.created_at >= prev_lo, Recording.created_at < hi).first()
+    return (int(row[0] or 0), int(row[1] or 0)), (int(row[2] or 0), int(row[3] or 0))
 
 
 def _monthly_cost(months, today):
@@ -112,30 +185,70 @@ def build_overview(days=30, today=None):
     hi = datetime.combine(today + timedelta(days=1), datetime.min.time())
 
     # ---- headline numbers, this range against the one before it
-    cur, prev = _usage_window(start, today), _usage_window(prev_start, prev_end)
-    rec_cur, users_cur = _recordings_window(start, today)
-    rec_prev, users_prev = _recordings_window(prev_start, prev_end)
+    cur, prev = _usage_windows(start, today, prev_start)
+    (rec_cur, users_cur), (rec_prev, users_prev) = _recordings_windows(start, today, prev_start)
     storage = db.session.query(db.func.coalesce(db.func.sum(Recording.file_size), 0)) \
         .filter(Recording.audio_deleted_at.is_(None)).scalar() or 0
 
     # ---- recordings per day by source, processing time, failure rate
     daily_rec = {d.isoformat(): {'date': d.isoformat(), **{s: 0 for s in SOURCES}, 'failed': 0}
                  for d in _days(start, today)}
-    durations = []
     failed = 0
-    rows = db.session.query(Recording.created_at, Recording.processing_source, Recording.status,
-                            Recording.processing_time_seconds) \
-        .filter(Recording.created_at >= lo, Recording.created_at < hi).all()
-    for created, source, status, seconds in rows:
-        day = daily_rec.get(created.date().isoformat())
-        if day is None:
-            continue
-        day[_source(source)] += 1
-        if status == 'FAILED':
-            day['failed'] += 1
-            failed += 1
-        if status == 'COMPLETED' and seconds:
-            durations.append(seconds)
+    duration_count = 0
+    day_expr = _day_expression(Recording.created_at)
+    range_filter = (Recording.created_at >= lo, Recording.created_at < hi)
+    if day_expr is not None:
+        failed_case = case((Recording.status == 'FAILED', 1), else_=0)
+        timed = ((Recording.status == 'COMPLETED')
+                 & Recording.processing_time_seconds.isnot(None)
+                 & (Recording.processing_time_seconds != 0))
+        timed_case = case((timed, 1), else_=0)
+        rows = db.session.query(
+            day_expr, Recording.processing_source, db.func.count(Recording.id),
+            db.func.sum(failed_case), db.func.sum(timed_case)) \
+            .filter(*range_filter).group_by(day_expr, Recording.processing_source).all()
+        for day_value, source, count, failed_count, timed_count in rows:
+            day = daily_rec.get(_iso_day(day_value))
+            if day is None:
+                continue
+            day[_source(source)] += int(count or 0)
+            day['failed'] += int(failed_count or 0)
+            failed += int(failed_count or 0)
+            duration_count += int(timed_count or 0)
+    else:
+        # Dialects without a date expression keep the row scan, with only
+        # the four columns the buckets and median need.
+        rows = db.session.query(
+            Recording.created_at, Recording.processing_source,
+            Recording.status, Recording.processing_time_seconds) \
+            .filter(*range_filter).all()
+        for created, source, status, seconds in rows:
+            day = daily_rec.get(created.date().isoformat())
+            if day is None:
+                continue
+            day[_source(source)] += 1
+            if status == 'FAILED':
+                day['failed'] += 1
+                failed += 1
+            if status == 'COMPLETED' and seconds:
+                duration_count += 1
+
+    # Exact median from the one or two middle values, read with LIMIT/OFFSET
+    # on both SQLite and PostgreSQL. statistics.median keeps the same rule
+    # (avg of the two middle values for an even count) and int() the same
+    # truncation as before.
+    median_seconds = None
+    if duration_count:
+        lower = (duration_count - 1) // 2
+        upper = duration_count // 2
+        middle = [value for value, in db.session.query(Recording.processing_time_seconds)
+                  .filter(*range_filter, Recording.status == 'COMPLETED',
+                          Recording.processing_time_seconds.isnot(None),
+                          Recording.processing_time_seconds != 0)
+                  .order_by(Recording.processing_time_seconds)
+                  .offset(lower).limit(upper - lower + 1)]
+        if middle:
+            median_seconds = int(median(middle))
 
     # ---- model usage per day by operation, transcription minutes per day
     # Embedding tokens run an order of magnitude above the rest, so they are
@@ -191,15 +304,23 @@ def build_overview(days=30, today=None):
     model_rows = sorted(models.values(), key=lambda r: (-r['cost'], -r['tokens'], -r['minutes'], r['model']))
 
     # ---- one row per user
-    rec_by_user = {uid: (int(n or 0), int(size or 0), last) for uid, n, size, last in db.session.query(
-        Recording.user_id, db.func.count(Recording.id),
-        db.func.coalesce(db.func.sum(case((Recording.audio_deleted_at.is_(None), Recording.file_size), else_=0)), 0),
-        db.func.max(Recording.created_at)).group_by(Recording.user_id)}
-    all_users = User.query.order_by(User.username).all()
+    rec_agg = db.session.query(
+        Recording.user_id.label('user_id'),
+        db.func.count(Recording.id).label('recording_count'),
+        db.func.coalesce(db.func.sum(case((Recording.audio_deleted_at.is_(None), Recording.file_size), else_=0)), 0) \
+            .label('recording_storage'),
+        db.func.max(Recording.created_at).label('last_recording_at'),
+    ).group_by(Recording.user_id).subquery()
+    user_rows = db.session.query(
+        User, rec_agg.c.recording_count, rec_agg.c.recording_storage, rec_agg.c.last_recording_at) \
+        .outerjoin(rec_agg, rec_agg.c.user_id == User.id) \
+        .options(load_only(*[getattr(User, name) for name in _USER_COLUMNS])) \
+        .order_by(User.username).all()
+    all_users = [row[0] for row in user_rows]
     summaries = budget.usage_summaries(all_users, today)
     users = []
-    for u in all_users:
-        n, size, last = rec_by_user.get(u.id, (0, 0, None))
+    for u, rec_n, rec_size, last in user_rows:
+        n, size = int(rec_n or 0), int(rec_size or 0)
         tok, tra = summaries[u.id]['tokens'], summaries[u.id]['transcription']
         users.append({
             'id': u.id, 'username': u.username, 'recordings': n, 'storage': size,
@@ -229,10 +350,10 @@ def build_overview(days=30, today=None):
         },
         'activity': {
             'daily': list(daily_rec.values()),
-            'created': len(rows),
+            'created': rec_cur,
             'failed': failed,
-            'failure_rate': round(failed / len(rows) * 100, 1) if rows else None,
-            'median_processing_seconds': int(median(durations)) if durations else None,
+            'failure_rate': round(failed / rec_cur * 100, 1) if rec_cur else None,
+            'median_processing_seconds': median_seconds,
         },
         'usage': {
             'daily': list(daily_use.values()),
