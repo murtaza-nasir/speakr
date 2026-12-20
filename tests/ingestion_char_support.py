@@ -19,6 +19,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import uuid
 import warnings
@@ -43,6 +44,11 @@ app.config["WTF_CSRF_ENABLED"] = False
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ingestion_characterization.json"
 RECORD = os.environ.get("INGEST_CHAR_RECORD") == "1"
+
+needs_ffmpeg = pytest.mark.skipif(
+    not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
+    reason="ffmpeg and ffprobe are not installed",
+)
 
 MB = 1024 * 1024
 
