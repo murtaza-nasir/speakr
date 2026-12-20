@@ -146,7 +146,8 @@ With `SSO_ALLOWED_GROUPS` set, the rule applies wherever an SSO identity is pres
 
 Each refusal is recorded in the [audit log](audit-log.md) as `auth.login.failed` with the reason `sso_group_not_allowed`.
 
-An access token of another app must hold the group claim itself. No UserInfo request is made for such a token, so a token without the claim is refused while `SSO_ALLOWED_GROUPS` is set. The provider is then configured to add the claim to the access tokens of that app.
+!!! warning "Access tokens need the group claim too"
+    With `SSO_ALLOWED_GROUPS` set, the access token of another app (Open WebUI, a mail client, the direct sign-in of a mobile app) must hold the group claim itself. No UserInfo request is made for such a token, so a token without the claim is refused with `401`, and the token exchange answers `403` with the code `sso_group_not_allowed`. Configure the provider to add the claim to the access tokens of each such app before you set `SSO_ALLOWED_GROUPS`. A refused token is named in the log with the missing claim.
 
 A sign-in with a password is not checked against the groups. With `SSO_DISABLE_PASSWORD_LOGIN=true`, regular users sign in through SSO only, and the groups then decide who has access.
 
