@@ -21,8 +21,9 @@ TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(TEST_DIR)
 sys.path.insert(0, PROJECT_ROOT)
 
+from tests.support import needs_ffmpeg  # noqa: E402
 from tests.video_pipeline_support import (  # noqa: E402
-    make_audio, make_video, needs_ffmpeg, run_incognito_video, run_video_transcription)
+    make_audio, make_video, run_incognito_video, run_video_transcription)
 
 
 def read_file(rel_path):
@@ -212,7 +213,3 @@ class TestDocumentation(unittest.TestCase):
     def test_env_example_commented_out_by_default(self):
         """The env example has the option commented out (opt-in)."""
         self.assertIn('# VIDEO_PASSTHROUGH_ASR=false', ENV_EXAMPLE)
-
-
-if __name__ == '__main__':
-    unittest.main(verbosity=2)

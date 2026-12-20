@@ -28,6 +28,8 @@ from src.services.transcription.connectors.openai_transcribe import OpenAITransc
 from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector  # noqa: E402
 from src.services.transcription.connectors.openasr import OpenASRTranscriptionConnector  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("disable_csrf")
+
 
 # Connectors that read request.language and pass it to the provider.
 FORWARDS_LANGUAGE = [
@@ -59,14 +61,6 @@ class _StubConnector:
 
     def supports(self, capability):
         return False
-
-
-@pytest.fixture(autouse=True)
-def _disable_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
 
 
 @pytest.fixture

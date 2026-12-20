@@ -599,11 +599,3 @@ def test_prepare_local_audio_always_reuploads_staging():
     assert success is True
     storage.s3.upload_local_file.assert_called_once()
     assert recording._funasr_staging_keys == ['funasr/1/source.wav']
-
-
-if __name__ == '__main__':
-    test_transcription_request_has_no_file_urls_field()
-    test_transcription_request_extra_options_pass_through()
-    test_funasr_connector_reads_urls_from_extra_options()
-    test_funasr_connector_raises_when_no_url()
-    print('\nAll 4 standalone FunASR tests passed.')

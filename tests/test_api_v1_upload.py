@@ -72,7 +72,3 @@ def main():
     except AssertionError as e:
         print(f"\n❌ FAIL: {e}")
         sys.exit(1)
-
-
-if __name__ == "__main__":
-    main()

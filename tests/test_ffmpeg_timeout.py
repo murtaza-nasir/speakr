@@ -64,16 +64,3 @@ def test_ffprobe_probe_defaults_to_a_bounded_timeout():
     with mock.patch("src.utils.ffprobe.subprocess.Popen", return_value=FakeProc()):
         ffprobe.probe("/tmp/x.mp3")  # no timeout arg
         assert captured["timeout"] is not None and captured["timeout"] > 0
-
-
-if __name__ == "__main__":
-    failures = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print(f"PASS {name}")
-            except AssertionError as e:
-                failures += 1
-                print(f"FAIL {name}: {e}")
-    sys.exit(1 if failures else 0)

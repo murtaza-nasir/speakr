@@ -22,7 +22,8 @@ from src.app import app
 from src.utils.ffmpeg_utils import FFmpegNotFoundError, FFmpegTimeoutError
 from src.utils.ffprobe import FFProbeError, FFProbeNotFoundError, FFProbeTimeoutError
 
-from tests.video_pipeline_support import make_audio, make_video, needs_ffmpeg, run_incognito_video
+from tests.support import needs_ffmpeg
+from tests.video_pipeline_support import make_audio, make_video, run_incognito_video
 
 
 # --- a probe that fails ----------------------------------------------------------------------------------

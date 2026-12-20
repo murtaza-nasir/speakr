@@ -37,7 +37,3 @@ def test_fresh_install_seeds_the_constant():
             "the seeded admin_default_summary_prompt drifted from "
             "src.config.prompts.DEFAULT_SUMMARY_PROMPT"
         )
-
-
-if __name__ == "__main__":
-    sys.exit(__import__("pytest").main([__file__, "-q"]))

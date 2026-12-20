@@ -158,11 +158,3 @@ def teardown_module(module):
         for g in Group.query.filter(Group.name.like("group_%")).all():
             db.session.delete(g)
         db.session.commit()
-
-
-if __name__ == "__main__":
-    test_users_me_returns_authenticated_user()
-    test_users_me_includes_group_memberships()
-    test_users_me_requires_auth()
-    test_openapi_documents_users_me()
-    print("All /api/v1/users/me tests passed.")

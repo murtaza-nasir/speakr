@@ -270,21 +270,3 @@ def run_comprehensive_test():
     
     print(f"\n📊 Test Results: {passed} passed, {failed} failed")
     return failed == 0
-
-if __name__ == "__main__":
-    print("🚀 Starting JSON Preprocessing Tests for Speakr App\n")
-    
-    # Run the comprehensive manual test
-    manual_success = run_comprehensive_test()
-    
-    print("\n" + "="*60)
-    print("🔬 Running Unit Tests")
-    print("="*60)
-    
-    # Run the unit tests
-    unittest.main(argv=[''], exit=False, verbosity=2)
-    
-    if manual_success:
-        print("\n🎉 All tests completed! JSON preprocessing should handle LLM response issues gracefully.")
-    else:
-        print("\n⚠️  Some tests failed. Please review the implementation.")

@@ -9,10 +9,10 @@ import uuid
 import pytest
 
 from tests.audit_log_support import (  # noqa: E402
-    PASSWORD, app, audit, client_for, db, make_recording, make_user, max_id, names, remove_users,
+    app, audit, client_for, db, make_recording, make_user, max_id, names, remove_users,
     reset_audit_settings, rows_after, set_setting,
 )
-from src.models import Group, GroupMembership, LoginFailure, SystemSetting, User  # noqa: E402
+from src.models import Group, GroupMembership, SystemSetting  # noqa: E402
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True

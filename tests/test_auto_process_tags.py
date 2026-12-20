@@ -628,7 +628,3 @@ class TestAutoProcessEdgeCases(unittest.TestCase):
 
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(os.path.isdir(folder_path))
-
-
-if __name__ == '__main__':
-    unittest.main()

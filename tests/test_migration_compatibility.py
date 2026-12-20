@@ -260,7 +260,3 @@ class TestMigrationCompatibility(unittest.TestCase):
             f"is added, and the rebuild then drops it. Alter the column in place "
             f"with the helpers in src/utils/database.py instead."
         )
-
-
-if __name__ == '__main__':
-    unittest.main()

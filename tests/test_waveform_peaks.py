@@ -35,10 +35,10 @@ import src.api.recordings as rec_module
 import src.services.waveform_peaks as peaks
 from src.app import app, db
 from src.models import InternalShare, Recording, User
+from tests.support import needs_ffmpeg
 
 app.config["WTF_CSRF_ENABLED"] = False
 
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
 
 _PREFIX = "peaks"
 RATE = 8000

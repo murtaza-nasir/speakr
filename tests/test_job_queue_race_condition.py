@@ -220,26 +220,3 @@ def test_multiple_jobs_fair_distribution():
             db.session.commit()
             _delete_user(db, User, user_id)
             db.session.commit()
-
-
-if __name__ == '__main__':
-    print("=" * 60)
-    print("Job Queue Race Condition Tests")
-    print("=" * 60)
-
-    try:
-        test_atomic_job_claiming()
-        test_multiple_jobs_fair_distribution()
-
-        print("\n" + "=" * 60)
-        print("All tests passed!")
-        print("=" * 60)
-
-    except AssertionError as e:
-        print(f"\n[FAIL] Test failed: {e}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"\n[ERROR] Unexpected error: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)

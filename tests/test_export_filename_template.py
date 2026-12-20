@@ -393,9 +393,3 @@ def test_account_post_rejects_path_separators():
         db.session.expire_all()
         # Original template untouched.
         assert db.session.get(User, user.id).export_filename_template == "{{title}}"
-
-
-if __name__ == "__main__":
-    # Legacy standalone invocation support (mirrors other test files).
-    import pytest
-    sys.exit(pytest.main([__file__, "-v"]))

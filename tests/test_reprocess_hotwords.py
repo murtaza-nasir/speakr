@@ -272,7 +272,3 @@ def main():
 
     print(f"\nResults: {PASSED} passed, {FAILED} failed")
     return 0 if FAILED == 0 else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

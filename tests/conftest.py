@@ -9,6 +9,17 @@ import pytest
 
 
 @pytest.fixture
+def disable_csrf():
+    """Turn off CSRF verification for the test module that requests it."""
+    from src.app import app
+
+    previous = app.config.get("WTF_CSRF_ENABLED")
+    app.config["WTF_CSRF_ENABLED"] = False
+    yield
+    app.config["WTF_CSRF_ENABLED"] = previous
+
+
+@pytest.fixture
 def world():
     from tests.request_body_support import make_world
 

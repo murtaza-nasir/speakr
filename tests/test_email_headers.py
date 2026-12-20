@@ -41,9 +41,3 @@ def test_outbound_mail_has_date_and_message_id():
 def test_message_id_domain_follows_from_address():
     msg = _capture_send('alerts@speakr.example.com')
     assert msg['Message-ID'].strip().endswith('@speakr.example.com>'), msg['Message-ID']
-
-
-if __name__ == '__main__':
-    test_outbound_mail_has_date_and_message_id()
-    test_message_id_domain_follows_from_address()
-    print('OK')

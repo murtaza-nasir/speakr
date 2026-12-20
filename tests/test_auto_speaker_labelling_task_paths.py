@@ -33,8 +33,8 @@ from src.models import ProcessingJob, Recording, Speaker, SpeakerSnippet, User
 from src.models.transcription_usage import TranscriptionUsage
 from src.services.transcription.base import ConnectorSpecifications, TranscriptionResponse, TranscriptionSegment
 
-from tests.support import make_user
-from tests.video_pipeline_support import make_audio, needs_ffmpeg
+from tests.support import make_user, needs_ffmpeg
+from tests.video_pipeline_support import make_audio
 
 pytestmark = needs_ffmpeg
 

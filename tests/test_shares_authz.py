@@ -782,14 +782,6 @@ def teardown_module(module):
         db.session.commit()
 
 
-if __name__ == "__main__":
-    # Standalone run: create the schema (pytest's conftest session fixture does
-    # this automatically) before invoking pytest on this file.
-    from src.init_db import initialize_database
-    with app.app_context():
-        initialize_database(app)
-    import pytest as _pytest
-    raise SystemExit(_pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
 
 
 # =============================================================================

@@ -181,7 +181,3 @@ class TestCoerceSource(unittest.TestCase):
             coerce_source(source=object())
         with self.assertRaises(TypeError):
             coerce_source(uploaded_file=object())
-
-
-if __name__ == '__main__':
-    unittest.main()

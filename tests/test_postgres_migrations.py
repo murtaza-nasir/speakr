@@ -209,7 +209,3 @@ class TestDatabaseMigrations(unittest.TestCase):
                 self.assertEqual(engine_name, 'postgresql')
             else:
                 self.assertEqual(engine_name, 'sqlite')
-
-
-if __name__ == '__main__':
-    unittest.main()

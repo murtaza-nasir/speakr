@@ -597,17 +597,3 @@ def teardown_module(module):
                 db.session.delete(s)
             db.session.delete(u)
         db.session.commit()
-
-
-if __name__ == "__main__":
-    test_create_session_returns_session_id_and_makes_dir()
-    test_create_session_rejects_unsupported_mime_type()
-    test_chunk_upload_in_order_succeeds_and_advances_counter()
-    test_chunk_upload_out_of_order_returns_409_with_expected_index()
-    test_chunk_upload_rejects_empty_body()
-    test_finalize_creates_recording_and_enqueues_stitch_job()
-    test_finalize_rejects_when_no_chunks()
-    test_abort_removes_session_dir()
-    test_ownership_enforced_other_user_gets_404()
-    test_cleanup_auto_finalizes_with_chunks_expires_empty_and_rekicks_stalled()
-    print("All recording-session tests passed.")

@@ -100,7 +100,3 @@ class TestMp3XingRepair(unittest.TestCase):
         self.assertEqual(result.output_path, self.good)
         self.assertEqual(os.path.getsize(self.good), size_before)
         self.assertEqual(os.path.getmtime(self.good), mtime_before)
-
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)

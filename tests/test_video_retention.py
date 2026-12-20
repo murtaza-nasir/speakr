@@ -22,7 +22,8 @@ TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(TEST_DIR)
 sys.path.insert(0, PROJECT_ROOT)
 
-from tests.video_pipeline_support import make_video, needs_ffmpeg, run_video_transcription  # noqa: E402
+from tests.support import needs_ffmpeg  # noqa: E402
+from tests.video_pipeline_support import make_video, run_video_transcription  # noqa: E402
 
 
 class TestVideoRetentionConfig(unittest.TestCase):
@@ -330,7 +331,3 @@ def test_the_duration_is_repaired_from_the_extracted_audio_before_it_is_removed(
     run = run_video_transcription(video, retention=False, durations={extracted: [None, 3.0]})
     assert run.duration == 3.0
     assert not os.path.exists(extracted)
-
-
-if __name__ == '__main__':
-    unittest.main(verbosity=2)

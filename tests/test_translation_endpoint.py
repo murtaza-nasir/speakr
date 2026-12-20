@@ -8,15 +8,9 @@ from src.api import auth as auth_mod
 
 from tests.support import login as _login
 
+pytestmark = pytest.mark.usefixtures("disable_csrf")
+
 GOOD_PW = "Sup3rSecret!"
-
-
-@pytest.fixture(autouse=True)
-def _disable_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
 
 
 @pytest.fixture

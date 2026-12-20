@@ -45,8 +45,6 @@ PASSCODE = 'PassC0de9876'
 TEAMS_URL = f'https://teams.live.com/meet/9876543210123?p={PASSCODE}'
 MEET_URL = f'https://meet.google.com/abc-defg-hij?authuser={PASSCODE}'
 
-needs_ffmpeg = pytest.mark.skipif(not shutil.which('ffmpeg'), reason='ffmpeg is not installed')
-
 
 @pytest.fixture(autouse=True)
 def _download_dns(monkeypatch):

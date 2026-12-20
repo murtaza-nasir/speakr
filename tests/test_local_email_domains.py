@@ -16,15 +16,9 @@ from src.app import app, db
 from src.api import auth as auth_mod
 from src.models import User, SystemSetting
 
+pytestmark = pytest.mark.usefixtures("disable_csrf")
+
 PW = "Reg1ster-Pw!"
-
-
-@pytest.fixture(autouse=True)
-def _no_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
 
 
 @contextlib.contextmanager

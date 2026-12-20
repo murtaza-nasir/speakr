@@ -261,13 +261,6 @@ def teardown_module(module):
         db.session.commit()
 
 
-if __name__ == "__main__":
-    test_manifest_share_target_action()
-    test_share_target_missing_file_redirects_with_error_flag()
-    test_share_target_creates_recording_and_enqueues_job()
-    test_share_target_requires_login()
-    test_share_target_is_csrf_exempt()
-    print("All share-target tests passed.")
 
 
 def test_share_target_is_limited_per_user():
