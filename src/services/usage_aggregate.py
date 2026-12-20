@@ -14,7 +14,7 @@ session is committed at the end, as the tracking services always did.
 """
 
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +22,29 @@ from sqlalchemy.exc import IntegrityError
 from src.database import db
 
 logger = logging.getLogger(__name__)
+
+
+def daily_stats_window(days, today=None):
+    """(start date, ascending ISO dates) for the last ``days`` days."""
+    today = today or date.today()
+    start_date = today - timedelta(days=days - 1)
+    dates = []
+    current = start_date
+    while current <= today:
+        dates.append(current.isoformat())
+        current += timedelta(days=1)
+    return start_date, dates
+
+
+def recent_month_keys(months, today=None):
+    """(year, month) pairs for the last ``months`` calendar months, oldest first."""
+    today = today or date.today()
+    out = []
+    y, m = today.year, today.month
+    for _ in range(max(months, 1)):
+        out.append((y, m))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    return list(reversed(out))
 
 
 def find_daily_row(model, key):

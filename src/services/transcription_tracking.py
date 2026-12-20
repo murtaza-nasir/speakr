@@ -3,14 +3,14 @@ Transcription usage tracking service for monitoring audio transcription consumpt
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import date
 from typing import Dict, List
 
 from sqlalchemy import func, extract
 
 from src.database import db
 from src.models.transcription_usage import TranscriptionUsage
-from src.services.usage_aggregate import add_daily_usage
+from src.services.usage_aggregate import add_daily_usage, daily_stats_window, recent_month_keys
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ class TranscriptionTracker:
 
     def get_daily_stats(self, days: int = 30, user_id: int = None) -> List[Dict]:
         """Get daily transcription usage for charts."""
-        start_date = date.today() - timedelta(days=days - 1)
+        start_date, date_keys = daily_stats_window(days)
 
         query = db.session.query(
             TranscriptionUsage.date,
@@ -130,7 +130,7 @@ class TranscriptionTracker:
         for r in results:
             date_str = r.date.isoformat()
             if date_str not in stats:
-                stats[date_str] = {'date': date_str, 'total_seconds': 0, 'total_minutes': 0, 'cost': 0.0, 'by_connector': {}}
+                stats[date_str] = self._empty_daily_bucket(date_str)
             stats[date_str]['total_seconds'] += r.seconds or 0
             stats[date_str]['total_minutes'] = stats[date_str]['total_seconds'] // 60
             stats[date_str]['cost'] += r.cost or 0
@@ -140,16 +140,14 @@ class TranscriptionTracker:
             }
 
         # Fill in missing dates with zeros
-        all_dates = []
-        current = start_date
-        while current <= date.today():
-            date_str = current.isoformat()
-            if date_str not in stats:
-                stats[date_str] = {'date': date_str, 'total_seconds': 0, 'total_minutes': 0, 'cost': 0.0, 'by_connector': {}}
-            all_dates.append(date_str)
-            current += timedelta(days=1)
+        for date_str in date_keys:
+            stats.setdefault(date_str, self._empty_daily_bucket(date_str))
 
-        return [stats[d] for d in sorted(all_dates)]
+        return [stats[d] for d in sorted(date_keys)]
+
+    @staticmethod
+    def _empty_daily_bucket(date_str):
+        return {'date': date_str, 'total_seconds': 0, 'total_minutes': 0, 'cost': 0.0, 'by_connector': {}}
 
     def get_monthly_stats(self, months: int = 12) -> List[Dict]:
         """Get monthly transcription usage for charts."""
@@ -164,16 +162,13 @@ class TranscriptionTracker:
         # The last N calendar months up to this one, zeros included, so the
         # last entry is always the current month (it used to be the last
         # month WITH usage, which showed last month's total as "this month").
-        today = date.today()
         out = []
-        y, m = today.year, today.month
-        for _ in range(max(months, 1)):
+        for y, m in recent_month_keys(months):
             r = by_month.get((y, m))
             seconds = (r.seconds or 0) if r else 0
             out.append({'year': y, 'month': m, 'seconds': seconds, 'minutes': seconds // 60,
                         'cost': (r.cost or 0) if r else 0})
-            y, m = (y, m - 1) if m > 1 else (y - 1, 12)
-        return list(reversed(out))
+        return out
 
     def get_today_usage(self, user_id: int = None) -> Dict:
         """Get today's transcription usage."""

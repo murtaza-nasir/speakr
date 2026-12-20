@@ -3,13 +3,13 @@ Token usage tracking service for monitoring LLM API consumption and budget enfor
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import date
 from typing import Dict, List
 
 from sqlalchemy import func, extract
 
 from src.database import db
-from src.services.usage_aggregate import add_daily_usage
+from src.services.usage_aggregate import add_daily_usage, daily_stats_window, recent_month_keys
 from src.models.token_usage import TokenUsage
 
 logger = logging.getLogger(__name__)
@@ -96,7 +96,7 @@ class TokenTracker:
         ('llm_tokens'/'llm_cost' vs 'embedding_tokens'/'embedding_cost') so
         dashboards can render the two streams as independent series.
         """
-        start_date = date.today() - timedelta(days=days - 1)
+        start_date, date_keys = daily_stats_window(days)
 
         query = db.session.query(
             TokenUsage.date,
@@ -117,18 +117,7 @@ class TokenTracker:
         for r in results:
             date_str = r.date.isoformat()
             if date_str not in stats:
-                stats[date_str] = {
-                    'date': date_str,
-                    'total': 0,
-                    'cost': 0.0,
-                    'llm_tokens': 0,
-                    'llm_cost': 0.0,
-                    'embedding_tokens': 0,
-                    'embedding_cost': 0.0,
-                    'cached_tokens': 0,
-                    'cache_write_tokens': 0,
-                    'by_operation': {},
-                }
+                stats[date_str] = self._empty_daily_bucket(date_str)
             tokens = r.tokens or 0
             cost = r.cost or 0
             stats[date_str]['total'] += tokens
@@ -144,27 +133,25 @@ class TokenTracker:
             stats[date_str]['by_operation'][r.operation_type] = tokens
 
         # Fill in missing dates with zeros
-        all_dates = []
-        current = start_date
-        while current <= date.today():
-            date_str = current.isoformat()
-            if date_str not in stats:
-                stats[date_str] = {
-                    'date': date_str,
-                    'total': 0,
-                    'cost': 0.0,
-                    'llm_tokens': 0,
-                    'llm_cost': 0.0,
-                    'embedding_tokens': 0,
-                    'embedding_cost': 0.0,
-                    'cached_tokens': 0,
-                    'cache_write_tokens': 0,
-                    'by_operation': {},
-                }
-            all_dates.append(date_str)
-            current += timedelta(days=1)
+        for date_str in date_keys:
+            stats.setdefault(date_str, self._empty_daily_bucket(date_str))
 
-        return [stats[d] for d in sorted(all_dates)]
+        return [stats[d] for d in sorted(date_keys)]
+
+    @staticmethod
+    def _empty_daily_bucket(date_str):
+        return {
+            'date': date_str,
+            'total': 0,
+            'cost': 0.0,
+            'llm_tokens': 0,
+            'llm_cost': 0.0,
+            'embedding_tokens': 0,
+            'embedding_cost': 0.0,
+            'cached_tokens': 0,
+            'cache_write_tokens': 0,
+            'by_operation': {},
+        }
 
     def get_monthly_stats(self, months: int = 12) -> List[Dict]:
         """Get monthly token usage for charts.
@@ -214,17 +201,14 @@ class TokenTracker:
         # The last N calendar months up to this one, with zeros for months
         # without usage, so charts keep an even axis and the last entry is
         # always the current month (it used to be the last month WITH usage).
-        today = date.today()
         out = []
-        y, m = today.year, today.month
-        for _ in range(max(months, 1)):
+        for y, m in recent_month_keys(months):
             out.append(buckets.get((y, m)) or {
                 'year': y, 'month': m, 'tokens': 0, 'cost': 0.0,
                 'llm_tokens': 0, 'llm_cost': 0.0, 'embedding_tokens': 0, 'embedding_cost': 0.0,
                 'cached_tokens': 0, 'cache_write_tokens': 0,
             })
-            y, m = (y, m - 1) if m > 1 else (y - 1, 12)
-        return list(reversed(out))
+        return out
 
     def get_today_usage(self, user_id: int = None) -> Dict:
         """Get today's token usage, split into LLM and embedding buckets."""

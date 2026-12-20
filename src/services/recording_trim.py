@@ -42,6 +42,7 @@ from flask import current_app
 
 from src.database import db
 from src.services.storage.service import get_storage_service
+from src.utils.files import safe_unlink
 
 # Shortest audio a trim may keep, in seconds.
 MIN_KEPT_SECONDS = 1.0
@@ -308,17 +309,9 @@ def cut_upload_span(local_path, start=None, end=None):
     try:
         _cut_audio(local_path, output, float(start or 0), None if end is None else float(end))
     except Exception:
-        _safe_unlink(output)
+        safe_unlink(output)
         raise
     return output
-
-
-def _safe_unlink(path):
-    try:
-        if path and os.path.exists(path):
-            os.remove(path)
-    except OSError:
-        pass
 
 
 # ---- what follows the audio -------------------------------------------------------
@@ -423,14 +416,14 @@ def run_trim_job(recording, params):
             duration = _cut_audio(materialized.local_path, staging_path, start, end)
         size = os.path.getsize(staging_path)
     except FFmpegError as error:
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         current_app.logger.error(f"Trim ffmpeg failed for recording {recording.id}: {type(error).__name__}")
         raise TrimError('trim_failed')
     except TrimError:
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise
     except Exception:
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise
 
     stem = os.path.splitext(os.path.basename(recording.original_filename or 'recording'))[0] or 'recording'
@@ -439,7 +432,7 @@ def run_trim_job(recording, params):
         stored = storage.upload_local_file(staging_path, key, content_type=recording.mime_type or None,
                                            delete_source=True)
     except Exception as error:
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         current_app.logger.error(f"Trim storage upload failed for recording {recording.id}: {type(error).__name__}")
         # The storage may be back on the next attempt; the recording is unchanged
         raise TrimError('trim_store_failed', permanent=False)

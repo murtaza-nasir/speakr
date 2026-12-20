@@ -6,14 +6,13 @@ following the same pattern as transcript templates.
 """
 
 import os
-from datetime import datetime
 from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
-from src.database import db
 from src.models import ExportTemplate
-from src.utils.localization import api_error, translate
-from src.utils.request_body import bool_field, json_object_body
+from src.utils.localization import api_error
+from src.api.template_crud import (create_defaults_response, create_template, delete_template,
+                                   list_templates_response, prepare_named_template, update_template)
 
 # Create blueprint
 export_templates_bp = Blueprint('export_templates', __name__)
@@ -28,117 +27,34 @@ ENABLE_AUTO_EXPORT = os.environ.get('ENABLE_AUTO_EXPORT', 'false').lower() == 't
 @login_required
 def get_export_templates():
     """Get all export templates for the current user."""
-    templates = ExportTemplate.query.filter_by(user_id=current_user.id).all()
-    return jsonify([template.to_dict() for template in templates])
+    return list_templates_response(ExportTemplate)
 
 
 @export_templates_bp.route('/api/export-templates', methods=['POST'])
 @login_required
 def create_export_template():
     """Create a new export template."""
-    data, body_error = json_object_body()
-    if body_error:
-        return body_error
-    if not data or not data.get('name') or not data.get('template'):
-        return jsonify(api_error('name_and_template_required')), 400
-
-    # A JSON boolean only, checked before any default is cleared (#658)
-    is_default, field_error = bool_field(data, 'is_default', False, 'invalid_is_default')
-    if field_error:
-        return field_error
-
-    # If this is set as default, unset other defaults
-    if is_default:
-        ExportTemplate.query.filter_by(
-            user_id=current_user.id,
-            is_default=True
-        ).update({'is_default': False})
-
-    template = ExportTemplate(
-        user_id=current_user.id,
-        name=data['name'],
-        template=data['template'],
-        description=data.get('description'),
-        is_default=is_default
-    )
-
-    db.session.add(template)
-    db.session.commit()
-
-    return jsonify(template.to_dict()), 201
+    return create_template(ExportTemplate, prepare_named_template)
 
 
 @export_templates_bp.route('/api/export-templates/<int:template_id>', methods=['PUT'])
 @login_required
 def update_export_template(template_id):
     """Update an existing export template."""
-    template = ExportTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
-
-    if not template:
-        return jsonify(api_error('template_not_found')), 404
-
-    data, body_error = json_object_body()
-    if body_error:
-        return body_error
-    if not data:
-        return jsonify(api_error('no_data_provided')), 400
-
-    # A JSON boolean only, checked before any default is cleared (#658)
-    is_default, field_error = bool_field(data, 'is_default', template.is_default, 'invalid_is_default')
-    if field_error:
-        return field_error
-
-    # If this is set as default, unset other defaults
-    if data.get('is_default') is True:
-        ExportTemplate.query.filter_by(
-            user_id=current_user.id,
-            is_default=True
-        ).update({'is_default': False})
-
-    template.name = data.get('name', template.name)
-    template.template = data.get('template', template.template)
-    template.description = data.get('description', template.description)
-    template.is_default = is_default
-    template.updated_at = datetime.utcnow()
-
-    db.session.commit()
-
-    return jsonify(template.to_dict())
+    return update_template(ExportTemplate, template_id)
 
 
 @export_templates_bp.route('/api/export-templates/<int:template_id>', methods=['DELETE'])
 @login_required
 def delete_export_template(template_id):
     """Delete an export template."""
-    template = ExportTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
-
-    if not template:
-        return jsonify(api_error('template_not_found')), 404
-
-    db.session.delete(template)
-    db.session.commit()
-
-    return jsonify({'success': True})
+    return delete_template(ExportTemplate, template_id)
 
 
-@export_templates_bp.route('/api/export-templates/create-defaults', methods=['POST'])
-@login_required
-def create_default_export_templates():
-    """Create default export template for the user if they don't have any."""
-    existing_templates = ExportTemplate.query.filter_by(user_id=current_user.id).count()
-
-    if existing_templates > 0:
-        return jsonify({'message': translate('server.apiMessage.userAlreadyHasTemplates')}), 200
-
+def _default_export_templates(user_id):
     # Default template with localized labels
-    default_template = ExportTemplate(
-        user_id=current_user.id,
+    return [ExportTemplate(
+        user_id=user_id,
         name="Standard Export",
         template="""# {{title}}
 
@@ -167,15 +83,14 @@ def create_default_export_templates():
 {{/if}}""",
         description="Default export template with localized labels",
         is_default=True
-    )
+    )]
 
-    db.session.add(default_template)
-    db.session.commit()
 
-    return jsonify({
-        'success': True,
-        'templates': [default_template.to_dict()]
-    }), 201
+@export_templates_bp.route('/api/export-templates/create-defaults', methods=['POST'])
+@login_required
+def create_default_export_templates():
+    """Create default export template for the user if they don't have any."""
+    return create_defaults_response(ExportTemplate, _default_export_templates)
 
 
 @export_templates_bp.route('/api/export/apply-filename-template', methods=['POST'])

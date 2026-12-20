@@ -45,6 +45,7 @@ from src.models.recording_status import TRANSCRIPTION_ENDED_STATUSES
 from src.services.tag_apply import attach_tags, tag_apply_error
 from src.services.job_queue import job_queue
 from src.services.storage.service import get_storage_service
+from src.utils.files import safe_unlink
 from src.utils.ffmpeg_utils import _run_ffmpeg_command, FFmpegError
 
 # Normalization target for the concat filter. 44.1 kHz stereo is a safe,
@@ -477,14 +478,14 @@ def run_merge_job(recording, params):
             raise MergeError("The merged audio came out empty.")
     except FFmpegError as e:
         current_app.logger.error(f"Merge ffmpeg failed for recording {recording.id}: {e}")
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise MergeError("Failed to combine the audio files.")
     except MergeError:
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise
     except Exception as e:
         current_app.logger.error(f"Merge concat failed for recording {recording.id}: {e}")
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise MergeError("Failed to combine the audio files.")
 
     # Storage quota: the request-time estimate cannot see another merge queued
@@ -497,7 +498,7 @@ def run_merge_job(recording, params):
     try:
         _check_merged_room(recording, sources, merged_size, delete_originals, remove_original_audio)
     except MergeError:
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise
 
     from src.models import User
@@ -538,7 +539,7 @@ def run_merge_job(recording, params):
                 current_app.logger.warning(
                     f"Could not remove the merged file over quota for recording {recording.id}: "
                     f"{type(cleanup_error).__name__}")
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise MergeError(
             "The merged recording would exceed your storage quota. "
             "Free up space or remove some recordings, then merge again."
@@ -546,7 +547,7 @@ def run_merge_job(recording, params):
     except Exception as e:
         current_app.logger.error(f"Merge storage upload failed for recording {recording.id}: {e}")
         db.session.rollback()
-        _safe_unlink(staging_path)
+        safe_unlink(staging_path)
         raise MergeError("Failed to store the merged recording.")
 
     # Delete originals only after the merged audio is safely stored.
@@ -627,11 +628,3 @@ def _move_attachments(source, merged):
         db.session.expire(source, ['attachments'])
         db.session.expire(merged, ['attachments'])
     return moved
-
-
-def _safe_unlink(path):
-    try:
-        if path and os.path.exists(path):
-            os.remove(path)
-    except OSError:
-        pass

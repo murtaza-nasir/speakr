@@ -238,14 +238,42 @@ def download_transcript_with_template(recording_id):
 
 
 
+def _recording_docx_metadata(recording):
+    """The upload metadata shared by the summary and notes downloads."""
+    from src.utils.timezones import to_user_local  # owner's local time (#412)
+    metadata = [f'Uploaded: {to_user_local(recording.created_at, recording.owner).strftime("%Y-%m-%d %H:%M")}']
+    if recording.meeting_date:
+        metadata.append(f'Recording Date: {to_user_local(recording.meeting_date, recording.owner).strftime("%Y-%m-%d")}')
+    if recording.participants:
+        metadata.append(f'Participants: {recording.participants}')
+    visible_tags = recording.get_visible_tags(current_user)
+    if visible_tags:
+        tags_str = ', '.join([tag.name for tag in visible_tags])
+        metadata.append(f'Tags: {tags_str}')
+    return metadata
+
+
+def _recording_docx(recording, title, metadata):
+    """A new Word document with the recording header and metadata."""
+    doc = new_document()
+    add_document_header(doc, f'{title}: {recording.title or "Untitled Recording"}', metadata)
+    return doc
+
+
+def _recording_docx_filename(recording, kind, recording_id, suffix=''):
+    """The safe Word download filename for a recording."""
+    safe_title = re.sub(r'[<>:"/\\|?*]', '', recording.title or 'Untitled')
+    safe_title = re.sub(r'[-\s]+', '-', safe_title).strip('-')
+    prefix = f'{kind}-{safe_title}' if safe_title else f'{kind}-recording-{recording_id}'
+    return f'{prefix}{suffix}.docx'
+
+
 @recordings_bp.route('/recording/<int:recording_id>/download/summary')
 @login_required
 @audit.access('recording.downloaded', details=lambda: {'part': 'summary', 'format': audit.code(request.args.get('format'), ('md',), 'docx')})
 def download_summary_word(recording_id):
     """Download recording summary as a Word document, or as Markdown with ?format=md (#584)."""
     try:
-        import re
-
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
@@ -262,28 +290,12 @@ def download_summary_word(recording_id):
             filename = re.sub(r'\s+', ' ', filename).strip()
             return markdown_attachment_response(body, filename, f'summary-{recording_id}.md')
 
-        # Title and metadata
-        from src.utils.timezones import to_user_local  # owner's local time (#412)
-        metadata = [f'Uploaded: {to_user_local(recording.created_at, recording.owner).strftime("%Y-%m-%d %H:%M")}']
-        if recording.meeting_date:
-            metadata.append(f'Recording Date: {to_user_local(recording.meeting_date, recording.owner).strftime("%Y-%m-%d")}')
-        if recording.participants:
-            metadata.append(f'Participants: {recording.participants}')
-        visible_tags = recording.get_visible_tags(current_user)
-        if visible_tags:
-            tags_str = ', '.join([tag.name for tag in visible_tags])
-            metadata.append(f'Tags: {tags_str}')
-        doc = new_document()
-        add_document_header(doc, f'Summary: {recording.title or "Untitled Recording"}', metadata)
+        doc = _recording_docx(recording, 'Summary', _recording_docx_metadata(recording))
 
         # Process markdown content using the helper function
         process_markdown_to_docx(doc, recording.summary, link_base_url())
 
-        # Create safe filename
-        safe_title = re.sub(r'[<>:"/\\|?*]', '', recording.title or 'Untitled')
-        safe_title = re.sub(r'[-\s]+', '-', safe_title).strip('-')
-        filename = f'summary-{safe_title}.docx' if safe_title else f'summary-recording-{recording_id}.docx'
-
+        filename = _recording_docx_filename(recording, 'summary', recording_id)
         return docx_attachment_response(doc, filename, f'download-{recording_id}.docx')
 
     except Exception as e:
@@ -298,8 +310,6 @@ def download_summary_word(recording_id):
 def download_chat_word(recording_id):
     """Download chat conversation as a Word document."""
     try:
-        import re
-
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
@@ -317,8 +327,7 @@ def download_chat_word(recording_id):
 
         # Title and metadata
         from src.utils.timezones import to_user_local, now_local, user_timezone  # owner's local time (#412)
-        doc = new_document()
-        add_document_header(doc, f'Chat Conversation: {recording.title or "Untitled Recording"}', [
+        doc = _recording_docx(recording, 'Chat Conversation', [
             f'Recording Date: {to_user_local(recording.meeting_date or recording.created_at, recording.owner).strftime("%Y-%m-%d %H:%M")}',
             f'Chat Export Date: {now_local(user_timezone(current_user)).strftime("%Y-%m-%d %H:%M")}',
         ])
@@ -339,9 +348,7 @@ def download_chat_word(recording_id):
         # names the whole chat.
         scope = data.get('scope')
         suffix = '-response' if isinstance(scope, str) and scope == 'response' else ''
-        safe_title = re.sub(r'[<>:"/\\|?*]', '', recording.title or 'Untitled')
-        safe_title = re.sub(r'[-\s]+', '-', safe_title).strip('-')
-        filename = f'chat-{safe_title}{suffix}.docx' if safe_title else f'chat-recording-{recording_id}{suffix}.docx'
+        filename = _recording_docx_filename(recording, 'chat', recording_id, suffix)
 
         return docx_attachment_response(doc, filename, f'download-{recording_id}{suffix}.docx')
 
@@ -357,8 +364,6 @@ def download_chat_word(recording_id):
 def download_notes_word(recording_id):
     """Download recording notes as a Word document."""
     try:
-        import re
-
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
@@ -369,28 +374,12 @@ def download_notes_word(recording_id):
         if not notes:
             return jsonify(api_error('no_notes')), 400
 
-        # Title and metadata
-        from src.utils.timezones import to_user_local  # owner's local time (#412)
-        metadata = [f'Uploaded: {to_user_local(recording.created_at, recording.owner).strftime("%Y-%m-%d %H:%M")}']
-        if recording.meeting_date:
-            metadata.append(f'Recording Date: {to_user_local(recording.meeting_date, recording.owner).strftime("%Y-%m-%d")}')
-        if recording.participants:
-            metadata.append(f'Participants: {recording.participants}')
-        visible_tags = recording.get_visible_tags(current_user)
-        if visible_tags:
-            tags_str = ', '.join([tag.name for tag in visible_tags])
-            metadata.append(f'Tags: {tags_str}')
-        doc = new_document()
-        add_document_header(doc, f'Notes: {recording.title or "Untitled Recording"}', metadata)
+        doc = _recording_docx(recording, 'Notes', _recording_docx_metadata(recording))
 
         # Process markdown content using the helper function
         process_markdown_to_docx(doc, notes, link_base_url())
 
-        # Create safe filename
-        safe_title = re.sub(r'[<>:"/\\|?*]', '', recording.title or 'Untitled')
-        safe_title = re.sub(r'[-\s]+', '-', safe_title).strip('-')
-        filename = f'notes-{safe_title}.docx' if safe_title else f'notes-recording-{recording_id}.docx'
-
+        filename = _recording_docx_filename(recording, 'notes', recording_id)
         return docx_attachment_response(doc, filename, f'download-{recording_id}.docx')
 
     except Exception as e:
