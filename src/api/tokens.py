@@ -21,6 +21,16 @@ from src.utils.localization import api_error, translate
 # Create blueprint
 tokens_bp = Blueprint('tokens', __name__, url_prefix='/api/tokens')
 
+# A token may expire after at most 100 years, so the expiry date cannot
+# overflow. Shared by Account settings, the SSO token exchange and native login.
+TOKEN_MAX_EXPIRES_IN_DAYS = 36500
+
+
+def is_valid_token_expires_in_days(value):
+    """Whether value is a whole number of days from 0 to the lifetime limit."""
+    return is_int(value) and 0 <= value <= TOKEN_MAX_EXPIRES_IN_DAYS
+
+
 # Active tokens an account may hold (#484); 0 means no limit. Tokens an
 # account already holds above the limit stay valid.
 try:
@@ -105,7 +115,7 @@ def create_token():
     expires_in_days = data.get('expires_in_days', 0)
 
     # Validate expiration
-    if not is_int(expires_in_days) or not 0 <= expires_in_days <= 36500:
+    if not is_valid_token_expires_in_days(expires_in_days):
         return jsonify(api_error('invalid_expires_in_days')), 400
 
     # Scopes (mailr spec G1). Absent = a full token, as before scopes existed.
