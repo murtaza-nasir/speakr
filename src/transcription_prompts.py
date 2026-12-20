@@ -115,17 +115,17 @@ def format_transcription_for_llm(transcription_text, include_timestamps=False, t
 def clean_llm_response(text):
     """Clean LLM responses by removing thinking tags and excessive whitespace.
 
-    This handles responses from reasoning models that include <think> tags.
+    This handles responses from reasoning models that include <think> tags
+    (or <thinking>, <thought>, <thoughts>, <reasoning>).
     """
     if not text:
         return ""
 
-    # Remove thinking tags and their content
-    # Handle both <think> and <thinking> tags with various closing formats
-    cleaned = re.sub(r'<think(?:ing)?>.*?</think(?:ing)?>', '', text, flags=re.DOTALL | re.IGNORECASE)
-
-    # Also handle unclosed thinking tags (in case the model doesn't close them)
-    cleaned = re.sub(r'<think(?:ing)?>.*$', '', cleaned, flags=re.DOTALL | re.IGNORECASE)
+    # Remove thinking blocks by the parser of the chat streams, so one tag
+    # list and one set of rules apply to every model reply (nesting, a block
+    # that never closes, a tag named in the middle of the text).
+    from src.services.thinking_filter import split_thinking
+    cleaned = ''.join(part for kind, part in split_thinking(text) if kind == 'delta')
 
     # Remove any remaining XML-like tags that might be related to thinking
     # but preserve markdown formatting

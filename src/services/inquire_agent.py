@@ -578,6 +578,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                 calls = {}
                 content_buffer = ''
                 streaming_live = False
+                # One filter per model reply: the start of each reply is the
+                # start of an answer for the thinking tags.
+                answer_filter = _ThinkingFilter()
                 timed_out_mid_stream = False
                 stream_usage = None
                 for chunk in stream:
@@ -671,6 +674,14 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                 if calls:
                     if content_buffer.strip():
                         yield _sse({'thinking': content_buffer.strip()})
+                    # Text of this reply that was streamed before the tool
+                    # deltas may have left a part in the filter; it belongs to
+                    # this reply, not to the next one.
+                    visible, thinking = answer_filter.flush()
+                    if visible:
+                        yield _sse({'delta': visible})
+                    if thinking:
+                        yield _sse({'thinking': thinking})
                     assistant_msg = {'role': 'assistant', 'content': None, 'tool_calls': [
                         {'id': entry['id'] or f'call_{i}', 'type': 'function',
                          'function': {'name': entry['name'], 'arguments': entry['args'] or '{}'}}
