@@ -14,6 +14,7 @@ from datetime import datetime
 
 from flask import current_app
 
+from src.audio_chunking import _DURATION_NOT_GIVEN
 from src.database import db
 from src.models import Recording
 from src.utils.log_filters import loggable_error
@@ -58,9 +59,6 @@ def _mark_cut_applied():
         stored.pop(key, None)
     stored['trim_applied'] = True
     job.params = json.dumps(stored)
-
-
-_DURATION_NOT_GIVEN = object()
 
 
 def conversion_settings(local_path, *, known_duration=_DURATION_NOT_GIVEN):
