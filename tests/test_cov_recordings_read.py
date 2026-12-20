@@ -1047,6 +1047,124 @@ def test_batch_status_too_many(owner):
     assert resp.status_code == 400
 
 
+@contextmanager
+def _capture_statements():
+    from sqlalchemy import event
+
+    statements = []
+    with _db():
+        engine = db.engine
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", _before)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", _before)
+
+
+def _assert_status_columns(sql, *loaded):
+    import re
+    for column in loaded:
+        assert f"recording.{column}" in sql
+    for column in ("transcription", "transcription_translation", "summary", "notes",
+                   "speaker_embeddings", "prompt_variables"):
+        assert not re.search(rf"\brecording\.{column}\b", sql), f"{column} was loaded"
+
+
+def test_status_only_projects_needed_columns_and_preserves_access(owner, other):
+    from src.models import InternalShare
+    with _db():
+        u = db.session.get(User, owner)
+        viewer = db.session.get(User, other)
+        rec = make_recording(u, title="status-projection", status="PROCESSING",
+                             transcription="SECRET_TRANSCRIPT", summary="SECRET_SUMMARY")
+        rec.notes = "SECRET_NOTES"
+        rec.transcription_translation = "SECRET_TRANSLATION"
+        rec.speaker_embeddings = {"spk": [0.1]}
+        rec.audio_path = "local://proj/status.mp3"
+        rec.file_size = 4321
+        rec.mime_type = "audio/mpeg"
+        db.session.commit()
+        db.session.add(InternalShare(recording_id=rec.id, owner_id=u.id,
+                                     shared_with_user_id=viewer.id, can_edit=True))
+        db.session.commit()
+        rid = rec.id
+        expected = {"status": "PROCESSING", "audio_ready": True,
+                    "audio_revision": rec.audio_revision}
+
+    c = new_client()
+    login(c, owner)
+    with _sharing(True), _capture_statements() as statements:
+        resp = c.get(f"/recording/{rid}/status")
+    assert resp.status_code == 200
+    assert resp.get_json() == expected
+    recording_sql = [s for s in statements if "FROM recording" in s]
+    assert len(recording_sql) == 1
+    _assert_status_columns(recording_sql[0], "status", "audio_path", "audio_deleted_at",
+                           "file_size", "mime_type")
+
+    viewer_client = new_client()
+    login(viewer_client, other)
+    with _sharing(True):
+        shared = viewer_client.get(f"/recording/{rid}/status")
+        stranger = c.get("/recording/999999/status")
+    assert shared.status_code == 200 and shared.get_json() == expected
+    assert stranger.status_code == 404
+    assert stranger.get_json()["code"] == "recording_not_found"
+    with _sharing(False):
+        hidden = viewer_client.get(f"/recording/{rid}/status")
+    assert hidden.status_code == 404
+
+
+def test_batch_status_projects_columns_and_reads_shares_once(owner, other):
+    from src.models import InternalShare
+    with _db():
+        u = db.session.get(User, owner)
+        sharer = db.session.get(User, other)
+        own = make_recording(u, title="own", status="COMPLETED",
+                             transcription="SECRET_OWN_TRANSCRIPT")
+        shared_edit = make_recording(sharer, title="edit", status="FAILED",
+                                     transcription="SECRET_EDIT_TRANSCRIPT")
+        shared_view = make_recording(sharer, title="view", status="PROCESSING",
+                                     transcription="SECRET_VIEW_TRANSCRIPT")
+        hidden = make_recording(sharer, title="hidden", status="QUEUED",
+                                transcription="SECRET_HIDDEN_TRANSCRIPT")
+        db.session.add_all([
+            InternalShare(recording_id=shared_edit.id, owner_id=sharer.id,
+                          shared_with_user_id=u.id, can_edit=True),
+            InternalShare(recording_id=shared_view.id, owner_id=sharer.id,
+                          shared_with_user_id=u.id, can_edit=False),
+        ])
+        db.session.commit()
+        ids = [own.id, shared_edit.id, shared_view.id, hidden.id, 999999]
+        own_id = own.id
+
+    c = new_client()
+    login(c, owner)
+    with _sharing(True), _capture_statements() as statements:
+        resp = c.post("/api/recordings/batch-status", json={"recording_ids": ids})
+    assert resp.status_code == 200
+    assert resp.get_json()["statuses"] == {
+        str(ids[0]): "COMPLETED",
+        str(ids[1]): "FAILED",
+        str(ids[2]): "PROCESSING",
+    }
+    recording_sql = [s for s in statements if "FROM recording" in s]
+    share_sql = [s for s in statements if "FROM internal_share" in s]
+    assert len(recording_sql) == 1
+    assert len(share_sql) == 1
+    _assert_status_columns(recording_sql[0], "status", "user_id")
+
+    with _sharing(False), _capture_statements() as statements:
+        hidden_resp = c.post("/api/recordings/batch-status", json={"recording_ids": ids})
+    assert hidden_resp.status_code == 200
+    assert hidden_resp.get_json()["statuses"] == {str(own_id): "COMPLETED"}
+    assert not [s for s in statements if "FROM internal_share" in s]
+
+
 # =========================================================================== #
 # AUDIO delivery
 # =========================================================================== #

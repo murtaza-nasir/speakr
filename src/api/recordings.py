@@ -18,6 +18,7 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from sqlalchemy import select
+from sqlalchemy.orm import load_only
 from sqlalchemy.exc import IntegrityError
 
 from src.database import db
@@ -75,6 +76,14 @@ from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.metadata_limits import metadata_error
+
+# Status polling reads only the columns its answer and access check need;
+# the transcript, summary, notes and embeddings are not loaded.
+_STATUS_PROJECTION = (
+    Recording.id, Recording.user_id, Recording.status, Recording.audio_path,
+    Recording.audio_deleted_at, Recording.file_size, Recording.mime_type,
+)
+_BATCH_STATUS_PROJECTION = (Recording.id, Recording.user_id, Recording.status)
 
 # Create blueprint
 recordings_bp = Blueprint('recordings', __name__)
@@ -3026,7 +3035,8 @@ def get_recording_status_only(recording_id):
     Note: Rate limiting exemption is configured at app level.
     """
     try:
-        recording = db.session.get(Recording, recording_id)
+        recording = db.session.get(
+            Recording, recording_id, options=[load_only(*_STATUS_PROJECTION)])
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
 
@@ -3068,14 +3078,18 @@ def get_batch_recording_status():
         if len(recording_ids) > 50:
             return jsonify(api_error('batch_limit_50')), 400
 
-        # Query all recordings at once
-        recordings = Recording.query.filter(Recording.id.in_(recording_ids)).all()
+        # Query all recordings at once, loading only the status and the fields
+        # needed to decide access; shares are read once for the whole batch.
+        recordings = Recording.query.options(
+            load_only(*_BATCH_STATUS_PROJECTION)).filter(Recording.id.in_(recording_ids)).all()
 
         # Build response with only accessible recordings
-        statuses = {}
-        for recording in recordings:
-            if has_recording_access(recording, current_user):
-                statuses[str(recording.id)] = recording.status
+        viewable = recording_access.viewable_recording_ids(recordings, current_user)
+        statuses = {
+            str(recording.id): recording.status
+            for recording in recordings
+            if recording.id in viewable
+        }
 
         return jsonify({'statuses': statuses})
     except Exception as e:
