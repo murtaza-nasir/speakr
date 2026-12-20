@@ -36,7 +36,8 @@ from src.database import db
 from src.models import Recording, RecordingTag, User
 from src.utils.search import text_contains
 from src.services.embeddings import get_accessible_recording_ids
-from src.services.llm import (call_chat_completion, TokenBudgetExceeded, get_chat_config,
+from src.services import llm_config
+from src.services.llm import (call_chat_completion, TokenBudgetExceeded,
                               record_stream_usage as _record_stream_usage)
 # The filter lives in a small neutral module so the LLM service and the Inquire
 # route can share it without a circular import. The private alias keeps the
@@ -306,7 +307,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             names_line = ''
 
         # Tool mode resolution
-        cfg = get_chat_config()
+        cfg = llm_config.resolve_config('chat')
         mode_key = (cfg.get('base_url'), cfg.get('model_name'))
         mode = _tool_mode()
         if mode == 'auto':
