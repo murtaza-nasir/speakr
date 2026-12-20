@@ -15,17 +15,33 @@ from sqlalchemy.engine import Engine
 # This will be initialized with the Flask app using db.init_app(app)
 db = SQLAlchemy()
 
-# Per-connection SQLite tuning applied by the connect listener below. SQLite
-# stores these settings per connection, so every new DBAPI connection needs
-# them; WAL itself is persistent and enabled once in initialize_database().
-SQLITE_CACHE_SIZE_KIB = -65536  # 64 MiB page cache limit; negative means KiB
-SQLITE_SYNCHRONOUS = "NORMAL"   # safe and recommended with WAL mode
-SQLITE_TEMP_STORE = "MEMORY"    # temp tables and indexes stay in memory
-SQLITE_BUSY_TIMEOUT_MS = 30000  # matches the app engine connect_args timeout=30
-
 
 def _casefold(value):
     return value.casefold() if isinstance(value, str) else value
+
+
+def _sync_normal_in_wal(dbapi_connection):
+    """PRAGMA synchronous = NORMAL on a connection whose database is in WAL
+    mode; any other connection keeps its setting (FULL by default).
+
+    In WAL mode NORMAL syncs the WAL at a checkpoint and not at every commit.
+    The database stays consistent after a power loss or a crash of the host,
+    but the last commits before it can be missing. With a rollback journal
+    NORMAL has a small chance of corruption in that case, so it is never set
+    there, nor on an in-memory database.
+
+    The setting is per connection, so this runs once for each new DBAPI
+    connection (a pooled connection is new once; the side engines of the
+    audit log and the last-active time open one per write), never for each
+    query. It costs one PRAGMA read: 20 to 50 microseconds were measured for
+    a new connection with its first query. A database that cannot be read
+    here is left alone."""
+    try:
+        row = dbapi_connection.execute("PRAGMA journal_mode").fetchone()
+        if row and str(row[0]).lower() == "wal":
+            dbapi_connection.execute("PRAGMA synchronous = NORMAL")
+    except sqlite3.Error:
+        pass
 
 
 @event.listens_for(Engine, "connect")
@@ -34,36 +50,16 @@ def _register_sqlite_functions(dbapi_connection, connection_record):
     ASCII letters, so a search for "привет" would miss "Привет" (#622).
     PostgreSQL's ILIKE folds Unicode itself and needs nothing.
 
-    Also applies per-connection SQLite tuning. PostgreSQL connections are left
-    untouched. PRAGMA optimize is not per-connection tuning and runs once after
-    migrations in ``optimize_sqlite_database`` instead of on every new
-    connection.
+    Also sets synchronous = NORMAL on a SQLite connection in WAL mode.
+    No other setting of the connection is changed: the busy timeout stays
+    the one each engine passes in connect_args. PostgreSQL connections are
+    left untouched. PRAGMA optimize runs once after the migrations, in
+    ``optimize_sqlite_database``, and not on every new connection.
     """
     if not isinstance(dbapi_connection, sqlite3.Connection):
         return
-    dbapi_connection.execute(f"PRAGMA cache_size = {SQLITE_CACHE_SIZE_KIB}")
-    dbapi_connection.execute(f"PRAGMA synchronous = {SQLITE_SYNCHRONOUS}")
-    dbapi_connection.execute(f"PRAGMA temp_store = {SQLITE_TEMP_STORE}")
-    dbapi_connection.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
     dbapi_connection.create_function("speakr_casefold", 1, _casefold, deterministic=True)
-
-
-def set_sqlite_busy_timeout(engine, milliseconds):
-    """Use a shorter SQLite lock wait on a specific engine.
-
-    The process-wide connect listener above sets every SQLite connection to
-    SQLITE_BUSY_TIMEOUT_MS. Engines whose best-effort writes must not wait
-    that long (last-active time, audit writer) call this after create_engine();
-    the engine-level listener runs after the global one and restores the
-    timeout they intended through connect_args. PostgreSQL engines are ignored.
-    """
-    if engine.dialect.name != "sqlite":
-        return
-
-    @event.listens_for(engine, "connect")
-    def _restore_busy_timeout(dbapi_connection, connection_record):
-        if isinstance(dbapi_connection, sqlite3.Connection):
-            dbapi_connection.execute(f"PRAGMA busy_timeout = {int(milliseconds)}")
+    _sync_normal_in_wal(dbapi_connection)
 
 
 def optimize_sqlite_database(engine):

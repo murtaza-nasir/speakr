@@ -59,7 +59,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import create_engine, delete, func, select, text
 from sqlalchemy.pool import NullPool
 
-from src.database import db, set_sqlite_busy_timeout
+from src.database import db
 from src.models.audit import AuditEvent
 from src.utils import system_settings
 
@@ -564,10 +564,6 @@ def _write_engine(main):
         if main.dialect.name == 'sqlite':
             connect_args['timeout'] = LOCK_WAIT_SECONDS
         engine = create_engine(main.url, poolclass=NullPool, connect_args=connect_args)
-        if main.dialect.name == 'sqlite':
-            # The global listener raises busy_timeout for app connections;
-            # restore the audit writer's configured wait.
-            set_sqlite_busy_timeout(engine, int(LOCK_WAIT_SECONDS * 1000))
         _engines[main] = engine
     return engine
 

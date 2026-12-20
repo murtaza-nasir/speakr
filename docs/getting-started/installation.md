@@ -1105,6 +1105,8 @@ crontab -e
 
 If the container is stopped, copy `instance/transcriptions.db` together with `instance/transcriptions.db-wal` and `instance/transcriptions.db-shm` when those files exist, or reopen the database and run `PRAGMA wal_checkpoint(TRUNCATE)` before copying. A copy of the main file alone is not a backup.
 
+In WAL mode Speakr lets SQLite write the database to disk at each checkpoint and not at each commit (`synchronous = NORMAL`). After a power loss or a crash of the host, the last commits before it can be missing when Speakr starts again. The database itself stays consistent. A crash or a restart of Speakr alone loses nothing. PostgreSQL is not affected.
+
 With S3 storage, the audio lives in the bucket instead of `uploads`, so the local archive does not contain it. Provider durability is not a backup: it protects against the loss of a disk, not against deletion of an object or a bucket, a mistaken lifecycle rule, ransomware, or a defect in the application that deletes objects. Turn on bucket versioning and object retention (Object Lock) where the provider offers them, or copy the bucket to independent storage on a schedule, and keep the database and `.env` backups in a separate account or failure domain from the bucket.
 
 #### Test the restore
