@@ -288,20 +288,17 @@ def test_ascii_names_that_differ_in_case_are_merged_as_the_lookup_treats_them(ct
     assert kept.use_count == 10 + 9 + 8
 
 
-def test_the_groups_agree_with_text_equals_on_this_database(ctx):
-    """Names whose fold differs between the databases ("Straße" and
-    "STRASSE" are equal for the Python case fold of SQLite, not for lower()
-    of PostgreSQL): the command groups them exactly when the lookup of this
-    database treats them as one."""
+def test_two_spellings_of_a_name_stay_two_speakers(ctx):
+    """ "Straße" and "STRASSE" are equal for a case fold, not for lower().
+    Names are compared with lower() on both databases (#860), so the lookup
+    finds each spelling by itself and the command leaves both in place."""
     from src.services.speaker import find_user_speaker
     user = _user()
     first = _speaker(user, "Straße", use_count=5)
     second = _speaker(user, "STRASSE", use_count=1)
-    one_for_the_lookup = find_user_speaker(user.id, "STRASSE").id == first.id
-    groups = cli.plan_user(user)
-    assert bool(groups) is one_for_the_lookup
-    if one_for_the_lookup:
-        assert [s["id"] for s in groups[0]] == [first.id, second.id]
+    assert find_user_speaker(user.id, "STRASSE").id == second.id
+    assert find_user_speaker(user.id, "straße").id == first.id
+    assert not cli.plan_user(user)
 
 
 def test_diarization_labels_are_never_merged(ctx):

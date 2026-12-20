@@ -77,24 +77,26 @@ def text_equals(column, value):
     SQLite lower() folds A-Z only, so func.lower(column) compared with a
     value lowered in Python never matches a stored capital outside ASCII
     ("Иван", "Ωμέγα", "Östen"), not even for the same spelling. On SQLite
-    both sides are case-folded by Python (speakr_casefold, registered in
+    both sides are lowered by Python (speakr_lower, registered in
     src/database.py); on PostgreSQL both sides go through its own lower().
+    Names are lowered and not case-folded, so that two spellings ("Weiß",
+    "Weiss") stay two names on both databases (#860).
     The value is compared as given: the caller trims it.
     """
     from sqlalchemy import func
     if _on_sqlite():
-        return func.speakr_casefold(column) == value.casefold()
+        return func.speakr_lower(column) == value.lower()
     return func.lower(column) == func.lower(value)
 
 
 def text_key(column):
     """`column` folded as text_equals compares it: two values that give the
     same key are the same value for text_equals. On SQLite the key is the
-    Python case fold (speakr_casefold), on PostgreSQL its own lower().
+    Python lower() (speakr_lower), on PostgreSQL its own lower().
     scripts/merge_duplicate_speakers.py groups saved speakers by it, so it
     merges what the speaker lookup treats as one speaker."""
     from sqlalchemy import func
-    return func.speakr_casefold(column) if _on_sqlite() else func.lower(column)
+    return func.speakr_lower(column) if _on_sqlite() else func.lower(column)
 
 
 def text_contains(column, term):
