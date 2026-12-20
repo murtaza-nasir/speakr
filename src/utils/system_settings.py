@@ -29,9 +29,11 @@ Parsing, one rule per source:
   stores "true" or "false" for a switch). An integer or number that cannot be
   read, or a value outside the declared choices, means not set.
 - allowed_attachment_extensions, from either source, is the one exception: a
-  list that cannot be read is not "not set" (which would allow every
-  extension). get() returns its text as written and new uploads are refused
-  until it is corrected (interpret_attachment_extensions).
+  list with an entry that is not an extension is not "not set" (which would
+  allow every extension). get() returns its text as written and new uploads
+  are refused until it is corrected (interpret_attachment_extensions). The
+  admin save refuses such a list, so it comes from .env, and
+  warn_unreadable_env() names the entries in the log at startup.
 
 tests/test_system_settings_owner.py fails when another module reads one of
 these .env variables, keeps its own map of keys, variables or defaults, or
@@ -110,7 +112,8 @@ SETTINGS = (
                positive=True, exposed=True,
                consumers=('src.api.attachments', 'src.api.system', 'src.services.recording_merge')),
     HotSetting('allowed_attachment_extensions', 'ALLOWED_ATTACHMENT_EXTENSIONS', STRING, '',
-               'Comma-separated extensions an owner may attach, such as doc, docx, txt. '
+               'Extensions an owner may attach, separated by commas, spaces or semicolons, '
+               'such as doc, docx, txt. '
                'Empty allows every extension. A file is judged by its final extension, ignoring case. '
                'Files already attached are kept when the list changes.',
                exposed=True, consumers=('src.api.attachments', 'src.api.system')),
@@ -430,6 +433,8 @@ def _choice(s: HotSetting, value: str):
 
 
 _EXTENSION_TOKEN = re.compile(r'^[a-z0-9]{1,16}$')
+# Commas, semicolons and any whitespace (a new line too) separate the entries.
+_EXTENSION_SEPARATORS = re.compile(r'[,;\s]+')
 
 
 @dataclass(frozen=True)
@@ -438,8 +443,8 @@ class AttachmentExtensionList:
 
     ``normalized`` is '' when every extension is allowed, 'doc,docx' for a
     list, and None when the text cannot be read. ``extensions`` keeps the
-    list order. ``invalid_tokens`` are the original tokens, trimmed, that
-    made the whole value unreadable.
+    list order. ``invalid_tokens`` are the entries, as written, that are not
+    extensions; one of them makes the whole value unreadable.
     """
 
     normalized: Optional[str]
@@ -456,22 +461,29 @@ class AttachmentExtensionList:
 
 
 def interpret_attachment_extensions(raw) -> AttachmentExtensionList:
-    """The allow-list in ``raw``. Empty text allows every extension. A token
-    may have one leading dot and any case; surrounding whitespace is removed.
-    One invalid token makes the whole value unreadable."""
+    """The allow-list in ``raw``.
+
+    Commas, semicolons and whitespace separate the entries, and empty pieces
+    (a trailing comma, two separators in a row) are ignored: 'pdf docx',
+    'pdf; docx' and '.pdf, .docx,' are all 'pdf,docx'. Text without an entry
+    (empty, or separators only) allows every extension.
+
+    Each entry is checked strictly: one optional leading dot, then 1 to 16
+    letters or digits, in any case. '*.pdf', 'tar.gz' and '../pdf' are not
+    extensions. One such entry makes the whole value unreadable; it is never
+    dropped, which would leave a list the administrator did not write."""
     text = '' if raw is None else str(raw)
-    if not text.strip():
-        return AttachmentExtensionList('', (), ())
     invalid = []
     seen = []
-    for part in text.split(','):
-        original = part.strip()
+    for original in _EXTENSION_SEPARATORS.split(text):
+        if not original:
+            continue
         token = original.lower()
-        if (len(token) > 1 and token.startswith('.') and token.count('.') == 1
-                and _EXTENSION_TOKEN.fullmatch(token[1:])):
+        if token.startswith('.'):
             token = token[1:]
         if not _EXTENSION_TOKEN.fullmatch(token):
-            invalid.append(original)
+            if original not in invalid:
+                invalid.append(original)
             continue
         if token not in seen:
             seen.append(token)
@@ -481,11 +493,14 @@ def interpret_attachment_extensions(raw) -> AttachmentExtensionList:
 
 
 def _stored_attachment_extensions(text: str):
-    """The text get() returns: the normalized list, or the original text when
-    it cannot be read. An unreadable value must not become the empty default,
-    which would allow every extension."""
+    """What a source sets: the normalized list, the original text when it
+    cannot be read, or None without an entry. An unreadable value must not
+    become the empty default, which would allow every extension."""
     parsed = interpret_attachment_extensions(text)
-    return text if parsed.invalid else parsed.normalized
+    if parsed.invalid:
+        return text
+    # Separators without an entry set nothing, as a blank value does.
+    return parsed.normalized or None
 
 
 def attachment_extensions_for_client():
@@ -493,6 +508,48 @@ def attachment_extensions_for_client():
     extension is allowed, None when the configured text cannot be read."""
     parsed = interpret_attachment_extensions(get('allowed_attachment_extensions'))
     return None if parsed.invalid else parsed.normalized
+
+
+def _shown_entries(entries, limit=10, width=40):
+    """Invalid entries as a message or a log line shows them: at most
+    ``limit`` of them, each cut to ``width`` characters."""
+    shown = [entry if len(entry) <= width else entry[:width] + '...' for entry in entries[:limit]]
+    if len(entries) > limit:
+        shown.append('...')
+    return shown
+
+
+_warned_env_values = set()
+
+
+def warn_unreadable_env(logger) -> bool:
+    """Log a warning when ALLOWED_ATTACHMENT_EXTENSIONS has an entry that is
+    not an extension. Called at startup (run_startup_tasks), so the mistake
+    is in the container log; a request never logs it. A process logs each
+    distinct value once. Returns True when the value is unreadable."""
+    s = BY_KEY['allowed_attachment_extensions']
+    found = False
+    for name in (s.env,) + s.env_aliases:
+        raw = os.environ.get(name)
+        if raw is None:
+            continue
+        parsed = interpret_attachment_extensions(raw)
+        if not parsed.invalid:
+            continue
+        found = True
+        if (name, raw) in _warned_env_values:
+            continue
+        _warned_env_values.add((name, raw))
+        entries = ', '.join(repr(entry) for entry in _shown_entries(parsed.invalid_tokens))
+        if saved_value(s.key) is not None:
+            effect = ('The list saved in System Settings applies. Without a saved list, '
+                      'every new attachment is refused.')
+        else:
+            effect = 'Every new attachment is refused until the value is corrected.'
+        logger.warning(
+            '%s has invalid entries: %s. %s Each entry is 1 to 16 letters or digits; '
+            'separate the entries with commas, spaces or semicolons.', name, entries, effect)
+    return found
 
 
 def _integer(s: HotSetting, text: str):
@@ -701,9 +758,10 @@ def clean(key: str, raw) -> Optional[str]:
     if s.key == 'allowed_attachment_extensions':
         parsed = interpret_attachment_extensions(raw)
         if parsed.invalid:
-            shown = ', '.join(token if token else '""' for token in parsed.invalid_tokens)
+            shown = ', '.join(_shown_entries(parsed.invalid_tokens))
             raise SettingValueError('invalid_attachment_extensions', extensions=shown)
-        return parsed.normalized
+        # Separators without an entry clear the saved value, as empty input does.
+        return parsed.normalized or None
     text = str(raw).strip()
     if s.choices:
         text = text.lower()

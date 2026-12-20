@@ -454,6 +454,11 @@ def run_startup_tasks(app):
             f"max_audio_only_video_size_mb={max_audio_only_video_mb})"
         )
 
+        # An ALLOWED_ATTACHMENT_EXTENSIONS value with an invalid entry blocks
+        # new attachments: say so in the log at startup, not on a request.
+        from src.utils import system_settings
+        system_settings.warn_unreadable_env(app.logger)
+
         # Bind the queue in EVERY process, so any of them can accept an
         # upload and enqueue it. Only the owner elected below runs workers.
         bind_job_queue(app)

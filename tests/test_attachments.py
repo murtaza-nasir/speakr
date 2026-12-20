@@ -583,19 +583,74 @@ def test_a_list_allows_only_the_final_extension(files, tmp_path):
     assert upload(files, name='notes.tar.gz', data=b'gz').status_code == 201
 
 
-def test_an_unreadable_extension_list_blocks_every_new_file(files, tmp_path, monkeypatch):
+def test_an_unreadable_extension_list_blocks_every_new_file(files, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(system_settings, '_warned_env_values', set())
     monkeypatch.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'doc, docx; zip, ../bat')
     with app.app_context():
         system_settings.save('allowed_attachment_extensions', None)
         assert system_settings.get('allowed_attachment_extensions') == 'doc, docx; zip, ../bat'
-    refused = upload(files, name='notes.doc', data=b'doc')
-    assert refused.status_code == 400
-    assert refused.json['code'] == 'attachment_extensions_invalid'
-    assert refused.json['code'] != 'attachment_extension_not_allowed'
+        # The start of Speakr names the invalid entry in the log.
+        with caplog.at_level(logging.WARNING, logger=app.logger.name):
+            assert system_settings.warn_unreadable_env(app.logger) is True
+    warnings = [r.getMessage() for r in caplog.records if 'ALLOWED_ATTACHMENT_EXTENSIONS' in r.getMessage()]
+    assert len(warnings) == 1
+    assert "has invalid entries: '../bat'. Every new attachment is refused" in warnings[0]
+    caplog.clear()
+    # Every name is refused, also one whose extension is a valid entry.
+    with caplog.at_level(logging.WARNING):
+        for name in ('notes.doc', 'notes.zip', 'notes.bat', 'agenda'):
+            refused = upload(files, name=name, data=b'doc')
+            assert refused.status_code == 400, name
+            assert refused.json['code'] == 'attachment_extensions_invalid', name
+            assert refused.json['code'] != 'attachment_extension_not_allowed'
+        config = files['owner_client'].get('/api/config').json
+    # No request logs the warning again.
+    assert not [r for r in caplog.records if 'ALLOWED_ATTACHMENT_EXTENSIONS' in r.getMessage()]
     assert not any(p.is_file() for p in tmp_path.rglob('*'))
     with app.app_context():
         assert storage_quota.storage_used(files['owner']) == 0
-    assert files['owner_client'].get('/api/config').json['allowed_attachment_extensions'] is None
+    assert config['allowed_attachment_extensions'] is None
     listed = next(row for row in files['other_client'].get('/admin/settings').json
                   if row['key'] == 'allowed_attachment_extensions')
     assert listed['value'] == 'doc, docx; zip, ../bat'
+    # A saved list applies in place of the unreadable .env value.
+    with app.app_context():
+        system_settings.save('allowed_attachment_extensions', 'doc')
+    assert upload(files, name='notes.doc', data=b'doc').status_code == 201
+    assert upload(files, name='notes.zip', data=b'zip').json['code'] == 'attachment_extension_not_allowed'
+    assert files['owner_client'].get('/api/config').json['allowed_attachment_extensions'] == 'doc'
+
+
+def test_a_list_from_env_with_any_separator_is_applied(files, monkeypatch):
+    with app.app_context():
+        system_settings.save('allowed_attachment_extensions', None)
+    for value in ('pdf txt', 'pdf; txt', '.pdf, .txt,', 'PDF\ntxt'):
+        monkeypatch.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', value)
+        assert files['owner_client'].get('/api/config').json['allowed_attachment_extensions'] == 'pdf,txt', value
+        assert upload(files, name='a.txt', data=b't').status_code == 201, value
+        refused = upload(files, name='a.docx', data=b'd')
+        assert refused.status_code == 400 and refused.json['code'] == 'attachment_extension_not_allowed', value
+        assert 'pdf, txt' in refused.json['error']
+    # Separators without an entry allow every extension, as an empty value does.
+    monkeypatch.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', ', ;')
+    assert files['owner_client'].get('/api/config').json['allowed_attachment_extensions'] == ''
+    assert upload(files, name='a.docx', data=b'd').status_code == 201
+    assert upload(files, name='agenda', data=b'd').status_code == 201
+
+
+def test_startup_logs_an_invalid_extension_list_once(files, monkeypatch, caplog):
+    """run_startup_tasks is where the warning is logged."""
+    from src.config import startup
+    monkeypatch.setattr(system_settings, '_warned_env_values', set())
+    monkeypatch.setenv('SPEAKR_SKIP_BACKGROUND_TASKS', 'true')
+    monkeypatch.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'pdf, *.docx')
+    limit = app.config.get('MAX_CONTENT_LENGTH')
+    try:
+        with caplog.at_level(logging.WARNING, logger=app.logger.name):
+            startup.run_startup_tasks(app)
+            startup.run_startup_tasks(app)
+    finally:
+        app.config['MAX_CONTENT_LENGTH'] = limit
+    lines = [r.getMessage() for r in caplog.records if 'ALLOWED_ATTACHMENT_EXTENSIONS' in r.getMessage()]
+    assert len(lines) == 1 and "invalid entries: '*.docx'" in lines[0]
+

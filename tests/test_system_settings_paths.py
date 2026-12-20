@@ -189,25 +189,33 @@ def test_attachment_defaults_and_positive_size_limit(admin, clean_env):
     assert _config(admin)['enable_attachments'] is True
 
 
-def test_attachment_extensions_are_a_comma_list(admin, clean_env):
+def test_attachment_extensions_are_a_list(admin, clean_env):
     assert _config(admin)['allowed_attachment_extensions'] == ''
     assert _listed(admin, 'allowed_attachment_extensions')['value'] == ''
     assert _save(admin, 'allowed_attachment_extensions', 'doc,  docx').status_code == 200
     assert _listed(admin, 'allowed_attachment_extensions')['value'] == 'doc,docx'
     assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx'
     assert _read(lambda: system_settings.get('allowed_attachment_extensions')) == 'doc,docx'
+    # Commas, semicolons and whitespace separate; empty pieces are ignored.
+    for raw, stored in (('pdf docx', 'pdf,docx'), ('pdf; docx', 'pdf,docx'), ('.pdf, .docx,', 'pdf,docx'),
+                        ('PDF\ntxt;;md', 'pdf,txt,md'), ('doc,  docx', 'doc,docx')):
+        assert _save(admin, 'allowed_attachment_extensions', raw).status_code == 200, raw
+        assert _listed(admin, 'allowed_attachment_extensions')['value'] == stored, raw
+        assert _config(admin)['allowed_attachment_extensions'] == stored, raw
     # A saved list wins over an unreadable environment value.
     clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'doc, ../bat')
     assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx'
-    bad = _save(admin, 'allowed_attachment_extensions', 'doc, docx; zip, ../bat')
+    bad = _save(admin, 'allowed_attachment_extensions', 'doc, docx; zip, ../bat *.pdf')
     assert bad.status_code == 400
     assert bad.json['code'] == 'invalid_attachment_extensions'
-    assert 'docx; zip' in bad.json['error'] and '../bat' in bad.json['error']
+    assert bad.json['error'].startswith('These are not valid file extensions: ../bat, *.pdf. ')
+    assert 'commas, spaces or semicolons' in bad.json['error']
     assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx'
-    for raw in ('doc,', 'tar.gz', 'doc docx', 'a' * 17, 'doc, ,docx'):
+    for raw in ('tar.gz', '*.pdf', '../pdf', 'a' * 17, 'doc, .tar.gz', 'pdf, 文档'):
         refused = _save(admin, 'allowed_attachment_extensions', raw)
         assert refused.status_code == 400, raw
         assert refused.json['code'] == 'invalid_attachment_extensions', raw
+        assert _config(admin)['allowed_attachment_extensions'] == 'doc,docx', raw
     assert _save(admin, 'allowed_attachment_extensions', '').status_code == 200
     # Clearing the saved value returns to the unreadable .env, which blocks
     # the client list instead of allowing every extension.
@@ -217,6 +225,33 @@ def test_attachment_extensions_are_a_comma_list(admin, clean_env):
     clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'DOC, .txt')
     assert _config(admin)['allowed_attachment_extensions'] == 'doc,txt'
     assert _listed(admin, 'allowed_attachment_extensions')['value'] == 'doc,txt'
+    clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'DOC .txt;md,')
+    assert _config(admin)['allowed_attachment_extensions'] == 'doc,txt,md'
+    assert _listed(admin, 'allowed_attachment_extensions')['value'] == 'doc,txt,md'
+
+
+def test_attachment_extensions_of_separators_only_allow_every_extension(admin, clean_env):
+    """A value without an entry is empty: from .env it sets nothing, and
+    saved it clears the saved list, so .env applies again."""
+    clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', ', ;')
+    assert _config(admin)['allowed_attachment_extensions'] == ''
+    listed = _listed(admin, 'allowed_attachment_extensions')
+    assert listed['value'] == ''
+    clean_env.setenv('ALLOWED_ATTACHMENT_EXTENSIONS', 'pdf')
+    assert _save(admin, 'allowed_attachment_extensions', 'txt').status_code == 200
+    assert _config(admin)['allowed_attachment_extensions'] == 'txt'
+    assert _save(admin, 'allowed_attachment_extensions', ' ,; ').status_code == 200
+    assert _config(admin)['allowed_attachment_extensions'] == 'pdf'
+    assert _listed(admin, 'allowed_attachment_extensions')['source'] == 'env'
+
+
+def test_invalid_attachment_extensions_message_is_translated(admin, clean_env):
+    from src.utils import localization
+    clean_env.setattr(localization, 'request_language', lambda: 'de')
+    refused = _save(admin, 'allowed_attachment_extensions', '*.pdf')
+    assert refused.status_code == 400 and refused.json['code'] == 'invalid_attachment_extensions'
+    assert refused.json['error'].startswith('Diese Dateiendungen sind ungültig: *.pdf. ')
+    assert 'Kommas, Leerzeichen oder Semikolons' in refused.json['error']
 
 
 def test_file_count_limit_is_a_positive_whole_number(admin, clean_env):
