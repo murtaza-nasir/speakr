@@ -12,13 +12,53 @@ This queue ensures:
 import os
 import json
 import threading
-import time
 import logging
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
 
 logger = logging.getLogger(__name__)
+
+
+class _WakeableSleep:
+    """The idle worker wait: a sleep that enqueue() can end early.
+
+    A worker records the wake generation before it checks the queue, then
+    sleeps until the generation changes or the timeout passes. That closes
+    the race where an enqueue commits between the empty claim and the wait.
+    A wake in another process cannot reach this one; its wait still ends at
+    POLL_INTERVAL, so fallback polling keeps working across processes.
+
+    The module exposes the instance as ``time``, so existing callers and
+    tests that replace ``time.sleep`` keep their seam.
+    """
+
+    def __init__(self):
+        self._condition = threading.Condition()
+        self._generation = 0
+        self._local = threading.local()
+
+    def mark(self):
+        """Record the generation seen before a claim attempt."""
+        with self._condition:
+            self._local.generation = self._generation
+
+    def wake(self):
+        """End every idle wait in this process."""
+        with self._condition:
+            self._generation += 1
+            self._condition.notify_all()
+
+    def sleep(self, seconds):
+        """Wait for ``seconds`` unless new work is woken first."""
+        with self._condition:
+            since = getattr(self._local, 'generation', self._generation)
+            if self._generation != since:
+                return
+            self._condition.wait_for(lambda: self._generation != since, timeout=seconds)
+
+
+time = _WakeableSleep()
 
 from src.services.error_classification import is_permanent_error, SummaryStepFailed
 from src.utils.error_text import describe_error, log_failure, user_error_text
@@ -292,6 +332,10 @@ class FairJobQueue:
         """Mark this process as the elected owner of the queue."""
         self._is_owner = True
 
+    def wake_workers(self):
+        """Wake idle workers in this process; other processes poll."""
+        time.wake()
+
     def start(self):
         """Start the worker threads for both queues."""
         if self._running:
@@ -354,6 +398,7 @@ class FairJobQueue:
     def stop(self):
         """Stop the worker threads gracefully."""
         self._running = False
+        time.wake()
         # Every pool: the index and convert workers were left running, and a
         # start() after this stop() added a second set of them.
         pools = (self._transcription_workers, self._summary_workers,
@@ -369,11 +414,13 @@ class FairJobQueue:
         """Main worker loop that processes jobs of specific types."""
         while self._running:
             try:
+                time.mark()
                 job = self._claim_next_job(job_types, queue_name)
                 if job:
                     self._process_job(job)
                 else:
-                    # No jobs available, sleep briefly
+                    # No jobs available, sleep until enqueue wakes us or the
+                    # fallback poll interval passes
                     time.sleep(POLL_INTERVAL)
             except BaseException as e:
                 # JobCanceled is a BaseException and is handled inside
@@ -382,6 +429,7 @@ class FairJobQueue:
                 if not isinstance(e, Exception) and type(e).__name__ != 'JobCanceled':
                     raise
                 logger.error(f"{queue_name.capitalize()} worker error: {e}", exc_info=True)
+                time.mark()
                 time.sleep(POLL_INTERVAL)
 
     def _claim_next_job(self, job_types: List[str], queue_name: str):
@@ -401,9 +449,21 @@ class FairJobQueue:
                 from src.models import ProcessingJob
 
                 try:
+                    from sqlalchemy import update, or_
+                    from sqlalchemy.orm.attributes import set_committed_value
+
                     # A job waiting out its retry delay keeps its place in
                     # line, but the next one is claimed meanwhile (#756).
                     now = datetime.utcnow()
+                    claimable = ProcessingJob.query.filter(
+                        ProcessingJob.status == 'queued',
+                        ProcessingJob.job_type.in_(job_types),
+                        or_(ProcessingJob.retry_after_at.is_(None),
+                            ProcessingJob.retry_after_at <= now),
+                    ).exists()
+                    if not db.session.query(claimable).scalar():
+                        return None
+
                     candidate_job = next(
                         (job for job in self.turn_order(job_types)
                          if job.retry_after_at is None or job.retry_after_at <= now), None)
@@ -411,7 +471,6 @@ class FairJobQueue:
                     if candidate_job:
                         # Atomically claim the job - only succeeds if status is still 'queued'
                         # This prevents race conditions when multiple workers try to claim the same job
-                        from sqlalchemy import update
                         claim_time = datetime.utcnow()
                         result = db.session.execute(
                             update(ProcessingJob)
@@ -431,6 +490,23 @@ class FairJobQueue:
                             db.session.rollback()
                             return None
 
+                        # Keep the candidate in memory in step with the
+                        # UPDATE. A full refresh would read the row again,
+                        # including the columns turn_order() left unloaded.
+                        set_committed_value(candidate_job, 'status', 'processing')
+                        set_committed_value(candidate_job, 'started_at', claim_time)
+                        set_committed_value(candidate_job, 'retry_after_at', None)
+                        set_committed_value(candidate_job, 'progress_done', None)
+                        set_committed_value(candidate_job, 'progress_total', None)
+                        set_committed_value(candidate_job, 'progress_kind', None)
+                        set_committed_value(candidate_job, 'stage', None)
+                        set_committed_value(candidate_job, 'stage_detail', None)
+                        # The worker needs params, which turn_order() omits
+                        # from its selection; load that one column now while
+                        # the session is still open. restore_state is only
+                        # read after a fresh load and stays unloaded here.
+                        candidate_job.params
+
                         # Also update Recording.status to reflect active processing
                         from src.models import Recording
                         recording = db.session.get(Recording, candidate_job.recording_id)
@@ -441,10 +517,15 @@ class FairJobQueue:
                                 and candidate_job.job_type not in CONVERT_JOBS):
                             recording.status = 'PROCESSING'
 
-                        db.session.commit()
-
-                        # Refresh the job object to get updated values
-                        db.session.refresh(candidate_job)
+                        # Keep the claimed object's loaded values after the
+                        # commit instead of refreshing it from the database.
+                        session = db.session()
+                        expire_on_commit = session.expire_on_commit
+                        session.expire_on_commit = False
+                        try:
+                            session.commit()
+                        finally:
+                            session.expire_on_commit = expire_on_commit
 
                         wait_time = (claim_time - candidate_job.created_at).total_seconds()
                         logger.info(f"[{queue_name.upper()}] Claimed job {candidate_job.id} (type={candidate_job.job_type}) for user {candidate_job.user_id}, recording {candidate_job.recording_id} (waited {wait_time:.1f}s)")
@@ -468,8 +549,16 @@ class FairJobQueue:
         """
         from src.database import db
         from src.models import ProcessingJob
+        from sqlalchemy.orm import load_only
 
-        queued = ProcessingJob.query.filter(
+        # Leave out the large payload columns: ordering and claiming only
+        # need the job's identity, type, owner, timestamps and retry time.
+        columns = [
+            getattr(ProcessingJob, column.name)
+            for column in ProcessingJob.__table__.columns
+            if column.name not in ('params', 'restore_state')
+        ]
+        queued = ProcessingJob.query.options(load_only(*columns)).filter(
             ProcessingJob.status == 'queued',
             ProcessingJob.job_type.in_(job_types)
         ).order_by(ProcessingJob.created_at, ProcessingJob.id).all()
@@ -1326,6 +1415,10 @@ class FairJobQueue:
                         )
                         return existing.id
                     raise
+
+                # The row is committed; wake this process's idle workers.
+                # Workers in other processes pick it up on their next poll.
+                self.wake_workers()
 
                 # Auto-start workers if not running (no-op unless this process owns the queue)
                 if not self._running:
