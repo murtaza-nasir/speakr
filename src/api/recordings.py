@@ -3091,17 +3091,24 @@ def get_job_queue_status():
     Returns status for the user's jobs within the last hour.
     """
     try:
+        from sqlalchemy.orm import load_only
         from src.models import ProcessingJob
         from src.services.job_queue import job_queue, queue_name_for
         from datetime import timedelta
 
-        # Expire all cached objects to ensure we see latest data from worker threads
-        db.session.expire_all()
-
         # Get all jobs for the user (active + recent completed/failed within last hour)
         cutoff_time = datetime.utcnow() - timedelta(hours=1)
         # Inquire chunk jobs run unseen after a recording is completed.
-        all_jobs = ProcessingJob.query.filter(
+        # populate_existing refreshes the rows this answer shows from the
+        # database without expiring the whole session; params and
+        # restore_state are large and this answer never reads them.
+        all_jobs = ProcessingJob.query.options(load_only(
+            ProcessingJob.id, ProcessingJob.recording_id, ProcessingJob.job_type,
+            ProcessingJob.status, ProcessingJob.is_new_upload, ProcessingJob.error_message,
+            ProcessingJob.progress_done, ProcessingJob.progress_total, ProcessingJob.progress_kind,
+            ProcessingJob.stage, ProcessingJob.stage_detail, ProcessingJob.cancel_requested_at,
+            ProcessingJob.created_at, ProcessingJob.started_at, ProcessingJob.completed_at,
+        )).filter(
             ProcessingJob.user_id == current_user.id,
             ProcessingJob.job_type.notin_(job_queue.jobs_for_queue('index')),
             db.or_(
@@ -3111,18 +3118,19 @@ def get_job_queue_status():
                     ProcessingJob.completed_at >= cutoff_time
                 )
             )
-        ).order_by(ProcessingJob.created_at.desc()).all()
+        ).order_by(ProcessingJob.created_at.desc()) \
+            .execution_options(populate_existing=True).all()
 
         places = {}
-        for name in {queue_name_for(job.job_type) for job in all_jobs if job.status == 'queued'}:
-            queue_jobs = job_queue.jobs_for_queue(name)
-            order = job_queue.turn_order(queue_jobs)
-            currently_processing = ProcessingJob.query.filter(
-                ProcessingJob.status == 'processing',
-                ProcessingJob.job_type.in_(queue_jobs)
-            ).count()
-            for place, queued in enumerate(order, 1):
-                places[queued.id] = place + currently_processing
+        queued_queues = sorted({queue_name_for(job.job_type) for job in all_jobs
+                                if job.status == 'queued'})
+        if queued_queues:
+            snapshot = job_queue.queue_snapshot(queued_queues)
+            for name in queued_queues:
+                state = snapshot[name]
+                currently_processing = state['processing']
+                for place, job_id in enumerate(state['order'], 1):
+                    places[job_id] = place + currently_processing
 
         from src.utils.dates import utc_iso
 

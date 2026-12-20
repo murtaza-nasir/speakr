@@ -215,6 +215,34 @@ def jobs_for_queue(queue_name: str) -> list:
     return list(QUEUES[queue_name])
 
 
+def _fair_order(rows, last_started):
+    """Arrange queued jobs by user turns.
+
+    ``rows`` holds ``(job_id, user_id)`` pairs in created_at, id order and
+    ``last_started`` maps a user id to the latest start of its job of these
+    types. Returns the job ids in the order workers claim them.
+    """
+    waiting = {}
+    for job_id, user_id in rows:
+        waiting.setdefault(user_id, []).append(job_id)
+    if not waiting:
+        return []
+
+    # (round, last start, place in line): a user moves to the next round
+    # after each job handed out below.
+    keys = {
+        uid: (0, last_started.get(uid) or datetime.min, place)
+        for place, uid in enumerate(waiting)
+    }
+    total = sum(len(ids) for ids in waiting.values())
+    order = []
+    for round_number in range(1, total + 1):
+        uid = min((u for u in waiting if waiting[u]), key=keys.get)
+        order.append(waiting[uid].pop(0))
+        keys[uid] = (round_number, datetime.min, keys[uid][2])
+    return order
+
+
 class FairJobQueue:
     """
     A database-backed job queue with fair scheduling across users.
@@ -476,10 +504,37 @@ class FairJobQueue:
         if not queued:
             return []
 
-        waiting = {}
-        for job in queued:
-            waiting.setdefault(job.user_id, []).append(job)
+        last_started = dict(db.session.query(
+            ProcessingJob.user_id, db.func.max(ProcessingJob.started_at)
+        ).filter(
+            ProcessingJob.user_id.in_(list({job.user_id for job in queued})),
+            ProcessingJob.job_type.in_(job_types),
+            ProcessingJob.started_at.isnot(None)
+        ).group_by(ProcessingJob.user_id).all())
 
+        by_id = {job.id: job for job in queued}
+        order = _fair_order(((job.id, job.user_id) for job in queued), last_started)
+        return [by_id[job_id] for job_id in order]
+
+    def turn_order_ids(self, job_types: List[str]) -> List[int]:
+        """The ids of the queued jobs of these types, in turn order.
+
+        Same order as turn_order() without loading ORM rows, for callers
+        that only place jobs in line.
+        """
+        from src.database import db
+        from src.models import ProcessingJob
+
+        rows = db.session.query(
+            ProcessingJob.id, ProcessingJob.user_id
+        ).filter(
+            ProcessingJob.status == 'queued',
+            ProcessingJob.job_type.in_(job_types)
+        ).order_by(ProcessingJob.created_at, ProcessingJob.id).all()
+        if not rows:
+            return []
+
+        waiting = {user_id for _, user_id in rows}
         last_started = dict(db.session.query(
             ProcessingJob.user_id, db.func.max(ProcessingJob.started_at)
         ).filter(
@@ -487,19 +542,76 @@ class FairJobQueue:
             ProcessingJob.job_type.in_(job_types),
             ProcessingJob.started_at.isnot(None)
         ).group_by(ProcessingJob.user_id).all())
+        return _fair_order(((job_id, user_id) for job_id, user_id in rows), last_started)
 
-        # (round, last start, place in line): a user moves to the next round
-        # after each job handed out below.
-        keys = {
-            uid: (0, last_started.get(uid) or datetime.min, place)
-            for place, uid in enumerate(waiting)
+    def queue_snapshot(self, queue_names) -> Dict[str, Dict[str, Any]]:
+        """The waiting order and running count of several queues in two queries.
+
+        For each queue: ``order`` holds the ids of its queued jobs in turn
+        order, and ``processing`` the number of its running jobs. The order is
+        the same as turn_order(jobs_for_queue(name)), computed from projected
+        columns for all named queues at once.
+        """
+        from src.database import db
+        from src.models import ProcessingJob
+
+        requested = set(queue_names)
+        names = [name for name in QUEUES if name in requested]
+        if not names:
+            return {}
+
+        type_to_queue = {}
+        for name in names:
+            for job_type in QUEUES[name]:
+                type_to_queue.setdefault(job_type, name)
+        job_types = list(type_to_queue)
+        queued_rows = {name: [] for name in names}
+        waiting_users = {name: set() for name in names}
+        processing = {name: 0 for name in names}
+
+        rows = db.session.query(
+            ProcessingJob.id, ProcessingJob.user_id, ProcessingJob.created_at,
+            ProcessingJob.status, ProcessingJob.job_type,
+        ).filter(
+            ProcessingJob.status.in_(['queued', 'processing']),
+            ProcessingJob.job_type.in_(job_types),
+        ).order_by(ProcessingJob.created_at, ProcessingJob.id).all()
+        for job_id, user_id, _created_at, status, job_type in rows:
+            name = type_to_queue.get(job_type)
+            if name is None:
+                continue
+            if status == 'queued':
+                queued_rows[name].append((job_id, user_id))
+                waiting_users[name].add(user_id)
+            elif status == 'processing':
+                processing[name] += 1
+
+        last_started_by_queue = {name: {} for name in names}
+        waiting = set().union(*waiting_users.values()) if waiting_users else set()
+        if waiting:
+            rows = db.session.query(
+                ProcessingJob.user_id, ProcessingJob.job_type,
+                db.func.max(ProcessingJob.started_at),
+            ).filter(
+                ProcessingJob.user_id.in_(waiting),
+                ProcessingJob.job_type.in_(job_types),
+                ProcessingJob.started_at.isnot(None),
+            ).group_by(ProcessingJob.user_id, ProcessingJob.job_type).all()
+            for user_id, job_type, started_at in rows:
+                name = type_to_queue.get(job_type)
+                if name is None or user_id not in waiting_users[name]:
+                    continue
+                previous = last_started_by_queue[name].get(user_id)
+                if previous is None or started_at > previous:
+                    last_started_by_queue[name][user_id] = started_at
+
+        return {
+            name: {
+                'order': _fair_order(queued_rows[name], last_started_by_queue[name]),
+                'processing': processing[name],
+            }
+            for name in names
         }
-        order = []
-        for round_number in range(1, len(queued) + 1):
-            uid = min((u for u in waiting if waiting[u]), key=keys.get)
-            order.append(waiting[uid].pop(0))
-            keys[uid] = (round_number, datetime.min, keys[uid][2])
-        return order
 
     def is_background(self, job_type: str) -> bool:
         """Whether ``job_type`` is a background job (see module helper)."""
@@ -1471,8 +1583,8 @@ class FairJobQueue:
         if job is None or job.status != 'queued':
             return None
         with self._app_context(reuse=True):
-            order = self.turn_order(jobs_for_queue(queue_name_for(job.job_type)))
-            return next((i for i, queued in enumerate(order, 1) if queued.id == job.id), None)
+            order = self.turn_order_ids(jobs_for_queue(queue_name_for(job.job_type)))
+            return next((i for i, job_id in enumerate(order, 1) if job_id == job.id), None)
 
     def stage_of_job(self, job) -> Optional[str]:
         """The stage name of an already loaded job (see get_stage)."""
