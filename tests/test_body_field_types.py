@@ -32,7 +32,7 @@ def world():
     # disable_browser_recording; that flag is pinned off (the default) so
     # that recorder sessions can open here.
     with make_world() as ids, \
-            patch("src.api.folders.SystemSetting.get_setting", return_value=True), \
+            patch("src.models.SystemSetting.get_setting", return_value=True), \
             patch("src.api.groups.ENABLE_INTERNAL_SHARING", True, create=True), \
             patch("src.api.tags.ENABLE_INTERNAL_SHARING", True, create=True), \
             patch("src.app.ENABLE_INTERNAL_SHARING", True, create=True), \
