@@ -42,8 +42,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# When run standalone (python tests/test_shares_authz.py), conftest.py is NOT
-# loaded, so point the app at a throwaway DB / upload dir before importing it.
+# When the module is imported without pytest, conftest.py is NOT loaded, so
+# point the app at a throwaway DB / upload dir before importing it.
 # Under pytest, conftest.py has already set these and setdefault is a no-op.
 if "SQLALCHEMY_DATABASE_URI" not in os.environ:
     _STANDALONE_DIR = tempfile.mkdtemp(prefix="speakr_shares_authz_")

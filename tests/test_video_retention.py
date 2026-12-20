@@ -5,7 +5,7 @@ Tests configuration, template correctness and the transcription task for video
 retention. The transcription tests run the task on a small video made with
 ffmpeg (tests/video_pipeline_support.py).
 
-Run with: python tests/test_video_retention.py
+Run with: python -m pytest tests/test_video_retention.py
 """
 
 import os

@@ -10,11 +10,11 @@ avoid accidentally connecting to and destroying a real application database.
 
 Usage:
     # Local (SQLite in-memory, safe):
-    python tests/test_postgres_migrations.py
+    python -m pytest tests/test_postgres_migrations.py
 
     # Against PostgreSQL (CI or explicit testing):
     TEST_DATABASE_URI=postgresql://user:pass@localhost:5432/testdb \
-        python tests/test_postgres_migrations.py
+        python -m pytest tests/test_postgres_migrations.py
 """
 
 import os

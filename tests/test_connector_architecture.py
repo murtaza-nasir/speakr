@@ -668,3 +668,7 @@ def main():
 
     clear_env()
     return 0 if FAILED == 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

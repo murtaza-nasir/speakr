@@ -7,7 +7,7 @@ task and the incognito transcription run on a small video made with ffmpeg
 (tests/video_pipeline_support.py); the documentation checks and one check of
 the incognito path read the files.
 
-Run with: python tests/test_video_passthrough.py
+Run with: python -m pytest tests/test_video_passthrough.py
 """
 
 import os

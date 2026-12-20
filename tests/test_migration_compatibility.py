@@ -5,7 +5,7 @@ These tests scan the init_db.py file for patterns that would break on PostgreSQL
 such as SQLite-only boolean defaults (0/1 instead of FALSE/TRUE) and unquoted
 reserved keywords.
 
-Run with: python tests/test_migration_compatibility.py
+Run with: python -m pytest tests/test_migration_compatibility.py
 """
 
 import re
@@ -260,3 +260,7 @@ class TestMigrationCompatibility(unittest.TestCase):
             f"is added, and the rebuild then drops it. Alter the column in place "
             f"with the helpers in src/utils/database.py instead."
         )
+
+
+if __name__ == '__main__':
+    unittest.main()
