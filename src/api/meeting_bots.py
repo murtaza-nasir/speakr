@@ -119,7 +119,15 @@ def test_meeting_bot_connection():
 @meeting_bots_bp.route('/api/meeting-bots/webhook/<provider>', methods=['POST'])
 def meeting_bot_webhook(provider):
     """Signed state changes from the provider; no session, CSRF-exempt (src/app.py)."""
-    status, code = service.handle_webhook(provider, request.headers, request.get_data(cache=False))
+    # Refuse a disabled or foreign provider before reading any of the body.
+    if not service.webhook_ready(provider):
+        return jsonify(api_error('not_configured')), 404
+    if request.content_length is not None and request.content_length > service.WEBHOOK_MAX_BODY_BYTES:
+        return jsonify(api_error('file_too_large')), 413
+    body, too_large = service.read_webhook_body(request.stream)
+    if too_large:
+        return jsonify(api_error('file_too_large')), 413
+    status, code = service.handle_webhook(provider, request.headers, body)
     if code:
         return jsonify(api_error(code)), status
     return jsonify({'ok': True}), status

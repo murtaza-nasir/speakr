@@ -393,6 +393,61 @@ def test_unsigned_or_wrongly_signed_webhooks_are_refused(users, provider):
     assert client.post('/api/meeting-bots/webhook/vexa', data=json.dumps(payload)).status_code == 404
 
 
+def test_unconfigured_or_foreign_provider_webhooks_refuse_oversized_bodies_before_reading(provider, monkeypatch):
+    client = app.test_client()
+    oversized = b'x' * (service.WEBHOOK_MAX_BODY_BYTES + 1)
+    # Attendee is configured, so Vexa is foreign.
+    answer = client.post('/api/meeting-bots/webhook/vexa', data=oversized)
+    assert answer.status_code == 404 and answer.get_json()['code'] == 'not_configured'
+    # No provider configured: even the attendee route refuses before the cap.
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', '')
+    answer = client.post('/api/meeting-bots/webhook/attendee', data=oversized)
+    assert answer.status_code == 404 and answer.get_json()['code'] == 'not_configured'
+
+
+def test_an_oversized_configured_webhook_is_refused_before_signature_check(provider):
+    answer = app.test_client().post('/api/meeting-bots/webhook/attendee',
+                                    data=b'x' * (service.WEBHOOK_MAX_BODY_BYTES + 1))
+    assert answer.status_code == 413 and answer.get_json()['code'] == 'file_too_large'
+
+
+def test_a_chunked_oversized_webhook_is_refused_without_a_content_length(provider):
+    from io import BytesIO
+    body = b'x' * (service.WEBHOOK_MAX_BODY_BYTES + 1)
+    answer = app.test_client().open(
+        '/api/meeting-bots/webhook/attendee', method='POST', input_stream=BytesIO(body),
+        environ_overrides={'wsgi.input_terminated': True},
+        headers={'Transfer-Encoding': 'chunked'})
+    assert answer.status_code == 413 and answer.get_json()['code'] == 'file_too_large'
+
+
+def test_the_webhook_body_reader_stops_after_limit_plus_one_byte():
+    class Stream:
+        def __init__(self, data):
+            self.data, self.offset = data, 0
+
+        def read(self, size=-1):
+            chunk = self.data[self.offset:self.offset + size]
+            self.offset += len(chunk)
+            return chunk
+
+    stream = Stream(b'x' * (service.WEBHOOK_MAX_BODY_BYTES + 100))
+    body, too_large = service.read_webhook_body(stream)
+    assert body is None and too_large is True
+    assert stream.offset == service.WEBHOOK_MAX_BODY_BYTES + 1
+    assert service.read_webhook_body(Stream(b'{"ok": true}')) == (b'{"ok": true}', False)
+
+
+def test_a_signed_webhook_at_the_body_cap_is_accepted(provider):
+    payload = ATT['webhook_recording']
+    raw = json.dumps(payload).encode('utf-8')
+    body = raw + b' ' * (service.WEBHOOK_MAX_BODY_BYTES - len(raw))
+    answer = app.test_client().post('/api/meeting-bots/webhook/attendee', data=body,
+                                    headers={'X-Webhook-Signature': attendee_signature(payload),
+                                             'Content-Type': 'application/json'})
+    assert answer.status_code == 200 and answer.get_json() == {'ok': True}
+
+
 def test_a_bot_that_is_not_admitted_fails_with_the_reason(users, provider):
     uid = users()
     bot_id = _send(uid).get_json()['bot']['id']
