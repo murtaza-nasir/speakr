@@ -20,6 +20,10 @@ def _casefold(value):
     return value.casefold() if isinstance(value, str) else value
 
 
+def _lower(value):
+    return value.lower() if isinstance(value, str) else value
+
+
 def _sync_normal_in_wal(dbapi_connection):
     """PRAGMA synchronous = NORMAL on a connection whose database is in WAL
     mode; any other connection keeps its setting (FULL by default).
@@ -46,9 +50,11 @@ def _sync_normal_in_wal(dbapi_connection):
 
 @event.listens_for(Engine, "connect")
 def _register_sqlite_functions(dbapi_connection, connection_record):
-    """speakr_casefold(text) on SQLite connections: SQLite's LIKE folds only
-    ASCII letters, so a search for "привет" would miss "Привет" (#622).
-    PostgreSQL's ILIKE folds Unicode itself and needs nothing.
+    """speakr_casefold(text) and speakr_lower(text) on SQLite connections.
+    SQLite's LIKE and lower() fold only ASCII letters, so a search for
+    "привет" would miss "Привет" (#622). Text search uses the case fold;
+    names use lower (#837), where distinct spellings such as Weiß and Weiss
+    stay separate. PostgreSQL uses its own ILIKE and lower().
 
     Also sets synchronous = NORMAL on a SQLite connection in WAL mode.
     No other setting of the connection is changed: the busy timeout stays
@@ -59,6 +65,7 @@ def _register_sqlite_functions(dbapi_connection, connection_record):
     if not isinstance(dbapi_connection, sqlite3.Connection):
         return
     dbapi_connection.create_function("speakr_casefold", 1, _casefold, deterministic=True)
+    dbapi_connection.create_function("speakr_lower", 1, _lower, deterministic=True)
     _sync_normal_in_wal(dbapi_connection)
 
 
