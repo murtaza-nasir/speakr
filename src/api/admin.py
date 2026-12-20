@@ -31,6 +31,7 @@ from src.services import budget as budget_owner
 from src.services.storage_quota import default_quota_mb, storage_total, storage_used as user_storage_used
 from src.services import audit, llm_config, login_lock
 from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
+from src.config import settings_spec
 from src.config.startup import get_file_monitor_functions
 from src.utils.error_text import describe_error
 
@@ -38,7 +39,7 @@ from src.utils.error_text import describe_error
 admin_bp = Blueprint('admin', __name__)
 
 # Configuration from environment
-ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
 # Global helpers (will be injected from app)
 bcrypt = None

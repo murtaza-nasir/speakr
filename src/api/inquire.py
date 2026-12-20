@@ -12,6 +12,7 @@ from src.utils.route_errors import internal_error
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, current_app
 from flask_login import login_required, current_user
 
+from src.config import settings_spec
 from src.database import db
 from src.models import (Folder, GroupMembership, InquireSession, Recording,
                         SystemSetting, Tag)
@@ -34,7 +35,7 @@ from src.utils.request_body import json_object_body
 inquire_bp = Blueprint('inquire', __name__)
 
 # Configuration from environment
-ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
 
 # Most chunks POST /api/inquire/search returns (#628)

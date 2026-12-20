@@ -64,6 +64,7 @@ except ImportError:
 load_dotenv()
 
 # Hot-applied System Settings (high priority) with environment fallback.
+from src.config import settings_spec
 from src.utils import system_settings
 from src.utils.system_settings import module_attributes
 _self, __getattr__ = module_attributes(
@@ -79,7 +80,7 @@ _self, __getattr__ = module_attributes(
 )
 
 # Early check for Inquire Mode configuration (needed for startup message)
-ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
 # Auto-deletion and retention configuration
 

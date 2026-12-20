@@ -18,6 +18,7 @@ from itertools import groupby
 from operator import itemgetter
 from typing import List, Dict, Any, Optional, Tuple, TYPE_CHECKING
 
+from src.config import settings_spec
 from src.utils.ffmpeg_utils import convert_to_mp3, decode_ffmpeg_output, FFmpegError, FFmpegNotFoundError
 from src.utils.log_filters import loggable_error, loggable_path
 from src.utils.speaker_labels import is_unidentified_speaker
@@ -73,7 +74,7 @@ def get_effective_chunking_config(
         EffectiveChunkingConfig with resolved settings
     """
     overlap_seconds = int(os.environ.get('CHUNK_OVERLAP_SECONDS', '3'))
-    enable_chunking_env = os.environ.get('ENABLE_CHUNKING', '').lower()
+    enable_chunking = settings_spec.ENABLE_CHUNKING.read()
 
     # --- Step 1: Determine connector's hard limits ---
     connector_duration_limit = None
@@ -196,7 +197,7 @@ def get_effective_chunking_config(
         )
 
     # User explicitly disabled chunking
-    if enable_chunking_env == 'false':
+    if not enable_chunking:
         logger.info("Chunking: Disabled via ENABLE_CHUNKING=false")
         return EffectiveChunkingConfig(
             enabled=False,

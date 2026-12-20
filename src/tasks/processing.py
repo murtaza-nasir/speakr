@@ -34,6 +34,7 @@ from src.utils.transcript_render import resolve_timestamp_template_format
 from src.services.titling import user_title_instructions
 from src.utils.incognito_logging import incognito_log, describe_error, short_code
 from src.utils.mime import guess_media_type
+from src.config import settings_spec
 from src.config.app_config import AUDIO_COMPRESS_UPLOADS, AUDIO_CODEC, AUDIO_BITRATE
 from src.audio_chunking import ChunkProcessingError
 from src.transcription_prompts import (
@@ -158,7 +159,7 @@ def apply_team_tag_auto_shares(recording_id):
 # Configuration from environment
 # Note: Legacy ASR paths (USE_ASR_ENDPOINT, transcribe_audio_asr, etc.) were removed.
 # All transcription now uses the connector architecture via transcribe_with_connector().
-ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
 # chunking_service, ENABLE_CHUNKING, transcription_api_key, and transcription_base_url
 # are imported from src.config.app_config
