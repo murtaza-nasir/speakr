@@ -47,7 +47,7 @@ def test_probe_keeps_the_warning_log_beside_the_parsed_answer(monkeypatch):
     proc = _FakeProcess(json.dumps(payload).encode(), WARNING.encode())
     monkeypatch.setattr(ffprobe.subprocess, "Popen", lambda *args, **kwargs: proc)
 
-    result = ffprobe.probe("/tmp/memo.mp3")
+    result = ffprobe.probe("memo.mp3")
 
     assert result == payload
     assert json.loads(json.dumps(result)) == payload
@@ -58,7 +58,7 @@ def test_probe_returns_a_non_object_answer_unchanged(monkeypatch):
     proc = _FakeProcess(b"[]", WARNING.encode())
     monkeypatch.setattr(ffprobe.subprocess, "Popen", lambda *args, **kwargs: proc)
 
-    result = ffprobe.probe("/tmp/memo.mp3")
+    result = ffprobe.probe("memo.mp3")
 
     assert result == [] and type(result) is list
 
@@ -71,7 +71,7 @@ def test_get_codec_info_carries_the_probe_stderr_for_mp3_detection(monkeypatch):
     }, stderr=WARNING)
     monkeypatch.setattr(ffprobe, "probe", lambda filename, timeout=None: raw)
 
-    info = ffprobe.get_codec_info("/tmp/memo.mp3")
+    info = ffprobe.get_codec_info("memo.mp3")
 
     assert info == _codec()
     assert info.probe_data is raw and info.repaired is False
@@ -216,12 +216,12 @@ def test_conversion_settings_passes_known_duration_only_when_given(monkeypatch):
     monkeypatch.delenv("USE_ASR_ENDPOINT", raising=False)
     with patch("src.config.app_config.USE_NEW_TRANSCRIPTION_ARCHITECTURE", False), \
          patch("src.config.app_config.chunking_service", chunker):
-        assert conversion_settings("/tmp/memo.mp3") == (None, False)
-        chunker.needs_chunking.assert_called_once_with("/tmp/memo.mp3", False, None)
+        assert conversion_settings("memo.mp3") == (None, False)
+        chunker.needs_chunking.assert_called_once_with("memo.mp3", False, None)
         chunker.needs_chunking.reset_mock()
-        assert conversion_settings("/tmp/memo.mp3", known_duration=42.0) == (None, False)
+        assert conversion_settings("memo.mp3", known_duration=42.0) == (None, False)
         chunker.needs_chunking.assert_called_once_with(
-            "/tmp/memo.mp3", False, None, known_duration=42.0)
+            "memo.mp3", False, None, known_duration=42.0)
 
 
 def test_probe_upload_marks_a_repaired_probe_for_chunking(tmp_path):
