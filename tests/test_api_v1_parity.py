@@ -261,6 +261,44 @@ def test_native_login_refuses_non_string_identity_and_token_name(client):
         assert APIToken.query.filter_by(user_id=user_id).count() == before + 1
 
 
+def test_native_login_null_token_name_uses_default(client):
+    from src.models import APIToken
+    user_id = _native_login_user('natnull1')
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'natnull1',
+        'password': 'fixture-value-not-a-credential',
+        'token_name': None,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    with flask_app.app_context():
+        token = db.session.get(APIToken, ok.get_json()['token_id'])
+        assert token.name == 'Speakr Android'
+        assert token.user_id == user_id
+
+
+def test_native_sso_exchange_null_token_name_uses_default(client):
+    import base64
+    import hashlib
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+
+    user_id = _native_login_user('natssunull1')
+    verifier = 'e' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
+    with flask_app.app_context():
+        code = issue_native_sso_code(user_id, challenge, redirect_uri)
+
+    ok = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+        'token_name': None,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    with flask_app.app_context():
+        token = db.session.get(APIToken, ok.get_json()['token_id'])
+        assert token.name == 'Speakr Android'
+
+
 def test_native_sso_exchange_refuses_non_string_token_name(client):
     import base64
     import hashlib

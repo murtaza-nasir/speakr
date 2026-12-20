@@ -147,9 +147,9 @@ def consume_native_sso_code(code, code_verifier, redirect_uri):
 
 def _native_token_name(data):
     """The token name of a native login, or the 400 answer for a non-string one."""
-    if 'token_name' not in data:
+    value = data.get('token_name')
+    if value is None:
         return 'Speakr Android', None
-    value = data['token_name']
     if not isinstance(value, str):
         return None, (jsonify(api_error('field_must_be_string', field='token_name')), 400)
     return value.strip()[:100] or 'Speakr Android', None
