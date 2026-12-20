@@ -11,7 +11,7 @@ from flask import Blueprint, jsonify
 from flask_login import login_required
 
 from src.models import InitialPromptTemplate
-from src.utils.localization import api_error
+from src.utils.localization import api_error, translate
 from src.api.template_crud import (create_defaults_response, create_template, delete_template,
                                    list_templates_response, update_template)
 
@@ -100,4 +100,5 @@ def _default_initial_prompt_templates(user_id):
 @login_required
 def create_default_initial_prompt_templates():
     """Seed a few starter initial-prompt templates if the user has none."""
-    return create_defaults_response(InitialPromptTemplate, _default_initial_prompt_templates)
+    return create_defaults_response(InitialPromptTemplate, _default_initial_prompt_templates,
+                                          translate('server.apiMessage.userAlreadyHasTemplates'))

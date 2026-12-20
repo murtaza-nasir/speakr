@@ -8,6 +8,7 @@ from flask import Blueprint
 from flask_login import login_required
 
 from src.models import TranscriptTemplate
+from src.utils.localization import translate
 from src.api.template_crud import (create_defaults_response, create_template, delete_template,
                                    list_templates_response, prepare_named_template, update_template)
 
@@ -129,7 +130,8 @@ def _default_transcript_templates(user_id):
 @login_required
 def create_default_templates():
     """Create default templates for the user if they don't have any."""
-    return create_defaults_response(TranscriptTemplate, _default_transcript_templates)
+    return create_defaults_response(TranscriptTemplate, _default_transcript_templates,
+                                    translate('server.apiMessage.userAlreadyHasTemplates'))
 
 
 # Hot-applied System Settings (high priority) with environment fallback.

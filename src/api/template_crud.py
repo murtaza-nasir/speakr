@@ -6,7 +6,7 @@ from flask import jsonify
 from flask_login import current_user
 
 from src.database import db
-from src.utils.localization import api_error, translate
+from src.utils.localization import api_error
 from src.utils.request_body import bool_field, json_object_body
 
 
@@ -126,11 +126,10 @@ def delete_template(model, template_id, *, guard=None):
     return jsonify({'success': True})
 
 
-def create_defaults_response(model, build_templates,
-                             message_key='server.apiMessage.userAlreadyHasTemplates'):
+def create_defaults_response(model, build_templates, already_message):
     """Seed a user's starter templates when they have none."""
     if model.query.filter_by(user_id=current_user.id).count() > 0:
-        return jsonify({'message': translate(message_key)}), 200
+        return jsonify({'message': already_message}), 200
     templates = build_templates(current_user.id)
     for template in templates:
         db.session.add(template)

@@ -17,7 +17,7 @@ from src.models import NamingTemplate
 from src.api.template_crud import (create_defaults_response, create_template, delete_template,
                                    get_owned_template, list_templates_response,
                                    prepare_named_template, template_not_found_response, update_template)
-from src.utils.localization import api_error
+from src.utils.localization import api_error, translate
 from src.utils.request_body import is_db_id, json_object_body
 
 # Create blueprint
@@ -186,7 +186,7 @@ def create_default_naming_templates():
     """Create default naming templates for the user if they don't have any."""
     return create_defaults_response(
         NamingTemplate, _default_naming_templates,
-        message_key='server.apiMessage.userAlreadyHasNamingTemplates',
+        translate('server.apiMessage.userAlreadyHasNamingTemplates'),
     )
 
 

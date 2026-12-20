@@ -10,7 +10,7 @@ from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
 from src.models import ExportTemplate
-from src.utils.localization import api_error
+from src.utils.localization import api_error, translate
 from src.api.template_crud import (create_defaults_response, create_template, delete_template,
                                    list_templates_response, prepare_named_template, update_template)
 
@@ -90,7 +90,8 @@ def _default_export_templates(user_id):
 @login_required
 def create_default_export_templates():
     """Create default export template for the user if they don't have any."""
-    return create_defaults_response(ExportTemplate, _default_export_templates)
+    return create_defaults_response(ExportTemplate, _default_export_templates,
+                                    translate('server.apiMessage.userAlreadyHasTemplates'))
 
 
 @export_templates_bp.route('/api/export/apply-filename-template', methods=['POST'])
