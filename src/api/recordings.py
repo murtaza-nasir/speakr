@@ -6,6 +6,7 @@ This blueprint was auto-generated from app.py route extraction.
 
 import os
 import json
+import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition
@@ -241,8 +242,6 @@ def download_transcript_with_template(recording_id):
 def download_summary_word(recording_id):
     """Download recording summary as a Word document, or as Markdown with ?format=md (#584)."""
     try:
-        import re
-
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
@@ -295,8 +294,6 @@ def download_summary_word(recording_id):
 def download_chat_word(recording_id):
     """Download chat conversation as a Word document."""
     try:
-        import re
-
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
@@ -354,8 +351,6 @@ def download_chat_word(recording_id):
 def download_notes_word(recording_id):
     """Download recording notes as a Word document."""
     try:
-        import re
-
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
@@ -1359,7 +1354,6 @@ def get_recordings():
 @login_required
 def get_recordings_paginated():
     """Get recordings with pagination and server-side filtering (includes shared recordings)."""
-    import re
     # A folder id or page past the column range names nothing: 400 (#664)
     arg_error = id_args_error(('folder', 'page', 'per_page'))
     if arg_error:
