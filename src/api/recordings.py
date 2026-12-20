@@ -17,8 +17,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, jsonif
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
-from sqlalchemy import select
 from sqlalchemy.orm import load_only
+from sqlalchemy import select
 
 from src.database import db
 from src.utils.filenames import content_disposition, download_extension, download_fallback_name
