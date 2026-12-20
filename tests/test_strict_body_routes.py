@@ -216,8 +216,6 @@ def test_v1_template_kind_refuses_wrong_types_before_any_change(world):
         resp = send(world, "PUT", f"/api/v1/templates/{tid}",
                     json_body={"name": "changed", "kind": kind})
         assert resp.status_code == 400 and code_of(resp) == "field_must_be_string", kind
-        resp = send(world, "DELETE", f"/api/v1/templates/{tid}", json_body={"kind": kind})
-        assert resp.status_code == 400 and code_of(resp) == "field_must_be_string", kind
     resp = send(world, "PUT", f"/api/v1/templates/{tid}", json_body=[1])
     assert resp.status_code == 400 and code_of(resp) == "body_must_be_object"
     with app.app_context():

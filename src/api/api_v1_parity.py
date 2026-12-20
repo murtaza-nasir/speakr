@@ -968,7 +968,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @require_scope('delete')
     @login_required
     def v1_delete_template(template_id):
-        kind, kind_error = _template_kind()
+        kind, kind_error = _template_kind(allow_body=False)
         if kind_error:
             return kind_error
         if kind in ('summary', 'transcript'):

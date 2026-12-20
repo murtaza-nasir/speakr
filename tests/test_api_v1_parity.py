@@ -601,6 +601,33 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
             assert method in spec_paths[path], f'Missing {method.upper()} {path} in OpenAPI spec'
 
 
+def test_v1_delete_template_ignores_json_body_kind(client):
+    with flask_app.app_context():
+        u = User(
+            username='delkinduser',
+            email='delkinduser@example.com',
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+
+    login = client.post('/api/v1/auth/login', json={'username': 'delkinduser', 'password': 'fixture-value-not-a-credential'})
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    created = client.post('/api/v1/templates?kind=summary', headers=headers, json={
+        'name': 'Kind Probe',
+        'template': 'Probe body',
+    })
+    assert created.status_code == 201, created.get_json()
+    tpl_id = created.get_json()['id']
+
+    deleted = client.delete(f'/api/v1/templates/{tpl_id}', headers=headers, json={'kind': 'naming'})
+    assert deleted.status_code == 200, deleted.get_json()
+    listed = client.get('/api/v1/templates?kind=summary', headers=headers).get_json()['templates']
+    assert all(t['id'] != tpl_id for t in listed)
+
+
 def test_v1_sprints_2_to_4_canonical_delegates(client):
     with flask_app.app_context():
         u = User(
