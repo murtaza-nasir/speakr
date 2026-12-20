@@ -620,12 +620,12 @@ GET /api/v1/recordings
 | `external_system`, `external_ref`, `external_kind` | string | - | Only recordings that carry this [external reference](#external-references) of yours (`external_kind` optional) |
 | `scope` | string | `own` | `own`, `shared` (recordings other users shared with you) or `all` |
 | `owner_id` | integer | - | Only recordings of this owner |
-| `tag_id` | integer | - | Filter by tag ID |
+| `tag_id` | integer | - | Filter by tag ID. A tag you cannot see (a personal tag of another user on a recording shared with you, or a tag of a group you are not in) matches nothing. |
 | `q` | string | - | Search query (title, participants) |
 | `inbox` | boolean | - | Filter by inbox status |
 | `starred` | boolean | - | Filter by starred status |
 | `archived` | boolean | - | Filter by archive status. Omitted returns archived and unarchived recordings, as before. |
-| `folder_id` | string | - | Filter by folder. Pass an integer folder ID to list recordings in that folder, or the literal `none` to list recordings not in any folder. Requires folders to be enabled. |
+| `folder_id` | string | - | Filter by folder. Pass an integer folder ID to list recordings in that folder, or the literal `none` to list recordings not in any folder. A shared recording is listed only under the folder through which it was shared with you; the personal folder of its owner matches nothing. Requires folders to be enabled. |
 | `include_children` | boolean | `false` | With `folder_id`, include recordings assigned to all descendant folders. |
 
 A `date_from` or `date_to` that is not an ISO date or date-time from 1800 to 2100 (`9999-99-99`, `2026-02-30`) gives `400` with the code `invalid_parameter`, as a bad `updated_since` or `folder_id` does; it is not ignored.

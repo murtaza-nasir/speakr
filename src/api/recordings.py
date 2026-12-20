@@ -1434,6 +1434,11 @@ def get_recordings_paginated():
                     stmt = stmt.where(Recording.folder_id.in_(folder_filter_ids(folder_id)))
                 else:
                     stmt = stmt.where(Recording.folder_id == folder_id)
+                # Only through a folder the user sees on the recording, so a
+                # personal folder of another user cannot be probed through a
+                # shared recording (#851).
+                from src.services.recording_access import visible_folder_condition
+                stmt = stmt.where(visible_folder_condition(current_user))
             else:
                 # A bad value is refused, not ignored (#514).
                 return jsonify({'error': translate('server.apiError.invalid_folder_id'),

@@ -1953,7 +1953,14 @@ def list_recordings():
 
     # Tag filter
     if tag_id:
-        query = query.join(RecordingTag).filter(RecordingTag.tag_id == tag_id)
+        # A tag the caller cannot see matches nothing, as on /api/v1/search,
+        # so a tag of another user cannot be probed through a shared
+        # recording (#851).
+        from src.services.library_labels import visible_tag_ids
+        if visible_tag_ids(current_user.id, [tag_id]):
+            query = query.join(RecordingTag).filter(RecordingTag.tag_id == tag_id)
+        else:
+            query = query.filter(db.false())
 
     # Folder filter. Accepts an integer folder id, or the literal "none" to
     # return recordings that are not in any folder. Anything else is a 400,
@@ -1969,6 +1976,9 @@ def list_recordings():
                 query = query.filter(Recording.folder_id.in_(folder_filter_ids(folder_id)))
             else:
                 query = query.filter(Recording.folder_id == folder_id)
+            # Only through a folder the caller sees on the recording (#851).
+            from src.services.recording_access import visible_folder_condition
+            query = query.filter(visible_folder_condition(current_user))
         else:
             return jsonify({'error': translate('server.apiError.invalid_folder_id'),
                             'code': 'invalid_parameter'}), 400

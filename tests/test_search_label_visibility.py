@@ -6,7 +6,8 @@ folder. The recipient does not see them (src/services/library_labels.py), so a
 search that filters by such an id finds nothing for the recipient, on every
 route that takes these ids: the chunk search behind the Ask page (keyword and
 semantic), POST /api/inquire/search, the single-answer chat, the agent's
-scope, and GET /api/v1/search in both modes.
+scope, GET /api/v1/search in both modes, and the recording lists
+(GET /api/v1/recordings and the web list).
 
 SHARED-DB: every row made here is removed afterwards.
 """
@@ -326,6 +327,51 @@ def test_the_api_v1_search_without_a_folder_is_unchanged(world):
     assert _names(world, [r['recording_id'] for r in body['results']]) == {'r_personal', 'r_group'}
     body = _v1_search(world, 'recipient', q=world['word'], scope='all', folder_id='none')
     assert _names(world, [r['recording_id'] for r in body['results']]) == set()
+
+
+# ---------------------------------------------------------------------------
+# The recording lists: GET /api/v1/recordings and the web list
+# ---------------------------------------------------------------------------
+
+def _v1_list(world, user, **params):
+    with app.test_client() as c:
+        resp = c.get(f'/api/v1/recordings?{urlencode(dict(params, scope="all", per_page=100))}',
+                     headers={'Authorization': f"Bearer {world['tokens'][user]}"})
+    assert resp.status_code == 200, resp.get_json()
+    return _names(world, [r['id'] for r in resp.get_json()['recordings']])
+
+
+@pytest.mark.parametrize('kind, label, user', CASES)
+def test_the_api_v1_list(world, kind, label, user):
+    found = _v1_list(world, user, **{'tag_id' if kind == 'tag' else 'folder_id': world[label]})
+    assert found == EXPECTED[kind, label, user]
+
+
+def test_the_api_v1_list_with_child_folders_and_without_a_filter(world):
+    for user, expected in (('owner', {'r_personal'}), ('recipient', set()), ('member', set())):
+        assert _v1_list(world, user, folder_id=world['personal_folder'], include_children='true') == expected, user
+    # Without a label filter the shared recordings are listed as before.
+    assert _v1_list(world, 'recipient') == {'r_personal', 'r_group'}
+    assert _v1_list(world, 'member') == {'r_personal', 'r_group'}
+
+
+def _web_list(world, client, user, **params):
+    with _login(client, world[user]):
+        resp = client.get(f'/api/recordings?{urlencode(dict(params, per_page=100))}')
+    assert resp.status_code == 200, resp.get_json()
+    return _names(world, [r['id'] for r in resp.get_json()['recordings']])
+
+
+@pytest.mark.parametrize('label, user', [(label, user) for kind, label, user in CASES if kind == 'folder'])
+def test_the_web_list_by_folder(world, client, label, user):
+    assert _web_list(world, client, user, folder=world[label]) == EXPECTED['folder', label, user]
+
+
+def test_the_web_list_with_child_folders_and_without_a_filter(world, client):
+    for user, expected in (('owner', {'r_personal'}), ('recipient', set()), ('member', set())):
+        assert _web_list(world, client, user, folder=world['personal_folder'],
+                         include_children='true') == expected, user
+    assert _web_list(world, client, 'recipient') == {'r_personal', 'r_group'}
 
 
 # ---------------------------------------------------------------------------
