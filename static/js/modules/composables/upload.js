@@ -1256,16 +1256,6 @@ export function useUpload(state, utils) {
         return true;
     };
 
-    // Keep backward-compat aliases
-    const startStatusPolling = (fileItem, recordingId) => {
-        // No longer needed - allJobs polling handles status tracking
-        fileItem.recordingId = recordingId;
-    };
-
-    const pollProcessingStatus = () => {
-        // No-op: status tracking is now handled by allJobs polling in app.modular.js
-    };
-
     // Tag selection helpers
     const addTagToSelection = (tagId) => {
         if (!selectedTagIds.value.includes(tagId)) {
@@ -1897,8 +1887,6 @@ export function useUpload(state, utils) {
         cancelPendingUploadClose,
         startProcessingQueue,
         resetCurrentFileProcessingState,
-        startStatusPolling,
-        pollProcessingStatus,
         addTagToSelection,
         removeTagFromSelection,
         applyTagDefaults,

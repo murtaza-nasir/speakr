@@ -1425,15 +1425,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     dockChatPanel(chatLastDock.value);
                 }
             };
-            const toggleChatPanelMax = () => {
-                // Backward-compatible alias used by old template; toggle full vs floating
-                if (chatPanelState.value === 'dock-full') {
-                    dockChatPanel('floating');
-                } else {
-                    dockChatPanel('full');
-                }
-            };
-
             const startChatPanelDrag = (event) => {
                 // Click vs drag: don't enter drag until pointer moves
                 // beyond DRAG_THRESHOLD. A pure click on the header is
@@ -2161,7 +2152,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 chatPanelState, chatPanelX, chatPanelY, chatPanelW, chatPanelH,
                 chatDragActive, chatResizeActive, floatingChatPanelStyle, floatingChatFabStyle,
                 chatLastDock, chatDockMenuOpen,
-                openChatPanel, collapseChatPanel, toggleChatPanelMax,
+                openChatPanel, collapseChatPanel,
                 startChatPanelDrag, startChatPanelResize, dockChatPanel,
                 toggleChatDockToLast,
 
