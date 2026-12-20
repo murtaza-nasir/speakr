@@ -25,6 +25,42 @@ def recorded(provider):
         return json.load(fh)
 
 
+# What the names of the tests resolve to (stub_download_dns). Any other name
+# resolves to a public address.
+RESOLVES_TO = {
+    '127.0.0.1': ['127.0.0.1'],
+    '::1': ['::1'],
+    'localhost': ['127.0.0.1'],
+    'minio': ['172.18.0.3'],
+    'vexa-lite-storage': ['172.19.0.4'],
+    'internal.test': ['10.0.0.5'],
+    'metadata-by-name.test': ['169.254.169.254'],
+    'two-answers.test': ['93.184.216.34', 'fd00:ec2::254'],
+}
+
+
+def stub_download_dns(monkeypatch):
+    """Stand in for DNS in download URL validation, with no network: an
+    address literal resolves to itself, the names of RESOLVES_TO to their
+    addresses, 'unresolvable.test' fails, any other name to a public address.
+    A test needing another answer patches _resolved_addresses again."""
+    import ipaddress
+
+    from src.services.meeting_bots import base as bot_base
+
+    def resolve(host):
+        if host == 'unresolvable.test':
+            raise OSError('name does not resolve')
+        if host in RESOLVES_TO:
+            return list(RESOLVES_TO[host])
+        try:
+            return [str(ipaddress.ip_address(host))]
+        except ValueError:
+            return ['93.184.216.34']
+
+    monkeypatch.setattr(bot_base, '_resolved_addresses', resolve)
+
+
 class FakeResponse:
     def __init__(self, status_code=200, body=None, headers=None):
         self.status_code = status_code
@@ -71,14 +107,15 @@ class FakeSession:
                 return FakeResponse(200, answer)
         return FakeResponse(404, {'error': 'not found'})
 
-    def request(self, method, url, json=None, params=None, headers=None, timeout=None, allow_redirects=True):
+    def request(self, method, url, json=None, params=None, headers=None, timeout=None, allow_redirects=True,
+                auth=None):
         self.calls.append({'method': method, 'url': url, 'json': json, 'params': params, 'headers': headers,
-                           'allow_redirects': allow_redirects})
+                           'allow_redirects': allow_redirects, 'auth': auth})
         return self._answer(method, url)
 
-    def get(self, url, headers=None, stream=False, timeout=None, allow_redirects=True):
+    def get(self, url, headers=None, stream=False, timeout=None, allow_redirects=True, auth=None):
         self.calls.append({'method': 'GET', 'url': url, 'json': None, 'params': None, 'headers': headers,
-                           'allow_redirects': allow_redirects})
+                           'allow_redirects': allow_redirects, 'auth': auth})
         return self._answer('GET', url)
 
 

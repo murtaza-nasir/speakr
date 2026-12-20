@@ -100,14 +100,37 @@ def provider_name():
     return name if name in PROVIDERS else ''
 
 
-def is_configured():
+# The reasons a refused MEETING_BOT_API_URL was logged for in this process.
+_logged_url_refusals = set()
+
+
+def api_url_refusal():
+    """Why MEETING_BOT_API_URL is refused, or None when it is accepted or
+    meeting bots are off (no provider). The reason never repeats any part of
+    the address."""
     if not provider_name():
-        return False
+        return None
     try:
         validate_api_url(os.environ.get('MEETING_BOT_API_URL', ''))
-    except ValueError:
+    except ValueError as e:
+        return str(e)
+    return None
+
+
+def is_configured():
+    """Whether a provider is named and its address is accepted. A provider
+    with a refused address is logged once per process and reason, so that
+    meeting bots never go off without a line in the log."""
+    if not provider_name():
         return False
-    return True
+    reason = api_url_refusal()
+    if reason is None:
+        return True
+    if reason not in _logged_url_refusals:
+        _logged_url_refusals.add(reason)
+        logger.warning(f"MEETING_BOT_API_URL was refused: {reason}. Meeting bots are off until the setting "
+                       f"is corrected (MEETING_BOT_PROVIDER is {provider_name()}).")
+    return False
 
 
 def poll_interval_seconds():
@@ -137,7 +160,8 @@ def get_adapter():
                                secret_from_env('MEETING_BOT_API_KEY').strip(),
                                webhook_secret=secret, callback_url=callback)
     except ValueError:
-        logger.warning('Meeting bot provider URL is invalid; meeting bots are treated as not configured')
+        # is_configured() accepted the same address above, so this is not
+        # reached; it stays so that a refused address can never raise past here.
         raise MeetingBotRefused('not_configured', 503) from None
 
 

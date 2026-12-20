@@ -416,8 +416,11 @@ def initialize_meeting_bot_poller(app):
     days ago (src/services/meeting_bots/service.py, poll_once). Without a
     bot that has not ended, a pass is one query.
     """
-    from src.services.meeting_bots.service import poll_interval_seconds
+    from src.services.meeting_bots.service import is_configured, poll_interval_seconds
     interval = poll_interval_seconds()
+    # A refused MEETING_BOT_API_URL is named in the log at startup
+    # (is_configured logs the reason once), not only at the first use.
+    is_configured()
 
     def _loop():
         from src.services.meeting_bots.service import poll_once

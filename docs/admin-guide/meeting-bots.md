@@ -142,6 +142,12 @@ These are read at startup; a change needs a recreated container.
 | `MEETING_BOT_WEBHOOK_SECRET` | The secret that signs the service's webhooks (optional) |
 | `MEETING_BOT_POLL_INTERVAL_SECONDS` | Seconds between two polls of an active bot, default 30 |
 
+`MEETING_BOT_API_URL` is an `http://` or `https://` address, with a port and a path prefix when the service needs them. A LAN address, a Docker service name and `localhost` are accepted. A user name and a password in the address (`http://user:password@host:8056`, for a service behind a proxy that asks for them) are accepted and are sent only to that address.
+
+An address with a query string (`?...`) or a fragment (`#...`) is refused, and so is a cloud metadata or link-local address (`169.254.x.x`, `fe80::...`). Speakr then writes one warning to the log at startup. The warning begins with `MEETING_BOT_API_URL was refused:` and names the reason, without the address. Meeting bots stay off until the setting is corrected.
+
+The API key is sent only to `MEETING_BOT_API_URL`. When the service stores a recording on another host (for example object storage on the LAN or on the Docker network), Speakr downloads it from there without the key, over HTTP or HTTPS, through at most five redirects. A download address that is a cloud metadata or link-local address is refused, and the download job fails with `recording download URL was refused`.
+
 ### Status updates: polling and webhooks
 
 Speakr polls every bot that has not ended, every `MEETING_BOT_POLL_INTERVAL_SECONDS`. Polling needs no setup and works when the service cannot reach Speakr; a state change then shows up to one poll interval late.
@@ -174,7 +180,7 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 | What happens | Cause and remedy |
 |---|---|
 | **Test connection** fails | `MEETING_BOT_API_URL` is not reachable from inside the Speakr container, or the key is wrong. Vexa's API documentation at `<MEETING_BOT_API_URL>/docs` loads from inside the container when the address is right: `docker exec <speakr container> python -c "import urllib.request as u; print(u.urlopen('<MEETING_BOT_API_URL>/docs').status)"`. |
-| A user sees no **Record a meeting** tab | `MEETING_BOT_PROVIDER` is empty, or the user does not have **Can record meetings with the bot**. |
+| A user sees no **Record a meeting** tab | `MEETING_BOT_PROVIDER` is empty, or the user does not have **Can record meetings with the bot**, or `MEETING_BOT_API_URL` is empty or was refused. In the last case the log has a line that begins with `MEETING_BOT_API_URL was refused:`. |
 | "All meeting bots of this server are in use" | `meeting_bot_max_concurrent` is reached, or Vexa's `max_concurrent_bots` of the Speakr user is lower. |
 | The bot stays at **Waiting to be admitted** | The meeting holds the bot in the lobby. Someone in the meeting admits it under its name. |
 | **Not admitted to the meeting** | Nobody admitted the bot before the service gave up. |

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import uuid
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,7 +29,8 @@ from src.services.meeting_bots import service
 from src.services.meeting_bots.attendee import AttendeeAdapter
 from src.services.meeting_bots.vexa import VexaAdapter
 from tests.meeting_bot_support import (
-    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, vexa_headers,
+    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, stub_download_dns,
+    vexa_headers,
 )
 from tests.support import login_client
 
@@ -44,6 +46,13 @@ TEAMS_URL = f'https://teams.live.com/meet/9876543210123?p={PASSCODE}'
 MEET_URL = f'https://meet.google.com/abc-defg-hij?authuser={PASSCODE}'
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which('ffmpeg'), reason='ffmpeg is not installed')
+
+
+@pytest.fixture(autouse=True)
+def _download_dns(monkeypatch):
+    # The host of a download URL is resolved before the URL is fetched; the
+    # recorded host resolves here with no network (stub_download_dns).
+    stub_download_dns(monkeypatch)
 
 
 @pytest.fixture
@@ -270,6 +279,107 @@ def test_invalid_provider_url_is_not_configured(monkeypatch):
     assert '169.254.169.254' not in str(refused.value)
     monkeypatch.setenv('MEETING_BOT_API_URL', 'http://vexa-lite:8056')
     assert service.is_configured() is True
+
+
+REFUSED_URL = 'http://proxyuser:s3cretpw@vexa-lite.internal:8056/api?token=querysecret'
+
+
+def _url_warnings(caplog):
+    return [record for record in caplog.records
+            if record.levelno == logging.WARNING and 'MEETING_BOT_API_URL' in record.getMessage()]
+
+
+def test_a_refused_provider_url_logs_one_warning_without_secrets(monkeypatch, caplog):
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', 'vexa')
+    monkeypatch.setenv('MEETING_BOT_API_URL', REFUSED_URL)
+    monkeypatch.setenv('MEETING_BOT_API_KEY', API_KEY)
+    monkeypatch.setattr(service, '_logged_url_refusals', set())
+    caplog.set_level(logging.DEBUG)
+    with app.app_context():
+        for _ in range(3):
+            assert service.is_configured() is False
+        with pytest.raises(service.MeetingBotRefused) as refused:
+            service.get_adapter()
+        assert refused.value.code == 'not_configured'
+        with pytest.raises(service.MeetingBotRefused):
+            service.check_connection()
+        service.poll_once()
+        admin = SimpleNamespace(username='admin', name='Admin', is_admin=True, can_use_meeting_bot=True,
+                                meeting_bot_name=None, meeting_bot_notice=None, ui_language='en')
+        config = service.config_for(admin)
+        assert config['enabled'] is False and config['provider'] is None
+    warnings = _url_warnings(caplog)
+    assert len(warnings) == 1
+    text = warnings[0].getMessage()
+    assert 'MEETING_BOT_API_URL was refused' in text and 'query string' in text
+    assert 'Meeting bots are off' in text
+    for secret in ('proxyuser', 's3cretpw', 'querysecret', 'token', 'vexa-lite', '8056', API_KEY):
+        assert secret not in caplog.text
+    # Another reason is another line; an accepted address is none.
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://169.254.169.254/latest')
+    assert service.is_configured() is False and service.is_configured() is False
+    assert len(_url_warnings(caplog)) == 2 and 'metadata' in _url_warnings(caplog)[1].getMessage()
+    assert '169.254' not in caplog.text
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://vexa-lite:8056')
+    assert service.is_configured() is True
+    assert len(_url_warnings(caplog)) == 2
+
+
+def test_a_provider_without_an_address_is_off_and_says_so_once(monkeypatch, caplog):
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', 'attendee')
+    monkeypatch.delenv('MEETING_BOT_API_URL', raising=False)
+    monkeypatch.setattr(service, '_logged_url_refusals', set())
+    caplog.set_level(logging.DEBUG)
+    assert service.is_configured() is False and service.is_configured() is False
+    assert len(_url_warnings(caplog)) == 1 and 'empty' in _url_warnings(caplog)[0].getMessage()
+
+
+def test_no_provider_is_off_without_a_warning(monkeypatch, caplog):
+    monkeypatch.delenv('MEETING_BOT_PROVIDER', raising=False)
+    monkeypatch.setenv('MEETING_BOT_API_URL', REFUSED_URL)
+    monkeypatch.setattr(service, '_logged_url_refusals', set())
+    caplog.set_level(logging.DEBUG)
+    assert service.is_configured() is False
+    assert _url_warnings(caplog) == []
+
+
+def test_a_provider_url_with_credentials_stays_configured(monkeypatch, caplog):
+    # It works without this change; the credentials go only to the provider.
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', 'vexa')
+    monkeypatch.setenv('MEETING_BOT_API_URL', 'http://proxyuser:s3cretpw@192.168.1.10:8056')
+    monkeypatch.setenv('MEETING_BOT_API_KEY', API_KEY)
+    monkeypatch.delenv('MEETING_BOT_WEBHOOK_SECRET', raising=False)
+    monkeypatch.setattr(service, '_logged_url_refusals', set())
+    caplog.set_level(logging.DEBUG)
+    with app.app_context():
+        assert service.is_configured() is True
+        adapter = service.get_adapter()
+    assert adapter.api_url == 'http://192.168.1.10:8056'
+    assert adapter._credentials() == {'auth': ('proxyuser', 's3cretpw')}
+    assert _url_warnings(caplog) == [] and 's3cretpw' not in caplog.text
+
+
+def test_a_refused_provider_url_is_logged_when_the_poller_starts(monkeypatch, caplog):
+    import src.config.startup as startup
+
+    started = []
+
+    class NoThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            started.append(True)
+
+    monkeypatch.setattr(startup.threading, 'Thread', NoThread)
+    monkeypatch.setenv('MEETING_BOT_PROVIDER', 'vexa')
+    monkeypatch.setenv('MEETING_BOT_API_URL', REFUSED_URL)
+    monkeypatch.setattr(service, '_logged_url_refusals', set())
+    caplog.set_level(logging.DEBUG)
+    startup.initialize_meeting_bot_poller(app)
+    assert started == [True]
+    assert len(_url_warnings(caplog)) == 1
+    assert 's3cretpw' not in caplog.text and 'querysecret' not in caplog.text
 
 
 def test_unsigned_or_wrongly_signed_webhooks_are_refused(users, provider):

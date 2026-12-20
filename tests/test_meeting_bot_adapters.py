@@ -19,12 +19,20 @@ from src.services.meeting_bots.base import NotReady, ProviderError
 from src.services.meeting_bots.platforms import MeetingUrlError, detect_platform
 from src.services.meeting_bots.vexa import VexaAdapter
 from tests.meeting_bot_support import (
-    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, vexa_headers,
+    API_KEY, API_URL, SECRET, FakeResponse, FakeSession, attendee_signature, recorded, stub_download_dns,
+    vexa_headers,
 )
 
 ATT = recorded('attendee')
 VEX = recorded('vexa')
 HANDLE = ATT['create']['id']
+
+
+@pytest.fixture(autouse=True)
+def _download_dns(monkeypatch):
+    # The host of a download URL is resolved before the URL is fetched; the
+    # names of the tests resolve here with no network (stub_download_dns).
+    stub_download_dns(monkeypatch)
 
 
 # --- Links ---------------------------------------------------------------------
@@ -282,6 +290,269 @@ def test_download_rejects_malformed_url(tmp_path, url):
     assert '93.184' not in str(failed.value) and 'pw' not in str(failed.value)
 
 
+@pytest.mark.parametrize('url', [
+    'http://10.0.0.5:9000/recordings/a.mp3?X-Amz-Signature=abc',
+    'http://192.168.68.79:9000/recordings/a.mp3',
+    'http://172.18.0.3/recordings/a.mp3',
+    'http://minio:9000/recordings/a.mp3?X-Amz-Signature=abc',
+    'http://internal.test/recordings/a.mp3',
+    'http://127.0.0.1:9000/recordings/a.mp3',
+    'http://localhost:9000/recordings/a.mp3',
+    'http://[::1]:9000/recordings/a.mp3',
+    'http://93.184.216.34/recordings/a.mp3',
+    'https://10.0.0.5/recordings/a.mp3',
+    # A name that does not resolve here is left to the request (or a proxy).
+    'http://unresolvable.test/recordings/a.mp3',
+])
+def test_download_from_storage_on_a_private_address_over_http_works(tmp_path, url):
+    # A self-hosted Attendee whose storage is on the LAN, the Docker network
+    # or the same host hands out such links.
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
+                                  ('GET', url): FakeResponse(200, b'ID3' + b'\x00' * 10)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
+    assert dest.read_bytes()[:3] == b'ID3'
+    assert session.calls[-1]['url'] == url
+    assert session.calls[-1]['allow_redirects'] is False
+    # The storage host gets no API key and no credentials.
+    assert session.calls[-1]['headers'] == {} and session.calls[-1]['auth'] is None
+
+
+METADATA_URLS = [
+    'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
+    'https://169.254.169.254/latest/meta-data/',
+    'http://169.254.169.254./latest/meta-data/',
+    'http://[fd00:ec2::254]/latest/meta-data/',
+    'http://metadata.google.internal/computeMetadata/v1/',
+    'http://METADATA.google.internal./computeMetadata/v1/',
+    'http://100.100.100.200/latest/meta-data/',
+    'http://192.0.0.192/latest/',
+    'http://[fd20:ce::254]/computeMetadata/v1/',
+    # The link-local range in general.
+    'http://169.254.10.10/a.mp3',
+    'http://[fe80::1]/a.mp3',
+    # IPv6 forms that hold the IPv4 address.
+    'http://[::ffff:169.254.169.254]/latest/',
+    'http://[64:ff9b::a9fe:a9fe]/latest/',
+    'http://[2002:a9fe:a9fe::1]/latest/',
+    # A name that resolves to a metadata address, alone or among others.
+    'http://metadata-by-name.test/latest/',
+    'https://two-answers.test/latest/',
+]
+
+
+@pytest.mark.parametrize('url', METADATA_URLS)
+def test_download_from_a_metadata_or_link_local_address_is_refused(tmp_path, url):
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
+                                  ('GET', url): FakeResponse(200, b'SECRET')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent and 'refused' in str(failed.value)
+    assert not dest.exists()
+    assert url not in [call['url'] for call in session.calls]
+    assert '169.254' not in str(failed.value) and 'metadata' not in str(failed.value)
+
+
+@pytest.mark.parametrize('target', METADATA_URLS)
+def test_download_does_not_follow_a_redirect_to_a_metadata_address(tmp_path, target):
+    raw = API_URL + '/recordings/901/media/77/raw?type=audio&download=1'
+    adapter, session = _vexa({('GET', '/recordings'): VEX['recordings'],
+                              ('GET', '/recordings/901/master'): VEX['master'],
+                              ('GET', raw): FakeResponse(302, b'', headers={'Location': target}),
+                              ('GET', target): FakeResponse(200, b'SECRET')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(VEXA_HANDLE, str(dest))
+    assert failed.value.permanent and 'refused' in str(failed.value)
+    assert not dest.exists()
+    assert session.calls[-1]['url'] == raw
+    assert target not in [call['url'] for call in session.calls]
+
+
+@pytest.mark.parametrize('target', [
+    'http://vexa-lite-storage:7070/vexa/recordings/7/901/master.wav?X-Amz-Signature=abc',
+    'http://172.19.0.4:7070/vexa/recordings/7/901/master.wav',
+    'http://192.168.68.79:9000/vexa/master.wav',
+    'http://127.0.0.1:9000/vexa/master.wav',
+    'https://storage.example.com/vexa/master.wav?X-Amz-Signature=abc',
+])
+def test_a_redirect_from_the_provider_to_its_storage_works_and_gets_no_credentials(tmp_path, target):
+    # Vexa with credentials in its address, answering the raw file with a
+    # redirect to its storage on the Docker network.
+    session = FakeSession()
+    adapter = VexaAdapter('http://proxyuser:proxypw@bots.test:8000', API_KEY, webhook_secret=SECRET,
+                          session=session)
+    raw = API_URL + '/recordings/901/media/77/raw?type=audio&download=1'
+    session.routes.update({('GET', '/recordings'): VEX['recordings'],
+                           ('GET', '/recordings/901/master'): VEX['master'],
+                           ('GET', raw): FakeResponse(302, b'', headers={'Location': target}),
+                           ('GET', target): FakeResponse(200, b'RIFF' + b'\x00' * 60)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(VEXA_HANDLE, str(dest)) == '.wav'
+    assert dest.read_bytes()[:4] == b'RIFF'
+    first, second = session.calls[-2], session.calls[-1]
+    assert (first['url'], second['url']) == (raw, target)
+    assert first['headers'] == {'X-API-Key': API_KEY} and first['auth'] == ('proxyuser', 'proxypw')
+    assert second['headers'] == {} and second['auth'] is None
+    assert first['allow_redirects'] is False and second['allow_redirects'] is False
+
+
+@pytest.mark.parametrize('target, on_provider', [
+    # A relative redirect and one to the same origin stay on the provider.
+    ('/files/901.wav', True),
+    ('http://bots.test:8000/files/901.wav', True),
+    ('http://BOTS.test.:8000/files/901.wav', True),
+    # Another host, another port or another scheme is another origin.
+    ('http://other.test:8000/files/901.wav', False),
+    ('http://bots.test:9000/files/901.wav', False),
+    ('http://bots.test/files/901.wav', False),
+    ('https://bots.test:8000/files/901.wav', False),
+    ('http://bots.test.evil.example:8000/files/901.wav', False),
+    ('http://evil.example:8000/bots.test:8000/901.wav', False),
+])
+def test_credentials_never_leave_the_provider_origin(tmp_path, target, on_provider):
+    session = FakeSession()
+    adapter = VexaAdapter('http://proxyuser:proxypw@bots.test:8000', API_KEY, session=session)
+    raw = API_URL + '/recordings/901/media/77/raw?type=audio&download=1'
+    absolute = target if '://' in target else API_URL + target
+    session.routes.update({('GET', '/recordings'): VEX['recordings'],
+                           ('GET', '/recordings/901/master'): VEX['master'],
+                           ('GET', raw): FakeResponse(302, b'', headers={'Location': target}),
+                           ('GET', absolute): FakeResponse(200, b'RIFF' + b'\x00' * 60)})
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(VEXA_HANDLE, str(dest)) == '.wav'
+    last = session.calls[-1]
+    assert last['url'] == absolute
+    if on_provider:
+        assert last['headers'] == {'X-API-Key': API_KEY} and last['auth'] == ('proxyuser', 'proxypw')
+    else:
+        assert last['headers'] == {} and last['auth'] is None
+    # Every call that has the key or the credentials goes to the provider.
+    for call in session.calls:
+        if (call['headers'] or {}).get('X-API-Key') or call['auth']:
+            assert call['url'].lower().startswith(('http://bots.test:8000/', 'http://bots.test.:8000/'))
+
+
+def test_credentials_stay_on_the_provider_origin_with_the_real_http_client(tmp_path):
+    """The same with the requests library and two servers on this host: the
+    provider (with credentials in its address) redirects the raw file to a
+    storage server on another port, which gets neither the API key nor the
+    credentials, and the redirect is followed by the adapter, not by requests."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = {'provider': [], 'storage': []}
+    audio = b'RIFF' + b'\x00' * 60
+
+    class Storage(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen['storage'].append(dict(self.headers))
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(audio)))
+            self.end_headers()
+            self.wfile.write(audio)
+
+        def log_message(self, *args):
+            pass
+
+    storage = HTTPServer(('127.0.0.1', 0), Storage)
+
+    class Provider(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen['provider'].append(dict(self.headers))
+            path = self.path.split('?')[0]
+            if path == '/recordings':
+                body = json.dumps(VEX['recordings']).encode()
+            elif path == '/recordings/901/master':
+                body = json.dumps(VEX['master']).encode()
+            elif path == '/recordings/901/media/77/raw':
+                self.send_response(302)
+                self.send_header('Location', f'http://127.0.0.1:{storage.server_port}/vexa/master.wav')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            else:
+                self.send_response(404)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    provider = HTTPServer(('127.0.0.1', 0), Provider)
+    threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in (provider, storage)]
+    for thread in threads:
+        thread.start()
+    try:
+        adapter = VexaAdapter(f'http://proxyuser:proxypw@127.0.0.1:{provider.server_port}', API_KEY)
+        dest = tmp_path / 'a.part'
+        assert adapter.fetch_audio(VEXA_HANDLE, str(dest)) == '.wav'
+        assert dest.read_bytes() == audio
+    finally:
+        for server in (provider, storage):
+            server.shutdown()
+            server.server_close()
+    assert len(seen['provider']) == 3 and len(seen['storage']) == 1
+    for headers in seen['provider']:
+        assert headers.get('X-API-Key') == API_KEY
+        assert headers.get('Authorization') == 'Basic ' + base64.b64encode(b'proxyuser:proxypw').decode()
+    lowered = {name.lower(): value for name, value in seen['storage'][0].items()}
+    assert 'x-api-key' not in lowered and 'authorization' not in lowered
+    assert API_KEY not in ' '.join(lowered.values()) and 'proxypw' not in ' '.join(lowered.values())
+
+
+def test_attendee_download_gets_no_api_key(tmp_path):
+    url = ATT['recording_url']['url']
+    adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): ATT['recording_url'],
+                                  ('GET', url): FakeResponse(200, b'ID3' + b'\x00' * 100)})
+    assert adapter.fetch_audio(HANDLE, str(tmp_path / 'a.part')) == '.mp3'
+    assert session.calls[0]['headers']['Authorization'] == f'Token {API_KEY}'
+    assert session.calls[-1]['url'] == url
+    assert session.calls[-1]['headers'] == {} and session.calls[-1]['auth'] is None
+
+
+def test_download_refuses_a_redirect_without_a_target(tmp_path):
+    start = 'https://s3.example.test/recording.mp3'
+    adapter, _ = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': start},
+                            ('GET', start): FakeResponse(302, b'')})
+    dest = tmp_path / 'a.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.status == 302 and not dest.exists()
+
+
+def test_download_follows_at_most_five_redirects(tmp_path):
+    from src.services.meeting_bots.base import MAX_DOWNLOAD_REDIRECTS
+    assert MAX_DOWNLOAD_REDIRECTS == 5
+    hops = [f'https://s3.example.test/hop{n}.mp3' for n in range(8)]
+
+    def chain(length):
+        routes = {('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': hops[0]}}
+        for n in range(length):
+            routes[('GET', hops[n])] = FakeResponse(302, b'', headers={'Location': hops[n + 1]})
+        routes[('GET', hops[length])] = FakeResponse(200, b'ID3' + b'\x00' * 10)
+        return _attendee(routes)
+
+    adapter, session = chain(5)
+    dest = tmp_path / 'a.part'
+    assert adapter.fetch_audio(HANDLE, str(dest)) == '.mp3'
+    assert [call['url'] for call in session.calls[1:]] == hops[:6]
+    adapter, session = chain(6)
+    dest = tmp_path / 'b.part'
+    with pytest.raises(ProviderError) as failed:
+        adapter.fetch_audio(HANDLE, str(dest))
+    assert failed.value.permanent and 'redirected too many times' in str(failed.value)
+    assert not dest.exists()
+    assert hops[6] not in [call['url'] for call in session.calls]
+
+
 def test_download_allows_public_https(tmp_path):
     url = 'https://downloads.example.test/recording.mp3'
     adapter, session = _attendee({('GET', f'/api/v1/bots/{HANDLE}/recording'): {'url': url},
@@ -351,8 +622,10 @@ def test_attendee_webhook_signature_is_checked_over_canonical_json():
     'bots.test:8000',
     'ftp://bots.test:8000',
     'http://',
-    'http://user:pw@bots.test:8000',
+    'http://user:pw@',
     'http://bots.test:8000?x=1',
+    'http://bots.test:8000?',
+    'http://user:pw@bots.test:8000/?token=abc',
     'http://bots.test:8000#frag',
     'http://bots.test:notaport',
     'http://bots.test:99999',
@@ -362,6 +635,10 @@ def test_attendee_webhook_signature_is_checked_over_canonical_json():
     'http://metadata.google.internal',
     'http://metadata.google.internal./',
     'https://[fd00:ec2::254]',
+    'http://169.254.10.10:8056',
+    'http://[fe80::1]:8056',
+    'http://[::ffff:169.254.169.254]',
+    'http://user:pw@169.254.169.254',
 ])
 def test_provider_url_validated(url):
     with pytest.raises(ValueError):
@@ -384,6 +661,49 @@ def test_provider_url_accepts_documented_self_hosted_forms(url):
     # only malformed, credential-bearing and cloud-metadata addresses refuse.
     adapter = AttendeeAdapter(url, API_KEY, session=FakeSession())
     assert adapter.api_url == url.rstrip('/')
+    assert adapter._credentials() == {}
+
+
+@pytest.mark.parametrize('url, reason', [
+    ('', 'empty'),
+    ('bots.test:8000', 'http://'),
+    ('http://', 'no host'),
+    ('http://bots.test:notaport', 'port'),
+    ('http://bots .test:8000', 'space'),
+    ('http://user:s3cretpw@bots.test:8000?token=querysecret', 'query string'),
+    ('http://bots.test:8000#section', 'fragment'),
+    ('http://169.254.169.254/latest', 'metadata'),
+])
+def test_a_refused_provider_url_names_the_reason_and_no_part_of_the_address(url, reason):
+    from src.services.meeting_bots.base import validate_api_url
+    with pytest.raises(ValueError) as refused:
+        validate_api_url(url)
+    text = str(refused.value)
+    assert reason in text
+    for part in ('bots', 's3cretpw', 'querysecret', 'user', 'section', '169.254', 'notaport', '8000'):
+        assert part not in text
+
+
+@pytest.mark.parametrize('url, clean, credentials', [
+    ('http://user:pw@bots.test:8000', 'http://bots.test:8000', ('user', 'pw')),
+    ('https://us%40er:p%3Aw%2F@bots.example.com/prefix/', 'https://bots.example.com/prefix', ('us@er', 'p:w/')),
+    ('http://user:@bots.test:8000', 'http://bots.test:8000', ('user', '')),
+    # As the requests library: a user name without a password sends nothing.
+    ('http://user@bots.test:8000', 'http://bots.test:8000', None),
+])
+def test_provider_url_credentials_are_taken_out_of_the_address(url, clean, credentials):
+    # A provider behind a proxy that asks for a user name and a password
+    # works on such an address; the credentials are kept apart from it.
+    from src.services.meeting_bots.base import split_api_url, validate_api_url
+    assert split_api_url(url) == (clean, credentials)
+    assert validate_api_url(url) == clean
+    session = FakeSession({('GET', clean + '/bots/status'): {}})
+    adapter = VexaAdapter(url, API_KEY, session=session)
+    assert adapter.api_url == clean
+    adapter.check_connection()
+    assert session.calls[-1]['url'] == clean + '/bots/status'
+    assert session.calls[-1]['auth'] == credentials
+    assert session.calls[-1]['headers']['X-API-Key'] == API_KEY
 
 
 def test_attendee_webhook_is_parsed_into_a_status():
