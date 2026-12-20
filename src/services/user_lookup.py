@@ -146,6 +146,23 @@ def nameable_user_ids(requester, user_ids, named_ids=(), scope=None):
     return allowed
 
 
+def usernames_visible(shown=None):
+    """Whether account usernames may appear in UI responses.
+
+    With no explicit value, reads the hot setting show_usernames_in_ui.
+    """
+    if shown is None:
+        shown = system_settings.get('show_usernames_in_ui')
+    return bool(shown)
+
+
+def visible_username(user, shown=None):
+    """The username to show for an account, or None while usernames are hidden."""
+    if user is None or not usernames_visible(shown):
+        return None
+    return user.username
+
+
 def user_result(user, requester):
     """A found account as the API returns it: the email address only for a site admin."""
     result = {'id': user.id, 'username': user.username}

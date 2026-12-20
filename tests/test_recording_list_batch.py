@@ -754,7 +754,7 @@ def _legacy_overview(viewer_id):
                 entry['recipients'].append({
                     'share_id': share.id,
                     'user_id': share.shared_with_user_id,
-                    'username': share.shared_with.username if share.shared_with else None,
+                    'username': share.shared_with.username if SHOW_USERNAMES_IN_UI and share.shared_with else None,
                     'can_edit': bool(share.can_edit),
                     'can_reshare': bool(share.can_reshare),
                     'source': source,

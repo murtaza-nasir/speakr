@@ -8,6 +8,7 @@ group share follows its tag and is not revoked from the list.
 SHARED-DB: users, shares, tags and recordings are removed afterwards.
 """
 
+import json
 import os
 import secrets
 import sys
@@ -27,6 +28,7 @@ app.config["WTF_CSRF_ENABLED"] = False
 @pytest.fixture
 def world(monkeypatch):
     monkeypatch.setattr(shares_api, "ENABLE_INTERNAL_SHARING", True)
+    monkeypatch.setattr(sys.modules["src.app"], "ENABLE_INTERNAL_SHARING", True)
     monkeypatch.setattr(shares_api, "SHOW_USERNAMES_IN_UI", True)
     with app.app_context():
         s = secrets.token_hex(4)
@@ -43,7 +45,8 @@ def world(monkeypatch):
         db.session.add(tag)
         db.session.commit()
         db.session.add_all([
-            InternalShare(recording_id=mine.id, owner_id=me.id, shared_with_user_id=ana.id, can_edit=True),
+            InternalShare(recording_id=mine.id, owner_id=me.id, shared_with_user_id=ana.id,
+                          can_edit=True, can_reshare=True),
             InternalShare(recording_id=mine.id, owner_id=me.id, shared_with_user_id=bo.id,
                           source_type="group_tag", source_tag_id=tag.id),
             InternalShare(recording_id=theirs.id, owner_id=ana.id, shared_with_user_id=me.id),
@@ -151,3 +154,112 @@ def test_the_detail_and_the_list_give_the_owner_name_with_usernames_shown(world,
     for view in (detail.get_json(), row):
         assert view["owner_username"].startswith("ana_")
         assert view["share_info"]["owner_username"].startswith("ana_")
+
+
+def _username_setting(monkeypatch, show):
+    import src.models.sharing as sharing_module
+    monkeypatch.setattr(shares_api, "SHOW_USERNAMES_IN_UI", show)
+    monkeypatch.setattr(sharing_module, "SHOW_USERNAMES_IN_UI", show)
+
+
+def _names_for(world):
+    with app.app_context():
+        return {key: db.session.get(User, world[key]).username for key in ("me", "ana", "bo")}
+
+
+def _logged_in(uid):
+    from flask import g
+    client = app.test_client()
+    with app.app_context():
+        _login(client, db.session.get(User, uid))
+    # The world fixture keeps an app context open, so Flask-Login's cached
+    # user on g would otherwise carry over to the next client in this test.
+    g.pop("_login_user", None)
+    return client
+
+
+def test_shares_internal_hides_usernames_for_owner_and_resharer(world, monkeypatch):
+    _username_setting(monkeypatch, False)
+    names = _names_for(world)
+    for viewer in (world["me"], world["ana"]):
+        resp = _logged_in(viewer).get(f"/api/recordings/{world['mine']}/shares-internal")
+        assert resp.status_code == 200, resp.get_json()
+        entries = resp.get_json()["shares"]
+        assert {entry["user_id"] for entry in entries} == {world["me"], world["ana"], world["bo"]}
+        assert all(entry["owner_username"] is None and entry["username"] is None for entry in entries)
+        text = resp.get_data(as_text=True)
+        for name in names.values():
+            assert name not in text
+
+
+def test_shares_internal_shows_usernames_when_enabled(world, monkeypatch):
+    _username_setting(monkeypatch, True)
+    names = _names_for(world)
+    resp = _logged_in(world["me"]).get(f"/api/recordings/{world['mine']}/shares-internal")
+    assert resp.status_code == 200, resp.get_json()
+    entries = {entry["user_id"]: entry for entry in resp.get_json()["shares"]}
+    assert entries[world["me"]]["owner_username"] == names["me"]
+    assert entries[world["me"]]["username"] == names["me"]
+    assert entries[world["ana"]]["owner_username"] == names["me"]
+    assert entries[world["ana"]]["username"] == names["ana"]
+
+
+def test_overview_hides_recipient_and_owner_usernames_when_hidden(world, monkeypatch):
+    _username_setting(monkeypatch, False)
+    names = _names_for(world)
+    body, _ = _overview(world["me"])
+    recipients = body["shared_by_me"][0]["recipients"]
+    assert {p["user_id"] for p in recipients} == {world["ana"], world["bo"]}
+    assert all(p["username"] is None for p in recipients)
+    assert body["shared_with_me"][0]["owner_username"] is None
+    text = json.dumps(body)
+    for name in names.values():
+        assert name not in text
+
+
+def test_overview_shows_recipient_and_owner_usernames_when_enabled(world, monkeypatch):
+    _username_setting(monkeypatch, True)
+    names = _names_for(world)
+    body, _ = _overview(world["me"])
+    recipients = {p["user_id"]: p for p in body["shared_by_me"][0]["recipients"]}
+    assert recipients[world["ana"]]["username"] == names["ana"]
+    assert recipients[world["bo"]]["username"] == names["bo"]
+    assert body["shared_with_me"][0]["owner_username"] == names["ana"]
+
+
+def test_internal_share_to_dict_hides_both_usernames(world, monkeypatch):
+    names = _names_for(world)
+    _username_setting(monkeypatch, False)
+    with app.app_context():
+        share = InternalShare.query.filter_by(
+            recording_id=world["mine"], shared_with_user_id=world["ana"]).one()
+        hidden = share.to_dict()
+        assert hidden["owner_id"] == world["me"] and hidden["user_id"] == world["ana"]
+        assert hidden["owner_username"] is None and hidden["username"] is None
+    _username_setting(monkeypatch, True)
+    with app.app_context():
+        share = InternalShare.query.filter_by(
+            recording_id=world["mine"], shared_with_user_id=world["ana"]).one()
+        shown = share.to_dict()
+        assert shown["owner_username"] == names["me"] and shown["username"] == names["ana"]
+
+
+def test_update_internal_share_response_hides_usernames_when_hidden(world, monkeypatch):
+    _username_setting(monkeypatch, True)
+    body, client = _overview(world["me"])
+    share_id = next(p["share_id"] for p in body["shared_by_me"][0]["recipients"] if p["user_id"] == world["ana"])
+    names = _names_for(world)
+    _username_setting(monkeypatch, False)
+    resp = client.patch(f"/api/internal-shares/{share_id}", json={"can_edit": False})
+    assert resp.status_code == 200, resp.get_json()
+    share = resp.get_json()["share"]
+    assert share["id"] == share_id and share["can_edit"] is False
+    assert share["owner_username"] is None and share["username"] is None
+    text = resp.get_data(as_text=True)
+    for name in names.values():
+        assert name not in text
+    _username_setting(monkeypatch, True)
+    resp = client.patch(f"/api/internal-shares/{share_id}", json={"can_edit": True})
+    assert resp.status_code == 200, resp.get_json()
+    share = resp.get_json()["share"]
+    assert share["owner_username"] == names["me"] and share["username"] == names["ana"]
