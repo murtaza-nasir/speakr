@@ -1392,57 +1392,52 @@ class FairJobQueue:
     def get_queue_status(self) -> Dict[str, Any]:
         """Get the current status of each queue."""
         with self._app_context(reuse=True):
+            from src.database import db
             from src.models import ProcessingJob
 
-            transcription_queued = ProcessingJob.query.filter(
-                ProcessingJob.status == 'queued',
-                ProcessingJob.job_type.in_(TRANSCRIPTION_JOBS)
-            ).count()
-            transcription_processing = ProcessingJob.query.filter(
-                ProcessingJob.status == 'processing',
-                ProcessingJob.job_type.in_(TRANSCRIPTION_JOBS)
-            ).count()
-
-            summary_queued = ProcessingJob.query.filter(
-                ProcessingJob.status == 'queued',
-                ProcessingJob.job_type.in_(SUMMARY_JOBS)
-            ).count()
-            summary_processing = ProcessingJob.query.filter(
-                ProcessingJob.status == 'processing',
-                ProcessingJob.job_type.in_(SUMMARY_JOBS)
-            ).count()
+            queue_job_types = {
+                'transcription': TRANSCRIPTION_JOBS,
+                'summary': SUMMARY_JOBS,
+                'convert': CONVERT_JOBS,
+                'index': jobs_for_queue('index'),
+            }
+            type_to_queue = {}
+            for queue_name, job_types in queue_job_types.items():
+                for job_type in job_types:
+                    type_to_queue.setdefault(job_type, queue_name)
+            counts = {name: {'queued': 0, 'processing': 0} for name in queue_job_types}
+            rows = db.session.query(
+                ProcessingJob.job_type,
+                ProcessingJob.status,
+                db.func.count(ProcessingJob.id),
+            ).filter(
+                ProcessingJob.status.in_(('queued', 'processing')),
+                ProcessingJob.job_type.in_(list(type_to_queue)),
+            ).group_by(ProcessingJob.job_type, ProcessingJob.status).all()
+            for job_type, status, count in rows:
+                queue_name = type_to_queue.get(job_type)
+                if queue_name is not None:
+                    counts[queue_name][status] += int(count)
 
             return {
                 "transcription_queue": {
-                    "queued": transcription_queued,
-                    "processing": transcription_processing,
+                    "queued": counts['transcription']['queued'],
+                    "processing": counts['transcription']['processing'],
                     "workers": TRANSCRIPTION_WORKERS
                 },
                 "summary_queue": {
-                    "queued": summary_queued,
-                    "processing": summary_processing,
+                    "queued": counts['summary']['queued'],
+                    "processing": counts['summary']['processing'],
                     "workers": SUMMARY_WORKERS
                 },
                 "convert_queue": {
-                    "queued": ProcessingJob.query.filter(
-                        ProcessingJob.status == 'queued',
-                        ProcessingJob.job_type.in_(CONVERT_JOBS)
-                    ).count(),
-                    "processing": ProcessingJob.query.filter(
-                        ProcessingJob.status == 'processing',
-                        ProcessingJob.job_type.in_(CONVERT_JOBS)
-                    ).count(),
+                    "queued": counts['convert']['queued'],
+                    "processing": counts['convert']['processing'],
                     "workers": CONVERT_WORKERS
                 },
                 "index_queue": {
-                    "queued": ProcessingJob.query.filter(
-                        ProcessingJob.status == 'queued',
-                        ProcessingJob.job_type.in_(jobs_for_queue('index'))
-                    ).count(),
-                    "processing": ProcessingJob.query.filter(
-                        ProcessingJob.status == 'processing',
-                        ProcessingJob.job_type.in_(jobs_for_queue('index'))
-                    ).count(),
+                    "queued": counts['index']['queued'],
+                    "processing": counts['index']['processing'],
                     "workers": INDEX_WORKERS
                 },
                 "is_running": self._running
