@@ -72,7 +72,7 @@ from flask_login import login_required, current_user
 from werkzeug.datastructures import FileStorage
 
 from src.database import db
-from src.models import RecordingSession, Recording, User
+from src.models import RecordingSession, Recording
 from src.services.job_queue import job_queue, SlicedUploadIngestDeferred
 from src.services.recording_stitch import byte_join, session_chunk_paths
 from src.utils.localization import api_error

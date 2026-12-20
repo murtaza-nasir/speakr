@@ -64,20 +64,6 @@ def find_matching_speakers(target_embedding, user_id, threshold=0.70, space_id=N
     return find_matches(target_embedding, user_id, space_id=space_id, threshold=threshold)
 
 
-# Threshold mapping for auto-labelling
-AUTO_LABEL_THRESHOLDS = {
-    'low': 0.3,      # Aggressive, may have more false positives
-    'medium': 0.6,   # Default, balanced approach
-    'high': 0.8      # Only auto-label well-established speakers
-}
-
-# Base similarity threshold for finding matches (70%)
-BASE_SIMILARITY_THRESHOLD = 0.70
-
-# Ambiguity threshold: if top 2 matches are within 5% similarity, skip
-AMBIGUITY_MARGIN = 0.05
-
-
 def apply_auto_speaker_labels(recording, user):
     """
     Match a new recording's speakers against the user's voice profiles.

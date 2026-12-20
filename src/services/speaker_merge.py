@@ -18,10 +18,6 @@ import json
 from src.database import db
 from src.models import Speaker, SpeakerSnippet
 from src.utils.search import text_equals
-from src.services.speaker_embedding_matcher import (
-    serialize_embedding,
-    deserialize_embedding
-)
 
 
 def merge_speakers(target_id, source_ids, user_id):

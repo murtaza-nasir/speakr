@@ -509,11 +509,7 @@ from src.services.recording_changes import register_change_tracking
 register_change_tracking()
 
 # Import all models from extracted modules
-from src.models import (
-    User, InternalShare,
-    SharedRecordingState, GroupMembership, Tag, RecordingTag,
-    SystemSetting
-)
+from src.models import User, SharedRecordingState
 
 # Re-exports kept for tests and scripts that import them from src.app. The
 # repeated name marks each one as a deliberate re-export, so F401 stays clean.

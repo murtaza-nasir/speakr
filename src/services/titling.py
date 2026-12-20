@@ -18,7 +18,6 @@ import os
 
 from flask import current_app
 
-from src.database import db
 from src.models import SystemSetting
 
 

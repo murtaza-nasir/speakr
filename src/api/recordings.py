@@ -6,7 +6,6 @@ This blueprint was auto-generated from app.py route extraction.
 
 import os
 import json
-import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition
@@ -18,12 +17,11 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 from src.database import db
 from src.utils.filenames import content_disposition, download_extension, download_fallback_name
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
-from src.models import (GroupMembership, InternalShare, ProcessingJob, Recording,
+from src.models import (GroupMembership, Recording,
                         RecordingTag, SystemSetting, Tag, TranscriptChunk,
                         TranscriptTemplate, User)
 from src.models.recording_status import IN_PROGRESS_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
@@ -84,7 +82,6 @@ ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 
 # Most recordings one bulk tag change or bulk toggle may name (bulk_update_limit)
 MAX_BULK_UPDATE = 100
 USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
-ENABLE_CHUNKING = os.environ.get('ENABLE_CHUNKING', 'true').lower() == 'true'
 
 
 def reindex_recording_chunks_async(recording_id):

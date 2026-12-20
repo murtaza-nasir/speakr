@@ -4,7 +4,6 @@ LLM API integration services (OpenAI/OpenRouter).
 
 import json
 import logging
-import os
 import re
 import sys
 import threading

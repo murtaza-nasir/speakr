@@ -252,7 +252,7 @@ class FairJobQueue:
         # index is the cross-process guarantee; this lock keeps same-process
         # callers from racing into it in the first place.
         self._enqueue_lock = threading.Lock()
-        # Whether this process won the queue-owner election (see startup.initialize_job_queue)
+        # Whether this process won the queue-owner election (see src/config/startup.py)
         self._is_owner = False
         self._initialized = True
 

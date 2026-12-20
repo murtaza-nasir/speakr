@@ -7,7 +7,6 @@ Docs: https://help.aliyun.com/zh/model-studio/fun-asr-recorded-speech-recognitio
 
 import json
 import logging
-import os
 import re
 import time
 from typing import Any, Dict, Set

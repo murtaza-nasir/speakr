@@ -15,13 +15,9 @@ the name match links every named speaker.
 """
 
 import json
-import re
 
 from src.database import db
 from src.utils.speaker_labels import is_generic_speaker_label
-
-# Kept for importers; the rule itself is src/utils/speaker_labels.py.
-LABEL = re.compile(r'^SPEAKER_\d+$', re.IGNORECASE)
 
 
 def owner_speakers(user_id):

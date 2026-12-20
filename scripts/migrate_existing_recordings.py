@@ -3,7 +3,6 @@
 Migration script to process existing recordings for Inquire Mode.
 This script will chunk and vectorize all existing recordings that haven't been processed yet.
 """
-import os
 import sys
 from src.app import app, db, Recording, TranscriptChunk, process_recording_chunks
 
