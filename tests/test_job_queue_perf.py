@@ -234,7 +234,7 @@ def test_enqueue_wakes_workers_after_committing_the_job(queue):
             seen.append(ProcessingJob.query.filter_by(
                 recording_id=rec.id, job_type='transcribe').count())
 
-    with patch.object(jq.time, 'wake', side_effect=wake) as wake_mock:
+    with patch.object(jq._wakeable_sleep, 'wake', side_effect=wake) as wake_mock:
         job_queue.enqueue(rec.user_id, rec.id, 'transcribe')
 
     assert wake_mock.call_count == 1

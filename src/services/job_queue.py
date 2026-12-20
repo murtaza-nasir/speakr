@@ -29,8 +29,8 @@ class _WakeableSleep:
     A wake in another process cannot reach this one; its wait still ends at
     POLL_INTERVAL, so fallback polling keeps working across processes.
 
-    The module exposes the instance as ``time``, so existing callers and
-    tests that replace ``time.sleep`` keep their seam.
+    The module exposes the instance as ``_wakeable_sleep``, so tests that replace
+    its ``sleep`` keep their seam.
     """
 
     def __init__(self):
@@ -58,7 +58,7 @@ class _WakeableSleep:
             self._condition.wait_for(lambda: self._generation != since, timeout=seconds)
 
 
-time = _WakeableSleep()
+_wakeable_sleep = _WakeableSleep()
 
 from src.services.error_classification import is_permanent_error, SummaryStepFailed
 from src.utils.error_text import describe_error, log_failure, user_error_text
@@ -334,7 +334,7 @@ class FairJobQueue:
 
     def wake_workers(self):
         """Wake idle workers in this process; other processes poll."""
-        time.wake()
+        _wakeable_sleep.wake()
 
     def start(self):
         """Start the worker threads for both queues."""
@@ -398,7 +398,7 @@ class FairJobQueue:
     def stop(self):
         """Stop the worker threads gracefully."""
         self._running = False
-        time.wake()
+        _wakeable_sleep.wake()
         # Every pool: the index and convert workers were left running, and a
         # start() after this stop() added a second set of them.
         pools = (self._transcription_workers, self._summary_workers,
@@ -414,14 +414,14 @@ class FairJobQueue:
         """Main worker loop that processes jobs of specific types."""
         while self._running:
             try:
-                time.mark()
+                _wakeable_sleep.mark()
                 job = self._claim_next_job(job_types, queue_name)
                 if job:
                     self._process_job(job)
                 else:
                     # No jobs available, sleep until enqueue wakes us or the
                     # fallback poll interval passes
-                    time.sleep(POLL_INTERVAL)
+                    _wakeable_sleep.sleep(POLL_INTERVAL)
             except BaseException as e:
                 # JobCanceled is a BaseException and is handled inside
                 # _process_job; one that still arrives here must not end
@@ -429,8 +429,8 @@ class FairJobQueue:
                 if not isinstance(e, Exception) and type(e).__name__ != 'JobCanceled':
                     raise
                 logger.error(f"{queue_name.capitalize()} worker error: {e}", exc_info=True)
-                time.mark()
-                time.sleep(POLL_INTERVAL)
+                _wakeable_sleep.mark()
+                _wakeable_sleep.sleep(POLL_INTERVAL)
 
     def _claim_next_job(self, job_types: List[str], queue_name: str):
         """
