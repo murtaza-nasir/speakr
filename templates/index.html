@@ -198,10 +198,12 @@
     {% include 'components/asr-editor-timeline.html' %}
 
     <!-- CSRF Token Management -->
+    <script src="{{ url_for('static', filename='js/csrf-core.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/csrf-refresh.js', v=app_version) }}"></script>
 
     <!-- i18n System -->
     {% include 'includes/i18n_bootstrap.html' %}
+    <script src="{{ url_for('static', filename='js/server-instant.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/i18n.js', v=app_version) }}"></script>
     <!-- Service worker registration, and what is removed from the browser at sign-out -->
     <script src="{{ url_for('static', filename='js/service-worker-client.js', v=app_version) }}" data-register></script>

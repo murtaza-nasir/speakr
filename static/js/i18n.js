@@ -508,12 +508,10 @@ class I18n {
         let d;
         if (date instanceof Date) {
             d = date;
+        } else if (typeof date === 'string' && window.SpeakrInstant) {
+            d = window.SpeakrInstant.parseServerInstant(date);
         } else {
-            let s = date;
-            if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                s = s.replace(' ', 'T') + 'Z';
-            }
-            d = new Date(s);
+            d = new Date(date);
         }
         const now = new Date();
         const diffSeconds = Math.floor((now - d) / 1000);

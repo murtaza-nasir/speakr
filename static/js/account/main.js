@@ -9,6 +9,8 @@ import {
     MAX_CHARACTERS, MAX_RULES, MAX_TERM, canAddRule, countRules, listProblem, parseRules, problemSides,
     rowOfLine, rowProblems, serializeRules,
 } from '../modules/utils/correction-rules.js';
+import { parseServerInstant } from '../modules/utils/server-instant.js';
+import { fetchSystemInfo, updateFooterVersion } from '../modules/utils/system-info.js';
 
 const pageData = JSON.parse(document.getElementById('account-bootstrap').textContent);
 
@@ -1094,7 +1096,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 }, 100);
             }
 
-            async function deleteSpeakerFromTab(speakerId, speakerName) {
+            async function deleteSpeakerWithConfirm(speakerId, speakerName, onDeleted) {
                 if (!(await confirmDialog({ message: tf('account.confirmDeleteNamed', `Are you sure you want to delete "${speakerName}"?`, { name: speakerName }), confirmLabel: tf('common.delete', 'Delete'), danger: true }))) {
                     return;
                 }
@@ -1102,40 +1104,46 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 try {
                     // Get CSRF token
                     const csrfToken = document.querySelector('meta[name=csrf-token]')?.getAttribute('content');
-                    
+
                     const headers = {};
                     if (csrfToken) {
                         headers['X-CSRFToken'] = csrfToken;
                     }
-                    
-                    const response = await fetch(`/speakers/${speakerId}`, { 
+
+                    const response = await fetch(`/speakers/${speakerId}`, {
                         method: 'DELETE',
                         headers: headers
                     });
-                    
+
                     if (!response.ok) {
                         const errorData = await response.json();
                         throw new Error(errorData.error || tf('errors.serverErrorStatus', `HTTP ${response.status}: ${response.statusText}`, { status: response.status }));
                     }
-                    
+
+                    onDeleted();
+                    showToast(tf('account.speakersTab.deleted', `Speaker "${speakerName}" deleted successfully`, { name: speakerName }));
+                } catch (error) {
+                    console.error('Error deleting speaker:', error);
+                    showToast(tf('account.speakersTab.deleteFailed', `Failed to delete speaker: ${error.message}`, { error: error.message }), 'error');
+                }
+            }
+
+            async function deleteSpeakerFromTab(speakerId, speakerName) {
+                await deleteSpeakerWithConfirm(speakerId, speakerName, () => {
                     // Remove from local array and re-render
                     speakersTabData = speakersTabData.filter(s => s.id !== speakerId);
-                    
+
                     if (speakersTabData.length === 0) {
                         document.getElementById('speakersTabEmpty').classList.remove('hidden');
                         document.getElementById('speakersTabGrid').classList.add('hidden');
                     } else {
                         renderSpeakersTabGrid();
                     }
-                    
+
                     document.querySelectorAll('.speakers-count').forEach(el => {
                         el.textContent = speakersTabData.length;
                     });
-                    showToast(tf('account.speakersTab.deleted', `Speaker "${speakerName}" deleted successfully`, { name: speakerName }));
-                } catch (error) {
-                    console.error('Error deleting speaker:', error);
-                    showToast(tf('account.speakersTab.deleteFailed', `Failed to delete speaker: ${error.message}`, { error: error.message }), 'error');
-                }
+                });
             }
 
             // Toggle speaker snippets
@@ -1798,7 +1806,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
 
             async function loadSystemInfo() {
                 try {
-                    const response = await fetch('/api/system/info');
+                    const response = await fetchSystemInfo();
                     if (!response.ok) {
                         throw new Error(tf('errors.serverErrorStatus', `HTTP ${response.status}: ${response.statusText}`, { status: response.status }));
                     }
@@ -2108,14 +2116,9 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 }
             }
 
-            // Backend INSTANT timestamps are naive UTC (no zone); append 'Z' so
-            // they're read as UTC and rendered/compared in the viewer's local tz.
+            // Backend INSTANT timestamps are naive UTC (see modules/utils/server-instant.js).
             function parseInstant(s) {
-                if (s == null) return new Date(NaN);
-                if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                    s = s.replace(' ', 'T') + 'Z';
-                }
-                return new Date(s);
+                return parseServerInstant(s);
             }
             function formatInstant(dateString) {
                 if (!dateString) return '';
@@ -2210,19 +2213,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             // refresh on tab switch.
             async function updateFooter() {
                 try {
-                    const response = await fetch('/api/system/info');
-                    if (response.ok) {
-                        const data = await response.json();
-                        const footerText = document.getElementById('footer-text');
-                        if (footerText && data.version) {
-                            const value = `Speakr ${data.version} © ${pageData.nowYear}`;
-                            footerText.textContent = value;
-                            document.documentElement.style.setProperty(
-                                '--footer-version-text',
-                                `"${value.replace(/"/g, '\\"')}"`
-                            );
-                        }
-                    }
+                    await updateFooterVersion(pageData.nowYear, { requireFooterText: true });
                 } catch (error) {
                     console.log('Could not fetch version for footer');
                 }
@@ -2418,37 +2409,11 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
 
         // Delete individual speaker
         async function deleteSpeaker(speakerId, speakerName) {
-            if (!(await confirmDialog({ message: tf('account.confirmDeleteNamed', `Are you sure you want to delete "${speakerName}"?`, { name: speakerName }), confirmLabel: tf('common.delete', 'Delete'), danger: true }))) {
-                return;
-            }
-            
-            try {
-                // Get CSRF token
-                const csrfToken = document.querySelector('meta[name=csrf-token]')?.getAttribute('content');
-                
-                const headers = {};
-                if (csrfToken) {
-                    headers['X-CSRFToken'] = csrfToken;
-                }
-                
-                const response = await fetch(`/speakers/${speakerId}`, {
-                    method: 'DELETE',
-                    headers: headers
-                });
-                
-                if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.error || tf('errors.serverErrorStatus', `HTTP ${response.status}: ${response.statusText}`, { status: response.status }));
-                }
-                
+            await deleteSpeakerWithConfirm(speakerId, speakerName, () => {
                 // Remove from local array
                 speakers = speakers.filter(s => s.id !== speakerId);
                 displaySpeakers();
-                showToast(tf('account.speakersTab.deleted', `Speaker "${speakerName}" deleted successfully`, { name: speakerName }));
-            } catch (error) {
-                console.error('Error deleting speaker:', error);
-                showToast(tf('account.speakersTab.deleteFailed', `Failed to delete speaker: ${error.message}`, { error: error.message }), 'error');
-            }
+            });
         }
 
         // Delete all speakers
@@ -2512,50 +2477,6 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
         // Update speakers count
         function updateSpeakersCount(count) {
             speakersCount.textContent = count;
-        }
-
-        // Toast notification function
-        function showToast(message, type = 'success') {
-            // Create toast element
-            const toast = document.createElement('div');
-            toast.className = `fixed top-4 right-4 z-50 px-4 py-2 rounded-lg shadow-lg transition-all duration-300 transform translate-x-full ${
-                type === 'error'
-                    ? 'bg-[var(--bg-danger)] text-[var(--text-button)]'
-                    : 'bg-[var(--bg-success-light)] text-[var(--text-success-strong)]'
-            }`;
-            toast.style.cursor = 'pointer';
-            toast.innerHTML = safeHtml`
-                <div class="flex items-center">
-                    <i class="fas ${type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'} mr-2"></i>
-                    <span>${message}</span>
-                </div>
-            `;
-
-            document.body.appendChild(toast);
-
-            // Animate in
-            setTimeout(() => {
-                toast.classList.remove('translate-x-full');
-            }, 10);
-
-            // Function to dismiss the toast
-            const dismissToast = () => {
-                toast.classList.add('translate-x-full');
-                setTimeout(() => {
-                    if (toast.parentNode) {
-                        document.body.removeChild(toast);
-                    }
-                }, 300);
-            };
-
-            // Add click handler to dismiss toast
-            toast.addEventListener('click', () => {
-                clearTimeout(timeoutId);
-                dismissToast();
-            });
-
-            // Auto-dismiss after 3 seconds
-            const timeoutId = setTimeout(dismissToast, 3000);
         }
 
         // ===== MODAL TAB SWITCHING =====
@@ -4108,11 +4029,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
         function formatTokenDate(dateString) {
             if (!dateString) return tf('account.tokensTab.never', 'Never');
             // Naive UTC from the server: read as UTC, show in local time (#412).
-            let s = dateString;
-            if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                s = s.replace(' ', 'T') + 'Z';
-            }
-            const date = new Date(s);
+            const date = parseInstant(dateString);
             return date.toLocaleDateString(window.i18n?.getIntlLocale?.()) + ' ' + date.toLocaleTimeString(window.i18n?.getIntlLocale?.());
         }
 

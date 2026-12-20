@@ -9,6 +9,8 @@
 import * as AsrModels from '../modules/admin/asr-models.js';
 import { localVoiceLine, showLocalSpaceCard } from '../modules/admin/local-voice.js';
 import { loadChartJs } from '../modules/utils/chartjs-loader.js';
+import { parseServerInstant } from '../modules/utils/server-instant.js';
+import { updateFooterVersion } from '../modules/utils/system-info.js';
 
 const pageData = JSON.parse(document.getElementById('admin-bootstrap').textContent);
 
@@ -41,22 +43,10 @@ const pageData = JSON.parse(document.getElementById('admin-bootstrap').textConte
 
         // The header's controls are driven by static/js/global-header.js.
         document.addEventListener('DOMContentLoaded', () => {
-            // Update the tab-footer version string by writing to the
-            // --footer-version-text CSS variable that .tab-footer::before
-            // reads. Same pattern as the account page.
+            // Update the tab-footer version string (see modules/utils/system-info.js).
             (async () => {
                 try {
-                    const r = await fetch('/api/system/info');
-                    if (!r.ok) return;
-                    const data = await r.json();
-                    if (!data.version) return;
-                    const value = `Speakr ${data.version} © ${pageData.nowYear}`;
-                    const ft = document.getElementById('footer-text');
-                    if (ft) ft.textContent = value;
-                    document.documentElement.style.setProperty(
-                        '--footer-version-text',
-                        `"${value.replace(/"/g, '\\"')}"`
-                    );
+                    await updateFooterVersion(pageData.nowYear);
                 } catch (e) { /* leave the fallback "Speakr" string */ }
             })();
         });
@@ -2121,15 +2111,8 @@ window.AsrModels = AsrModels;
                     }
                 };
                 
-                // Backend INSTANT timestamps are naive UTC; append 'Z' so they're
-                // read as UTC and rendered in the viewer's local timezone.
-                const parseInstant = (s) => {
-                    if (s == null) return new Date(NaN);
-                    if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                        s = s.replace(' ', 'T') + 'Z';
-                    }
-                    return new Date(s);
-                };
+                // Backend INSTANT timestamps are naive UTC (see modules/utils/server-instant.js).
+                const parseInstant = parseServerInstant;
                 const formatDate = (dateString) => {
                     if (!dateString) return t('adminDashboard.never');
                     const date = parseInstant(dateString);

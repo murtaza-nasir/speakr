@@ -11,18 +11,23 @@
  * progress events) read the meta tag directly and would send the
  * expired token, getting a 400 back. These helpers give such callers
  * the same refresh-before-send / retry-on-rejection behaviour.
+ *
+ * The implementation lives in static/js/csrf-core.js so the classic
+ * scripts and these modules share one copy.
  */
+
+import '../csrf-core.js';
+
+const csrfCore = () => (typeof window !== 'undefined' && window.SpeakrCsrf) || globalThis.SpeakrCsrf;
 
 /** Read the current CSRF token from the page's meta tag (or null). */
 export function getCsrfTokenFromMeta() {
-    if (typeof document === 'undefined') return null;
-    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || null;
+    return csrfCore().getCsrfTokenFromMeta();
 }
 
 /** Build a headers object carrying X-CSRFToken when present, merged with optional extra headers. */
 export function csrfHeaders(extra = {}) {
-    const token = getCsrfTokenFromMeta();
-    return token ? { ...extra, 'X-CSRFToken': token } : { ...extra };
+    return csrfCore().csrfHeaders(extra);
 }
 
 /**
@@ -34,34 +39,7 @@ export function csrfHeaders(extra = {}) {
  * csrf-refresh.js is not loaded. Throws on failure.
  */
 export async function fetchFreshCsrfToken() {
-    const manager = (typeof window !== 'undefined') ? window.csrfManager : null;
-    if (manager && typeof manager.refreshToken === 'function') {
-        return await manager.refreshToken();
-    }
-
-    // Use the original (un-intercepted) fetch if csrf-refresh.js saved
-    // one, to match its own refresh behaviour.
-    const doFetch = ((typeof window !== 'undefined') && window.originalFetch) || fetch;
-    const response = await doFetch('/api/csrf-token', {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: { 'Accept': 'application/json' }
-    });
-    if (!response.ok) {
-        throw new Error(`Failed to refresh CSRF token: ${response.status}`);
-    }
-    const data = await response.json();
-    if (!data.csrf_token) {
-        throw new Error('No CSRF token in response');
-    }
-    // Keep the meta tag current for any other code that reads it.
-    const metaTag = (typeof document !== 'undefined')
-        ? document.querySelector('meta[name="csrf-token"]')
-        : null;
-    if (metaTag) {
-        metaTag.setAttribute('content', data.csrf_token);
-    }
-    return data.csrf_token;
+    return await csrfCore().refreshCsrfToken();
 }
 
 /**
@@ -89,13 +67,5 @@ export async function getUploadCsrfToken() {
  * rejection and the server's explanation reaches the user (#388).
  */
 export function isCsrfRejection(status, responseText) {
-    if (status !== 400 && status !== 403) return false;
-    try {
-        const data = JSON.parse(responseText || '');
-        if (data && typeof data.csrf_retryable === 'boolean') return data.csrf_retryable;
-    } catch (e) {
-        // Not JSON; fall through to the text heuristic.
-    }
-    const text = (responseText || '').toLowerCase();
-    return text.includes('csrf') || text.includes('token');
+    return csrfCore().isCsrfRejection(status, responseText);
 }

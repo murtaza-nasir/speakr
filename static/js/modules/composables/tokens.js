@@ -4,18 +4,9 @@
  */
 
 import { confirmDialog } from '../utils/dialogs.js';
+import { parseServerInstant } from '../utils/server-instant.js';
 
 const { ref, computed } = Vue;
-
-// Parse a backend INSTANT timestamp (naive UTC) — append 'Z' so it's read as
-// UTC and rendered in the viewer's timezone instead of being mis-parsed as local.
-const parseServerInstant = (s) => {
-    if (s == null) return new Date(NaN);
-    if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-        s = s.replace(' ', 'T') + 'Z';
-    }
-    return new Date(s);
-};
 
 // i18n.js may not have loaded yet; fall back to the English text.
 const t = (key, params, fallback) => (window.i18n ? window.i18n.t(key, params || {}) : fallback);

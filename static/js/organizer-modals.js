@@ -22,10 +22,7 @@
     const isAccountPage = () => !!document.getElementById('tagsGrid');
 
     function csrfHeaders() {
-        const headers = { 'Content-Type': 'application/json' };
-        const token = document.querySelector('meta[name=csrf-token]');
-        if (token) headers['X-CSRFToken'] = token.getAttribute('content');
-        return headers;
+        return window.SpeakrCsrf.csrfHeaders({ 'Content-Type': 'application/json' });
     }
 
     // ------------------------------------------------------------------

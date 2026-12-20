@@ -49,6 +49,7 @@ import {
 } from './modules/utils/regenerate-summary.js';
 import { errorTextMatches } from './modules/utils/error-patterns.js';
 import { cancelResult, clockOffsetMs, parseServerInstant as parseQueueInstant, queueFieldsFromJob, settledCancels } from './modules/utils/queue-data.js';
+import { parseServerInstant as parseSharedServerInstant } from './modules/utils/server-instant.js';
 import {
     cancelNeedsConfirm, finishedAgo, formatElapsed, groupQueueItems, queueSummary as summarizeQueue,
     rowMark, rowProgress, stageLabel, summaryParts,
@@ -2255,20 +2256,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const formatPercent = (pct, options) => (window.i18n?.formatPercent ? window.i18n.formatPercent(pct, options) : `${Math.round((Number(pct) || 0) * 10) / 10}%`);
             const formatNumber = (n, options) => (window.i18n?.formatNumber ? window.i18n.formatNumber(n, options) : String(n));
 
-            // Parse a backend INSTANT timestamp. The backend stores/serializes
-            // naive UTC (no zone designator); new Date() would parse a zoneless
-            // string as LOCAL, showing the UTC clock value instead of converting
-            // it. Append 'Z' so it's parsed as UTC; toLocale* then renders it in
-            // the viewer's own timezone. meeting_date is stored as naive UTC too
-            // (src/utils/dates.py, #320), so it uses this as well. Do NOT use it
-            // for wall-clock event times, which are not UTC.
-            const parseServerInstant = (s) => {
-                if (s == null) return new Date(NaN);
-                if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                    s = s.replace(' ', 'T') + 'Z';
-                }
-                return new Date(s);
-            };
+            // Parse a backend INSTANT timestamp (see modules/utils/server-instant.js).
+            // meeting_date is stored as naive UTC too (src/utils/dates.py, #320),
+            // so it uses this as well. Do NOT use it for wall-clock event times,
+            // which are not UTC.
+            const parseServerInstant = parseSharedServerInstant;
 
             const formatDisplayDate = (dateString, isCalendar = false) => {
                 if (!dateString) return '';

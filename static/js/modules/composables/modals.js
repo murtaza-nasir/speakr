@@ -4,6 +4,8 @@
  */
 
 import { isVideoRecording } from '../utils/recording-rules.js';
+import { parseServerInstant } from '../utils/server-instant.js';
+import { saveRecordingMetadata } from '../utils/metadata-save.js';
 
 // Guarded: the module can run before i18n.js has loaded.
 const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
@@ -340,12 +342,8 @@ export function useModals(state, utils) {
             if (typeof currentValue === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(currentValue)) {
                 const [y, m, d] = currentValue.split('-').map(Number);
                 date = new Date(y, m - 1, d, 12, 0, 0);
-            } else if (typeof currentValue === 'string'
-                       && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(currentValue)
-                       && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(currentValue)) {
-                date = new Date(currentValue.replace(' ', 'T') + 'Z');
             } else {
-                date = new Date(currentValue);
+                date = parseServerInstant(currentValue);
             }
             if (!isNaN(date.getTime())) {
                 pickerSelectedDate.value = date;
@@ -513,29 +511,8 @@ export function useModals(state, utils) {
     const saveInlineMeetingDate = async () => {
         if (!selectedRecording.value) return;
 
-        const fullPayload = {
-            id: selectedRecording.value.id,
-            title: selectedRecording.value.title,
-            participants: selectedRecording.value.participants,
-            notes: selectedRecording.value.notes,
-            summary: selectedRecording.value.summary,
-            meeting_date: selectedRecording.value.meeting_date
-        };
-
         try {
-            const csrfTokenValue = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const response = await fetch('/save', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfTokenValue
-                },
-                body: JSON.stringify(fullPayload)
-            });
-
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || t('errors.saveMeetingDateFailed'));
-
+            await saveRecordingMetadata(selectedRecording.value, t('errors.saveMeetingDateFailed'));
             showToast(t('messages.meetingDateUpdated'), 'fa-calendar-check');
         } catch (error) {
             showToast(t('messages.failedToSave', { error: error.message }), 'fa-exclamation-circle', 3000, 'error');

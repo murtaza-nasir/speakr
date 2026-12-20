@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v=app_version) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/primitives.css', v=app_version) }}">
     {% include 'includes/i18n_bootstrap.html' %}
+    <script src="{{ url_for('static', filename='js/server-instant.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/i18n.js', v=app_version) }}"></script>
     <!-- Service worker registration, and what is removed from the browser at sign-out -->
     <script src="{{ url_for('static', filename='js/service-worker-client.js', v=app_version) }}" data-register></script>
@@ -738,15 +739,8 @@
             
             createApp({
             setup() {
-                // Backend INSTANT timestamps are naive UTC; append 'Z' so they're
-                // read as UTC and rendered in the viewer's local timezone.
-                const parseInstant = (s) => {
-                    if (s == null) return new Date(NaN);
-                    if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                        s = s.replace(' ', 'T') + 'Z';
-                    }
-                    return new Date(s);
-                };
+                // Backend INSTANT timestamps are naive UTC (see server-instant.js).
+                const parseInstant = (s) => window.SpeakrInstant.parseServerInstant(s);
                 // State - groups only
                 const isTeamAdminOnly = ref(true); // This page is only for group admins
                 const activeTab = ref('groups'); // Single tab page
