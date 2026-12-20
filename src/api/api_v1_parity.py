@@ -426,6 +426,8 @@ PARITY_OPENAPI_PATHS = {
         'post': {
             'tags': ['Recordings'],
             'summary': 'Merge multiple recordings into one recording',
+            'description': 'Requires the write scope; setting delete_originals or '
+                           'remove_original_audio also requires the delete scope for scoped tokens.',
             'responses': {'200': {'description': 'Merge job queued or completed'}},
         },
     },
