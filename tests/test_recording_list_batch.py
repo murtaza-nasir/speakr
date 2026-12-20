@@ -16,8 +16,9 @@ the same count for 25 and for 100 rows, under STATEMENT_BOUND; the v1 list
 and shared-with-me are held to the same rule.
 
 GET /recordings (the full to_dict of every owned recording), the tag and
-folder lists and the Shared Transcripts overview are compared with frozen
-copies of their per-row code in the same way, and held to the same rule.
+folder lists, the Shared Transcripts overview and a single recording's
+detail page are compared with frozen copies of their per-row code in the
+same way, and held to the same rule.
 
 SHARED-DB: everything is created under fresh users and removed afterwards;
 assertions are scoped to this module's viewers.
@@ -308,6 +309,56 @@ def _legacy_shared_with_me(viewer_id, ids):
         return json.loads(json.dumps(result))
 
 
+def _legacy_detail(viewer_id, recording_id):
+    """GET /api/recordings/<id> payload before PERF-5, per row."""
+    from src.app import get_user_recording_status
+    from src.services import recording_access
+    from src.services.recording_deletion import delete_refusal
+    from src.services.recording_state import get_user_archived
+
+    with app.app_context():
+        current_user = db.session.get(User, viewer_id)
+        recording = db.session.get(Recording, recording_id)
+        rec_dict = recording.to_dict(viewer_user=current_user)
+        user_inbox, user_highlighted = get_user_recording_status(recording, current_user)
+        rec_dict['is_inbox'] = user_inbox
+        rec_dict['is_highlighted'] = user_highlighted
+        rec_dict['is_archived'] = get_user_archived(recording, current_user)
+        rec_dict['is_owner'] = recording_access.is_owner(recording, current_user)
+        if system_settings.get('enable_attachments'):
+            rec_dict['attachments'] = [item.to_dict() for item in recording.attachments]
+        owns = rec_dict['is_owner']
+        rec_dict['can_edit'] = recording_access.has_recording_access(
+            recording, current_user, require_edit=True)
+        rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False) is None
+        if not owns:
+            owner = db.session.get(User, recording.user_id)
+            rec_dict['owner_username'] = _legacy_owner_username(owner)
+            rec_dict['is_shared'] = True
+            rec_dict['shared_with_count'] = 0
+            rec_dict['public_share_count'] = 0
+            share = recording_access.share_of(recording, current_user)
+            if share:
+                rec_dict['share_info'] = {
+                    'share_id': share.id,
+                    'owner_username': _legacy_owner_username(owner),
+                    'can_edit': share.can_edit,
+                    'can_reshare': share.can_reshare,
+                    'shared_at': share.created_at.isoformat()
+                }
+            else:
+                rec_dict['share_info'] = {
+                    'can_edit': False,
+                    'can_reshare': False
+                }
+        else:
+            rec_dict['is_shared'] = False
+        visible_tags = recording.get_display_tags(current_user)
+        has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
+        rec_dict['has_group_tags'] = has_group_tags
+        return json.loads(json.dumps(rec_dict))
+
+
 # --------------------------------------------------------------------------- #
 # Rich fixture
 # --------------------------------------------------------------------------- #
@@ -526,6 +577,56 @@ def test_v1_list_tags_of_shared_rows(world):
     assert [t["name"] for t in rows[w["s3"]]["tags"]] == ["TeamTag"]
     assert [t["name"] for t in rows[w["s4"]]["tags"]] == ["LeadOff"]
     assert rows[w["s6"]]["tags"] == []                                     # viewer not in that group
+
+
+# --------------------------------------------------------------------------- #
+# Recording detail: payload and statements
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("show_usernames", [True, False])
+def test_detail_payload_matches_the_per_row_path(world, show_usernames):
+    w = world
+    keys = ("a", "s1", "s2", "s3", "s4", "s5", "s6")
+    with patch.object(rec_module, "SHOW_USERNAMES_IN_UI", show_usernames), folders_on():
+        bodies = {}
+        for key in keys:
+            body = bodies[key] = _get(w["viewer"], f"/api/recordings/{w[key]}")
+            assert body == _legacy_detail(w["viewer"], w[key]), key
+            assert body["is_owner"] is (key == "a"), key
+            assert body["can_edit"] is (key in ("a", "s1", "s2")), key
+        s1 = bodies["s1"]
+        assert s1["is_shared"] is True and s1["is_inbox"] is False and s1["is_highlighted"] is True
+        if show_usernames:
+            assert s1["owner_username"].startswith(f"{_PREFIX}o1")
+        else:
+            assert s1["owner_username"] is None
+        assert s1["share_info"]["owner_username"] == s1["owner_username"]
+
+
+def test_detail_not_found_for_missing_and_unshared(world):
+    w = world
+    for client, rid in ((_client(w["viewer"]), 999999999), (_client(w["x"]), w["a"])):
+        resp = client.get(f"/api/recordings/{rid}")
+        assert resp.status_code == 404
+        assert resp.get_json()["code"] == "recording_not_found"
+
+
+DETAIL_STATEMENT_BOUND = 24
+
+
+def test_detail_statements_are_bounded(world):
+    """One detail read does not repeat the share and user-state lookups."""
+    w = world
+    with folders_on():
+        for key in ("a", "s1", "s2", "s3", "s5"):
+            client = _client(w["viewer"])
+            client.get(f"/api/recordings/{w[key]}")             # warm-up
+            with count_statements() as statements:
+                resp = client.get(f"/api/recordings/{w[key]}")
+            assert resp.status_code == 200, key
+            assert len(statements) <= DETAIL_STATEMENT_BOUND, (key, len(statements))
+            share_lookups = sum(1 for sql in statements if "internal_share" in sql.lower())
+            assert share_lookups <= 1, (key, share_lookups)
 
 
 # --------------------------------------------------------------------------- #

@@ -154,9 +154,11 @@ class RecordingListBatch:
     share_map is {recording_id: InternalShare} of the viewer's shares for the
     page, when the caller has already read it. duplicates=False skips the
     duplicate lookup for a caller that passes its own duplicate_info_map.
+    share_counts=False skips the outgoing share counts for a caller that
+    overwrites them (the detail of a recording the viewer does not own).
     """
 
-    def __init__(self, recordings, viewer, share_map=None, duplicates=True):
+    def __init__(self, recordings, viewer, share_map=None, duplicates=True, share_counts=True):
         self.viewer = viewer
         ids = [r.id for r in recordings]
         foreign = [r for r in recordings if not is_owner(r, viewer)]
@@ -166,8 +168,8 @@ class RecordingListBatch:
             share_map = shares_of(viewer, foreign_ids)
         self.share_map = share_map
 
-        self.shared_with_counts = _counts(InternalShare.recording_id, ids)
-        self.public_share_counts = _counts(Share.recording_id, ids)
+        self.shared_with_counts = _counts(InternalShare.recording_id, ids) if share_counts else {}
+        self.public_share_counts = _counts(Share.recording_id, ids) if share_counts else {}
         # Files per recording, for the merge dialog (Recording.to_list_dict).
         self.attachment_counts = (_counts(RecordingAttachment.recording_id, ids)
                                   if system_settings.get('enable_attachments') else {})
