@@ -46,12 +46,12 @@ def _literal(node):
     return None
 
 
-def _reads_spec(node, flag):
-    """True for ``settings_spec.<flag>.read()``."""
+def _reads_spec(node, flag, method="read"):
+    """True for ``settings_spec.<flag>.<method>()``."""
     if not isinstance(node, ast.Call) or node.args or node.keywords:
         return False
     func = node.func
-    if not isinstance(func, ast.Attribute) or func.attr != "read":
+    if not isinstance(func, ast.Attribute) or func.attr != method:
         return False
     flag_attr = func.value
     return (
@@ -107,6 +107,16 @@ def test_flag_read_uses_the_given_environment():
     assert settings_spec.ENABLE_CHUNKING.read({}) is True
     assert settings_spec.ENABLE_CHUNKING.read({"ENABLE_CHUNKING": "false"}) is False
     assert settings_spec.ENABLE_CHUNKING.read({"ENABLE_CHUNKING": ""}) is False
+
+
+def test_chunking_switched_off_only_for_false():
+    flag = settings_spec.ENABLE_CHUNKING
+    assert flag.switched_off({}) is False
+    assert flag.switched_off({"ENABLE_CHUNKING": ""}) is False
+    assert flag.switched_off({"ENABLE_CHUNKING": "0"}) is False
+    assert flag.switched_off({"ENABLE_CHUNKING": "true"}) is False
+    assert flag.switched_off({"ENABLE_CHUNKING": "false"}) is True
+    assert flag.switched_off({"ENABLE_CHUNKING": "False"}) is True
 
 
 def test_env_flags_are_declared_once():
@@ -192,13 +202,13 @@ def test_module_flag_constants_come_from_the_shared_parser():
 
 
 def test_runtime_readers_call_the_shared_parser():
-    for rel, flag in [
-        ("src/audio_chunking.py", "ENABLE_CHUNKING"),
-        ("src/services/search_v1.py", "ENABLE_INQUIRE_MODE"),
-        ("src/api/api_v1.py", "ENABLE_INQUIRE_MODE"),
+    for rel, flag, method in [
+        ("src/audio_chunking.py", "ENABLE_CHUNKING", "switched_off"),
+        ("src/services/search_v1.py", "ENABLE_INQUIRE_MODE", "read"),
+        ("src/api/api_v1.py", "ENABLE_INQUIRE_MODE", "read"),
     ]:
         tree = _module(rel)
-        assert any(_reads_spec(node, flag) for node in ast.walk(tree)
+        assert any(_reads_spec(node, flag, method) for node in ast.walk(tree)
                    if isinstance(node, ast.Call)), f"{rel} no longer reads {flag} at run time"
 
 
@@ -214,7 +224,10 @@ def test_audio_chunking_reads_enable_chunking_at_call_time(monkeypatch):
     assert cfg.source == "disabled"
     monkeypatch.setenv("ENABLE_CHUNKING", "TRUE")
     assert get_effective_chunking_config(None).enabled is True
-    monkeypatch.setenv("ENABLE_CHUNKING", "")
+    for raw in ("", " false", "0", "1", "yes", "no", "off"):
+        monkeypatch.setenv("ENABLE_CHUNKING", raw)
+        assert get_effective_chunking_config(None).enabled is True, repr(raw)
+    monkeypatch.setenv("ENABLE_CHUNKING", "FALSE")
     cfg = get_effective_chunking_config(None)
     assert cfg.enabled is False
     assert cfg.source == "disabled"

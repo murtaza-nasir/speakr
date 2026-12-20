@@ -76,6 +76,16 @@ class EnvFlag:
         source = os.environ if environ is None else environ
         return self.parse(source.get(self.env))
 
+    def switched_off(self, environ=None) -> bool:
+        """Whether the value turns the feature off: only ``false`` in any case.
+
+        Unset, blank and any other value leave it on. This is the rule of
+        application chunking, which disabled itself for ``false`` alone.
+        """
+        source = os.environ if environ is None else environ
+        raw = source.get(self.env)
+        return raw is not None and str(raw).lower() == 'false'
+
 
 ENABLE_INQUIRE_MODE = EnvFlag(
     'ENABLE_INQUIRE_MODE', False,

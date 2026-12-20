@@ -64,7 +64,8 @@ def get_effective_chunking_config(
        - Use MIN(connector_limit, user_limit) - user can go smaller but not larger
     4. If connector has no hard limits:
        - If handles_chunking_internally=True → no app chunking
-       - If ENABLE_CHUNKING=false → no chunking
+       - If ENABLE_CHUNKING is false (any case) → no chunking; unset, blank
+         or other values leave chunking on
        - Otherwise use user settings or app defaults
 
     Args:
@@ -74,7 +75,7 @@ def get_effective_chunking_config(
         EffectiveChunkingConfig with resolved settings
     """
     overlap_seconds = int(os.environ.get('CHUNK_OVERLAP_SECONDS', '3'))
-    enable_chunking = settings_spec.ENABLE_CHUNKING.read()
+    chunking_switched_off = settings_spec.ENABLE_CHUNKING.switched_off()
 
     # --- Step 1: Determine connector's hard limits ---
     connector_duration_limit = None
@@ -197,7 +198,7 @@ def get_effective_chunking_config(
         )
 
     # User explicitly disabled chunking
-    if not enable_chunking:
+    if chunking_switched_off:
         logger.info("Chunking: Disabled via ENABLE_CHUNKING=false")
         return EffectiveChunkingConfig(
             enabled=False,
@@ -280,7 +281,8 @@ class AudioChunkingService:
 
         Priority order for chunking configuration:
         1. If connector handles_chunking_internally=True → no app-level chunking
-        2. If ENABLE_CHUNKING=false → no chunking
+        2. If ENABLE_CHUNKING is false (any case) → no chunking; unset, blank
+           or other values leave chunking on
         3. If CHUNK_LIMIT or CHUNK_SIZE_MB is explicitly set → use ENV settings
         4. If connector has specs → use connector defaults
         5. Fallback: 20MB size-based chunking
