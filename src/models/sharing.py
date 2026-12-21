@@ -105,15 +105,21 @@ class InternalShare(db.Model):
         db.Index('ix_internal_share_owner_id', 'owner_id'),
     )
 
-    def to_dict(self):
-        """Convert model to dictionary representation."""
+    def to_dict(self, show_usernames=None):
+        """Convert model to dictionary representation.
+
+        Usernames follow show_usernames_in_ui unless the caller passes the
+        already-read value as show_usernames.
+        """
+        from src.services import user_lookup
+        shown = _self.SHOW_USERNAMES_IN_UI if show_usernames is None else show_usernames
         return {
             'id': self.id,
             'recording_id': self.recording_id,
             'owner_id': self.owner_id,
-            'owner_username': self.owner.username if _self.SHOW_USERNAMES_IN_UI else None,
+            'owner_username': user_lookup.visible_username(self.owner, shown),
             'user_id': self.shared_with_user_id,  # For frontend compatibility
-            'username': self.shared_with.username,  # Always include username
+            'username': user_lookup.visible_username(self.shared_with, shown),
             'can_edit': self.can_edit,
             'can_reshare': self.can_reshare,
             'source_type': self.source_type,

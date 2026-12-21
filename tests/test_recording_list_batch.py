@@ -808,10 +808,12 @@ def _legacy_folders(viewer_id):
         return json.loads(json.dumps(result))
 
 
-def _legacy_overview(viewer_id):
+def _legacy_overview(viewer_id, show_usernames):
     """GET /api/shares/overview before the batching, verbatim apart from the
-    id tie-breakers both versions now use for shares created in the same instant."""
-    from src.api.shares import ENABLE_PUBLIC_SHARING, SHOW_USERNAMES_IN_UI
+    id tie-breakers both versions now use for shares created in the same instant.
+    show_usernames is the expected setting: when it is False, every username
+    in the payload is null, whatever the implementation reads."""
+    from src.api.shares import ENABLE_PUBLIC_SHARING
     ENABLE_INTERNAL_SHARING = shares_module.ENABLE_INTERNAL_SHARING
     with app.app_context():
         current_user = db.session.get(User, viewer_id)
@@ -855,7 +857,7 @@ def _legacy_overview(viewer_id):
                 entry['recipients'].append({
                     'share_id': share.id,
                     'user_id': share.shared_with_user_id,
-                    'username': share.shared_with.username if share.shared_with else None,
+                    'username': share.shared_with.username if show_usernames and share.shared_with else None,
                     'can_edit': bool(share.can_edit),
                     'can_reshare': bool(share.can_reshare),
                     'source': source,
@@ -874,7 +876,7 @@ def _legacy_overview(viewer_id):
                     'share_id': share.id,
                     'recording_id': recording.id,
                     'recording_title': recording.title or recording.original_filename or f'#{recording.id}',
-                    'owner_username': share.owner.username if SHOW_USERNAMES_IN_UI and share.owner else None,
+                    'owner_username': share.owner.username if show_usernames and share.owner else None,
                     'can_edit': bool(share.can_edit),
                     'can_reshare': bool(share.can_reshare),
                     'source': _source(share),
@@ -941,11 +943,14 @@ def test_shares_overview_matches_the_per_row_path(world):
     for show in (False, True):
         with patch.object(shares_module, "SHOW_USERNAMES_IN_UI", show):
             body = _get(w["viewer"], "/api/shares/overview")
-            assert body == _legacy_overview(w["viewer"])
+            assert body == _legacy_overview(w["viewer"], show)
             assert body["can_share_attachments"] is False
+            if not show:
+                assert all(r["username"] is None for e in body["shared_by_me"] for r in e["recipients"])
+                assert all(s["owner_username"] is None for s in body["shared_with_me"])
             with attachments_on():
                 with_files = _get(w["viewer"], "/api/shares/overview")
-                assert with_files == _legacy_overview(w["viewer"])
+                assert with_files == _legacy_overview(w["viewer"], show)
                 assert with_files["can_share_attachments"] is True
     assert [e["recording_id"] for e in body["shared_by_me"]] == [w["a"]]
     assert len(body["shared_by_me"][0]["recipients"]) == 2 and len(body["public_links"]) == 1

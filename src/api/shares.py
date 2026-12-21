@@ -367,6 +367,8 @@ def get_shares_overview():
                     .order_by(Share.created_at.desc(), Share.id.desc()).all()]
     shared_by_me, shared_with_me = [], []
     if _self.ENABLE_INTERNAL_SHARING:
+        from src.services import user_lookup
+        show_usernames = _self.SHOW_USERNAMES_IN_UI
         received = _internal(recording_access.received_shares_query(current_user))
         # What the user may grant on each recording, for changing a share's
         # permissions in place (D#517): everything on their own recordings,
@@ -389,7 +391,7 @@ def get_shares_overview():
             entry['recipients'].append({
                 'share_id': share.id,
                 'user_id': share.shared_with_user_id,
-                'username': share.shared_with.username if share.shared_with else None,
+                'username': user_lookup.visible_username(share.shared_with, show_usernames),
                 'can_edit': bool(share.can_edit),
                 'can_reshare': bool(share.can_reshare),
                 'source': source,
@@ -409,7 +411,7 @@ def get_shares_overview():
                 'share_id': share.id,
                 'recording_id': recording.id,
                 'recording_title': recording.title or recording.original_filename or f'#{recording.id}',
-                'owner_username': share.owner.username if _self.SHOW_USERNAMES_IN_UI and share.owner else None,
+                'owner_username': user_lookup.visible_username(share.owner, show_usernames),
                 'can_edit': bool(share.can_edit),
                 'can_reshare': bool(share.can_reshare),
                 'source': _source(share),
@@ -651,7 +653,7 @@ def _share_with_many(recording_id, data):
             db.session.rollback()
             return jsonify(api_error('already_shared')), 409
 
-    shares = {share.shared_with_user_id: share.to_dict() for share in created}
+    shares = {share.shared_with_user_id: share.to_dict(_self.SHOW_USERNAMES_IN_UI) for share in created}
     for row in results:
         if row.get('user_id') in shares:
             row['share'] = shares[row['user_id']]
@@ -755,7 +757,7 @@ def share_recording_internal(recording_id):
 
         return jsonify({
             'success': True,
-            'share': share.to_dict()
+            'share': share.to_dict(_self.SHOW_USERNAMES_IN_UI)
         }), 201
 
     except Exception as e:
@@ -779,24 +781,28 @@ def get_internal_shares(recording_id):
     if not has_recording_access(recording, current_user, require_reshare=True):
         return jsonify(api_error('shares_view_denied')), 403
 
+    from src.services import user_lookup
+
     # Get all internal shares
+    show_usernames = _self.SHOW_USERNAMES_IN_UI
     shares = InternalShare.query.filter_by(recording_id=recording_id).all()
     shares_list = []
     for share in shares:
-        entry = share.to_dict()
+        entry = share.to_dict(show_usernames)
         entry['permissions_editable'] = _permissions_editable(share)
         shares_list.append(entry)
 
     # Add owner as first entry (owner always has full permissions)
     owner = db.session.get(User, recording.user_id)
     if owner:
+        owner_name = user_lookup.visible_username(owner, show_usernames)
         owner_entry = {
             'id': None,  # No share ID for owner
             'recording_id': recording_id,
             'owner_id': owner.id,
-            'owner_username': owner.username,
+            'owner_username': owner_name,
             'user_id': owner.id,
-            'username': owner.username,
+            'username': owner_name,
             'can_edit': True,
             'can_reshare': True,
             'is_owner': True,  # Mark as owner
@@ -871,7 +877,7 @@ def update_internal_share(share_id):
         _audit_internal_share('changed', share, old=old)
         db.session.commit()
 
-    entry = share.to_dict()
+    entry = share.to_dict(_self.SHOW_USERNAMES_IN_UI)
     entry['permissions_editable'] = True
     return jsonify({'success': True, 'share': entry})
 
@@ -942,13 +948,16 @@ def get_shared_with_me():
         batch = RecordingListBatch([s.recording for s in listed], current_user,
                                    {s.recording_id: s for s in listed})
 
+        from src.services import user_lookup
+        show_usernames = _self.SHOW_USERNAMES_IN_UI
         result = []
         for share in listed:
             recording = share.recording
             rec_data = recording.to_list_dict(viewer_user=current_user, batch=batch)
             # Mark as shared recording with owner info
             rec_data['is_shared'] = True
-            rec_data['owner_username'] = share.owner.username if _self.SHOW_USERNAMES_IN_UI else None
+            owner_username = user_lookup.visible_username(share.owner, show_usernames)
+            rec_data['owner_username'] = owner_username
             # Don't show outgoing share counts for recordings you don't own
             rec_data['shared_with_count'] = 0
             rec_data['public_share_count'] = 0
@@ -957,7 +966,7 @@ def get_shared_with_me():
             rec_data['has_group_tags'] = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
             rec_data['share_info'] = {
                 'share_id': share.id,
-                'owner_username': share.owner.username if _self.SHOW_USERNAMES_IN_UI else None,
+                'owner_username': owner_username,
                 'can_edit': share.can_edit,
                 'can_reshare': share.can_reshare,
                 'shared_at': share.created_at.isoformat()
