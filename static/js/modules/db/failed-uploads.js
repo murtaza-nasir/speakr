@@ -168,33 +168,6 @@ export const getFailedUploads = async () => {
 };
 
 /**
- * Get a specific failed upload by ID
- */
-export const getFailedUpload = async (id) => {
-    try {
-        const db = await initDB();
-        const transaction = db.transaction([STORE_NAME], 'readonly');
-        const objectStore = transaction.objectStore(STORE_NAME);
-
-        return new Promise((resolve, reject) => {
-            const request = objectStore.get(id);
-
-            request.onsuccess = () => {
-                resolve(request.result);
-            };
-
-            request.onerror = () => {
-                console.error('[FailedUploadsDB] Failed to get upload:', request.error);
-                reject(request.error);
-            };
-        });
-    } catch (error) {
-        console.error('[FailedUploadsDB] Error getting failed upload:', error);
-        return null;
-    }
-};
-
-/**
  * Update retry count for a failed upload
  */
 export const updateRetryCount = async (id, retryCount, error = null) => {
@@ -314,33 +287,6 @@ export const deleteFailedUpload = async (id) => {
 };
 
 /**
- * Clear all failed uploads
- */
-export const clearAllFailedUploads = async () => {
-    try {
-        const db = await initDB();
-        const transaction = db.transaction([STORE_NAME], 'readwrite');
-        const objectStore = transaction.objectStore(STORE_NAME);
-
-        return new Promise((resolve, reject) => {
-            const request = objectStore.clear();
-
-            request.onsuccess = () => {
-                console.log('[FailedUploadsDB] Cleared all failed uploads');
-                resolve();
-            };
-
-            request.onerror = () => {
-                console.error('[FailedUploadsDB] Failed to clear uploads:', request.error);
-                reject(request.error);
-            };
-        });
-    } catch (error) {
-        console.error('[FailedUploadsDB] Error clearing failed uploads:', error);
-    }
-};
-
-/**
  * Last-resort safety net: trigger a browser-side download of the audio blob so
  * the user keeps a local copy even if neither the upload nor IndexedDB
  * persistence succeeded. Returns true if the download was triggered, false if
@@ -368,32 +314,5 @@ export const triggerLocalDownload = (file, suggestedName) => {
     } catch (error) {
         console.error('[FailedUploadsDB] Local download fallback failed:', error);
         return false;
-    }
-};
-
-/**
- * Get count of failed uploads
- */
-export const getFailedUploadCount = async () => {
-    try {
-        const db = await initDB();
-        const transaction = db.transaction([STORE_NAME], 'readonly');
-        const objectStore = transaction.objectStore(STORE_NAME);
-
-        return new Promise((resolve, reject) => {
-            const request = objectStore.count();
-
-            request.onsuccess = () => {
-                resolve(request.result);
-            };
-
-            request.onerror = () => {
-                console.error('[FailedUploadsDB] Failed to count uploads:', request.error);
-                reject(request.error);
-            };
-        });
-    } catch (error) {
-        console.error('[FailedUploadsDB] Error counting failed uploads:', error);
-        return 0;
     }
 };

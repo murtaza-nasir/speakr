@@ -682,12 +682,6 @@ export function useSharing(state, utils) {
         userSearchSeq += 1;
     };
 
-    // Legacy function names for backward compatibility
-    const openInternalShareModal = openUnifiedShareModal;
-    const openManageInternalSharesModal = openUnifiedShareModal;
-    const closeInternalShareModal = closeUnifiedShareModal;
-    const closeManageInternalSharesModal = closeUnifiedShareModal;
-
     const reloadInternalShares = async () => {
         if (!internalShareRecording.value) return;
 
@@ -861,10 +855,6 @@ export function useSharing(state, utils) {
         savePermissionEdit,
         openUnifiedShareModal,
         closeUnifiedShareModal,
-        openInternalShareModal,
-        closeInternalShareModal,
-        openManageInternalSharesModal,
-        closeManageInternalSharesModal,
         reloadInternalShares,
         shareWithUsername,
         createInternalShare,
