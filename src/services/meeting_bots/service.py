@@ -133,6 +133,13 @@ def is_configured():
     return False
 
 
+def webhook_ready(provider):
+    """Whether `provider` is the configured provider and its address is
+    accepted: the route checks this before reading a webhook body, and
+    handle_webhook checks it again for direct callers."""
+    return bool(provider) and provider == provider_name() and is_configured()
+
+
 def poll_interval_seconds():
     try:
         return max(5, int(os.environ.get('MEETING_BOT_POLL_INTERVAL_SECONDS', str(DEFAULT_POLL_INTERVAL_SECONDS))))
@@ -142,6 +149,31 @@ def poll_interval_seconds():
 
 def webhook_path(provider):
     return f'/api/meeting-bots/webhook/{provider}'
+
+
+# A safety bound on unauthenticated webhook bodies. The recorded provider
+# samples in tests/fixtures/meeting_bots are under 500 bytes each. This cap is
+# independent of the global upload limit, which can be raised in admin settings.
+WEBHOOK_MAX_BODY_BYTES = 256 * 1024
+_WEBHOOK_READ_CHUNK_BYTES = 64 * 1024
+
+
+def read_webhook_body(stream, limit=WEBHOOK_MAX_BODY_BYTES):
+    """Read a webhook body of at most `limit` bytes: (body, False), or
+    (None, True) when the stream holds more. At most limit + 1 bytes are read,
+    so a body without a Content-Length (chunked) is bounded too."""
+    chunks = []
+    remaining = limit + 1
+    while remaining > 0:
+        chunk = stream.read(min(_WEBHOOK_READ_CHUNK_BYTES, remaining))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    body = b''.join(chunks)
+    if len(body) > limit:
+        return None, True
+    return body, False
 
 
 def get_adapter():
@@ -671,7 +703,7 @@ def _settle_done(bot):
 def handle_webhook(provider, headers, body):
     """A webhook of the provider: (HTTP status, api_error code or None)."""
     import json
-    if not provider or provider != provider_name() or not is_configured():
+    if not webhook_ready(provider):
         return 404, 'not_configured'
     adapter = get_adapter()
     if not adapter.verify_webhook(headers, body):
