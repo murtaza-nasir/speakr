@@ -719,9 +719,11 @@ def refuse_query_token_writes():
     and a clear error, before the CSRF check and before any view runs. A
     browser session takes precedence over a token, as in Flask-Login.
     """
-    if not request.endpoint or request.endpoint == 'static' or session.get('_user_id'):
+    if not request.endpoint or request.endpoint == 'static':
         return
-    from src.utils.token_auth import query_token_disabled, query_token_refused
+    from src.utils.token_auth import query_token_disabled, query_token_refused, signed_in_by_session
+    if signed_in_by_session():
+        return
     if query_token_disabled():
         # api_query_tokens_enabled is off (privacy review A4).
         resp = jsonify(api_error('query_token_disabled'))
@@ -765,7 +767,8 @@ class TokenAwareCSRFProtect(CSRFProtect):
             return True
         if current_app.blueprints.get(request.blueprint) in self._exempt_blueprints:
             remember_cookie = current_app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
-            return not session.get('_user_id') and remember_cookie not in request.cookies
+            from src.utils.token_auth import signed_in_by_session
+            return not signed_in_by_session() and remember_cookie not in request.cookies
         return False
 
     def protect(self, apply_exemptions=False):
@@ -783,7 +786,8 @@ class TokenAwareCSRFProtect(CSRFProtect):
 
         # A valid header API token comes from a programmatic client, and
         # CSRF does not apply. The token is validated against the DB.
-        from src.utils.token_auth import extract_token_from_request, load_user_from_token_headers_only
+        from src.utils.token_auth import (extract_token_from_request, load_user_from_token_headers_only,
+                                          signed_in_by_session)
         if load_user_from_token_headers_only() is not None:
             return
 
@@ -793,7 +797,7 @@ class TokenAwareCSRFProtect(CSRFProtect):
         # refused either way, so no check is skipped. A browser session keeps
         # the CSRF check, and a request without any credentials (a login or
         # register form among them) still gets it too.
-        if extract_token_from_request(headers_only=True) and not session.get('_user_id'):
+        if extract_token_from_request(headers_only=True) and not signed_in_by_session():
             resp = jsonify(api_error('authentication_required'))
             resp.status_code = 401
             resp.headers['WWW-Authenticate'] = 'Bearer error="invalid_token"'
@@ -823,9 +827,9 @@ def enforce_token_scopes():
     """
     if not request.endpoint or request.endpoint == 'static':
         return
-    if session.get('_user_id'):
+    from src.utils.token_auth import resolve_request_token, scope_error_response, signed_in_by_session
+    if signed_in_by_session():
         return  # a browser session takes precedence over a token, as in Flask-Login
-    from src.utils.token_auth import resolve_request_token, scope_error_response
     api_token, via_query = resolve_request_token()
     if api_token is None:
         return

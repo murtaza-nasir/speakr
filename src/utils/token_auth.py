@@ -246,12 +246,35 @@ def query_token_used():
     return bool(request.environ.get('_speakr_query_token_used'))
 
 
+def signed_in_by_session():
+    """True when the session cookie of this request signs a user in.
+
+    An id in the session is not enough. The cookie of a deleted account, or
+    one from before the password was last set, still holds an id, but
+    Flask-Login loads nobody for it and goes on to the API token. Such a
+    request is a token request, with every limit of the token. Every
+    decision between "browser session" and "API token" is made here; no
+    other module reads the id for it (tests/test_stale_session_cookie.py).
+    """
+    if not has_request_context():
+        return False
+    from flask import current_app, session
+    user_id = session.get('_user_id')
+    if not user_id:
+        return False
+    # Kept for the request, with the id: a sign-in during it changes the id.
+    known = request.environ.get('_speakr_session_user')
+    if known is None or known[0] != user_id:
+        known = (user_id, current_app.login_manager._user_callback(user_id) is not None)
+        request.environ['_speakr_session_user'] = known
+    return known[1]
+
+
 def current_api_token():
     """The API token authenticating this request, or None for a session request."""
     if not has_request_context():
         return None
-    from flask import session
-    if session.get('_user_id'):
+    if signed_in_by_session():
         return None
     return resolve_request_token()[0]
 

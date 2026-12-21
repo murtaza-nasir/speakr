@@ -1220,10 +1220,9 @@ def get_openapi_spec():
 
     Fetched with a scoped token, the document lists only the operations that
     token may call. Full tokens and browser sessions get every operation."""
-    from flask import session
     from src.utils.token_auth import current_api_token
     spec = _openapi_with_scopes()
-    api_token = None if session.get('_user_id') else current_api_token()
+    api_token = current_api_token()
     if api_token is not None and api_token.scope_set is not None:
         spec = _limit_to_scopes(spec, api_token.scope_set)
     return jsonify(spec)
@@ -1466,9 +1465,8 @@ def revoke_current_token():
     when its user signs out. Revoking deletes the row, as Account settings
     does. An SSO access token or a session has no token row to revoke.
     """
-    from flask import session
     from src.utils.token_auth import current_api_token, is_sso_token
-    token = None if session.get('_user_id') else current_api_token()
+    token = current_api_token()
     if token is None or is_sso_token(token):
         return jsonify({'error': translate('server.apiError.no_api_token'), 'code': 'no_api_token'}), 400
     current_app.logger.info("API token %s of user %s revoked by itself", token.id, token.user_id)
@@ -1487,9 +1485,8 @@ def _sso_account_refusal(f):
     (src/auth/sso_access_tokens.py)."""
     @wraps(f)
     def wrapper(*args, **kwargs):
-        from flask import session
-        from src.utils.token_auth import current_api_token
-        if not session.get('_user_id') and current_api_token() is None:
+        from src.utils.token_auth import current_api_token, signed_in_by_session
+        if not signed_in_by_session() and current_api_token() is None:
             from src.auth.sso_access_tokens import refusal_response
             refused = refusal_response()
             if refused is not None:
@@ -1516,11 +1513,10 @@ def exchange_sso_token():
     a subset of the ceiling of the exchanging client (its SSO_API_CLIENT_SCOPES
     entry within SSO_API_SCOPES), and the per-account token cap applies.
     """
-    from flask import session
     from src.utils.token_auth import current_api_token, is_sso_token
     from src.auth.sso_access_tokens import granted_scopes, exchange_client_for
     from src.api.tokens import issue_token, is_valid_token_expires_in_days
-    sso_token = None if session.get('_user_id') else current_api_token()
+    sso_token = current_api_token()
     if not is_sso_token(sso_token):
         return jsonify({'error': translate('server.apiError.sso_token_required'),
                         'code': 'sso_token_required'}), 403
