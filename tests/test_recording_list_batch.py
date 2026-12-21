@@ -811,8 +811,9 @@ def _legacy_folders(viewer_id):
 def _legacy_overview(viewer_id, show_usernames):
     """GET /api/shares/overview before the batching, verbatim apart from the
     id tie-breakers both versions now use for shares created in the same instant.
-    show_usernames is the expected setting: when it is False, every username
-    in the payload is null, whatever the implementation reads."""
+    show_usernames is the expected setting, whatever the implementation
+    reads: when it is False, the recipients are named only on a recording the
+    viewer owns, and no owner is named."""
     from src.api.shares import ENABLE_PUBLIC_SHARING
     ENABLE_INTERNAL_SHARING = shares_module.ENABLE_INTERNAL_SHARING
     with app.app_context():
@@ -857,7 +858,9 @@ def _legacy_overview(viewer_id, show_usernames):
                 entry['recipients'].append({
                     'share_id': share.id,
                     'user_id': share.shared_with_user_id,
-                    'username': share.shared_with.username if show_usernames and share.shared_with else None,
+                    'username': (share.shared_with.username
+                                 if (show_usernames or recording.user_id == current_user.id) and share.shared_with
+                                 else None),
                     'can_edit': bool(share.can_edit),
                     'can_reshare': bool(share.can_reshare),
                     'source': source,
@@ -946,7 +949,8 @@ def test_shares_overview_matches_the_per_row_path(world):
             assert body == _legacy_overview(w["viewer"], show)
             assert body["can_share_attachments"] is False
             if not show:
-                assert all(r["username"] is None for e in body["shared_by_me"] for r in e["recipients"])
+                # The viewer owns the one recording in shared_by_me.
+                assert all(r["username"] for e in body["shared_by_me"] for r in e["recipients"])
                 assert all(s["owner_username"] is None for s in body["shared_with_me"])
             with attachments_on():
                 with_files = _get(w["viewer"], "/api/shares/overview")

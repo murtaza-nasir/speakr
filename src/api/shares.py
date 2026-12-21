@@ -391,7 +391,10 @@ def get_shares_overview():
             entry['recipients'].append({
                 'share_id': share.id,
                 'user_id': share.shared_with_user_id,
-                'username': user_lookup.visible_username(share.shared_with, show_usernames),
+                # With usernames hidden, only the owner of the recording is
+                # given its recipients; a person who shared it onward is not.
+                'username': user_lookup.visible_username(
+                    share.shared_with, show_usernames or is_owner(recording, current_user)),
                 'can_edit': bool(share.can_edit),
                 'can_reshare': bool(share.can_reshare),
                 'source': source,
@@ -653,7 +656,9 @@ def _share_with_many(recording_id, data):
             db.session.rollback()
             return jsonify(api_error('already_shared')), 409
 
-    shares = {share.shared_with_user_id: share.to_dict(_self.SHOW_USERNAMES_IN_UI) for share in created}
+    named = _recipients_named(recording)
+    shares = {share.shared_with_user_id: share.to_dict(_self.SHOW_USERNAMES_IN_UI, recipient_named=named)
+              for share in created}
     for row in results:
         if row.get('user_id') in shares:
             row['share'] = shares[row['user_id']]
@@ -757,7 +762,7 @@ def share_recording_internal(recording_id):
 
         return jsonify({
             'success': True,
-            'share': share.to_dict(_self.SHOW_USERNAMES_IN_UI)
+            'share': share.to_dict(_self.SHOW_USERNAMES_IN_UI, recipient_named=_recipients_named(recording))
         }), 201
 
     except Exception as e:
@@ -785,17 +790,20 @@ def get_internal_shares(recording_id):
 
     # Get all internal shares
     show_usernames = _self.SHOW_USERNAMES_IN_UI
+    # The owner of the recording always sees who it is shared with. A person
+    # who may share it onward gets the names only while usernames are shown.
+    viewer_owns = _recipients_named(recording)
     shares = InternalShare.query.filter_by(recording_id=recording_id).all()
     shares_list = []
     for share in shares:
-        entry = share.to_dict(show_usernames)
+        entry = share.to_dict(show_usernames, recipient_named=viewer_owns)
         entry['permissions_editable'] = _permissions_editable(share)
         shares_list.append(entry)
 
     # Add owner as first entry (owner always has full permissions)
     owner = db.session.get(User, recording.user_id)
     if owner:
-        owner_name = user_lookup.visible_username(owner, show_usernames)
+        owner_name = user_lookup.visible_username(owner, show_usernames or viewer_owns)
         owner_entry = {
             'id': None,  # No share ID for owner
             'recording_id': recording_id,
@@ -814,6 +822,12 @@ def get_internal_shares(recording_id):
         shares_list.insert(0, owner_entry)
 
     return jsonify({'shares': shares_list})
+
+
+def _recipients_named(recording):
+    """Whether the current user is given the recipients' usernames of a
+    recording while usernames are hidden: only its owner."""
+    return recording is not None and is_owner(recording, current_user)
 
 
 def _permissions_editable(share):
@@ -877,7 +891,8 @@ def update_internal_share(share_id):
         _audit_internal_share('changed', share, old=old)
         db.session.commit()
 
-    entry = share.to_dict(_self.SHOW_USERNAMES_IN_UI)
+    entry = share.to_dict(_self.SHOW_USERNAMES_IN_UI,
+                          recipient_named=_recipients_named(db.session.get(Recording, share.recording_id)))
     entry['permissions_editable'] = True
     return jsonify({'success': True, 'share': entry})
 

@@ -105,11 +105,13 @@ class InternalShare(db.Model):
         db.Index('ix_internal_share_owner_id', 'owner_id'),
     )
 
-    def to_dict(self, show_usernames=None):
+    def to_dict(self, show_usernames=None, recipient_named=False):
         """Convert model to dictionary representation.
 
         Usernames follow show_usernames_in_ui unless the caller passes the
-        already-read value as show_usernames.
+        already-read value as show_usernames. recipient_named is for the
+        owner of the recording, who is given the recipient's username while
+        usernames are hidden; any other viewer gets null for both names.
         """
         from src.services import user_lookup
         shown = _self.SHOW_USERNAMES_IN_UI if show_usernames is None else show_usernames
@@ -119,7 +121,7 @@ class InternalShare(db.Model):
             'owner_id': self.owner_id,
             'owner_username': user_lookup.visible_username(self.owner, shown),
             'user_id': self.shared_with_user_id,  # For frontend compatibility
-            'username': user_lookup.visible_username(self.shared_with, shown),
+            'username': user_lookup.visible_username(self.shared_with, shown or recipient_named),
             'can_edit': self.can_edit,
             'can_reshare': self.can_reshare,
             'source_type': self.source_type,
