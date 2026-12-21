@@ -22,7 +22,7 @@ Speakr now uses a **connector-based architecture** for transcription services. T
 | Deprecated Variable | Status | Migration |
 |---------------------|--------|-----------|
 | `USE_ASR_ENDPOINT=true` | Still works, logs warning | Just set `ASR_BASE_URL` instead |
-| `WHISPER_MODEL` | Still works, logs warning | Use `TRANSCRIPTION_MODEL` instead |
+| `WHISPER_MODEL` | Still works | Use `TRANSCRIPTION_MODEL` instead |
 
 ### New Environment Variables
 

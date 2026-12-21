@@ -313,7 +313,7 @@ Speakr automatically handles large audio files through intelligent chunking. The
 
 | Connector | Chunking Behavior |
 |-----------|-------------------|
-| **ASR Endpoint** | Handled internally by the ASR service—no app-level chunking needed |
+| **ASR Endpoint** | Handled internally by the ASR service by default; app-level chunking is available with `ASR_ENABLE_CHUNKING=true` (bounded by `ASR_MAX_DURATION_SECONDS`) |
 | **OpenAI Transcribe** | `chunking_strategy=auto` up to the connector duration limit; the app chunks longer files, applying your `CHUNK_*` settings |
 | **OpenAI Whisper** | App-level chunking for files >25MB using your configured settings |
 
@@ -327,7 +327,7 @@ CHUNK_OVERLAP_SECONDS=3
 
 When chunking is enabled, Speakr automatically detects when a file exceeds the configured limit and splits it into smaller pieces. Each chunk is processed separately, and the transcriptions are seamlessly merged back together. The overlap setting ensures that no words are lost at chunk boundaries, which is especially important for continuous speech. The chunk limit can be specified as a file size like `20MB` or as a duration like `20m` for 20 minutes.
 
-> **Note:** These chunking settings are ignored for the ASR Endpoint connector, which handles large files internally. For OpenAI Transcribe they still apply to files over the connector duration limit.
+> **Note:** These chunking settings are ignored for the ASR Endpoint connector unless `ASR_ENABLE_CHUNKING=true` opts in to app-level chunking, in which case `ASR_MAX_DURATION_SECONDS` bounds each request. For OpenAI Transcribe they still apply to files over the connector duration limit.
 
 #### Audio Compression
 
@@ -443,7 +443,14 @@ Watched files are processed like uploads, without the upload size limits. A file
 
 Only files with one of these extensions are picked up, in any letter case: `aac`, `aiff`, `amr`, `asf`, `avi`, `caf`, `flac`, `flv`, `m4a`, `m4v`, `mkv`, `mov`, `mp3`, `mp4`, `mpeg`, `mpg`, `mts`, `oga`, `ogg`, `ogv`, `opus`, `ts`, `vob`, `wav`, `weba`, `webm`, `wma`, `wmv`, `3gp` and `3gpp`. A file with any other extension stays in the folder and is reported once in the log, at INFO level.
 
-To use this feature, you'll need to mount an additional volume in your Docker Compose configuration, which we'll cover in the next steps.
+To use this feature, mount an additional volume in your Docker Compose configuration and create the host directory in Step 6:
+
+```yaml
+volumes:
+  - ./auto-process:/data/auto-process
+```
+
+Keep `AUTO_PROCESS_WATCH_DIR` at its default of `/data/auto-process` while using this mount.
 
 #### File Storage Backend (Local / S3-Compatible)
 
@@ -536,7 +543,7 @@ Monitor the startup process to ensure everything is working correctly:
 docker compose logs -f app
 ```
 
-Watch the logs for any error messages. You should see messages about database initialization, admin user creation, and finally a message indicating the Flask application is running on port 8899. Press Ctrl+C to stop following the logs (this won't stop the container, just the log viewing).
+Watch the logs for any error messages. You should see messages about database initialization, admin user creation, and finally a Gunicorn message indicating that the server is listening on port 8899. Press Ctrl+C to stop following the logs (this won't stop the container, just the log viewing).
 
 ### Step 8: Verify Installation
 
@@ -964,12 +971,13 @@ server {
         # that would otherwise exhaust the proxy's temp space.
         proxy_request_buffering off;
 
-        # WebSocket support for live features. Forward the client's
-        # Connection header verbatim ($http_connection) so a regular POST
-        # upload keeps `Connection: keep-alive` and an actual WebSocket
-        # handshake keeps `Connection: upgrade`. Setting it to a literal
-        # "upgrade" on every request causes Gunicorn (Speakr's WSGI server)
-        # to return 500 errors on uploads.
+        # Forward the client's Connection header verbatim
+        # ($http_connection) so a regular POST upload keeps
+        # `Connection: keep-alive`. Setting it to a literal "upgrade" on
+        # every request causes Gunicorn (Speakr's WSGI server) to return
+        # 500 errors on uploads. Speakr has no WebSocket endpoint: live
+        # answers stream over Server-Sent Events and the rest refreshes
+        # by polling.
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $http_connection;
@@ -991,11 +999,11 @@ server {
 !!! warning "If your existing nginx config sets `Connection: "upgrade"` unconditionally"
     A common pitfall: setting `proxy_set_header Connection "upgrade"` directly inside `location /` forwards `Connection: upgrade` on every request, including plain POST uploads. Gunicorn does not handle this gracefully on non-WebSocket requests and may return 500 errors with "Service unavailable" when uploading files through the proxy. The fix is to forward the client's actual Connection header instead: change the line to `proxy_set_header Connection $http_connection;` (a single-word change). An equivalent and slightly stricter alternative is the `map $http_upgrade $connection_upgrade { default upgrade; '' close; }` block in the http section paired with `proxy_set_header Connection $connection_upgrade;` inside `location /`. Both approaches work; the `$http_connection` form is what Nginx Proxy Manager uses internally and needs no http-block changes.
 
-The WebSocket configuration is important for real-time features in Speakr. The timeout settings ensure large file uploads don't get interrupted. You can obtain free SSL certificates from Let's Encrypt using Certbot, making HTTPS accessible for everyone.
+The timeout settings ensure large file uploads don't get interrupted. You can obtain free SSL certificates from Let's Encrypt using Certbot, making HTTPS accessible for everyone.
 
 #### Nginx Proxy Manager
 
-Nginx Proxy Manager handles the WebSocket-upgrade pattern correctly in its default templates (it uses `proxy_set_header Connection $http_connection` in each generated proxy host), so a vanilla NPM proxy host pointed at `http://<speakr-host>:8899` typically works without any custom nginx tuning. Three notes worth knowing:
+Nginx Proxy Manager forwards the client's Connection header correctly in its default templates (it uses `proxy_set_header Connection $http_connection` in each generated proxy host), so a vanilla NPM proxy host pointed at `http://<speakr-host>:8899` typically works without any custom nginx tuning. Three notes worth knowing:
 
 - NPM bakes `client_max_body_size 2000m` into its main `nginx.conf`, so every proxy host inherits a 2 GB default unless you override it. Plenty for normal Speakr uploads. If you need higher (or unlimited), put `client_max_body_size 0;` in the **Advanced** tab on the Speakr proxy host.
 - Anything pasted into a proxy host's Advanced tab is rendered into the per-host `.conf` file under `/data/nginx/proxy_host/`. Use this for per-host tweaks like `proxy_request_buffering off;` on a constrained proxy host.
@@ -1019,12 +1027,6 @@ If you prefer Apache, here's an equivalent configuration:
     # Proxy settings
     ProxyPreserveHost On
     ProxyRequests Off
-
-    # Handle WebSockets for real-time features
-    RewriteEngine On
-    RewriteCond %{HTTP:Upgrade} websocket [NC]
-    RewriteCond %{HTTP:Connection} upgrade [NC]
-    RewriteRule ^/?(.*) "ws://localhost:8899/$1" [P,L]
 
     <Location />
         ProxyPass http://localhost:8899/
@@ -1050,7 +1052,7 @@ If you prefer Apache, here's an equivalent configuration:
 </VirtualHost>
 ```
 
-Apache requires these modules: `sudo a2enmod ssl proxy proxy_http proxy_wstunnel rewrite headers remoteip`
+Apache requires these modules: `sudo a2enmod ssl proxy proxy_http rewrite headers remoteip`
 
 Each example above puts exactly one proxy between the client and Speakr, so the `TRUSTED_PROXY_HOPS=1` default is correct. The nginx example appends the address it received the request from to `X-Forwarded-For`, so if you add another trusted proxy that also appends an entry, raise `TRUSTED_PROXY_HOPS` to the number of proxies in that chain. The same count applies to `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-Prefix`: Speakr takes the value that many entries from the end of each header and leaves the header alone when it holds fewer. A two-proxy chain must therefore send two entries in each, for example `X-Forwarded-Proto: https, http`. With a single `X-Forwarded-Proto` value Speakr stops treating the request as HTTPS, so it does not send HSTS. The Apache example replaces the header with `%{REMOTE_ADDR}`, so a front proxy needs `mod_remoteip` (`RemoteIPHeader X-Forwarded-For` with the front proxy listed in `RemoteIPInternalProxy`) to make `%{REMOTE_ADDR}` the client address; leave the hop count at 1.
 
@@ -1212,11 +1214,11 @@ If an update causes issues, you can rollback by specifying the previous version 
 
 ```yaml
 # The publish workflow tags a release with its version minus the leading `v`,
-# so release v0.11.7 produces learnedmachine/speakr:0.11.7.
-image: learnedmachine/speakr:0.11.7  # Replace with your previous version
+# so release v0.12.9 produces learnedmachine/speakr:0.12.9.
+image: learnedmachine/speakr:0.12.9  # Replace with your previous version
 ```
 
-The tag has to exist in the registry. The release workflow publishes `<version>`, `sha-<short SHA>` and `latest` for the full image (and `lite`, `<version>-lite` and `sha-<short SHA>-lite` for the lite image); it does not publish `v<version>`, so `learnedmachine/speakr:v0.11.7` is not published by it. Check Docker Hub or the Actions run before pinning a tag you are unsure about.
+The tag has to exist in the registry. The release workflow publishes `<version>`, `sha-<short SHA>` and `latest` for the full image (and `lite`, `<version>-lite` and `sha-<short SHA>-lite` for the lite image); it does not publish `v<version>`, so `learnedmachine/speakr:v0.12.9` is not published by it. Check Docker Hub or the Actions run before pinning a tag you are unsure about.
 
 ## Troubleshooting Common Issues
 

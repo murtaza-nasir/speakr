@@ -43,7 +43,9 @@ class ProcessingJob(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     recording_id = db.Column(db.Integer, db.ForeignKey('recording.id'), nullable=False)
 
-    # Job type: transcribe, summarize, reprocess_transcription, reprocess_summary
+    # Job type, for example: transcribe, summarize, reprocess_transcription,
+    # reprocess_summary, convert, stitch, ingest_upload, merge,
+    # translate_transcription, index_chunks, trim, meeting_bot_fetch
     job_type = db.Column(db.String(50), nullable=False)
 
     # Status: queued, processing, completed, failed
@@ -55,6 +57,22 @@ class ProcessingJob(db.Model):
     # Error tracking
     error_message = db.Column(db.Text, nullable=True)
     retry_count = db.Column(db.Integer, default=0, nullable=False)
+    retry_after_at = db.Column(db.DateTime, nullable=True)
+
+    # JSON: provider task of a submit-and-poll transcription service
+    provider_task = db.Column(db.Text, nullable=True)
+
+    # Progress and stage reported by the worker
+    progress_done = db.Column(db.Integer, nullable=True)
+    progress_total = db.Column(db.Integer, nullable=True)
+    progress_kind = db.Column(db.String(20), nullable=True)
+    stage = db.Column(db.String(30), nullable=True)
+    stage_detail = db.Column(db.String(30), nullable=True)
+
+    # Set when the owner cancels a running job
+    cancel_requested_at = db.Column(db.DateTime, nullable=True)
+    # JSON: what a reprocess cleared, so a cancel restores it
+    restore_state = db.Column(db.Text, nullable=True)
 
     # Track if this is a new upload (vs reprocessing) - for cleanup on failure
     is_new_upload = db.Column(db.Boolean, default=False, nullable=False)
@@ -202,7 +220,7 @@ The jobs of the current user are returned: every waiting or running job, and the
 
 | Field | Meaning |
 |---|---|
-| `stage` | A stable code: `queued`, `converting`, `assembling` (stitch), `joining` (merge), `transcribing`, `titling`, `summarizing`, `translating`, `completed` or `failed`. See [Progress and Stage](#6-progress-and-stage). |
+| `stage` | A stable code: `queued`, `converting`, `assembling` (stitch, ingest_upload), `joining` (merge), `transcribing`, `titling`, `summarizing`, `translating`, `indexing`, `trimming`, `downloading` (meeting_bot_fetch), `completed` or `failed`. See [Progress and Stage](#6-progress-and-stage). |
 | `stage_detail` | The step reported by the transcription service inside `transcribing`: `waiting`, `preparing`, `transcribing`, `aligning` or `diarizing`; `null` when nothing is reported. |
 | `progress` | `{"done", "total"}` or `{"fraction"}` for a running job with a measured number; `null` otherwise. |
 | `progress_kind` | The unit of `progress`: `chunks` or `fraction`; `null` without a number. |
@@ -233,7 +251,7 @@ The result depends on the state of the job:
 | `processing` | The job is marked for cancel and is stopped at the next safe point. The row stays in the queue status, with `cancel_requested: true`, until then. A repeated request gets the same answer. | `202`, `cancel_requested: true` |
 | `completed` | The row is removed. The recording is not changed. | `200` |
 | `failed` | The row is removed. For a failed new upload (`is_new_upload`), the recording and its audio are deleted with it. The permission to delete recordings is required (`403`, `recording_delete_admin_only` otherwise) and, with a scoped API token, the `delete` scope. | `200` |
-| `queued` or `processing`, type `stitch` or `merge` | Nothing is changed: the audio of the recording is not assembled yet. | `409`, `job_not_cancelable` |
+| `queued` or `processing`, type `stitch`, `merge`, `ingest_upload` or `meeting_bot_fetch` | Nothing is changed: the audio of the recording is not assembled or ingested yet. | `409`, `job_not_cancelable` |
 | Ended between the request and the cancel | Nothing is canceled; the row stays in the list. | `409`, `job_already_finished` |
 | Unknown id, or a second request for a removed job | | `404`, `job_not_found` |
 
@@ -388,7 +406,7 @@ Race conditions:
 - A failure while a cancel is pending: the job is treated as canceled. No retry is queued and no failure notice is sent.
 - A restart of Speakr before the safe point is reached: the cancel is finished at startup, and the job is not put back in the queue.
 
-`stitch` and `merge` jobs are not canceled. To discard such a recording, delete the recording.
+`stitch`, `merge`, `ingest_upload` and `meeting_bot_fetch` jobs are not canceled. To discard such a recording, delete the recording.
 
 ## Frontend Components
 

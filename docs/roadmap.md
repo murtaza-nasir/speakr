@@ -10,7 +10,7 @@ and community demand, not strict priority.
 
 ## Shipped releases
 
-Speakr v0.12 is the current release. The notes of v0.12 and of every earlier
+Speakr v0.12.9 is the current release. The notes of v0.12.9 and of every earlier
 release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
 
 ### v0.10 and v0.11 in brief
@@ -21,6 +21,15 @@ release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speak
 - **v0.11** added the phone layout, the processing queue, the audit log,
   keyboard shortcuts, one Transcription models settings section, the
   audio.cpp connector, and the offline recorder page.
+
+### v0.12 in brief
+
+- **v0.12.5 and v0.12.6** put speaker stats in a folded section of the
+  Summary tab, added file attachments to recordings, and brought the
+  official Android app with full API v1 parity for mobile clients.
+- **v0.12.7 to v0.12.9** completed the API v1 parity for preferences, tags
+  and capability flags, added SSO group rules and the attachment extension
+  limit, and closed with security fixes and faster pages in v0.12.9.
 
 ### Shipped in v0.9.0
 
@@ -57,6 +66,10 @@ section is released and available. Full detail in the
   a browser download, so the recording never silently disappears (issues
   #297, #287, #313). File uploads from disk are excluded — the original
   still exists, so nothing is persisted or downloaded for them.
+- **File attachments on recordings (issue #174).** Shipped in v0.12.5.
+  Files can be attached in the Notes tab once an administrator enables
+  attachments, with per-file and per-recording limits and an optional
+  extension allowlist; see [Recording attachments](admin-guide/system-settings.md#recording-attachments).
 
 ### Interface
 
@@ -129,8 +142,6 @@ in detail yet:
 - **Worker priority / fallback routing for hybrid transcription setups.**
   Schema changes required for proper worker identity tracking (issue
   #255).
-- **File attachments on recordings.** Attach slides, related docs, or
-  other supporting material to a recording (issue #174).
 
 ## How to influence priority
 

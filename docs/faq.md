@@ -63,7 +63,7 @@ Yes, Speakr can run completely offline once set up. The Docker image contains al
 
 - Use a local ASR endpoint (like the WhisperX container) for transcription
 - Use Ollama or another local LLM for summaries
-- **Ask Ambrose**: The embedding model downloads automatically on first use and caches to `instance/huggingface/`. After the initial download, it loads from cache without needing internet access.
+- **Ask Ambrose**: The embedding model downloads automatically on first use and caches to `instance/huggingface/`. After the initial download, it loads from cache without needing internet access. This applies to the full image; the `lite` image contains no embedding model and uses text search for Ask Ambrose unless `EMBEDDING_BASE_URL` points at an embedding provider.
 
 Run Speakr once with internet access to cache the embedding model, then disconnect - everything works offline.
 
@@ -89,7 +89,7 @@ Transcription accuracy depends on several factors - audio quality, speaker clari
 
 ### What's the difference between Whisper API and ASR endpoints?
 
-Whisper API provides basic transcription - converting speech to text without speaker identification. The [recommended ASR container](getting-started.md#required-transcription-service) (`onerahmet/openai-whisper-asr-webservice`) offers advanced features like [speaker diarization](features.md#speaker-diarization), which identifies and labels different speakers in the conversation. Learn to [manage speakers](user-guide/transcripts.md#speaker-identification) after transcription. Diarization is essential for meetings with multiple participants, while Whisper API works fine for single-speaker recordings like dictations or podcasts.
+Whisper API provides basic transcription - converting speech to text without speaker identification. The [basic ASR container](getting-started.md#required-transcription-service) (`onerahmet/openai-whisper-asr-webservice`) offers advanced features like [speaker diarization](features.md#speaker-diarization), which identifies and labels different speakers in the conversation. For a self-hosted setup, the installation guide recommends the WhisperX ASR Service instead; see [Running ASR Service for Speaker Diarization](getting-started/installation.md#running-asr-service-for-speaker-diarization). Learn to [manage speakers](user-guide/transcripts.md#speaker-identification) after transcription. Diarization is essential for meetings with multiple participants, while Whisper API works fine for single-speaker recordings like dictations or podcasts.
 
 OpenAI's `gpt-4o-transcribe-diarize` model also offers cloud-based diarization. For longer files (over ~23 minutes), speaker tracking supports up to 4 speakers - recordings with more speakers may have inconsistent labels across sections.
 

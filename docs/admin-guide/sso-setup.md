@@ -386,6 +386,19 @@ The access token of Open WebUI is now issued for the Speakr API, so it cannot be
 
 A token created this way appears in the user's **Account settings > API tokens** with the note **Created through SSO by** and the name of the app from `sso_api_client_names`, or its client ID when no name is set. It counts toward the per-account token limit, and the user can revoke it there like any other token. Turning the feature off stops access with SSO access tokens and further exchanges. Tokens created earlier through the exchange keep working until they expire or are revoked.
 
+## Native Mobile Apps
+
+A native app learns how to sign in from `GET /api/v1/auth/native-config`. Two modes exist:
+
+- **Server-mediated PKCE** (`server_pkce`), the default whenever SSO is enabled. The app runs the PKCE flow in the browser through Speakr and sends the resulting code to `POST /api/v1/auth/sso/exchange-code`, which answers with an API token for the account. This works out of the box; setting `SSO_NATIVE_SERVER_FLOW=false` refuses the exchange route with a 403.
+- **Direct OIDC** (`direct_oidc`). The app signs in with the identity provider directly, using the public client ID and discovery URL that `native-config` reports. This mode is reported only when `SSO_NATIVE_CLIENT_ID` is set, a discovery URL is configured, and the SSO token exchange is available (see [API Access With SSO Access Tokens](#api-access-with-sso-access-tokens): `sso_api_tokens_enabled` on and `sso_api_exchange_clients` not empty). When a prerequisite is missing, `native-config` falls back to the server-mediated mode.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `SSO_NATIVE_CLIENT_ID` | unset | OIDC public client ID for direct native sign-in. |
+| `SSO_NATIVE_SERVER_FLOW` | `true` | Set to `false` to disable the server-mediated exchange route. |
+| `SSO_NATIVE_ALLOW_DEBUG_REDIRECT` | `false` | Allows the debug build redirect scheme. Leave `false` in production; `true` only for debug builds. |
+
 ## Troubleshooting
 
 - **Login fails immediately**: verify `SSO_DISCOVERY_URL`, client credentials, and that the redirect URI matches exactly.

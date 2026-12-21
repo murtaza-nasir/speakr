@@ -6,7 +6,7 @@ Get Speakr up and running in a few minutes using the pre-built Docker image! Thi
 
 ## Prerequisites
 
-Before you begin, make sure you have Docker and Docker Compose installed on your system. You'll also need an API key for either OpenAI or OpenRouter (or a compatible service), at least 2GB of available RAM, and about 10GB of available disk space for storing recordings and transcriptions.
+Before you begin, make sure you have Docker and Docker Compose installed on your system. You will also need a way to reach a text model and a transcription service: a cloud API key such as OpenAI or OpenRouter, a local server, or a transcription service configured in System settings after the first start. For the system requirements of a production deployment, see [Prerequisites](getting-started/installation.md#prerequisites).
 
 ## Step 1: Create Project Directory
 
@@ -39,9 +39,9 @@ The unified configuration auto-detects your transcription provider based on your
 
 ## Step 3: Configure Your API Keys
 
-Open the `.env` file in your preferred text editor. Speakr requires **two types of API keys**:
+Open the `.env` file in your preferred text editor. Configure a text model and a transcription service; each works with a cloud API key or with a self-hosted or local server:
 
-### Required: Text Generation Model (for summaries, titles, chat)
+### Text Generation Model (for summaries, titles, chat)
 
 ```bash
 # For text generation - OpenRouter (recommended, access to many models)
@@ -63,7 +63,7 @@ A local server such as Ollama, vLLM or llama.cpp works as well: set `TEXT_MODEL_
 
 For OpenAI's latest GPT-5 models (`gpt-5`, `gpt-5-mini`, `gpt-5-nano`), you must use the OpenAI API directly. See the [Model Configuration Guide](admin-guide/model-configuration.md) for detailed GPT-5 setup.
 
-### Required: Transcription Service
+### Transcription Service
 
 Choose ONE of the following options. The transcription service can also be configured after the first start, in **Admin -> System settings -> Transcription models**, with no transcription variable in `.env`; see [Transcription without environment variables](admin-guide/model-configuration.md#transcription-without-environment-variables). Until a default model exists, recordings fail with the message "No default transcription model is configured".
 
@@ -113,13 +113,13 @@ With your configuration complete, start Speakr using Docker Compose:
 docker compose up -d
 ```
 
-The first launch will take a few minutes as Docker downloads the pre-built image (about 3GB) and initializes the database. You can monitor the startup process by viewing the logs:
+The first launch will take a few minutes as Docker downloads the pre-built image (about 4.4GB for the full image, or about 725MB for the `lite` tag) and initializes the database. You can monitor the startup process by viewing the logs:
 
 ```bash
 docker compose logs -f app
 ```
 
-Look for a message indicating that the Flask application is running and ready to accept connections. Press Ctrl+C to exit the log view (this won't stop the container).
+Look for a Gunicorn message indicating that the server is listening on port 8899. Press Ctrl+C to exit the log view (this won't stop the container).
 
 ## Step 6: Access Speakr
 

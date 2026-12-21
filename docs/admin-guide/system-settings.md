@@ -349,7 +349,9 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 
 | Setting | Variable in `.env` |
 |---|---|
+| `allow_public_attachments` | `ALLOW_PUBLIC_ATTACHMENTS` |
 | `allow_registration` | `ALLOW_REGISTRATION` |
+| `allowed_attachment_extensions` | `ALLOWED_ATTACHMENT_EXTENSIONS` |
 | `api_query_tokens_enabled` | `API_QUERY_TOKENS_ENABLED` |
 | `asr_async_jobs` | `ASR_ASYNC_JOBS` |
 | `asr_timeout_seconds` | `ASR_TIMEOUT` |
@@ -370,6 +372,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `default_ui_theme` | `DEFAULT_UI_THEME` |
 | `deletion_mode` | `DELETION_MODE` |
 | `disable_browser_recording` | `DISABLE_BROWSER_RECORDING` |
+| `enable_attachments` | `ENABLE_ATTACHMENTS` |
 | `enable_auto_deletion` | `ENABLE_AUTO_DELETION` |
 | `enable_email_verification` | `ENABLE_EMAIL_VERIFICATION` |
 | `enable_incognito_mode` | `ENABLE_INCOGNITO_MODE` |
@@ -390,7 +393,14 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `llm_write_timeout` | `LLM_WRITE_TIMEOUT` |
 | `local_speaker_embeddings` | `LOCAL_SPEAKER_EMBEDDINGS` |
 | `match_speakers_across_chunks` | `MATCH_SPEAKERS_ACROSS_CHUNKS` |
+| `max_attachment_size_mb` | `MAX_ATTACHMENT_SIZE_MB` |
+| `max_attachments_per_recording` | `MAX_ATTACHMENTS_PER_RECORDING` |
 | `max_concurrent_uploads` | `MAX_CONCURRENT_UPLOADS` |
+| `meeting_bot_default_name` | `MEETING_BOT_DEFAULT_NAME` |
+| `meeting_bot_image` | `MEETING_BOT_IMAGE` |
+| `meeting_bot_max_concurrent` | `MEETING_BOT_MAX_CONCURRENT` |
+| `meeting_bot_max_minutes` | `MEETING_BOT_MAX_MINUTES` |
+| `meeting_bot_max_per_user` | `MEETING_BOT_MAX_PER_USER` |
 | `prefix_cache_optimized_prompts` | `PREFIX_CACHE_OPTIMIZED_PROMPTS` |
 | `recording_tombstone_days` | `RECORDING_TOMBSTONE_DAYS` |
 | `registration_allowed_domains` | `REGISTRATION_ALLOWED_DOMAINS` |
