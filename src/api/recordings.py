@@ -33,6 +33,7 @@ from src.utils.request_body import (clean_fields, flag_fields, id_args_error, js
                                     is_int_list, parse_flag)
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from werkzeug.exceptions import HTTPException
+from src.config import settings_spec
 from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE
 
 
@@ -80,11 +81,10 @@ from src.utils.metadata_limits import metadata_error
 recordings_bp = Blueprint('recordings', __name__)
 
 # Configuration from environment
-ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 # Most recordings one bulk tag change or bulk toggle may name (bulk_update_limit)
 MAX_BULK_UPDATE = 100
 USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
-ENABLE_CHUNKING = os.environ.get('ENABLE_CHUNKING', 'true').lower() == 'true'
 
 
 def reindex_recording_chunks_async(recording_id):

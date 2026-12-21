@@ -14,6 +14,7 @@ from datetime import datetime
 
 from sqlalchemy import func, or_
 
+from src.config import settings_spec
 from src.database import db
 from src.utils.search import text_contains, transcript_contains
 
@@ -273,8 +274,7 @@ def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page
 
 def semantic_available():
     from src.services import embeddings as emb
-    import os
-    inquire = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+    inquire = settings_spec.ENABLE_INQUIRE_MODE.read()
     return inquire and bool(emb.EMBEDDINGS_AVAILABLE)
 
 

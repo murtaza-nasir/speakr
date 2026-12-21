@@ -18,6 +18,7 @@ from itertools import groupby
 from operator import itemgetter
 from typing import List, Dict, Any, Optional, Tuple, TYPE_CHECKING
 
+from src.config import settings_spec
 from src.utils.ffmpeg_utils import convert_to_mp3, decode_ffmpeg_output, FFmpegError, FFmpegNotFoundError
 from src.utils.log_filters import loggable_error, loggable_path
 from src.utils.speaker_labels import is_unidentified_speaker
@@ -63,7 +64,8 @@ def get_effective_chunking_config(
        - Use MIN(connector_limit, user_limit) - user can go smaller but not larger
     4. If connector has no hard limits:
        - If handles_chunking_internally=True → no app chunking
-       - If ENABLE_CHUNKING=false → no chunking
+       - If ENABLE_CHUNKING is false (any case) → no chunking; unset, blank
+         or other values leave chunking on
        - Otherwise use user settings or app defaults
 
     Args:
@@ -73,7 +75,7 @@ def get_effective_chunking_config(
         EffectiveChunkingConfig with resolved settings
     """
     overlap_seconds = int(os.environ.get('CHUNK_OVERLAP_SECONDS', '3'))
-    enable_chunking_env = os.environ.get('ENABLE_CHUNKING', '').lower()
+    chunking_switched_off = settings_spec.ENABLE_CHUNKING.switched_off()
 
     # --- Step 1: Determine connector's hard limits ---
     connector_duration_limit = None
@@ -196,7 +198,7 @@ def get_effective_chunking_config(
         )
 
     # User explicitly disabled chunking
-    if enable_chunking_env == 'false':
+    if chunking_switched_off:
         logger.info("Chunking: Disabled via ENABLE_CHUNKING=false")
         return EffectiveChunkingConfig(
             enabled=False,
@@ -279,7 +281,8 @@ class AudioChunkingService:
 
         Priority order for chunking configuration:
         1. If connector handles_chunking_internally=True → no app-level chunking
-        2. If ENABLE_CHUNKING=false → no chunking
+        2. If ENABLE_CHUNKING is false (any case) → no chunking; unset, blank
+           or other values leave chunking on
         3. If CHUNK_LIMIT or CHUNK_SIZE_MB is explicitly set → use ENV settings
         4. If connector has specs → use connector defaults
         5. Fallback: 20MB size-based chunking

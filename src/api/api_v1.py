@@ -38,6 +38,7 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
+from src.config import settings_spec
 from src.database import db
 from src.services.recording_state import get_user_archived, set_user_archived
 from src.models import Recording, User, Tag, RecordingTag, Speaker, Event, TranscriptTemplate
@@ -1627,7 +1628,7 @@ def get_capabilities():
     from src.services import voice_identify
     features['voice_identify'] = voice_identify.available_for(current_user)
     features['inquire'] = {
-        'enabled': os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true',
+        'enabled': settings_spec.ENABLE_INQUIRE_MODE.read(),
         'agent': os.environ.get('ENABLE_INQUIRE_AGENT', 'false').lower() == 'true',
     }
     features['auto_export'] = os.environ.get('ENABLE_AUTO_EXPORT', 'false').lower() == 'true'
@@ -4270,7 +4271,7 @@ def inquire_v1():
     from src.api.inquire import inquire_stream
     from src.services.inquire_agent import agent_enabled
     from src.services.recording_scope import scope_condition
-    if os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() != 'true':
+    if not settings_spec.ENABLE_INQUIRE_MODE.read():
         return jsonify({'error': translate('server.apiError.inquire_off'), 'code': 'feature_disabled'}), 403
     body, body_error = json_object_body(optional=True)
     if body_error:

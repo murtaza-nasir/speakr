@@ -16,6 +16,7 @@ from functools import partial
 
 from sqlalchemy import text, inspect
 
+from src.config import settings_spec
 from src.database import db, optimize_sqlite_database
 from src.models import Recording, TranscriptChunk, SystemSetting
 from src.services.embeddings import process_recording_chunks
@@ -30,7 +31,7 @@ from src.utils.database import (drop_index_if_exists, ensure_migration_ledger,
                                 remove_world_access_to_sqlite_files)
 
 # Configuration
-ENABLE_INQUIRE_MODE = os.environ.get('ENABLE_INQUIRE_MODE', 'false').lower() == 'true'
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
 
 def classify_embedding_identifier_state(current_identifier, stored_identifier, legacy_identifier):

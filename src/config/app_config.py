@@ -6,6 +6,7 @@ import os
 import sys
 
 from src.audio_chunking import AudioChunkingService
+from src.config import settings_spec
 from src.config.version import get_version
 from src.utils.secret_env import secret_file_errors, secret_from_env
 
@@ -75,7 +76,7 @@ else:
 ASR_ENABLE_CHUNKING = os.environ.get('ASR_ENABLE_CHUNKING', 'false').lower() == 'true'
 ASR_MAX_DURATION_SECONDS = int(os.environ.get('ASR_MAX_DURATION_SECONDS', '7200'))  # 2 hours default
 
-ENABLE_CHUNKING = os.environ.get('ENABLE_CHUNKING', 'true').lower() == 'true'
+ENABLE_CHUNKING = settings_spec.ENABLE_CHUNKING.read()
 CHUNK_SIZE_MB = int(os.environ.get('CHUNK_SIZE_MB', '20'))
 CHUNK_OVERLAP_SECONDS = int(os.environ.get('CHUNK_OVERLAP_SECONDS', '3'))
 

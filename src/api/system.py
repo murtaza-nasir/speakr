@@ -16,6 +16,7 @@ from src.utils.route_errors import internal_error
 from src.config.version import get_version
 from src.utils.localization import format_file_size, api_error, translate
 from src.services import llm_config
+from src.config import settings_spec
 from src.config.app_config import ASR_BASE_URL, USE_NEW_TRANSCRIPTION_ARCHITECTURE
 from src.services.budget import usage_summary
 from src.services.transcription import TranscriptionCapability
@@ -26,7 +27,7 @@ system_bp = Blueprint('system', __name__)
 
 # Configuration from environment
 USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
-ENABLE_CHUNKING = os.environ.get('ENABLE_CHUNKING', 'true').lower() == 'true'
+ENABLE_CHUNKING = settings_spec.ENABLE_CHUNKING.read()
 ENABLE_AUTO_EXPORT = os.environ.get('ENABLE_AUTO_EXPORT', 'false').lower() == 'true'
 
 # Import chunking service (will be set from app)
