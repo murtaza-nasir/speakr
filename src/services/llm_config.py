@@ -635,14 +635,17 @@ def _environment_text():
     }
 
 
-def _environment_role(role, text_config, overrides=None):
+def _environment_role(role, text_environment, overrides=None):
     """The role's own environment configuration, or None when it inherits text.
 
-    ``text_config`` is the effective text configuration (the assigned text
-    profile when there is one, otherwise the text environment), so a dedicated
-    role that leaves out its base URL or a parameter falls back to what the
-    text role resolves to. ``overrides`` carries explicitly set compatibility
-    attributes for the role (the former module constants of ``llm``).
+    ``text_environment`` is the text configuration of the environment
+    (``TEXT_MODEL_*`` and ``GPT5_*``), never an assigned text profile: a
+    dedicated role that leaves out its base URL, its key or a GPT-5 parameter
+    falls back to these variables, as the admin guide documents. A text
+    profile assigned in System Settings therefore does not move the role to
+    another server, and the profile's key is never sent for the role.
+    ``overrides`` has the explicitly set compatibility attributes for the role
+    (the former module constants of ``llm``).
     """
     prefix = role.upper()
     overrides = overrides or {}
@@ -674,15 +677,15 @@ def _environment_role(role, text_config, overrides=None):
                  if 'gpt5_verbosity' in overrides
                  else _env(f'{prefix}_GPT5_VERBOSITY'))
 
-    effective_base_url = base_url or text_config['base_url']
+    effective_base_url = base_url or text_environment['base_url']
     return {
         'source': 'environment',
         'profile': None,
-        # The text key goes only to the text model's server, exactly as the
-        # per-role configuration did before profiles existed.
+        # TEXT_MODEL_API_KEY goes only to the server of TEXT_MODEL_BASE_URL,
+        # exactly as the per-role configuration did before profiles existed.
         'api_key': api_key or (
-            text_config['api_key']
-            if effective_base_url == text_config['base_url'] else None),
+            text_environment['api_key']
+            if effective_base_url == text_environment['base_url'] else None),
         'base_url': effective_base_url,
         'base_url_explicit': bool(base_url),
         'model_name': model_name,
@@ -693,8 +696,9 @@ def _environment_role(role, text_config, overrides=None):
         'extra_body': extra_body if extra_body is not None else {},
         'extra_body_error': extra_body_error,
         'gpt5_force': gpt5_force,
-        'gpt5_reasoning_effort': reasoning_effort or text_config['gpt5_reasoning_effort'],
-        'gpt5_verbosity': verbosity or text_config['gpt5_verbosity'],
+        'gpt5_reasoning_effort': (
+            reasoning_effort or text_environment['gpt5_reasoning_effort']),
+        'gpt5_verbosity': verbosity or text_environment['gpt5_verbosity'],
         'uses_text_model': False,
         'configured': True,
     }
@@ -754,21 +758,25 @@ def _resolve(role, overrides=None):
     document = load_document()
     overrides = overrides or {}
     role_overrides = overrides.get(role)
-    text_config = _text_config(document, overrides.get('text'))
+    text_overrides = overrides.get('text')
 
     profile = _assigned_profile(document, role)
     if profile is not None:
         config = _apply_overrides(_profile_config(role, profile), role_overrides)
         if role != 'text' and not (
                 config.get('model_name') and (config.get('api_key') or config.get('base_url'))):
-            config = dict(text_config)
+            config = dict(_text_config(document, text_overrides))
             config['uses_text_model'] = True
     elif role == 'text':
-        config = text_config
+        config = _apply_overrides(_environment_text(), text_overrides)
     else:
-        config = _environment_role(role, text_config, role_overrides)
+        # A dedicated environment role falls back to TEXT_MODEL_* and GPT5_*
+        # of the environment. The assigned text profile is used only when the
+        # role has no configuration of its own and inherits the text model.
+        text_environment = _apply_overrides(_environment_text(), text_overrides)
+        config = _environment_role(role, text_environment, role_overrides)
         if config is None:
-            config = dict(text_config)
+            config = dict(_text_config(document, text_overrides))
             config['uses_text_model'] = True
 
     config['role'] = role

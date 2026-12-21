@@ -338,10 +338,46 @@ def _assigned_text_profile(**overrides):
     return model
 
 
-@pytest.mark.parametrize('role, prefix', [('chat', 'CHAT'), ('translation', 'TRANSLATION')])
-def test_a_dedicated_environment_role_falls_back_to_the_text_profile(ctx, clean_env, role, prefix):
-    """A dedicated role that omits its base URL or GPT-5 options uses the
-    effective text configuration (the assigned profile), not raw TEXT_MODEL_*."""
+class _KeyRecordingOpenAI:
+    """An OpenAI client that records the server, the key and the model of each request."""
+
+    requests = []
+
+    def __init__(self, api_key=None, base_url=None, **_):
+        self.api_key = api_key
+        self.base_url = base_url
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        _KeyRecordingOpenAI.requests.append((self.base_url, self.api_key, kwargs['model']))
+        return _answer('ok')
+
+
+COMPLETION_CALLS = {
+    'chat': llm.call_chat_completion,
+    'translation': llm.call_translation_completion,
+}
+DEDICATED_ROLES = [('chat', 'CHAT'), ('translation', 'TRANSLATION')]
+
+
+def _recorded_requests(monkeypatch):
+    """Every client built from here on records its requests in the returned list."""
+    _KeyRecordingOpenAI.requests = []
+    monkeypatch.setattr(llm_config, 'OpenAI', _KeyRecordingOpenAI)
+    llm_config.clear_client_cache()
+    return _KeyRecordingOpenAI.requests
+
+
+def _send(call):
+    call([{'role': 'user', 'content': 'hi'}])
+
+
+@pytest.mark.parametrize('role, prefix', DEDICATED_ROLES)
+def test_a_dedicated_environment_role_falls_back_to_the_text_environment(
+        ctx, clean_env, role, prefix):
+    """A dedicated role that omits its base URL or GPT-5 options uses
+    TEXT_MODEL_BASE_URL and GPT5_* of the environment, as the admin guide
+    documents, also when a text profile is assigned."""
     _text_env(clean_env)
     clean_env.setenv('GPT5_REASONING_EFFORT', 'minimal')
     clean_env.setenv('GPT5_VERBOSITY', 'minimal')
@@ -353,18 +389,43 @@ def test_a_dedicated_environment_role_falls_back_to_the_text_profile(ctx, clean_
     adapter = COMPLETION_ADAPTERS[role]()
     for config in (resolved, adapter):
         assert config['model_name'] == f'{role}-model'
-        assert config['base_url'] == 'http://profile-text.lan/v1'
+        assert config['base_url'] == 'http://text.lan/v1'
         assert config['api_key'] == f'{role}-key'
-        assert config['gpt5_reasoning_effort'] == 'high'
-        assert config['gpt5_verbosity'] == 'low'
+        assert config['gpt5_reasoning_effort'] == 'minimal'
+        assert config['gpt5_verbosity'] == 'minimal'
         # A dedicated role does not inherit GPT5_FORCE_MODE from text.
         assert config['gpt5_force'] is False
     assert set(adapter) == COMPLETION_KEYS
+    # The text role itself uses the assigned profile.
+    assert llm_config.resolve_config('text')['base_url'] == 'http://profile-text.lan/v1'
 
 
-@pytest.mark.parametrize('role, prefix', [('chat', 'CHAT'), ('translation', 'TRANSLATION')])
-def test_a_dedicated_environment_role_on_the_text_profile_server_uses_its_key(
+@pytest.mark.parametrize('role, prefix', DEDICATED_ROLES)
+def test_a_dedicated_role_key_is_sent_to_the_text_environment_server_not_to_the_profile(
         ctx, clean_env, role, prefix):
+    """With a text profile assigned, a role with a name and a key but no base
+    URL still sends its requests to TEXT_MODEL_BASE_URL. The role's key never
+    reaches the server of the profile."""
+    _text_env(clean_env)
+    _assigned_text_profile()
+    clean_env.setenv(f'{prefix}_MODEL_NAME', f'{role}-model')
+    clean_env.setenv(f'{prefix}_MODEL_API_KEY', f'{role}-key')
+    requests = _recorded_requests(clean_env)
+
+    _send(COMPLETION_CALLS[role])
+    _send(llm.call_llm_completion)
+
+    assert requests == [
+        ('http://text.lan/v1', f'{role}-key', f'{role}-model'),
+        ('http://profile-text.lan/v1', 'profile-key', 'profile-text'),
+    ]
+
+
+@pytest.mark.parametrize('role, prefix', DEDICATED_ROLES)
+def test_a_dedicated_environment_role_on_the_text_profile_server_does_not_use_its_key(
+        ctx, clean_env, role, prefix):
+    """The key of an assigned text profile is never sent for a role that the
+    environment configures, even when the role names the profile's server."""
     _text_env(clean_env)
     _assigned_text_profile()
     clean_env.setenv(f'{prefix}_MODEL_NAME', f'{role}-model')
@@ -372,9 +433,36 @@ def test_a_dedicated_environment_role_on_the_text_profile_server_uses_its_key(
 
     resolved = llm_config.resolve_config(role, reveal_key=True)
     adapter = COMPLETION_ADAPTERS[role]()
+    requests = _recorded_requests(clean_env)
+    _send(COMPLETION_CALLS[role])
 
-    assert resolved['api_key'] == 'profile-key'
-    assert adapter['api_key'] == 'profile-key'
+    assert resolved['api_key'] is None
+    assert adapter['api_key'] is None
+    assert [(url, model) for url, _, model in requests] == [
+        ('http://profile-text.lan/v1', f'{role}-model')]
+    assert requests[0][1] not in ('profile-key', 'text-key')
+
+
+@pytest.mark.parametrize('text_profile', [False, True])
+@pytest.mark.parametrize('role, prefix', DEDICATED_ROLES)
+def test_a_dedicated_environment_role_on_the_text_environment_server_uses_the_text_key(
+        ctx, clean_env, role, prefix, text_profile):
+    """A role whose base URL equals TEXT_MODEL_BASE_URL and that has no key of
+    its own sends TEXT_MODEL_API_KEY, with or without an assigned text profile."""
+    _text_env(clean_env)
+    if text_profile:
+        _assigned_text_profile()
+    clean_env.setenv(f'{prefix}_MODEL_NAME', f'{role}-model')
+    clean_env.setenv(f'{prefix}_MODEL_BASE_URL', 'http://text.lan/v1')
+
+    resolved = llm_config.resolve_config(role, reveal_key=True)
+    adapter = COMPLETION_ADAPTERS[role]()
+    requests = _recorded_requests(clean_env)
+    _send(COMPLETION_CALLS[role])
+
+    assert resolved['api_key'] == 'text-key'
+    assert adapter['api_key'] == 'text-key'
+    assert requests == [('http://text.lan/v1', 'text-key', f'{role}-model')]
 
 
 def test_the_completion_adapter_projects_a_profile_and_keeps_keys_apart(ctx, clean_env):
