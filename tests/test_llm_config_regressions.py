@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import SystemSetting, User
-from src.services import llm_config
+from src.services import llm, llm_config
 
 app.config['WTF_CSRF_ENABLED'] = False
 
@@ -306,3 +306,139 @@ def test_inquire_runs_on_a_chat_model_alone(ctx, clean_env, admin_client, monkey
     assert _RecordingOpenAI.calls == [('http://chat.lan/v1', 'chat-model', False),
                                       ('http://chat.lan/v1', 'chat-model', True)]
     assert [c.kwargs['model_name'] for c in usage.call_args_list] == ['chat-model']
+
+
+# ---------------------------------------------------------------- completion adapter
+
+
+COMPLETION_KEYS = {
+    'api_key', 'base_url', 'model_name', 'gpt5_reasoning_effort', 'gpt5_verbosity',
+    'gpt5_force', 'extra_body', 'extra_body_variable', 'extra_body_error',
+}
+COMPLETION_ADAPTERS = {
+    'chat': llm.get_chat_config,
+    'translation': llm.get_translation_config,
+}
+
+
+def _assigned_text_profile(**overrides):
+    values = {
+        'label': 'Text profile',
+        'base_url': 'http://profile-text.lan/v1',
+        'model_name': 'profile-text',
+        'api_key': 'profile-key',
+        'gpt5_force': True,
+        'gpt5_reasoning_effort': 'high',
+        'gpt5_verbosity': 'low',
+    }
+    values.update(overrides)
+    model = llm_config.create_model(values).model
+    llm_config.assign_model('text', model['id'])
+    db.session.commit()
+    return model
+
+
+@pytest.mark.parametrize('role, prefix', [('chat', 'CHAT'), ('translation', 'TRANSLATION')])
+def test_a_dedicated_environment_role_falls_back_to_the_text_profile(ctx, clean_env, role, prefix):
+    """A dedicated role that omits its base URL or GPT-5 options uses the
+    effective text configuration (the assigned profile), not raw TEXT_MODEL_*."""
+    _text_env(clean_env)
+    clean_env.setenv('GPT5_REASONING_EFFORT', 'minimal')
+    clean_env.setenv('GPT5_VERBOSITY', 'minimal')
+    _assigned_text_profile()
+    clean_env.setenv(f'{prefix}_MODEL_NAME', f'{role}-model')
+    clean_env.setenv(f'{prefix}_MODEL_API_KEY', f'{role}-key')
+
+    resolved = llm_config.resolve_config(role, reveal_key=True)
+    adapter = COMPLETION_ADAPTERS[role]()
+    for config in (resolved, adapter):
+        assert config['model_name'] == f'{role}-model'
+        assert config['base_url'] == 'http://profile-text.lan/v1'
+        assert config['api_key'] == f'{role}-key'
+        assert config['gpt5_reasoning_effort'] == 'high'
+        assert config['gpt5_verbosity'] == 'low'
+        # A dedicated role does not inherit GPT5_FORCE_MODE from text.
+        assert config['gpt5_force'] is False
+    assert set(adapter) == COMPLETION_KEYS
+
+
+@pytest.mark.parametrize('role, prefix', [('chat', 'CHAT'), ('translation', 'TRANSLATION')])
+def test_a_dedicated_environment_role_on_the_text_profile_server_uses_its_key(
+        ctx, clean_env, role, prefix):
+    _text_env(clean_env)
+    _assigned_text_profile()
+    clean_env.setenv(f'{prefix}_MODEL_NAME', f'{role}-model')
+    clean_env.setenv(f'{prefix}_MODEL_BASE_URL', 'http://profile-text.lan/v1')
+
+    resolved = llm_config.resolve_config(role, reveal_key=True)
+    adapter = COMPLETION_ADAPTERS[role]()
+
+    assert resolved['api_key'] == 'profile-key'
+    assert adapter['api_key'] == 'profile-key'
+
+
+def test_the_completion_adapter_projects_a_profile_and_keeps_keys_apart(ctx, clean_env):
+    _text_env(clean_env)
+    profile = llm_config.create_model({
+        'label': 'Chat profile',
+        'base_url': 'http://chat-profile.lan/v1',
+        'model_name': 'chat-profile',
+        'api_key': 'secret-chat-key',
+        'extra_body': {'reasoning': {'effort': 'low'}},
+        'gpt5_force': True,
+        'gpt5_reasoning_effort': 'high',
+        'gpt5_verbosity': 'low',
+    }).model
+    llm_config.assign_model('chat', profile['id'])
+    db.session.commit()
+
+    resolved = llm_config.resolve_config('chat')
+    adapter = llm.get_chat_config()
+
+    assert resolved['api_key'] == llm_config.MASKED_API_KEY
+    assert set(adapter) == COMPLETION_KEYS
+    assert adapter == {
+        'api_key': 'secret-chat-key',
+        'base_url': 'http://chat-profile.lan/v1',
+        'model_name': 'chat-profile',
+        'gpt5_reasoning_effort': 'high',
+        'gpt5_verbosity': 'low',
+        'gpt5_force': True,
+        'extra_body': {'reasoning': {'effort': 'low'}},
+        'extra_body_variable': 'CHAT_MODEL_EXTRA_BODY',
+        'extra_body_error': None,
+    }
+
+
+def test_an_inheriting_translation_adapter_uses_the_text_profile_and_extra_body(ctx, clean_env):
+    _text_env(clean_env)
+    _assigned_text_profile(extra_body={'reasoning_effort': 'low'})
+
+    adapter = llm.get_translation_config()
+
+    assert set(adapter) == COMPLETION_KEYS
+    assert adapter['model_name'] == 'profile-text'
+    assert adapter['base_url'] == 'http://profile-text.lan/v1'
+    assert adapter['api_key'] == 'profile-key'
+    assert adapter['gpt5_force'] is True
+    assert adapter['gpt5_reasoning_effort'] == 'high'
+    assert adapter['gpt5_verbosity'] == 'low'
+    assert adapter['extra_body'] == {'reasoning_effort': 'low'}
+    assert adapter['extra_body_variable'] == 'TEXT_MODEL_EXTRA_BODY'
+
+
+def test_explicit_module_attributes_override_the_adapter_only(ctx, clean_env):
+    _text_env(clean_env)
+    clean_env.setenv('CHAT_MODEL_NAME', 'env-chat')
+    clean_env.setenv('CHAT_MODEL_BASE_URL', 'http://env-chat.lan/v1')
+    clean_env.setattr(llm, 'CHAT_MODEL_NAME', 'override-chat')
+    clean_env.setattr(llm, 'CHAT_MODEL_BASE_URL', 'http://override-chat.lan/v1')
+    clean_env.setattr(llm, 'CHAT_MODEL_EXTRA_BODY', {'override': True})
+
+    adapter = llm.get_chat_config()
+
+    assert adapter['model_name'] == 'override-chat'
+    assert adapter['base_url'] == 'http://override-chat.lan/v1'
+    assert adapter['extra_body'] == {'override': True}
+    assert adapter['extra_body_variable'] == 'CHAT_MODEL_EXTRA_BODY'
+    assert llm_config.resolve_config('chat')['model_name'] == 'env-chat'

@@ -635,25 +635,54 @@ def _environment_text():
     }
 
 
-def _environment_role(role, text_environment):
-    """The role's own environment configuration, or None when it inherits text."""
+def _environment_role(role, text_config, overrides=None):
+    """The role's own environment configuration, or None when it inherits text.
+
+    ``text_config`` is the effective text configuration (the assigned text
+    profile when there is one, otherwise the text environment), so a dedicated
+    role that leaves out its base URL or a parameter falls back to what the
+    text role resolves to. ``overrides`` carries explicitly set compatibility
+    attributes for the role (the former module constants of ``llm``).
+    """
     prefix = role.upper()
-    base_url = _env_url(f'{prefix}_MODEL_BASE_URL')
-    api_key = _env(f'{prefix}_MODEL_API_KEY')
-    model_name = _env(f'{prefix}_MODEL_NAME')
+    overrides = overrides or {}
+    base_url = (overrides['base_url'] if 'base_url' in overrides
+                else _env_url(f'{prefix}_MODEL_BASE_URL'))
+    api_key = (overrides['api_key'] if 'api_key' in overrides
+               else _env(f'{prefix}_MODEL_API_KEY'))
+    model_name = (overrides['model_name'] if 'model_name' in overrides
+                  else _env(f'{prefix}_MODEL_NAME'))
     if not (model_name and (api_key or base_url)):
         return None
 
-    extra_body, extra_body_error = _environment_extra_body(f'{prefix}_MODEL_EXTRA_BODY')
-    effective_base_url = base_url or text_environment['base_url']
+    if 'extra_body' in overrides:
+        extra_body = overrides['extra_body']
+        extra_body_error = overrides.get('extra_body_error')
+    else:
+        extra_body, extra_body_error = _environment_extra_body(f'{prefix}_MODEL_EXTRA_BODY')
+        if 'extra_body_error' in overrides:
+            extra_body_error = overrides['extra_body_error']
+
+    if 'gpt5_force' in overrides:
+        gpt5_force = overrides['gpt5_force']
+    else:
+        gpt5_force = _env_bool(f'{prefix}_GPT5_FORCE_MODE')
+    reasoning_effort = (overrides['gpt5_reasoning_effort']
+                        if 'gpt5_reasoning_effort' in overrides
+                        else _env(f'{prefix}_GPT5_REASONING_EFFORT'))
+    verbosity = (overrides['gpt5_verbosity']
+                 if 'gpt5_verbosity' in overrides
+                 else _env(f'{prefix}_GPT5_VERBOSITY'))
+
+    effective_base_url = base_url or text_config['base_url']
     return {
         'source': 'environment',
         'profile': None,
         # The text key goes only to the text model's server, exactly as the
         # per-role configuration did before profiles existed.
         'api_key': api_key or (
-            text_environment['api_key']
-            if effective_base_url == text_environment['base_url'] else None),
+            text_config['api_key']
+            if effective_base_url == text_config['base_url'] else None),
         'base_url': effective_base_url,
         'base_url_explicit': bool(base_url),
         'model_name': model_name,
@@ -663,16 +692,23 @@ def _environment_role(role, text_environment):
         # have no dedicated environment configuration at all.
         'extra_body': extra_body if extra_body is not None else {},
         'extra_body_error': extra_body_error,
-        'gpt5_force': _env_bool(f'{prefix}_GPT5_FORCE_MODE'),
-        'gpt5_reasoning_effort': (
-            _env(f'{prefix}_GPT5_REASONING_EFFORT')
-            or text_environment['gpt5_reasoning_effort']),
-        'gpt5_verbosity': (
-            _env(f'{prefix}_GPT5_VERBOSITY')
-            or text_environment['gpt5_verbosity']),
+        'gpt5_force': gpt5_force,
+        'gpt5_reasoning_effort': reasoning_effort or text_config['gpt5_reasoning_effort'],
+        'gpt5_verbosity': verbosity or text_config['gpt5_verbosity'],
         'uses_text_model': False,
         'configured': True,
     }
+
+
+def _apply_overrides(config, overrides):
+    """Apply explicitly set compatibility attributes over a resolved config."""
+    if not overrides:
+        return config
+    result = dict(config)
+    result.update(overrides)
+    if 'extra_body' in overrides and 'extra_body_error' not in overrides:
+        result['extra_body_error'] = None
+    return result
 
 
 def _profile_config(role, profile):
@@ -704,27 +740,35 @@ def _assigned_profile(document, role):
     return None
 
 
-def _text_config(document):
+def _text_config(document, overrides=None):
     profile = _assigned_profile(document, 'text')
     if profile is not None:
-        return _profile_config('text', profile)
-    return _environment_text()
+        config = _profile_config('text', profile)
+    else:
+        config = _environment_text()
+    return _apply_overrides(config, overrides)
 
 
-def _resolve(role):
+def _resolve(role, overrides=None):
     role = normalize_role(role)
     document = load_document()
+    overrides = overrides or {}
+    role_overrides = overrides.get(role)
+    text_config = _text_config(document, overrides.get('text'))
 
     profile = _assigned_profile(document, role)
     if profile is not None:
-        config = _profile_config(role, profile)
+        config = _apply_overrides(_profile_config(role, profile), role_overrides)
+        if role != 'text' and not (
+                config.get('model_name') and (config.get('api_key') or config.get('base_url'))):
+            config = dict(text_config)
+            config['uses_text_model'] = True
     elif role == 'text':
-        config = _environment_text()
+        config = text_config
     else:
-        text_environment = _environment_text()
-        config = _environment_role(role, text_environment)
+        config = _environment_role(role, text_config, role_overrides)
         if config is None:
-            config = dict(_text_config(document))
+            config = dict(text_config)
             config['uses_text_model'] = True
 
     config['role'] = role
@@ -741,6 +785,30 @@ def resolve_config(role, reveal_key=False):
     if not reveal_key:
         config['api_key'] = MASKED_API_KEY if config.get('api_key') else ''
     return config
+
+
+def completion_config(role, overrides=None):
+    """The effective configuration of a role in the completion adapter shape.
+
+    This is the single owner's projection for the request path; the API key
+    is the real value the client is built with. Every public representation,
+    including ``resolve_config`` without ``reveal_key``, masks it.
+    """
+    config = _resolve(role, overrides=overrides)
+    resolved_role = config['role']
+    return {
+        'api_key': config.get('api_key'),
+        'base_url': config.get('base_url'),
+        'model_name': config.get('model_name'),
+        'gpt5_reasoning_effort': config.get('gpt5_reasoning_effort'),
+        'gpt5_verbosity': config.get('gpt5_verbosity'),
+        'gpt5_force': bool(config.get('gpt5_force')),
+        'extra_body': config.get('extra_body'),
+        'extra_body_variable': (
+            'TEXT_MODEL_EXTRA_BODY' if config.get('uses_text_model')
+            else f'{resolved_role.upper()}_MODEL_EXTRA_BODY'),
+        'extra_body_error': config.get('extra_body_error'),
+    }
 
 
 def public_config(role):

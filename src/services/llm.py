@@ -151,97 +151,43 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def _inherits_text_model(role):
-    """Whether the role has no configuration of its own and reuses the text model."""
-    return bool(llm_config.resolve_config(role).get('uses_text_model'))
+def _role_overrides():
+    """Explicit compatibility attributes, as an override layer for the owner.
+
+    Tests and callers may still assign the former module constants (for
+    example ``llm.TEXT_MODEL_NAME``). Such a name lives in the module
+    dictionary; its value is passed to ``llm_config`` instead of resolving the
+    role again here. Names computed by ``__getattr__`` are not in the module
+    dictionary and never override the live configuration.
+    """
+    values = vars(sys.modules[__name__])
+    overrides = {}
+    for name, (role, field) in _ROLE_ATTRIBUTES.items():
+        if name in values:
+            overrides.setdefault(role, {})[field] = values[name]
+    return overrides
 
 
 def get_chat_config():
     """
     Get chat model configuration, falling back to TEXT_MODEL if not set.
 
-    Returns a dict with api_key, base_url, model_name, and GPT-5 settings.
-    A dedicated chat model needs CHAT_MODEL_NAME and either its own key or
-    its own base URL; a local server often needs no key at all (#403).
+    Thin compatibility adapter over ``llm_config.completion_config()``: the
+    single owner decides inheritance, API key fallback, GPT-5 settings and
+    Extra Body. The key is the real value because callers build requests from
+    it; ``llm_config.resolve_config()`` is the masked representation.
     """
-    chat_name = _cfg('CHAT_MODEL_NAME')
-    chat_key = _cfg('CHAT_MODEL_API_KEY')
-    chat_url = _cfg('CHAT_MODEL_BASE_URL')
-    text_key = _cfg('TEXT_MODEL_API_KEY')
-    text_url = _cfg('TEXT_MODEL_BASE_URL')
-
-    if chat_name and (chat_key or chat_url):
-        return {
-            # The text model's key goes only to the text model's server.
-            'api_key': chat_key or (text_key if (chat_url or text_url) == text_url else None),
-            'base_url': chat_url or text_url,
-            'model_name': chat_name,
-            'gpt5_reasoning_effort': (
-                _cfg('CHAT_GPT5_REASONING_EFFORT') or _cfg('GPT5_REASONING_EFFORT')),
-            'gpt5_verbosity': _cfg('CHAT_GPT5_VERBOSITY') or _cfg('GPT5_VERBOSITY'),
-            # A separate chat model does not inherit GPT5_FORCE_MODE: it may
-            # be a different (non-GPT-5) model than the main text model.
-            'gpt5_force': bool(_cfg('CHAT_MODEL_GPT5_FORCE')),
-            # Like GPT5_FORCE_MODE, the text model's parameters are not
-            # inherited: they may not suit a different model or server.
-            'extra_body': _cfg('CHAT_MODEL_EXTRA_BODY'),
-            'extra_body_variable': (
-                'TEXT_MODEL_EXTRA_BODY' if _inherits_text_model('chat')
-                else 'CHAT_MODEL_EXTRA_BODY'),
-            'extra_body_error': _cfg('CHAT_MODEL_EXTRA_BODY_ERROR'),
-        }
-    return {
-        'api_key': text_key,
-        'base_url': text_url,
-        'model_name': _cfg('TEXT_MODEL_NAME'),
-        'gpt5_reasoning_effort': _cfg('GPT5_REASONING_EFFORT'),
-        'gpt5_verbosity': _cfg('GPT5_VERBOSITY'),
-        'gpt5_force': bool(_cfg('TEXT_MODEL_GPT5_FORCE')),
-        'extra_body': _cfg('TEXT_MODEL_EXTRA_BODY'),
-        'extra_body_variable': 'TEXT_MODEL_EXTRA_BODY',
-        'extra_body_error': _cfg('TEXT_MODEL_EXTRA_BODY_ERROR'),
-    }
+    return llm_config.completion_config('chat', overrides=_role_overrides())
 
 
 def get_translation_config():
     """
     Get translation model configuration, falling back to TEXT_MODEL if not set.
 
-    Mirrors get_chat_config().
+    Thin compatibility adapter over ``llm_config.completion_config()``;
+    mirrors get_chat_config().
     """
-    name = _cfg('TRANSLATION_MODEL_NAME')
-    key = _cfg('TRANSLATION_MODEL_API_KEY')
-    url = _cfg('TRANSLATION_MODEL_BASE_URL')
-    text_key = _cfg('TEXT_MODEL_API_KEY')
-    text_url = _cfg('TEXT_MODEL_BASE_URL')
-
-    if name and (key or url):
-        return {
-            'api_key': key or (text_key if (url or text_url) == text_url else None),
-            'base_url': url or text_url,
-            'model_name': name,
-            'gpt5_reasoning_effort': (
-                _cfg('TRANSLATION_GPT5_REASONING_EFFORT') or _cfg('GPT5_REASONING_EFFORT')),
-            'gpt5_verbosity': (
-                _cfg('TRANSLATION_GPT5_VERBOSITY') or _cfg('GPT5_VERBOSITY')),
-            'gpt5_force': bool(_cfg('TRANSLATION_MODEL_GPT5_FORCE')),
-            'extra_body': _cfg('TRANSLATION_MODEL_EXTRA_BODY'),
-            'extra_body_variable': (
-                'TEXT_MODEL_EXTRA_BODY' if _inherits_text_model('translation')
-                else 'TRANSLATION_MODEL_EXTRA_BODY'),
-            'extra_body_error': _cfg('TRANSLATION_MODEL_EXTRA_BODY_ERROR'),
-        }
-    return {
-        'api_key': text_key,
-        'base_url': text_url,
-        'model_name': _cfg('TEXT_MODEL_NAME'),
-        'gpt5_reasoning_effort': _cfg('GPT5_REASONING_EFFORT'),
-        'gpt5_verbosity': _cfg('GPT5_VERBOSITY'),
-        'gpt5_force': bool(_cfg('TEXT_MODEL_GPT5_FORCE')),
-        'extra_body': _cfg('TEXT_MODEL_EXTRA_BODY'),
-        'extra_body_variable': 'TEXT_MODEL_EXTRA_BODY',
-        'extra_body_error': _cfg('TEXT_MODEL_EXTRA_BODY_ERROR'),
-    }
+    return llm_config.completion_config('translation', overrides=_role_overrides())
 
 
 def _add_extra_body(completion_args, extra_body, error):
@@ -342,16 +288,7 @@ class LLMNotConfiguredError(ValueError):
 
 def _text_model_settings():
     """The text role's request settings, resolved when the call is made."""
-    return {
-        'model_name': _cfg('TEXT_MODEL_NAME'),
-        'base_url': _cfg('TEXT_MODEL_BASE_URL'),
-        'gpt5_force': _cfg('TEXT_MODEL_GPT5_FORCE'),
-        'gpt5_reasoning_effort': _cfg('GPT5_REASONING_EFFORT'),
-        'gpt5_verbosity': _cfg('GPT5_VERBOSITY'),
-        'extra_body': _cfg('TEXT_MODEL_EXTRA_BODY'),
-        'extra_body_variable': 'TEXT_MODEL_EXTRA_BODY',
-        'extra_body_error': _cfg('TEXT_MODEL_EXTRA_BODY_ERROR'),
-    }
+    return llm_config.completion_config('text', overrides=_role_overrides())
 
 
 def _run_completion(client, settings, messages, *, temperature, response_format, stream,
