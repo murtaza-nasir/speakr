@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.8-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.9-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -244,7 +244,14 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.8)
+## Latest Release (v0.12.9)
+
+- Security: a merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients. A meeting bot webhook with a body over 256 KiB is refused.
+- Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
+- Faster: fewer database queries are made for the System statistics tab, the recording page, the processing queue panel, and keyword and semantic search, and an uploaded file is inspected with fewer ffprobe runs.
+- Processing jobs: a job that follows another job, such as the summary after a transcription, is started without the wait of up to one second.
+
+### v0.12.8
 
 - SSO group rules: access and the administrator role can be decided by the groups of the identity provider, with `SSO_ALLOWED_GROUPS`, `SSO_ADMIN_GROUPS`, `SSO_GROUPS_CLAIM` and `SSO_SCOPES`. The settings for Microsoft Entra ID, Keycloak, Authentik and Authelia are in the [SSO guide](https://murtaza-nasir.github.io/speakr/admin-guide/sso-setup/#access-and-administrators-from-groups).
 - Attachment extensions: an administrator can limit the extensions of attached files in Admin > System settings (`allowed_attachment_extensions`).
@@ -266,16 +273,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - Database and API performance: added 15 missing indexes on foreign keys across recordings, events, shares, speakers, folders, tags, tokens and templates (`0016_hot_foreign_key_indexes`). The startup check for unindexed Inquire recordings now uses a single SQL anti-join instead of scanning every recording row. Listing recordings, reading the changes feed, searching and fetching `/api/v1/stats` avoid loading full transcript, summary and embedding columns when they are not needed, and bulk recording, tag and speaker operations now batch their database queries.
 - Web app responsiveness: startup fetches no longer wait on initial-prompt templates before loading the library, background polling for notifications, reprocessing, the job queue, admin jobs and summary follow-ups pauses while the browser tab is hidden and refreshes when the tab returns to the foreground, and redundant reactive watchers were removed.
 
-### v0.12.5
 
-- File attachments: the owner of a recording can attach files, such as slides, an agenda or a spreadsheet. The files are listed in a Files section of the Notes tab, and everyone with access to the recording can download them. Attachments are off by default and are switched on in Admin > System settings (`enable_attachments`). The default limits of 10 MB per file and 20 files per recording can be changed in System settings. Files can be included in a public share link with an option on the link. See the [files guide](https://murtaza-nasir.github.io/speakr/user-guide/transcripts/#files) and the [attachment settings](https://murtaza-nasir.github.io/speakr/admin-guide/system-settings/#recording-attachments).
-- Speaker stats: the stats of a recording are in a folded section of the Summary tab, in place of the Stats tab. The length, the number of speakers and the word count are shown in the heading of the closed section.
-- Account preferences: speaker stats can be hidden, and the stats section and the files section can each be placed at the top or at the bottom of the tab.
-- Merge: when recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording. A merge is refused when the recordings together have more files than the limit per recording.
-- Processing queue: the panel is closed when the last row is cleared.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.8) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.9) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 

@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.8: SSO group rules, attachment extension list"
-    Access and the administrator role can be decided by the groups of the identity provider; see [access and administrators from groups](admin-guide/sso-setup.md#access-and-administrators-from-groups). An administrator can limit the extensions of attached files; see [recording attachments](admin-guide/system-settings.md#recording-attachments). On SQLite, names with capital letters outside ASCII are found again; see [troubleshooting](troubleshooting.md) for merging duplicate speakers.
+!!! success "Latest Release: v0.12.9: security fixes, faster pages"
+    A merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients; see [system settings](admin-guide/system-settings.md). Fewer database queries are made for the System statistics tab, the recording page, the processing queue panel and search.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.8) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.9) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.9 - security fixes, faster pages"
+    - Security: a merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients. A meeting bot webhook with a body over 256 KiB is refused.
+    - Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
+    - Faster: fewer database queries are made for the System statistics tab, the recording page, the processing queue panel, and keyword and semantic search, and an uploaded file is inspected with fewer ffprobe runs.
+    - Processing jobs: a job that follows another job, such as the summary after a transcription, is started without the wait of up to one second.
+
 !!! info "Version 0.12.8 - SSO group rules, attachment extension list"
     - SSO group rules: access and the administrator role can be decided by the groups of the identity provider, with `SSO_ALLOWED_GROUPS`, `SSO_ADMIN_GROUPS`, `SSO_GROUPS_CLAIM` and `SSO_SCOPES`. The settings for Microsoft Entra ID, Keycloak, Authentik and Authelia are in the [SSO guide](https://murtaza-nasir.github.io/speakr/admin-guide/sso-setup/#access-and-administrators-from-groups).
     - Attachment extensions: an administrator can limit the extensions of attached files in Admin > System settings (`allowed_attachment_extensions`).
@@ -146,13 +152,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Native mobile SSO: server-mediated PKCE sign-in works out of the box for native clients whenever SSO is enabled on Speakr, through `/api/v1/auth/native-config` and `/api/v1/auth/sso/exchange`. Deployments that prefer direct OIDC sign-in from the client can configure `SSO_NATIVE_CLIENT_ID` (and `SSO_NATIVE_SERVER_FLOW`) in `.env`.
     - Database and API performance: added 15 missing indexes on foreign keys across recordings, events, shares, speakers, folders, tags, tokens and templates (`0016_hot_foreign_key_indexes`). The startup check for unindexed Inquire recordings now uses a single SQL anti-join instead of scanning every recording row. Listing recordings, reading the changes feed, searching and fetching `/api/v1/stats` avoid loading full transcript, summary and embedding columns when they are not needed, and bulk recording, tag and speaker operations now batch their database queries.
     - Web app responsiveness: startup fetches no longer wait on initial-prompt templates before loading the library, background polling for notifications, reprocessing, the job queue, admin jobs and summary follow-ups pauses while the browser tab is hidden and refreshes when the tab returns to the foreground, and redundant reactive watchers were removed.
-
-!!! info "Version 0.12.5 - file attachments, speaker stats in the Summary tab"
-    - File attachments: the owner of a recording can attach files, such as slides, an agenda or a spreadsheet. The files are listed in a Files section of the Notes tab, and everyone with access to the recording can download them. Attachments are off by default and are switched on in Admin > System settings (`enable_attachments`). The default limits of 10 MB per file and 20 files per recording can be changed in System settings. Files can be included in a public share link with an option on the link. See the [files guide](https://murtaza-nasir.github.io/speakr/user-guide/transcripts/#files) and the [attachment settings](https://murtaza-nasir.github.io/speakr/admin-guide/system-settings/#recording-attachments).
-    - Speaker stats: the stats of a recording are in a folded section of the Summary tab, in place of the Stats tab. The length, the number of speakers and the word count are shown in the heading of the closed section.
-    - Account preferences: speaker stats can be hidden, and the stats section and the files section can each be placed at the top or at the bottom of the tab.
-    - Merge: when recordings are merged and the originals are deleted, the files of the originals are moved to the merged recording. A merge is refused when the recordings together have more files than the limit per recording.
-    - Processing queue: the panel is closed when the last row is cleared.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
