@@ -137,6 +137,8 @@ The order can matter - start with format tags, then add focus tags for best resu
 
 ### Using Docker (Recommended)
 
+You need Docker Engine 20.10 or later and Docker Compose 2.0 or later, on a linux/amd64 or linux/arm64 host, with at least 4GB of RAM (8GB recommended), about 20GB of free disk space, and TCP port 8899 free on the host. The commands below use `wget`; where it is not installed (for example on a stock macOS install), download the same URLs with `curl -o <file> <url>` instead. The [Installation Guide](https://murtaza-nasir.github.io/speakr/getting-started/installation) lists the full production requirements.
+
 ```bash
 # Create project directory
 mkdir speakr && cd speakr
