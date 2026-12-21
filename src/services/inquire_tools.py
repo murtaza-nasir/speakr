@@ -13,8 +13,8 @@ from datetime import date, datetime
 
 from src.database import db
 from src.models import Recording
-from src.services.embeddings import (basic_text_search_chunks, semantic_search_chunks, search_mode_of,
-                                     SEARCH_MODE_KEYWORD)
+from src.services.embeddings import (basic_text_search_chunks, query_embedding_cache,
+                                     semantic_search_chunks, search_mode_of, SEARCH_MODE_KEYWORD)
 from src.utils.search import text_contains, transcript_contains
 
 
@@ -132,6 +132,8 @@ class ToolContext:
         # prompt's length limit can be cited like the prompt's own lines.
         self.marked_ids = set(marked_ids or ())
         self._labels = None
+        # Query embeddings shared by the semantic searches of this agent run.
+        self.query_embedding_cache = {}
         # Why a semantic search of this request ran as a keyword search
         # (the embeddings are unavailable, #723); None while none did.
         self.keyword_fallback_reason = None
@@ -224,7 +226,8 @@ def tool_search_transcripts(ctx, args):
         search_type = 'keyword'
         keyword_ids = {c.id for c, _s in results if c}
     else:
-        results = semantic_search_chunks(ctx.user_id, query, filters, top_k)
+        with query_embedding_cache(getattr(ctx, 'query_embedding_cache', None)):
+            results = semantic_search_chunks(ctx.user_id, query, filters, top_k)
         search_type = 'semantic'
         search_mode, reason = search_mode_of(results)
         if search_mode == SEARCH_MODE_KEYWORD:

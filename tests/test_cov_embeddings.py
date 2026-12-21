@@ -1475,3 +1475,188 @@ def test_cooldown_skips_healthy_provider_until_expiry_and_says_so(api_emb, caplo
 def test_cooldown_default_is_thirty_seconds(api_emb):
     assert "EMBEDDING_API_COOLDOWN_SECONDS" not in os.environ
     assert api_emb._API_EMBED_COOLDOWN_SECONDS == 30
+
+
+# ---------------------------------------------------------------------------
+# Semantic search read path (PERF-3): SQL access, tag dedupe, deferred content
+# ---------------------------------------------------------------------------
+
+def test_semantic_search_keeps_access_in_sql_without_an_id_list(api_emb):
+    with app.app_context():
+        user = _make_user()
+        owner = _make_user()
+        own = _make_recording(user, transcription="seed")
+        other = _make_recording(owner, transcription="seed")
+        _seed_chunks(api_emb, user, own, ["visible keyword text"])
+        _seed_chunks(api_emb, owner, other, ["hidden keyword text"])
+        query_vec = np.ones(4, dtype=np.float32)
+        with patch.object(api_emb, "get_accessible_recording_ids",
+                          side_effect=AssertionError("access ids materialized")), \
+                patch.object(api_emb, "_api_embed", return_value=[query_vec]):
+            semantic = api_emb.semantic_search_chunks(user.id, "q", top_k=5)
+            basic = api_emb.basic_text_search_chunks(user.id, "keyword", top_k=5)
+        assert [chunk.recording_id for chunk, _score in semantic] == [own.id]
+        assert semantic[0][0].content == "visible keyword text"
+        assert [chunk.recording_id for chunk, _score in basic] == [own.id]
+
+
+def test_tag_filter_does_not_duplicate_chunks_for_multiple_tags(api_emb):
+    from src.models import RecordingTag, Tag
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["tagged one", "tagged two"])
+        tags = [Tag(name=f"cov-multi-{os.getpid()}-{user.id}-{i}", user_id=user.id) for i in range(2)]
+        db.session.add_all(tags)
+        db.session.commit()
+        for tag in tags:
+            db.session.add(RecordingTag(recording_id=rec.id, tag_id=tag.id))
+        db.session.commit()
+        filters = {"tag_ids": [tag.id for tag in tags]}
+        query_vec = np.ones(4, dtype=np.float32)
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]):
+            semantic = api_emb.semantic_search_chunks(user.id, "q", filters, top_k=5)
+        basic = api_emb.basic_text_search_chunks(user.id, "tagged", filters, top_k=5)
+        assert len(semantic) == 2
+        assert len({chunk.id for chunk, _score in semantic}) == 2
+        assert len(basic) == 2
+        assert len({chunk.id for chunk, _score in basic}) == 2
+
+
+def test_semantic_many_defers_chunk_content_from_the_ranking_select(api_emb):
+    from sqlalchemy import inspect as sa_inspect
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["one", "two", "three"])
+        contents = {chunk.id: chunk.content for chunk in TranscriptChunk.query.all()}
+        user_id, rec_id = user.id, rec.id
+        db.session.expunge_all()
+        query_vec = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]):
+            with _captured_statements() as statements:
+                batches = api_emb.semantic_search_chunks_many(user_id, ["q"], top_k=1)
+
+        chunk_statements = [
+            statement for statement in statements
+            if statement.lstrip().lower().startswith("select")
+            and "transcript_chunk" in statement.lower()
+        ]
+        assert len(chunk_statements) == 1
+        ranking_sql = chunk_statements[0].lower()
+        assert "transcript_chunk.embedding" in ranking_sql
+        assert "transcript_chunk.content" not in ranking_sql
+        chunk, _score = batches[0][0]
+        assert "content" in sa_inspect(chunk).unloaded
+        assert chunk.content == contents[chunk.id]
+        assert chunk.recording.id == rec_id
+
+
+def test_single_semantic_search_prefetches_selected_chunk_content_once(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["first chunk", "second chunk", "third chunk"])
+        contents = {chunk.id: chunk.content for chunk in TranscriptChunk.query.all()}
+        user_id = user.id
+        db.session.expunge_all()
+        query_vec = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]):
+            with _captured_statements() as statements:
+                results = api_emb.semantic_search_chunks(user_id, "q", top_k=1)
+
+        chunk_statements = [
+            statement for statement in statements
+            if statement.lstrip().lower().startswith("select")
+            and "transcript_chunk" in statement.lower()
+        ]
+        # One ranking select without content, then one select for the top chunk's text.
+        assert len(chunk_statements) == 2
+        assert "transcript_chunk.content" not in chunk_statements[0].lower()
+        assert "transcript_chunk.content" in chunk_statements[1].lower()
+        assert len(results) == 1
+        chunk, _score = results[0]
+        assert chunk.content == contents[chunk.id]
+        db.session.expunge_all()
+        with _captured_statements() as statements:
+            assert chunk.content == contents[chunk.id]
+        assert statements == []
+
+
+def test_semantic_many_memoizes_duplicate_query_texts_within_a_call(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        alpha = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        beta = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
+        for index, (content, vector) in enumerate((("alpha", alpha), ("beta", beta))):
+            db.session.add(TranscriptChunk(
+                recording_id=rec.id, user_id=user.id, chunk_index=index,
+                content=content, embedding=api_emb.serialize_embedding(vector)))
+        db.session.commit()
+        with patch.object(api_emb, "_api_embed", return_value=[alpha, beta]) as embed:
+            batches = api_emb.semantic_search_chunks_many(
+                user.id, ["same", "same", "other"], top_k=1)
+        api_emb.prefetch_chunk_content(batches)
+        db.session.expunge_all()
+    embed.assert_called_once()
+    assert embed.call_args.args[0] == ["same", "other"]
+    assert len(batches) == 3
+    assert [chunk.content for batch in batches for chunk, _score in batch] == [
+        "alpha", "alpha", "beta"]
+
+
+def test_query_embedding_cache_is_scoped_to_its_context_and_configuration(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["alpha text"])
+        query_vec = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        cache = {}
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]) as embed:
+            with api_emb.query_embedding_cache(cache):
+                first = api_emb.semantic_search_chunks(user.id, "same query", top_k=1)
+                second = api_emb.semantic_search_chunks(user.id, "same query", top_k=1)
+            assert embed.call_count == 1
+            assert first[0][0].id == second[0][0].id
+            assert set(cache) == {
+                (True, api_emb.EMBEDDING_IDENTIFIER, api_emb.EMBEDDING_DIMENSIONS, "same query")
+            }
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]) as embed_outside:
+            api_emb.semantic_search_chunks(user.id, "same query", top_k=1)
+        assert embed_outside.call_count == 1
+
+
+def test_query_embedding_cache_keeps_no_failed_vector(api_emb):
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["alpha text"])
+        query_vec = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        cache = {}
+        with api_emb.query_embedding_cache(cache):
+            with patch.object(api_emb, "_api_embed", return_value=[]):
+                failed = api_emb.semantic_search_chunks(user.id, "retry query", top_k=1)
+            assert api_emb.search_mode_of(failed) == ("keyword", "embedding_api_unavailable")
+            assert cache == {}
+            with patch.object(api_emb, "_api_embed", return_value=[query_vec]) as embed:
+                worked = api_emb.semantic_search_chunks(user.id, "retry query", top_k=1)
+            assert embed.call_count == 1
+            assert api_emb.search_mode_of(worked) == ("semantic", None)
+            assert len(cache) == 1
+
+
+def test_inquire_tool_reuses_query_embeddings_across_calls(api_emb):
+    from src.services.inquire_tools import ToolContext, tool_search_transcripts
+    with app.app_context():
+        user = _make_user()
+        rec = _make_recording(user, transcription="seed")
+        _seed_chunks(api_emb, user, rec, ["budget freeze"])
+        ctx = ToolContext(user.id, {}, {rec.id}, {"transcripts": True})
+        query_vec = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        with patch.object(api_emb, "_api_embed", return_value=[query_vec]) as embed:
+            first = tool_search_transcripts(ctx, {"query": "budget", "mode": "semantic"})
+            second = tool_search_transcripts(ctx, {"query": "budget", "mode": "semantic"})
+    assert embed.call_count == 1
+    assert first["result_count"] == 1 == second["result_count"]
+    assert first["results"][0]["snippet"] == "budget freeze"

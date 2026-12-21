@@ -7,9 +7,13 @@ import re
 import threading
 import time
 import random
+from contextlib import contextmanager
+from contextvars import ContextVar
 from urllib.parse import urlsplit
 import numpy as np
 from flask import current_app
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.orm import defer
 from sqlalchemy.orm.attributes import set_committed_value
 
 try:
@@ -32,7 +36,8 @@ if cosine_similarity is None:
 
 from src.database import db
 from src.models import Recording, TranscriptChunk, RecordingTag
-from src.services.recording_scope import get_accessible_recording_ids
+from src.services.recording_scope import (  # noqa: F401 - get_accessible_recording_ids is re-exported
+    get_accessible_recording_ids, scope_condition)
 from src.utils.search import text_contains
 from src.utils.error_text import describe_error
 from src.utils.secret_env import secret_from_env
@@ -506,26 +511,24 @@ def _attach_recordings(scored_chunks):
 def _searchable_chunks_query(user_id, filters=None):
     """The chunk query over every recording the user may search, with `filters` applied.
 
-    Returns None when the user can reach no recording, or when no tag id of
-    the tag filter names a tag the user can see. Callers add the
-    embedding-presence condition they need; the text fallback does not.
+    Returns None when no tag id of the tag filter names a tag the user can
+    see. Callers add the embedding-presence condition they need; the text
+    fallback does not.
     """
-    # Get all accessible recording IDs (own + shared)
-    accessible_recording_ids = get_accessible_recording_ids(user_id)
-
-    if not accessible_recording_ids:
-        return None
-
-    # Build base query for chunks from accessible recordings with eager loading
+    # The access rule stays in SQL as a subquery, so a large library does not
+    # materialize every accessible recording id into a Python list first.
+    accessible_recordings = db.session.query(Recording.id).filter(
+        scope_condition(user_id, 'all')
+    )
     chunks_query = TranscriptChunk.query.filter(
-        TranscriptChunk.recording_id.in_(accessible_recording_ids)
+        TranscriptChunk.recording_id.in_(accessible_recordings)
     )
 
-    # Apply filters if provided. The tag, speaker, and date filters all need
-    # a join to Recording; join it at most once so combining more than one of
-    # them does not raise a duplicate-JOIN / ambiguous-relationship error.
+    # Apply filters if provided. Speaker and date filters need a join to
+    # Recording; join it at most once. Tags and folders use subqueries on
+    # recording_id so multiple labels cannot duplicate chunk rows.
     if filters:
-        if (filters.get('tag_ids') or filters.get('speaker_names')
+        if (filters.get('speaker_names')
                 or filters.get('date_from') or filters.get('date_to')):
             chunks_query = chunks_query.join(Recording)
 
@@ -537,9 +540,12 @@ def _searchable_chunks_query(user_id, filters=None):
             tag_ids = sorted(visible_tag_ids(user_id, filters['tag_ids']))
             if not tag_ids:
                 return None
-            chunks_query = chunks_query.join(
-                RecordingTag, Recording.id == RecordingTag.recording_id
-            ).filter(RecordingTag.tag_id.in_(tag_ids))
+            tagged_recordings = db.session.query(RecordingTag.recording_id).filter(
+                RecordingTag.tag_id.in_(tag_ids)
+            )
+            chunks_query = chunks_query.filter(
+                TranscriptChunk.recording_id.in_(tagged_recordings)
+            )
 
         if filters.get('folder_ids'):
             from src.services.library_labels import visible_folder_condition
@@ -745,7 +751,70 @@ def _chunk_vectors(chunks, expected_dim):
 
     if not kept_vectors:
         return kept_chunks, None
-    return kept_chunks, np.vstack(kept_vectors)
+    # Fill one contiguous matrix instead of vstack() copying every row again.
+    matrix = np.empty((len(kept_vectors), int(expected_dim)), dtype=np.float32)
+    for row_index, vector in enumerate(kept_vectors):
+        matrix[row_index] = vector
+    return kept_chunks, matrix
+
+
+# Per-run memoization of query embeddings. The value lives in a ContextVar
+# and is only set by query_embedding_cache(), so it never leaks across
+# requests, threads or worker processes and is discarded when the run ends.
+_QUERY_EMBEDDING_CACHE = ContextVar('speakr_query_embedding_cache', default=None)
+
+
+@contextmanager
+def query_embedding_cache(cache=None):
+    """Share query embeddings across searches of one Inquire run.
+
+    The cache is scoped to this context and its dict, keyed by the embedding
+    configuration and the query text. Callers create one dict per request or
+    agent run and pass it here around each search so repeated queries do not
+    call the embedding provider again. A fresh dict is used when None.
+    """
+    if cache is None:
+        cache = {}
+    token = _QUERY_EMBEDDING_CACHE.set(cache)
+    try:
+        yield cache
+    finally:
+        _QUERY_EMBEDDING_CACHE.reset(token)
+
+
+def _embedding_cache_key(query):
+    """Cache key for a query vector under the current embedding configuration."""
+    return (bool(USE_API_EMBEDDINGS), EMBEDDING_IDENTIFIER, EMBEDDING_DIMENSIONS, query)
+
+
+def prefetch_chunk_content(results):
+    """Load the deferred content of returned chunks in one query.
+
+    The ranking query defers TranscriptChunk.content so chunks outside the
+    top-k are never read. This fills the content of the chunks that survived
+    for every result batch, avoiding one lazy SELECT per chunk.
+    """
+    pending = []
+    seen_ids = set()
+    for batch in results or ():
+        for chunk, _score in batch or ():
+            if not isinstance(chunk, TranscriptChunk) or chunk.id in seen_ids:
+                continue
+            state = sa_inspect(chunk, raiseerr=False)
+            if state is not None and 'content' in state.unloaded:
+                seen_ids.add(chunk.id)
+                pending.append(chunk)
+    if not pending:
+        return
+    contents = {
+        chunk_id: content
+        for chunk_id, content in db.session.query(
+            TranscriptChunk.id, TranscriptChunk.content
+        ).filter(TranscriptChunk.id.in_(seen_ids)).all()
+    }
+    for chunk in pending:
+        if chunk.id in contents:
+            set_committed_value(chunk, 'content', contents[chunk.id])
 
 
 def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
@@ -801,42 +870,68 @@ def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
         if cosine_similarity is None:
             return keyword_fallback('cosine_similarity_unavailable')
 
-        # Embed the whole batch in one call (via API or local model). Attribute
-        # the API call to the searching user so embedding cost tracking shows
-        # who issued the query.
-        if USE_API_EMBEDDINGS:
-            query_vectors = _api_embed(queries, user_id=user_id, input_type="query")
-            if len(query_vectors) != len(queries):
-                return keyword_fallback('embedding_api_unavailable')
-        else:
-            model = get_embedding_model()
-            if not model:
-                return keyword_fallback('local_model_unavailable')
-            query_vectors = model.encode(queries)
+        # Embed only the unique query texts not already in this run's cache.
+        # Attribute the API call to the searching user so embedding cost
+        # tracking shows who issued the query.
+        cache = _QUERY_EMBEDDING_CACHE.get()
+        if cache is None:
+            cache = {}
+        keys = [_embedding_cache_key(query) for query in queries]
+        missing_queries = []
+        missing_keys = []
+        missing_seen = set()
+        for key, query in zip(keys, queries):
+            if key in cache or key in missing_seen:
+                continue
+            missing_seen.add(key)
+            missing_queries.append(query)
+            missing_keys.append(key)
+
+        if missing_queries:
+            if USE_API_EMBEDDINGS:
+                new_vectors = _api_embed(missing_queries, user_id=user_id, input_type="query")
+                if len(new_vectors) != len(missing_queries):
+                    return keyword_fallback('embedding_api_unavailable')
+            else:
+                model = get_embedding_model()
+                if not model:
+                    return keyword_fallback('local_model_unavailable')
+                new_vectors = model.encode(missing_queries)
+                if len(new_vectors) != len(missing_queries):
+                    raise ValueError("embedding model returned a wrong number of query vectors")
+            for key, vector in zip(missing_keys, new_vectors):
+                cache[key] = np.array(vector, dtype=np.float32, copy=True)
+
+        query_vectors = [cache[key] for key in keys]
 
         chunks_query = _searchable_chunks_query(user_id, filters)
         if chunks_query is None:
             return empty_results()
 
-        # Get chunks that have embeddings
-        chunks = chunks_query.filter(TranscriptChunk.embedding.isnot(None)).all()
+        # Rank with content deferred: only the chunks that survive top-k need
+        # their text loaded.
+        chunks = (chunks_query
+                  .options(defer(TranscriptChunk.content))
+                  .filter(TranscriptChunk.embedding.isnot(None))
+                  .all())
         if not chunks:
             return empty_results()
 
-        expected_dim = int(np.asarray(query_vectors[0]).shape[0])
+        expected_dim = int(query_vectors[0].shape[0])
         kept_chunks, embeddings_matrix = _chunk_vectors(chunks, expected_dim)
         if embeddings_matrix is None:
             return empty_results()
 
         # One sklearn call scores every query against the same matrix. It
         # replaces one call per query over an identical stack of vectors.
-        query_matrix = np.vstack([np.asarray(v, dtype=np.float32) for v in query_vectors])
+        query_matrix = np.asarray(query_vectors, dtype=np.float32)
         similarities = cosine_similarity(query_matrix, embeddings_matrix)
 
         results = []
         for row in similarities:
             order = _top_k_order(row, top_k)
-            results.append(_attach_recordings(SearchResults([(kept_chunks[i], float(row[i])) for i in order])))
+            results.append(SearchResults([(kept_chunks[i], float(row[i])) for i in order]))
+        _attach_recordings([pair for result in results for pair in result])
         return results
 
     except Exception as e:
@@ -860,7 +955,9 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
         similarities, or keyword match ratios when search_mode is 'keyword'
         (the embeddings are unavailable; see search_mode_of()).
     """
-    return semantic_search_chunks_many(user_id, [query], filters, top_k)[0]
+    results = semantic_search_chunks_many(user_id, [query], filters, top_k)
+    prefetch_chunk_content(results)
+    return results[0]
 
 # --- Helper Functions for Document Processing ---
 
