@@ -17,10 +17,15 @@ import uuid
 from contextlib import contextmanager
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
+from sqlalchemy import or_
+
 from src.models import User, Recording, Tag, RecordingTag
+from src.models.audit import AuditEvent
 
 from tests.support import login as _login
 
@@ -31,12 +36,38 @@ app.config["WTF_CSRF_ENABLED"] = False
 # Helpers
 # --------------------------------------------------------------------------- #
 
+_MADE = {'users': [], 'recordings': []}
+
+
+@pytest.fixture(autouse=True)
+def _drop_made_rows():
+    for ids in _MADE.values():
+        ids.clear()
+    yield
+    with app.app_context():
+        db.session.rollback()
+        uids, rids = _MADE['users'], _MADE['recordings']
+        AuditEvent.query.filter(
+            or_(AuditEvent.recording_id.in_(rids), AuditEvent.actor_user_id.in_(uids),
+                AuditEvent.target_user_id.in_(uids))).delete(synchronize_session=False)
+        for uid in uids:
+            for rec in Recording.query.filter_by(user_id=uid).all():
+                db.session.delete(rec)
+        db.session.commit()
+        for uid in _MADE['users']:
+            row = db.session.get(User, uid)
+            if row is not None:
+                db.session.delete(row)
+        db.session.commit()
+
+
 def _mk_user(prefix="mx", quota_mb=None):
     suffix = uuid.uuid4().hex[:8]
     user = User(username=f"{prefix[:11]}_{suffix}", email=f"{prefix}_{suffix}@local.test", password="x",
                 storage_quota_mb=quota_mb)
     db.session.add(user)
     db.session.commit()
+    _MADE['users'].append(user.id)
     return user
 
 
@@ -51,6 +82,7 @@ def _mk_recording(user, **kwargs):
     )
     db.session.add(rec)
     db.session.commit()
+    _MADE['recordings'].append(rec.id)
     return rec
 
 
@@ -1523,9 +1555,6 @@ def test_merge_quota_sums_the_owned_sources():
 # Merge follow-ups: the quota sentence, the worker quota check, the audit actor
 # and the file count of the list
 # --------------------------------------------------------------------------- #
-
-import pytest
-
 
 @pytest.mark.parametrize("flags", [{}, {"delete_originals": True}, {"remove_original_audio": True}])
 def test_merge_quota_refusal_has_a_sentence_about_the_merge(flags):
