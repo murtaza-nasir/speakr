@@ -20,7 +20,7 @@ from src.utils.localization import translate, api_error
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
-from src.services.assistant_events import FilterError, checked_filters, filters_from_request
+from src.services.assistant_events import FilterError, checked_filters, filters_from_request, sse
 from src.services.embeddings import (get_accessible_recording_ids, prefetch_chunk_content,
                                      query_embedding_cache, semantic_search_chunks,
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
@@ -300,7 +300,7 @@ def inquire_stream(user, data, mode='auto', tool_names=None):
     # Enhanced query processing with enrichment and debugging
     def create_status_response(status, message):
         """Helper to create SSE status updates"""
-        return f"data: {json.dumps({'status': status, 'message': message})}\n\n"
+        return sse({'status': status, 'message': message})
     
     # The filters of the request: speaker names found in the question narrow
     # the search below, not the recordings a direct read may reach.
@@ -617,7 +617,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     app.logger.info(f"Broader search returned {len(chunk_results)} total chunks")
             
             if keyword_reasons:
-                yield f"data: {json.dumps({'search_mode': SEARCH_MODE_KEYWORD, 'degraded_reason': keyword_reasons[0]})}\n\n"
+                yield sse({'search_mode': SEARCH_MODE_KEYWORD, 'degraded_reason': keyword_reasons[0]})
             score_label = 'keyword match' if keyword_reasons else 'similarity'
 
             # Build context from retrieved chunks
@@ -899,8 +899,8 @@ Order your response with notes from the most recent meetings first. Always use p
                                     else:
                                         # Recording not found or no permission
                                         error_msg = f"\n\nError: Unable to access full transcript for recording {recording_id}. Recording may not exist or you may not have permission."
-                                        yield f"data: {json.dumps({'delta': error_msg})}\n\n"
-                                        yield f"data: {json.dumps({'end_of_stream': True})}\n\n"
+                                        yield sse({'delta': error_msg})
+                                        yield sse({'end_of_stream': True})
                                         return
                                         
                             except (ValueError, IndexError):
@@ -912,7 +912,7 @@ Order your response with notes from the most recent meetings first. Always use p
                     # Split visible and thinking text, keeping partial tags
                     # buffered across chunks and preserving their order.
                     for kind, text in thinking_filter.feed_events(content):
-                        yield f"data: {json.dumps({kind: text})}\n\n"
+                        yield sse({kind: text})
 
             # This loop reads the stream itself, so its usage is recorded
             # here; the LLM service records non-streaming calls only.
@@ -920,16 +920,16 @@ Order your response with notes from the most recent meetings first. Always use p
 
             # Handle any remaining content
             for kind, text in thinking_filter.flush_events():
-                yield f"data: {json.dumps({kind: text})}\n\n"
+                yield sse({kind: text})
 
-            yield f"data: {json.dumps({'end_of_stream': True})}\n\n"
+            yield sse({'end_of_stream': True})
 
         except TokenBudgetExceeded as e:
             app.logger.warning(f"Token budget exceeded for user {user_id}: {e}")
-            yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+            yield sse({'error': str(e), 'budget_exceeded': True})
         except Exception as e:
             log_failure(app.logger, 'error', f"Error in enhanced chat generation for user {user_id}", e)
-            yield f"data: {json.dumps({'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())})}\n\n"
+            yield sse({'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())})
         finally:
             ctx.pop()
 
