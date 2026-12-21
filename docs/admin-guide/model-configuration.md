@@ -272,7 +272,7 @@ CHAT_MODEL_NAME=openai/gpt-4o
 | `CHAT_MODEL_BASE_URL` + `CHAT_MODEL_NAME` set | Uses a dedicated chat server; no key is sent unless `CHAT_MODEL_API_KEY` is set (suits a local server) |
 | All `CHAT_MODEL_*` variables set | Uses fully dedicated chat configuration |
 
-The text model's key is sent only to the text model's server. For a chat model on another server, `CHAT_MODEL_API_KEY` is used, or no key.
+`TEXT_MODEL_API_KEY` is sent only to the server of `TEXT_MODEL_BASE_URL`, also when a text profile is assigned in System Settings. For a chat model on another server, `CHAT_MODEL_API_KEY` is used, or no key.
 
 ### GPT-5 Settings for Chat
 
@@ -372,7 +372,7 @@ A dedicated translation model needs `TRANSLATION_MODEL_NAME` and either its own 
 | `TRANSLATION_MODEL_BASE_URL` + `TRANSLATION_MODEL_NAME` set | Uses a dedicated translation server; no key is sent unless `TRANSLATION_MODEL_API_KEY` is set (suits a local server) |
 | All `TRANSLATION_MODEL_*` variables set | Uses fully dedicated translation configuration |
 
-The text model's key is sent only to the text model's server. For a translation model on another server, set `TRANSLATION_MODEL_API_KEY`, or leave it unset for a local server that needs no authentication.
+`TEXT_MODEL_API_KEY` is sent only to the server of `TEXT_MODEL_BASE_URL`, also when a text profile is assigned in System Settings. For a translation model on another server, set `TRANSLATION_MODEL_API_KEY`, or leave it unset for a local server that needs no authentication.
 
 ### Example Configuration
 
