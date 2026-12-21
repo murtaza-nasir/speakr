@@ -92,8 +92,9 @@ from src.utils.dates import MeetingDateError, parse_meeting_date, to_utc_naive
 from src.utils.log_filters import loggable_error, loggable_locator, loggable_path
 from src.utils.ffmpeg_utils import FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError
 from src.utils.ffprobe import (
-    FFProbeError, get_codec_info, get_creation_date, get_duration, has_audio_stream,
-    probe_rejected_input, try_repair_malformed_webm,
+    FFProbeError, creation_date_from_probe, get_codec_info, get_creation_date, get_duration,
+    has_audio_stream, mp3_duration_is_estimated_from_probe, probe_rejected_input,
+    try_repair_malformed_webm,
 )
 from src.utils.filenames import shorten_filename
 from src.utils.localization import api_error, format_number, translate
@@ -103,6 +104,9 @@ from src.utils.mime import stored_media_mime
 # Extensions taken as video before (or without) a probe: the size limit
 # before the upload is saved, and the fallback when the probe fails.
 VIDEO_EXTENSIONS = frozenset({'.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v', '.wmv', '.flv', '.ts', '.mts'})
+
+# No probed duration to hand the chunking check: it measures the file itself.
+_DURATION_NOT_PROBED = object()
 
 
 def _discard_staging(path):
@@ -1471,8 +1475,10 @@ def ingest(
             return jsonify(api_error('upload_canceled')), 409
 
         # An empty part has nothing to decode: refuse it before the probe and
-        # the conversion (#482).
-        if os.path.getsize(filepath) == 0:
+        # the conversion (#482). The size before a probe repair is also what
+        # the chunking check sees: a repaired WebM is smaller than the upload.
+        staged_file_size = os.path.getsize(filepath)
+        if staged_file_size == 0:
             current_app.logger.info(f"Upload refused for user {owner.id}: the file is empty")
             _discard_staging(filepath)
             return jsonify(api_error('empty_file')), 400
@@ -1481,19 +1487,33 @@ def ingest(
         # repair a malformed WebM in place (#340). The duplicate lookup itself
         # waits for the kept span, which needs the probe.
 
-        # --- Convert files only when chunking is needed ---
-
-        # Check if chunking will be needed for this file (uses connector-aware logic)
-        needs_chunking_for_processing = bool(
-            chunking_service and
-            chunking_service.needs_chunking(filepath, USE_ASR_ENDPOINT, connector_specs)
-        )
-
         upload_probe = probe_upload(filepath=filepath, original_filename=original_filename)
         codec_info = upload_probe.codec_info
         probed_filepath = filepath
         probe_error = upload_probe.probe_error
         has_video = upload_probe.has_video
+
+        # --- Convert files only when chunking is needed ---
+
+        # Check if chunking will be needed for this file (uses connector-aware
+        # logic). The probe above already read the duration; only when it could
+        # not give one (an unfixed or duration-less container, or a failed
+        # probe) does the check measure the file itself. A repaired WebM was
+        # unreadable to it before, so its duration stays unknown.
+        known_chunk_duration = _DURATION_NOT_PROBED
+        if codec_info is not None:
+            if getattr(codec_info, 'repaired', False):
+                known_chunk_duration = None
+            elif codec_info.get('duration') is not None:
+                known_chunk_duration = codec_info.get('duration')
+        chunking_kwargs = {'file_size': staged_file_size}
+        if known_chunk_duration is not _DURATION_NOT_PROBED:
+            chunking_kwargs['known_duration'] = known_chunk_duration
+        needs_chunking_for_processing = bool(
+            chunking_service and
+            chunking_service.needs_chunking(
+                filepath, USE_ASR_ENDPOINT, connector_specs, **chunking_kwargs)
+        )
 
         size_recheck = recheck_size_after_probe(
             codec_info=codec_info,
@@ -1667,6 +1687,10 @@ def ingest(
         if conversion_deferred and not retain_video:
             from src.services.transcription.registry import asr_endpoint_in_use
             from src.services.upload_conversion import conversion_settings
+            # The probe that describes the file also answered the MP3 header
+            # warning; reuse it instead of probing the same file again for it.
+            mp3_estimated = (mp3_duration_is_estimated_from_probe(codec_info)
+                             if filepath == probed_filepath else None)
             gate = dict(
                 codec_info=codec_info,
                 is_asr_endpoint=asr_endpoint_in_use(),
@@ -1676,6 +1700,7 @@ def ingest(
                 # keeps (secure_filename drops a name without ASCII letters),
                 # and the convert job reads the stored one.
                 stored_extension=os.path.splitext(_stored_file_name(original_filename, filepath))[1],
+                mp3_estimated=mp3_estimated,
             )
             needs_convert_job = needs_conversion_for_upload(
                 filepath, needs_chunking=needs_chunking_for_processing,
@@ -1872,7 +1897,12 @@ def ingest(
 
         # Fall back to file metadata (creation_time, date tags, etc.)
         if not meeting_date:
-            meeting_date = to_utc_naive(get_creation_date(filepath, use_file_mtime=False))
+            raw_probe = getattr(codec_info, 'probe_data', None)
+            if filepath == probed_filepath and isinstance(raw_probe, dict):
+                meeting_date = to_utc_naive(creation_date_from_probe(
+                    raw_probe, filename=filepath, use_file_mtime=False))
+            else:
+                meeting_date = to_utc_naive(get_creation_date(filepath, use_file_mtime=False))
             if meeting_date:
                 current_app.logger.info(f"Using file metadata creation date: {meeting_date}")
 
