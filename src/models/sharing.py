@@ -110,8 +110,9 @@ class InternalShare(db.Model):
 
         Usernames follow show_usernames_in_ui unless the caller passes the
         already-read value as show_usernames. recipient_named is for the
-        owner of the recording, who is given the recipient's username while
-        usernames are hidden; any other viewer gets null for both names.
+        owner of the recording and for the person who granted the share, who
+        are given the recipient's username while usernames are hidden; any
+        other viewer gets null for both names.
         """
         from src.services import user_lookup
         shown = _self.SHOW_USERNAMES_IN_UI if show_usernames is None else show_usernames

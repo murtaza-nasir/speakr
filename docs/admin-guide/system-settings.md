@@ -438,7 +438,7 @@ Beyond the UI-configurable settings above, several environment variables in your
 
 **ENABLE_INTERNAL_SHARING**: Controls user-to-user sharing capabilities. Set to `true` to enable internal sharing features, allowing users to share recordings with specific colleagues. Required for group functionality. Default: `false`.
 
-**SHOW_USERNAMES_IN_UI**: Controls whether the owner's username is displayed on recordings shared with a user. While the value is `false`, a recipient also cannot see the usernames of the other recipients. The owner of a recording always sees the usernames of its recipients. Default: `false`. While `USER_SEARCH_SCOPE` is not set, it also sets who users can find when sharing: `everyone` when `true`, `exact` when `false`.
+**SHOW_USERNAMES_IN_UI**: Controls whether the owner's username is displayed on recordings shared with a user. While the value is `false`, a recipient also cannot see the usernames of the other recipients. The owner of a recording always sees the usernames of its recipients, and a person who shares a recording onward always sees the usernames of the people they added. Default: `false`. While `USER_SEARCH_SCOPE` is not set, it also sets who users can find when sharing: `everyone` when `true`, `exact` when `false`.
 
 **USER_SEARCH_SCOPE**: Who a user can find in the share window by typing part of a username. One of `everyone`, `groups` (only people in one of the user's groups) or `exact` (the full username or the full email address is needed). Default: follows `SHOW_USERNAMES_IN_UI`. See [Who Users Can Find](#who-users-can-find).
 

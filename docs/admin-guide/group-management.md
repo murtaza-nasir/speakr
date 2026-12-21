@@ -32,7 +32,7 @@ After modifying `.env`, restart your Speakr instance for changes to take effect.
 
 ### Privacy Considerations
 
-Two settings affect the entire instance. `SHOW_USERNAMES_IN_UI` controls whether the owner's username is displayed on recordings shared with a user. While the value is `false`, a recipient also cannot see the usernames of the other recipients. The owner of a recording always sees the usernames of its recipients. `USER_SEARCH_SCOPE` controls who a user can find in the share window by typing part of a username:
+Two settings affect the entire instance. `SHOW_USERNAMES_IN_UI` controls whether the owner's username is displayed on recordings shared with a user. While the value is `false`, a recipient also cannot see the usernames of the other recipients. The owner of a recording always sees the usernames of its recipients, and a person who shares a recording onward always sees the usernames of the people they added. `USER_SEARCH_SCOPE` controls who a user can find in the share window by typing part of a username:
 
 - `everyone`: any account. This suits small, trusted instances where everyone knows each other.
 - `groups`: only people who share a group with the user. Anyone else is found by full username or full email address.

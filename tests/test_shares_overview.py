@@ -200,8 +200,9 @@ def more_people(world):
 
 
 # With usernames hidden, the owner of a recording still sees who it is shared
-# with. Anybody else, a person who may share it onward included, gets no name:
-# not the owner's and not another recipient's (#864).
+# with, and a person who shared it onward sees the people they added. Apart
+# from that nobody gets a name: not the owner's and not another recipient's
+# (#864).
 
 def test_shares_internal_names_the_recipients_to_the_owner_with_usernames_hidden(world, monkeypatch):
     _username_setting(monkeypatch, False)
@@ -259,7 +260,7 @@ def test_overview_names_the_recipients_to_the_owner_with_usernames_hidden(world,
     assert body["shared_with_me"][0]["owner_username"] is None
 
 
-def test_overview_gives_a_resharer_no_names_with_usernames_hidden(more_people, monkeypatch):
+def test_overview_names_to_a_resharer_only_the_people_they_added_with_usernames_hidden(more_people, monkeypatch):
     world = more_people
     _username_setting(monkeypatch, False)
     names = _names_for(world)
@@ -268,14 +269,15 @@ def test_overview_gives_a_resharer_no_names_with_usernames_hidden(more_people, m
     assert made.status_code == 201, made.get_json()
     body = client.get("/api/shares/overview").get_json()
     by_recording = {entry["recording_id"]: entry for entry in body["shared_by_me"]}
-    # A recording of somebody else that ana shared onward: no recipient is named
-    assert [(p["user_id"], p["username"]) for p in by_recording[world["mine"]]["recipients"]] == [(world["cy"], None)]
+    # A recording of somebody else that ana shared onward: she sees the person she added
+    assert [(p["user_id"], p["username"]) for p in by_recording[world["mine"]]["recipients"]] == [
+        (world["cy"], names["cy"])]
     # Her own recording: she sees who it is shared with
     assert [(p["user_id"], p["username"]) for p in by_recording[world["theirs"]]["recipients"]] == [
         (world["me"], names["me"])]
     assert [s["owner_username"] for s in body["shared_with_me"]] == [None]
     text = json.dumps(body)
-    for key in ("ana", "bo", "cy"):
+    for key in ("ana", "bo"):
         assert names[key] not in text
 
 
@@ -350,7 +352,7 @@ def test_create_answers_name_the_recipient_to_the_owner_with_usernames_hidden(mo
     assert rows[names["dee"]]["share"]["owner_username"] is None
 
 
-def test_create_and_update_answers_give_a_resharer_no_names_with_usernames_hidden(more_people, monkeypatch):
+def test_create_and_update_answers_name_to_a_resharer_only_the_people_they_added(more_people, monkeypatch):
     world = more_people
     _username_setting(monkeypatch, False)
     names = _names_for(world)
@@ -360,24 +362,40 @@ def test_create_and_update_answers_give_a_resharer_no_names_with_usernames_hidde
     assert made.status_code == 201, made.get_json()
     share = made.get_json()["share"]
     assert share["user_id"] == world["cy"]
-    assert share["username"] is None and share["owner_username"] is None
+    assert share["username"] == names["cy"] and share["owner_username"] is None
     many = client.post(f"/api/recordings/{world['mine']}/share-internal",
                        json={"identifiers": [names["dee"]]})
     assert many.status_code == 200, many.get_json()
     [row] = many.get_json()["results"]
     assert row["status"] == "shared" and row["user_id"] == world["dee"]
-    assert row["share"]["username"] is None and row["share"]["owner_username"] is None
+    assert row["share"]["username"] == names["dee"] and row["share"]["owner_username"] is None
     changed = client.patch(f"/api/internal-shares/{share['id']}", json={"can_edit": False})
     assert changed.status_code == 200, changed.get_json()
     answer = changed.get_json()["share"]
     assert answer["can_edit"] is False
-    assert answer["username"] is None and answer["owner_username"] is None
-    # The identifiers come back in the multi-recipient rows because ana typed
-    # them; apart from that no account name is in any of the three answers.
-    for resp, typed in ((made, ()), (many, ("dee",)), (changed, ())):
+    assert answer["username"] == names["cy"] and answer["owner_username"] is None
+    # Each answer names the person ana added and no other account.
+    for resp, added in ((made, ("cy",)), (many, ("dee",)), (changed, ("cy",))):
         text = resp.get_data(as_text=True)
         for key, name in names.items():
-            assert (name in text) is (key in typed), (key, text)
+            assert (name in text) is (key in added), (key, text)
+    # The list of the recording names to ana the two people she added, and
+    # neither the owner nor the person the owner added.
+    listed = client.get(f"/api/recordings/{world['mine']}/shares-internal")
+    assert listed.status_code == 200, listed.get_json()
+    entries = {entry["user_id"]: entry for entry in listed.get_json()["shares"]}
+    assert entries[world["cy"]]["username"] == names["cy"]
+    assert entries[world["dee"]]["username"] == names["dee"]
+    assert entries[world["bo"]]["username"] is None
+    assert entries[world["me"]]["username"] is None
+    assert all(entry["owner_username"] is None for entry in entries.values())
+    # The owner still sees everybody the recording is shared with
+    owner_view = _logged_in(world["me"]).get(f"/api/recordings/{world['mine']}/shares-internal")
+    seen = {entry["user_id"]: entry["username"] for entry in owner_view.get_json()["shares"]}
+    assert seen[world["cy"]] == names["cy"] and seen[world["dee"]] == names["dee"]
+    # Another recipient sees no name of the people ana added
+    other = _logged_in(world["cy"]).get("/api/shares/overview").get_json()
+    assert names["dee"] not in json.dumps(other) and names["ana"] not in json.dumps(other)
 
 
 def test_create_and_update_answers_name_everybody_with_usernames_shown(more_people, monkeypatch):
