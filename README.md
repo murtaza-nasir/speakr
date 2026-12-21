@@ -24,7 +24,7 @@
 
 ## Overview
 
-Speakr transforms your audio recordings into organized, searchable, and intelligent notes. Built for privacy-conscious groups and individuals, it runs entirely on your own infrastructure, ensuring your sensitive conversations remain completely private.
+Speakr transforms your audio recordings into organized, searchable, and intelligent notes. Built for privacy-conscious groups and individuals, it runs on your own infrastructure, so your recordings remain under your control.
 
 <div align="center">
     <img src="docs/assets/images/screenshots/main-view.png" alt="Speakr Main Interface" width="750"/>
@@ -37,11 +37,11 @@ Speakr turns a recording into organized, searchable, shareable knowledge. Here i
 ### Capture
 - **Flexible input** - record from your microphone, your computer's system or browser-tab audio, or both mixed together; or drag and drop existing files. A per-OS setup guide and a virtual-device picker surface Pulse / PipeWire monitors, BlackHole, VB-Cable, Voicemeeter, and Stereo Mix as inputs.
 - **Long sessions** - in-app recordings stream to the server during capture, so sessions can run for hours and survive a page reload.
-- **Hands-off intake** - a watched "black hole" folder auto-imports and processes any audio dropped into it, with optional per-user subfolders named by user id or username.
+- **Hands-off intake** - a watched black hole directory auto-imports and processes any audio dropped into it, with optional per-user subfolders named by user id or username.
 
 ### Transcribe
-- **Bring your own engine** - self-hosted WhisperX (recommended; it is what enables the speaker features below), OpenAI, Mistral / Voxtral, AssemblyAI, Tencent Cloud ASR, OpenASR, Alibaba FunASR, or any custom ASR webservice. The right connector is auto-detected from your configuration.
-- **Speaker diarization** - automatic who-said-what labeling (WhisperX, or OpenAI's diarizing models).
+- **Bring your own engine** - self-hosted WhisperX (recommended; it is what enables the speaker features below), OpenAI, Azure OpenAI, Mistral / Voxtral, AssemblyAI, Tencent Cloud ASR, Mossland, OpenASR, Alibaba FunASR, VibeVoice, or any OpenAI-compatible ASR webservice. The right connector is auto-detected from your configuration.
+- **Speaker diarization** - automatic who-said-what labeling, with the connectors that return speaker labels (see the table under Quick Start).
 - **Voice profiles** - recognize the same person across different recordings via voice embeddings, from the WhisperX ASR backend or, for other services that label speakers, from the included local speaker model.
 - **Custom vocabulary and hotwords** (most effective with the WhisperX backend) - bias the transcriber toward names, jargon, and acronyms it would otherwise mishear; configurable globally, per tag / folder, or right in the upload and in-app recording dialogs, with reusable saved templates.
 - **Automatic transcript corrections** - a name or term that is transcribed with the same wrong spelling in many recordings is replaced by a personal rule before the summary is written.
@@ -51,11 +51,11 @@ Speakr turns a recording into organized, searchable, shareable knowledge. Here i
 ### Understand
 - **Summaries** - generated automatically, with prompts you can fully customize per recording, tag, or folder (including reusable prompt variables).
 - **Event extraction** - surface action items and calendar-worthy events from a transcript.
-- **Per-recording chat** - ask questions about a single recording in a floating, dockable panel; answers cite transcript timestamps as clickable chips that start playback at that moment.
-- **Inquire Mode** - semantic search and natural-language chat across your entire library at once. An optional **agentic mode** (opt-in beta) upgrades this to an AI researcher that iteratively searches, lists, and reads your recordings until it can answer - showing every step live, and citing its sources with numbered links that open the recording and start playback at the cited segment. Ask "what did we decide about the pricing change, and did anyone disagree?" and it reads across the relevant meetings and cites each position back to where it was said. You decide what it may read: transcripts always, summaries and private notes only if you allow them.
+- **Chat with Ambrose** - ask questions about a single recording in a floating, dockable panel; answers cite transcript timestamps as clickable chips that start playback at that moment.
+- **Ask Ambrose** - semantic search and natural-language chat across your entire library at once. An optional **agentic mode** (opt-in beta) upgrades this to an AI researcher that iteratively searches, lists, and reads your recordings until it can answer - showing every step live, and citing its sources with numbered links that open the recording and start playback at the cited segment. Ask "what did we decide about the pricing change, and did anyone disagree?" and it reads across the relevant meetings and cites each position back to where it was said. You decide what it may read: transcripts always, summaries and private notes only if you allow them.
 
 ### Organize
-- **Folders and bulk operations** to keep a large library tidy.
+- **Folders with subfolders and bulk operations** to keep a large library tidy.
 - **Smart tags** with their own AI prompt and ASR settings - and stack, so multiple tags layer their instructions.
 - **Retention policies** with auto-deletion and per-recording protection from cleanup.
 - **Automated export** to templated files when a recording finishes.
@@ -63,7 +63,7 @@ Speakr turns a recording into organized, searchable, shareable knowledge. Here i
 ### Collaborate
 - **Multi-user** with **Single Sign-On** against any OIDC provider (Keycloak, Azure AD, Google, Auth0, Pocket ID).
 - **Groups** with group-scoped tags that auto-share recordings to every member.
-- **Granular internal sharing** (view / edit / reshare) and admin-controlled, secure **public links**.
+- **Granular internal sharing** (view / edit / reshare) and admin-controlled, secure **share links**.
 
 ### Automate
 - **REST API v1** with a Swagger UI, for automation tools (n8n, Zapier, Make) and dashboards.
@@ -71,9 +71,9 @@ Speakr turns a recording into organized, searchable, shareable knowledge. Here i
 - **Usage budgets** for LLM tokens and transcription minutes, per user.
 - **Audit log** for site admins - sign-ins, access to recordings, changes, shares and admin actions, with filters and export.
 
-Speakr is also an installable Progressive Web App - mobile-first, with a phone share-target - and ships light/dark themes, an incognito mode, a configurable Help Center link for your own documentation, and a UI translated into seven languages.
+Speakr is also an installable Progressive Web App - mobile-first, with a phone share-target - and ships six interface themes, an incognito mode, a configurable Help Center link for your own documentation, and a UI translated into eight languages.
 
-An official native Android client, [Speakr for Android](https://github.com/murtaza-nasir/speakr-android), is also available for phones, foldables, and tablets, with background recording, offline caching, and feature parity with the web app.
+An official native Android client, [Speakr for Android](https://github.com/murtaza-nasir/speakr-android), is also available for phones, foldables, and tablets, with background recording and offline caching.
 
 ## Works with Mailr
 
@@ -140,6 +140,7 @@ The order can matter - start with format tags, then add focus tags for best resu
 ```bash
 # Create project directory
 mkdir speakr && cd speakr
+mkdir -p uploads instance
 
 # Download docker-compose configuration:
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker-compose.example.yml -O docker-compose.yml
@@ -147,18 +148,23 @@ wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker
 # Download the environment template:
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 
-# Configure your API keys and launch
+# Configure your API keys and set ADMIN_PASSWORD, then launch. The first
+# admin account is created from ADMIN_USERNAME, ADMIN_EMAIL and
+# ADMIN_PASSWORD on the first start; the template disables registration,
+# so nobody can sign in while ADMIN_PASSWORD is empty.
 nano .env
 docker compose up -d
 
 # Access at http://localhost:8899
 ```
 
-> **Lightweight image:** Use `learnedmachine/speakr:lite` for a smaller image (~725MB vs ~4.4GB) that skips PyTorch. All features work normally. Inquire Mode uses basic text search unless you set `EMBEDDING_BASE_URL` to an OpenAI-compatible embedding provider.
+> **Lightweight image:** Use `learnedmachine/speakr:lite` for a smaller image (~725MB vs ~4.4GB) that skips PyTorch. All features work normally. Ask Ambrose uses basic text search unless you set `EMBEDDING_BASE_URL` to an OpenAI-compatible embedding provider.
 
 **Required API Keys:**
 - `TRANSCRIPTION_API_KEY` - For speech-to-text (OpenAI) or `ASR_BASE_URL` for self-hosted
 - `TEXT_MODEL_API_KEY` - For summaries, titles, and chat (OpenRouter or OpenAI; not needed for a local server without authentication)
+
+A self-hosted ASR endpoint needs no transcription API key, and a transcription service can also be configured later in Admin > System settings > Transcription models; until a default model exists, recordings fail with a configuration message.
 
 ### Transcription Options
 
@@ -167,13 +173,15 @@ Speakr uses a **connector-based architecture** that auto-detects your transcript
 | Option | Setup | Speaker Diarization | Voice Profiles |
 |--------|-------|---------------------|----------------|
 | **OpenAI Transcribe** | API key | Yes (`gpt-4o-transcribe-diarize`) | No |
+| **Azure OpenAI Transcribe** | API key + endpoint/deployment | Yes, with a diarizing deployment | No |
 | **WhisperX ASR** | GPU container | Yes (best quality) | Yes |
 | **Mistral Voxtral** | API key | Yes (built-in) | No |
 | **VibeVoice ASR** | Self-hosted (vLLM) | Yes (built-in) | No |
+| **audio.cpp** | Self-hosted server | Depends on the model | No |
 | **MOSI/Mossland MOSS** | Hosted API key | Yes (built-in) | No |
 | **AssemblyAI** | API key | Yes (built-in) | No |
 | **Tencent Cloud ASR** | API keys (+ S3/COS bucket for files over 5 MiB) | Yes (built-in) | No |
-| **OpenASR** | Self-hosted server | Yes (built-in) | No |
+| **OpenASR** | Self-hosted server | Yes (built-in) | Yes, when enabled for the server |
 | **Alibaba FunASR** | API key + OSS bucket | Yes (built-in) | No |
 | **Legacy Whisper** | API key | No | No |
 
@@ -184,6 +192,8 @@ For a service with speaker diarization and "No" under Voice Profiles, voice embe
 TRANSCRIPTION_API_KEY=sk-your-openai-key
 TRANSCRIPTION_MODEL=gpt-4o-transcribe-diarize
 ```
+
+> **Note:** OpenAI shuts down `gpt-4o-transcribe-diarize` (and `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe`) on 26 February 2027. `gpt-transcribe` replaces them but does not identify speakers.
 
 **Best quality (Self-hosted WhisperX):**
 ```bash
@@ -213,14 +223,14 @@ TRANSCRIPTION_CONNECTOR=mossland
 TRANSCRIPTION_API_KEY=your-mosi-api-key
 TRANSCRIPTION_MODEL=moss-transcribe-diarize
 ```
-Create a key in the [MOSI API Key console](https://studio.mosi.cn/app/api-keys). The connector keeps long recordings in one provider task so speaker labels remain consistent, and it resumes stalled SSE jobs through task polling without submitting a duplicate. This connector uploads recordings to the third-party MOSI/Mossland service at `api.mosi.cn`; audio is not processed entirely on your self-hosted Speakr instance.
+Create a key in the MOSI API console. The connector keeps long recordings in one provider task so speaker labels remain consistent, and it resumes stalled SSE jobs through task polling without submitting a duplicate. This connector uploads recordings to the third-party MOSI/Mossland service at `api.mosi.cn`; audio is not processed entirely on your self-hosted Speakr instance.
 
 **AssemblyAI (cloud diarization, long multi-speaker meetings):**
 ```bash
 TRANSCRIPTION_CONNECTOR=assemblyai
 TRANSCRIPTION_API_KEY=your-assemblyai-key
 ```
-Handles multi-hour, multi-speaker files in a single job. New accounts get free credits with no card required.
+Handles multi-hour, multi-speaker files in a single job.
 
 **Tencent Cloud ASR (Chinese and English meetings):**
 ```bash
@@ -315,7 +325,7 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 
 - **Backend**: Python/Flask with SQLAlchemy
 - **Frontend**: Vue.js 3 with Tailwind CSS
-- **AI/ML**: OpenAI Whisper, OpenRouter, Ollama support
+- **AI/ML**: connector-based transcription and OpenAI-compatible text and embedding APIs (including OpenRouter and Ollama)
 - **Database**: SQLite (default) or PostgreSQL
 - **Deployment**: Docker, Docker Compose
 
