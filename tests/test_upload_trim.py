@@ -6,9 +6,7 @@ that remains. The fixture is three seconds at 220 Hz and then three seconds
 at 880 Hz, so a head cut and a tail cut have the same length and different
 content.
 """
-import io
 import os
-import secrets
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,11 +19,8 @@ from src.database import db
 from src.models import APIToken, ProcessingJob, Recording, User
 from src.services.storage_quota import storage_used
 from src.utils.ffmpeg_utils import FFmpegError
-from src.utils.token_auth import hash_token
 
-from tests.test_upload_conversion_job import (  # noqa: F401
-    _jobs, _local_path, _run_convert_job, user,
-)
+from tests.upload_conversion_support import _jobs, _local_path, _run_convert_job, user  # noqa: F401  (user is a fixture)
 
 pytestmark = [
     pytest.mark.slow,
@@ -35,8 +30,7 @@ pytestmark = [
     ),
 ]
 
-HEAD_HZ = 220
-TAIL_HZ = 880
+from tests.upload_trim_support import HEAD_HZ, TAIL_HZ, _two_tone_mp3, _post_upload, _post_api, _token
 # Measured on this fixture: the kept tone is about -22 dB, the other about -48 dB.
 LOUD_DB = -35
 QUIET_DB = -40
@@ -48,15 +42,6 @@ def _convert_workers():
         yield
 
 
-def _two_tone_mp3(path):
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y",
-         "-f", "lavfi", "-i", f"sine=frequency={HEAD_HZ}:duration=3",
-         "-f", "lavfi", "-i", f"sine=frequency={TAIL_HZ}:duration=3",
-         "-filter_complex", "[0:a][1:a]concat=n=2:v=0:a=1",
-         "-c:a", "libmp3lame", "-b:a", "128k", str(path)],
-        check=True, capture_output=True)
-    return path.read_bytes()
 
 
 def _duration_seconds(path):
@@ -78,15 +63,6 @@ def _band_mean_db(path, frequency):
     raise AssertionError(probe.stderr)
 
 
-def _post_upload(uid, payload, filename, fields=None):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-        sess["_fresh"] = True
-    data = {"file": (io.BytesIO(payload), filename)}
-    if fields:
-        data.update(fields)
-    return client.post("/upload", data=data, content_type="multipart/form-data")
 
 
 def test_trim_start_alone_keeps_the_tail_of_the_recording(user, tmp_path):
@@ -120,20 +96,8 @@ def test_trim_start_alone_keeps_the_tail_of_the_recording(user, tmp_path):
         assert _jobs(rid) == [("convert", "completed"), ("transcribe", "queued")]
 
 
-def _post_api(token, payload, filename, fields=None):
-    client = app.test_client()
-    data = {"file": (io.BytesIO(payload), filename)}
-    if fields:
-        data.update(fields)
-    return client.post("/api/v1/recordings/upload", data=data, content_type="multipart/form-data",
-                       headers={"X-API-Token": token})
 
 
-def _token(uid):
-    plaintext = f"trim-{secrets.token_urlsafe(16)}"
-    db.session.add(APIToken(user_id=uid, token_hash=hash_token(plaintext), name="trim"))
-    db.session.commit()
-    return plaintext
 
 
 def _assert_refused(res, code):

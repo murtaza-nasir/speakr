@@ -38,41 +38,13 @@ app.config['TESTING'] = True
 
 # --- helpers ---------------------------------------------------------------
 
-def _mk_user(is_admin=False):
-    """Create a uniquely-named user. Returns the persisted User."""
-    suffix = uuid.uuid4().hex[:8]
-    u = User(
-        username=f"u_{suffix}",
-        email=f"{suffix}@local.test",
-        password="x",  # not used; login is via session injection
-        is_admin=is_admin,
-    )
-    db.session.add(u)
-    db.session.commit()
-    return u
+from tests.admin_support import _mk_user, admin_user, normal_user, admin_client  # noqa: F401  (fixture)
 
 
-@pytest.fixture
-def admin_user(ctx):
-    u = _mk_user(is_admin=True)
-    yield u
-    db.session.delete(u)
-    db.session.commit()
 
 
-@pytest.fixture
-def normal_user(ctx):
-    u = _mk_user(is_admin=False)
-    yield u
-    db.session.delete(u)
-    db.session.commit()
 
 
-@pytest.fixture
-def admin_client(admin_user):
-    c = app.test_client()
-    _login(c, admin_user)
-    return c
 
 
 @pytest.fixture

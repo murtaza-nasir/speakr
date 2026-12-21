@@ -13,9 +13,19 @@ left behind.
 import os
 import subprocess
 import time
+
+import pytest
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from unittest.mock import MagicMock, patch
+
+import src.tasks.processing as proc
+from src.app import app, db
+from src.models import ProcessingJob, Recording, User
+from src.models.transcription_usage import TranscriptionUsage
+from src.services.transcription.base import ConnectorSpecifications, TranscriptionResponse
+
+from tests.support import make_user
 
 
 def make_video(path, seconds=2):
@@ -241,3 +251,120 @@ def run_incognito_video(video_path, *, passthrough, max_chunk_seconds=None):
         result = proc.transcribe_incognito(str(video_path), os.path.basename(video_path))
     assert result["error"] is None, result
     return run
+ORIGINAL = "local://recordings/original-video"
+
+
+@dataclass
+class Run:
+    row: object = None
+    raised: object = None
+    source: str = None
+    audio: str = None
+    extracted: list = field(default_factory=list)
+    sent: list = field(default_factory=list)
+    stored: list = field(default_factory=list)
+    deleted: list = field(default_factory=list)
+
+
+@pytest.fixture
+def task(tmp_path):
+    """run(...): transcribe a stored file as a new recording.
+
+    ``probe`` is what the video probe answers (an exception is raised),
+    ``extract_error`` what the extraction raises, ``upload_error`` what
+    storage raises for the extracted audio. With ``ffmpeg_error`` the
+    extraction itself runs and FFmpeg raises that error. ``duration`` is
+    called with a path in place of the duration probe, which else answers
+    2.0 seconds. Returns a Run.
+    """
+    made = []
+    with app.app_context():
+        def run(filename="talk.mp4", mime_type=None, probe=True, retention=False, extract_error=None,
+                upload_error=None, ffmpeg_error=None, duration=None):
+            user = make_user("vtp")
+            recording = Recording(user_id=user.id, original_filename=filename, audio_path=ORIGINAL, status="PENDING")
+            db.session.add(recording)
+            db.session.commit()
+            made.append((user.id, recording.id))
+
+            result = Run(source=str(tmp_path / filename), audio=str(tmp_path / "talk_audio.mp3"))
+            with open(result.source, "wb") as out:
+                out.write(b"\x00" * 2048)
+
+            def extract(path, **kwargs):
+                result.extracted.append((path, kwargs))
+                if extract_error is not None:
+                    raise extract_error
+                with open(result.audio, "wb") as out:
+                    out.write(b"\xff\xfb" * 512)
+                return result.audio, "audio/mpeg"
+
+            def transcribe(request):
+                result.sent.append((request.audio_file.name, request.filename, request.mime_type))
+                return TranscriptionResponse(text="A transcript of the video.",
+                                             provider="test-connector", model="test-model")
+
+            connector = MagicMock(PROVIDER_NAME="test-connector", model="test-model",
+                                  supports_diarization=False, default_diarize=False, SUPPORTS_TASK_RESUME=False)
+            connector.specifications = ConnectorSpecifications()
+            connector.transcribe.side_effect = transcribe
+
+            def upload(local_path, key, **kwargs):
+                if upload_error is not None:
+                    raise upload_error
+                result.stored.append(key)
+                return MagicMock(locator=f"local://{key}")
+
+            storage = MagicMock()
+            storage.resolve_local_filesystem_path.side_effect = lambda locator: result.source
+            storage.build_recording_key.side_effect = lambda name, rid: f"recordings/{rid}/{name}"
+            storage.upload_local_file.side_effect = upload
+            storage.delete.side_effect = lambda locator, **kwargs: result.deleted.append(locator)
+
+            chunking = MagicMock()
+            chunking.needs_chunking.return_value = False
+            chunking.get_audio_duration.return_value = 2.0
+            if duration is not None:
+                chunking.get_audio_duration.side_effect = duration
+
+            probe_answer = dict(side_effect=probe) if isinstance(probe, Exception) else dict(return_value=probe)
+            with ExitStack() as patches:
+                for target, kwargs in (
+                    ("src.tasks.processing.VIDEO_RETENTION", dict(new=retention)),
+                    ("src.tasks.processing.VIDEO_PASSTHROUGH_ASR", dict(new=False)),
+                    ("src.tasks.processing.is_video_file", probe_answer),
+                    ("src.tasks.processing.make_retained_video_seekable", {}),
+                    ("src.tasks.processing.extract_audio_from_video", dict(side_effect=extract))
+                    if ffmpeg_error is None else
+                    ("src.tasks.processing.ffmpeg_extract_audio", dict(side_effect=ffmpeg_error)),
+                    ("src.tasks.processing.get_codec_info", dict(return_value={"audio_codec": "aac"})),
+                    ("src.services.transcription.get_connector", dict(return_value=connector)),
+                    ("src.services.asr_config.default_profile_id", dict(return_value=None)),
+                    ("src.services.storage.get_storage_service", dict(return_value=storage)),
+                    ("src.tasks.processing.convert_if_needed", dict(return_value=MagicMock(was_converted=False))),
+                    ("src.tasks.processing.chunking_service", dict(new=chunking)),
+                    ("src.tasks.processing.llm_config.is_configured", dict(return_value=False)),
+                    ("src.tasks.processing.ENABLE_INQUIRE_MODE", dict(new=False)),
+                    ("src.tasks.processing.generate_title_task", {}),
+                    ("src.tasks.processing.generate_summary_only_task", {}),
+                ):
+                    patches.enter_context(patch(target, **kwargs))
+                try:
+                    proc.transcribe_with_connector(app.app_context(), recording.id, result.source, filename,
+                                                   time.time(), mime_type=mime_type)
+                except Exception as error:
+                    result.raised = error
+            db.session.rollback()
+            db.session.expire_all()
+            result.row = db.session.get(Recording, recording.id)
+            return result
+
+        yield run
+
+        db.session.rollback()
+        for user_id, recording_id in made:
+            ProcessingJob.query.filter_by(recording_id=recording_id).delete()
+            Recording.query.filter_by(id=recording_id).delete()
+            TranscriptionUsage.query.filter_by(user_id=user_id).delete()
+            User.query.filter_by(id=user_id).delete()
+        db.session.commit()

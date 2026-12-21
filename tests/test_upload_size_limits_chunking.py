@@ -14,7 +14,8 @@ import pytest
 
 from src.app import app, db
 from src.models import Recording, SystemSetting
-from tests.test_cov_recordings_write import _mk_user, _login, _upload_mocks, _cleanup
+from tests.support import login as _login
+from tests.recordings_write_support import _mk_user, _upload_mocks, _cleanup
 
 BOUNDARY = "speakrtestboundary"
 

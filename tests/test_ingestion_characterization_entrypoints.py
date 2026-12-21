@@ -13,17 +13,13 @@ SHARED-DB: every case uses its own owner and removes what it created.
 """
 
 import io
-import shutil
-import tempfile
 from datetime import datetime
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from flask import jsonify
 from werkzeug.datastructures import FileStorage, MultiDict
 
-from src.api import api_v1
 from src.app import app
 from src.database import db
 from src.models import Notification, ProcessingJob, Recording, RecordingSession
@@ -37,14 +33,7 @@ DEFERRED = {"convert_workers": 1}
 ONE = {"max_mb": 1, "video_mb": 4}
 
 
-@pytest.fixture(autouse=True)
-def _no_route_rate_limits():
-    original = api_v1.limiter
-    api_v1.limiter = None
-    try:
-        yield
-    finally:
-        api_v1.limiter = original
+from tests.ingestion_char_support import _api, _asr, _no_route_rate_limits, _sliced, watch  # noqa: F401  (fixture)
 
 
 # --- share target --------------------------------------------------------------
@@ -81,11 +70,6 @@ def test_share_target_quota_and_missing_file(world, media):
 
 # --- API v1 upload -------------------------------------------------------------
 
-def _api(world, token, payload, filename, form=None):
-    data = dict(form or {})
-    data["file"] = (io.BytesIO(world.sent(payload)), filename)
-    return world.client.post("/api/v1/recordings/upload", data=data, content_type="multipart/form-data",
-                             headers={"X-API-Token": token})
 
 
 @pytest.mark.parametrize("mode", ["inline", "deferred"])
@@ -151,15 +135,6 @@ def test_api_v1_on_conflict_race(world, media):
 
 # --- ASR Voice Recorder ----------------------------------------------------------
 
-def _asr(world, secret, payload, filename, **fields):
-    # The fixture's application context is shared by these requests, so its
-    # session is too; a request in production reads fresh rows. The token
-    # lookup committed on every request before its last use was throttled
-    # (#667), which hid this.
-    db.session.expire_all()
-    data = {"secret": secret, **fields, "file": (io.BytesIO(world.sent(payload)), filename)}
-    return world.client.post("/api/v1/integrations/asr-voice-recorder/upload", data=data,
-                             content_type="multipart/form-data")
 
 
 @pytest.mark.parametrize("mode", ["inline", "deferred"])
@@ -201,22 +176,8 @@ def test_asr_refusals(world, media):
 
 # --- sliced upload ---------------------------------------------------------------
 
-SLICE = 16 * 1024
 
 
-def _sliced(world, payload, filename, mime, form=None):
-    world.sent(payload)
-    opened = world.client.post("/upload/session", json={"filename": filename, "mime_type": mime,
-                                                        "total_bytes": len(payload)})
-    assert opened.status_code == 201, opened.get_data(as_text=True)
-    sid = opened.get_json()["session_id"]
-    for index, start in enumerate(range(0, len(payload), SLICE), start=1):
-        r = world.client.post(f"/upload/session/{sid}/chunks/{index}", data=payload[start:start + SLICE],
-                              content_type="application/octet-stream")
-        assert r.status_code == 204, r.get_data(as_text=True)
-    resp = world.client.post(f"/upload/session/{sid}/finalize-upload", data=dict(form or {}),
-                             content_type="multipart/form-data")
-    return sid, resp
 
 
 def _session_state(world, sid):
@@ -301,21 +262,6 @@ def test_sliced_upload_refused(world, media, key, filename, mime, error):
 
 # --- file monitor ----------------------------------------------------------------
 
-@pytest.fixture
-def watch(world, monkeypatch):
-    monkeypatch.setenv("AUTO_PROCESS_STABILITY_TIME", "0")
-    from src.file_monitor import FileMonitor
-    base = Path(tempfile.mkdtemp(prefix="ing0-watch-"))
-    folder = base / "inbox"
-    folder.mkdir()
-    monitor = FileMonitor(str(base), 9999, "admin_only")
-
-    def scan(tag_id=None):
-        monitor._scan_directory_for_user(folder, world.uid, tag_id)
-        db.session.expire_all()
-
-    yield folder, scan
-    shutil.rmtree(base, ignore_errors=True)
 
 
 def _monitor_extra(world, folder):

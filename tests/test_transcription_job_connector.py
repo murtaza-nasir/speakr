@@ -27,9 +27,15 @@ from src.services import voice_embedding_check as vec
 from src.services.transcription import TranscriptionResponse, get_registry
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
 from src.tasks import processing as proc
-from tests.test_asr_runtime import (  # noqa: F401  (ctx and clean_env are fixtures)
-    _audio, _connector, _profile, _recording, _run_transcription, _user, clean_env, ctx,
+from tests.asr_runtime_support import (
+    _audio,
+    _connector,
+    _profile,
+    _recording,
+    _run_transcription,
+    _user,
 )
+from tests.asr_runtime_support import clean_env, ctx  # noqa: F401  (fixtures)
 
 
 @pytest.fixture

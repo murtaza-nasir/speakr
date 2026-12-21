@@ -7,7 +7,7 @@ import httpx
 from flask import Flask
 from openai import OpenAI
 
-from tests.test_embedding_api_mode import reload_with_env
+from tests.embeddings_support import reload_with_env
 
 
 class VoyageEmbeddingsTests(unittest.TestCase):

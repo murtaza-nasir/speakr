@@ -21,7 +21,7 @@ from src.services.transcription import get_registry
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector
 from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
 from src.utils.audio_conversion import convert_if_needed, get_codec_info
-from tests.test_upload_conversion_job import _jobs
+from tests.upload_conversion_support import _jobs
 
 app.config["WTF_CSRF_ENABLED"] = False
 

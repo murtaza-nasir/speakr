@@ -13,8 +13,6 @@ The OpenAI client is patched out; the test does not make real network calls.
 Run with: docker exec speakr-dev python /app/tests/test_embedding_api_mode.py
 """
 
-import importlib
-import os
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -44,27 +42,7 @@ def run(name, func):
             raise
 
 
-def reload_with_env(**env):
-    """Reload the embeddings module with the requested env overrides."""
-    keys = list(env.keys()) + [
-        "EMBEDDING_MODEL", "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_DIMENSIONS",
-    ]
-    saved = {k: os.environ.get(k) for k in keys}
-    try:
-        for k in keys:
-            os.environ.pop(k, None)
-        for k, v in env.items():
-            if v is not None:
-                os.environ[k] = v
-        import src.services.embeddings as emb
-        importlib.reload(emb)
-        return emb
-    finally:
-        # Restore env so later tests see a clean slate, then reload again.
-        for k in keys:
-            os.environ.pop(k, None)
-            if saved[k] is not None:
-                os.environ[k] = saved[k]
+from tests.embeddings_support import reload_with_env
 
 
 def test_default_is_local_mode():

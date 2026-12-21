@@ -32,8 +32,9 @@ from src.models import (APIToken, Folder, GroupMembership, InternalShare, Record
                         SystemSetting)
 from src.utils.token_auth import hash_token
 
-from tests.test_folder_group_shares import _Client, _client, _shares, team  # noqa: F401  (fixture)
-from tests.test_upload_join import _upload_mocks
+from tests.folder_shares_support import _client, _shares, team  # noqa: F401  (fixture)
+from tests.support import LoginClient as _Client
+from tests.upload_join_support import _upload_mocks
 
 
 MOVE_PATHS = ["web", "bulk", "v1", "batch"]
@@ -421,7 +422,7 @@ def test_session_finalize_refuses_a_folder_the_caller_cannot_use(world):
 
 
 def _merge(t, first_folder):
-    from tests.test_merge_export_features import _endpoint_mocks
+    from tests.merge_export_support import _endpoint_mocks
     r1, r2 = t["recording"](), t["recording"]()
     r1.folder_id = first_folder.id if first_folder else None
     db.session.commit()
@@ -608,7 +609,7 @@ def test_folders_off_a_strict_v1_upload_naming_a_folder_is_refused(folders_off):
 
 
 def test_folders_off_a_joined_upload_is_kept_in_no_folder(folders_off):
-    from tests.test_upload_join import _part
+    from tests.upload_join_support import _part
     t = folders_off
     f = t["folder"]()
     client, group = _client(t["owner"]), uuid.uuid4().hex

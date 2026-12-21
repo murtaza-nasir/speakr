@@ -17,8 +17,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services.thinking_filter import ThinkingFilter, split_thinking  # noqa: E402
-from tests.test_inquire_agent import (  # noqa: E402,F401  (data, env_agent are fixtures)
-    FakeLLM, USER_CTX, data, env_agent, nonstream_response, parse_events)
+from tests.inquire_agent_support import (  # noqa: E402,F401  (data, env_agent are fixtures)
+    FakeLLM,
+    USER_CTX,
+    data,
+    env_agent,
+    nonstream_response,
+    parse_events,
+)
 
 
 def _stream(chunks):

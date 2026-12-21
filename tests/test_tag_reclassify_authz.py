@@ -21,7 +21,7 @@ import src.api.tags as tags_module
 from src.app import app, db
 from src.models import Group, GroupMembership, InternalShare, Recording, RecordingTag, SharedRecordingState, Tag, User
 
-from tests.test_folder_group_shares import _client
+from tests.folder_shares_support import _client
 
 app.config["WTF_CSRF_ENABLED"] = False
 

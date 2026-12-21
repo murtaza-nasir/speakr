@@ -37,7 +37,7 @@ playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("S
 
 from browser_checks import PageProblems, check_common, clear_finished_jobs, en, precondition_unmet  # noqa: E402
 from seed_recordings import TRIM_TITLE  # noqa: E402
-from test_asr_editor_ui import BASE, CANVAS, DIALOG, TL, Editor  # noqa: E402
+from asr_editor_support import BASE, CANVAS, DIALOG, TL, Editor  # noqa: E402
 
 THEMES = ("default", "cards", "classic", "desk", "focus", "workspace")
 BAR = "[data-asr-trim]"

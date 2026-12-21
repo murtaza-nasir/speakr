@@ -15,9 +15,17 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.services.inquire_prompts import fence_tool_result  # noqa: E402
-from tests.test_cov_inquire import (  # noqa: E402,F401  (client is a fixture)
-    _get_chunk_pair, _llm_msg, _login, _make_chunk, _make_recording, _make_user,
-    _sse_events, _stream_chunks, client)
+from tests.inquire_support import (  # noqa: E402,F401  (client is a fixture)
+    _get_chunk_pair,
+    _llm_msg,
+    _login,
+    _make_chunk,
+    _make_recording,
+    _make_user,
+    _sse_events,
+    _stream_chunks,
+    client,
+)
 
 
 def _rag_prompt(client, user_id, chunk_id):

@@ -17,9 +17,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db  # noqa: E402
 from src.models import RecordingTag, Tag  # noqa: E402
-from tests.test_cov_inquire import (  # noqa: E402,F401  (client is a fixture)
-    _get_chunk_pair, _llm_msg, _login, _make_chunk, _make_recording, _make_user, _sse_events,
-    _stream_chunks, client)
+from tests.inquire_support import (  # noqa: E402,F401  (client is a fixture)
+    _get_chunk_pair,
+    _llm_msg,
+    _login,
+    _make_chunk,
+    _make_recording,
+    _make_user,
+    _sse_events,
+    _stream_chunks,
+    client,
+)
 
 
 def _ask_for_full_transcript(client, user_id, tag_id, requested_id, chunk_id):

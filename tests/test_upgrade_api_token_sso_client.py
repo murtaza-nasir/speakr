@@ -14,7 +14,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tests.test_upgrade_mailr_api import FIXTURES, _columns, _load, _upgrade
+from tests.upgrade_support import FIXTURES
+from tests.upgrade_support import _columns, _load, _upgrade
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=[f[:-4] for f in FIXTURES])

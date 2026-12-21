@@ -44,10 +44,15 @@ from src.services.transcription.connectors.openai_whisper import OpenAIWhisperCo
 from src.services.transcription.exceptions import NOT_CONFIGURED_MESSAGE
 from src.tasks import processing as proc
 from tests.support import login_client
-from tests.test_asr_runtime import (  # noqa: F401  (ctx and clean_env are fixtures)
-    ENV_NAMES, _audio, _broken_profile, _profile, _recording, _run_transcription, _user,
-    clean_env, ctx,
+from tests.asr_runtime_support import (
+    _audio,
+    _broken_profile,
+    _profile,
+    _recording,
+    _run_transcription,
+    _user,
 )
+from tests.asr_runtime_support import ENV_NAMES, clean_env, ctx  # noqa: F401  (fixtures)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATES = ('environment', 'default and environment', 'default only', 'nothing')

@@ -21,6 +21,7 @@ import random
 import re
 import shutil
 import subprocess
+import tempfile
 import uuid
 import warnings
 from contextlib import ExitStack, contextmanager
@@ -32,6 +33,7 @@ import pytest
 from flask import g
 from flask.testing import FlaskClient
 
+from src.api import api_v1
 from src.app import app
 from src.database import db
 from src.models import (APIToken, Folder, ProcessingJob, Recording, RecordingTag, SystemSetting, Tag,
@@ -474,3 +476,64 @@ def _differences(got, pinned, path=""):
     if got != pinned:
         return [f"  {path or '.'}: got {got!r:.200}, pinned {pinned!r:.200}"]
     return []
+@pytest.fixture(autouse=True)
+def _no_route_rate_limits():
+    original = api_v1.limiter
+    api_v1.limiter = None
+    try:
+        yield
+    finally:
+        api_v1.limiter = original
+
+
+def _api(world, token, payload, filename, form=None):
+    data = dict(form or {})
+    data["file"] = (io.BytesIO(world.sent(payload)), filename)
+    return world.client.post("/api/v1/recordings/upload", data=data, content_type="multipart/form-data",
+                             headers={"X-API-Token": token})
+
+
+def _asr(world, secret, payload, filename, **fields):
+    # The fixture's application context is shared by these requests, so its
+    # session is too; a request in production reads fresh rows. The token
+    # lookup committed on every request before its last use was throttled
+    # (#667), which hid this.
+    db.session.expire_all()
+    data = {"secret": secret, **fields, "file": (io.BytesIO(world.sent(payload)), filename)}
+    return world.client.post("/api/v1/integrations/asr-voice-recorder/upload", data=data,
+                             content_type="multipart/form-data")
+
+
+SLICE = 16 * 1024
+
+
+def _sliced(world, payload, filename, mime, form=None):
+    world.sent(payload)
+    opened = world.client.post("/upload/session", json={"filename": filename, "mime_type": mime,
+                                                        "total_bytes": len(payload)})
+    assert opened.status_code == 201, opened.get_data(as_text=True)
+    sid = opened.get_json()["session_id"]
+    for index, start in enumerate(range(0, len(payload), SLICE), start=1):
+        r = world.client.post(f"/upload/session/{sid}/chunks/{index}", data=payload[start:start + SLICE],
+                              content_type="application/octet-stream")
+        assert r.status_code == 204, r.get_data(as_text=True)
+    resp = world.client.post(f"/upload/session/{sid}/finalize-upload", data=dict(form or {}),
+                             content_type="multipart/form-data")
+    return sid, resp
+
+
+@pytest.fixture
+def watch(world, monkeypatch):
+    monkeypatch.setenv("AUTO_PROCESS_STABILITY_TIME", "0")
+    from src.file_monitor import FileMonitor
+    base = Path(tempfile.mkdtemp(prefix="ing0-watch-"))
+    folder = base / "inbox"
+    folder.mkdir()
+    monitor = FileMonitor(str(base), 9999, "admin_only")
+
+    def scan(tag_id=None):
+        monitor._scan_directory_for_user(folder, world.uid, tag_id)
+        db.session.expire_all()
+
+    yield folder, scan
+    shutil.rmtree(base, ignore_errors=True)

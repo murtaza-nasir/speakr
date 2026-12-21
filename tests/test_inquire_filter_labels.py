@@ -19,9 +19,15 @@ from src.app import app, db  # noqa: E402
 from src.models import Folder, Recording, RecordingTag, Tag, User  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services.library_labels import filter_label_names  # noqa: E402
-from tests.test_inquire_agent import FakeLLM, USER_CTX, parse_events, text_chunk  # noqa: E402
-from tests.test_cov_inquire import (  # noqa: E402,F401  (client is a fixture)
-    _by_operation, _capturing_chat_completion, _login, _rag_router_then, _sse_events, client)
+from tests.inquire_agent_support import FakeLLM, USER_CTX, parse_events, text_chunk  # noqa: E402
+from tests.inquire_support import (  # noqa: E402,F401  (client is a fixture)
+    _by_operation,
+    _capturing_chat_completion,
+    _login,
+    _rag_router_then,
+    _sse_events,
+    client,
+)
 
 
 @pytest.fixture

@@ -16,8 +16,7 @@ that returns a saved name.
 import json
 from unittest.mock import patch
 
-from tests.test_voice_match_task_paths import (  # noqa: F401  (fixture)
-    ANA, STRANGER, _heard, _samples, _speakers, _uses, transcribed)
+from tests.voice_match_support import ANA, STRANGER, _heard, _samples, _speakers, _uses, transcribed  # noqa: F401  (transcribed is a fixture)
 from tests.support import needs_ffmpeg
 
 pytestmark = needs_ffmpeg

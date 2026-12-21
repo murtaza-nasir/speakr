@@ -12,7 +12,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_keyboard_shortcuts_ui import App, playwright_api  # noqa: E402
+from browser_app_support import App, playwright_api  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not os.environ.get("SPEAKR_BROWSER_SMOKE"), reason="browser smoke tests are opt-in")
 

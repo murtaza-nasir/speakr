@@ -22,9 +22,14 @@ from src.services import job_control, local_voice_embeddings as local, voice_emb
 from src.services.transcription import TranscriptionResponse, TranscriptionSegment
 from src.utils import system_settings
 from src.utils.ffmpeg_utils import FFmpegError
-from tests.test_chunk_voice_matching import _run_chunked
-from tests.test_diarization_label_normalization import (  # noqa: F401
-    _FakeConnector, _chunks, _incognito, _ingest, _stored, recording,
+from tests.diarization_support import _run_chunked
+from tests.diarization_support import (  # noqa: E402,F401  (recording is a fixture)
+    _FakeConnector,
+    _chunks,
+    _incognito,
+    _ingest,
+    _stored,
+    recording,
 )
 
 

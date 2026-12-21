@@ -568,7 +568,7 @@ def _merge_sources(world):
 
 @pytest.mark.parametrize("flags", [{"delete_originals": True}, {"remove_original_audio": True}])
 def test_a_write_only_token_cannot_merge_with_deletion_flags(world, flags):
-    from tests.test_merge_export_features import _endpoint_mocks
+    from tests.merge_export_support import _endpoint_mocks
     plain = world["token"](["write"])
     sources = _merge_sources(world)
     with app.app_context():
@@ -593,7 +593,7 @@ def test_a_write_only_token_cannot_merge_with_deletion_flags(world, flags):
 
 @pytest.mark.parametrize("flags", [{}, {"delete_originals": False, "remove_original_audio": False}])
 def test_a_write_only_token_can_merge_without_deletion(world, flags):
-    from tests.test_merge_export_features import _endpoint_mocks
+    from tests.merge_export_support import _endpoint_mocks
     plain = world["token"](["write"])
     sources = _merge_sources(world)
     with app.app_context():
@@ -608,7 +608,7 @@ def test_a_write_only_token_can_merge_without_deletion(world, flags):
 
 @pytest.mark.parametrize("flags", [{"delete_originals": True}, {"remove_original_audio": True}])
 def test_a_write_and_delete_token_can_merge_with_deletion(world, flags):
-    from tests.test_merge_export_features import _endpoint_mocks
+    from tests.merge_export_support import _endpoint_mocks
     plain = world["token"](["write", "delete"])
     sources = _merge_sources(world)
     with app.app_context():
@@ -623,7 +623,7 @@ def test_a_write_and_delete_token_can_merge_with_deletion(world, flags):
 
 @pytest.mark.parametrize("auth", ["session", "full_token"])
 def test_deletion_merges_still_work_for_sessions_and_full_tokens(world, auth):
-    from tests.test_merge_export_features import _endpoint_mocks
+    from tests.merge_export_support import _endpoint_mocks
     sources = _merge_sources(world)
     if auth == "session":
         client = _session(world)

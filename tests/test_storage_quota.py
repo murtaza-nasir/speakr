@@ -15,8 +15,6 @@ import os
 import secrets
 import sys
 import tempfile
-import uuid
-from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,51 +23,18 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import APIToken, Notification, Recording, RecordingSession, SystemSetting, User
+from src.models import APIToken, Notification, Recording, RecordingSession, SystemSetting
 from src.services import storage_quota as sq
 from src.utils.token_auth import hash_token
-from tests.test_cov_recordings_write import _do_upload, _upload_mocks
-from tests.test_recording_sessions import _login
+from tests.recordings_write_support import _do_upload, _upload_mocks
+from tests.support import login_clearing as _login
 
 app.config["WTF_CSRF_ENABLED"] = False
-MB = 1024 * 1024
+from tests.storage_quota_support import MB, world, _staging, _recorder_session, _status  # noqa: F401  (fixture)
 
 
-@pytest.fixture
-def world():
-    made = {"users": []}
-
-    def user(quota_mb=None, admin=False):
-        s = secrets.token_hex(4)
-        u = User(username=f"q_{s}", email=f"q_{s}@local.test", password="x", is_admin=admin,
-                 storage_quota_mb=quota_mb)
-        db.session.add(u)
-        db.session.commit()
-        made["users"].append(u.id)
-        return u
-
-    def rec(u, size, removed=False):
-        r = Recording(user_id=u.id, title="r", status="COMPLETED", original_filename="r.mp3", file_size=size,
-                      audio_deleted_at=datetime.utcnow() if removed else None)
-        db.session.add(r)
-        db.session.commit()
-        return r
-
-    with app.app_context():
-        made.update(user=user, rec=rec)
-        yield made
-        db.session.rollback()
-        for uid in made["users"]:
-            Notification.query.filter_by(user_id=uid).delete()
-            APIToken.query.filter_by(user_id=uid).delete()
-            RecordingSession.query.filter_by(user_id=uid).delete()
-            Recording.query.filter_by(user_id=uid).delete()
-            User.query.filter_by(id=uid).delete()
-        db.session.commit()
 
 
-def _staging():
-    return os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
 
 
 # ----------------------------------------------------------------- the service
@@ -197,16 +162,8 @@ def test_reserve_room_leaves_the_user_unchanged(world):
     sq.reserve_room(world["user"](), 10 * MB)      # no quota: nothing to hold
     db.session.rollback()
 
-def _recorder_session(client):
-    """The session the recorder opens when a recording starts below the quota."""
-    resp = client.post("/upload/session", json={"mime_type": "audio/webm"})
-    assert resp.status_code == 201, resp.get_json()
-    return resp.get_json()["session_id"]
 
 
-def _status(session_id):
-    db.session.expire_all()
-    return db.session.get(RecordingSession, session_id).status
 
 
 def test_a_recording_made_in_the_app_is_kept_at_the_end(world):

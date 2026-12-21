@@ -57,7 +57,7 @@ def _rec(tag_tid=None, folder_tid=None):
     (False, False, "user"),
 ])
 def test_tag_then_folder_then_user_default(templates, tag, folder, expected):
-    from tests.test_folder_settings_off import folders_on
+    from tests.folder_settings_support import folders_on
     # A folder's settings apply while folders are on
     with app.app_context(), folders_on():
         user = db.session.get(User, templates["user_id"])

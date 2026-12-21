@@ -20,9 +20,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tests.test_sso_access_tokens import (  # noqa: E402
-    CLIENT, DISCOVERY, ISSUER, MAILR, Provider, _Client, _bearer,
-)
+from tests.sso_support import CLIENT, DISCOVERY, ISSUER, MAILR, Provider, _bearer
+from tests.support import LoginClient as _Client
 
 from src.app import app, db  # noqa: E402
 from src.auth import sso as sso_module  # noqa: E402

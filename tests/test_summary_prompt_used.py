@@ -24,8 +24,8 @@ from src.models import Recording, Tag, User
 from src.services.job_queue import job_queue
 from src.services.summary_prompt import describe_summary_prompt
 
-from tests.test_folder_group_shares import _client
-from tests.test_regenerate_summary_prompt import _attach, _user, _v1_token, world  # noqa: F401
+from tests.folder_shares_support import _client
+from tests.summary_prompt_support import _attach, _user, _v1_token, world  # noqa: F401
 
 app.config["WTF_CSRF_ENABLED"] = False
 

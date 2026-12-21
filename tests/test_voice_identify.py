@@ -782,14 +782,14 @@ def test_no_preset_of_the_token_form_includes_the_voice_scope(world):
 # ------------------------------------------------------------------ the upgrade
 
 def _upgrade_fixtures():
-    from tests.test_upgrade_mailr_api import FIXTURES
+    from tests.upgrade_support import FIXTURES
     return FIXTURES
 
 
 @pytest.mark.parametrize("fixture", _upgrade_fixtures(), ids=[f[:-4] for f in _upgrade_fixtures()])
 def test_an_upgrade_gives_no_account_and_no_token_the_voice_permission(tmp_path, fixture):
     import sqlite3
-    from tests.test_upgrade_mailr_api import _columns, _load, _upgrade
+    from tests.upgrade_support import _columns, _load, _upgrade
     db_path, con = _load(tmp_path, fixture)
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     con.execute('INSERT INTO "user" (id, username, email, password) VALUES (1, ?, ?, ?)',

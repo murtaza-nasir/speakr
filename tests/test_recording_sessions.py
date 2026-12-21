@@ -29,6 +29,8 @@ from src.app import app, db
 from src.models import User, Recording, RecordingSession
 
 
+from tests.support import login_clearing as _login
+
 app.config["WTF_CSRF_ENABLED"] = False
 
 
@@ -42,28 +44,6 @@ def _setup_user(prefix):
     db.session.add(user)
     db.session.commit()
     return user
-
-
-def _login(client, user):
-    """Swap the test_client session to a given user.
-
-    Tests that switch users between requests need to invalidate
-    Flask-Login's per-request cache on ``g``, which leaks across
-    test_client calls when the outer test wraps in ``with
-    app.app_context()`` (the cache is bound to the app context, not the
-    request context). Pop ``_login_user`` so the next request re-runs
-    the user_loader against the freshly-written session.
-    """
-    from flask import g
-    with client.session_transaction() as sess:
-        sess.clear()
-        sess["_user_id"] = str(user.id)
-        sess["_fresh"] = True
-    try:
-        g.pop("_login_user", None)
-    except RuntimeError:
-        # Outside of an app context; not in a switching scenario.
-        pass
 
 
 def _make_tmp_upload_folder():

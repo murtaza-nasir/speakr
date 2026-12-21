@@ -21,7 +21,6 @@ SHARED-DB: the user, folder, templates and recording are removed afterwards.
 import os
 import sys
 import uuid
-from contextlib import contextmanager
 
 import pytest
 
@@ -73,15 +72,6 @@ def world():
         db.session.commit()
 
 
-@contextmanager
-def folders_on():
-    """enable_folders on for the block, as an admin sets it; restored afterwards."""
-    previous = SystemSetting.get_setting("enable_folders", False)
-    SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
-    try:
-        yield
-    finally:
-        SystemSetting.set_setting("enable_folders", "true" if previous else "false", setting_type="boolean")
 
 
 def _folders(on):
@@ -191,7 +181,7 @@ def test_settings_apply_again_when_folders_are_turned_back_on(world):
 
 @ON_OFF
 def test_recording_json_names_the_folder_only_while_folders_are_on(world, on):
-    from tests.test_folder_group_shares import _client
+    from tests.folder_shares_support import _client
     _folders(on)
     client = _client(db.session.get(User, world["user"]))
     detail = client.get(f"/api/recordings/{world['rec']}").get_json()

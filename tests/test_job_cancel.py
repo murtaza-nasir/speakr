@@ -33,7 +33,7 @@ from src.services.job_queue import FairJobQueue, job_queue
 from src.services.transcription.base import TranscriptionRequest, TranscriptionResponse
 from src.utils.error_formatting import is_transcription_error
 import src.tasks.processing as proc
-from tests.test_asr_async_jobs import BASE, FakeWhisperX, _connector
+from tests.asr_jobs_support import BASE, FakeWhisperX, _connector
 from tests.support import login_client
 
 app.config['WTF_CSRF_ENABLED'] = False

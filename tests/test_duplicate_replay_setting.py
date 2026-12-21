@@ -31,9 +31,7 @@ from tests.duplicate_replay_support import ENV, KEY, replay_setting
 from tests.ingestion_char_support import knobs, media, world  # noqa: F401
 from tests.support import needs_ffmpeg_ffprobe
 from src.services.job_queue import job_queue
-from tests.test_ingestion_characterization_entrypoints import (  # noqa: F401
-    _api, _asr, _no_route_rate_limits, _sliced, watch,
-)
+from tests.ingestion_char_support import _api, _asr, _no_route_rate_limits, _sliced, watch  # noqa: F401  (watch is a fixture; _no_route_rate_limits is autouse)
 
 pytestmark = needs_ffmpeg_ffprobe
 

@@ -5,7 +5,6 @@ these tests run each step as it runs in production: the upload stores the
 file as it arrived, the convert job replaces it with the converted audio and
 queues the transcription.
 """
-import io
 import json
 import os
 import shutil
@@ -49,55 +48,15 @@ def _convert_workers():
         yield
 
 
-@pytest.fixture
-def user():
-    job_queue.init_app(app)
-    with app.app_context():
-        stale = ProcessingJob.query.filter(ProcessingJob.status == 'queued').all()
-        for job in stale:
-            job.status = 'completed'
-        db.session.commit()
-        s = uuid.uuid4().hex[:8]
-        u = User(username=f"conv_{s}", email=f"conv_{s}@local.test", password="x")
-        db.session.add(u)
-        db.session.commit()
-        uid = u.id
-    yield uid
-    with app.app_context():
-        storage = get_storage_service()
-        for rec in Recording.query.filter_by(user_id=uid).all():
-            storage.delete(rec.audio_path)
-        ProcessingJob.query.filter_by(user_id=uid).delete(synchronize_session=False)
-        Recording.query.filter_by(user_id=uid).delete(synchronize_session=False)
-        db.session.delete(db.session.get(User, uid))
-        db.session.commit()
+from tests.upload_conversion_support import user, _upload, _jobs, _local_path, _run_convert_job  # noqa: F401  (fixture)
 
 
-def _upload(uid, payload, filename):
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(uid)
-        sess["_fresh"] = True
-    return client.post("/upload", data={"file": (io.BytesIO(payload), filename)},
-                       content_type="multipart/form-data")
 
 
-def _jobs(rid):
-    return [(j.job_type, j.status) for j in ProcessingJob.query.filter_by(recording_id=rid).order_by(ProcessingJob.id)]
 
 
-def _local_path(locator):
-    storage = get_storage_service()
-    with storage.materialize(locator) as materialized:
-        return materialized.local_path
 
 
-def _run_convert_job():
-    job = job_queue._claim_next_job(CONVERT_JOBS, 'convert')
-    assert job is not None
-    job_queue._process_job(job)
-    db.session.expire_all()
-    return db.session.get(ProcessingJob, job.id)
 
 
 def test_an_upload_is_answered_before_its_conversion(user, tmp_path):

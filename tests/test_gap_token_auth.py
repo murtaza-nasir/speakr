@@ -18,7 +18,7 @@ from src.utils.token_auth import scope_error_response
 from tests.audit_log_support import (anonymous_client, api_token, app, audit, bearer, client_for, db, make_user,
                                      max_id, remove_users, reset_audit_settings, rows_after)
 # The fake identity provider and its users (fixtures)
-from tests.test_sso_access_tokens import provider, settings, world  # noqa: F401
+from tests.sso_support import provider, settings, world  # noqa: F401
 
 app.config["WTF_CSRF_ENABLED"] = False
 

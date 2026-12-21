@@ -16,11 +16,12 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
+app.config["WTF_CSRF_ENABLED"] = False
 from src.models import Recording, RecordingSession, SystemSetting
 from src.utils import system_settings
-from tests.test_cov_recordings_write import _do_upload, _upload_mocks
-from tests.test_recording_sessions import _login
-from tests.test_storage_quota import MB, _recorder_session, _staging, _status, world  # noqa: F401
+from tests.recordings_write_support import _do_upload, _upload_mocks
+from tests.support import login_clearing as _login
+from tests.storage_quota_support import MB, _recorder_session, _staging, _status, world  # noqa: F401
 
 KEY = 'disable_browser_recording'
 ENV = 'DISABLE_BROWSER_RECORDING'

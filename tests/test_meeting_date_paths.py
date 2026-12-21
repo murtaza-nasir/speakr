@@ -27,8 +27,8 @@ from src.app import app, db
 from src.models import Recording
 from src.utils.dates import MeetingDateError, parse_meeting_date
 
-from tests.test_folder_group_shares import _client, team  # noqa: F401  (fixture)
-from tests.test_upload_join import _upload_mocks
+from tests.folder_shares_support import _client, team  # noqa: F401  (fixture)
+from tests.upload_join_support import _upload_mocks
 
 app.config["WTF_CSRF_ENABLED"] = False
 

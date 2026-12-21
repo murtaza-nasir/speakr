@@ -30,9 +30,16 @@ from src.models import (APIToken, Folder, GroupMembership, InternalShare, Record
                         SharedRecordingState, Tag, User)
 from src.utils.token_auth import hash_token
 
-from tests.test_folder_group_shares import _Client, _client, _shares, team  # noqa: F401  (fixture)
-from tests.test_auto_share_lifecycle import (_can_read, _drop_second_group, _into_folder, _leftover_state,
-                                             _second_group, _state)
+from tests.folder_shares_support import _client, _shares, team  # noqa: F401  (fixture)
+from tests.support import LoginClient as _Client
+from tests.folder_shares_support import (
+    _can_read,
+    _drop_second_group,
+    _into_folder,
+    _leftover_state,
+    _second_group,
+    _state,
+)
 
 
 @pytest.fixture(autouse=True)

@@ -21,7 +21,7 @@ from src.utils import ffprobe
 from src.utils.audio_conversion import convert_if_needed, needs_conversion_for_upload
 from src.utils.ffprobe import CodecInfo, FFProbeError, ProbeData, creation_date_from_probe
 from tests.ingestion_char_support import media, needs_ffmpeg, world  # noqa: F401
-from tests.test_recording_ingestion import PAYLOAD, _SourceWithHash, _codec, _run_mocked_ingest
+from tests.recording_ingestion_support import PAYLOAD, _SourceWithHash, _codec, _run_mocked_ingest
 
 MB = 1024 * 1024
 WARNING = "[mp3 @ 0x1] Estimating duration from bitrate, this may be inaccurate\n"
