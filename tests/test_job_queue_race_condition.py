@@ -47,6 +47,31 @@ def _delete_user(db, User, user_id):
         db.session.delete(user)
 
 
+def _set_aside_other_jobs(db, ProcessingJob, own_ids):
+    """Take the queued jobs of earlier tests out of the queue for one test.
+
+    _claim_next_job claims the next queued job of any user, so a queued job
+    that an earlier test file left in the database would be claimed in place
+    of the jobs of this test. Returns the ids for _put_back_jobs.
+    """
+    rows = ProcessingJob.query.filter(
+        ProcessingJob.status == 'queued',
+        ProcessingJob.id.notin_(own_ids),
+    ).all()
+    ids = [row.id for row in rows]
+    for row in rows:
+        row.status = 'set_aside'
+    db.session.commit()
+    return ids
+
+
+def _put_back_jobs(db, ProcessingJob, ids):
+    """Queue the jobs of _set_aside_other_jobs again; the caller commits."""
+    if ids:
+        ProcessingJob.query.filter(ProcessingJob.id.in_(ids)).update(
+            {'status': 'queued'}, synchronize_session=False)
+
+
 def test_atomic_job_claiming():
     """
     Test that only one worker can claim a single queued job even with
@@ -87,6 +112,7 @@ def test_atomic_job_claiming():
 
         job_id = job.id
         recording_id = recording.id
+        set_aside = _set_aside_other_jobs(db, ProcessingJob, [job_id])
         print(f"Created test job {job_id} with status 'queued'")
 
     successful_claims = []
@@ -132,6 +158,7 @@ def test_atomic_job_claiming():
             r = db.session.get(Recording, recording_id)
             if r:
                 db.session.delete(r)
+            _put_back_jobs(db, ProcessingJob, set_aside)
             db.session.commit()
             _delete_user(db, User, user_id)
             db.session.commit()
@@ -180,6 +207,7 @@ def test_multiple_jobs_fair_distribution():
             db.session.commit()
             job_ids.append(jb.id)
 
+        set_aside = _set_aside_other_jobs(db, ProcessingJob, job_ids)
         print(f"Created {num_jobs} test jobs: {job_ids}")
 
     claimed_jobs = []
@@ -217,6 +245,7 @@ def test_multiple_jobs_fair_distribution():
                 r = db.session.get(Recording, rid)
                 if r:
                     db.session.delete(r)
+            _put_back_jobs(db, ProcessingJob, set_aside)
             db.session.commit()
             _delete_user(db, User, user_id)
             db.session.commit()
