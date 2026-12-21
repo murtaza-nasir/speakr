@@ -31,7 +31,7 @@ def world():
 
 
 def _routes(world):
-    rec, tag = world["rec"], world["a"]
+    tag = world["a"]
     return [
         ("POST", "/api/recordings/bulk-reprocess", {"type": "summary"}),
         ("POST", "/api/recordings/bulk-tags", {"tag_id": tag, "action": "add"}),

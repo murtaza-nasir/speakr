@@ -153,7 +153,7 @@ class FakeWhisperX:
                 self.deleted.append(job_id)
                 if job_id not in self.jobs:
                     return httpx.Response(404, json={'error': 'not_found'})
-                job = self.jobs.pop(job_id)
+                self.jobs.pop(job_id)
                 return httpx.Response(200, json={'job_id': job_id, 'status': 'cancelled'})
             if job_id not in self.jobs:
                 return httpx.Response(404, json={'error': 'not_found'})
@@ -698,7 +698,7 @@ def test_cancel_remote_tasks_cancels_only_saved_asr_jobs(audio, monkeypatch):
     monkeypatch.setattr(asr, 'cancel_remote_job', lambda base, job_id: cancelled.append((base, job_id)))
     with app.app_context():
         recording = _recording()
-        job = _job(recording)
+        _job(recording)
         provider_task_context(recording.id, 'asr_endpoint', audio).save({'job_id': 'job0007', 'base_url': BASE})
         other = _job(recording, status='failed', job_type='reprocess_transcription')
         other.provider_task = json.dumps({'provider': 'assemblyai', 'task': {'transcript_id': 'x'}})

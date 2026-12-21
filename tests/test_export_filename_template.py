@@ -218,7 +218,7 @@ def test_export_stores_filename_and_reexport_uses_it():
 
 
 def test_export_default_template_writes_legacy_path():
-    with app.app_context(), _export_env() as tmpdir:
+    with app.app_context(), _export_env():
         user = _mk_user(template=None)
         rec = _mk_recording(user)
         path = export_recording(rec.id)
@@ -283,7 +283,7 @@ def test_apply_filename_template_endpoint_renames_disk_and_db():
         user = _mk_user(template=None)
         rec1 = _mk_recording(user, title="Alpha Review")
         rec2 = _mk_recording(user, title="Beta Review")
-        rec3 = _mk_recording(user, title="Never Exported")
+        _mk_recording(user, title="Never Exported")
 
         # Simulate legacy exports on disk (NULL export_filename in DB).
         udir = _user_dir(tmpdir, user)

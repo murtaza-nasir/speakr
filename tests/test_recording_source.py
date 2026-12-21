@@ -2,7 +2,6 @@ import hashlib
 import os
 import tempfile
 import unittest
-from unittest.mock import MagicMock
 from io import BytesIO
 from werkzeug.datastructures import FileStorage
 

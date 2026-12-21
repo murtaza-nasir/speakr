@@ -7,7 +7,6 @@ and summary context enrichment.
 import sys
 import os
 from datetime import datetime
-from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -92,7 +91,6 @@ def test_resolve_upload_title_produces_recognized_placeholder():
 def test_meeting_date_priority():
     """User-provided meeting_date should take priority over file_last_modified."""
     user_meeting_date = "2023-01-15T12:00:00Z"
-    file_last_modified = "1700000000000"  # Nov 2023
 
     # User date takes priority
     meeting_date = None

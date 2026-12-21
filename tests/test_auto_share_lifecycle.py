@@ -20,7 +20,7 @@ import src.api.api_v1 as api_v1_module
 import src.api.groups as groups_module
 import src.api.recordings as recordings_module
 import src.api.tags as tags_module
-from src.app import app, db
+from src.app import db
 from src.models import (Folder, Group, GroupMembership, InternalShare, Recording, RecordingTag,
                         SharedRecordingState, Tag, User)
 

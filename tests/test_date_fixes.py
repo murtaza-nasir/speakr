@@ -11,7 +11,7 @@ import re
 import secrets
 import sys
 import tempfile
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 

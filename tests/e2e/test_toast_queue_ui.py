@@ -809,7 +809,6 @@ def test_a_real_number_or_a_moving_bar_with_the_elapsed_time(desk):
     """A number only where the server has one; nothing is estimated."""
     desk.jobs = mixed(desk)
     desk.open()
-    page = desk.page
     desk.indicator_text("3 processing · 2 queued · 1 failed")
     panel = desk.open_panel()
 

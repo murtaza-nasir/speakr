@@ -24,8 +24,7 @@ import pytest
 
 from src.app import app, db
 from src.models import (
-    User, Recording, Event, SystemSetting,
-    Group, GroupMembership, Tag, RecordingTag, InternalShare,
+    User, Recording, Event, Group, GroupMembership, Tag, RecordingTag, InternalShare,
     SharedRecordingState, NamingTemplate,
 )
 import src.tasks.processing as proc

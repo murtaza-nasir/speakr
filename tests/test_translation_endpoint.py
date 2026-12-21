@@ -1,4 +1,4 @@
-import os, sys, uuid, json
+import uuid, json
 
 import pytest
 

@@ -9,7 +9,6 @@ SHARED-DB: every test uses its own users and removes what it created.
 """
 
 import io
-import json
 import os
 import shutil
 import subprocess

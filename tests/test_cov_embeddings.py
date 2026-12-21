@@ -1388,7 +1388,7 @@ def test_semantic_search_does_not_select_parent_transcript(api_emb):
         user = _make_user()
         rec = _make_recording(user, transcription="seed")
         _seed_chunks(api_emb, user, rec, ["first chunk", "second chunk"])
-        user_id, rec_id = user.id, rec.id
+        user_id = user.id
         db.session.expunge_all()
         query_vec = np.ones(4, dtype=np.float32)
         with patch.object(api_emb, "_api_embed", return_value=[query_vec]):

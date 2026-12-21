@@ -1,6 +1,5 @@
 """Inquire chunks are built by their own workers after a recording is completed (#541)."""
 
-import os
 import uuid
 from unittest.mock import patch
 

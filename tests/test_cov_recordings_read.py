@@ -1526,7 +1526,7 @@ def test_bulk_reprocess_skips_non_owned(owner, other):
 
     c = new_client()
     login(c, owner)
-    with patch("src.services.llm.client", object()), capture_enqueue() as calls:
+    with patch("src.services.llm.client", object()), capture_enqueue():
         resp = c.post("/api/recordings/bulk-reprocess",
                       json={"recording_ids": [mine, theirs], "type": "summary"})
     assert resp.status_code == 200
@@ -1939,7 +1939,6 @@ def test_download_chat_with_messages_returns_docx(owner):
 def test_search_folds_the_case_of_letters_outside_ascii():
     """On SQLite too, "привет" finds "Привет" and "ángel" finds "Ángel" (#622)."""
     import json as _json
-    from sqlalchemy import or_
     from src.utils.search import needs_unicode_fold, text_contains, transcript_contains
     assert needs_unicode_fold("привет") and needs_unicode_fold("Ángel")
     assert not needs_unicode_fold("hello") and not needs_unicode_fold("大家")

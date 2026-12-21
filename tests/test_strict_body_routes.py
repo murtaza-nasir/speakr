@@ -9,7 +9,6 @@ are removed afterwards; the template and users made by single tests too.
 """
 
 import os
-import secrets
 import sys
 from unittest.mock import patch
 

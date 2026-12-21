@@ -21,7 +21,7 @@ from tests.audit_log_support import (  # noqa: E402
     anonymous_client, api_token, app, audit, bearer, client_for, db, make_recording, make_user,
     max_id, names, remove_users, reset_audit_settings, rows_after, set_setting,
 )
-from src.models import AuditEvent, InternalShare, Recording, Share, ShareAuditLog, SystemSetting  # noqa: E402
+from src.models import InternalShare, Recording, Share, ShareAuditLog, SystemSetting  # noqa: E402
 from src.services.audit_import import copy_share_audit_log  # noqa: E402
 
 app.config['WTF_CSRF_ENABLED'] = False

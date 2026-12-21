@@ -8,7 +8,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 
-from src.app import app, db
+from src.app import db
 from src.models import User
 from tests.test_cov_admin import admin_client, admin_user, normal_user  # noqa: F401  (fixtures)
 

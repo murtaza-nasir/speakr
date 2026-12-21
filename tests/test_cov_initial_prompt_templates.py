@@ -93,7 +93,7 @@ def test_create_requires_name_and_some_content(client):
 
 
 def test_single_default_enforced(client, user):
-    a = client.post('/api/initial-prompt-templates',
+    client.post('/api/initial-prompt-templates',
                     json={'name': 'A', 'template': 'a', 'is_default': True}).get_json()
     b = client.post('/api/initial-prompt-templates',
                     json={'name': 'B', 'template': 'b', 'is_default': True}).get_json()

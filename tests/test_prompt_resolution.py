@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import Folder, Recording, RecordingTag, SystemSetting, Tag, User
+from src.models import Folder, Recording, RecordingTag, Tag, User
 import src.tasks.processing as proc
 from src.services.transcription_defaults import resolve_transcription_params
 

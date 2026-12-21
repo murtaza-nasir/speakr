@@ -79,7 +79,6 @@ class TestMigrationCompatibility(unittest.TestCase):
         ]
 
         # Find raw SQL in text() calls
-        sql_pattern = r"text\s*\(\s*['\"\"]\"\"(.*?)['\"\"]\"\"?\s*\)"
         # Simpler: find lines with known boolean column = 0 or = 1
         problematic = []
         for col in boolean_columns:
@@ -225,7 +224,6 @@ class TestMigrationCompatibility(unittest.TestCase):
         Using create_index_if_not_exists() handles this automatically.
         """
         # Find all index creation on user table
-        pattern = r"CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*ON\s+[\"'`]?user[\"'`]?\s*\("
 
         # Count raw index creation on user table in text() calls
         raw_pattern = r"conn\.execute\s*\(\s*text\s*\(['\"][^'\"]*CREATE\s+(?:UNIQUE\s+)?INDEX[^'\"]*ON\s+[\"'`]?user"

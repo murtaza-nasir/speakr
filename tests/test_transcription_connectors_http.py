@@ -16,7 +16,6 @@ No network is used and no rows are written.
 """
 
 import io
-import json
 import re
 
 import httpx

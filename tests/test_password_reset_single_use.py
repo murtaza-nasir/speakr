@@ -49,7 +49,7 @@ def test_valid_token_resets_password_once():
         assert user.password_reset_token is None  # cleared on use
 
         # Reuse of the same token must now fail (password unchanged).
-        r2 = client.post(f'/reset-password/{token}',
+        client.post(f'/reset-password/{token}',
                          data={'password': 'Attacker1!', 'confirm_password': 'Attacker1!'},
                          follow_redirects=False)
         db.session.refresh(user)
@@ -73,7 +73,7 @@ def test_superseded_token_is_rejected():
         db.session.commit()
         client = app.test_client()
 
-        r = client.post(f'/reset-password/{old_token}',
+        client.post(f'/reset-password/{old_token}',
                         data={'password': 'ViaOld1!', 'confirm_password': 'ViaOld1!'},
                         follow_redirects=False)
         db.session.refresh(user)
@@ -93,7 +93,7 @@ def test_token_with_no_stored_counterpart_is_rejected():
         db.session.commit()
         client = app.test_client()
 
-        r = client.post(f'/reset-password/{token}',
+        client.post(f'/reset-password/{token}',
                         data={'password': 'NoStore1!', 'confirm_password': 'NoStore1!'},
                         follow_redirects=False)
         db.session.refresh(user)

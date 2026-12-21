@@ -22,7 +22,6 @@ SPEAKR_BASE_URL, the instance of the browser smoke test.
 
 import json
 import os
-import re
 import sys
 
 import pytest

@@ -29,7 +29,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import src.app as app_module
 import src.api.groups as groups_module
 import src.api.shares as shares_module
-import src.models.system as system_models
 from src.app import app, db
 from src.models import Group, GroupMembership, SystemSetting, User
 from src.services import user_lookup

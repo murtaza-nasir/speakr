@@ -20,8 +20,8 @@ import src.api.api_v1 as api_v1_module
 import src.api.groups as groups_module
 import src.api.recordings as recordings_module
 import src.api.tags as tags_module
-from src.app import app, db
-from src.models import Folder, InternalShare, RecordingTag, SharedRecordingState, Tag, User
+from src.app import db
+from src.models import InternalShare, RecordingTag, SharedRecordingState, Tag, User
 
 from tests.test_folder_group_shares import _client, _shares, team  # noqa: F401  (fixture)
 from tests.test_auto_share_lifecycle import _can_read, _drop_second_group, _into_folder, _second_group

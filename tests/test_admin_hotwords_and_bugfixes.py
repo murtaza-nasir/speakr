@@ -11,12 +11,11 @@ Validates:
 Run with: docker exec speakr-dev python /app/tests/test_recent_fixes.py
 """
 
-import os
 import sys
 import json
 import secrets
 from pathlib import Path
-from unittest.mock import patch, MagicMock, PropertyMock
+from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -54,7 +53,7 @@ def test_admin_default_hotwords():
     """Test admin_default_hotwords SystemSetting behavior."""
     print("\n=== Testing Admin Default Hotwords ===")
 
-    from src.app import app, db
+    from src.app import app
     from src.models import SystemSetting
 
     def t1():

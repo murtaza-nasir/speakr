@@ -798,7 +798,7 @@ def test_a_recipient_of_a_shared_recording_does_not_hear_of_the_meeting_bot_that
 def test_a_retention_of_one_day_removes_older_records_for_good(hooks):
     wh = hooks()
     now = datetime.utcnow()
-    old = _delivery(wh.id, created_at=now - timedelta(days=1, minutes=5))
+    _delivery(wh.id, created_at=now - timedelta(days=1, minutes=5))
     young = _delivery(wh.id, created_at=now - timedelta(hours=23))
     with patch.object(wd, "delivery_retention_days", return_value=1):
         assert wd.prune_deliveries(now=now) >= 1

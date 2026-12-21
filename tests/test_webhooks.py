@@ -128,7 +128,6 @@ def test_emit_and_test_fire_produce_identical_wire_format():
     payload bytes in the same canonical form, otherwise a delivery
     written by one path and verified against the format of the other
     will fail HMAC verification."""
-    import json as _json
     with app.app_context():
         user = _make_user('wh_canonical')
         wh = Webhook(user_id=user.id, name='c', url='https://example.com/c', enabled=True)
@@ -411,7 +410,7 @@ def test_extract_events_from_transcript_fires_events_extracted_webhook():
             }
             try:
                 extract_events_from_transcript(rid, 'transcript text', 'summary text')
-            except Exception as e:
+            except Exception:
                 # The parser path may still raise on absent fields in the
                 # mock; what matters for this test is whether the webhook
                 # fires when Event rows were created.

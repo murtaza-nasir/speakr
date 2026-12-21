@@ -25,7 +25,7 @@ from tests.audit_log_support import (  # noqa: E402
     anonymous_client, api_token, app, audit, bearer, client_for, db, make_recording, make_user,
     remove_users, reset_audit_settings, set_setting,
 )
-from src.models import Recording, Share, SystemSetting  # noqa: E402
+from src.models import Share, SystemSetting  # noqa: E402
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True

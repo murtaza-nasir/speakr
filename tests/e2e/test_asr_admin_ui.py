@@ -712,7 +712,6 @@ def test_test_button_success_and_error_and_unsupported(admin):
 
 
 def test_visible_toggle_saves_immediately(admin):
-    page = admin.page
     with FakeAsrServer() as fake:
         profile_id = admin.create("Visible toggle", config={"base_url": fake.url, "model": "small"})
         try:
@@ -753,7 +752,6 @@ def test_default_radio_saves_immediately(admin):
 
 
 def test_hiding_default_blocked(admin):
-    page = admin.page
     with FakeAsrServer() as fake:
         profile_id = admin.create("Hidden default", config={"base_url": fake.url, "model": "small"})
         try:

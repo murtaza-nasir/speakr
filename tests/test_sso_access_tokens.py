@@ -16,7 +16,6 @@ import os
 import secrets
 import sys
 import time
-from unittest.mock import patch
 
 import pytest
 

@@ -258,7 +258,7 @@ class TestProcessAutoDeletion(RetentionTestBase):
     def test_audio_only_skips_already_deleted_audio(self):
         # In audio_only mode the query filters out audio_deleted_at != None,
         # so this recording is not even checked.
-        rec = self.make_recording(
+        self.make_recording(
             age_days=100, audio_path='user/gone.mp3',
             audio_deleted_at=datetime.utcnow(),
         )
@@ -539,7 +539,7 @@ class TestFolderProtection(RetentionTestBase):
         self._created_folders = []
 
     def tearDown(self):
-        from src.models import Folder, SystemSetting
+        from src.models import Folder
         db.session.rollback()
         for rec in self._created_recordings:
             obj = db.session.get(Recording, rec.id)

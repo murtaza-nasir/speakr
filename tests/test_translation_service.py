@@ -1,11 +1,10 @@
-import json, os, sys, uuid
+import json, uuid
 
 import pytest
 from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 
 from src.app import app
-from src.init_db import initialize_database
 from src.api import auth as auth_mod
 
 from src.services import transcription_translation as tt

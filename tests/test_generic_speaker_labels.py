@@ -218,7 +218,7 @@ def test_only_the_named_speaker_is_stored(world, route):
 
 def test_inquire_chunks_carry_names_only(world):
     import src.services.embeddings as emb
-    user, rec = world['user'], world['recording']([
+    rec = world['recording']([
         {'speaker': 'Dana Lee', 'sentence': 'word ' * 200, 'start_time': 0.0, 'end_time': 60.0},
         {'speaker': 'SPEAKER_01', 'sentence': 'other ' * 200, 'start_time': 60.0, 'end_time': 120.0},
         {'speaker': 'UNKNOWN_SPEAKER', 'sentence': 'third ' * 200, 'start_time': 120.0, 'end_time': 180.0},

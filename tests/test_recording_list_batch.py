@@ -38,7 +38,6 @@ from sqlalchemy import event, select
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import src.api.folders as folders_module
 import src.api.recordings as rec_module
 import src.api.shares as shares_module
 from src.app import app, db

@@ -56,7 +56,6 @@ def _drain_app_contexts():
     popped = 0
     while has_app_context() and popped < 50:
         try:
-            app_ctx = app.app_context()
             # Pop whatever is currently on top of the stack.
             from flask.globals import app_ctx as _current  # type: ignore
             _current._get_current_object().pop()
@@ -672,7 +671,7 @@ def test_chat_direct_path(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.call_chat_completion',
-               return_value=_llm_msg("DIRECT")) as router, \
+               return_value=_llm_msg("DIRECT")), \
          patch('src.api.inquire.process_streaming_with_thinking',
                return_value=iter([
                    "data: " + json.dumps({'delta': 'Here is a formatted answer.'}) + "\n\n",

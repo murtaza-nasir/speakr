@@ -6,7 +6,6 @@ import pytest
 from src.app import app as flask_app, bcrypt
 from src.database import db
 from src.models import Recording, User
-from src.utils import system_settings
 
 
 

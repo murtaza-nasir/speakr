@@ -14,7 +14,6 @@ import json
 import pytest
 from unittest.mock import patch
 
-import src.services.transcription.connectors.assemblyai as aai_mod
 from src.services.transcription.connectors.assemblyai import AssemblyAITranscriptionConnector
 from src.services.transcription.base import (
     TranscriptionRequest, TranscriptionCapability,
