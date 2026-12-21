@@ -70,12 +70,40 @@ jobs:
       - name: Build the Tailwind stylesheet as the image build does
         run: scripts/build_css.sh
 
+      # The directory of tests/test_ldap_real_server.py: LDAP sign-in against a
+      # real OpenLDAP server, with TLS. The CA inside the image has expired,
+      # so tests/ldap_test_certs.py writes a CA and a certificate that are
+      # copied into the container before its first start. The server is
+      # reached under the name in the certificate, and under a second name
+      # that is not in it, for the host name test. The passwords are those
+      # of this throwaway server only.
+      - name: Start the LDAP test server
+        run: |
+          python tests/ldap_test_certs.py /tmp/ldap-test-certs ldap.example.org
+          docker create --name ldap-server --hostname ldap.example.org -p 389:389 -p 636:636 \
+            -e LDAP_ORGANISATION=Example -e LDAP_DOMAIN=example.org \
+            -e LDAP_ADMIN_PASSWORD=admin-test-pw -e LDAP_READONLY_USER=true \
+            -e LDAP_READONLY_USER_USERNAME=speakr -e LDAP_READONLY_USER_PASSWORD=readonly-test-pw \
+            -e LDAP_TLS_VERIFY_CLIENT=try -e LDAP_TLS_CRT_FILENAME=ldap.crt \
+            -e LDAP_TLS_KEY_FILENAME=ldap.key -e LDAP_TLS_CA_CRT_FILENAME=ca.crt \
+            osixia/openldap:1.5.0
+          docker cp /tmp/ldap-test-certs/. ldap-server:/container/service/slapd/assets/certs/
+          docker start ldap-server
+          echo "127.0.0.1 ldap.example.org ldap-other.example.org" | sudo tee -a /etc/hosts
+          ready() { docker exec ldap-server ldapsearch -x -H ldap://localhost -b dc=example,dc=org -D cn=admin,dc=example,dc=org -w admin-test-pw -s base > /dev/null 2>&1; }
+          for i in $(seq 1 60); do if ready; then break; fi; sleep 1; done
+          ready
+
       - name: Run test suite
         env:
           # The app tests run against an isolated SQLite DB (see conftest.py).
           # test_postgres_migrations.py reads TEST_DATABASE_URI separately so it
           # exercises real PostgreSQL compatibility against the service above.
           TEST_DATABASE_URI: postgresql://speakr:speakr@localhost:5432/speakr_test
+          # tests/test_ldap_real_server.py runs only with these.
+          LDAP_TEST_URL: ldap://ldap.example.org:389
+          LDAP_TEST_CA_FILE: /tmp/ldap-test-certs/ca.crt
+          LDAP_TEST_MISMATCH_URL: ldap://ldap-other.example.org:389
         run: pytest tests/ -q -n 4 --dist loadfile --durations=15 --cov=src --cov-report=term-missing --cov-report=markdown:coverage.md
 
       - name: Upload coverage report
