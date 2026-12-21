@@ -12,6 +12,7 @@ import re
 import logging
 from pathlib import Path
 from werkzeug.utils import secure_filename
+from src.utils.filenames import sanitize_filename
 from src.utils.log_filters import loggable_error, loggable_path
 
 # Configuration from environment
@@ -77,10 +78,6 @@ DEFAULT_EXPORT_FILENAME_TEMPLATE = 'recording_{{id}}'
 # Maximum length of a rendered export filename (without the .md extension).
 MAX_EXPORT_FILENAME_LENGTH = 150
 
-# Characters illegal on common filesystems (plus path separators).
-_UNSAFE_FILENAME_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
-
-
 def sanitize_export_filename(name):
     """
     Make a rendered filename safe for common filesystems.
@@ -91,14 +88,8 @@ def sanitize_export_filename(name):
     secure_filename(), which would mangle non-ASCII titles). Returns '' if
     nothing safe remains — callers must fall back to the legacy name.
     """
-    if not name:
-        return ''
-    result = _UNSAFE_FILENAME_CHARS.sub('', name)
-    result = re.sub(r'\s+', ' ', result)
-    result = result.strip(' .')
-    if len(result) > MAX_EXPORT_FILENAME_LENGTH:
-        result = result[:MAX_EXPORT_FILENAME_LENGTH].strip(' .')
-    return result
+    return sanitize_filename(
+        name, max_length=MAX_EXPORT_FILENAME_LENGTH, strip_trailing_dots=True)
 
 
 def render_export_filename(recording, user):

@@ -7,7 +7,6 @@ notes are only ever the user's OWN notes. The agent loop that offers and calls
 these tools lives in src/services/inquire_agent.py.
 """
 
-import json
 import re
 from datetime import date, datetime
 
@@ -16,6 +15,7 @@ from src.models import Recording
 from src.services.embeddings import (basic_text_search_chunks, query_embedding_cache,
                                      semantic_search_chunks, search_mode_of, SEARCH_MODE_KEYWORD)
 from src.utils.search import text_contains, transcript_contains
+from src.utils.transcript_render import parse_segments
 
 
 def _bound_date(value):
@@ -93,21 +93,18 @@ def _parse_transcript_segments(transcription):
     """Return (segments, is_json). Segment: {speaker, text, start_time}."""
     if not transcription:
         return [], False
-    try:
-        data = json.loads(transcription)
-        if isinstance(data, list):
-            segments = []
-            for seg in data:
-                if isinstance(seg, dict):
-                    segments.append({
-                        'speaker': seg.get('speaker'),
-                        'text': seg.get('sentence') or seg.get('text') or '',
-                        'start_time': seg.get('start_time'),
-                    })
-            return segments, True
-    except (ValueError, TypeError):
-        pass
-    return [], False
+    data = parse_segments(transcription)
+    if data is None:
+        return [], False
+    segments = [
+        {
+            'speaker': seg.get('speaker'),
+            'text': seg.get('sentence') or seg.get('text') or '',
+            'start_time': seg.get('start_time'),
+        }
+        for seg in data if isinstance(seg, dict)
+    ]
+    return segments, True
 
 
 def _fmt_time(seconds):

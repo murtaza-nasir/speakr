@@ -216,7 +216,7 @@ def test_sso_sign_in_link_and_failure(created):
                 mock.patch.object(auth_mod, 'create_or_update_sso_user', return_value=user):
             assert anonymous_client().get('/auth/sso/callback').status_code == 302
         with mock.patch.object(auth_mod, 'resolve_userinfo', side_effect=RuntimeError('SENTINEL provider text')):
-            assert anonymous_client().get('/auth/sso/callback').status_code == 302
+            assert anonymous_client().get('/auth/sso/callback', environ_base={'REMOTE_ADDR': ADDRESS}).status_code == 302
         client = client_for(other)
         with client.session_transaction() as sess:
             sess['sso_link_user_id'] = other.id

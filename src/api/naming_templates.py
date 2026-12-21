@@ -14,8 +14,11 @@ from flask_login import login_required, current_user
 
 from src.database import db
 from src.models import NamingTemplate
+from src.api.template_crud import (create_defaults_response, create_template, delete_template,
+                                   get_owned_template, list_templates_response,
+                                   prepare_named_template, template_not_found_response, update_template)
 from src.utils.localization import api_error, translate
-from src.utils.request_body import bool_field, is_db_id, json_object_body
+from src.utils.request_body import is_db_id, json_object_body
 
 # Create blueprint
 naming_templates_bp = Blueprint('naming_templates', __name__)
@@ -49,191 +52,75 @@ def _regex_patterns_json(value):
 @login_required
 def get_naming_templates():
     """Get all naming templates for the current user."""
-    templates = NamingTemplate.query.filter_by(user_id=current_user.id).all()
-    return jsonify([template.to_dict() for template in templates])
+    return list_templates_response(NamingTemplate)
+
+
+def _prepare_naming_template(data):
+    fields, error = prepare_named_template(data)
+    if error:
+        return None, error
+    regex_json, field_error = _regex_patterns_json(data.get('regex_patterns'))
+    if field_error:
+        return None, field_error
+    fields['regex_patterns'] = regex_json
+    return fields, None
 
 
 @naming_templates_bp.route('/api/naming-templates', methods=['POST'])
 @login_required
 def create_naming_template():
     """Create a new naming template."""
-    data, body_error = json_object_body()
-    if body_error:
-        return body_error
-    if not data or not data.get('name') or not data.get('template'):
-        return jsonify(api_error('name_and_template_required')), 400
-
-    regex_json, field_error = _regex_patterns_json(data.get('regex_patterns'))
-    if field_error:
-        return field_error
-
-    # A JSON boolean only, checked before any default is cleared (#658)
-    is_default, field_error = bool_field(data, 'is_default', False, 'invalid_is_default')
-    if field_error:
-        return field_error
-
-    # If this is set as default, unset other defaults
-    if is_default:
-        NamingTemplate.query.filter_by(
-            user_id=current_user.id,
-            is_default=True
-        ).update({'is_default': False})
-
-    template = NamingTemplate(
-        user_id=current_user.id,
-        name=data['name'],
-        template=data['template'],
-        description=data.get('description'),
-        regex_patterns=regex_json,
-        is_default=is_default
-    )
-
-    db.session.add(template)
-    db.session.commit()
-
-    return jsonify(template.to_dict()), 201
+    return create_template(NamingTemplate, _prepare_naming_template)
 
 
 @naming_templates_bp.route('/api/naming-templates/<int:template_id>', methods=['GET'])
 @login_required
 def get_naming_template(template_id):
     """Get a specific naming template."""
-    template = NamingTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
-
+    template = get_owned_template(NamingTemplate, template_id)
     if not template:
-        return jsonify(api_error('template_not_found')), 404
-
+        return template_not_found_response()
     return jsonify(template.to_dict())
+
+
+def _prepare_update_naming_template(data):
+    if 'regex_patterns' not in data:
+        return None, None
+    return _regex_patterns_json(data['regex_patterns'])
+
+
+def _apply_regex_patterns(template, data, regex_json):
+    if 'regex_patterns' in data:
+        template.regex_patterns = regex_json
 
 
 @naming_templates_bp.route('/api/naming-templates/<int:template_id>', methods=['PUT'])
 @login_required
 def update_naming_template(template_id):
     """Update an existing naming template."""
-    template = NamingTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
-
-    if not template:
-        return jsonify(api_error('template_not_found')), 404
-
-    data, body_error = json_object_body()
-    if body_error:
-        return body_error
-    if not data:
-        return jsonify(api_error('no_data_provided')), 400
-
-    if 'regex_patterns' in data:
-        regex_json, field_error = _regex_patterns_json(data['regex_patterns'])
-        if field_error:
-            return field_error
-
-    # A JSON boolean only, checked before any default is cleared (#658)
-    is_default, field_error = bool_field(data, 'is_default', template.is_default, 'invalid_is_default')
-    if field_error:
-        return field_error
-
-    # If this is set as default, unset other defaults
-    if data.get('is_default') is True:
-        NamingTemplate.query.filter_by(
-            user_id=current_user.id,
-            is_default=True
-        ).update({'is_default': False})
-
-    template.name = data.get('name', template.name)
-    template.template = data.get('template', template.template)
-    template.description = data.get('description', template.description)
-    template.is_default = is_default
-
-    if 'regex_patterns' in data:
-        template.regex_patterns = regex_json
-
-    template.updated_at = datetime.utcnow()
-
-    db.session.commit()
-
-    return jsonify(template.to_dict())
+    return update_template(
+        NamingTemplate, template_id,
+        prepare=_prepare_update_naming_template,
+        apply=_apply_regex_patterns,
+    )
 
 
 @naming_templates_bp.route('/api/naming-templates/<int:template_id>', methods=['DELETE'])
 @login_required
 def delete_naming_template(template_id):
     """Delete a naming template."""
-    template = NamingTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
+    def _guard(template):
+        # Check if any tags are using this template
+        from src.models import Tag
+        tags_using = Tag.query.filter_by(naming_template_id=template.id).count()
+        if tags_using > 0:
+            return jsonify(api_error('template_in_use', count=tags_using)), 400
+        return None
 
-    if not template:
-        return jsonify(api_error('template_not_found')), 404
-
-    # Check if any tags are using this template
-    from src.models import Tag
-    tags_using = Tag.query.filter_by(naming_template_id=template_id).count()
-    if tags_using > 0:
-        return jsonify(api_error('template_in_use', count=tags_using)), 400
-
-    db.session.delete(template)
-    db.session.commit()
-
-    return jsonify({'success': True})
+    return delete_template(NamingTemplate, template_id, guard=_guard)
 
 
-@naming_templates_bp.route('/api/naming-templates/create-defaults', methods=['POST'])
-@login_required
-def create_default_naming_templates():
-    """Create default naming templates for the user if they don't have any."""
-    existing_templates = NamingTemplate.query.filter_by(user_id=current_user.id).count()
-
-    if existing_templates > 0:
-        return jsonify({'message': translate('server.apiMessage.userAlreadyHasNamingTemplates')}), 200
-
-    templates = []
-
-    # Default template 1: AI Title Only (default)
-    template1 = NamingTemplate(
-        user_id=current_user.id,
-        name="AI Title Only",
-        template="{{ai_title}}",
-        description="Uses AI-generated title from transcription content",
-        is_default=True
-    )
-    templates.append(template1)
-
-    # Default template 2: Date Prefix
-    template2 = NamingTemplate(
-        user_id=current_user.id,
-        name="Date Prefix",
-        template="{{date}} - {{ai_title}}",
-        description="Prepends recording date to AI-generated title",
-        is_default=False
-    )
-    templates.append(template2)
-
-    # Default template 3: Date and Time
-    template3 = NamingTemplate(
-        user_id=current_user.id,
-        name="Date and Time",
-        template="{{datetime}} {{ai_title}}",
-        description="Includes date and time before the AI title",
-        is_default=False
-    )
-    templates.append(template3)
-
-    # Default template 4: Filename Only (no AI)
-    template4 = NamingTemplate(
-        user_id=current_user.id,
-        name="Filename Only",
-        template="{{filename}}",
-        description="Uses original filename without extension (no AI generation)",
-        is_default=False
-    )
-    templates.append(template4)
-
+def _default_naming_templates(user_id):
     # Default template 5: Phone Call Format
     # For filenames like: 8005551234-5559876543-20260115.wav
     phone_call_patterns = {
@@ -247,26 +134,60 @@ def create_default_naming_templates():
         "month": "^\\d{10}-\\d{10}-\\d{4}(\\d{2})",
         "day": "^\\d{10}-\\d{10}-\\d{6}(\\d{2})"
     }
-    template5 = NamingTemplate(
-        user_id=current_user.id,
-        name="Phone Call Format",
-        template="{{caller_area}}-{{caller_ex}}-{{caller_sub}} → {{callee_area}}-{{callee_ex}}-{{callee_sub}} ({{year}}-{{month}}-{{day}})",
-        description="For phone recordings: caller-callee-YYYYMMDD filenames",
-        regex_patterns=json.dumps(phone_call_patterns),
-        is_default=False
+    return [
+        # Default template 1: AI Title Only (default)
+        NamingTemplate(
+            user_id=user_id,
+            name="AI Title Only",
+            template="{{ai_title}}",
+            description="Uses AI-generated title from transcription content",
+            is_default=True
+        ),
+        # Default template 2: Date Prefix
+        NamingTemplate(
+            user_id=user_id,
+            name="Date Prefix",
+            template="{{date}} - {{ai_title}}",
+            description="Prepends recording date to AI-generated title",
+            is_default=False
+        ),
+        # Default template 3: Date and Time
+        NamingTemplate(
+            user_id=user_id,
+            name="Date and Time",
+            template="{{datetime}} {{ai_title}}",
+            description="Includes date and time before the AI title",
+            is_default=False
+        ),
+        # Default template 4: Filename Only (no AI)
+        NamingTemplate(
+            user_id=user_id,
+            name="Filename Only",
+            template="{{filename}}",
+            description="Uses original filename without extension (no AI generation)",
+            is_default=False
+        ),
+        # Default template 5: Phone Call Format
+        # For filenames like: 8005551234-5559876543-20260115.wav
+        NamingTemplate(
+            user_id=user_id,
+            name="Phone Call Format",
+            template="{{caller_area}}-{{caller_ex}}-{{caller_sub}} → {{callee_area}}-{{callee_ex}}-{{callee_sub}} ({{year}}-{{month}}-{{day}})",
+            description="For phone recordings: caller-callee-YYYYMMDD filenames",
+            regex_patterns=json.dumps(phone_call_patterns),
+            is_default=False
+        ),
+    ]
+
+
+@naming_templates_bp.route('/api/naming-templates/create-defaults', methods=['POST'])
+@login_required
+def create_default_naming_templates():
+    """Create default naming templates for the user if they don't have any."""
+    return create_defaults_response(
+        NamingTemplate, _default_naming_templates,
+        translate('server.apiMessage.userAlreadyHasNamingTemplates'),
     )
-    templates.append(template5)
-
-    # Add all templates to database
-    for template in templates:
-        db.session.add(template)
-
-    db.session.commit()
-
-    return jsonify({
-        'success': True,
-        'templates': [template.to_dict() for template in templates]
-    }), 201
 
 
 @naming_templates_bp.route('/api/naming-templates/<int:template_id>/test', methods=['POST'])

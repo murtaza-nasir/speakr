@@ -1367,10 +1367,8 @@ def admin_get_token_stats():
         return internal_error(e)
 
 
-@admin_bp.route('/admin/token-stats/daily', methods=['GET'])
-@login_required
-def admin_get_daily_token_stats():
-    """Get daily token usage for charts (last 30 days)."""
+def _daily_usage_stats_response(tracker, label):
+    """The common admin answer for daily charts of a usage tracker."""
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
 
@@ -1381,7 +1379,7 @@ def admin_get_daily_token_stats():
         days = request.args.get('days', 30, type=int)
         user_id = request.args.get('user_id', type=int)
 
-        daily_stats = token_tracker.get_daily_stats(days=days, user_id=user_id)
+        daily_stats = tracker.get_daily_stats(days=days, user_id=user_id)
 
         return jsonify({
             'stats': daily_stats,
@@ -1389,14 +1387,12 @@ def admin_get_daily_token_stats():
         })
 
     except Exception as e:
-        current_app.logger.error(f"Error getting daily token stats: {e}")
+        current_app.logger.error(f"Error getting daily {label} stats: {e}")
         return internal_error(e)
 
 
-@admin_bp.route('/admin/token-stats/monthly', methods=['GET'])
-@login_required
-def admin_get_monthly_token_stats():
-    """Get monthly token usage for charts (last 12 months)."""
+def _monthly_usage_stats_response(tracker, label):
+    """The common admin answer for monthly charts of a usage tracker."""
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
 
@@ -1406,7 +1402,7 @@ def admin_get_monthly_token_stats():
             return arg_error
         months = request.args.get('months', 12, type=int)
 
-        monthly_stats = token_tracker.get_monthly_stats(months=months)
+        monthly_stats = tracker.get_monthly_stats(months=months)
 
         return jsonify({
             'stats': monthly_stats,
@@ -1414,8 +1410,22 @@ def admin_get_monthly_token_stats():
         })
 
     except Exception as e:
-        current_app.logger.error(f"Error getting monthly token stats: {e}")
+        current_app.logger.error(f"Error getting monthly {label} stats: {e}")
         return internal_error(e)
+
+
+@admin_bp.route('/admin/token-stats/daily', methods=['GET'])
+@login_required
+def admin_get_daily_token_stats():
+    """Get daily token usage for charts (last 30 days)."""
+    return _daily_usage_stats_response(token_tracker, 'token')
+
+
+@admin_bp.route('/admin/token-stats/monthly', methods=['GET'])
+@login_required
+def admin_get_monthly_token_stats():
+    """Get monthly token usage for charts (last 12 months)."""
+    return _monthly_usage_stats_response(token_tracker, 'token')
 
 
 @admin_bp.route('/admin/token-stats/users', methods=['GET'])
@@ -1477,51 +1487,14 @@ def admin_get_transcription_stats():
 @login_required
 def admin_get_daily_transcription_stats():
     """Get daily transcription usage for charts (last 30 days)."""
-    if not current_user.is_admin:
-        return jsonify(api_error('unauthorized')), 403
-
-    try:
-        arg_error = id_args_error(('user_id',)) or int_args_error({'days': (1, 3650)})
-        if arg_error:
-            return arg_error
-        days = request.args.get('days', 30, type=int)
-        user_id = request.args.get('user_id', type=int)
-
-        daily_stats = transcription_tracker.get_daily_stats(days=days, user_id=user_id)
-
-        return jsonify({
-            'stats': daily_stats,
-            'days': days
-        })
-
-    except Exception as e:
-        current_app.logger.error(f"Error getting daily transcription stats: {e}")
-        return internal_error(e)
+    return _daily_usage_stats_response(transcription_tracker, 'transcription')
 
 
 @admin_bp.route('/admin/transcription-stats/monthly', methods=['GET'])
 @login_required
 def admin_get_monthly_transcription_stats():
     """Get monthly transcription usage for charts (last 12 months)."""
-    if not current_user.is_admin:
-        return jsonify(api_error('unauthorized')), 403
-
-    try:
-        arg_error = int_args_error({'months': (1, 1200)})
-        if arg_error:
-            return arg_error
-        months = request.args.get('months', 12, type=int)
-
-        monthly_stats = transcription_tracker.get_monthly_stats(months=months)
-
-        return jsonify({
-            'stats': monthly_stats,
-            'months': months
-        })
-
-    except Exception as e:
-        current_app.logger.error(f"Error getting monthly transcription stats: {e}")
-        return internal_error(e)
+    return _monthly_usage_stats_response(transcription_tracker, 'transcription')
 
 
 @admin_bp.route('/admin/transcription-stats/users', methods=['GET'])

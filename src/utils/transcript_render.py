@@ -63,7 +63,7 @@ def parse_segments(transcription_text):
     """The segment list of a JSON transcript, or None for anything else."""
     try:
         data = json.loads(transcription_text)
-    except (json.JSONDecodeError, TypeError):
+    except (ValueError, TypeError):
         return None
     return data if isinstance(data, list) else None
 

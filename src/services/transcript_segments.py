@@ -6,7 +6,7 @@ saved 'start'/'end'/'text' where newer ones save 'start_time'/'end_time'/
 the key sets are handled in one place.
 """
 
-import json
+from src.utils.transcript_render import parse_segments
 
 
 def _number(value):
@@ -33,11 +33,8 @@ def segments_of(transcription):
     None for a plain-text transcript or no transcript."""
     if not transcription:
         return None
-    try:
-        data = json.loads(transcription)
-    except (TypeError, ValueError):
-        return None
-    if not isinstance(data, list):
+    data = parse_segments(transcription)
+    if data is None:
         return None
     segments = []
     for index, seg in enumerate(data):

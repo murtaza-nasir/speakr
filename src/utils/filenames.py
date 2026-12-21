@@ -122,14 +122,30 @@ def with_download_extension(name, ext):
     return f'{name}{ext}'
 
 
+def sanitize_filename(name, *, max_length=None, strip_trailing_dots=False):
+    """Remove characters illegal in a file name and collapse whitespace.
+
+    Unlike werkzeug's secure_filename, non-ASCII letters are kept, so a
+    recording named in Cyrillic or Japanese keeps its name. With
+    ``strip_trailing_dots`` leading and trailing spaces and dots are trimmed;
+    ``max_length`` caps the result and trims again after the cut.
+    """
+    name = _ILLEGAL_IN_NAME.sub('', name or '')
+    name = re.sub(r'\s+', ' ', name)
+    strip_chars = ' .' if strip_trailing_dots else None
+    name = name.strip(strip_chars)
+    if max_length is not None and len(name) > max_length:
+        name = name[:max_length].strip(strip_chars)
+    return name
+
+
 def clean_download_name(name):
     """``name`` with only what is illegal in a file name removed (#755).
 
     Unlike werkzeug's secure_filename, non-ASCII letters are kept, so a
     recording named in Cyrillic or Japanese keeps its name on download.
     """
-    name = _ILLEGAL_IN_NAME.sub('', name or '')
-    return re.sub(r'\s+', ' ', name).strip()
+    return sanitize_filename(name)
 
 
 def download_fallback_name(stem, name):

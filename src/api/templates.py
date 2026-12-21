@@ -4,14 +4,13 @@ Transcript template management.
 This blueprint was auto-generated from app.py route extraction.
 """
 
-from datetime import datetime
-from flask import Blueprint, jsonify
-from flask_login import login_required, current_user
+from flask import Blueprint
+from flask_login import login_required
 
-from src.database import db
 from src.models import TranscriptTemplate
-from src.utils.localization import api_error, translate
-from src.utils.request_body import bool_field, json_object_body
+from src.utils.localization import translate
+from src.api.template_crud import (create_defaults_response, create_template, delete_template,
+                                   list_templates_response, prepare_named_template, update_template)
 
 # Create blueprint
 templates_bp = Blueprint('templates', __name__)
@@ -35,202 +34,104 @@ def init_templates_helpers(**kwargs):
 @login_required
 def get_transcript_templates():
     """Get all transcript templates for the current user."""
-    templates = TranscriptTemplate.query.filter_by(user_id=current_user.id).all()
-    return jsonify([template.to_dict() for template in templates])
+    return list_templates_response(TranscriptTemplate)
 
+
+def _prepare_transcript_template(data):
+    return prepare_named_template(data, ('header',))
 
 
 @templates_bp.route('/api/transcript-templates', methods=['POST'])
 @login_required
 def create_transcript_template():
     """Create a new transcript template."""
-    data, body_error = json_object_body()
-    if body_error:
-        return body_error
-    if not data or not data.get('name') or not data.get('template'):
-        return jsonify(api_error('name_and_template_required')), 400
-
-    # A JSON boolean only, checked before any default is cleared (#658)
-    is_default, field_error = bool_field(data, 'is_default', False, 'invalid_is_default')
-    if field_error:
-        return field_error
-
-    # If this is set as default, unset other defaults
-    if is_default:
-        TranscriptTemplate.query.filter_by(
-            user_id=current_user.id,
-            is_default=True
-        ).update({'is_default': False})
-
-    template = TranscriptTemplate(
-        user_id=current_user.id,
-        name=data['name'],
-        template=data['template'],
-        description=data.get('description'),
-        header=data.get('header'),
-        is_default=is_default
-    )
-
-    db.session.add(template)
-    db.session.commit()
-
-    return jsonify(template.to_dict()), 201
-
+    return create_template(TranscriptTemplate, _prepare_transcript_template)
 
 
 @templates_bp.route('/api/transcript-templates/<int:template_id>', methods=['PUT'])
 @login_required
 def update_transcript_template(template_id):
     """Update an existing transcript template."""
-    template = TranscriptTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
-
-    if not template:
-        return jsonify(api_error('template_not_found')), 404
-
-    data, body_error = json_object_body()
-    if body_error:
-        return body_error
-    if not data:
-        return jsonify(api_error('no_data_provided')), 400
-
-    # A JSON boolean only, checked before any default is cleared (#658)
-    is_default, field_error = bool_field(data, 'is_default', template.is_default, 'invalid_is_default')
-    if field_error:
-        return field_error
-
-    # If this is set as default, unset other defaults
-    if data.get('is_default') is True:
-        TranscriptTemplate.query.filter_by(
-            user_id=current_user.id,
-            is_default=True
-        ).update({'is_default': False})
-
-    template.name = data.get('name', template.name)
-    template.template = data.get('template', template.template)
-    template.description = data.get('description', template.description)
-    template.header = data.get('header', template.header)
-    template.is_default = is_default
-    template.updated_at = datetime.utcnow()
-
-    db.session.commit()
-
-    return jsonify(template.to_dict())
-
+    return update_template(
+        TranscriptTemplate, template_id,
+        fields=('name', 'template', 'description', 'header'),
+    )
 
 
 @templates_bp.route('/api/transcript-templates/<int:template_id>', methods=['DELETE'])
 @login_required
 def delete_transcript_template(template_id):
     """Delete a transcript template."""
-    template = TranscriptTemplate.query.filter_by(
-        id=template_id,
-        user_id=current_user.id
-    ).first()
+    return delete_template(TranscriptTemplate, template_id)
 
-    if not template:
-        return jsonify(api_error('template_not_found')), 404
 
-    db.session.delete(template)
-    db.session.commit()
-
-    return jsonify({'success': True})
-
+def _default_transcript_templates(user_id):
+    return [
+        # Default template 1: Simple conversation
+        TranscriptTemplate(
+            user_id=user_id,
+            name="Simple Conversation",
+            template="{{speaker}}: {{text}}",
+            description="Clean format with just speaker names and text",
+            is_default=True
+        ),
+        # Default template 2: Timestamped format
+        TranscriptTemplate(
+            user_id=user_id,
+            name="Timestamped",
+            template="[{{start_time}} - {{end_time}}] {{speaker}}: {{text}}",
+            description="Format with timestamps and speaker names",
+            is_default=False
+        ),
+        # Default template 3: Interview Q&A
+        TranscriptTemplate(
+            user_id=user_id,
+            name="Interview Q&A",
+            template="{{speaker|upper}}:\n{{text}}\n",
+            description="Interview format with speaker names in uppercase",
+            is_default=False
+        ),
+        # Default template 4: Meeting Minutes
+        TranscriptTemplate(
+            user_id=user_id,
+            name="Meeting Minutes",
+            template="• [{{start_time}}] {{speaker}}: {{text}}",
+            description="Bulleted format ideal for meeting notes",
+            is_default=False
+        ),
+        # Default template 5: Court Transcript
+        TranscriptTemplate(
+            user_id=user_id,
+            name="Court Transcript",
+            template="{{index}}    {{speaker|upper}}: {{text}}",
+            description="Legal deposition format with line numbers",
+            is_default=False
+        ),
+        # Default template 6: SRT Subtitle
+        TranscriptTemplate(
+            user_id=user_id,
+            name="SRT Subtitle",
+            template="{{index}}\n{{start_time|srt}} --> {{end_time|srt}}\n{{text}}\n",
+            description="SRT subtitle format for video editing",
+            is_default=False
+        ),
+        # Default template 7: Screenplay
+        TranscriptTemplate(
+            user_id=user_id,
+            name="Screenplay",
+            template="                    {{speaker|upper}}\n        {{text}}\n",
+            description="Film script format with centered names",
+            is_default=False
+        ),
+    ]
 
 
 @templates_bp.route('/api/transcript-templates/create-defaults', methods=['POST'])
 @login_required
 def create_default_templates():
     """Create default templates for the user if they don't have any."""
-    existing_templates = TranscriptTemplate.query.filter_by(user_id=current_user.id).count()
-
-    if existing_templates > 0:
-        return jsonify({'message': translate('server.apiMessage.userAlreadyHasTemplates')}), 200
-
-    templates = []
-
-    # Default template 1: Simple conversation
-    template1 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="Simple Conversation",
-        template="{{speaker}}: {{text}}",
-        description="Clean format with just speaker names and text",
-        is_default=True
-    )
-    templates.append(template1)
-
-    # Default template 2: Timestamped format
-    template2 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="Timestamped",
-        template="[{{start_time}} - {{end_time}}] {{speaker}}: {{text}}",
-        description="Format with timestamps and speaker names",
-        is_default=False
-    )
-    templates.append(template2)
-
-    # Default template 3: Interview Q&A
-    template3 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="Interview Q&A",
-        template="{{speaker|upper}}:\n{{text}}\n",
-        description="Interview format with speaker names in uppercase",
-        is_default=False
-    )
-    templates.append(template3)
-
-    # Default template 4: Meeting Minutes
-    template4 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="Meeting Minutes",
-        template="• [{{start_time}}] {{speaker}}: {{text}}",
-        description="Bulleted format ideal for meeting notes",
-        is_default=False
-    )
-    templates.append(template4)
-
-    # Default template 5: Court Transcript
-    template5 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="Court Transcript",
-        template="{{index}}    {{speaker|upper}}: {{text}}",
-        description="Legal deposition format with line numbers",
-        is_default=False
-    )
-    templates.append(template5)
-
-    # Default template 6: SRT Subtitle
-    template6 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="SRT Subtitle",
-        template="{{index}}\n{{start_time|srt}} --> {{end_time|srt}}\n{{text}}\n",
-        description="SRT subtitle format for video editing",
-        is_default=False
-    )
-    templates.append(template6)
-
-    # Default template 7: Screenplay
-    template7 = TranscriptTemplate(
-        user_id=current_user.id,
-        name="Screenplay",
-        template="                    {{speaker|upper}}\n        {{text}}\n",
-        description="Film script format with centered names",
-        is_default=False
-    )
-    templates.append(template7)
-
-    # Add all templates to database
-    for template in templates:
-        db.session.add(template)
-
-    db.session.commit()
-
-    return jsonify({
-        'success': True,
-        'templates': [template.to_dict() for template in templates]
-    }), 201
+    return create_defaults_response(TranscriptTemplate, _default_transcript_templates,
+                                    translate('server.apiMessage.userAlreadyHasTemplates'))
 
 
 # Hot-applied System Settings (high priority) with environment fallback.

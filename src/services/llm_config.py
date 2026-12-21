@@ -23,21 +23,20 @@ The changes write the document in the caller's transaction and do not commit,
 so an admin route commits the change and its audit row together.
 """
 
-import copy
 import json
 import logging
 import os
 import threading
 import uuid
-from datetime import datetime
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
-
 import httpx
 from openai import OpenAI
 
+from src.services.config_document import (BaseUrlError, load_cached_json_document,
+                                           normalize_http_base_url, read_json_setting,
+                                           save_json_setting)
 from src.utils import system_settings
 from src.utils.secret_env import SECRET_NAMES, secret_from_env
 
@@ -235,16 +234,18 @@ def normalize_base_url(value):
         raise LLMConfigError('base_url must be a string', 'field_must_be_string', field='base_url')
     if value is None or not value.strip():
         raise LLMConfigError('base_url is required', 'missing_required_field', field='base_url')
-    value = _check_length('base_url', value.strip().rstrip('/'))
-    parts = urlsplit(value)
-    if parts.scheme not in ('http', 'https') or not parts.netloc:
-        raise LLMConfigError('base_url must start with http:// or https://',
-                             'llm_base_url_scheme')
-    if parts.username is not None or parts.password is not None:
-        # Never echo the URL: it would put the credentials in the answer.
-        raise LLMConfigError('base_url must not include credentials',
-                             'llm_base_url_credentials')
-    return value
+    try:
+        return normalize_http_base_url(value, check=lambda url: _check_length('base_url', url))
+    except BaseUrlError as error:
+        if error.reason == 'scheme':
+            raise LLMConfigError('base_url must start with http:// or https://',
+                                 'llm_base_url_scheme') from None
+        if error.reason == 'credentials':
+            # Never echo the URL: it would put the credentials in the answer.
+            raise LLMConfigError('base_url must not include credentials',
+                                 'llm_base_url_credentials') from None
+        raise LLMConfigError('base_url is required', 'missing_required_field',
+                             field='base_url') from None
 
 
 def _gpt5_text(values, name):
@@ -361,28 +362,25 @@ _DOCUMENT_CACHE = '_llm_config_document'
 _warned_outside_app_context = False
 
 
-def _setting_generation():
-    from src.models import system
-    return system._SYSTEM_SETTING_CACHE_GENERATION
-
-
 def _read_document():
-    from src.models import SystemSetting
-    try:
-        row = SystemSetting.query.filter_by(key=SETTING_KEY).first()
-        raw = row.value if row is not None else None
-    except Exception as error:  # noqa: BLE001 - an unreadable table: nothing saved
+    def _warn_unreadable(error):
         logger.warning('Could not read the saved LLM configuration (%s); every role uses '
                        'its environment configuration', type(error).__name__)
-        return _empty_document()
-    if not raw:
-        return _empty_document()
-    try:
-        document = json.loads(raw)
-    except (TypeError, ValueError):
+
+    def _warn_invalid():
         logger.warning('Ignoring %s: the saved LLM configuration is not valid JSON', SETTING_KEY)
-        return _empty_document()
-    return _normalize_document(document)
+
+    return _normalize_document(read_json_setting(
+        SETTING_KEY, read_error=_warn_unreadable, invalid_json=_warn_invalid))
+
+
+def _outside_app_context():
+    global _warned_outside_app_context
+    if not _warned_outside_app_context:
+        _warned_outside_app_context = True
+        logger.warning('The LLM configuration was read outside an app context; the saved '
+                       'models and assignments are not used there, only the environment')
+    return _empty_document()
 
 
 def load_document():
@@ -393,40 +391,13 @@ def load_document():
     can be read: every role then uses its environment configuration, and a
     warning says so once per process.
     """
-    global _warned_outside_app_context
-    from flask import g, has_app_context
-
-    if not has_app_context():
-        if not _warned_outside_app_context:
-            _warned_outside_app_context = True
-            logger.warning('The LLM configuration was read outside an app context; the saved '
-                           'models and assignments are not used there, only the environment')
-        return _empty_document()
-    generation = _setting_generation()
-    cached = g.get(_DOCUMENT_CACHE)
-    if cached is None or cached[0] != generation:
-        cached = (generation, _read_document())
-        setattr(g, _DOCUMENT_CACHE, cached)
-    return copy.deepcopy(cached[1])
+    return load_cached_json_document(_DOCUMENT_CACHE, _read_document, _outside_app_context)
 
 
 def _save_document(document):
     """Write the document in the current transaction; the caller commits."""
     from flask import g
-    from src.database import db
-    from src.models import SystemSetting, system
-
-    value = json.dumps(document, sort_keys=True)
-    row = SystemSetting.query.filter_by(key=SETTING_KEY).first()
-    if row is None:
-        db.session.add(SystemSetting(key=SETTING_KEY, value=value,
-                                     description=SETTING_DESCRIPTION, setting_type='string'))
-    else:
-        row.value = value
-        row.description = SETTING_DESCRIPTION
-        row.updated_at = datetime.utcnow()
-    db.session.flush()
-    system._SYSTEM_SETTING_CACHE_GENERATION += 1
+    save_json_setting(SETTING_KEY, SETTING_DESCRIPTION, document)
     g.pop(_DOCUMENT_CACHE, None)
     clear_client_cache()
 

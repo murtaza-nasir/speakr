@@ -182,7 +182,8 @@ class LibraryLabels:
         return out
 
 
-def _int_ids(values):
+def int_ids(values):
+    """The integer ids in ``values``; non-numeric values are skipped."""
     ids = set()
     for value in values or ():
         try:
@@ -197,7 +198,7 @@ def visible_tag_ids(user_id, tag_ids):
     personal tags and the group tags of their groups (the rule at the top of
     this module). A search that filters by any other tag id matches nothing,
     so a tag of another user cannot be probed through a shared recording."""
-    wanted = _int_ids(tag_ids)
+    wanted = int_ids(tag_ids)
     if not wanted:
         return set()
     member_groups = {gid for (gid,) in db.session.query(GroupMembership.group_id)

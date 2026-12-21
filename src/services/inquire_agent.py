@@ -155,16 +155,6 @@ def get_availability(user):
 # Scope: the set of recording ids the agent may touch this request
 # ---------------------------------------------------------------------------
 
-def _int_ids(values):
-    ids = set()
-    for value in values or ():
-        try:
-            ids.add(int(value))
-        except (TypeError, ValueError):
-            continue
-    return ids
-
-
 def resolve_allowed_recording_ids(user_id, filters):
     """Accessible recordings intersected with the UI filter set.
 
@@ -180,14 +170,14 @@ def resolve_allowed_recording_ids(user_id, filters):
     if not accessible:
         return set()
 
-    from src.services.library_labels import visible_folder_condition, visible_tag_ids
+    from src.services.library_labels import int_ids, visible_folder_condition, visible_tag_ids
     filters = dict(filters or {})
     if filters.get('tag_ids'):
         filters['tag_ids'] = sorted(visible_tag_ids(user_id, filters['tag_ids']))
         if not filters['tag_ids']:
             return set()
     if filters.get('folder_ids'):
-        filters['folder_ids'] = sorted(_int_ids(filters['folder_ids']))
+        filters['folder_ids'] = sorted(int_ids(filters['folder_ids']))
         if not filters['folder_ids']:
             return set()
 
