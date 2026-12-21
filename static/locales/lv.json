@@ -4827,6 +4827,37 @@
         "1": "Tagad ir pieejama oficiālā Speakr lietotne operētājsistēmai Android tālruņiem, salokāmām ierīcēm un planšetdatoriem.",
         "2": "Ierakstu saraksti, meklēšana un masveida darbības visā lietotnē darbojas ātrāk.",
         "3": "Atverot Speakr, ierakstu saraksts ielādējas ātrāk, un fona atjauninājumi tiek apturēti, kamēr cilne ir paslēpta."
+      },
+      "0_12_7": {
+        "1": "API v1 tagad atgriež saglabātos iestatījumus un pilnus birku iestatījumus, lai Android lietotne precīzi ielādētu kontu.",
+        "2": "API v1 spēju atklāšana tagad ziņo par servera automātisko eksportu un automātisko apstrādi."
+      },
+      "0_12_8": {
+        "1": "SSO tagad var lemt par piekļuvi un administratora tiesībām pēc identitātes nodrošinātāja grupām.",
+        "2": "Administratori var ierobežot, kādu failu paplašinājumus drīkst pievienot ierakstam.",
+        "3": "Vārdi ar lielajiem burtiem ārpus ASCII, piemēram, ar diakritiku vai kirilicā, SQLite atkal tiek atrasti.",
+        "4": "Ierakstu apvienošanā tagad tiek ievērots limits 20, dzēšanas atļauja un glabāšanas kvota."
+      },
+      "0_12_9": {
+        "1": "Apvienošana, kas dzēš oriģinālus, no API tokena tiek pieņemta tikai ar tvērumu delete.",
+        "2": "Kamēr lietotājvārdi ir paslēpti, persona, kas drīkst ierakstu kopīgot tālāk, vairs neredz īpašnieka un citu saņēmēju lietotājvārdus.",
+        "3": "Ieraksta lapa, meklēšana, apstrādes rinda un sistēmas statistika tagad ielādējas ar mazāk datubāzes vaicājumiem, un darbs, kas seko citam, sākas bez gaidīšanas."
+      },
+      "0_12_10": {
+        "1": "Cilvēki tagad var pierakstīties ar LDAP vai Active Directory kontu, kad to ir ieslēdzis administrators.",
+        "2": "Tokens, kas izveidots ar API tokenu ar ierobežotu tvērumu, vairs nevar būt ar vairāk tvērumiem vai vēlāku derīguma termiņu kā šis tokens."
+      },
+      "0_12_11": {
+        "1": "Augšupielādes ar atskaņošanas sarakstiem un citiem failiem, kas uzskaita citus failus, tagad tiek noraidītas, un saglabātie atskaņošanas saraksti vairs netiek lasīti.",
+        "2": "API tokens ar ierobežotu tvērumu tagad saglabā savus ierobežojumus arī tad, kad pieprasījumā ir arī sesijas sīkfails, kas nevienu nepieraksta.",
+        "3": "Webhook adreses ārpus publiskā interneta, piemēram, Tailscale adreses, tagad tiek noraidītas, ja vien resursdators nav skaidri atļauts."
+      },
+      "0_12_12": {
+        "1": "Kopīgošana ir stingrāka: lai kopīgu ierakstu pievienotu grupai, tagad ir vajadzīga atkārtotas kopīgošanas atļauja, un tikai īpašnieka pievienotās birkas nosaka tā glabāšanu vai aizsardzību.",
+        "2": "Saņēmēji vairs nesaņem informāciju, kas paredzēta tikai īpašniekam, piemēram, privātās birkas, norādes un prompta mainīgos, un piekļuve tiek pārbaudīta no jauna, kad darbs tiek atkārtots vai sākts.",
+        "3": "API tokeniem tagad ir vajadzīgs tvērums share vai delete, lai ierakstu kopīgotu vai dzēstu netieši, piemēram, ar apvienošanu vai birkas iestatījumu.",
+        "4": "Piekļuve, kas saņemta caur dzēstu kontu, tagad beidzas līdz ar šo kontu.",
+        "5": "Runātājus atkal var apvienot Android lietotnē un caur API v1."
       }
     }
   },

@@ -4827,6 +4827,37 @@
         "1": "Une application officielle Speakr pour Android est désormais disponible sur téléphones, pliables et tablettes.",
         "2": "Les listes d'enregistrements, la recherche et les actions groupées sont plus rapides dans toute l'application.",
         "3": "La liste des enregistrements se charge plus vite à l'ouverture de Speakr et les actualisations en arrière-plan se mettent en pause lorsque l'onglet est masqué."
+      },
+      "0_12_7": {
+        "1": "L'API v1 renvoie désormais les préférences enregistrées et les réglages complets des étiquettes, pour que l'application Android charge le compte avec précision.",
+        "2": "La découverte des capacités de l'API v1 signale désormais l'exportation automatique et le traitement automatique du serveur."
+      },
+      "0_12_8": {
+        "1": "Le SSO peut désormais décider de l'accès et des droits d'administrateur à partir des groupes du fournisseur d'identité.",
+        "2": "Les administrateurs peuvent limiter les extensions de fichiers pouvant être jointes à un enregistrement.",
+        "3": "Les noms avec des majuscules hors ASCII, comme les noms accentués ou en cyrillique, sont de nouveau trouvés sous SQLite.",
+        "4": "La fusion d'enregistrements applique désormais la limite de 20, la permission de suppression et le quota de stockage."
+      },
+      "0_12_9": {
+        "1": "Une fusion qui supprime les originaux n'est acceptée depuis un jeton API qu'avec la portée delete.",
+        "2": "Lorsque les noms d'utilisateur sont masqués, une personne pouvant partager un enregistrement ne voit plus les noms d'utilisateur du propriétaire ni des autres destinataires.",
+        "3": "La page d'enregistrement, la recherche, la file de traitement et les statistiques système se chargent désormais avec moins de requêtes de base de données, et une tâche qui en suit une autre démarre sans attente."
+      },
+      "0_12_10": {
+        "1": "Les personnes peuvent désormais se connecter avec un compte LDAP ou Active Directory, lorsqu'un administrateur l'a activé.",
+        "2": "Un jeton créé avec un jeton API à portée restreinte ne peut plus avoir plus de portées ni une expiration plus tardive que ce jeton."
+      },
+      "0_12_11": {
+        "1": "Les téléversements de listes de lecture et d'autres fichiers qui énumèrent d'autres fichiers sont désormais refusés, et les listes déjà stockées ne sont plus lues.",
+        "2": "Un jeton API à portée restreinte conserve désormais ses limites même lorsque la requête comporte aussi un cookie de session qui ne connecte personne.",
+        "3": "Les adresses de webhook hors de l'internet public, comme les adresses Tailscale, sont désormais refusées sauf si l'hôte est explicitement autorisé."
+      },
+      "0_12_12": {
+        "1": "Le partage est plus strict : ajouter un enregistrement partagé à un groupe requiert désormais la permission de repartager, et seules les étiquettes ajoutées par son propriétaire fixent sa rétention ou sa protection.",
+        "2": "Les destinataires ne reçoivent plus les informations réservées au propriétaire, comme les étiquettes privées, les indices et les variables d'invite, et l'accès est revérifié au nouvel essai ou au démarrage d'une tâche.",
+        "3": "Les jetons API requièrent désormais la portée share ou delete pour partager ou supprimer un enregistrement indirectement, par exemple par une fusion ou un réglage d'étiquette.",
+        "4": "L'accès reçu par l'intermédiaire d'un compte supprimé prend désormais fin avec ce compte.",
+        "5": "Les orateurs peuvent de nouveau être fusionnés dans l'application Android et via l'API v1."
       }
     }
   },

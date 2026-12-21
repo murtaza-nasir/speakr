@@ -4827,6 +4827,37 @@
         "1": "O aplicativo oficial do Speakr para Android já está disponível para celulares, dobráveis e tablets.",
         "2": "As listas de gravações, a busca e as ações em lote estão mais rápidas em todo o aplicativo.",
         "3": "A lista de gravações carrega mais cedo ao abrir o Speakr, e as atualizações em segundo plano pausam enquanto a aba estiver oculta."
+      },
+      "0_12_7": {
+        "1": "A API v1 agora retorna suas preferências salvas e as configurações completas das etiquetas, para que o aplicativo Android carregue a conta com precisão.",
+        "2": "A descoberta de recursos da API v1 agora informa os recursos de exportação automática e processamento automático do servidor."
+      },
+      "0_12_8": {
+        "1": "O SSO agora pode decidir o acesso e os direitos de administrador pelos grupos do provedor de identidade.",
+        "2": "Administradores podem limitar quais extensões de arquivo podem ser anexadas a uma gravação.",
+        "3": "Nomes com letras maiúsculas fora do ASCII, como nomes acentuados ou em cirílico, são encontrados novamente no SQLite.",
+        "4": "A mesclagem de gravações agora aplica o limite de 20, a permissão de exclusão e a cota de armazenamento."
+      },
+      "0_12_9": {
+        "1": "Uma mesclagem que exclui os originais só é aceita a partir de um token de API com o escopo delete.",
+        "2": "Com os nomes de usuário ocultos, quem pode compartilhar uma gravação não vê mais os nomes de usuário do proprietário nem dos outros destinatários.",
+        "3": "A página da gravação, a busca, a fila de processamento e as estatísticas do sistema agora carregam com menos consultas ao banco de dados, e uma tarefa que sucede outra começa sem espera."
+      },
+      "0_12_10": {
+        "1": "As pessoas agora podem entrar com uma conta LDAP ou do Active Directory, quando um administrador ativou o recurso.",
+        "2": "Um token criado com um token de API com escopo não pode mais ter mais escopos nem uma validade posterior à desse token."
+      },
+      "0_12_11": {
+        "1": "Uploads de playlists e de outros arquivos que listam outros arquivos agora são recusados, e playlists já armazenadas não são mais lidas.",
+        "2": "Um token de API com escopo agora mantém seus limites mesmo quando a solicitação também traz um cookie de sessão que não autentica ninguém.",
+        "3": "Endereços de webhook fora da internet pública, como endereços Tailscale, agora são recusados, a menos que o host seja explicitamente permitido."
+      },
+      "0_12_12": {
+        "1": "Compartilhar ficou mais restrito: levar uma gravação compartilhada para um grupo agora exige permissão para compartilhar de novo, e apenas etiquetas adicionadas pelo proprietário definem sua retenção ou proteção.",
+        "2": "Destinatários não recebem mais informações exclusivas do proprietário, como etiquetas privadas, dicas e variáveis de prompt, e o acesso é verificado novamente ao tentar de novo ou iniciar uma tarefa.",
+        "3": "Tokens de API agora precisam do escopo share ou delete para compartilhar ou excluir uma gravação indiretamente, por exemplo por uma mesclagem ou uma configuração de etiqueta.",
+        "4": "O acesso recebido por meio de uma conta excluída agora termina com essa conta.",
+        "5": "Oradores podem ser mesclados novamente no aplicativo Android e pela API v1."
       }
     }
   },

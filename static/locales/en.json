@@ -4827,6 +4827,37 @@
         "1": "An official Speakr for Android app is now available for phones, foldables and tablets.",
         "2": "Recording lists, search and bulk actions are faster across the app.",
         "3": "The recording list loads sooner when you open Speakr, and background refreshes pause while the tab is hidden."
+      },
+      "0_12_7": {
+        "1": "API v1 now returns your saved preferences and full tag settings, so the Android app loads your account accurately.",
+        "2": "Capability discovery over API v1 now reports the automatic export and automatic processing flags of your server."
+      },
+      "0_12_8": {
+        "1": "SSO can now decide access and administrator rights from the groups of your identity provider.",
+        "2": "Administrators can limit which file extensions may be attached to a recording.",
+        "3": "Names with capital letters outside ASCII, such as accented or Cyrillic names, are found again on SQLite.",
+        "4": "Merging recordings now enforces the limit of 20, your delete permission and your storage quota."
+      },
+      "0_12_9": {
+        "1": "A merge that deletes the originals is accepted from an API token only with the delete scope.",
+        "2": "While usernames are hidden, a recipient who may share a recording onward no longer sees the usernames of the owner or the other recipients.",
+        "3": "The recording page, search, the processing queue and the system statistics now load with fewer database queries, and a job that follows another starts without waiting."
+      },
+      "0_12_10": {
+        "1": "People can now sign in with an LDAP or Active Directory account, when the administrator has turned it on.",
+        "2": "A token created with a scoped API token can no longer have more scopes or a later expiry than that token."
+      },
+      "0_12_11": {
+        "1": "Uploads of playlists and other files that list other files are now refused, and stored playlists are no longer read.",
+        "2": "A scoped API token now keeps its limits even when the request also carries a session cookie that signs nobody in.",
+        "3": "Webhook addresses outside the public internet, such as Tailscale addresses, are now refused unless the host is allowlisted."
+      },
+      "0_12_12": {
+        "1": "Sharing is stricter: bringing a shared recording into a group now requires re-share permission, and only tags added by its owner set its retention or protection.",
+        "2": "Recipients no longer receive owner-only information, such as private tags, hints and prompt variables, and access is checked again when a job is retried or started.",
+        "3": "API tokens now need the share or delete scope for sharing or deleting a recording indirectly, for example through a merge or a tag setting.",
+        "4": "Access received through a deleted account now ends with that account.",
+        "5": "Speakers can be merged again in the Android app and through API v1."
       }
     }
   },
