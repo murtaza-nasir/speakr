@@ -144,30 +144,42 @@ def sync_admin(user, claims):
     admins = admin_groups()
     if not admins:
         return False
-    from src.database import db
-    from src.models import User
-    from src.services import audit
-
     name = claim_name()
     groups = read_groups(claims, name)
     if groups is MISSING:
         logger.warning("SSO admin mapping for user %s: %s; the user is treated as outside "
                        "SSO_ADMIN_GROUPS", user.id, _missing_reason(claims, name))
         groups = frozenset()
-    wanted = bool(groups.intersection(admins))
+    return set_admin_from_membership(user, bool(groups.intersection(admins)),
+                                     source="sso_groups", label="SSO", setting="SSO_ADMIN_GROUPS")
+
+
+def set_admin_from_membership(user, wanted, *, source, label, setting):
+    """Give or take the admin right of ``user`` and commit.
+
+    ``wanted`` says whether the identity is in the administrator groups.
+    The admin right is never taken from the last administrator. Shared by
+    SSO_ADMIN_GROUPS and LDAP_ADMIN_GROUPS (src/auth/ldap_signin.py);
+    ``source`` is written to the audit event, ``label`` and ``setting`` to
+    the log. Returns True when the right changed."""
+    from src.database import db
+    from src.models import User
+    from src.services import audit
+
+    wanted = bool(wanted)
     current = bool(user.is_admin)
     if wanted == current:
         return False
     if current and not wanted:
         others = User.query.filter(User.is_admin.is_(True), User.id != user.id).count()
         if others == 0:
-            logger.warning("SSO admin mapping: user %s is outside SSO_ADMIN_GROUPS but is the last "
-                           "administrator; the admin right was kept", user.id)
+            logger.warning("%s admin mapping: user %s is outside %s but is the last "
+                           "administrator; the admin right was kept", label, user.id, setting)
             return False
     user.is_admin = wanted
     audit.record_in_tx("admin.user.role_changed", actor_kind="system", target_user_id=user.id,
-                       details={"old": current, "new": wanted, "source": "sso_groups"})
+                       details={"old": current, "new": wanted, "source": source})
     db.session.commit()
-    logger.info("SSO admin mapping: admin right %s user %s",
+    logger.info("%s admin mapping: admin right %s user %s", label,
                 "given to" if wanted else "taken from", user.id)
     return True

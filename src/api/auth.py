@@ -7,7 +7,7 @@ and password changes.
 
 import os
 import re
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session, current_app, make_response
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session, current_app, make_response, g
 from markupsafe import escape
 from flask_login import login_user, logout_user, login_required, current_user
 from flask_wtf import FlaskForm
@@ -22,7 +22,7 @@ from src.utils import password_check, is_safe_url
 from src.utils.search import text_equals
 from src.services import audit, login_lock
 from src.utils.localization import format_file_size, format_number, translate, api_error, request_language, LazyTranslation
-from src.auth import sso_groups
+from src.auth import ldap_signin, sso_groups
 from src.auth.sso import (
     init_sso_client,
     is_sso_enabled,
@@ -153,9 +153,23 @@ class RegistrationForm(FlaskForm):
             raise ValidationError(translate('server.form.emailTaken'))
 
 
+class LoginIdentifier:
+    """The sign-in field: an email address, as AccountEmail(any_domain=True)
+    checks it. With LDAP sign-in on, a login of the directory that is not an
+    email address (such as a sAMAccountName) is accepted too."""
+
+    def __init__(self):
+        self.email = AccountEmail(any_domain=True)
+
+    def __call__(self, form, field):
+        if ldap_signin.is_ldap_enabled() and len(field.data or '') <= ldap_signin.MAX_LOGIN_LENGTH:
+            return
+        self.email(form, field)
+
+
 class LoginForm(FlaskForm):
     email = StringField('Email', filters=[_normalize_email_filter], validators=[
-        DataRequired(message=_REQUIRED), AccountEmail(any_domain=True)])
+        DataRequired(message=_REQUIRED), LoginIdentifier()])
     password = PasswordField('Password', validators=[DataRequired(message=_REQUIRED)])
     remember = BooleanField('Remember Me')
     submit = SubmitField('Login')
@@ -344,14 +358,36 @@ def _dummy_password_check(password):
     return False
 
 
+def ldap_refusal_message(refusal):
+    """The message of a refusal of an LDAP sign-in that is given only after
+    the directory accepted the password; None for every other refusal, which
+    gets the general message."""
+    if refusal == ldap_signin.REFUSAL_GROUP:
+        return translate('server.flash.ldapGroupNotAllowed')
+    if refusal == ldap_signin.REFUSAL_ACCOUNT:
+        return translate('server.flash.ldapSignInRefused')
+    return None
+
+
+def password_sign_in_method():
+    """'ldap' when the last authenticate_password_credentials call of this
+    request went to the LDAP directory, else 'password'. For the audit log."""
+    return getattr(g, 'password_sign_in_method', 'password')
+
+
 def authenticate_password_credentials(identifier, password, *, allow_username=False):
     """Verify local password credentials with timing-safe bcrypt, lockout,
     SSO password-disable check, email verification check, and audit logging.
 
+    With LDAP sign-in on (src/auth/ldap_signin.py), credentials that the
+    local check did not accept are checked against the directory.
+
     Returns ``(user, None)`` on success or ``(user_or_none, refusal_code)`` on
     refusal where ``refusal_code`` is one of ``'password_login_disabled'``,
-    ``'unverified_email'``, or an invalid-credential reason.
+    ``'unverified_email'``, a refusal of ``ldap_refusal_message``, or an
+    invalid-credential reason.
     """
+    g.password_sign_in_method = 'password'
     sso_enabled = is_sso_enabled()
     sso_config = get_sso_config() if sso_enabled else {}
     password_login_disabled = bool(sso_enabled and sso_config.get('disable_password_login', False))
@@ -362,8 +398,13 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
 
     # Every attempt pays for one bcrypt check and gets the same message,
     # whether or not the account exists or has a local password (#534).
-    if user and user.password:
+    # The local password of an account that is linked to the directory is
+    # not accepted while LDAP is on: its password is that of the directory.
+    counted_user_id = None
+    if user and user.password and not ldap_signin.is_ldap_managed(user):
         accepted, refusal = _password_result(user, password)
+        if refusal == 'bad_password' and login_lock.lock_settings()[0]:
+            counted_user_id = user.id
     else:
         accepted = _dummy_password_check(password)
         refusal = 'no_local_password' if user else 'unknown_account'
@@ -372,6 +413,27 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
         # Only an admin with the correct password gets past this.
         _audit_login_failed(user, 'password_login_disabled')
         return user, 'password_login_disabled'
+
+    # The directory is asked only for credentials the local check did not
+    # accept, so local accounts keep working when the directory is down, and
+    # never for an account that is locked here. SSO_DISABLE_PASSWORD_LOGIN
+    # (handled above) turns LDAP sign-in off too.
+    if not accepted and refusal != 'locked' and ldap_signin.is_ldap_enabled():
+        g.password_sign_in_method = 'ldap'
+        ldap_user, ldap_refusal = ldap_signin.sign_in(identifier, password, counted_user_id=counted_user_id)
+        if ldap_refusal is None:
+            # The directory vouches for the address; no verification email.
+            return ldap_user, None
+        # When the directory found no entry, or a wrong local password was
+        # counted and the directory named no account, the attempt stays the
+        # failure of the local account, below. Every other refusal is that
+        # of the directory.
+        local_failure = user is not None and ldap_user is None and (
+            refusal == 'bad_password' or ldap_refusal == 'unknown_account')
+        if not local_failure:
+            _audit_login_failed(ldap_user or user, ldap_refusal, method='ldap')
+            return ldap_user or user, ldap_refusal
+        g.password_sign_in_method = 'password'
     if not accepted:
         _audit_login_failed(user, refusal)
         return user, refusal or 'invalid_credentials'
@@ -407,6 +469,8 @@ def login():
                                  email=user.email,
                                  action='verification_required',
                                  show_resend=True)
+        elif ldap_refusal_message(refusal):
+            flash(ldap_refusal_message(refusal), 'danger')
         elif refusal is not None:
             flash(translate('server.flash.loginFailed'), 'danger')
         else:
@@ -416,7 +480,7 @@ def login():
             session.clear()
             login_user(user, remember=form.remember.data)
             audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,
-                         details={'method': 'password', 'remember': bool(form.remember.data)})
+                         details={'method': password_sign_in_method(), 'remember': bool(form.remember.data)})
             next_page = request.args.get('next')
             if not is_safe_url(next_page):
                 return redirect(url_for('recordings.index'))
@@ -428,7 +492,8 @@ def login():
         form=form,
         sso_enabled=sso_enabled,
         sso_provider_name=sso_config.get('provider_name', 'SSO'),
-        password_login_disabled=password_login_disabled
+        password_login_disabled=password_login_disabled,
+        ldap_enabled=ldap_signin.is_ldap_enabled()
     )
 
 
@@ -809,8 +874,11 @@ def forgot_password():
             # only ever appear for a real account, confirming the address
             # exists. Silently skip within the window; the generic message
             # below is returned identically whether or not the account exists.
+            # An account of the LDAP directory gets no link: a local password
+            # would be a way in that bypasses the directory. The answer below
+            # is the same.
             can_resend, _ = can_resend_password_reset(user)
-            if can_resend:
+            if can_resend and not ldap_signin.is_ldap_managed(user):
                 send_password_reset_email(user)
 
         flash(translate('server.flash.passwordResetSentIfExists'), 'info')
@@ -848,6 +916,12 @@ def reset_password(token):
     if not stored_token_matches(user.password_reset_token, token):
         flash(translate('server.flash.resetLinkInvalid'), 'danger')
         return redirect(url_for('auth.forgot_password'))
+
+    # A link that was sent before the account was linked to the LDAP
+    # directory sets no local password either.
+    if ldap_signin.is_ldap_managed(user):
+        flash(translate('server.flash.passwordManagedByDirectory'), 'warning')
+        return redirect(url_for('auth.login'))
 
     if request.method == 'POST':
         password = request.form.get('password')
@@ -1339,6 +1413,7 @@ def account():
                            sso_linked=sso_linked,
                            sso_subject=current_user.sso_subject,
                            has_password=bool(current_user.password),
+                           ldap_managed=ldap_signin.is_ldap_managed(current_user),
                            voice_identify_available=_voice_identify_available(current_user),
                            password_login_disabled=password_login_disabled,
                            speaker_embeddings_enabled=connector_supports_speaker_embeddings,
@@ -1424,6 +1499,12 @@ def change_password():
     password_login_disabled = is_sso_enabled() and sso_config.get('disable_password_login', False)
     if password_login_disabled and not current_user.is_admin:
         flash(translate('server.flash.passwordManagementDisabled'), 'warning')
+        return redirect(url_for('auth.account'))
+
+    # The password of an account of the LDAP directory is changed in the
+    # directory; a local one would be a way in that bypasses it.
+    if ldap_signin.is_ldap_managed(current_user):
+        flash(translate('server.flash.passwordManagedByDirectory'), 'warning')
         return redirect(url_for('auth.account'))
 
     current_password = request.form.get('current_password')

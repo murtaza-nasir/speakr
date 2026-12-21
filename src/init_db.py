@@ -440,6 +440,8 @@ def _run_migrations(app, engine):
         add_column('user', 'sso_provider', 'VARCHAR(100)')
         add_column('user', 'sso_subject', 'VARCHAR(255)')
         add_column('user', 'sso_object_id', 'VARCHAR(255)')
+        # Stable ID of the linked entry of the LDAP directory (src/auth/ldap_signin.py)
+        add_column('user', 'ldap_id', 'VARCHAR(255)')
         # Time of the last use of the account, for the admin "Last active"
         # column (src/services/last_active.py). NULL for an account that was
         # not used since the upgrade; there is nothing to backfill it from.
@@ -1060,6 +1062,11 @@ def _run_migrations(app, engine):
                 app.logger.info("Created unique index ix_user_sso_object_id on user.sso_object_id")
         except Exception as e:
             app.logger.warning(f"Could not create unique index on user.sso_object_id: {e}")
+        try:
+            if create_index_if_not_exists(engine, 'ix_user_ldap_id', 'user', 'ldap_id', unique=True):
+                app.logger.info("Created unique index ix_user_ldap_id on user.ldap_id")
+        except Exception as e:
+            app.logger.warning(f"Could not create unique index on user.ldap_id: {e}")
 
         # Where a recording's title came from (#412): user-typed titles are
         # kept on reprocess, generated ones are regenerated.

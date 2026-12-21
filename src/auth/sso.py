@@ -219,6 +219,27 @@ def generate_unique_username(preferred: Optional[str]) -> str:
     return candidate
 
 
+def new_external_user(*, preferred_username: Optional[str], email: str, name: Optional[str],
+                      **identity) -> User:
+    """A new account for an identity of SSO or of the LDAP directory
+    (src/auth/ldap_signin.py): no local password, a unique username, the
+    default quota and the defaults of a new user. ``identity`` holds the
+    columns that link the account (sso_provider and sso_subject, or ldap_id).
+    The caller adds the account to the session and commits."""
+    user = User(
+        username=generate_unique_username(preferred_username),
+        email=email,
+        password=None,
+        name=name,
+        **identity,
+    )
+    from src.services.storage_quota import default_quota_mb
+    user.storage_quota_mb = default_quota_mb()
+    from src.services.user_defaults import apply_new_user_defaults
+    apply_new_user_defaults(user)
+    return user
+
+
 def record_object_id(user: User, claims: Dict) -> None:
     """Store the ``<tid>:<oid>`` key of an SSO sign-in on the user.
 
@@ -286,21 +307,15 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
 
     # Create new user
     preferred_username = userinfo.get(username_claim) or (email.split("@")[0] if email else None)
-    username = generate_unique_username(preferred_username)
     name_value = userinfo.get(name_claim) if name_claim else userinfo.get("name")
 
-    user = User(
-        username=username,
+    user = new_external_user(
+        preferred_username=preferred_username,
         email=email or f"{subject}@placeholder.local",
-        password=None,
+        name=name_value,
         sso_provider=cfg["provider_name"],
         sso_subject=subject,
-        name=name_value,
     )
-    from src.services.storage_quota import default_quota_mb
-    user.storage_quota_mb = default_quota_mb()
-    from src.services.user_defaults import apply_new_user_defaults
-    apply_new_user_defaults(user)
     db.session.add(user)
     record_object_id(user, userinfo)
     db.session.commit()

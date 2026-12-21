@@ -29,6 +29,12 @@ class User(db.Model, UserMixin):
     # sends both claims (Microsoft Entra ID). Matched for SSO access tokens
     # with SSO_API_SUBJECT_CLAIM=oid (src/auth/sso_access_tokens.py).
     sso_object_id = db.Column(db.String(255), unique=True, nullable=True)
+    # Stable ID of the entry of the LDAP directory this account is linked to
+    # (objectGUID of Active Directory as a GUID string, entryUUID elsewhere;
+    # LDAP_ID_ATTRIBUTE). NULL for an account that is not linked. While
+    # LDAP_ENABLED is true such an account has no local password
+    # (src/auth/ldap_signin.py).
+    ldap_id = db.Column(db.String(255), unique=True, nullable=True)
     is_admin = db.Column(db.Boolean, default=False)
     can_share_publicly = db.Column(db.Boolean, default=True)  # Permission to create public share links
     # Permission to send a meeting bot (src/services/meeting_bots/); off

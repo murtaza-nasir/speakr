@@ -92,7 +92,7 @@
                     {{ form.hidden_tag() }}
 
                     <div class="mb-4">
-                        {{ form.email.label(text=t('account.email'), class="block text-sm font-medium text-[var(--text-secondary)] mb-1") }}
+                        {{ form.email.label(text=t('authPages.emailOrUsername') if ldap_enabled else t('account.email'), class="block text-sm font-medium text-[var(--text-secondary)] mb-1") }}
                         {% if form.email.errors %}
                             {{ form.email(class="mt-1 block w-full rounded-md border-[var(--border-danger)] shadow-sm focus:border-[var(--border-focus)] focus:ring-[var(--ring-focus)] focus:ring-opacity-50 bg-[var(--bg-input)] text-[var(--text-primary)]") }}
                             <div class="text-[var(--text-danger)] text-xs mt-1">

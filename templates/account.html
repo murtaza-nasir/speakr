@@ -464,7 +464,7 @@
                                             <i class="fas fa-unlink"></i><span data-i18n="account.ssoUnlinkAccount" data-i18n-params='{"provider": "{{ sso_provider_name }}"}'>Unlink {{ sso_provider_name }} account</span>
                                         </button>
                                     </form>
-                                    {% elif not password_login_disabled or current_user.is_admin %}
+                                    {% elif (not password_login_disabled or current_user.is_admin) and not ldap_managed %}
                                     <div class="t-meta">
                                         <i class="fas fa-info-circle mr-1"></i> <span data-i18n="account.ssoSetPasswordFirst">Set a password before you unlink SSO.</span>
                                     </div>
@@ -485,9 +485,16 @@
                                 {% if not password_login_disabled or current_user.is_admin %}
                                 <div>
                                     <span class="block text-sm font-medium text-[var(--text-muted)] mb-2" data-i18n="account.password">Password</span>
+                                    {% if ldap_managed %}
+                                    {# An account of the LDAP directory: no local password to change or set. #}
+                                    <div class="t-meta">
+                                        <i class="fas fa-info-circle mr-1"></i> <span data-i18n="account.passwordManagedByDirectory">The password of this account is managed by the directory of your organization.</span>
+                                    </div>
+                                    {% else %}
                                     <button id="changePasswordBtn" class="btn btn--ghost w-full">
                                         <i class="fas fa-key"></i>{% if has_password %}<span data-i18n="account.changePassword">Change password</span>{% else %}<span data-i18n="account.setPassword">Set password</span>{% endif %}
                                     </button>
+                                    {% endif %}
                                 </div>
                                 {% endif %}
                             </div>

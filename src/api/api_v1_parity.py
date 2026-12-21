@@ -634,7 +634,8 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @public_route
     @rate_limit('10 per minute')
     def v1_native_password_login():
-        from src.api.auth import authenticate_password_credentials
+        from src.api.auth import (authenticate_password_credentials, ldap_refusal_message,
+                                  password_sign_in_method)
         data, body_error = json_object_body()
         if body_error:
             return body_error
@@ -657,9 +658,11 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
             return jsonify({'error': translate('server.flash.passwordLoginDisabled'), 'code': 'password_login_disabled'}), 403
         if refusal == 'unverified_email':
             return jsonify({'error': translate('server.flash.verificationLinkInvalid'), 'code': 'email_not_verified'}), 403
+        if ldap_refusal_message(refusal):
+            return jsonify({'error': ldap_refusal_message(refusal), 'code': refusal}), 403
         if refusal is not None:
             return jsonify({'error': translate('server.flash.loginFailed'), 'code': 'invalid_credentials'}), 401
-        return _issue_native_token_response(user, token_name, method='password',
+        return _issue_native_token_response(user, token_name, method=password_sign_in_method(),
                                             expires_in_days=expires_in_days, scopes_value=scopes_value)
 
     # ---- Waveform Peaks ----------------------------------------------------

@@ -44,6 +44,7 @@ The packages below have a license with conditions beyond the notice. All are use
 | Package | License | Image |
 |---|---|---|
 | `psycopg2-binary`, with the PostgreSQL client library and the libraries it needs | LGPL with exceptions | Lite and full |
+| `ldap3` | LGPL-3.0 | Lite and full |
 | `certifi` | MPL-2.0 | Lite and full |
 | `pywebpush`, `py-vapid` | MPL-2.0 | Lite and full |
 | `tqdm` | MPL-2.0 and MIT | Full |

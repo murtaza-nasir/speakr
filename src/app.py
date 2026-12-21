@@ -608,6 +608,10 @@ def _log_rate_limit_storage():
 
 _log_rate_limit_storage()
 
+# LDAP sign-in: whether it is on, and a warning for each unsafe setting
+from src.auth.ldap_signin import log_startup as _log_ldap_startup
+_log_ldap_startup(app.logger)
+
 
 from flask_limiter.errors import RateLimitExceeded as _RateLimitExceeded
 

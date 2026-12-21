@@ -571,6 +571,7 @@ Each secret in the table below can be given in two ways: as the value of its var
 | `EMBEDDING_API_KEY` | `EMBEDDING_API_KEY_FILE` | Embedding endpoint |
 | `SMTP_PASSWORD` | `SMTP_PASSWORD_FILE` | Outgoing mail |
 | `SSO_CLIENT_SECRET` | `SSO_CLIENT_SECRET_FILE` | OIDC client |
+| `LDAP_BIND_PASSWORD` | `LDAP_BIND_PASSWORD_FILE` | Service account of the LDAP directory |
 | `S3_ACCESS_KEY_ID` | `S3_ACCESS_KEY_ID_FILE` | S3-compatible storage |
 | `S3_SECRET_ACCESS_KEY` | `S3_SECRET_ACCESS_KEY_FILE` | S3-compatible storage |
 | `S3_SESSION_TOKEN` | `S3_SESSION_TOKEN_FILE` | S3-compatible storage |

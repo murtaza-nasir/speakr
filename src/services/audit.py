@@ -82,6 +82,9 @@ EVENTS = {
     'auth.password.reset': ('auth', _NONE),
     'auth.sso.linked': ('auth', _NONE),
     'auth.sso.unlinked': ('auth', _NONE),
+    # An existing account was linked to an entry of the LDAP directory at a
+    # sign-in; its local password and API tokens were removed.
+    'auth.ldap.linked': ('auth', _NONE),
     'token.created': ('auth', frozenset({'token_id', 'scopes', 'expires', 'sso_client_id'})),
     'token.changed': ('auth', frozenset({'token_id', 'scopes'})),
     'token.revoked': ('auth', frozenset({'token_id'})),
@@ -124,7 +127,8 @@ EVENTS = {
     'admin.user.changed': ('admin', frozenset({'fields'})),
     'admin.user.password_set': ('admin', frozenset({'self'})),
     'admin.user.unlocked': ('admin', _NONE),
-    # source: 'sso_groups' when SSO_ADMIN_GROUPS changed the role at a sign-in.
+    # source: 'sso_groups' or 'ldap_groups' when SSO_ADMIN_GROUPS or
+    # LDAP_ADMIN_GROUPS changed the role at a sign-in.
     'admin.user.role_changed': ('admin', frozenset({'old', 'new', 'source'})),
     'admin.user.deleted': ('admin', frozenset({'username', 'recordings_deleted'})),
     'admin.setting.changed': ('admin', frozenset({'key', 'old', 'new', 'users_updated'})),

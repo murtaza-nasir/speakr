@@ -490,6 +490,12 @@ def admin_update_user(user_id):
             _quota_mb(data['storage_quota_mb'])
         except (TypeError, ValueError):
             return jsonify(api_error('invalid_storage_quota')), 400
+    # An account of the LDAP directory is given no local password: it would
+    # be a way in that bypasses the directory.
+    if data.get('password'):
+        from src.auth.ldap_signin import is_ldap_managed
+        if is_ldap_managed(user):
+            return jsonify(api_error('password_managed_by_directory')), 400
 
     audited_fields = ('username', 'email', 'can_share_publicly', 'can_use_meeting_bot', 'can_use_voice_identify',
                       'monthly_token_budget',
