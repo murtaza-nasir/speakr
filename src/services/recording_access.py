@@ -303,6 +303,30 @@ def deletable_recording(recording_id, user, *, via_api):
 
 # --- many recordings ----------------------------------------------------------
 
+def viewable_recording_ids(recordings, user, share_map=None):
+    """The ids among recordings that user may VIEW: owned or shared.
+
+    One query at most for the shares of the recordings not owned (none when
+    all are owned, or while internal sharing is off). share_map:
+    {recording_id: InternalShare} of the user's shares, when the caller
+    already has them (shares_of).
+    """
+    if _user_id(user) is None:
+        return set()
+    items = [r for r in recordings if r is not None]
+    if not items:
+        return set()
+    viewable = {r.id for r in items if is_owner(r, user)}
+    if not sharing_enabled():
+        return viewable
+    needed = [r.id for r in items if r.id not in viewable]
+    if not needed:
+        return viewable
+    if share_map is None:
+        share_map = shares_of(user, needed)
+    return viewable | {rid for rid in needed if rid in share_map}
+
+
 def editable_recording_ids(recordings, user, share_map=None):
     """The ids among recordings that user may EDIT, with one query in all for
     the group-admin rule (D#483).
