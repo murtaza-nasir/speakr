@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.9-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.10-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -244,7 +244,13 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.9)
+## Latest Release (v0.12.10)
+
+- Security: new tokens that are created with a scoped API token are limited to the scopes of that token, and cannot expire later than an expiring token they are created with. In versions 0.12.6 to 0.12.9, a full-access token could be created with a token that had only the `account` scope.
+- LDAP and Active Directory sign-in: people can sign in with the login and password of a directory, in the web app, the mobile app and the API. The feature is optional and off by default. An existing account with the same email address is linked at the first sign-in, and an account is created for a new user.
+- LDAP groups: sign-in can be limited to the members of listed groups, and the admin right can be given and removed by group membership, with nested groups for Active Directory. Each step of a sign-in against the directory can be checked with `scripts/ldap_check.py`.
+
+### v0.12.9
 
 - Security: a merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients. A meeting bot webhook with a body over 256 KiB is refused.
 - Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
@@ -266,15 +272,7 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - API v1 tag parity: `GET / POST / PUT /api/v1/tags` now persist and return full tag processing, retention, and watch-folder fields (`default_transcription_model`, `default_hotwords`, `default_initial_prompt`, `retention_days`, `protect_from_deletion`, `is_auto_process`) matching Speakr Web.
 - Capability discovery: `GET /api/v1/capabilities` now reports `auto_export` and `auto_processing` feature flags so clients only display export templates and watch-folder tag controls when enabled on the server.
 
-### v0.12.6
-
-- Official Android app support: [Speakr for Android](https://github.com/murtaza-nasir/speakr-android) connects directly to your self-hosted Speakr server on phones, foldables and tablets. API v1 now exposes the full set of endpoints needed by native mobile clients, including attachments, internal sharing, notifications, processing jobs, templates, API tokens, speaker voice suggestions, recording merges, usage summaries and Inquire sessions.
-- Native mobile SSO: server-mediated PKCE sign-in works out of the box for native clients whenever SSO is enabled on Speakr, through `/api/v1/auth/native-config` and `/api/v1/auth/sso/exchange`. Deployments that prefer direct OIDC sign-in from the client can configure `SSO_NATIVE_CLIENT_ID` (and `SSO_NATIVE_SERVER_FLOW`) in `.env`.
-- Database and API performance: added 15 missing indexes on foreign keys across recordings, events, shares, speakers, folders, tags, tokens and templates (`0016_hot_foreign_key_indexes`). The startup check for unindexed Inquire recordings now uses a single SQL anti-join instead of scanning every recording row. Listing recordings, reading the changes feed, searching and fetching `/api/v1/stats` avoid loading full transcript, summary and embedding columns when they are not needed, and bulk recording, tag and speaker operations now batch their database queries.
-- Web app responsiveness: startup fetches no longer wait on initial-prompt templates before loading the library, background polling for notifications, reprocessing, the job queue, admin jobs and summary follow-ups pauses while the browser tab is hidden and refreshes when the tab returns to the foreground, and redundant reactive watchers were removed.
-
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.9) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.10) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 

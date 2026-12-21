@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.9: security fixes, faster pages"
-    A merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients; see [system settings](admin-guide/system-settings.md). Fewer database queries are made for the System statistics tab, the recording page, the processing queue panel and search.
+!!! success "Latest Release: v0.12.10: LDAP sign-in, security fix"
+    People can sign in with the login and password of an LDAP directory or Active Directory; see the [LDAP setup guide](admin-guide/ldap-setup.md). New tokens that are created with a scoped API token are limited to the scopes of that token; see [API tokens](user-guide/api-tokens.md).
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.9) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.10) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.10 - LDAP sign-in, security fix"
+    - Security: new tokens that are created with a scoped API token are limited to the scopes of that token, and cannot expire later than an expiring token they are created with. In versions 0.12.6 to 0.12.9, a full-access token could be created with a token that had only the `account` scope.
+    - LDAP and Active Directory sign-in: people can sign in with the login and password of a directory, in the web app, the mobile app and the API. The feature is optional and off by default. An existing account with the same email address is linked at the first sign-in, and an account is created for a new user.
+    - LDAP groups: sign-in can be limited to the members of listed groups, and the admin right can be given and removed by group membership, with nested groups for Active Directory. Each step of a sign-in against the directory can be checked with `scripts/ldap_check.py`.
+
 !!! info "Version 0.12.9 - security fixes, faster pages"
     - Security: a merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients. A meeting bot webhook with a body over 256 KiB is refused.
     - Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
@@ -146,12 +151,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - API v1 user preferences: `GET /api/v1/users/me` now returns saved AI prompt, language, calendar extraction, and summary-notes preferences (`summary_prompt`, `title_prompt`, `transcription_language`, `output_language`, `extract_events`, `summary_include_notes`) so native mobile clients load your existing account settings accurately.
     - API v1 tag parity: `GET / POST / PUT /api/v1/tags` now persist and return full tag processing, retention, and watch-folder fields (`default_transcription_model`, `default_hotwords`, `default_initial_prompt`, `retention_days`, `protect_from_deletion`, `is_auto_process`) matching Speakr Web.
     - Capability discovery: `GET /api/v1/capabilities` now reports `auto_export` and `auto_processing` feature flags so clients only display export templates and watch-folder tag controls when enabled on the server.
-
-!!! info "Version 0.12.6 - Android app support, API v1 parity, performance improvements"
-    - Official Android app support: [Speakr for Android](https://github.com/murtaza-nasir/speakr-android) connects directly to your self-hosted Speakr server on phones, foldables and tablets. API v1 now exposes the full set of endpoints needed by native mobile clients, including attachments, internal sharing, notifications, processing jobs, templates, API tokens, speaker voice suggestions, recording merges, usage summaries and Inquire sessions.
-    - Native mobile SSO: server-mediated PKCE sign-in works out of the box for native clients whenever SSO is enabled on Speakr, through `/api/v1/auth/native-config` and `/api/v1/auth/sso/exchange`. Deployments that prefer direct OIDC sign-in from the client can configure `SSO_NATIVE_CLIENT_ID` (and `SSO_NATIVE_SERVER_FLOW`) in `.env`.
-    - Database and API performance: added 15 missing indexes on foreign keys across recordings, events, shares, speakers, folders, tags, tokens and templates (`0016_hot_foreign_key_indexes`). The startup check for unindexed Inquire recordings now uses a single SQL anti-join instead of scanning every recording row. Listing recordings, reading the changes feed, searching and fetching `/api/v1/stats` avoid loading full transcript, summary and embedding columns when they are not needed, and bulk recording, tag and speaker operations now batch their database queries.
-    - Web app responsiveness: startup fetches no longer wait on initial-prompt templates before loading the library, background polling for notifications, reprocessing, the job queue, admin jobs and summary follow-ups pauses while the browser tab is hidden and refreshes when the tab returns to the foreground, and redundant reactive watchers were removed.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
