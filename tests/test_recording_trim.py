@@ -20,7 +20,6 @@ SHARED-DB: users, recordings, jobs and files are removed afterwards.
 
 import json
 import os
-import shutil
 import subprocess
 import uuid
 from contextlib import contextmanager
@@ -31,6 +30,7 @@ import pytest
 from tests.audit_log_support import (  # noqa: E402
     app, client_for, db, make_user, max_id, remove_users, rows_after,
 )
+from tests.support import needs_ffmpeg_ffprobe as needs_ffmpeg  # noqa: E402
 import src.app as app_module
 from src.models import InternalShare, ProcessingJob, Recording, SpeakerSnippet, TranscriptChunk
 from src.services import recording_trim as trim
@@ -39,9 +39,6 @@ from src.services.storage.service import get_storage_service
 
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
-
-needs_ffmpeg = pytest.mark.skipif(shutil.which('ffmpeg') is None or shutil.which('ffprobe') is None,
-                                  reason='ffmpeg is not installed')
 
 SECONDS = 10.0
 SEGMENTS = [

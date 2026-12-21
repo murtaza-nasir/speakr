@@ -5,8 +5,21 @@ functions here are imported by name because pytest does not inject
 non-fixture helpers into test modules.
 """
 
+import shutil
+
+import pytest
 from flask import g, has_app_context
 from flask.testing import FlaskClient
+
+
+needs_ffmpeg = pytest.mark.skipif(
+    shutil.which("ffmpeg") is None,
+    reason="ffmpeg is not installed",
+)
+needs_ffmpeg_ffprobe = pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+    reason="ffmpeg and ffprobe are not installed",
+)
 
 
 class LoginClient(FlaskClient):

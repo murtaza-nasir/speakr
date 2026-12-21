@@ -994,7 +994,3 @@ def test_title_tag_template_takes_precedence_over_owner_default():
         assert out.title == "Tag cov"
         assert out.title != "Owner cov"
         assert out.status == "COMPLETED"
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))

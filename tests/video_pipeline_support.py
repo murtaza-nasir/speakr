@@ -11,16 +11,11 @@ left behind.
 """
 
 import os
-import shutil
 import subprocess
 import time
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from unittest.mock import MagicMock, patch
-
-import pytest
-
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 
 
 def make_video(path, seconds=2):

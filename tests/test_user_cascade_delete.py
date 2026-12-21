@@ -12,7 +12,7 @@ Two test strategies:
 2. Integration: create a user with records in every related table, delete the
    user, and verify no errors and no orphaned rows.
 
-Run with: python tests/test_user_cascade_delete.py
+Run with: python -m pytest tests/test_user_cascade_delete.py
 """
 
 import os
@@ -352,6 +352,3 @@ class TestUserDeletionIntegration(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)

@@ -922,8 +922,6 @@ def test_runner_reexports_the_split_modules():
     assert ia.run_inquire_agent.__module__ == 'src.services.inquire_agent'
 
 
-if __name__ == '__main__':
-    sys.exit(pytest.main([__file__, '-q']))
 
 
 # ---------------------------------------------------------------------------

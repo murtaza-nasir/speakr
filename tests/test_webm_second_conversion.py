@@ -24,9 +24,7 @@ from src.app import app, db
 from src.models import Recording, User
 from src.services.recording_ingestion import store_recording
 from src.utils.audio_conversion import convert_if_needed
-
-needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
-                                  reason="ffmpeg/ffprobe not installed")
+from tests.support import needs_ffmpeg_ffprobe as needs_ffmpeg
 
 
 def _ffmpeg(*args):

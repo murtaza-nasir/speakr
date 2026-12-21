@@ -10,7 +10,6 @@ import logging
 import mimetypes
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,10 +26,8 @@ from src.file_monitor import FileMonitor
 from src.utils.audio_conversion import convert_if_needed
 from src.utils.mime import guess_media_type
 
+from tests.support import needs_ffmpeg_ffprobe as needs_ffmpeg
 from tests.test_upload_conversion_job import _jobs, _local_path, _run_convert_job, _upload, user  # noqa: F401
-
-needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
-                                  reason="ffmpeg/ffprobe not installed")
 
 
 def _opus_weba(path):

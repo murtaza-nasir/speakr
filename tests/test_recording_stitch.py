@@ -721,25 +721,3 @@ def teardown_module(module):
                 db.session.delete(r)
             db.session.delete(u)
         db.session.commit()
-
-
-if __name__ == "__main__":
-    test_mime_to_extension_maps_known_types()
-    test_chunk_paths_returns_sorted_chunks()
-    test_chunk_paths_empty_dir_returns_empty_list()
-    test_chunk_starts_segment_detects_webm_and_mp4_headers()
-    test_partition_single_segment_when_only_first_chunk_has_header()
-    test_partition_starts_new_segment_on_each_header()
-    if _WEBM_OK:
-        test_stitch_single_segment_preserves_full_duration_end_to_end()
-        test_stitch_multi_segment_resume_sums_durations_end_to_end()
-    else:
-        print("(skipping WebM end-to-end tests: no encoder)")
-    if _WEBM_VIDEO_OK:
-        test_stitch_video_session_end_to_end()
-        test_stitch_probe_overrides_client_claimed_mime()
-    else:
-        print("(skipping WebM video end-to-end tests: no VP8/VP9 encoder)")
-    test_stitch_raises_when_no_chunks_on_disk()
-    test_stitch_raises_when_session_missing()
-    print("All stitch tests passed.")

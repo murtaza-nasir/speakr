@@ -29,9 +29,10 @@ from src.services.job_queue import job_queue
 from src.services.storage import get_storage_service
 from src.services.transcription.base import ConnectorSpecifications
 from src.utils.audio_conversion import needs_conversion_for_upload
-from tests.ingestion_char_support import knobs, media, needs_ffmpeg, world  # noqa: F401
+from tests.ingestion_char_support import knobs, media, world  # noqa: F401
+from tests.support import needs_ffmpeg_ffprobe
 
-pytestmark = needs_ffmpeg
+pytestmark = needs_ffmpeg_ffprobe
 
 DEFERRED = {"convert_workers": 1}
 WEBM_PROBE = {"audio_codec": "opus", "format_name": "matroska,webm", "has_video": False, "duration": 2.0}

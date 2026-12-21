@@ -642,7 +642,3 @@ def test_resolve_userinfo_no_id_token_claims_uses_endpoint(app_ctx):
         oauth = _FakeOAuth({"sub": "abc", "email": "a@b.co"})
         claims = sso.resolve_userinfo(oauth, {})
         assert claims == {"sub": "abc", "email": "a@b.co"}
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))

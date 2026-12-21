@@ -224,8 +224,6 @@ def main():
     return 1 if failed else 0
 
 
-if __name__ == '__main__':
-    sys.exit(main())
 
 
 def test_a_stream_with_no_sample_rate_or_channels_is_not_audio():
@@ -283,4 +281,3 @@ def test_webm_without_container_duration_measures_packets(tmp_path, caplog):
     duration = AudioChunkingService().get_audio_duration(str(out))
     assert duration == pytest.approx(2.0, abs=0.1)
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
-

@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from tests.test_voice_match_task_paths import (  # noqa: F401  (fixture)
     ANA, STRANGER, _heard, _samples, _speakers, _uses, transcribed)
-from tests.video_pipeline_support import needs_ffmpeg
+from tests.support import needs_ffmpeg
 
 pytestmark = needs_ffmpeg
 

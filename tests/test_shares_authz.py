@@ -42,8 +42,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# When run standalone (python tests/test_shares_authz.py), conftest.py is NOT
-# loaded, so point the app at a throwaway DB / upload dir before importing it.
+# When the module is imported without pytest, conftest.py is NOT loaded, so
+# point the app at a throwaway DB / upload dir before importing it.
 # Under pytest, conftest.py has already set these and setdefault is a no-op.
 if "SQLALCHEMY_DATABASE_URI" not in os.environ:
     _STANDALONE_DIR = tempfile.mkdtemp(prefix="speakr_shares_authz_")
@@ -782,14 +782,6 @@ def teardown_module(module):
         db.session.commit()
 
 
-if __name__ == "__main__":
-    # Standalone run: create the schema (pytest's conftest session fixture does
-    # this automatically) before invoking pytest on this file.
-    from src.init_db import initialize_database
-    with app.app_context():
-        initialize_database(app)
-    import pytest as _pytest
-    raise SystemExit(_pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
 
 
 # =============================================================================

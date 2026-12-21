@@ -859,7 +859,3 @@ class TestModuleHelpers(unittest.TestCase):
             result = _ensure_tag_folders_on_startup(app, self.temp_dir, 'admin_only')
         assert result is None
         assert os.listdir(self.temp_dir) == []
-
-
-if __name__ == '__main__':
-    unittest.main()

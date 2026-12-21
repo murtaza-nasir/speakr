@@ -255,15 +255,3 @@ def test_signed_in_media_playback_is_rate_limit_exempt():
     with patch("flask_login.utils._get_user", return_value=_User(False)):
         with app.test_request_context("/audio/2371", method="GET"):
             assert exempt_status_endpoints() is not True
-
-if __name__ == "__main__":
-    failures = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print(f"PASS {name}")
-            except AssertionError as e:
-                failures += 1
-                print(f"FAIL {name}: {e}")
-    sys.exit(1 if failures else 0)

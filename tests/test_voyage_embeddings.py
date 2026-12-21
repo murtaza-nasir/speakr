@@ -87,7 +87,3 @@ class VoyageEmbeddingsTests(unittest.TestCase):
         with self.client(base, fail=True) as client, patch.object(emb, 'get_embedding_api_client', return_value=client):
             self.assertEqual(emb.generate_embeddings(['text']), [])
         self.assertEqual(len(self.requests), 1)
-
-
-if __name__ == '__main__':
-    unittest.main()

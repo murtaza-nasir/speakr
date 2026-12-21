@@ -1,4 +1,4 @@
-import os, sys, uuid
+import uuid
 
 import pytest
 
@@ -7,30 +7,9 @@ from src.models import User, Recording, ProcessingJob
 from src.api import auth as auth_mod
 from src.services import transcription_translation as tt
 
+pytestmark = pytest.mark.usefixtures("disable_csrf")
+
 GOOD_PW = "Sup3rSecret!"
-
-
-@pytest.fixture(autouse=True)
-def _disable_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
-
-
-@pytest.fixture
-def cleanup_users():
-    created = {"usernames": set(), "emails": set()}
-    yield created
-    q = User.query.filter(
-        db.or_(
-            User.username.in_(created["usernames"] or [""]),
-            User.email.in_(created["emails"] or [""]),
-        )
-    )
-    for u in q.all():
-        db.session.delete(u)
-    db.session.commit()
 
 
 def _mk_user(cleanup):

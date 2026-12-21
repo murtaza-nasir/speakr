@@ -13,13 +13,7 @@ from src.models import ProcessingJob, Recording, User
 from src.services import recording_changes
 from src.services import transcription_translation as tt
 
-
-@pytest.fixture(autouse=True)
-def _disable_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
+pytestmark = pytest.mark.usefixtures("disable_csrf")
 
 
 @pytest.fixture

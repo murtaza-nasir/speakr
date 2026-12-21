@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import event, inspect
 
 from tests.admin_jobs_support import (  # noqa: F401  (jobs_world is an autouse fixture)
-    MADE, ago, app, client, db, fresh, group_admin, job, jobs_world, recording, user,
+    ago, app, client, db, fresh, group_admin, job, jobs_world, recording, user,
 )
 from src.models import AuditEvent, ProcessingJob, Recording, SystemSetting
 from src.services import admin_jobs, audit

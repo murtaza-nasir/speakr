@@ -27,13 +27,9 @@ from src.utils.ffprobe import (
     probe, probe_rejected_input,
 )
 import src.tasks.processing as proc
+from tests.support import needs_ffmpeg_ffprobe as needs_ffmpeg
 
 app.config["WTF_CSRF_ENABLED"] = False
-
-needs_ffmpeg = pytest.mark.skipif(
-    not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
-    reason="ffmpeg and ffprobe are not installed",
-)
 
 JUNK = b"This is not a video, only text with a video extension.\n" * 64
 

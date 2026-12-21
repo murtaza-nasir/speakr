@@ -23,6 +23,8 @@ from src.models import User  # noqa: E402
 from src.utils.language import (OUTPUT_LANGUAGES, SUPPORTED_CODES, canonical_translation_language,  # noqa: E402
                                 output_language_name_for_code)
 
+pytestmark = pytest.mark.usefixtures("disable_csrf")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The names and codes offered before the list was extended. A user's stored
@@ -41,14 +43,6 @@ def _shared_js_codes():
         source = f.read()
     block = re.search(r"const CODES = \[(.*?)\];", source, re.S).group(1)
     return re.findall(r"'([a-z]+)'", block)
-
-
-@pytest.fixture(autouse=True)
-def _disable_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
 
 
 @pytest.fixture

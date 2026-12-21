@@ -32,18 +32,12 @@ from src.app import app, db  # noqa: E402
 from src.models import User, SystemSetting  # noqa: E402
 from src.api import auth as auth_mod  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("disable_csrf")
+
 
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
 # ---------------------------------------------------------------------------
-
-@pytest.fixture(autouse=True)
-def _disable_csrf():
-    prev = app.config.get('WTF_CSRF_ENABLED')
-    app.config['WTF_CSRF_ENABLED'] = False
-    yield
-    app.config['WTF_CSRF_ENABLED'] = prev
-
 
 @pytest.fixture
 def app_ctx():
@@ -1370,7 +1364,3 @@ def test_sso_login_bails_to_login_when_client_unavailable():
         resp = client.get('/auth/sso/login')
         assert resp.status_code == 302
         assert '/login' in resp.headers['Location']
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))
