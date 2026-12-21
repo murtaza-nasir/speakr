@@ -4357,6 +4357,8 @@
       "title_generation_failed": "Não foi possível gerar um título",
       "title_openrouter_not_configured": "O serviço de geração de títulos não está disponível (cliente OpenRouter não configurado)",
       "token_limit_reached": "Você tem {{max}} tokens ativos, o limite. Revogue um para criar outro.",
+      "token_scopes_exceed_token": "Um token criado com um token de API só pode ter os escopos desse token: {{allowed}}",
+      "token_expiry_exceeds_token": "Um token criado com um token de API que expira não pode expirar depois desse token.",
       "token_not_found": "Token não encontrado",
       "too_many_speaker_aliases": "no máximo 20 aliases",
       "total_bytes_required": "total_bytes é obrigatório para um envio em partes",

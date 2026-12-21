@@ -640,3 +640,74 @@ def test_deletion_merges_still_work_for_sessions_and_full_tokens(world, auth):
         assert resp.status_code == 200, resp.get_data(as_text=True)
         world["recs"].append(resp.get_json()["recording_id"])
         enqueue.assert_called_once()
+
+
+# --- A token cannot create a token with more access than it has (GHSA-g426-wwfg-grfm) ---
+
+def _expiring_token(world, scopes, days):
+    from datetime import datetime, timedelta
+    plain = world["token"](scopes)
+    with app.app_context():
+        row = APIToken.query.filter_by(token_hash=hash_token(plain)).one()
+        row.expires_at = datetime.utcnow() + timedelta(days=days)
+        db.session.commit()
+    return plain
+
+
+@pytest.mark.parametrize("body", [
+    {"name": "x"},
+    {"name": "x", "scopes": ["full"]},
+    {"name": "x", "scopes": ["account", "read"]},
+    {"name": "x", "scopes": ["read"]},
+])
+def test_a_scoped_token_cannot_create_a_token_outside_its_scopes(world, body):
+    plain = world["token"](["account"])
+    resp = app.test_client().post("/api/v1/tokens", json=body, headers=_h(plain))
+    assert resp.status_code == 403, resp.get_json()
+    answer = resp.get_json()
+    assert answer["code"] == "token_scopes_exceed_token" and answer["allowed_scopes"] == ["account"]
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=world["user"]).count() == 1
+
+
+def test_a_scoped_token_can_create_a_token_within_its_scopes(world):
+    plain = world["token"](["account", "read", "write"])
+    client = app.test_client()
+    same = client.post("/api/v1/tokens", json={"name": "a", "scopes": ["account", "read", "write"]}, headers=_h(plain))
+    less = client.post("/api/v1/tokens", json={"name": "b", "scopes": ["read"]}, headers=_h(plain))
+    assert same.status_code == 201 and same.get_json()["scopes"] == ["account", "read", "write"]
+    assert less.status_code == 201 and less.get_json()["scopes"] == ["read"]
+    # The new token has the scopes it was given and no more
+    made = less.get_json()["token"]
+    assert client.get("/api/v1/recordings", headers=_h(made)).status_code == 200
+    assert client.post("/api/v1/tokens", json={"name": "c", "scopes": ["read"]}, headers=_h(made)).status_code == 403
+
+
+def test_a_full_access_token_creates_tokens_as_before(world):
+    plain = world["token"](None)
+    client = app.test_client()
+    full = client.post("/api/v1/tokens", json={"name": "f"}, headers=_h(plain))
+    scoped = client.post("/api/v1/tokens", json={"name": "s", "scopes": ["read", "delete"]}, headers=_h(plain))
+    assert full.status_code == 201 and full.get_json()["scopes"] == ["full"]
+    assert scoped.status_code == 201 and scoped.get_json()["scopes"] == ["delete", "read"]
+
+
+@pytest.mark.parametrize("scopes", [None, ["account"]])
+@pytest.mark.parametrize("days, status", [(None, 403), (0, 403), (31, 403), (29, 201), (1, 201)])
+def test_a_token_that_expires_cannot_create_a_token_that_expires_later(world, scopes, days, status):
+    plain = _expiring_token(world, scopes, 30)
+    body = {"name": "x"}
+    if scopes is not None:
+        body["scopes"] = scopes
+    if days is not None:
+        body["expires_in_days"] = days
+    resp = app.test_client().post("/api/v1/tokens", json=body, headers=_h(plain))
+    assert resp.status_code == status, resp.get_json()
+    if status == 403:
+        assert resp.get_json()["code"] == "token_expiry_exceeds_token"
+
+
+def test_a_session_creates_any_token_while_an_api_token_is_also_sent(world):
+    # The browser session decides, as on every route: its request has no ceiling
+    c = _session(world)
+    assert c.post("/api/tokens", json={"name": "full"}).get_json()["scopes"] == ["full"]

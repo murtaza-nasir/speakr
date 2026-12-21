@@ -4357,6 +4357,8 @@
       "title_generation_failed": "Не удалось создать заголовок",
       "title_openrouter_not_configured": "Сервис создания заголовков недоступен (клиент OpenRouter не настроен)",
       "token_limit_reached": "У вас {{max}} активных токенов, это предел. Отзовите один, чтобы создать новый.",
+      "token_scopes_exceed_token": "Токен, созданный с помощью токена API, может иметь только области доступа этого токена: {{allowed}}",
+      "token_expiry_exceeds_token": "Токен, созданный с помощью токена API с ограниченным сроком действия, не может действовать дольше этого токена.",
       "token_not_found": "Токен не найден",
       "too_many_speaker_aliases": "не более 20 псевдонимов",
       "total_bytes_required": "Для загрузки по частям требуется total_bytes",

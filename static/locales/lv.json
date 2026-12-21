@@ -4357,6 +4357,8 @@
       "title_generation_failed": "Neizdevās ģenerēt nosaukumu",
       "title_openrouter_not_configured": "Nosaukumu ģenerēšanas pakalpojums nav pieejams (OpenRouter klients nav konfigurēts)",
       "token_limit_reached": "Sasniegts aktīvo tokenu limits ({{max}}). Atsauciet kādu tokenu, lai izveidotu jaunu.",
+      "token_scopes_exceed_token": "Ar API tokenu izveidotam tokenam var būt tikai šī tokena tvērumi: {{allowed}}",
+      "token_expiry_exceeds_token": "Tokens, kas izveidots ar API tokenu, kuram ir derīguma termiņš, nevar būt derīgs ilgāk par šo tokenu.",
       "token_not_found": "Tokens nav atrasts",
       "too_many_speaker_aliases": "ne vairāk kā 20 pseidonīmi",
       "total_bytes_required": "Sadalītai augšupielādei nepieciešams total_bytes",

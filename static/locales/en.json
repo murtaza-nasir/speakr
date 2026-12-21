@@ -4357,6 +4357,8 @@
       "title_generation_failed": "Couldn't generate a title",
       "title_openrouter_not_configured": "Title generation service is not available (OpenRouter client not configured)",
       "token_limit_reached": "You have {{max}} active tokens, the limit. Revoke one to create another.",
+      "token_scopes_exceed_token": "A token created with an API token can have only the scopes of that token: {{allowed}}",
+      "token_expiry_exceeds_token": "A token created with an API token that expires cannot expire later than that token.",
       "token_not_found": "Token not found",
       "too_many_speaker_aliases": "at most 20 aliases",
       "total_bytes_required": "total_bytes is required for a sliced upload",

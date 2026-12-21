@@ -139,11 +139,40 @@ def create_token():
         if error:
             return jsonify({'error': error, 'code': 'invalid_parameter'}), 400
 
-    refusal = _explicit_scope_refusal(scopes_value)
+    refusal = _calling_token_refusal(scopes_value, expires_in_days) or _explicit_scope_refusal(scopes_value)
     if refusal:
         return refusal
 
     return issue_token(current_user.id, name, expires_in_days, scopes_value)
+
+
+def _calling_token_refusal(scopes_value, expires_in_days):
+    """The 403 answer for a request that is authenticated by an API token and
+    asks for a token with more access than that token has, or None.
+
+    A token with a scope list can create tokens with scopes from that list
+    only, and a request without scopes (full access) is refused for it. A
+    token that expires cannot create a token that expires later. A browser
+    session and a full-access token without an expiry have no ceiling here.
+    An SSO access token has the scope ceiling only: its short life is not a
+    limit for the tokens of its user (see POST /api/v1/tokens/exchange).
+    """
+    from src.utils.token_auth import current_api_token, is_sso_token
+    caller = current_api_token()
+    if caller is None:
+        return None
+    ceiling = caller.scope_set
+    if ceiling is not None:
+        requested = None if scopes_value is None else frozenset(json.loads(scopes_value))
+        if requested is None or not requested <= ceiling:
+            allowed = sorted(ceiling)
+            body = api_error('token_scopes_exceed_token', allowed=', '.join(allowed))
+            body['allowed_scopes'] = allowed
+            return jsonify(body), 403
+    if not is_sso_token(caller) and caller.expires_at is not None:
+        if expires_in_days <= 0 or datetime.utcnow() + timedelta(days=expires_in_days) > caller.expires_at:
+            return jsonify(api_error('token_expiry_exceeds_token')), 403
+    return None
 
 
 def _explicit_scope_refusal(scopes_value):

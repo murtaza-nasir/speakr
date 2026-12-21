@@ -46,10 +46,11 @@ A token with scopes can call only the API v1 routes those scopes cover. The scop
 | `share` | Creating, listing and revoking shares |
 | `delete` | Deleting recordings, audio, tags, folders and speakers |
 | `webhooks` | Everything under `/api/v1/webhooks` |
-| `account` | Account settings under `/api/v1/settings` |
+| `account` | Account settings under `/api/v1/settings`, and the tokens of the account under `/api/v1/tokens` |
 | `voice` | [Identify Voices](api-reference.md#identify-voices): send voice embeddings and get the name of the matching speaker. Not part of full access. |
 
 - **Existing tokens have full access.** Tokens created before scopes existed, and tokens created through the API without `scopes`, keep full access. The token list shows them as **Full access**.
+- **A token cannot create a token with more access than it has.** When `POST /api/v1/tokens` is called with a scoped token, `scopes` is required and must be within the scopes of that token; otherwise the answer is `403` with `"code": "token_scopes_exceed_token"` and the allowed scopes in `allowed_scopes`. When the calling token expires, the new token must expire no later; otherwise the answer is `403` with `"code": "token_expiry_exceeds_token"`. Tokens created in **Account settings** are not limited in this way.
 - **Scoped tokens work only in a header.** A scoped token sent as `?token=` gets `401`. A full-access token is accepted in the query parameter on `GET` requests only, and only when an administrator has turned the deprecated query parameter on.
 - **Scoped tokens work only on API v1.** Web-interface routes, token management and every route without a declared scope refuse a scoped token with `403`.
 - **Scopes can be narrowed, never widened.** `PATCH /api/tokens/{id}` with a smaller `scopes` list removes scopes from a token. A token that needs more scopes needs a new token.

@@ -4357,6 +4357,8 @@
       "title_generation_failed": "无法生成标题",
       "title_openrouter_not_configured": "标题生成服务不可用（未配置 OpenRouter 客户端）",
       "token_limit_reached": "您已有 {{max}} 个有效令牌，已达上限。请撤销一个后再创建。",
+      "token_scopes_exceed_token": "通过 API 令牌创建的令牌只能拥有该令牌的范围：{{allowed}}",
+      "token_expiry_exceeds_token": "通过会过期的 API 令牌创建的令牌，其过期时间不能晚于该令牌。",
       "token_not_found": "未找到令牌",
       "too_many_speaker_aliases": "最多 20 个别名",
       "total_bytes_required": "分片上传需要提供 total_bytes",

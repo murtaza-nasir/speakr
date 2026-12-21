@@ -4357,6 +4357,8 @@
       "title_generation_failed": "Impossible de générer un titre",
       "title_openrouter_not_configured": "Le service de génération de titres n'est pas disponible (client OpenRouter non configuré)",
       "token_limit_reached": "Vous avez {{max}} jetons actifs, soit la limite. Révoquez-en un pour en créer un autre.",
+      "token_scopes_exceed_token": "Un jeton créé avec un jeton d'API ne peut avoir que les portées de ce jeton : {{allowed}}",
+      "token_expiry_exceeds_token": "Un jeton créé avec un jeton d'API qui expire ne peut pas expirer plus tard que ce jeton.",
       "token_not_found": "Jeton introuvable",
       "too_many_speaker_aliases": "20 alias au maximum",
       "total_bytes_required": "total_bytes est requis pour un téléversement par tranches",
