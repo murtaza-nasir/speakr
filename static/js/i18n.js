@@ -508,10 +508,14 @@ class I18n {
         let d;
         if (date instanceof Date) {
             d = date;
-        } else if (typeof date === 'string' && window.SpeakrInstant) {
-            d = window.SpeakrInstant.parseServerInstant(date);
         } else {
-            d = new Date(date);
+            // The same rule as server-instant.js, kept here so that a page
+            // with i18n.js alone still reads server times as UTC.
+            let s = date;
+            if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+                s = s.replace(' ', 'T') + 'Z';
+            }
+            d = new Date(s);
         }
         const now = new Date();
         const diffSeconds = Math.floor((now - d) / 1000);
