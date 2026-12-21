@@ -1518,7 +1518,7 @@ def exchange_sso_token():
     from flask import session
     from src.utils.token_auth import current_api_token, is_sso_token
     from src.auth.sso_access_tokens import granted_scopes, exchange_client_for
-    from src.api.tokens import issue_token
+    from src.api.tokens import issue_token, is_valid_token_expires_in_days
     sso_token = None if session.get('_user_id') else current_api_token()
     if not is_sso_token(sso_token):
         return jsonify({'error': translate('server.apiError.sso_token_required'),
@@ -1544,7 +1544,7 @@ def exchange_sso_token():
                         'code': 'invalid_parameter'}), 400
 
     expires_in_days = data.get('expires_in_days', 0)
-    if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) or expires_in_days < 0:
+    if not is_valid_token_expires_in_days(expires_in_days):
         return jsonify(api_error('invalid_expires_in_days')), 400
 
     # The ceiling of the primary exchanging client (SSO_API_CLIENT_SCOPES

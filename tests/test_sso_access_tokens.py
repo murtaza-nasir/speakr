@@ -533,6 +533,30 @@ def test_exchange_validates_its_body(world, body):
     assert _exchange(world, _mailr(world, sub), **body).status_code == 400
 
 
+@pytest.mark.parametrize("expires_in_days", [36501, 10 ** 12, -1, True, "30", 30.0, 30.5, None])
+def test_exchange_refuses_invalid_and_unbounded_expiry(world, expires_in_days):
+    uid, sub, _ = _alice(world)
+    resp = _exchange(world, _mailr(world, sub), name="t", expires_in_days=expires_in_days)
+    assert resp.status_code == 400
+    assert resp.get_json()["code"] == "invalid_expires_in_days"
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+
+
+@pytest.mark.parametrize("expires_in_days", [0, 30, 36500])
+def test_exchange_accepts_expiry_within_the_limit(world, expires_in_days):
+    uid, sub, _ = _alice(world)
+    resp = _exchange(world, _mailr(world, sub), name="t", expires_in_days=expires_in_days)
+    assert resp.status_code == 201
+    body = resp.get_json()
+    if expires_in_days == 0:
+        assert body["expires_at"] is None
+    else:
+        assert body["expires_at"] is not None
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 1
+
+
 def test_exchange_refuses_an_api_token(world):
     uid, _, _ = _alice(world)
     plain = f"tok-{secrets.token_urlsafe(16)}"

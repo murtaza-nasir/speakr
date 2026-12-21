@@ -39,11 +39,6 @@ def is_native_server_sso_allowed():
     return os.environ.get('SSO_NATIVE_SERVER_FLOW', 'true').lower() != 'false'
 
 
-# The same upper limit as for a token made in Account settings, so the
-# expiry date cannot overflow.
-NATIVE_TOKEN_MAX_EXPIRES_IN_DAYS = 36500
-
-
 def is_valid_native_redirect(uri):
     if not isinstance(uri, str):
         return False
@@ -155,9 +150,9 @@ def _native_token_request_params(data):
     token limited to it, through the same validation as a manually created
     token.
     """
+    from src.api.tokens import is_valid_token_expires_in_days
     expires_in_days = data.get('expires_in_days', 0)
-    if not isinstance(expires_in_days, int) or isinstance(expires_in_days, bool) \
-            or expires_in_days < 0 or expires_in_days > NATIVE_TOKEN_MAX_EXPIRES_IN_DAYS:
+    if not is_valid_token_expires_in_days(expires_in_days):
         return None, None, (jsonify(api_error('invalid_expires_in_days')), 400)
     scopes_value = None
     if 'scopes' in data:
