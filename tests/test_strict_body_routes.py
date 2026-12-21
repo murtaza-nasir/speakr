@@ -196,3 +196,36 @@ def test_group_member_role_refuses_a_body_that_is_not_an_object(world):
     resp = send(world, "PUT", f"/api/admin/groups/{world['group']}/members/{world['owner']}",
                 json_body={"role": ["admin"]}, who="admin")
     assert resp.status_code == 400 and code_of(resp) == "invalid_group_role"
+
+
+def test_v1_template_kind_refuses_wrong_types_before_any_change(world):
+    for kind in (5, ["summary"], {"family": "summary"}, True):
+        resp = send(world, "POST", "/api/v1/templates",
+                    json_body={"name": "p", "template": "{{ai_title}}", "kind": kind})
+        assert resp.status_code == 400 and code_of(resp) == "field_must_be_string", kind
+    resp = send(world, "POST", "/api/v1/templates", json_body=[1])
+    assert resp.status_code == 400 and code_of(resp) == "body_must_be_object"
+    with app.app_context():
+        assert NamingTemplate.query.filter_by(user_id=world["owner"]).count() == 0
+
+    created = send(world, "POST", "/api/v1/templates",
+                   json_body={"name": "p", "template": "{{ai_title}}", "kind": "naming"})
+    assert created.status_code == 201, created.get_json()
+    tid = created.get_json()["id"]
+    for kind in (5, ["naming"], {"family": "naming"}):
+        resp = send(world, "PUT", f"/api/v1/templates/{tid}",
+                    json_body={"name": "changed", "kind": kind})
+        assert resp.status_code == 400 and code_of(resp) == "field_must_be_string", kind
+    resp = send(world, "PUT", f"/api/v1/templates/{tid}", json_body=[1])
+    assert resp.status_code == 400 and code_of(resp) == "body_must_be_object"
+    with app.app_context():
+        template = db.session.get(NamingTemplate, tid)
+        assert template is not None and template.name == "p"
+
+    ok = send(world, "PUT", f"/api/v1/templates/{tid}", json_body={"name": "renamed", "kind": "naming"})
+    assert ok.status_code == 200 and ok.get_json()["name"] == "renamed"
+    bad_kind = send(world, "DELETE", f"/api/v1/templates/{tid}?kind=unknown")
+    assert bad_kind.status_code == 400 and code_of(bad_kind) == "invalid_setting_type"
+    assert "summary, initial_prompt, export, naming" in bad_kind.get_json()["error"]
+    deleted = send(world, "DELETE", f"/api/v1/templates/{tid}?kind=naming")
+    assert deleted.status_code == 200

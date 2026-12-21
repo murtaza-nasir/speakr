@@ -210,6 +210,35 @@ def test_scopes_can_only_be_narrowed(world):
     assert c.patch(f"/api/tokens/{fid}", json={"scopes": ["read"]}).status_code == 200
 
 
+def test_token_rename_validates_the_name_and_keeps_the_token(world):
+    c = _session(world)
+    tid = c.post("/api/tokens", json={"name": "original", "scopes": ["read", "write"]}).get_json()["id"]
+    for body, code in (({"name": 5}, "field_must_be_string"),
+                       ({"name": ["x"]}, "field_must_be_string"),
+                       ({"name": {"x": 1}}, "field_must_be_string"),
+                       ({"name": False}, "field_must_be_string"),
+                       ({"name": True}, "field_must_be_string"),
+                       ({"name": "x" * 101}, "token_name_too_long")):
+        resp = c.patch(f"/api/tokens/{tid}", json=body)
+        assert resp.status_code == 400 and resp.get_json()["code"] == code, body
+    token = next(t for t in c.get("/api/tokens").get_json()["tokens"] if t["id"] == tid)
+    assert token["name"] == "original" and token["scopes"] == ["read", "write"]
+
+    for body in ({"name": None}, {"name": ""}, {"name": "   "}):
+        resp = c.patch(f"/api/tokens/{tid}", json=body)
+        assert resp.status_code == 400 and resp.get_json()["code"] == "name_required", body
+
+    ok = c.patch(f"/api/tokens/{tid}", json={"name": "renamed"})
+    assert ok.status_code == 200 and ok.get_json()["name"] == "renamed"
+    narrowed = c.patch(f"/api/tokens/{tid}", json={"scopes": ["read"]})
+    assert narrowed.status_code == 200
+    assert narrowed.get_json()["name"] == "renamed" and narrowed.get_json()["scopes"] == ["read"]
+    for blank in (None, "", "   "):
+        resp = c.patch(f"/api/tokens/{tid}", json={"name": blank, "scopes": ["read"]})
+        assert resp.status_code == 200, (blank, resp.get_json())
+        assert resp.get_json()["name"] == "renamed" and resp.get_json()["scopes"] == ["read"]
+
+
 # ------------------------------------------------------------ introspection
 
 def test_tokens_current_and_capabilities(world):

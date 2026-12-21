@@ -50,7 +50,7 @@ def test_native_password_login_mints_bearer_token(client):
         u = User(
             username='androidtester',
             email='androidtester@example.com',
-            password=bcrypt.generate_password_hash('SecretPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         db.session.add(u)
@@ -61,7 +61,7 @@ def test_native_password_login_mints_bearer_token(client):
 
     ok = client.post('/api/v1/auth/login', json={
         'username': 'androidtester',
-        'password': 'SecretPass123!',
+        'password': 'fixture-value-not-a-credential',
         'token_name': 'Speakr Android Test',
     })
     assert ok.status_code == 201
@@ -83,7 +83,7 @@ def _native_login_user(username):
         u = User(
             username=username,
             email=f'{username}@example.com',
-            password=bcrypt.generate_password_hash('SecretPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         db.session.add(u)
@@ -104,7 +104,7 @@ def test_native_login_defaults_are_unchanged(client):
     _native_login_user('natdef1')
     for body in ({}, {'expires_in_days': 0}):
         ok = client.post('/api/v1/auth/login', json=dict(
-            body, username='natdef1', password='SecretPass123!', token_name='Native Default Test'))
+            body, username='natdef1', password='fixture-value-not-a-credential', token_name='Native Default Test'))
         assert ok.status_code == 201, ok.get_json()
         answer = ok.get_json()
         assert answer['expires_at'] is None and answer['scopes'] == ['full']
@@ -128,7 +128,7 @@ def test_native_login_honors_requested_scopes(client):
         rec_id = rec.id
 
     ok = client.post('/api/v1/auth/login', json={
-        'username': 'natread1', 'password': 'SecretPass123!', 'scopes': ['read'],
+        'username': 'natread1', 'password': 'fixture-value-not-a-credential', 'scopes': ['read'],
     })
     assert ok.status_code == 201, ok.get_json()
     assert ok.get_json()['scopes'] == ['read']
@@ -150,7 +150,7 @@ def test_native_login_honors_requested_expiry_and_refuses_invalid_options(client
     from src.models import APIToken
     user_id = _native_login_user('natopt1')
     ok = client.post('/api/v1/auth/login', json={
-        'username': 'natopt1', 'password': 'SecretPass123!', 'expires_in_days': 30,
+        'username': 'natopt1', 'password': 'fixture-value-not-a-credential', 'expires_in_days': 30,
     })
     assert ok.status_code == 201, ok.get_json()
     assert ok.get_json()['expires_at'] is not None
@@ -158,7 +158,7 @@ def test_native_login_honors_requested_expiry_and_refuses_invalid_options(client
     assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
 
     full = client.post('/api/v1/auth/login', json={
-        'username': 'natopt1', 'password': 'SecretPass123!', 'scopes': ['full'],
+        'username': 'natopt1', 'password': 'fixture-value-not-a-credential', 'scopes': ['full'],
     })
     assert full.status_code == 201, full.get_json()
     assert _minted_token(full.get_json()['token_id'])['scopes'] == ['full']
@@ -179,7 +179,7 @@ def test_native_login_honors_requested_expiry_and_refuses_invalid_options(client
         ({'scopes': ['read', 'voice']}, 403, 'voice_scope_session_only'),
     ):
         resp = client.post('/api/v1/auth/login', json=dict(
-            body, username='natopt1', password='SecretPass123!'))
+            body, username='natopt1', password='fixture-value-not-a-credential'))
         assert resp.status_code == status, (body, resp.get_json())
         assert resp.get_json()['code'] == code, (body, resp.get_json())
     with flask_app.app_context():
@@ -227,13 +227,121 @@ def test_native_sso_exchange_defaults_and_options(client):
     assert timedelta(days=29) < minted['expires_at'] - minted['created_at'] < timedelta(days=31)
 
 
+def test_native_login_refuses_non_string_identity_and_token_name(client):
+    from src.models import APIToken
+    user_id = _native_login_user('nattypes1')
+    with flask_app.app_context():
+        before = APIToken.query.filter_by(user_id=user_id).count()
+    cases = [
+        ({'username': 5, 'password': 'fixture-value-not-a-credential'}, 'username'),
+        ({'username': ['nattypes1'], 'password': 'fixture-value-not-a-credential'}, 'username'),
+        ({'email': {'x': 1}, 'password': 'fixture-value-not-a-credential'}, 'email'),
+        ({'username': 'nattypes1', 'email': ['x'], 'password': 'fixture-value-not-a-credential'}, 'email'),
+        ({'username': 'nattypes1', 'password': 'fixture-value-not-a-credential', 'token_name': 5}, 'token_name'),
+        ({'username': 'nattypes1', 'password': 'fixture-value-not-a-credential', 'token_name': ['Android']}, 'token_name'),
+        ({'username': 'nattypes1', 'password': 'fixture-value-not-a-credential', 'token_name': {'name': 'Android'}}, 'token_name'),
+    ]
+    for body, field in cases:
+        resp = client.post('/api/v1/auth/login', json=body)
+        assert resp.status_code == 400, (body, resp.get_json())
+        assert resp.get_json()['code'] == 'field_must_be_string', (body, resp.get_json())
+        assert field in resp.get_json()['error'], (body, resp.get_json())
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=user_id).count() == before
+
+    ok = client.post('/api/v1/auth/login', json={
+        'email': 'nattypes1@example.com',
+        'password': 'fixture-value-not-a-credential',
+        'token_name': '  Email Login  ',
+    })
+    assert ok.status_code == 201, ok.get_json()
+    with flask_app.app_context():
+        token = db.session.get(APIToken, ok.get_json()['token_id'])
+        assert token.name == 'Email Login'
+        assert APIToken.query.filter_by(user_id=user_id).count() == before + 1
+
+
+def test_native_login_null_token_name_uses_default(client):
+    from src.models import APIToken
+    user_id = _native_login_user('natnull1')
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'natnull1',
+        'password': 'fixture-value-not-a-credential',
+        'token_name': None,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    with flask_app.app_context():
+        token = db.session.get(APIToken, ok.get_json()['token_id'])
+        assert token.name == 'Speakr Android'
+        assert token.user_id == user_id
+
+
+def test_native_sso_exchange_null_token_name_uses_default(client):
+    import base64
+    import hashlib
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+
+    user_id = _native_login_user('natssunull1')
+    verifier = 'e' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
+    with flask_app.app_context():
+        code = issue_native_sso_code(user_id, challenge, redirect_uri)
+
+    ok = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+        'token_name': None,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    with flask_app.app_context():
+        token = db.session.get(APIToken, ok.get_json()['token_id'])
+        assert token.name == 'Speakr Android'
+
+
+def test_native_sso_exchange_refuses_non_string_token_name(client):
+    import base64
+    import hashlib
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+
+    user_id = _native_login_user('natssotypes1')
+    verifier = 'd' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
+    with flask_app.app_context():
+        code = issue_native_sso_code(user_id, challenge, redirect_uri)
+        before = APIToken.query.filter_by(user_id=user_id).count()
+
+    for value in (5, ['Android'], {'name': 'Android'}, True):
+        resp = client.post('/api/v1/auth/sso/exchange-code', json={
+            'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+            'token_name': value,
+        })
+        assert resp.status_code == 400, (value, resp.get_json())
+        assert resp.get_json()['code'] == 'field_must_be_string'
+        assert 'token_name' in resp.get_json()['error']
+        with flask_app.app_context():
+            assert APIToken.query.filter_by(user_id=user_id).count() == before
+
+    ok = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+        'token_name': 'Android SSO',
+    })
+    assert ok.status_code == 201, ok.get_json()
+    with flask_app.app_context():
+        token = db.session.get(APIToken, ok.get_json()['token_id'])
+        assert token.name == 'Android SSO'
+        assert APIToken.query.filter_by(user_id=user_id).count() == before + 1
+
+
 def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client):
     with flask_app.app_context():
         from src.models import SystemSetting; SystemSetting.set_setting('enable_attachments', 'true')
         u = User(
             username='parityuser',
             email='parityuser@example.com',
-            password=bcrypt.generate_password_hash('ParityPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         db.session.add(u)
@@ -249,7 +357,7 @@ def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client)
         db.session.commit()
         rec_id = rec.id
 
-    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'ParityPass123!'})
+    login = client.post('/api/v1/auth/login', json={'username': 'parityuser', 'password': 'fixture-value-not-a-credential'})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
@@ -301,7 +409,7 @@ def test_native_sso_pkce_exchange_security(client, monkeypatch):
         u = User(
             username='ssopkceuser',
             email='ssopkce@example.com',
-            password=bcrypt.generate_password_hash('SecretPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         db.session.add(u)
@@ -404,13 +512,13 @@ def test_v1_internal_shares_canonical_lifecycle(client):
         owner = User(
             username='shareowner',
             email='shareowner@example.com',
-            password=bcrypt.generate_password_hash('OwnerPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         guest = User(
             username='shareguest',
             email='shareguest@example.com',
-            password=bcrypt.generate_password_hash('GuestPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         db.session.add_all([owner, guest])
@@ -425,7 +533,7 @@ def test_v1_internal_shares_canonical_lifecycle(client):
         db.session.commit()
         rec_id = rec.id
 
-    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'OwnerPass123!'})
+    login = client.post('/api/v1/auth/login', json={'username': 'shareowner', 'password': 'fixture-value-not-a-credential'})
     assert login.status_code == 201
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
@@ -464,13 +572,13 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
         u = User(
             username='specuser',
             email='specuser@example.com',
-            password=bcrypt.generate_password_hash('SpecPass123!').decode('utf-8'),
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
         )
         db.session.add(u)
         db.session.commit()
 
-    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'SpecPass123!'})
+    login = client.post('/api/v1/auth/login', json={'username': 'specuser', 'password': 'fixture-value-not-a-credential'})
     headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
 
     for kind in ('summary', 'transcript', 'initial_prompt', 'export', 'naming'):
@@ -491,6 +599,33 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
         assert path in spec_paths, f'Missing parity path in OpenAPI spec: {path}'
         for method in ops:
             assert method in spec_paths[path], f'Missing {method.upper()} {path} in OpenAPI spec'
+
+
+def test_v1_delete_template_ignores_json_body_kind(client):
+    with flask_app.app_context():
+        u = User(
+            username='delkinduser',
+            email='delkinduser@example.com',
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+
+    login = client.post('/api/v1/auth/login', json={'username': 'delkinduser', 'password': 'fixture-value-not-a-credential'})
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    created = client.post('/api/v1/templates?kind=summary', headers=headers, json={
+        'name': 'Kind Probe',
+        'template': 'Probe body',
+    })
+    assert created.status_code == 201, created.get_json()
+    tpl_id = created.get_json()['id']
+
+    deleted = client.delete(f'/api/v1/templates/{tpl_id}', headers=headers, json={'kind': 'naming'})
+    assert deleted.status_code == 200, deleted.get_json()
+    listed = client.get('/api/v1/templates?kind=summary', headers=headers).get_json()['templates']
+    assert all(t['id'] != tpl_id for t in listed)
 
 
 def test_v1_sprints_2_to_4_canonical_delegates(client):

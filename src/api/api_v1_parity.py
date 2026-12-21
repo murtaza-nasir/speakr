@@ -140,6 +140,46 @@ def consume_native_sso_code(code, code_verifier, redirect_uri):
         return None
 
 
+def _native_token_name(data):
+    """The token name of a native login, or the 400 answer for a non-string one."""
+    value = data.get('token_name')
+    if value is None:
+        return 'Speakr Android', None
+    if not isinstance(value, str):
+        return None, (jsonify(api_error('field_must_be_string', field='token_name')), 400)
+    return value.strip()[:100] or 'Speakr Android', None
+
+
+def _native_string_field_error(data, fields):
+    """The 400 answer for the first of `fields` present as a non-string, non-null value."""
+    for field in fields:
+        if field in data and data[field] is not None and not isinstance(data[field], str):
+            return jsonify(api_error('field_must_be_string', field=field)), 400
+    return None
+
+
+def _template_kind(allow_body=True):
+    """(kind, None) for the template family of a request, or (None, 400 answer).
+
+    The query string wins over the JSON body. A body that is present must be
+    an object and its kind, if given, a string or null. A malformed body is
+    left to the delegated route, which answers invalid_json.
+    """
+    body_kind = None
+    if allow_body:
+        payload = request.get_json(silent=True)
+        if payload is not None:
+            if not isinstance(payload, dict):
+                return None, (jsonify(api_error('body_must_be_object')), 400)
+            if 'kind' in payload:
+                value = payload['kind']
+                if value is not None and not isinstance(value, str):
+                    return None, (jsonify(api_error('field_must_be_string', field='kind')), 400)
+                body_kind = value
+    kind = request.args.get('kind') or body_kind or 'summary'
+    return (kind.strip().lower() or 'summary'), None
+
+
 def _native_token_request_params(data):
     """Validate the minting options of a native login.
 
@@ -575,7 +615,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         data, body_error = json_object_body()
         if body_error:
             return body_error
-        token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
+        token_name, token_name_error = _native_token_name(data)
+        if token_name_error:
+            return token_name_error
         expires_in_days, scopes_value, params_error = _native_token_request_params(data)
         if params_error:
             return params_error
@@ -596,9 +638,14 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         data, body_error = json_object_body()
         if body_error:
             return body_error
+        token_name, token_name_error = _native_token_name(data)
+        if token_name_error:
+            return token_name_error
+        field_error = _native_string_field_error(data, ('username', 'email'))
+        if field_error:
+            return field_error
         identifier = (data.get('username') or data.get('email') or '').strip()
         password = data.get('password') or ''
-        token_name = (data.get('token_name') or 'Speakr Android').strip()[:100] or 'Speakr Android'
         if not identifier or not isinstance(password, str) or not password:
             return jsonify(api_error('missing_required_field', field='username')), 400
         expires_in_days, scopes_value, params_error = _native_token_request_params(data)
@@ -829,7 +876,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @require_scope('read')
     @login_required
     def v1_list_templates():
-        kind = (request.args.get('kind') or 'summary').strip().lower()
+        kind, kind_error = _template_kind(allow_body=False)
+        if kind_error:
+            return kind_error
         if kind in ('summary', 'transcript'):
             from src.api.templates import get_transcript_templates
             resp = get_transcript_templates()
@@ -874,7 +923,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @require_scope('write')
     @login_required
     def v1_create_template():
-        kind = (request.args.get('kind') or (request.get_json(silent=True) or {}).get('kind') or 'summary').strip().lower()
+        kind, kind_error = _template_kind()
+        if kind_error:
+            return kind_error
         if kind in ('summary', 'transcript'):
             from src.api.templates import create_transcript_template
             return create_transcript_template()
@@ -893,7 +944,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @require_scope('write')
     @login_required
     def v1_update_template(template_id):
-        kind = (request.args.get('kind') or (request.get_json(silent=True) or {}).get('kind') or 'summary').strip().lower()
+        kind, kind_error = _template_kind()
+        if kind_error:
+            return kind_error
         if kind in ('summary', 'transcript'):
             from src.api.templates import update_transcript_template
             return update_transcript_template(template_id)
@@ -912,7 +965,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @require_scope('delete')
     @login_required
     def v1_delete_template(template_id):
-        kind = (request.args.get('kind') or 'summary').strip().lower()
+        kind, kind_error = _template_kind(allow_body=False)
+        if kind_error:
+            return kind_error
         if kind in ('summary', 'transcript'):
             from src.api.templates import delete_transcript_template
             return delete_transcript_template(template_id)
