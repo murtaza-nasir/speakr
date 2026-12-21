@@ -508,10 +508,15 @@ def merge_recordings_endpoint():
     delete_originals = flags.get('delete_originals', False)
     remove_original_audio = flags.get('remove_original_audio', False) and not delete_originals
 
-    # Deleting the sources or removing their audio is deletion: the normal
-    # delete routes refuse it while users_can_delete is off, so a merge with
-    # either flag must refuse it too, before any merge is created.
+    # Deleting the sources or removing their audio is deletion: a scoped API
+    # token needs the delete scope (the route itself only declares write),
+    # and the normal delete routes refuse it while users_can_delete is off, so
+    # a merge with either flag must refuse it too, before any merge is created.
     if delete_originals or remove_original_audio:
+        from src.utils.token_auth import current_api_token, scope_error_response
+        api_token = current_api_token()
+        if api_token is not None and api_token.scope_set is not None and 'delete' not in api_token.scope_set:
+            return scope_error_response({'delete'}, api_token)
         from src.services.recording_deletion import may_delete_recordings
         if not may_delete_recordings(current_user):
             return jsonify(api_error('recording_delete_admin_only')), 403

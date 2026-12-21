@@ -520,3 +520,94 @@ def test_assigning_speakers_without_a_new_summary_needs_only_write(world, scopes
     assert resp.status_code == 200
     assert resp.get_json()["summary_queued"] is regenerate and enqueued is regenerate
     assert participants == "Alice"
+
+
+# ------------------------------------------------- merge and the delete scope
+
+def _merge_sources(world):
+    ids = []
+    with app.app_context():
+        for i in range(2):
+            r = Recording(user_id=world["user"], title=f"Merge source {i}", status="COMPLETED",
+                          audio_path="local://recordings/source.wav", original_filename="source.wav")
+            db.session.add(r)
+            db.session.commit()
+            world["recs"].append(r.id)
+            ids.append(r.id)
+    return ids
+
+
+@pytest.mark.parametrize("flags", [{"delete_originals": True}, {"remove_original_audio": True}])
+def test_a_write_only_token_cannot_merge_with_deletion_flags(world, flags):
+    from tests.test_merge_export_features import _endpoint_mocks
+    plain = world["token"](["write"])
+    sources = _merge_sources(world)
+    with app.app_context():
+        before = Recording.query.filter_by(user_id=world["user"]).count()
+        with _endpoint_mocks() as enqueue:
+            resp = app.test_client().post("/api/v1/recordings/merge",
+                                          json={"recording_ids": sources, **flags},
+                                          headers=_h(plain))
+        assert resp.status_code == 403
+        assert resp.get_json() == {
+            "error": "This token does not have the 'delete' scope",
+            "code": "insufficient_scope",
+            "required_scopes": ["delete"],
+            "token_scopes": ["write"],
+        }
+        assert resp.headers["WWW-Authenticate"] == 'Bearer error="insufficient_scope", scope="delete"'
+        enqueue.assert_not_called()
+        assert Recording.query.filter_by(user_id=world["user"]).count() == before
+        assert db.session.get(Recording, sources[0]) is not None
+        assert db.session.get(Recording, sources[1]) is not None
+
+
+@pytest.mark.parametrize("flags", [{}, {"delete_originals": False, "remove_original_audio": False}])
+def test_a_write_only_token_can_merge_without_deletion(world, flags):
+    from tests.test_merge_export_features import _endpoint_mocks
+    plain = world["token"](["write"])
+    sources = _merge_sources(world)
+    with app.app_context():
+        with _endpoint_mocks() as enqueue:
+            resp = app.test_client().post("/api/v1/recordings/merge",
+                                          json={"recording_ids": sources, **flags},
+                                          headers=_h(plain))
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        world["recs"].append(resp.get_json()["recording_id"])
+        enqueue.assert_called_once()
+
+
+@pytest.mark.parametrize("flags", [{"delete_originals": True}, {"remove_original_audio": True}])
+def test_a_write_and_delete_token_can_merge_with_deletion(world, flags):
+    from tests.test_merge_export_features import _endpoint_mocks
+    plain = world["token"](["write", "delete"])
+    sources = _merge_sources(world)
+    with app.app_context():
+        with _endpoint_mocks() as enqueue:
+            resp = app.test_client().post("/api/v1/recordings/merge",
+                                          json={"recording_ids": sources, **flags},
+                                          headers=_h(plain))
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        world["recs"].append(resp.get_json()["recording_id"])
+        enqueue.assert_called_once()
+
+
+@pytest.mark.parametrize("auth", ["session", "full_token"])
+def test_deletion_merges_still_work_for_sessions_and_full_tokens(world, auth):
+    from tests.test_merge_export_features import _endpoint_mocks
+    sources = _merge_sources(world)
+    if auth == "session":
+        client = _session(world)
+        headers = {}
+        path = "/api/recordings/merge"
+    else:
+        client = app.test_client()
+        headers = _h(world["token"](None))
+        path = "/api/v1/recordings/merge"
+    with app.app_context():
+        with _endpoint_mocks() as enqueue:
+            resp = client.post(path, json={"recording_ids": sources, "delete_originals": True},
+                               headers=headers)
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        world["recs"].append(resp.get_json()["recording_id"])
+        enqueue.assert_called_once()
