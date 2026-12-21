@@ -88,6 +88,13 @@ Welcome to the Speakr Admin Guide! As an administrator, you control the heart of
     <p>Integrate with identity providers like Keycloak, Azure AD, Google, or Auth0 using OpenID Connect.</p>
     <a href="sso-setup" class="card-link">Configure SSO →</a>
   </div>
+
+  <div class="guide-card">
+    <div class="card-icon">📇</div>
+    <h3>LDAP and Active Directory</h3>
+    <p>Let people sign in with the login and password of an LDAP directory or Active Directory.</p>
+    <a href="ldap-setup" class="card-link">Configure LDAP →</a>
+  </div>
 </div>
 
 ## Quick Actions

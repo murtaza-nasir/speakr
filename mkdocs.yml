@@ -179,6 +179,7 @@ nav:
     - Meeting Bots: admin-guide/meeting-bots.md
     - Email Setup: admin-guide/email-setup.md
     - SSO Setup: admin-guide/sso-setup.md
+    - LDAP and Active Directory Setup: admin-guide/ldap-setup.md
     - WhisperX Setup: admin-guide/whisperx-setup.md
     - Retention: admin-guide/retention.md
     - Privacy and Regulated Data: admin-guide/privacy.md

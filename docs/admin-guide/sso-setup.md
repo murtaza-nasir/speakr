@@ -2,6 +2,8 @@
 
 This guide explains how to enable Single Sign-On (SSO) for Speakr using any OpenID Connect (OIDC) identity provider such as Keycloak, Azure AD/Entra ID, Google, or Auth0.
 
+An LDAP directory or Active Directory is connected either through an OIDC provider that reads the directory (Keycloak and Authentik can act as such a broker), which is described here, or directly with the login and password of the directory, which is described in [LDAP and Active Directory Setup](ldap-setup.md). The broker keeps multi-factor authentication; the direct sign-in has none.
+
 ## Prerequisites
 
 - Speakr server reachable by the IdP at the redirect URL you configure.
@@ -101,6 +103,7 @@ Set `SSO_DISABLE_PASSWORD_LOGIN=true` to enforce SSO-only authentication for reg
 - The sign-in page shows only the SSO sign-in button
 - Regular users cannot sign in with email/password
 - **Administrators can still use password sign-in** as a fallback (behind the "Administrator sign-in" link)
+- [LDAP sign-in](ldap-setup.md), when it is configured, is off as well, since it is a password sign-in
 
 This is useful for organizations that want to enforce SSO for all users while keeping emergency admin access available.
 
