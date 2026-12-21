@@ -45,6 +45,13 @@ def test_native_auth_config_is_public(client):
     assert 'sso_token_exchange' in data
 
 
+def test_a_login_with_a_nul_character_is_an_unknown_account(client):
+    # PostgreSQL refuses a query with a NUL character: the sign-in answers 401, not 500
+    for login in ('a\x00b', 'a\x00b@example.com'):
+        answer = client.post('/api/v1/auth/login', json={'username': login, 'password': 'wrong'})
+        assert answer.status_code == 401 and answer.get_json()['code'] == 'invalid_credentials'
+
+
 def test_native_password_login_mints_bearer_token(client):
     with flask_app.app_context():
         u = User(

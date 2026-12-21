@@ -392,9 +392,12 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
     sso_config = get_sso_config() if sso_enabled else {}
     password_login_disabled = bool(sso_enabled and sso_config.get('disable_password_login', False))
 
-    user = User.find_by_email(identifier)
-    if user is None and allow_username and identifier:
-        user = User.query.filter(text_equals(User.username, identifier)).first()
+    # No account has a NUL character in its email or username, and
+    # PostgreSQL refuses a query with one, so such a login is not looked up.
+    lookup = identifier if identifier and '\x00' not in identifier else None
+    user = User.find_by_email(lookup) if lookup else None
+    if user is None and allow_username and lookup:
+        user = User.query.filter(text_equals(User.username, lookup)).first()
 
     # Every attempt pays for one bcrypt check and gets the same message,
     # whether or not the account exists or has a local password (#534).
