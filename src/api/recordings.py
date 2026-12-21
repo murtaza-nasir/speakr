@@ -25,7 +25,7 @@ from src.utils.filenames import content_disposition, download_extension, downloa
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
 from src.models import (GroupMembership, Recording,
                         RecordingTag, SystemSetting, Tag, TranscriptChunk,
-                        TranscriptTemplate, User)
+                        TranscriptTemplate)
 from src.models.recording_status import IN_PROGRESS_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
 from src.utils import is_transcription_error, md_to_html
 from src.utils.route_errors import internal_error
