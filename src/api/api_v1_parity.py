@@ -177,7 +177,7 @@ def _template_kind(allow_body=True):
                     return None, (jsonify(api_error('field_must_be_string', field='kind')), 400)
                 body_kind = value
     kind = request.args.get('kind') or body_kind or 'summary'
-    return (kind.strip().lower() or 'summary'), None
+    return kind.strip().lower(), None
 
 
 def _native_token_request_params(data):

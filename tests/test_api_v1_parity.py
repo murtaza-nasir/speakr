@@ -601,6 +601,45 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
             assert method in spec_paths[path], f'Missing {method.upper()} {path} in OpenAPI spec'
 
 
+def test_v1_templates_refuse_a_kind_of_only_spaces(client):
+    """A kind of only spaces names no template family: 400, and no template
+    of the summary family is listed, created, changed or deleted."""
+    with flask_app.app_context():
+        u = User(
+            username='blankkinduser',
+            email='blankkinduser@example.com',
+            password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
+            email_verified=True,
+        )
+        db.session.add(u)
+        db.session.commit()
+
+    login = client.post('/api/v1/auth/login', json={'username': 'blankkinduser', 'password': 'fixture-value-not-a-credential'})
+    headers = {'Authorization': f"Bearer {login.get_json()['token']}"}
+
+    created = client.post('/api/v1/templates?kind=summary', headers=headers, json={
+        'name': 'Blank Kind Probe',
+        'template': 'Probe body',
+    })
+    assert created.status_code == 201, created.get_json()
+    tpl_id = created.get_json()['id']
+
+    answers = [
+        client.get('/api/v1/templates?kind=%20', headers=headers),
+        client.post('/api/v1/templates?kind=%20', headers=headers, json={'name': 'Second', 'template': 'Body'}),
+        client.put(f'/api/v1/templates/{tpl_id}?kind=%20', headers=headers, json={'name': 'Renamed'}),
+        client.delete(f'/api/v1/templates/{tpl_id}?kind=%20', headers=headers),
+        client.post('/api/v1/templates', headers=headers, json={'kind': '  ', 'name': 'Third', 'template': 'Body'}),
+    ]
+    for answer in answers:
+        assert answer.status_code == 400, answer.get_json()
+        assert answer.get_json()["code"] == 'invalid_setting_type', answer.get_json()
+
+    listed = client.get('/api/v1/templates?kind=summary', headers=headers).get_json()['templates']
+    assert [t['name'] for t in listed if t['id'] == tpl_id] == ['Blank Kind Probe']
+    assert all(t['name'] not in ('Second', 'Third') for t in listed)
+
+
 def test_v1_delete_template_ignores_json_body_kind(client):
     with flask_app.app_context():
         u = User(
