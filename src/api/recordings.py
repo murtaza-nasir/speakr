@@ -137,17 +137,26 @@ def init_recordings_helpers(**kwargs):
     chunking_service = kwargs.get('chunking_service')
 
 
-def _web_recording(recording):
+def _web_recording(recording, context=None, batch=None, duplicate_info_map=None):
     """An authorized detail or edit response can replace the open recording.
 
     Include the viewer's status and files in both cases. List endpoints use
     their own batched serializers so they never load files row by row.
+    context and batch let the detail route reuse the access answer and the
+    single-recording page lookups instead of querying them again.
     """
     from src.utils import system_settings
 
-    data = recording.to_dict(viewer_user=current_user)
-    enrich_recording_dict_with_user_status(data, recording, current_user)
-    data['is_owner'] = is_owner(recording, current_user)
+    if batch is not None:
+        data = recording.to_dict(viewer_user=current_user, batch=batch,
+                                 duplicate_info_map=duplicate_info_map)
+        data['is_inbox'], data['is_highlighted'] = batch.user_status(recording)
+        data['is_archived'] = batch.user_archived(recording)
+    else:
+        data = recording.to_dict(viewer_user=current_user,
+                                 duplicate_info_map=duplicate_info_map)
+        enrich_recording_dict_with_user_status(data, recording, current_user)
+    data['is_owner'] = context.owner if context is not None else is_owner(recording, current_user)
     if system_settings.get('enable_attachments'):
         data['attachments'] = [item.to_dict() for item in recording.attachments]
     return data
@@ -2970,15 +2979,28 @@ def _owner_username_for_recipient(owner):
 def get_recording_detail(recording_id):
     """Get full details for a specific recording including markdown HTML."""
     try:
-        recording, refused = recording_access.find(recording_id, current_user, recording_access.VIEW)
+        from src.services.recording_list import RecordingListBatch, full_load_options
+        context, refused = recording_access.resolve(
+            recording_id, current_user, recording_access.VIEW, load_options=full_load_options())
         if refused:
             return jsonify(api_error('recording_not_found')), 404
+        recording = context.recording
 
-        rec_dict = _web_recording(recording)
-        owns = rec_dict['is_owner']
+        share_map = {} if context.owner or context.share is None else {recording.id: context.share}
+        batch = RecordingListBatch([recording], current_user, share_map=share_map,
+                                   duplicates=False, share_counts=context.owner)
+        duplicate_info_map = {}
+        if recording.file_hash:
+            duplicate_info = recording.get_duplicate_info()
+            if duplicate_info is not None:
+                duplicate_info_map[recording.file_hash] = duplicate_info
 
-        # Add edit permission info (uses has_recording_access which checks group admin status)
-        rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)
+        rec_dict = _web_recording(recording, context=context, batch=batch,
+                                  duplicate_info_map=duplicate_info_map)
+        owns = context.owner
+
+        # Add edit permission info (the access context caches the group admin check)
+        rec_dict['can_edit'] = context.can_edit
 
         # Whether the delete route would accept it (recording_deletion)
         from src.services.recording_deletion import delete_refusal
@@ -2987,15 +3009,14 @@ def get_recording_detail(recording_id):
         # Add sharing-related fields
         if not owns:
             # This is a shared recording - get owner info and share permissions
-            owner = db.session.get(User, recording.user_id)
+            owner = batch.owners.get(recording.user_id)
             rec_dict['owner_username'] = _owner_username_for_recipient(owner)
             rec_dict['is_shared'] = True
             # Don't show outgoing share count for recordings you don't own
             rec_dict['shared_with_count'] = 0
             rec_dict['public_share_count'] = 0
 
-            # Get share permissions
-            share = recording_access.share_of(recording, current_user)
+            share = context.share
 
             if share:
                 rec_dict['share_info'] = {
@@ -3015,7 +3036,7 @@ def get_recording_detail(recording_id):
             rec_dict['is_shared'] = False
 
         # Check if recording has group tags (among the tags shown)
-        visible_tags = recording.get_display_tags(current_user)
+        visible_tags = batch.display_tags(recording)
         has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
         rec_dict['has_group_tags'] = has_group_tags
 

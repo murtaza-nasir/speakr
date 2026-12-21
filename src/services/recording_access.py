@@ -149,22 +149,103 @@ def _share_may_edit(recording, user_id, share):
 
 # --- one recording ------------------------------------------------------------
 
+class AccessContext:
+    """One user's resolved access to one recording.
+
+    Ownership and the user's InternalShare are read once; every access
+    question about the same recording afterwards reuses them. ``share`` is
+    the InternalShare row only while internal sharing is on, as share_of().
+    """
+
+    __slots__ = ('_can_edit', '_share', '_share_resolved', 'owner', 'recording', 'user')
+
+    def __init__(self, recording, user):
+        self.recording = recording
+        self.user = user
+        self.owner = is_owner(recording, user)
+        self._share = None
+        self._share_resolved = False
+        self._can_edit = None
+
+    @property
+    def share(self):
+        if not self._share_resolved:
+            self._share = None if self.owner else share_of(self.recording, self.user)
+            self._share_resolved = True
+        return self._share
+
+    @property
+    def may_view(self):
+        return self.owner or self.share is not None
+
+    @property
+    def can_edit(self):
+        if self.owner:
+            return True
+        if self._can_edit is None:
+            share = self.share
+            self._can_edit = bool(share is not None and _share_may_edit(
+                self.recording, _user_id(self.user), share))
+        return self._can_edit
+
+    @property
+    def can_reshare(self):
+        return self.owner or bool(self.share is not None and self.share.can_reshare)
+
+    def decide(self, action, via_api=False):
+        """(may view, may do action) for a recording that exists."""
+        if self.user is None or _user_id(self.user) is None:
+            return False, False
+        recording = self.recording
+        owner = self.owner
+        share = None if owner else self.share
+        may_view = owner or share is not None
+        if action == DELETE:
+            return may_view, delete_refusal(self.user, recording, via_api=via_api) is None
+        if action == VIEW or owner:
+            return may_view, may_view
+        if action == OWN or share is None:
+            return may_view, False
+        if action in (EDIT, REPROCESS):
+            return True, self.can_edit
+        return True, bool(share.can_reshare)  # RESHARE
+
+    def refusal(self, action, via_api=False):
+        """NOT_FOUND or DENIED when the action is refused, else None."""
+        if action not in ACTIONS:
+            raise ValueError(f'unknown action {action!r}')
+        if self.recording is None:
+            return NOT_FOUND
+        may_view, may_act = self.decide(action, via_api)
+        if may_act:
+            return None
+        if not may_view and not (action == DELETE and via_api and getattr(self.user, 'is_admin', False)):
+            return NOT_FOUND
+        return DENIED
+
+
+def resolve(recording_id, user, action=VIEW, *, via_api=False, load_options=None):
+    """(AccessContext, refusal) for a recording id.
+
+    The recording is read once, with load_options when given (the detail
+    view loads tags, folder and events in that query). The context keeps
+    the ownership and share answer for further access checks of the same
+    request.
+    """
+    from src.models import Recording
+    if recording_id is None:
+        recording = None
+    elif load_options:
+        recording = db.session.get(Recording, recording_id, options=load_options)
+    else:
+        recording = db.session.get(Recording, recording_id)
+    context = AccessContext(recording, user)
+    return context, context.refusal(action, via_api=via_api)
+
+
 def _decide(user, recording, action, via_api=False):
     """(may view, may do action) for a recording that exists."""
-    if user is None or _user_id(user) is None:
-        return False, False
-    owner = is_owner(recording, user)
-    share = None if owner else share_of(recording, user)
-    may_view = owner or share is not None
-    if action == DELETE:
-        return may_view, delete_refusal(user, recording, via_api=via_api) is None
-    if action == VIEW or owner:
-        return may_view, may_view
-    if action == OWN or share is None:
-        return may_view, False
-    if action in (EDIT, REPROCESS):
-        return True, _share_may_edit(recording, user.id, share)
-    return True, bool(share.can_reshare)  # RESHARE
+    return AccessContext(recording, user).decide(action, via_api=via_api)
 
 
 def can(user, recording, action, *, via_api=False):
@@ -204,10 +285,8 @@ def find(recording_id, user, action=VIEW, *, via_api=False):
     The recording is returned with DENIED too, so a route can name it;
     with NOT_FOUND it is None.
     """
-    from src.models import Recording
-    recording = db.session.get(Recording, recording_id) if recording_id is not None else None
-    why = refusal(user, recording, action, via_api=via_api)
-    return (None if why == NOT_FOUND else recording), why
+    context, why = resolve(recording_id, user, action, via_api=via_api)
+    return (None if why == NOT_FOUND else context.recording), why
 
 
 def has_recording_access(recording, user, require_edit=False, require_reshare=False):
@@ -215,12 +294,13 @@ def has_recording_access(recording, user, require_edit=False, require_reshare=Fa
     with require_reshare."""
     if recording is None or user is None or _user_id(user) is None:
         return False
-    if is_owner(recording, user):
+    context = AccessContext(recording, user)
+    if context.owner:
         return True
-    share = share_of(recording, user)
+    share = context.share
     if share is None:
         return False
-    if require_edit and not _share_may_edit(recording, user.id, share):
+    if require_edit and not context.can_edit:
         return False
     if require_reshare and not share.can_reshare:
         return False
