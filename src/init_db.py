@@ -232,6 +232,13 @@ def _add_processing_job_admin_indexes(engine, app):
             app.logger.info(f"Created index {name} on processing_job")
 
 
+def _add_processing_job_queue_order_index(engine, app):
+    """The queue claim order index (ProcessingJob.__table_args__)."""
+    if create_index_if_not_exists(engine, 'ix_processing_job_queue_order', 'processing_job',
+                                  'status, created_at, id'):
+        app.logger.info("Created index ix_processing_job_queue_order on processing_job")
+
+
 def _add_hot_foreign_key_indexes(engine, app):
     """Indexes on frequently filtered foreign-key columns (0016)."""
     specs = (
@@ -1605,6 +1612,14 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Hot foreign-key indexes skipped, retried next start: {e}")
+
+        # Workers read the oldest queued jobs of a queue in creation order.
+        try:
+            run_once(engine, '0017_processing_job_queue_order_index',
+                     lambda eng: _add_processing_job_queue_order_index(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Processing job queue index skipped, retried next start: {e}")
 
     with _migration_section(app, failures, "inquire mode chunk backfill"):
         # Process existing recordings for inquire mode (chunk and embed them)

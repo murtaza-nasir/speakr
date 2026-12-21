@@ -176,7 +176,7 @@ def _loop(claims, process=None):
     try:
         with patch.object(queue, "_claim_next_job", side_effect=claim), \
                 patch.object(queue, "_process_job", side_effect=run), \
-                patch.object(jq.time, "sleep", side_effect=sleeps.append):
+                patch.object(jq._wakeable_sleep, "sleep", side_effect=sleeps.append):
             try:
                 queue._worker_loop(jq.SUMMARY_JOBS, "summary")
             except BaseException as e:  # noqa: BLE001 - the test reads what left the loop

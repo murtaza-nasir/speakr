@@ -16,9 +16,12 @@ class ProcessingJob(db.Model):
     # For the Jobs tab of the admin page (src/services/admin_jobs.py): the
     # counts by state and queue, and the "since" and "last 24 hours" filters
     # on the end time. Startup migration 0012 adds both to existing databases.
+    # The queue order index lets workers read the oldest waiting jobs in
+    # creation order. Startup migration 0017 adds it to existing databases.
     __table_args__ = (
         db.Index('ix_processing_job_status_type', 'status', 'job_type'),
         db.Index('ix_processing_job_completed_at', 'completed_at'),
+        db.Index('ix_processing_job_queue_order', 'status', 'created_at', 'id'),
     )
 
     id = db.Column(db.Integer, primary_key=True)
