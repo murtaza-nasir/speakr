@@ -207,7 +207,23 @@ def candidate_query(user, terms, fields, recording_ids=None, tag_id=None, folder
     return query.order_by(when.desc(), Recording.id.desc()), when
 
 
+def _personal_notes_by_recording(user, recordings, fields):
+    """The caller's personal notes on the shared recordings among candidates,
+    read in one query instead of one SharedRecordingState query per candidate."""
+    if 'notes' not in fields:
+        return {}
+    from src.models import SharedRecordingState
+    from src.services.recording_access import is_owner
+    shared_ids = [recording.id for recording in recordings if not is_owner(recording, user)]
+    if not shared_ids:
+        return {}
+    return dict(db.session.query(SharedRecordingState.recording_id, SharedRecordingState.personal_notes)
+                .filter(SharedRecordingState.user_id == user.id,
+                        SharedRecordingState.recording_id.in_(shared_ids)).all())
+
+
 def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page=1, **filters):
+    from src.services.recording_access import is_owner
     from src.services.transcript_segments import segments_of
     terms = parse_terms(query_text)
     if not terms:
@@ -230,8 +246,10 @@ def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page
     if 'notes' not in fields:
         deferred.append(Recording.notes)
     candidates = candidates.options(*(defer(col) for col in deferred))
+    recordings = candidates.limit(MAX_CANDIDATES).all()
+    personal_notes = _personal_notes_by_recording(user, recordings, fields)
     hits = []
-    for recording in candidates.limit(MAX_CANDIDATES).all():
+    for recording in recordings:
         when = recording.meeting_date or recording.created_at or datetime.min
         found = []
         if 'title' in fields and recording.title:
@@ -239,7 +257,9 @@ def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page
         if 'participants' in fields and recording.participants:
             found.append(_hit(recording, 'participants', recording.participants, terms, when, None))
         if 'notes' in fields:
-            for line in _lines(recording.get_user_notes(user)):
+            notes = (recording.notes if is_owner(recording, user)
+                     else personal_notes.get(recording.id))
+            for line in _lines(notes):
                 found.append(_hit(recording, 'notes', line, terms, when, None))
         if 'summary' in fields:
             for line in _lines(recording.summary):
