@@ -356,9 +356,8 @@ def _positions(jobs):
     places = {}
     waiting = [job for job in jobs if job.status == 'queued']
     for queue in sorted({queue_name_for(job.job_type) for job in waiting}):
-        order = queue_module.job_queue.turn_order(jobs_for_queue(queue))
-        for place, queued in enumerate(order, 1):
-            places[queued.id] = place
+        for place, job_id in enumerate(queue_module.job_queue.turn_order_ids(jobs_for_queue(queue)), 1):
+            places[job_id] = place
     return places
 
 

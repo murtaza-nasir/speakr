@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -410,6 +410,112 @@ def test_a_waiting_job_names_its_queue_and_place(ctx):
     assert jobs[second.id]['queue_position'] == jobs[first.id]['queue_position'] + 1
     assert jobs[first.id]['started_at'] is None and jobs[first.id]['finished_at'] is None
     assert jobs[first.id]['can_cancel'] is True
+
+
+def _drop_users(*users):
+    ids = [user.id for user in users]
+    ProcessingJob.query.filter(ProcessingJob.user_id.in_(ids)).delete(synchronize_session=False)
+    Recording.query.filter(Recording.user_id.in_(ids)).delete(synchronize_session=False)
+    User.query.filter(User.id.in_(ids)).delete(synchronize_session=False)
+    db.session.commit()
+
+
+def test_status_sees_a_worker_write_without_expiring_the_whole_session(ctx):
+    user = _user()
+    recording = _recording(user)
+    job = _job(recording)
+    try:
+        # The job is in the request session's identity map with its old values,
+        # as it is when the poll reuses the context of an earlier lookup.
+        assert job.status == 'processing' and job.progress_done is None
+        with db.engine.begin() as conn:
+            conn.execute(
+                text('UPDATE processing_job SET progress_done = 2, progress_total = 5, '
+                     'progress_kind = :kind WHERE id = :id'),
+                {'kind': 'chunks', 'id': job.id},
+            )
+        assert db.session.get(ProcessingJob, job.id).progress_done is None
+        mine = _mine(user.id, job.id)
+        assert mine['progress'] == {'done': 2, 'total': 5}
+        assert mine['progress_kind'] == 'chunks'
+    finally:
+        _drop_users(user)
+
+
+def test_the_status_poll_reads_the_job_table_three_times_for_all_queues(ctx):
+    user = _user()
+    [
+        _job(_recording(user, status='QUEUED'), job_type='transcribe', status='queued'),
+        _job(_recording(user, status='QUEUED'), job_type='summarize', status='queued'),
+        _job(_recording(user, status='QUEUED'), job_type='convert', status='queued'),
+        _job(_recording(user), job_type='transcribe', status='processing'),
+        _job(_recording(user), job_type='summarize', status='processing'),
+    ]
+    try:
+        client = app.test_client()
+        with client.session_transaction() as sess:
+            sess['_user_id'] = str(user.id)
+            sess['_fresh'] = True
+        assert client.get('/api/recordings/job-queue-status').status_code == 200
+        statements = []
+
+        def record(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+
+        event.listen(db.engine, 'before_cursor_execute', record)
+        try:
+            response = client.get('/api/recordings/job-queue-status')
+        finally:
+            event.remove(db.engine, 'before_cursor_execute', record)
+        assert response.status_code == 200
+        job_queries = [statement for statement in statements
+                       if 'from processing_job' in statement.lower()]
+        assert len(job_queries) == 3, statements
+    finally:
+        _drop_users(user)
+
+
+def test_status_positions_follow_the_turn_order_and_running_jobs(ctx):
+    from src.services.job_queue import job_queue, jobs_for_queue, queue_name_for
+    user = _user()
+    other = _user()
+    made = [
+        _job(_recording(user, status='QUEUED'), job_type='transcribe', status='queued',
+             created_at=datetime.utcnow() - timedelta(seconds=30)),
+        _job(_recording(user, status='QUEUED'), job_type='transcribe', status='queued',
+             created_at=datetime.utcnow() - timedelta(seconds=10)),
+        _job(_recording(other, status='QUEUED'), job_type='transcribe', status='queued',
+             created_at=datetime.utcnow() - timedelta(seconds=20)),
+        _job(_recording(user, status='QUEUED'), job_type='summarize', status='queued',
+             created_at=datetime.utcnow() - timedelta(seconds=30)),
+        _job(_recording(other, status='QUEUED'), job_type='summarize', status='queued',
+             created_at=datetime.utcnow() - timedelta(seconds=20)),
+        _job(_recording(user), job_type='transcribe', status='processing'),
+        _job(_recording(other), job_type='summarize', status='processing'),
+    ]
+    try:
+        answer = _status(user.id)
+        expected = {}
+        for queue in sorted({queue_name_for(job.job_type) for job in made}):
+            job_types = jobs_for_queue(queue)
+            order = [queued.id for queued in job_queue.turn_order(job_types)]
+            running = ProcessingJob.query.filter(
+                ProcessingJob.status == 'processing',
+                ProcessingJob.job_type.in_(job_types),
+            ).count()
+            for place, job_id in enumerate(order, 1):
+                expected[job_id] = place + running
+        mine = {job['id']: job for job in answer['jobs']}
+        for job in made:
+            if job.user_id != user.id:
+                assert job.id not in mine
+            elif job.status == 'queued':
+                assert mine[job.id]['position'] == expected[job.id]
+                assert mine[job.id]['queue_position'] == expected[job.id]
+            else:
+                assert mine[job.id]['position'] is None
+    finally:
+        _drop_users(user, other)
 
 
 def test_timestamps_carry_a_utc_marker(ctx):
