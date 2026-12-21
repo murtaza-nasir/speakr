@@ -45,7 +45,7 @@ When the search is turned off, type one full username or email address and click
 
 ### Managing Your Shares
 
-The unified share modal shows everyone who has access to a recording, making it easy to track and control sharing. Each entry displays the recipient's name, their permissions level, and when you granted access. The red user-times icon lets you instantly revoke access when collaboration ends or circumstances change.
+The unified share modal shows everyone who has access to a recording, making it easy to track and control sharing. Each entry displays the recipient, their permissions level, and when you granted access. Recipients are shown by name while usernames are visible; with usernames hidden, a person who reshared a recording still sees the names of the people they added, while other recipients appear as User #id. The red user-times icon lets you instantly revoke access when collaboration ends or circumstances change.
 
 To change a person's permissions, click **Change permissions** (the user-gear icon) beside their name, check or clear **Allow editing** and **Allow re-sharing**, and click **Save**. The colored labels (Edit, Reshare, View) show the current permissions and are not buttons. The recording stays in the recipient's list with their personal notes. You can turn on a permission only if you hold it yourself, and only for shares you made. Turning off re-sharing does not remove the shares that person has already made; revoke their access to remove those. Shares made through a group tag or group folder follow the group and cannot be changed here.
 

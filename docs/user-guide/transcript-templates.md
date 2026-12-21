@@ -6,9 +6,9 @@ Transcript Templates in Speakr allow you to customize how your transcriptions ar
 
 ## Accessing Transcript Templates
 
-1. Click on your username in the top-right corner
+1. Open the user menu in the top-right corner
 2. Navigate to **Account settings**
-3. Select the **Transcript templates** tab
+3. Select the **Templates** tab, then the **Transcript formatting** subtab
 
 ## Understanding Template Variables
 
@@ -190,8 +190,8 @@ Save the download with the `.vtt` extension to use it as a subtitle track.
 
 ### Method 1: From the Transcript View
 1. Open a recording with a transcription
-2. Click the **Download** button next to the transcript
-3. Select your desired template from the popup
+2. Click the **Download** button next to the transcript to open its menu
+3. Choose the output format with the TXT/MD toggle, then **Download default** to use your default template, or **Choose template…** and pick a template from the selector
 4. The transcript will download in your chosen format
 
 ### Method 2: Set a Default Template
@@ -200,7 +200,7 @@ Save the download with the `.vtt` extension to use it as a subtitle track.
 3. You can still choose a different template at download time
 
 ### Method 3: Download Raw Transcript
-- Select "No Template (Raw Export)" to download the transcript without any formatting
+- Select **Download without template** in the template selector to download the transcript without any formatting
 - Useful when you need to process the text in another application
 
 ## Managing Templates

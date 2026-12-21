@@ -142,7 +142,7 @@ With `SSO_ALLOWED_GROUPS` set, the rule applies wherever an SSO identity is pres
 | Path | Result outside the groups |
 |---|---|
 | SSO sign-in in the browser | The sign-in page is shown with a message. No account is created, and no existing account is linked. |
-| **Account > Single Sign-On > Link** | The account is not linked. |
+| **Account > Sign-in & security > Link** | The account is not linked. |
 | Native mobile app, sign-in through the server | The same check as in the browser. No sign-in code is given to the app. |
 | [SSO access token](#api-access-with-sso-access-tokens) on the API | `401`, as for an invalid token. |
 | `POST /api/v1/tokens/exchange` | `403` with `"code": "sso_group_not_allowed"`. A native mobile app that signs in at the provider itself uses this route. |
@@ -162,7 +162,7 @@ With `SSO_ADMIN_GROUPS` set, the admin right is set at each SSO sign-in, in the 
 
 - The admin right is never taken from the last administrator. A warning is written to the log, and the account stays an administrator.
 - A sign-in with a password changes nothing. An administrator who signs in with a password only, such as the account from `ADMIN_USERNAME`, is not affected and remains as emergency access.
-- Linking an account under **Account > Single Sign-On** changes nothing. The rule applies at the next SSO sign-in of the linked account.
+- Linking an account under **Account > Sign-in & security** changes nothing. The rule applies at the next SSO sign-in of the linked account.
 - An SSO access token and the token exchange never change the admin right.
 - A change made in **User Management** to an account that signs in with SSO lasts until the next SSO sign-in of that account.
 - Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `sso_groups`.
@@ -245,13 +245,13 @@ The sign-in is refused, and nothing is changed, in these cases:
 
 ## Linking existing users
 
-- In **Account > Single Sign-On**, click **Link {PROVIDER} account** while logged in.
+- In **Account > Sign-in & security**, click **Link {PROVIDER} account** while logged in.
 - If the SSO subject is already linked to another user, the link is rejected.
 - Linking and unlinking require a browser sign-in. A request with an API token gets `403`.
 
 ## Unlinking SSO
 
-Users can unlink their SSO account from **Account > Single Sign-On** by clicking **Unlink {PROVIDER} account**. This removes the SSO association while keeping the local account intact.
+Users can unlink their SSO account from **Account > Sign-in & security** by clicking **Unlink {PROVIDER} account**. This removes the SSO association while keeping the local account intact.
 
 **Important:** Users who created their account via SSO (and have no password set) must first set a password before unlinking. Otherwise they would be locked out of their account.
 
@@ -312,7 +312,7 @@ Every check must pass:
 2. `iss` equals the issuer in the discovery document. With `SSO_EXPECTED_ISSUER` set in `.env`, the discovery document must name that issuer, or every access token is refused. Without the setting, the issuer of the document is used as it is, and a warning is written to the log when it differs from the address of `SSO_DISCOVERY_URL`.
 3. `exp` is in the future, and `nbf` and `iat` are not in the future. A clock difference of up to 60 seconds is allowed.
 4. The client of the token is in `sso_api_allowed_clients`. For a token whose header has `typ` set to `at+jwt` or `application/at+jwt` (RFC 9068), the client is the `client_id` claim, which is then required; `aud` and `azp` are not used. For any other JWT, the client is named by `aud` (a string or a list) or `azp`, and a token that carries `nonce` or `at_hash` is refused, because those claims mark an ID token. When such a token names more than one allowed client, the client is `azp` if `azp` is allowed, else the first allowed entry of `aud`. The scopes and the permission to exchange are those of that one client: another client that is only listed in `aud` adds nothing.
-5. `sub` equals the SSO subject of an existing, active Speakr account. The subject is stored when the user first signs in to Speakr with SSO or links SSO under **Account > Single Sign-On**. The email address is never used to find an account. When no account has that subject, the token is refused, as described in [Accounts that do not exist yet](#accounts-that-do-not-exist-yet).
+5. `sub` equals the SSO subject of an existing, active Speakr account. The subject is stored when the user first signs in to Speakr with SSO or links SSO under **Account > Sign-in & security**. The email address is never used to find an account. When no account has that subject, the token is refused, as described in [Accounts that do not exist yet](#accounts-that-do-not-exist-yet).
 
     With `sso_api_subject_claim` set to `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Both claims must equal the tenant ID and object ID that were stored at the last SSO sign-in to Speakr. They are stored only when the ID token of the sign-in has both claims, as with Microsoft Entra ID.
 

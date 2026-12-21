@@ -877,7 +877,7 @@ GET /api/v1/recordings/{id}
     `audio_duration` is in seconds. The `*_duration_seconds` fields report how long each processing stage took. `events` is only populated when calendar-event extraction is enabled. `error_message` is non-null only when `status` is `FAILED`. `tags` lists the tags you can see. `duplicate_info` is `null` on a recording shared with you. `folder` / `folder_id` are populated when folders are enabled and the recording is assigned to one. `created_at`, `meeting_date` and `completed_at` are UTC, without a zone suffix.
 
 !!! note "Transcript Formatting"
-    The `transcription` field is automatically formatted using your default transcript template. Configure templates in Account Settings → Transcript Templates.
+    The `transcription` field is automatically formatted using your default transcript template. Configure templates in Account Settings → Templates → Transcript formatting.
 
 !!! note "Translation"
     `transcription_translation_language` is always returned and is `null` when the recording has no translation. The translation text is returned as `transcription_translation` only when `translation` is named in `include`, for example `?include=transcription,summary,notes,translation`. It is formatted with the same template as `transcription`, is `null` when the recording has no translation, and is omitted with `format=minimal`. In the list, `has_translation` reports whether a translation is stored. The segmented and subtitle forms of the translation are available from [Get Transcript](#get-transcript) with `translation=true`.
