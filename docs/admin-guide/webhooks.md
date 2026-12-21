@@ -274,8 +274,9 @@ Webhook URLs are validated at save time and again at dispatch time:
 
 - Scheme must be `http://` or `https://`. `http://` is rejected unless
   the webhook has `allow_http=true`.
-- The hostname is resolved; if any returned address is private
-  (RFC 1918, link-local, loopback, multicast, reserved), the URL is
+- The hostname is resolved; if any returned address is not a public
+  internet address (RFC 1918, link-local, loopback, multicast, reserved,
+  or the shared range `100.64.0.0/10`, which Tailscale uses), the URL is
   rejected.
 - Operators can carve out internal hosts via
   `WEBHOOK_INTRANET_HOST_ALLOWLIST` — a regex matched against the

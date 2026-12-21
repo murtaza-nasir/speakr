@@ -188,7 +188,7 @@ _NAT64_NETWORKS = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("6
 
 
 def _is_blocked_ip(ip_str) -> bool:
-    """True if ``ip_str`` is a private/loopback/link-local/reserved/etc. address.
+    """True unless ``ip_str`` is an address on the public internet.
 
     Fails closed: an unparseable value is treated as blocked. Shared by the
     URL validation (below) and the connect-time peer check (SSRFGuardAdapter)
@@ -198,6 +198,8 @@ def _is_blocked_ip(ip_str) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return True
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
     if ip.version == 6 and (ip.sixtofour is not None or ip.teredo is not None
                             or any(ip in net for net in _NAT64_NETWORKS)):
         # A 6to4 (2002::/16), Teredo (2001::/32) or NAT64 address names an
@@ -206,8 +208,12 @@ def _is_blocked_ip(ip_str) -> bool:
         # Python version, so they are refused here by name
         # (GHSA-qgv9-7c2w-4cpj).
         return True
+    # is_global is the rule: a range missing from the other properties is
+    # refused too, such as 100.64.0.0/10 (carrier-grade NAT, Tailscale and the
+    # metadata service of Alibaba Cloud), which is_private leaves out.
     return (
-        ip.is_loopback or ip.is_private or ip.is_link_local
+        not ip.is_global
+        or ip.is_loopback or ip.is_private or ip.is_link_local
         or ip.is_reserved or ip.is_multicast or ip.is_unspecified
         or (ip.version == 6 and ip.is_site_local)
     )

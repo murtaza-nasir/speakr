@@ -636,6 +636,20 @@ def test_site_local_ipv6_addresses_are_blocked(address, blocked):
 
 
 @pytest.mark.parametrize("address", [
+    "100.64.0.1", "100.100.100.200", "100.127.255.254",        # shared range: carrier NAT, Alibaba metadata, Tailscale
+    "::ffff:100.100.100.200", "::ffff:10.0.0.5", "192.0.0.192", "198.18.0.1"])
+def test_every_address_outside_the_public_internet_is_blocked(address):
+    assert wd._is_blocked_ip(address) is True
+    host = f"[{address}]" if ":" in address else address
+    assert wd.is_url_safe_for_webhook(f"https://{host}/hook")[0] is False
+
+
+@pytest.mark.parametrize("address", ["100.63.255.255", "100.128.0.1", "::ffff:8.8.8.8", "8.8.8.8"])
+def test_public_addresses_next_to_a_blocked_range_are_allowed(address):
+    assert wd._is_blocked_ip(address) is False
+
+
+@pytest.mark.parametrize("address", [
     "2002:7f00:1::", "2002:c0a8:101::1", "2002:a9fe:a9fe::",  # 6to4 of 127.0.0.1, 192.168.1.1, 169.254.169.254
     "2001:0:4136:e378:8000:63bf:3fff:fdd2",                    # Teredo
     "64:ff9b::a9fe:a9fe", "64:ff9b:1::7f00:1"])                # NAT64
