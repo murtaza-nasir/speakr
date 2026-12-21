@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.10: LDAP sign-in, security fix"
-    People can sign in with the login and password of an LDAP directory or Active Directory; see the [LDAP setup guide](admin-guide/ldap-setup.md). New tokens that are created with a scoped API token are limited to the scopes of that token; see [API tokens](user-guide/api-tokens.md).
+!!! success "Latest Release: v0.12.11: security fixes"
+    Security problems in uploads, API tokens and webhooks are fixed. The update is recommended for every server with more than one user. For webhooks to Tailscale addresses, the host must now be allowed with `WEBHOOK_INTRANET_HOST_ALLOWLIST`; see [webhooks](admin-guide/webhooks.md#ssrf-guard).
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.10) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.11) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.11 - security fixes"
+    - Security: with an uploaded playlist, such as an `.m3u8` file, a user could copy the stored audio of another user into a recording of their own. Playlists and similar file lists are now refused at upload. The files listed in a playlist that is already stored are no longer read.
+    - Security: a scoped API token was accepted with full access when the request also had a session cookie that was no longer valid. The scopes and the expiry of a token now apply to every such request. Versions 0.10.11 to 0.12.10 are affected.
+    - Security: webhook addresses in the shared range `100.64.0.0/10`, which is used by Tailscale, are refused unless the host is allowed with `WEBHOOK_INTRANET_HOST_ALLOWLIST`.
+
 !!! info "Version 0.12.10 - LDAP sign-in, security fix"
     - Security: new tokens that are created with a scoped API token are limited to the scopes of that token, and cannot expire later than an expiring token they are created with. In versions 0.12.6 to 0.12.9, a full-access token could be created with a token that had only the `account` scope.
     - LDAP and Active Directory sign-in: people can sign in with the login and password of a directory, in the web app, the mobile app and the API. The feature is optional and off by default. An existing account with the same email address is linked at the first sign-in, and an account is created for a new user.
@@ -146,11 +151,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Fixed: the admin dashboard in Safari on iPhone, the advice for a "File too large" error, and repeated uploads to the transcription service after a 504 answer.
     - Merge: at most 20 recordings can be merged at once, deleting the originals is offered only to users who may delete recordings, and the storage quota is checked.
     - Security: the session is renewed at sign-in, native SSO sign-in and attachment handling are checked more strictly, a tag or folder filter is applied only for tags and folders that the user can see, and the addresses of the meeting bot service are validated.
-
-!!! info "Version 0.12.7 - API v1 tag parity, user preferences, capability flags"
-    - API v1 user preferences: `GET /api/v1/users/me` now returns saved AI prompt, language, calendar extraction, and summary-notes preferences (`summary_prompt`, `title_prompt`, `transcription_language`, `output_language`, `extract_events`, `summary_include_notes`) so native mobile clients load your existing account settings accurately.
-    - API v1 tag parity: `GET / POST / PUT /api/v1/tags` now persist and return full tag processing, retention, and watch-folder fields (`default_transcription_model`, `default_hotwords`, `default_initial_prompt`, `retention_days`, `protect_from_deletion`, `is_auto_process`) matching Speakr Web.
-    - Capability discovery: `GET /api/v1/capabilities` now reports `auto_export` and `auto_processing` feature flags so clients only display export templates and watch-folder tag controls when enabled on the server.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
