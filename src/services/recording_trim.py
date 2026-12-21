@@ -43,6 +43,7 @@ from flask import current_app
 from src.database import db
 from src.services.storage.service import get_storage_service
 from src.utils.files import safe_unlink
+from src.utils.media_input import MEDIA_INPUT
 
 # Shortest audio a trim may keep, in seconds.
 MIN_KEPT_SECONDS = 1.0
@@ -233,7 +234,7 @@ def _cut_command(source, output, start, end, codec_info):
     """ffmpeg arguments that keep [start, end] of the source, re-encoded with
     the source's codec (the cut is exact to the sample, which copying the
     stream is not). An end of None keeps through the real end."""
-    cmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', source,
+    cmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', *MEDIA_INPUT, '-i', source,
            '-ss', f'{start:.3f}']
     if end is not None:
         cmd += ['-to', f'{end:.3f}']

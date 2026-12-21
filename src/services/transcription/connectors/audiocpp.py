@@ -52,6 +52,7 @@ from ..base import (
 from ..exceptions import AudioFormatError, ConfigurationError, ProviderError, TranscriptionError
 from src.utils.error_body import summarize_error_body
 from src.utils.error_text import describe_body, log_failure
+from src.utils.media_input import MEDIA_INPUT
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ class AudioCppTranscriptionConnector(BaseTranscriptionConnector):
                 source = handle.name
             with tempfile.NamedTemporaryFile(suffix='.wav', delete=False, dir=temp_dir) as handle:
                 target = handle.name
-            command = ['ffmpeg', '-y', '-nostdin', '-loglevel', 'error', '-i', source,
+            command = ['ffmpeg', '-y', '-nostdin', '-loglevel', 'error', *MEDIA_INPUT, '-i', source,
                        '-vn', '-ac', '1', '-ar', str(TARGET_SAMPLE_RATE),
                        '-c:a', 'pcm_s16le', '-f', 'wav', target]
             try:

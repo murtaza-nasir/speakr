@@ -21,6 +21,7 @@ from typing import List, Dict, Any, Optional, Tuple, TYPE_CHECKING
 from src.config import settings_spec
 from src.utils.ffmpeg_utils import convert_to_mp3, decode_ffmpeg_output, FFmpegError, FFmpegNotFoundError
 from src.utils.log_filters import loggable_error, loggable_path
+from src.utils.media_input import MEDIA_INPUT
 from src.utils.speaker_labels import is_unidentified_speaker
 
 if TYPE_CHECKING:
@@ -403,7 +404,7 @@ class AudioChunkingService:
         try:
             result = subprocess.run([
                 'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-                '-of', 'default=noprint_wrappers=1:nokey=1', file_path
+                '-of', 'default=noprint_wrappers=1:nokey=1', *MEDIA_INPUT, file_path
             ], capture_output=True, check=True, timeout=_SUBPROCESS_TIMEOUT_SECONDS)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError) as e:
             logger.error(f"Error getting audio duration for {loggable_path(file_path)}: {loggable_error(e, file_path)}")
@@ -679,7 +680,7 @@ class AudioChunkingService:
                 
                 # Extract chunk from the converted MP3 file (more efficient than re-converting)
                 cmd = [
-                    'ffmpeg', '-i', mp3_path,
+                    'ffmpeg', *MEDIA_INPUT, '-i', mp3_path,
                     '-ss', str(current_start),
                     '-t', str(actual_duration),
                     '-acodec', 'copy',  # Copy codec since it's already in the right format
@@ -890,7 +891,7 @@ class AudioChunkingService:
             # Get detailed audio information using ffprobe
             cmd = [
                 'ffprobe', '-v', 'quiet', '-print_format', 'json',
-                '-show_format', '-show_streams', chunk_path
+                '-show_format', '-show_streams', *MEDIA_INPUT, chunk_path
             ]
             
             result = subprocess.run(cmd, capture_output=True, check=True, timeout=_SUBPROCESS_TIMEOUT_SECONDS)
@@ -1066,7 +1067,7 @@ def get_audio_duration_ffprobe(file_path: str) -> Optional[float]:
     try:
         result = subprocess.run([
             'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1', file_path
+            '-of', 'default=noprint_wrappers=1:nokey=1', *MEDIA_INPUT, file_path
         ], capture_output=True, check=True, timeout=_SUBPROCESS_TIMEOUT_SECONDS)
         return float(decode_ffmpeg_output(result.stdout).strip())
     except Exception:
@@ -1210,7 +1211,7 @@ def extract_speaker_samples(
 
         try:
             cmd = [
-                'ffmpeg', '-i', audio_path,
+                'ffmpeg', *MEDIA_INPUT, '-i', audio_path,
                 '-ss', str(start),
                 '-t', str(best_duration),
                 '-acodec', 'libmp3lame',

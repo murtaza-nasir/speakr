@@ -51,6 +51,7 @@ from typing import Tuple
 from src.database import db
 from src.models import RecordingSession, Recording
 from src.utils.ffmpeg_utils import decode_ffmpeg_output
+from src.utils.media_input import CONCAT_LIST_INPUT, MEDIA_INPUT
 
 
 logger = logging.getLogger(__name__)
@@ -166,7 +167,7 @@ def _remux_copy(src_path: str, output_path: str) -> None:
     losing the recording — logged loudly so it can be investigated."""
     cmd = [
         'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
-        '-i', src_path, '-c', 'copy',
+        *MEDIA_INPUT, '-i', src_path, '-c', 'copy',
         # MP4 outputs (Safari MediaRecorder emits audio/mp4) must be
         # pipe-streamable for the ASR webservice: moov first (#372).
         *(['-movflags', '+faststart'] if output_path.lower().endswith(('.m4a', '.mp4', '.mov')) else []),
@@ -200,7 +201,7 @@ def _concat_demux(segment_files: list, output_path: str, work_dir: str) -> None:
             f.write(f"file '{safe}'\n")
     cmd = [
         'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
-        '-f', 'concat', '-safe', '0', '-i', manifest_path,
+        *CONCAT_LIST_INPUT, '-f', 'concat', '-safe', '0', '-i', manifest_path,
         '-c', 'copy',
         *(['-movflags', '+faststart'] if output_path.lower().endswith(('.m4a', '.mp4', '.mov')) else []),
         output_path,

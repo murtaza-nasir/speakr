@@ -47,6 +47,8 @@ from typing import Optional
 
 import numpy as np
 
+from src.utils.media_input import MEDIA_INPUT
+
 logger = logging.getLogger(__name__)
 
 MAGIC = b'SPK1'
@@ -183,7 +185,7 @@ def _pcm_chunks(process):
 
 def compute_peaks(audio_path):
     """Decode a media file with ffmpeg and return the bytes of its peaks file."""
-    command = ['ffmpeg', '-nostdin', '-v', 'error', '-threads', '1', '-i', audio_path,
+    command = ['ffmpeg', '-nostdin', '-v', 'error', '-threads', '1', *MEDIA_INPUT, '-i', audio_path,
                '-map', '0:a:0', '-vn', '-ac', '1', '-ar', str(SAMPLE_RATE), '-f', 's16le', '-']
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)

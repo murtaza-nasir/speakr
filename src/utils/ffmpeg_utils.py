@@ -8,6 +8,7 @@ import tempfile
 from typing import Optional, Tuple
 from flask import current_app
 from src.utils.log_filters import loggable_error, loggable_path
+from src.utils.media_input import MEDIA_INPUT
 
 
 # Configuration constants
@@ -103,7 +104,7 @@ def convert_to_mp3(
     
     cmd = [
         'ffmpeg',
-        '-i', input_path,
+        *MEDIA_INPUT, '-i', input_path,
         '-y',  # Overwrite output
         '-acodec', 'libmp3lame',
         '-b:a', bitrate,
@@ -187,7 +188,7 @@ def extract_audio_from_video(
                 
                 cmd = [
                     'ffmpeg',
-                    '-i', video_path,
+                    *MEDIA_INPUT, '-i', video_path,
                     '-y',
                     '-vn',  # No video
                     '-acodec', 'copy',  # Copy audio stream without re-encoding
@@ -209,7 +210,7 @@ def extract_audio_from_video(
                 
                 cmd = [
                     'ffmpeg',
-                    '-i', video_path,
+                    *MEDIA_INPUT, '-i', video_path,
                     '-y',
                     '-vn',
                     '-acodec', 'libmp3lame',
@@ -225,7 +226,7 @@ def extract_audio_from_video(
             final_audio_path = f"{base_path}_audio.mp3"
             cmd = [
                 'ffmpeg',
-                '-i', video_path,
+                *MEDIA_INPUT, '-i', video_path,
                 '-y',
                 '-vn',  # No video
                 '-acodec', 'libmp3lame',
@@ -241,7 +242,7 @@ def extract_audio_from_video(
             final_audio_path = f"{base_path}_audio.wav"
             cmd = [
                 'ffmpeg',
-                '-i', video_path,
+                *MEDIA_INPUT, '-i', video_path,
                 '-y',
                 '-vn',
                 '-acodec', 'pcm_s16le',
@@ -254,7 +255,7 @@ def extract_audio_from_video(
             final_audio_path = f"{base_path}_audio.flac"
             cmd = [
                 'ffmpeg',
-                '-i', video_path,
+                *MEDIA_INPUT, '-i', video_path,
                 '-y',
                 '-vn',
                 '-acodec', 'flac',
@@ -267,7 +268,7 @@ def extract_audio_from_video(
             final_audio_path = f"{base_path}_audio.opus"
             cmd = [
                 'ffmpeg',
-                '-i', video_path,
+                *MEDIA_INPUT, '-i', video_path,
                 '-y',
                 '-vn',
                 '-acodec', 'libopus',
@@ -393,7 +394,7 @@ def compress_audio(
         original_size = os.path.getsize(input_path)
         
         cmd = _with_keep_span(
-            ['ffmpeg', '-i', input_path, '-y'] + config['cmd_args'] + [temp_output_path],
+            ['ffmpeg', *MEDIA_INPUT, '-i', input_path, '-y'] + config['cmd_args'] + [temp_output_path],
             keep_start, keep_end)
         
         _run_ffmpeg_command(cmd, f"Compression of {os.path.basename(input_path)} to {codec}")
@@ -448,7 +449,7 @@ def extract_audio_segment(
     """
     cmd = [
         'ffmpeg',
-        '-i', input_path,
+        *MEDIA_INPUT, '-i', input_path,
         '-ss', str(start_time),
         '-t', str(duration),
         '-vn',           # Drop video streams (audio segment only)
@@ -465,8 +466,7 @@ def decode_span_to_pcm(input_path: str, start_time: float, duration: float, samp
     Decode one span of a media file to mono PCM on a pipe.
 
     Returns the samples as little-endian 32-bit floats at sample_rate. No
-    file is written. Only a local file is read: the input is opened with the
-    file protocol alone.
+    file is written. Only a local file is read (src/utils/media_input.py).
 
     Raises:
         FFmpegNotFoundError: If FFmpeg is not installed
@@ -476,8 +476,7 @@ def decode_span_to_pcm(input_path: str, start_time: float, duration: float, samp
     cmd = [
         'ffmpeg', '-nostdin', '-v', 'error',
         '-ss', str(start_time),          # before -i: seek, do not decode up to the span
-        '-protocol_whitelist', 'file,pipe',
-        '-i', os.path.abspath(input_path),
+        *MEDIA_INPUT, '-i', os.path.abspath(input_path),
         '-t', str(duration),
         '-vn', '-ac', '1', '-ar', str(sample_rate),
         '-f', 'f32le', '-',
@@ -510,7 +509,7 @@ def remux_mp3_in_place(filepath: str) -> None:
         cmd = [
             'ffmpeg',
             '-y',
-            '-i', filepath,
+            *MEDIA_INPUT, '-i', filepath,
             '-map', '0:a:0',
             '-c:a', 'copy',
             '-map_metadata', '0',
@@ -569,7 +568,7 @@ def remux_fragmented_mp4_in_place(filepath: str) -> bool:
     try:
         cmd = [
             'ffmpeg', '-y', '-v', 'error',
-            '-i', filepath,
+            *MEDIA_INPUT, '-i', filepath,
             '-map', '0:v?', '-map', '0:a?', '-map', '0:s?',
             '-c', 'copy',
             '-map_metadata', '0',

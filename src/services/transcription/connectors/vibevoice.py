@@ -15,6 +15,7 @@ import httpx
 from typing import Dict, Any, Set, List, Optional
 
 from src.utils.mime import guess_media_type
+from src.utils.media_input import MEDIA_INPUT
 
 from ..base import (
     BaseTranscriptionConnector,
@@ -114,7 +115,7 @@ class VibeVoiceTranscriptionConnector(BaseTranscriptionConnector):
                     tmp.write(audio_bytes)
                 result = subprocess.run(
                     ['ffprobe', '-v', 'quiet', '-show_entries', 'format=duration',
-                     '-of', 'default=noprint_wrappers=1:nokey=1', tmp_path],
+                     '-of', 'default=noprint_wrappers=1:nokey=1', *MEDIA_INPUT, tmp_path],
                     capture_output=True, text=True, timeout=10
                 )
                 if result.returncode == 0 and result.stdout.strip():

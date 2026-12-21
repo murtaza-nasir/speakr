@@ -47,6 +47,7 @@ from src.services.job_queue import job_queue
 from src.services.storage.service import get_storage_service
 from src.utils.files import safe_unlink
 from src.utils.ffmpeg_utils import _run_ffmpeg_command, FFmpegError
+from src.utils.media_input import MEDIA_INPUT
 
 # Normalization target for the concat filter. 44.1 kHz stereo is a safe,
 # widely-supported baseline; the ASR downsamples as needed downstream.
@@ -131,7 +132,7 @@ def _concat_audio(input_paths: list, output_path: str, spans=None) -> None:
             cmd += ['-ss', str(int(start))]
         if end is not None:
             cmd += ['-to', str(int(end))]
-        cmd += ['-i', path]
+        cmd += [*MEDIA_INPUT, '-i', path]
     cmd += [
         '-filter_complex', _build_concat_filter(len(input_paths)),
         '-map', '[out]',

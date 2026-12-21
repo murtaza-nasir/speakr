@@ -15,6 +15,7 @@ from typing import Optional, Dict, Any
 
 from src.utils.ffmpeg_utils import decode_ffmpeg_output
 from src.utils.log_filters import loggable_error, loggable_path
+from src.utils.media_input import MEDIA_INPUT
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +104,7 @@ def probe(filename: str, cmd: str = 'ffprobe', timeout: Optional[int] = None) ->
     Raises:
         FFProbeError: if ffprobe returns a non-zero exit code
     """
-    args = [cmd, '-show_format', '-show_streams', '-of', 'json', filename]
+    args = [cmd, '-show_format', '-show_streams', '-of', 'json', *MEDIA_INPUT, filename]
     p = None
 
     # Always bound the probe: a caller that passes no explicit timeout still
@@ -163,7 +164,7 @@ def mp3_duration_is_estimated(filename: str, timeout: Optional[int] = None) -> b
         except (TypeError, ValueError):
             timeout = 60
 
-    args = ['ffprobe', '-v', 'warning', '-show_format', '-of', 'json', filename]
+    args = ['ffprobe', '-v', 'warning', '-show_format', '-of', 'json', *MEDIA_INPUT, filename]
     try:
         result = subprocess.run(
             args,
@@ -473,7 +474,7 @@ def _get_duration_from_packets(filename: str, timeout: Optional[int] = None) -> 
             '-show_entries', 'packet=pts_time',
             '-select_streams', 'a:0',  # First audio stream
             '-of', 'csv=p=0',
-            filename
+            *MEDIA_INPUT, filename
         ]
 
         p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
