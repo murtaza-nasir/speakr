@@ -268,13 +268,6 @@ def start_job_queue(app):
     )
 
 
-def initialize_job_queue(app):
-    """Backwards-compatible wrapper: bind, elect, then start if we won."""
-    bind_job_queue(app)
-    start_single_instance(app, JOB_QUEUE_OWNER_LOCK,
-                          lambda: start_job_queue(app), 'job queue')
-
-
 # Guards a SECOND START INSIDE ONE PROCESS (Flask --reload, gunicorn --reload,
 # container restart-on-change). It cannot guard against other processes,
 # because each has its own copy of it; start_single_instance() does that.

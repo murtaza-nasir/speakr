@@ -26,7 +26,7 @@ BAD_LISTS = ["abc", 5, {"id": 1}, ["1"], [1.5], [True], [None], [[1]], [HUGE]]
 @pytest.fixture
 def world():
     with make_world() as ids:
-        with patch("src.api.folders.SystemSetting.get_setting", return_value=True):
+        with patch("src.models.SystemSetting.get_setting", return_value=True):
             yield ids
 
 

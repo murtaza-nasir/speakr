@@ -48,7 +48,7 @@ BAD = [
 @pytest.fixture
 def world():
     with make_world() as ids, \
-            patch("src.api.folders.SystemSetting.get_setting", return_value=True):
+            patch("src.models.SystemSetting.get_setting", return_value=True):
         try:
             yield ids
         finally:

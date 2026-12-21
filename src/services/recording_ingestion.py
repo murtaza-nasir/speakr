@@ -80,7 +80,7 @@ from werkzeug.utils import secure_filename
 
 from src.database import db
 from src.models import (
-    Folder, GroupMembership, ProcessingJob, Recording, SystemSetting, Tag,
+    Folder, ProcessingJob, Recording, SystemSetting, Tag,
 )
 from src.models.recording_status import WAITING_STATUSES
 from src.services.recording_create import announce_created, new_recording, fill_recording

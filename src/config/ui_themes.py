@@ -32,8 +32,6 @@ DEFAULT_COLOR_SCHEME = 'blue'
 # (default_ui_theme, default_color_scheme) or in .env (DEFAULT_UI_THEME,
 # DEFAULT_COLOR_SCHEME). Accounts that already exist keep their saved values;
 # NULL still means DEFAULT_THEME and DEFAULT_COLOR_SCHEME.
-NEW_USER_THEME = system_settings.setting('default_ui_theme').default
-NEW_USER_COLOR_SCHEME = system_settings.setting('default_color_scheme').default
 
 # Where the audio player of a recording's page sits for new accounts
 # (User.audio_player_position). Set in System Settings
@@ -41,7 +39,6 @@ NEW_USER_COLOR_SCHEME = system_settings.setting('default_color_scheme').default
 # Accounts that already exist keep their saved value; NULL still means bottom.
 AUDIO_PLAYER_POSITIONS = ('top', 'bottom')
 DEFAULT_AUDIO_PLAYER_POSITION = 'bottom'
-NEW_USER_AUDIO_PLAYER_POSITION = system_settings.setting('default_audio_player_position').default
 
 # The named places in the markup a theme may replace. Each has a default
 # partial in templates/themes/default/<slot>.html; a theme folder

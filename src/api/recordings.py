@@ -23,7 +23,7 @@ from sqlalchemy import select
 from src.database import db
 from src.utils.filenames import content_disposition, download_extension, download_fallback_name
 from src.services.recording_deletion import delete_recording_completely, cleanup_orphaned_speakers_quietly
-from src.models import (GroupMembership, InternalShare, ProcessingJob, Recording,
+from src.models import (GroupMembership, Recording,
                         RecordingTag, SystemSetting, Tag, TranscriptChunk,
                         TranscriptTemplate, User)
 from src.models.recording_status import IN_PROGRESS_STATUSES, RESETTABLE_STATUSES, SETTLED_STATUSES
@@ -1373,7 +1373,6 @@ def get_recordings():
 @login_required
 def get_recordings_paginated():
     """Get recordings with pagination and server-side filtering (includes shared recordings)."""
-    import re
     # A folder id or page past the column range names nothing: 400 (#664)
     arg_error = id_args_error(('folder', 'page', 'per_page'))
     if arg_error:

@@ -79,6 +79,7 @@ __all__ = [
     # Exceptions
     'TranscriptionError',
     'ConfigurationError',
+    'TranscriptionNotConfigured',
     'ProviderError',
     'AudioFormatError',
     'ChunkingError',

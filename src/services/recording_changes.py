@@ -410,21 +410,6 @@ def etag_matches(request, etag):
     return False
 
 
-def conditional(request, etag, build):
-    """304 when If-None-Match matches etag, else build() with the ETag set.
-    Call only after the access check."""
-    from flask import make_response
-    if etag_matches(request, etag):
-        response = make_response('', 304)
-    else:
-        response = make_response(build())
-        if response.status_code != 200:
-            return response
-    response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = 'private, no-cache'
-    return response
-
-
 # The web app revalidates from its own script and keeps the last answer in
 # memory (static/js/modules/composables/recordings.js), so the browser has no
 # reason to keep a copy: with no-store a transcript is not written to the

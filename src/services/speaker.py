@@ -2,7 +2,6 @@
 Speaker identification and management services.
 """
 
-import re
 from datetime import datetime
 from flask import current_app
 from flask_login import current_user
@@ -12,10 +11,6 @@ from src.models import Speaker
 from src.utils.search import text_equals
 from src.utils.speaker_labels import (MAX_SPEAKER_NAME_LENGTH, is_generic_speaker_label, is_real_speaker_name,
                                       join_participants, speaker_name_too_long)
-
-
-# Kept for importers; the rule itself is src/utils/speaker_labels.py.
-DEFAULT_LABEL = re.compile(r'^SPEAKER_\d+$', re.IGNORECASE)
 
 
 def find_user_speaker(user_id, name):

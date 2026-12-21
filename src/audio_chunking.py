@@ -1293,7 +1293,3 @@ def samples_to_data_urls(speaker_samples: Dict[str, str]) -> Dict[str, str]:
 class ChunkProcessingError(Exception):
     """Exception raised when chunk processing fails."""
     pass
-
-class ChunkingNotSupportedError(Exception):
-    """Exception raised when chunking is not supported for the current configuration."""
-    pass
