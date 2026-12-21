@@ -59,14 +59,9 @@
         return body;
     }
 
-    // Backend timestamps are naive UTC (no zone). Append 'Z' so they're parsed
-    // as UTC and rendered in the viewer's timezone, not mis-read as local.
+    // Backend timestamps are naive UTC (see server-instant.js).
     function parseServerInstant(s) {
-        if (s == null) return new Date(NaN);
-        if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-            s = s.replace(' ', 'T') + 'Z';
-        }
-        return new Date(s);
+        return window.SpeakrInstant.parseServerInstant(s);
     }
 
     function fmt(dt) {

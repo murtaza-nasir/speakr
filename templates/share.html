@@ -11,6 +11,7 @@
         <!-- All dependencies bundled locally for offline support -->
 <script src="{{ url_for('static', filename='vendor/js/vue.global.js', v=app_version) }}"></script>
     {% include 'includes/i18n_bootstrap.html' %}
+    <script src="{{ url_for('static', filename='js/server-instant.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/i18n.js', v=app_version) }}"></script>
         <!-- All dependencies bundled locally for offline support -->
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/css/fontawesome.min.css', v=app_version) }}">

@@ -16,6 +16,7 @@ import {
     summarizeBatchResults,
     toggleSelection,
 } from '../utils/share-picker.js';
+import { parseServerInstant } from '../utils/server-instant.js';
 
 const { ref } = Vue;
 
@@ -63,16 +64,8 @@ export function useSharing(state, utils) {
         if (!dateString) return t('sharing.unknownDate');
 
         try {
-            // Backend sends naive UTC (isoformat with no zone). new Date() parses
-            // a zoneless datetime as LOCAL, which shows the raw UTC clock value
-            // instead of converting it. Append 'Z' when there's no zone so it's
-            // parsed as UTC; the toLocale* calls below then render it in the
-            // viewer's own timezone.
-            let normalized = dateString;
-            if (typeof normalized === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(normalized) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized)) {
-                normalized = normalized.replace(' ', 'T') + 'Z';
-            }
-            const date = new Date(normalized);
+            // Backend INSTANT timestamps are naive UTC (see server-instant.js).
+            const date = parseServerInstant(dateString);
             const now = new Date();
             const diffMs = now - date;
             const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));

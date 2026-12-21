@@ -14,6 +14,7 @@ import {
 } from '../utils/platform.js';
 import { DISPLAY_MEDIA_CONSTRAINTS, closeAudioContext, stopStreams } from '../utils/audio-capture.js';
 import { createSilenceMonitor, rmsLevel, silenceDelayMs } from '../utils/silence-monitor.js';
+import { incognitoRecordingFromResponse, readIncognitoUploadResponse } from '../utils/incognito-upload.js';
 
 export function buildMicrophoneConstraints(deviceId = '', disableAudioProcessing = false) {
     const constraints = {
@@ -1609,37 +1610,16 @@ export function useAudio(state, utils) {
             processingProgress.value = 50;
 
             // Parse response
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                const text = await response.text();
-                const titleMatch = text.match(/<title>([^<]+)<\/title>/i);
-                throw new Error(titleMatch?.[1] || (utils.t && utils.t('errors.serverErrorStatus', { status: response.status })) || `Server error (${response.status})`);
-            }
-
-            const data = await response.json();
-
-            if (!response.ok || data.error) {
-                throw new Error(data.error || (utils.t && utils.t('errors.processingFailedWithStatus', { status: response.status })) || `Processing failed with status ${response.status}`);
-            }
+            const data = await readIncognitoUploadResponse(response, {
+                httpServerError: (status) => (utils.t && utils.t('errors.serverErrorStatus', { status })) || `Server error (${status})`,
+                httpProcessingError: (status) => (utils.t && utils.t('errors.processingFailedWithStatus', { status })) || `Processing failed with status ${status}`
+            });
 
             processingProgress.value = 80;
             processingMessage.value = (utils.t && utils.t('incognito.processingComplete')) || 'Processing complete';
 
             // Store result in sessionStorage
-            const incognitoData = {
-                id: 'incognito',
-                incognito: true,
-                title: data.title || (utils.t && utils.t('incognito.recordingTitle')) || 'Incognito recording',
-                transcription: data.transcription,
-                summary: data.summary,
-                summary_html: data.summary_html,
-                created_at: data.created_at,
-                original_filename: data.original_filename,
-                file_size: data.file_size,
-                audio_duration_seconds: data.audio_duration_seconds,
-                processing_time_seconds: data.processing_time_seconds,
-                status: 'COMPLETED'
-            };
+            const incognitoData = incognitoRecordingFromResponse(data, () => (utils.t && utils.t('incognito.recordingTitle')) || 'Incognito recording');
 
             IncognitoStorage.saveIncognitoRecording(incognitoData);
             incognitoRecording.value = incognitoData;

@@ -10,6 +10,7 @@ import { confirmDialog } from '../utils/dialogs.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { audioAddress, holdPlayback, isAddressOf, replacedRevision, resumePlayback, revisionAfter } from '../utils/reload-players.js';
 import { loadEasyMDE } from '../utils/easymde-loader.js';
+import { saveRecordingMetadata } from '../utils/metadata-save.js';
 
 /**
  * Decide whether the sidebar should start collapsed.
@@ -464,28 +465,8 @@ export function useUI(state, utils, processedTranscription) {
     const saveInlineEdit = async (field) => {
         if (!selectedRecording.value) return;
 
-        const fullPayload = {
-            id: selectedRecording.value.id,
-            title: selectedRecording.value.title,
-            participants: selectedRecording.value.participants,
-            notes: selectedRecording.value.notes,
-            summary: selectedRecording.value.summary,
-            meeting_date: selectedRecording.value.meeting_date
-        };
-
         try {
-            const csrfTokenValue = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const response = await fetch('/save', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfTokenValue
-                },
-                body: JSON.stringify(fullPayload)
-            });
-
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || t('messages.saveMetadataFailed'));
+            const data = await saveRecordingMetadata(selectedRecording.value, t('messages.saveMetadataFailed'));
 
             // Update the recording with returned HTML
             if (data.recording) {

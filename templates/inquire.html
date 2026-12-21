@@ -206,6 +206,7 @@
     <script src="{{ url_for('static', filename='vendor/js/purify.min.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/markdown-safe.js', v=app_version) }}"></script>
     {% include 'includes/i18n_bootstrap.html' %}
+    <script src="{{ url_for('static', filename='js/server-instant.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/i18n.js', v=app_version) }}"></script>
     <!-- Service worker registration, and what is removed from the browser at sign-out -->
     <script src="{{ url_for('static', filename='js/service-worker-client.js', v=app_version) }}" data-register></script>
@@ -417,6 +418,7 @@
     </div>
 
     <!-- CSRF Token Management -->
+    <script src="{{ url_for('static', filename='js/csrf-core.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/csrf-refresh.js', v=app_version) }}"></script>
     
     <!-- Shared Components -->
@@ -721,25 +723,17 @@
                     
                     const formatDate = (dateString) => {
                         if (!dateString) return '';
-                        // meeting_date is naive UTC — parse via the instant
-                        // convention so the date renders in the viewer's timezone
-                        let s = dateString;
-                        if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                            s = s.replace(' ', 'T') + 'Z';
-                        }
-                        const date = new Date(s);
+                        // meeting_date is naive UTC — parse via the shared instant
+                        // convention so the date renders in the viewer's timezone.
+                        const date = window.SpeakrInstant.parseServerInstant(dateString);
                         return date.toLocaleDateString(window.i18n?.getIntlLocale?.());
                     };
 
-                    // For INSTANT timestamps (e.g. share created_at): backend sends
-                    // naive UTC, so append 'Z' to read it as UTC and render local.
+                    // For INSTANT timestamps (e.g. share created_at): parse naive
+                    // UTC via the shared convention so it renders in local time.
                     const formatInstant = (dateString) => {
                         if (!dateString) return '';
-                        let s = dateString;
-                        if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) {
-                            s = s.replace(' ', 'T') + 'Z';
-                        }
-                        const date = new Date(s);
+                        const date = window.SpeakrInstant.parseServerInstant(dateString);
                         return date.toLocaleDateString(window.i18n?.getIntlLocale?.()) + ' ' + date.toLocaleTimeString(window.i18n?.getIntlLocale?.(), { hour: '2-digit', minute: '2-digit' });
                     };
 
