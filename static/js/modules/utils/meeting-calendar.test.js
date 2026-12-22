@@ -42,6 +42,7 @@ describe('meetingStatus', () => {
 
     it('says no bot for a meeting the rules leave out', () => {
         expect(meetingStatus(meeting())).toEqual({ key: 'meetingCalendar.status.noBot', tone: 'muted' });
+        expect(meetingStatus(meeting({ decided_by: 'not_accepted' }))).toEqual({ key: 'meetingCalendar.status.notAccepted', tone: 'muted' });
     });
 
     it('names a meeting without a link', () => {

@@ -5165,7 +5165,7 @@
     "modeTitle": "哪些会议派出机器人",
     "mode": {
       "off": "不派出，只有我在下方开启的会议",
-      "all": "所有在线会议",
+      "all": "我已接受或由我组织的所有在线会议",
       "organizer": "仅我组织的会议",
       "internal_organizer": "仅由我所在组织的人组织的会议",
       "keyword": "仅主题或正文中含有关键词的会议"
@@ -5191,6 +5191,7 @@
     "status": {
       "botJoins": "机器人将加入",
       "noBot": "无机器人",
+      "notAccepted": "无机器人：尚未接受邀请",
       "noLink": "没有会议链接",
       "seriesPaused": "已暂停：机器人连续三次未被允许进入",
       "retrying": "机器人尚未能加入；Speakr 正在重试"

@@ -81,6 +81,7 @@ export function meetingStatus(meeting) {
         return { key: 'meetingCalendar.status.retrying', tone: 'warn' };
     }
     if (meeting.gets_bot) return { key: 'meetingCalendar.status.botJoins', tone: 'bot' };
+    if (meeting.decided_by === 'not_accepted') return { key: 'meetingCalendar.status.notAccepted', tone: 'muted' };
     return { key: 'meetingCalendar.status.noBot', tone: 'muted' };
 }
 

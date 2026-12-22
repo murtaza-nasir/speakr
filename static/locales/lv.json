@@ -5165,7 +5165,7 @@
     "modeTitle": "Kurām sapulcēm sūtīt robotu",
     "mode": {
       "off": "Nevienai, tikai tām, ko ieslēdzu zemāk",
-      "all": "Visām tiešsaistes sapulcēm",
+      "all": "Visas tiešsaistes sapulces, kuras esmu pieņēmis vai organizēju",
       "organizer": "Tikai sapulcēm, ko organizēju es",
       "internal_organizer": "Tikai sapulcēm, ko organizē kāds no manas organizācijas",
       "keyword": "Tikai sapulcēm ar atslēgvārdu tēmā vai tekstā"
@@ -5191,6 +5191,7 @@
     "status": {
       "botJoins": "Robots pievienosies",
       "noBot": "Bez robota",
+      "notAccepted": "Bez robota: uzaicinājums nav pieņemts",
       "noLink": "Nav sapulces saites",
       "seriesPaused": "Apturēts: robots trīs reizes pēc kārtas netika ielaists",
       "retrying": "Robots vēl nevarēja pievienoties; Speakr mēģina vēlreiz"

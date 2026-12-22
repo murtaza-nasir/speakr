@@ -415,7 +415,7 @@ def _calendar_schema(engine):
 def _migrate(engine):
     from src.init_db import _add_meeting_calendar_schema
     from src.utils.database import run_once
-    return run_once(engine, '0019_meeting_calendar', lambda eng: _add_meeting_calendar_schema(eng, app))
+    return run_once(engine, '0020_meeting_calendar', lambda eng: _add_meeting_calendar_schema(eng, app))
 
 
 def test_the_migration_adds_the_tables_to_a_database_without_them(tmp_path):
@@ -458,7 +458,21 @@ def test_the_migration_leaves_existing_tables_and_their_rows_alone(tmp_path):
     assert (_calendar_schema(engine), rows()) == before
     with engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM schema_migrations "
-                                 "WHERE migration_id = '0019_meeting_calendar'")).scalar() == 1
+                                 "WHERE migration_id = '0020_meeting_calendar'")).scalar() == 1
+
+
+def test_the_migration_adds_the_accepted_column_to_tables_without_it(tmp_path):
+    from sqlalchemy import create_engine, text
+    engine = create_engine(f'sqlite:///{tmp_path}/earlier.db')
+    db.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text('ALTER TABLE calendar_meeting DROP COLUMN accepted'))
+        conn.execute(text("INSERT INTO calendar_meeting (user_id, event_id, series_key, start_at, is_organizer, "
+                          "organizer_internal, has_keyword, choice, state, created_at) VALUES (7, 'e1', 's1', "
+                          "'2026-12-21 13:00:00', 0, 0, 0, 'auto', 'scheduled', '2026-12-21 12:00:00')"))
+    _migrate(engine)
+    with engine.connect() as conn:
+        assert conn.execute(text('SELECT accepted FROM calendar_meeting')).scalar() == 0
 
 
 def test_settings_choice_and_disconnect(users, configured):
@@ -494,12 +508,68 @@ def test_settings_choice_and_disconnect(users, configured):
     ('off', {'choice': 'on'}, True),
     ('all', {'choice': 'off'}, False),
     ('all', {'platform': None}, False),
+    # An invitation that the user has not accepted.
+    ('all', {'accepted': False}, False),
+    ('all', {'accepted': False, 'is_organizer': True}, True),
+    ('keyword', {'accepted': False, 'has_keyword': True}, False),
+    ('internal_organizer', {'accepted': False, 'organizer_internal': True}, True),
+    ('all', {'accepted': False, 'choice': 'on'}, True),
 ])
 def test_which_meetings_get_a_bot(mode, fields, expected):
-    values = dict(platform='teams', choice='auto', is_organizer=False, organizer_internal=False, has_keyword=False)
+    values = dict(platform='teams', choice='auto', is_organizer=False, organizer_internal=False, has_keyword=False,
+                  accepted=True)
     values.update(fields)
     row = CalendarMeeting(**values)
     assert service.decide(CalendarConnection(mode=mode), row, False)[0] is expected
+
+
+@pytest.mark.parametrize('response, joins', [
+    ('accepted', True), ('tentativelyAccepted', True), ('notResponded', False), ('none', False), (None, False)])
+def test_an_invitation_from_outside_gets_a_bot_only_when_accepted(users, configured, sent, response, joins):
+    uid = users()
+    configured.events = [graph_event('e1', NOW, organizer='stranger@elsewhere.test', response=response)]
+    with app.app_context():
+        connection = connect(uid, mode='all')
+        sync(NOW - timedelta(seconds=30))
+        assert len(sent) == (1 if joins else 0)
+        row = meeting(uid, 'e1')
+        assert row.accepted is joins
+        if not joins:
+            assert service.decide(connection, row, False) == (False, 'not_accepted')
+
+
+@pytest.mark.parametrize('address, domains', [
+    ('ana@example.test', ['example.test']), ('ana@outlook.com', []), ('ana@Gmail.com', [])])
+def test_a_public_mail_service_is_no_organization(monkeypatch, address, domains):
+    monkeypatch.delenv('MEETING_CALENDAR_INTERNAL_DOMAINS', raising=False)
+    assert service.internal_domains(CalendarConnection(account_email=address)) == domains
+
+
+def test_no_write_is_open_while_microsoft_is_asked(users, configured, sent, monkeypatch):
+    """An open write locks an SQLite database for the whole app."""
+    uid = users()
+    states = []
+    events = microsoft.GraphClient.events
+
+    def watched(self, *args):
+        pending = bool(db.session.new or db.session.dirty or db.session.deleted)
+        writing = (db.engine.dialect.name == 'sqlite'
+                   and db.session.connection().connection.dbapi_connection.in_transaction)
+        states.append((pending, writing))
+        return events(self, *args)
+
+    monkeypatch.setattr(microsoft.GraphClient, 'events', watched)
+    configured.events = [graph_event('e1', NOW)]
+    with app.app_context():
+        connect(uid, mode='all')
+        assert sync(NOW - timedelta(seconds=30)) == 1
+        # The bot was not admitted, so the next pass has an outcome to write.
+        bot = db.session.get(MeetingBot, meeting(uid, 'e1').bot_id)
+        bot.state, bot.failure_reason = 'failed', 'not_admitted'
+        db.session.commit()
+        sync(NOW + timedelta(minutes=5))
+        assert meeting(uid, 'e1').state == 'not_admitted'
+    assert states == [(False, False), (False, False)]
 
 
 def test_a_paused_series_gets_no_bot_unless_switched_on():

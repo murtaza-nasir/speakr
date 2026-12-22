@@ -351,7 +351,7 @@ def _add_meeting_bot_schema(engine, app):
 
 
 def _add_meeting_calendar_schema(engine, app):
-    """The tables of the meeting calendar (0019).
+    """The tables of the meeting calendar (0020).
 
     create_all() builds them on every start; they are created here too so the
     migration stands on its own. Their indexes and unique constraints are
@@ -361,6 +361,8 @@ def _add_meeting_calendar_schema(engine, app):
     from src.models.meeting_calendar import CalendarConnection, CalendarMeeting, CalendarSeries
     for model in (CalendarConnection, CalendarMeeting, CalendarSeries):
         model.__table__.create(engine, checkfirst=True)
+    # Tables of a build from before the column.
+    add_column_if_not_exists(engine, 'calendar_meeting', 'accepted', 'BOOLEAN DEFAULT 0', logger=app.logger)
 
 
 def initialize_database(app):
@@ -843,7 +845,7 @@ def _run_migrations(app, engine):
                  lambda eng: add_column_if_not_exists(eng, 'meeting_bot', 'notes', 'TEXT', logger=app.logger),
                  logger=app.logger)
         # The connected calendars, their meetings and the paused series
-        run_once(engine, '0019_meeting_calendar',
+        run_once(engine, '0020_meeting_calendar',
                  lambda eng: _add_meeting_calendar_schema(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "voice identification"):

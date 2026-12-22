@@ -69,10 +69,10 @@ When your administrator has set it up, **Account settings → Calendar** connect
 1. Click **Connect Outlook calendar** and sign in with your Microsoft account. Speakr asks only to read your calendar (and to keep that access, so you need not sign in again). It never changes your calendar.
 2. Choose **Which meetings get the bot**:
     - **None**: only the meetings you switch on in the list below.
-    - **All online meetings**: every meeting with a Teams, Zoom, Google Meet or Webex link.
+    - **All online meetings I accepted or organize**: every such meeting with a Teams, Zoom, Google Meet or Webex link. A tentative answer counts as accepted.
     - **Only meetings I organize**.
-    - **Only meetings organized by someone of my organization**: the organizer's address is in your organization's domain.
-    - **Only meetings with a keyword**: the subject or the text holds the keyword, `#speakr` unless you set another.
+    - **Only meetings organized by someone of my organization**: the organizer's address is in your organization's domain. The invitation need not be accepted; a declined one gets no bot.
+    - **Only meetings with a keyword**: the subject or the text holds the keyword, `#speakr` unless you set another, and you accepted or organize the meeting.
 3. **Coming meetings** lists the next hours of your calendar with the organizer and the attendees of each meeting, and says whether the bot joins. In a large meeting, **+N more** shows all attendees. Set **Send the bot** or **No bot** for a single meeting to override your choice above.
 
 The meeting link is taken from the Teams or other online meeting of the event, else from its location or text. A meeting without a link of a supported platform gets no bot. A meeting that is moved gets its bot at the new time; a cancelled or declined meeting gets none. Your calendar sends one bot to a meeting; a colleague who also connected a calendar sends one of their own to the same meeting.

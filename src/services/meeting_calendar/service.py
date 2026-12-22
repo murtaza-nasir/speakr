@@ -81,6 +81,17 @@ _RETRY_CODES = frozenset({'limit_user', 'limit_instance', 'provider_error', 'not
 _HANDLED_STATES = ('sent', 'recorded', 'not_admitted', 'failed', 'missed')
 
 
+# responseStatus of Graph for a meeting the user agreed to.
+ACCEPTED_RESPONSES = frozenset({'accepted', 'tentativelyaccepted', 'organizer'})
+# Mail services open to everyone: a shared address domain there says nothing
+# about an organization, so it is never taken as the internal domain.
+PUBLIC_MAIL_DOMAINS = frozenset({
+    'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'gmail.com', 'googlemail.com', 'yahoo.com',
+    'icloud.com', 'me.com', 'aol.com', 'gmx.com', 'gmx.net', 'gmx.de', 'web.de', 'proton.me',
+    'protonmail.com', 'mail.com', 'yandex.com', 'qq.com', '163.com', 'mail.ru',
+})
+
+
 class CalendarRefused(Exception):
     """A request refused with an api_error code and an HTTP status."""
 
@@ -116,14 +127,16 @@ def lead_seconds():
 
 def internal_domains(connection=None, user=None):
     """The domains whose organisers are internal: MEETING_CALENDAR_INTERNAL_DOMAINS,
-    else the domain of the connected mailbox, else that of the user's address."""
+    else the domain of the connected mailbox, else that of the user's address.
+    None for a mailbox at a public mail service."""
     configured = [d.strip().lower().lstrip('@') for d in
                   (os.environ.get('MEETING_CALENDAR_INTERNAL_DOMAINS') or '').split(',') if d.strip()]
     if configured:
         return configured
     for address in (getattr(connection, 'account_email', None), getattr(user, 'email', None)):
         if isinstance(address, str) and '@' in address:
-            return [address.rsplit('@', 1)[1].strip().lower()]
+            domain = address.rsplit('@', 1)[1].strip().lower()
+            return [] if domain in PUBLIC_MAIL_DOMAINS else [domain]
     return []
 
 
@@ -336,7 +349,8 @@ def _series(user_id, key, create=True):
 
 
 def decide(connection, meeting, series_paused):
-    """(gets a bot, why): why is choice, mode, no_link or series_paused."""
+    """(gets a bot, why): why is choice, mode, no_link,
+    series_paused or not_accepted."""
     if meeting.platform is None:
         return False, 'no_link'
     if meeting.choice == 'on':
@@ -346,14 +360,16 @@ def decide(connection, meeting, series_paused):
     if series_paused:
         return False, 'series_paused'
     mode = connection.mode
-    if mode == 'all':
+    if mode == 'all' or (mode == 'keyword' and meeting.has_keyword):
+        # Anyone can send an invitation with a link and the keyword; it must
+        # not bring a bot to a meeting the user has not agreed to.
+        if not (meeting.accepted or meeting.is_organizer):
+            return False, 'not_accepted'
         return True, 'mode'
     if mode == 'organizer':
         return bool(meeting.is_organizer), 'mode'
     if mode == 'internal_organizer':
         return bool(meeting.organizer_internal), 'mode'
-    if mode == 'keyword':
-        return bool(meeting.has_keyword), 'mode'
     return False, 'mode'
 
 
@@ -491,6 +507,9 @@ def sync_connection(connection, client, now):
     if user is None or not bots.user_allowed(user):
         return 0
     settle_sent(connection.user_id)
+    # Before Microsoft is asked: an open write would lock an SQLite database
+    # for as long as the answer takes.
+    db.session.commit()
     window_end = now + timedelta(hours=lookahead_hours())
     events, complete = _events(connection, client, now, now, window_end)
     keyword = (connection.keyword or DEFAULT_KEYWORD).strip().lower()
@@ -546,6 +565,7 @@ def _update_meeting(meeting, event, platform, keyword, domains, now):
     organizer_domain = event.organizer_email.rsplit('@', 1)[1] if event.organizer_email and '@' in event.organizer_email else ''
     meeting.organizer_internal = bool(event.is_organizer or (organizer_domain and organizer_domain in domains))
     meeting.has_keyword = bool(keyword) and keyword in event.text.lower()
+    meeting.accepted = bool(event.is_organizer or (event.response or '').lower() in ACCEPTED_RESPONSES)
     meeting.last_seen_at = now
     if moved and meeting.state in _HANDLED_STATES and meeting.handled_for_start != event.start_at \
             and event.start_at > now:

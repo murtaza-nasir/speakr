@@ -5165,7 +5165,7 @@
     "modeTitle": "Which meetings get the bot",
     "mode": {
       "off": "None, only the meetings I switch on below",
-      "all": "All online meetings",
+      "all": "All online meetings I accepted or organize",
       "organizer": "Only meetings I organize",
       "internal_organizer": "Only meetings organized by someone of my organization",
       "keyword": "Only meetings with a keyword in the subject or text"
@@ -5191,6 +5191,7 @@
     "status": {
       "botJoins": "The bot joins",
       "noBot": "No bot",
+      "notAccepted": "No bot: invitation not accepted",
       "noLink": "No meeting link",
       "seriesPaused": "Paused: the bot was not admitted three times in a row",
       "retrying": "The bot could not join yet; Speakr tries again"

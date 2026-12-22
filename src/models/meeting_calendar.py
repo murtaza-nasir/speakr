@@ -8,7 +8,7 @@ attendees, the user's choice for this one event and what happened to it. The
 meeting link is not stored: it is read from the calendar in the same pass
 that sends the bot. One CalendarSeries per recurring meeting (or single
 meeting) whose bot was not admitted: after SERIES_PAUSE_AFTER refusals in a
-row the series is paused. Migration 0019 adds the three tables to existing
+row the series is paused. Migration 0020 adds the three tables to existing
 databases.
 """
 
@@ -22,7 +22,8 @@ PROVIDERS = ('microsoft',)
 
 # Which meetings get a bot: none, every online meeting, those the user
 # organises, those organised by someone of an internal domain, those whose
-# subject or text holds the keyword.
+# subject or text holds the keyword. For all and keyword, the user must have
+# accepted the meeting or organise it: anyone can send an invitation.
 MODES = ('off', 'all', 'organizer', 'internal_organizer', 'keyword')
 DEFAULT_KEYWORD = '#speakr'
 KEYWORD_MAX_LENGTH = 50
@@ -115,6 +116,8 @@ class CalendarMeeting(db.Model):
     is_organizer = db.Column(db.Boolean, nullable=False, default=False)
     organizer_internal = db.Column(db.Boolean, nullable=False, default=False)
     has_keyword = db.Column(db.Boolean, nullable=False, default=False)
+    # The user organises the meeting or accepted it, also tentatively.
+    accepted = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     choice = db.Column(db.String(10), nullable=False, default='auto')
     state = db.Column(db.String(20), nullable=False, default='scheduled')
     # Why a meeting was not joined: an api_error code of the meeting bot

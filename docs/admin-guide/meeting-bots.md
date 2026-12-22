@@ -177,7 +177,7 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 
 ## Outlook calendar
 
-Users who may send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. Speakr then reads the next hours of their calendar every minute and sends the bot about a minute before each meeting they chose (all online meetings, those they organize, those organized inside the organization, or those with a keyword), in their name: the permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording belongs to the user whose calendar it is.
+Users who may send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. Speakr then reads the next hours of their calendar every minute and sends the bot about a minute before each meeting they chose (all online meetings they accepted or organize, those they organize, those organized inside the organization, or accepted ones with a keyword), in their name: the permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording belongs to the user whose calendar it is.
 
 ### App registration in Microsoft Entra ID
 
@@ -195,7 +195,7 @@ Users who may send meeting bots can connect their Outlook calendar in **Account 
 | `MS_CALENDAR_REDIRECT_URI` | Only when the registered address is not `<APP_BASE_URL>/calendar/microsoft/callback` |
 | `MEETING_CALENDAR_SYNC_INTERVAL_SECONDS` | Seconds between two reads of the calendars, default 60 |
 | `MEETING_CALENDAR_LOOKAHEAD_HOURS` | Hours read ahead and listed, default 12, at most 168 (a week); a higher value counts as 168. Every calendar is read for the whole time on each pass |
-| `MEETING_CALENDAR_INTERNAL_DOMAINS` | Domains whose organizers count as internal, comma-separated; default the domain of each connected mailbox |
+| `MEETING_CALENDAR_INTERNAL_DOMAINS` | Domains whose organizers count as internal, comma-separated; default the domain of each connected mailbox. A mailbox at a public mail service such as outlook.com or gmail.com has no internal domain by default |
 
 The **Calendar** tab appears for a user only when the three `MS_CALENDAR_` values are set, meeting bots work, the user has **Can record meetings with the bot**, and `meeting_calendar_enabled` is on.
 

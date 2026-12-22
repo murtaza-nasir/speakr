@@ -5165,7 +5165,7 @@
     "modeTitle": "Welche Meetings den Bot bekommen",
     "mode": {
       "off": "Keine, nur die Termine, die ich unten einschalte",
-      "all": "Alle Online-Meetings",
+      "all": "Alle Online-Besprechungen, die ich angenommen habe oder organisiere",
       "organizer": "Nur Meetings, die ich organisiere",
       "internal_organizer": "Nur Meetings, die jemand aus meiner Organisation organisiert",
       "keyword": "Nur Meetings mit einem Stichwort in Betreff oder Text"
@@ -5191,6 +5191,7 @@
     "status": {
       "botJoins": "Der Bot tritt bei",
       "noBot": "Kein Bot",
+      "notAccepted": "Kein Bot: Einladung nicht angenommen",
       "noLink": "Kein Meeting-Link",
       "seriesPaused": "Ausgesetzt: Der Bot wurde dreimal nacheinander nicht zugelassen",
       "retrying": "Der Bot konnte noch nicht beitreten; Speakr versucht es erneut"

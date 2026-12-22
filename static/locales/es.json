@@ -5165,7 +5165,7 @@
     "modeTitle": "Qué reuniones reciben el bot",
     "mode": {
       "off": "Ninguna, solo las reuniones que active abajo",
-      "all": "Todas las reuniones en línea",
+      "all": "Todas las reuniones en línea que he aceptado o que organizo",
       "organizer": "Solo las reuniones que organizo",
       "internal_organizer": "Solo las reuniones organizadas por alguien de mi organización",
       "keyword": "Solo las reuniones con una palabra clave en el asunto o el texto"
@@ -5191,6 +5191,7 @@
     "status": {
       "botJoins": "El bot se une",
       "noBot": "Sin bot",
+      "notAccepted": "Sin bot: invitación no aceptada",
       "noLink": "Sin enlace de reunión",
       "seriesPaused": "En pausa: el bot no fue admitido tres veces seguidas",
       "retrying": "El bot aún no pudo unirse; Speakr lo vuelve a intentar"
