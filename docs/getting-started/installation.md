@@ -1301,7 +1301,7 @@ cd speakr
 
 Docker must be able to reach the internet during the build: it downloads the base images, the locked Python packages and the vendor assets (FFmpeg, Tailwind CSS, esbuild and the speaker model). The build cache takes several GB of disk space on top of the final image.
 
-Create your environment file and the data directories first. The Compose file below mounts both directories, and Docker would otherwise create them owned by root:
+Create your environment file and the data directories first. Both directories are mounted by the Compose file below:
 
 ```bash
 cp config/env.example .env

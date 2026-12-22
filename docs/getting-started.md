@@ -18,7 +18,7 @@ cd speakr
 mkdir -p uploads instance
 ```
 
-The `uploads` and `instance` directories hold your recordings and database and are mounted by the Compose file. Create them now, owned by your user: if they do not exist, Docker creates them owned by root, and you then need sudo to read, back up or remove your own data.
+The `uploads` and `instance` directories hold your recordings and database and are mounted by the Compose file. Files written by the container in these directories are owned by root, so `sudo` can be required to change or remove them on the host.
 
 ## Step 2: Download Configuration Files
 
