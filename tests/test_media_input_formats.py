@@ -7,7 +7,6 @@ accepted, and a merge copied that audio into a recording of the uploader.
 
 import ast
 import json
-import os
 import subprocess
 from pathlib import Path
 
