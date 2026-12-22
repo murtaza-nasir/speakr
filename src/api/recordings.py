@@ -10,6 +10,7 @@ import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition
+from src.services.recording_list import deferred_long_columns
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
 from src.services import audit
@@ -3943,7 +3944,8 @@ def bulk_update_tags():
             # on another user's recording a group admin with re-share
             # permission (#578). Others are skipped.
             recs_by_id = {
-                r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+                r.id: r for r in Recording.query.options(*deferred_long_columns()).filter(
+                    Recording.id.in_(set(recording_ids))).all()
             } if recording_ids else {}
             targets = []
             for recording_id in recording_ids:
@@ -4039,7 +4041,8 @@ def bulk_reprocess():
         queued_ids = []
         skipped = []
         recs_by_id = {
-            r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+            r.id: r for r in Recording.query.options(*deferred_long_columns()).filter(
+                Recording.id.in_(set(recording_ids))).all()
         } if recording_ids else {}
 
         for recording_id in recording_ids:
@@ -4115,7 +4118,8 @@ def bulk_toggle():
 
         affected_ids = []
         recs_by_id = {
-            r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+            r.id: r for r in Recording.query.options(*deferred_long_columns()).filter(
+                Recording.id.in_(set(recording_ids))).all()
         } if recording_ids else {}
 
         for recording_id in recording_ids:
@@ -4135,12 +4139,12 @@ def bulk_toggle():
 
                 # Use set_user_recording_status which handles both owners and shared users
                 if field == 'inbox':
-                    set_user_recording_status(recording, current_user, is_inbox=value)
+                    set_user_recording_status(recording, current_user, is_inbox=value, commit=False)
                 elif field == 'archive':
                     from src.services.recording_state import set_user_archived
-                    set_user_archived(recording, current_user, value)
+                    set_user_archived(recording, current_user, value, commit=False)
                 else:
-                    set_user_recording_status(recording, current_user, is_highlighted=value)
+                    set_user_recording_status(recording, current_user, is_highlighted=value, commit=False)
 
                 affected_ids.append(recording_id)
 

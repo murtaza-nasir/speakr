@@ -121,3 +121,17 @@ def test_a_text_search_with_two_tags_keeps_a_row_per_tag(library):
         data = library['client'].get('/api/recordings', query_string={'q': q}).get_json()
         assert [r['id'] for r in data['recordings']] == [library['ids'][0]] * 2
         assert data['pagination']['total'] == 2
+
+
+@pytest.mark.parametrize('field,column,value', [('inbox', 'is_inbox', False), ('highlight', 'is_highlighted', True),
+                                                ('archive', 'is_archived', True)])
+def test_bulk_toggle_commits_once_and_reads_no_transcript(library, field, column, value):
+    with collected() as seen:
+        data = library['client'].post('/api/recordings/bulk-toggle', json={
+            'recording_ids': library['ids'], 'field': field, 'value': value}).get_json()
+    assert data['affected_ids'] == library['ids']
+    assert seen['commits'] <= 1
+    assert not [sql for sql in seen['sql'] if reads_transcripts(sql)]
+    with app.app_context():
+        rows = Recording.query.filter(Recording.id.in_(library['ids'])).all()
+        assert {getattr(r, column) for r in rows} == {value}

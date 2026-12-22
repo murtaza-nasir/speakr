@@ -75,6 +75,11 @@ def _has_notes_expr():
     return case((func.length(stripped) > 0, 1), else_=0)
 
 
+def deferred_long_columns():
+    """Loader options that leave the long text columns until they are read."""
+    return [defer(column) for column in _LIST_DEFERRED]
+
+
 def list_load_options():
     """Loader options for a page query whose rows go through to_list_dict.
 
@@ -82,7 +87,7 @@ def list_load_options():
     (#508). Where the dialect has no trim with a character set, notes load as
     before and to_list_dict strips them in Python.
     """
-    options = [*_tags_and_folder_options(), *(defer(column) for column in _LIST_DEFERRED)]
+    options = [*_tags_and_folder_options(), *deferred_long_columns()]
     has_notes = _has_notes_expr()
     if has_notes is not None:
         options += [defer(Recording.notes), with_expression(Recording.list_has_notes, has_notes)]

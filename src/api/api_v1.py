@@ -23,6 +23,7 @@ from functools import wraps
 
 from src.services import recording_access
 from src.services.recording_access import has_recording_access, is_owner, owned_condition
+from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
                                     parse_flag, str_field)
@@ -4645,7 +4646,8 @@ def batch_update_recordings():
                 return jsonify(api_error(error_key)), 403
 
     recs_by_id = {
-        r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+        r.id: r for r in Recording.query.options(*deferred_long_columns()).filter(
+            Recording.id.in_(set(recording_ids))).all()
     } if recording_ids else {}
     results = []
     from src.services.retention import DeleteScopeWatch
@@ -4822,7 +4824,8 @@ def batch_transcribe_recordings():
         return jsonify(cap_error), 400
 
     recs_by_id = {
-        r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
+        r.id: r for r in Recording.query.options(*deferred_long_columns()).filter(
+            Recording.id.in_(set(recording_ids))).all()
     } if recording_ids else {}
     results = []
     for recording_id in recording_ids:
