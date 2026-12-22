@@ -1,7 +1,7 @@
 """Which requests read the long text columns of the recordings.
 
 A transcript can hold hundreds of kilobytes. The Inquire filters and the
-bulk actions do not need it, and a
+bulk actions, and the semantic search do not need it, and a
 text search has to scan it, but once. The statements of each request are
 collected, and the answers are checked beside them. ?fields=name of GET /speakers leaves the voice samples unread.
 
@@ -12,14 +12,14 @@ import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
 from sqlalchemy import event
 
 from src.app import app, db
-from src.models import Recording, RecordingTag, Speaker, Tag, User
+from src.models import Recording, RecordingTag, Speaker, Tag, TranscriptChunk, User
 from src.services import embeddings
 
 app.config['WTF_CSRF_ENABLED'] = False
@@ -82,7 +82,7 @@ def library():
     world['client'] = client
     yield world
     with app.app_context():
-        for model in (RecordingTag,):
+        for model in (RecordingTag, TranscriptChunk):
             model.query.filter(model.recording_id.in_(ids)).delete(synchronize_session=False)
         for model in (Recording, Tag, Speaker):
             model.query.filter_by(user_id=world['user']).delete()
@@ -156,3 +156,22 @@ def test_cosine_similarity():
     assert scores.dtype == np.float32
     assert scores[0] == pytest.approx([1, 0, 0.5 ** 0.5, 0, -1])
     assert scores[1] == pytest.approx([0] * 5)
+
+
+def test_semantic_search_ranks_without_the_long_text(library):
+    ids, model = library['ids'], MagicMock()
+    model.encode.side_effect = lambda texts: np.array([[1, 0]] * len(texts), dtype=np.float32)
+    with app.app_context():
+        for n, vector in enumerate(([0, 1], [1, 0], [1, 1], [0, 0])):
+            db.session.add(TranscriptChunk(recording_id=ids[n], user_id=library['user'], chunk_index=0, content=f'chunk {n}',
+                                           embedding=np.array(vector, dtype=np.float32).tobytes()))
+        db.session.commit()
+    with app.app_context(), patch.object(embeddings, 'EMBEDDINGS_AVAILABLE', True), \
+            patch.object(embeddings, 'USE_API_EMBEDDINGS', False), \
+            patch.object(embeddings, 'get_embedding_model', return_value=model), collected() as seen:
+        found = [(chunk.content, chunk.recording.title, round(score, 3))
+                 for chunk, score in embeddings.semantic_search_chunks(library['user'], 'q', top_k=2)]
+    assert found == [('chunk 1', 'R1', 1.0), ('chunk 2', 'R2', 0.707)]
+    assert not [sql for sql in seen['sql'] if reads_transcripts(sql)]
+    ranking = [sql for sql in seen['sql'] if 'transcript_chunk.embedding IS NOT NULL' in sql]
+    assert len(ranking) == 1 and 'speaker_name' not in ranking[0]

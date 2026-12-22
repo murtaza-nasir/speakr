@@ -21,7 +21,7 @@ from src.utils.assistant_limits import checked_history, checked_question, histor
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
 from src.services.assistant_events import FilterError, checked_filters, filters_from_request, sse
-from src.services.embeddings import (get_accessible_recording_ids, prefetch_chunk_content,
+from src.services.embeddings import (get_accessible_recording_ids,
                                      query_embedding_cache, semantic_search_chunks,
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
@@ -501,10 +501,8 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                 # repeated query texts reuse the run's cached vectors.
                 with app.app_context():
                     with query_embedding_cache(embedding_cache):
-                        batches = semantic_search_chunks_many(
+                        return semantic_search_chunks_many(
                             user_id, queries, search_filters, top_k)
-                    prefetch_chunk_content(batches)
-                    return batches
 
             search_batches = search_many(search_queries, filters, 8)
             for query, chunk_results in zip(search_queries, search_batches):

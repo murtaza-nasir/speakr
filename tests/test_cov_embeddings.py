@@ -1236,7 +1236,8 @@ def test_semantic_many_scans_the_chunk_table_once(api_emb):
             with _count_chunk_selects() as statements:
                 batches = api_emb.semantic_search_chunks_many(
                     user.id, ["one", "two", "three", "four"], top_k=2)
-        assert len(statements) == 1
+        # One ranking for the four queries, then the chunks found
+        assert len(statements) == 2
         assert [len(batch) for batch in batches] == [2, 2, 2, 2]
 
 
@@ -1523,8 +1524,7 @@ def test_tag_filter_does_not_duplicate_chunks_for_multiple_tags(api_emb):
         assert len({chunk.id for chunk, _score in basic}) == 2
 
 
-def test_semantic_many_defers_chunk_content_from_the_ranking_select(api_emb):
-    from sqlalchemy import inspect as sa_inspect
+def test_semantic_many_leaves_chunk_content_out_of_the_ranking_select(api_emb):
     with app.app_context():
         user = _make_user()
         rec = _make_recording(user, transcription="seed")
@@ -1542,17 +1542,17 @@ def test_semantic_many_defers_chunk_content_from_the_ranking_select(api_emb):
             if statement.lstrip().lower().startswith("select")
             and "transcript_chunk" in statement.lower()
         ]
-        assert len(chunk_statements) == 1
+        # The ranking, then the top chunk
+        assert len(chunk_statements) == 2
         ranking_sql = chunk_statements[0].lower()
         assert "transcript_chunk.embedding" in ranking_sql
         assert "transcript_chunk.content" not in ranking_sql
         chunk, _score = batches[0][0]
-        assert "content" in sa_inspect(chunk).unloaded
         assert chunk.content == contents[chunk.id]
         assert chunk.recording.id == rec_id
 
 
-def test_single_semantic_search_prefetches_selected_chunk_content_once(api_emb):
+def test_single_semantic_search_loads_the_selected_chunk_once(api_emb):
     with app.app_context():
         user = _make_user()
         rec = _make_recording(user, transcription="seed")
@@ -1570,7 +1570,7 @@ def test_single_semantic_search_prefetches_selected_chunk_content_once(api_emb):
             if statement.lstrip().lower().startswith("select")
             and "transcript_chunk" in statement.lower()
         ]
-        # One ranking select without content, then one select for the top chunk's text.
+        # One ranking select without content, then one select for the top chunk.
         assert len(chunk_statements) == 2
         assert "transcript_chunk.content" not in chunk_statements[0].lower()
         assert "transcript_chunk.content" in chunk_statements[1].lower()
@@ -1597,7 +1597,6 @@ def test_semantic_many_memoizes_duplicate_query_texts_within_a_call(api_emb):
         with patch.object(api_emb, "_api_embed", return_value=[alpha, beta]) as embed:
             batches = api_emb.semantic_search_chunks_many(
                 user.id, ["same", "same", "other"], top_k=1)
-        api_emb.prefetch_chunk_content(batches)
         db.session.expunge_all()
     embed.assert_called_once()
     assert embed.call_args.args[0] == ["same", "other"]

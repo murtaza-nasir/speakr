@@ -12,8 +12,6 @@ from contextvars import ContextVar
 from urllib.parse import urlsplit
 import numpy as np
 from flask import current_app
-from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.orm import defer
 from sqlalchemy.orm.attributes import set_committed_value
 
 try:
@@ -25,6 +23,7 @@ except ImportError:
 
 from src.database import db
 from src.models import Recording, TranscriptChunk, RecordingTag
+from src.services.recording_list import deferred_long_columns
 from src.services.recording_scope import (  # noqa: F401 - get_accessible_recording_ids is re-exported
     get_accessible_recording_ids, scope_condition)
 from src.utils.search import text_contains
@@ -480,16 +479,17 @@ def _attach_recordings(scored_chunks):
     """Load the recordings of the returned chunks in one query.
 
     Ranking needs only the chunk columns. Joining the parent recording would
-    repeat its full row, transcript included, once per chunk, so the
-    recordings of the chunks that survive ranking are fetched separately and
-    attached without marking the chunk as modified.
+    repeat its row once per chunk, so the recordings of the chunks that
+    survive ranking are fetched separately, without their long text columns,
+    and attached without marking the chunk as modified.
     """
     recording_ids = {chunk.recording_id for chunk, _score in scored_chunks if chunk is not None}
     if not recording_ids:
         return scored_chunks
     recordings = {
         recording.id: recording
-        for recording in Recording.query.filter(Recording.id.in_(recording_ids)).all()
+        for recording in Recording.query.options(*deferred_long_columns()).filter(
+            Recording.id.in_(recording_ids)).all()
     }
     for chunk, _score in scored_chunks:
         if chunk is not None:
@@ -784,36 +784,6 @@ def _embedding_cache_key(query):
     return (bool(USE_API_EMBEDDINGS), EMBEDDING_IDENTIFIER, EMBEDDING_DIMENSIONS, query)
 
 
-def prefetch_chunk_content(results):
-    """Load the deferred content of returned chunks in one query.
-
-    The ranking query defers TranscriptChunk.content so chunks outside the
-    top-k are never read. This fills the content of the chunks that survived
-    for every result batch, avoiding one lazy SELECT per chunk.
-    """
-    pending = []
-    seen_ids = set()
-    for batch in results or ():
-        for chunk, _score in batch or ():
-            if not isinstance(chunk, TranscriptChunk) or chunk.id in seen_ids:
-                continue
-            state = sa_inspect(chunk, raiseerr=False)
-            if state is not None and 'content' in state.unloaded:
-                seen_ids.add(chunk.id)
-                pending.append(chunk)
-    if not pending:
-        return
-    contents = {
-        chunk_id: content
-        for chunk_id, content in db.session.query(
-            TranscriptChunk.id, TranscriptChunk.content
-        ).filter(TranscriptChunk.id.in_(seen_ids)).all()
-    }
-    for chunk in pending:
-        if chunk.id in contents:
-            set_committed_value(chunk, 'content', contents[chunk.id])
-
-
 def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
     """
     Perform semantic search on transcript chunks for several queries at once.
@@ -902,10 +872,9 @@ def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
         if chunks_query is None:
             return empty_results()
 
-        # Rank with content deferred: only the chunks that survive top-k need
-        # their text loaded.
+        # Rank on ids and vectors: only the chunks that survive top-k are loaded.
         chunks = (chunks_query
-                  .options(defer(TranscriptChunk.content))
+                  .with_entities(TranscriptChunk.id, TranscriptChunk.embedding)
                   .filter(TranscriptChunk.embedding.isnot(None))
                   .all())
         if not chunks:
@@ -920,10 +889,11 @@ def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
         query_matrix = np.asarray(query_vectors, dtype=np.float32)
         similarities = cosine_similarity(query_matrix, embeddings_matrix)
 
-        results = []
-        for row in similarities:
-            order = _top_k_order(row, top_k)
-            results.append(SearchResults([(kept_chunks[i], float(row[i])) for i in order]))
+        ranked = [[(kept_chunks[i].id, float(row[i])) for i in _top_k_order(row, top_k)] for row in similarities]
+        found = {chunk.id: chunk for chunk in TranscriptChunk.query.filter(
+            TranscriptChunk.id.in_({chunk_id for pairs in ranked for chunk_id, _score in pairs}))}
+        results = [SearchResults([(found[chunk_id], score) for chunk_id, score in pairs if chunk_id in found])
+                   for pairs in ranked]
         _attach_recordings([pair for result in results for pair in result])
         return results
 
@@ -948,9 +918,7 @@ def semantic_search_chunks(user_id, query, filters=None, top_k=5):
         similarities, or keyword match ratios when search_mode is 'keyword'
         (the embeddings are unavailable; see search_mode_of()).
     """
-    results = semantic_search_chunks_many(user_id, [query], filters, top_k)
-    prefetch_chunk_content(results)
-    return results[0]
+    return semantic_search_chunks_many(user_id, [query], filters, top_k)[0]
 
 # --- Helper Functions for Document Processing ---
 
