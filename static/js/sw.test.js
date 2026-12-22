@@ -26,7 +26,7 @@ function fakeRequest(path, { method = 'GET', mode = 'no-cors', destination = '',
     return { url, method, mode, destination, cache, range, headers: { has: (name) => range && name.toLowerCase() === 'range' } };
 }
 
-function loadWorker({ version = '1.2.3', scope = `${ORIGIN}/`, network = () => fakeResponse(), existing = {}, bodies = {} } = {}) {
+function loadWorker({ version = '1.2.3', scope = `${ORIGIN}/`, network = () => fakeResponse(), existing = {}, bodies = {}, navigator } = {}) {
     const listeners = {};
     const stores = new Map(Object.entries(existing).map(([name, urls]) => [name, new Map(urls.map((u) => [u, fakeResponse({ body: bodies[u] || 'cached' })]))]));
     const cacheOf = (name) => {
@@ -55,6 +55,7 @@ function loadWorker({ version = '1.2.3', scope = `${ORIGIN}/`, network = () => f
         registration: { scope, unregister: vi.fn(async () => true) },
         clients: { claim: vi.fn(async () => {}) },
         skipWaiting: vi.fn(),
+        navigator,
         addEventListener: (type, handler) => { listeners[type] = handler; },
     };
     // The waits of the worker are recorded and do not take time.
@@ -423,6 +424,38 @@ describe('the fetch handler', () => {
         expect(response).toBe(page);
         expect(worker.cached()).toEqual({});
         expect(worker.caches.open).not.toHaveBeenCalled();
+    });
+
+    describe('in Firefox, which blocks requests of a page that a worker answered (Local Network Access)', () => {
+        const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0';
+        const EDGE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0';
+        const page = (path) => fakeRequest(path, { mode: 'navigate', destination: 'document' });
+
+        it('leaves every page to the browser', async () => {
+            const worker = loadWorker({ navigator: { userAgent: FIREFOX, onLine: true } });
+            for (const path of ['/', '/account', '/auth/sso/callback?code=x']) {
+                expect((await worker.dispatchFetch(page(path))).handled).toBe(false);
+            }
+            expect(worker.fetch).not.toHaveBeenCalled();
+        });
+
+        it('still answers static files', async () => {
+            const worker = loadWorker({ navigator: { userAgent: FIREFOX, onLine: true } });
+            expect((await worker.dispatchFetch(fakeRequest('/static/css/styles.css?v=1.2.3'))).handled).toBe(true);
+        });
+
+        it('answers the offline page when the browser is offline', async () => {
+            const worker = loadWorker({ navigator: { userAgent: FIREFOX, onLine: false } });
+            worker.online.value = false;
+            const { response } = await worker.dispatchFetch(page('/account'));
+            expect(response.status).toBe(503);
+            expect(await response.text()).toContain('You are offline');
+        });
+
+        it('changes nothing in other browsers', async () => {
+            const worker = loadWorker({ navigator: { userAgent: EDGE, onLine: true } });
+            expect((await worker.dispatchFetch(page('/account'))).handled).toBe(true);
+        });
     });
 
     it('answers the offline page when a page cannot be fetched, never a stored page', async () => {

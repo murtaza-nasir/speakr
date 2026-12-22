@@ -232,6 +232,7 @@ A service worker is registered on the signed-in pages, with the whole app as its
 
 - **Application files** under `/static/` are kept in the browser's Cache Storage and are taken from there first.
 - **Pages** are always requested from the server. When that fails, the offline recorder is shown, or the plain "You are offline" page when the recorder's files are not in the browser. No page of the server is stored.
+- **Firefox** loads pages itself while it has a network connection, since it otherwise blocks requests of a Speakr on a private address after a visit to a public page (Local Network Access). The offline recorder is therefore shown in Firefox only when the computer is offline, not when just the server cannot be reached.
 - **The offline recorder's files** (`/static/offline-recorder.html`, its script, styles and the translations of the interface language) are stored when the signed-in app has loaded. They contain no user data.
 - **Everything else** is passed to the server untouched: recordings, transcripts, audio, shared pages, the admin pages, sign-in, uploads. None of it is stored.
 - **At sign-out**, Cache Storage is emptied, together with the other data of the account in the browser. See [Browser storage](../admin-guide/privacy.md#browser-storage).
