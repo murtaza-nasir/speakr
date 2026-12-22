@@ -5147,7 +5147,7 @@
   },
   "meetingCalendar": {
     "title": "Calendário do Outlook",
-    "intro": "Conecte seu calendário do Outlook e o Speakr envia o bot de reunião sozinho às suas reuniões, pouco antes do início. A gravação chega à sua conta. O Speakr apenas lê seu calendário.",
+    "intro": "Quando seu calendário do Outlook está conectado, o bot de reunião é enviado às suas reuniões pouco antes do início. As gravações são salvas na sua conta. Seu calendário é apenas lido, nunca alterado.",
     "notConnected": "Nenhum calendário está conectado.",
     "connect": "Conectar calendário do Outlook",
     "reconnect": "Conectar novamente",

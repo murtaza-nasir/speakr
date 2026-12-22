@@ -613,6 +613,9 @@ def _send_due(connection, user, links, now):
         url = links.get(meeting.event_id)
         if not url:
             continue
+        # The outcomes of the meetings before this one: no write is left open
+        # while the bot service answers, and a refusal does not undo them.
+        db.session.commit()
         try:
             bot = bots.create(user, {'url': url, 'title': meeting.title}, origin='calendar')
         except bots.MeetingBotRefused as e:

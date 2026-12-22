@@ -64,7 +64,7 @@ In **Account settings → Preferences → Meeting bot**, set the **Default bot n
 
 ## From your Outlook calendar
 
-When your administrator has set it up, **Account settings → Calendar** connects your Outlook calendar. Speakr then sends the bot to your meetings by itself, shortly before they start, and the recording lands in your account as if you had sent the bot by hand.
+When your administrator has set it up, **Account settings → Calendar** connects your Outlook calendar. The bot is then sent to your meetings shortly before they start, and the recordings are added to your account as if you had sent the bot by hand.
 
 1. Click **Connect Outlook calendar** and sign in with your Microsoft account. Speakr asks only to read your calendar (and to keep that access, so you need not sign in again). It never changes your calendar.
 2. Choose **Which meetings get the bot**:

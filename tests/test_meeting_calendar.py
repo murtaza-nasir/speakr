@@ -572,6 +572,27 @@ def test_no_write_is_open_while_microsoft_is_asked(users, configured, sent, monk
     assert states == [(False, False), (False, False)]
 
 
+def test_the_outcome_of_one_meeting_is_kept_when_the_bot_of_the_next_is_refused(users, configured, sent, monkeypatch):
+    uid = users()
+    seen = []
+
+    def refuse(user, data, origin='web'):
+        seen.append(db.engine.dialect.name == 'sqlite'
+                    and db.session.connection().connection.dbapi_connection.in_transaction)
+        raise bots.MeetingBotRefused('provider_error', 502)
+
+    monkeypatch.setattr(bots, 'create', refuse)
+    with app.app_context():
+        connect(uid, mode='all')
+        # The first meeting is past the time for a bot, the second is due.
+        configured.events = [graph_event('late', NOW - timedelta(minutes=20)), graph_event('due', NOW)]
+        sync(NOW)
+        db.session.expire_all()
+        assert meeting(uid, 'late').state == 'missed'
+        assert (meeting(uid, 'due').state, meeting(uid, 'due').reason) == ('scheduled', 'provider_error')
+    assert seen == [False]
+
+
 def test_a_paused_series_gets_no_bot_unless_switched_on():
     row = CalendarMeeting(platform='teams', choice='auto')
     assert service.decide(CalendarConnection(mode='all'), row, True) == (False, 'series_paused')

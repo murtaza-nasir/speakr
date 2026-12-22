@@ -5147,7 +5147,7 @@
   },
   "meetingCalendar": {
     "title": "Outlook 日历",
-    "intro": "连接您的 Outlook 日历后，Speakr 会在会议开始前不久自动把会议机器人派到您的会议。录音保存到您的账户。Speakr 只读取您的日历。",
+    "intro": "连接 Outlook 日历后，会议机器人会在会议开始前不久被派到您的会议。录音会保存到您的账户。您的日历只会被读取，不会被更改。",
     "notConnected": "未连接日历。",
     "connect": "连接 Outlook 日历",
     "reconnect": "重新连接",

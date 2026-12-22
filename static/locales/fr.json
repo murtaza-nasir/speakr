@@ -5147,7 +5147,7 @@
   },
   "meetingCalendar": {
     "title": "Calendrier Outlook",
-    "intro": "Connectez votre calendrier Outlook et Speakr envoie de lui-même le bot de réunion dans vos réunions, peu avant leur début. L’enregistrement arrive dans votre compte. Speakr ne fait que lire votre calendrier.",
+    "intro": "Lorsque votre calendrier Outlook est connecté, le bot de réunion est envoyé dans vos réunions peu avant leur début. Les enregistrements sont ajoutés à votre compte. Votre calendrier est seulement lu, jamais modifié.",
     "notConnected": "Aucun calendrier n’est connecté.",
     "connect": "Connecter le calendrier Outlook",
     "reconnect": "Reconnecter",

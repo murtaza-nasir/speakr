@@ -5147,7 +5147,7 @@
   },
   "meetingCalendar": {
     "title": "Outlook-Kalender",
-    "intro": "Verbinden Sie Ihren Outlook-Kalender, dann schickt Speakr den Meeting Bot selbst kurz vor Beginn in Ihre Meetings. Die Aufnahme landet in Ihrem Konto. Speakr liest Ihren Kalender nur.",
+    "intro": "Wenn Ihr Outlook-Kalender verbunden ist, wird der Meeting Bot kurz vor Beginn in Ihre Meetings geschickt. Die Aufnahmen werden in Ihrem Konto gespeichert. Ihr Kalender wird nur gelesen, nie geändert.",
     "notConnected": "Es ist kein Kalender verbunden.",
     "connect": "Outlook-Kalender verbinden",
     "reconnect": "Erneut verbinden",

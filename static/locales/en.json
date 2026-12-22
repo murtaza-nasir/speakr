@@ -5147,7 +5147,7 @@
   },
   "meetingCalendar": {
     "title": "Outlook calendar",
-    "intro": "Connect your Outlook calendar and Speakr sends the meeting bot to your meetings by itself, shortly before they start. The recording lands in your account. Speakr only reads your calendar.",
+    "intro": "When your Outlook calendar is connected, the meeting bot is sent to your meetings shortly before they start. The recordings are added to your account. Your calendar is only read, never changed.",
     "notConnected": "No calendar is connected.",
     "connect": "Connect Outlook calendar",
     "reconnect": "Connect again",

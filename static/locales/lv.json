@@ -5147,7 +5147,7 @@
   },
   "meetingCalendar": {
     "title": "Outlook kalendārs",
-    "intro": "Pievienojiet savu Outlook kalendāru, un Speakr pats nosūtīs sapulču robotu uz jūsu sapulcēm neilgi pirms to sākuma. Ieraksts nonāk jūsu kontā. Speakr jūsu kalendāru tikai lasa.",
+    "intro": "Kad jūsu Outlook kalendārs ir pievienots, sapulču robots tiek nosūtīts uz jūsu sapulcēm neilgi pirms to sākuma. Ieraksti tiek saglabāti jūsu kontā. Jūsu kalendārs tiek tikai lasīts un netiek mainīts.",
     "notConnected": "Neviens kalendārs nav pievienots.",
     "connect": "Pievienot Outlook kalendāru",
     "reconnect": "Pievienot vēlreiz",
