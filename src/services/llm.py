@@ -2,7 +2,6 @@
 LLM API integration services (OpenAI/OpenRouter).
 """
 
-import json
 import logging
 import re
 import sys
