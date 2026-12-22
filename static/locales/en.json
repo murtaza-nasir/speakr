@@ -4827,6 +4827,21 @@
         "1": "An official Speakr for Android app is now available for phones, foldables and tablets.",
         "2": "Recording lists, search and bulk actions are faster across the app.",
         "3": "The recording list loads sooner when you open Speakr, and background refreshes pause while the tab is hidden."
+      },
+      "0_12_7": {
+        "1": "API v1 now returns your saved preferences and full tag settings, so the Android app loads your account accurately.",
+        "2": "Capability discovery over API v1 now reports the automatic export and automatic processing flags of your server."
+      },
+      "0_12_8": {
+        "1": "SSO can now decide access and administrator rights from the groups of your identity provider.",
+        "2": "Administrators can limit which file extensions may be attached to a recording.",
+        "3": "Names with capital letters outside ASCII, such as accented or Cyrillic names, are found again on SQLite.",
+        "4": "Merging recordings now enforces the limit of 20, your delete permission and your storage quota."
+      },
+      "0_12_9": {
+        "1": "A merge that deletes the originals is accepted from an API token only with the delete scope.",
+        "2": "While usernames are hidden, a recipient who may share a recording onward no longer sees the usernames of the owner or the other recipients.",
+        "3": "The recording page, search, the processing queue and the system statistics now load with fewer database queries, and a job that follows another starts without waiting."
       }
     }
   },

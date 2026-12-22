@@ -4827,6 +4827,21 @@
         "1": "O aplicativo oficial do Speakr para Android já está disponível para celulares, dobráveis e tablets.",
         "2": "As listas de gravações, a busca e as ações em lote estão mais rápidas em todo o aplicativo.",
         "3": "A lista de gravações carrega mais cedo ao abrir o Speakr, e as atualizações em segundo plano pausam enquanto a aba estiver oculta."
+      },
+      "0_12_7": {
+        "1": "A API v1 agora retorna suas preferências salvas e as configurações completas das etiquetas, para que o aplicativo Android carregue a conta com precisão.",
+        "2": "A descoberta de recursos da API v1 agora informa os recursos de exportação automática e processamento automático do servidor."
+      },
+      "0_12_8": {
+        "1": "O SSO agora pode decidir o acesso e os direitos de administrador pelos grupos do provedor de identidade.",
+        "2": "Administradores podem limitar quais extensões de arquivo podem ser anexadas a uma gravação.",
+        "3": "Nomes com letras maiúsculas fora do ASCII, como nomes acentuados ou em cirílico, são encontrados novamente no SQLite.",
+        "4": "A mesclagem de gravações agora aplica o limite de 20, a permissão de exclusão e a cota de armazenamento."
+      },
+      "0_12_9": {
+        "1": "Uma mesclagem que exclui os originais só é aceita a partir de um token de API com o escopo delete.",
+        "2": "Com os nomes de usuário ocultos, quem pode compartilhar uma gravação não vê mais os nomes de usuário do proprietário nem dos outros destinatários.",
+        "3": "A página da gravação, a busca, a fila de processamento e as estatísticas do sistema agora carregam com menos consultas ao banco de dados, e uma tarefa que sucede outra começa sem espera."
       }
     }
   },

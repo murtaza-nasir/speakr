@@ -4827,6 +4827,21 @@
         "1": "Une application officielle Speakr pour Android est désormais disponible sur téléphones, pliables et tablettes.",
         "2": "Les listes d'enregistrements, la recherche et les actions groupées sont plus rapides dans toute l'application.",
         "3": "La liste des enregistrements se charge plus vite à l'ouverture de Speakr et les actualisations en arrière-plan se mettent en pause lorsque l'onglet est masqué."
+      },
+      "0_12_7": {
+        "1": "L'API v1 renvoie désormais les préférences enregistrées et les réglages complets des étiquettes, pour que l'application Android charge le compte avec précision.",
+        "2": "La découverte des capacités de l'API v1 signale désormais l'exportation automatique et le traitement automatique du serveur."
+      },
+      "0_12_8": {
+        "1": "Le SSO peut désormais décider de l'accès et des droits d'administrateur à partir des groupes du fournisseur d'identité.",
+        "2": "Les administrateurs peuvent limiter les extensions de fichiers pouvant être jointes à un enregistrement.",
+        "3": "Les noms avec des majuscules hors ASCII, comme les noms accentués ou en cyrillique, sont de nouveau trouvés sous SQLite.",
+        "4": "La fusion d'enregistrements applique désormais la limite de 20, la permission de suppression et le quota de stockage."
+      },
+      "0_12_9": {
+        "1": "Une fusion qui supprime les originaux n'est acceptée depuis un jeton API qu'avec la portée delete.",
+        "2": "Lorsque les noms d'utilisateur sont masqués, une personne pouvant partager un enregistrement ne voit plus les noms d'utilisateur du propriétaire ni des autres destinataires.",
+        "3": "La page d'enregistrement, la recherche, la file de traitement et les statistiques système se chargent désormais avec moins de requêtes de base de données, et une tâche qui en suit une autre démarre sans attente."
       }
     }
   },

@@ -4827,6 +4827,21 @@
         "1": "Eine offizielle Speakr-App für Android ist jetzt für Smartphones, Foldables und Tablets verfügbar.",
         "2": "Aufnahmelisten, Suche und Sammelaktionen sind in der gesamten App schneller.",
         "3": "Die Aufnahmeliste lädt beim Öffnen von Speakr schneller, und Hintergrundaktualisierungen pausieren, solange der Tab im Hintergrund ist."
+      },
+      "0_12_7": {
+        "1": "Die API v1 gibt jetzt die gespeicherten Einstellungen und die vollständigen Tag-Einstellungen zurück, sodass die Android-App das Konto genau lädt.",
+        "2": "Die Funktionserkennung der API v1 meldet jetzt die Einstellungen für automatischen Export und automatische Verarbeitung des Servers."
+      },
+      "0_12_8": {
+        "1": "SSO kann Zugriff und Administratorrechte jetzt über die Gruppen des Identitätsanbieters entscheiden.",
+        "2": "Administratoren können begrenzen, welche Dateiendungen an eine Aufnahme angehängt werden dürfen.",
+        "3": "Namen mit Großbuchstaben außerhalb von ASCII, etwa Namen mit Akzenten oder kyrillisch, werden in SQLite wieder gefunden.",
+        "4": "Beim Zusammenführen von Aufnahmen gelten jetzt das Limit von 20, die Löschberechtigung und das Speicherkontingent."
+      },
+      "0_12_9": {
+        "1": "Eine Zusammenführung, bei der die Originale gelöscht werden, wird über ein API-Token nur mit dem Bereich delete akzeptiert.",
+        "2": "Sind Benutzernamen verborgen, sieht eine Person, die eine Aufnahme weitergeben darf, die Benutzernamen des Besitzers und der anderen Empfänger nicht mehr.",
+        "3": "Die Aufnahmenseite, die Suche, die Verarbeitungswarteschlange und die Systemstatistiken laden jetzt mit weniger Datenbankabfragen, und ein Auftrag, der einem anderen folgt, startet ohne Wartezeit."
       }
     }
   },
