@@ -76,6 +76,7 @@ class Outcome:
     status: int = 200
     job_id: Optional[int] = None
     recording_deleted: bool = False
+    response: Optional[object] = None  # a ready answer: the 403 of a missing token scope
 
     @property
     def ok(self):
@@ -289,9 +290,16 @@ def cancel(job_id, user, *, admin=False):
     return Outcome(result=result, status=200 if result == 'removed' else 202, job_id=job_id)
 
 
-def delete(job_id, user, *, admin=False):
+def deletes_recording(job):
+    """Whether deleting this ended job deletes its recording: a failed new upload."""
+    return job.status == 'failed' and bool(job.is_new_upload)
+
+
+def delete(job_id, user, *, admin=False, scope_refusal=None):
     """Remove an ended job from the lists. A failed new upload takes its
-    recording and audio with it."""
+    recording and audio with it, when user may delete recordings.
+    scope_refusal(scope) gives the 403 answer for an API token without that
+    scope, or None (the owner route passes it)."""
     from src.models import ProcessingJob, Recording
 
     job, refused = _checked(job_id, user)
@@ -300,13 +308,21 @@ def delete(job_id, user, *, admin=False):
     if job.status in ACTIVE_JOB_STATES:
         return _refuse(job, user, admin, 'admin.job.deleted', 'job_still_active', 409)
 
+    if deletes_recording(job):
+        from src.services.recording_access import may_delete_recordings
+        if not may_delete_recordings(user):
+            return _refused('recording_delete_admin_only', 403, job_id)
+        response = scope_refusal('delete') if scope_refusal else None
+        if response is not None:
+            return Outcome(error='insufficient_scope', status=403, job_id=job_id, response=response)
+
     view = _JobView(job)
     # A transcription still running on the WhisperX ASR service is cancelled
     # there, and a finished one has its stored transcript removed.
     release_provider_tasks([job])
 
     recording_deleted = False
-    if job.status == 'failed' and job.is_new_upload:
+    if deletes_recording(job):
         recording = db.session.get(Recording, job.recording_id)
         if recording:
             if recording.audio_path:
@@ -335,14 +351,14 @@ def delete(job_id, user, *, admin=False):
     return Outcome(result='deleted', job_id=job_id, recording_deleted=recording_deleted)
 
 
-def cancel_or_delete(job_id, user, *, admin=False):
+def cancel_or_delete(job_id, user, *, admin=False, scope_refusal=None):
     """DELETE on a job: a waiting or running job is canceled, an ended one deleted."""
     job, refused = _checked(job_id, user)
     if refused:
         return refused
     if job.status in ACTIVE_JOB_STATES:
         return cancel(job_id, user, admin=admin)
-    return delete(job_id, user, admin=admin)
+    return delete(job_id, user, admin=admin, scope_refusal=scope_refusal)
 
 
 class _JobView:

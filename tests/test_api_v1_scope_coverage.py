@@ -20,13 +20,15 @@ EXPECTED = {
     "share": {"create_public_share", "list_public_shares", "revoke_public_share", "v1_list_internal_shares", "v1_create_internal_share", "v1_update_internal_share", "v1_revoke_internal_share", "v1_shares_overview"},
     "write": {"replace_recording_tags", "add_external_ref", "replace_external_refs", "delete_external_ref", "update_recording", "replace_notes", "replace_summary", "create_tag", "update_tag",
               "add_tags_to_recording", "remove_tag_from_recording", "create_folder", "update_folder",
-              "create_speaker", "update_speaker", "assign_speakers", "batch_update_recordings", "v1_update_transcript", "v1_upload_attachment", "v1_mark_notifications_read", "v1_dismiss_notification", "v1_merge_speakers", "v1_clear_speaker_embeddings", "v1_create_template", "v1_update_template", "v1_merge_recordings", "v1_create_inquire_session"},
+              "create_speaker", "update_speaker", "assign_speakers", "batch_update_recordings", "v1_update_transcript", "v1_upload_attachment", "v1_mark_notifications_read", "v1_dismiss_notification", "v1_create_template", "v1_update_template", "v1_merge_recordings", "v1_create_inquire_session"},
     "account": {"update_auto_summarization", "v1_list_tokens", "v1_create_token", "v1_revoke_token", "v1_save_preferences", "v1_update_current_user"},
     "upload": {"upload_recording", "upload_from_asr_voice_recorder"},
     "process": {"inquire_v1", "api_regenerate_title", "identify_speakers", "start_transcription", "start_summarization",
                 "chat_with_recording", "batch_transcribe_recordings", "v1_translate_transcript", "v1_retry_job", "v1_delete_job", "v1_reset_recording_status", "v1_clear_completed_jobs", "v1_clear_failed_jobs"},
     "delete": {"delete_recording", "delete_recording_audio", "batch_delete_recordings", "delete_tag",
-               "delete_folder", "delete_speaker", "v1_delete_attachment", "v1_delete_template", "v1_delete_event"},
+               "delete_folder", "delete_speaker", "v1_delete_attachment", "v1_delete_template", "v1_delete_event",
+               "v1_clear_speaker_embeddings"},
+    "delete,write": {"v1_merge_speakers"},   # the merged speakers are deleted
     "webhooks": {"list_webhooks", "create_webhook", "get_webhook", "update_webhook", "delete_webhook",
                  "rotate_secret", "test_fire", "list_deliveries", "get_delivery", "replay_delivery"},
     "voice": {"identify_voices"},   # only a token that names the scope; not part of full access (#705)

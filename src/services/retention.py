@@ -35,6 +35,31 @@ def retention_tags(recording):
     return [assoc.tag for assoc in recording.tag_associations if tag_binds_retention(recording, assoc.tag)]
 
 
+def retention_state(source):
+    """(protected, days) of a tag or folder, taken before a change of its settings.
+
+    The period of a folder is stored but not applied, so it is left out."""
+    from src.models import Tag
+    protected = bool(source.protect_from_deletion or source.retention_days == -1)
+    days = source.retention_days if isinstance(source, Tag) and (source.retention_days or 0) > 0 else None
+    return protected, days
+
+
+def retention_scope_refusal(source, previous_state=(False, None)):
+    """The 403 for an API token without the delete scope when a tag or folder
+    now lets recordings be deleted that it did not before, else None.
+
+    That is a retention period that is new or shorter, or the end of
+    protection. Without previous_state, source is new. The caller rolls back.
+    """
+    was_protected, old_days = previous_state
+    protected, days = retention_state(source)
+    if protected or not (was_protected or (days is not None and (old_days is None or days < old_days))):
+        return None
+    from src.utils.token_auth import missing_scope_refusal
+    return missing_scope_refusal('delete')
+
+
 def is_recording_exempt_from_deletion(recording):
     """
     Check if a recording is exempt from auto-deletion.

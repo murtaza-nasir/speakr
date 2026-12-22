@@ -51,10 +51,10 @@ def two_speakers():
                     Speaker(name="Theirs", user_id=other.id)]
         db.session.add_all(speakers)
         tokens = {}
-        for scope in ("write", "read"):
+        for scope in ("write", "read", "write delete"):
             tokens[scope] = "tok-" + secrets.token_urlsafe(16)
             db.session.add(APIToken(user_id=user.id, token_hash=hash_token(tokens[scope]), name="t",
-                                    scopes=json.dumps([scope])))
+                                    scopes=json.dumps(scope.split())))
         db.session.commit()
         ids = [s.id for s in speakers]
     return ids, tokens
@@ -72,16 +72,17 @@ def _exists(speaker_id):
 
 def test_speakers_are_merged(two_speakers):
     (keep, old, _), tokens = two_speakers
-    preview = _merge(tokens["write"], {"target_id": keep, "source_ids": [old], "preview": True})
+    preview = _merge(tokens["write delete"], {"target_id": keep, "source_ids": [old], "preview": True})
     assert preview.status_code == 200 and _exists(old)
-    resp = _merge(tokens["write"], {"target_id": keep, "source_ids": [old]})
+    resp = _merge(tokens["write delete"], {"target_id": keep, "source_ids": [old]})
     assert resp.status_code == 200, resp.get_data(as_text=True)
     assert resp.get_json()["speaker"]["id"] == keep
     assert _exists(keep) and not _exists(old)
 
 
-def test_the_merge_needs_the_write_scope_and_own_speakers(two_speakers):
+def test_the_merge_needs_both_scopes_and_own_speakers(two_speakers):
     (keep, old, theirs), tokens = two_speakers
-    assert _merge(tokens["read"], {"target_id": keep, "source_ids": [old]}).status_code == 403
-    assert _merge(tokens["write"], {"target_id": keep, "source_ids": [theirs]}).status_code == 400
+    for scopes in ("read", "write"):
+        assert _merge(tokens[scopes], {"target_id": keep, "source_ids": [old]}).status_code == 403
+    assert _merge(tokens["write delete"], {"target_id": keep, "source_ids": [theirs]}).status_code == 400
     assert _exists(old) and _exists(theirs)

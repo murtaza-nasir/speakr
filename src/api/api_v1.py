@@ -3143,6 +3143,11 @@ def create_tag():
         auto_process_folder_name=auto_process_folder_name,
     )
 
+    from src.services.retention import retention_scope_refusal
+    refusal = retention_scope_refusal(tag)
+    if refusal is not None:
+        return refusal
+
     db.session.add(tag)
     db.session.commit()
 
@@ -3191,8 +3196,11 @@ def update_tag(tag_id):
     fields_error = id_fields_error(data, ('group_id',)) or clean_fields(data, PROCESSING_FIELDS)
     if fields_error:
         return fields_error
-    from src.services.auto_shares import regroup_error, regroup_name_error, share_scope_refusal, sharing_state, sync_source_shares
+    from src.services.auto_shares import (regroup_error, regroup_name_error, share_scope_refusal,
+                                          share_settings_scope_refusal, sharing_state, sync_source_shares)
+    from src.services.retention import retention_scope_refusal, retention_state
     before = sharing_state(tag)
+    retention_before = retention_state(tag)
 
     if 'group_id' in data:
         # The rule of the web app: an admin of the new group, and each
@@ -3267,7 +3275,8 @@ def update_tag(tag_id):
         db.session.flush()
         # A new group or new share settings: the shares follow, as in the web app (#586)
         _removed, created = sync_source_shares(tag, before)
-        refusal = share_scope_refusal(created)
+        refusal = (share_scope_refusal(created) or share_settings_scope_refusal(tag, before)
+                   or retention_scope_refusal(tag, retention_before))
         if refusal is not None:
             db.session.rollback()
             return refusal

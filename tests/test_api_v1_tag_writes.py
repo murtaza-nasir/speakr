@@ -224,7 +224,7 @@ def test_v1_tag_persists_processing_defaults_and_retention(world):
                 "default_initial_prompt": "Technical architecture review.",
                 "retention_days": 90,
             },
-            headers=_h(world, "write"),
+            headers=_h(world, "full"),
         )
         assert created.status_code == 201
         body = created.get_json()
@@ -244,7 +244,7 @@ def test_v1_tag_persists_processing_defaults_and_retention(world):
                 "default_initial_prompt": "",
                 "retention_days": -1,
             },
-            headers=_h(world, "write"),
+            headers=_h(world, "full"),
         )
         assert updated.status_code == 200
         ubody = updated.get_json()["tag"]
@@ -254,7 +254,7 @@ def test_v1_tag_persists_processing_defaults_and_retention(world):
         assert ubody["retention_days"] == -1
         assert ubody["protect_from_deletion"] is True
 
-        listed = {t["id"]: t for t in c.get("/api/v1/tags", headers=_h(world, "write")).get_json()["tags"]}
+        listed = {t["id"]: t for t in c.get("/api/v1/tags", headers=_h(world, "full")).get_json()["tags"]}
         assert listed[tag_id]["default_transcription_model"] == "whisper-medium"
         assert listed[tag_id]["default_hotwords"] == "UpdatedTerm"
         assert listed[tag_id]["retention_days"] == -1

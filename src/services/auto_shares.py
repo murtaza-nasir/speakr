@@ -279,6 +279,24 @@ def sync_source_shares(source, previous_state, sharing_enabled=None):
     return removed, created
 
 
+def share_settings_scope_refusal(source, previous_state):
+    """The 403 for an API token without the share scope when a tag or folder
+    now shares more than previous_state (sharing_state before the change), else None.
+
+    share_scope_refusal counts the shares created at that moment. A recording
+    that is still processing gets its shares when it completes, so the
+    settings themselves need the scope. The caller rolls back on a refusal.
+    """
+    old_group, old_all, old_leads = previous_state
+    group, everyone, leads = sharing_state(source)
+    if group is None or not (everyone or leads):
+        return None
+    if group == old_group and everyone <= old_all and leads <= (old_leads or old_all):
+        return None
+    from src.utils.token_auth import missing_scope_refusal
+    return missing_scope_refusal('share')
+
+
 def share_scope_refusal(created):
     """The 403 for an API token without the share scope when a change created shares, else None.
 

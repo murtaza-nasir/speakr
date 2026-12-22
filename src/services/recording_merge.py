@@ -78,6 +78,15 @@ class MergeError(Exception):
     """Raised when a merge cannot be performed. The message is user-safe."""
 
 
+class MergeScopeError(MergeError):
+    """The merged recording would be shared, and the API token of the request
+    lacks the share scope. response is the 403 answer."""
+
+    def __init__(self, response):
+        super().__init__("This token does not have the 'share' scope")
+        self.response = response
+
+
 def _union_participants(recordings):
     """Union the comma-separated participants of all sources, de-duplicated
     case-insensitively and order-preserving. Participants are additive across a
@@ -348,6 +357,18 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     if first_folder is not None and folder_assign_error(first, first_folder, user, 'folder_access_denied'):
         first_folder = None
 
+    # A merge applies the folder and the tags anew, so a token without the
+    # share scope may no more share a recording this way than by a tag or a
+    # move. Refused before anything is written.
+    from flask import has_request_context
+    if has_request_context():
+        from src.services.folder_assign import folder_share_refusal
+        from src.services.tag_apply import share_scope_refusal
+        refusal = folder_share_refusal(first_folder, user.id) or share_scope_refusal(
+            [tag for rec in recordings for tag in rec.tags], owner_id=user.id)
+        if refusal is not None:
+            raise MergeScopeError(refusal)
+
     recording = new_recording(
         user.id,
         source='merge',
@@ -378,7 +399,6 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     attach_tags(recording, [tag for rec in recordings for tag in rec.tags
                             if not tag_apply_error(user, recording, tag)])
 
-    from flask import has_request_context
     from src.services import audit
     # A merge started from a recording is created by the stitch worker, with
     # no request: the actor is the user who started it, never "system".

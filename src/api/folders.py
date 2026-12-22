@@ -19,7 +19,9 @@ from src.models import (ExportTemplate, Folder, Group, GroupMembership,
 from src.utils.localization import api_error, skipped_entry
 from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_error, is_db_id, is_int_list, json_object_body
 from src.services.auto_shares import (drop_stale_auto_shares, regroup_error,
-                                      share_scope_refusal, sharing_state, sync_source_shares)
+                                      share_scope_refusal, share_settings_scope_refusal, sharing_state,
+                                      sync_source_shares)
+from src.services.retention import retention_scope_refusal, retention_state
 from src.services.folder_assign import (assign_folder, folder_assign_error, folder_use_error,
                                         folders_disabled_refusal, folders_enabled, share_refusal)
 
@@ -320,6 +322,7 @@ def update_folder(folder_id):
     if fields_error:
         return fields_error
     before = sharing_state(folder)
+    retention_before = retention_state(folder)
 
     if 'name' in data:
         # A stored name from before the length check (#512) can be sent back
@@ -449,7 +452,8 @@ def update_folder(folder_id):
         # A new group or new share settings: the shares follow (#582, #586)
         _removed, created = sync_source_shares(folder, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
         # API v1 delegates here: a token without the share scope may not create shares
-        refusal = share_scope_refusal(created)
+        refusal = (share_scope_refusal(created) or share_settings_scope_refusal(folder, before)
+                   or retention_scope_refusal(folder, retention_before))
         if refusal is not None:
             db.session.rollback()
             return refusal

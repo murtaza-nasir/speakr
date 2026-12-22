@@ -75,6 +75,7 @@ from src.utils.localization import api_error, format_file_size, format_number, s
 from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
 from src.utils.error_text import log_failure, user_error_text
+from src.utils.token_auth import missing_scope_refusal
 from src.utils.metadata_limits import metadata_error
 
 # Status polling reads only the columns its answer and access check need;
@@ -481,7 +482,8 @@ def merge_recordings_endpoint():
     recording is created immediately in PROCESSING and queued for the normal
     transcription + summarization pipeline. See src/services/recording_merge.py.
     """
-    from src.services.recording_merge import create_merge_recording, MergeError, _UNSET, MAX_MERGE_SOURCES
+    from src.services.recording_merge import (MAX_MERGE_SOURCES, MergeError, MergeScopeError, _UNSET,
+                                              create_merge_recording)
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -582,6 +584,8 @@ def merge_recordings_endpoint():
             notes_source_id=notes_source_id,
             remove_original_audio=remove_original_audio,
         )
+    except MergeScopeError as e:
+        return e.response
     except MergeError as e:
         return jsonify({'error': str(e)}), 400
     except Exception as e:
@@ -3249,7 +3253,9 @@ def delete_job(job_id):
       stopped. A second request gives the same answer.
     - completed: the row is removed; the recording is untouched (200).
     - failed: the row is removed. For a failed new upload the recording and
-      its audio are deleted with it, as before (200).
+      its audio are deleted with it (200). That deletion follows the rule of
+      every other one: a scoped API token needs the delete scope, and it is
+      refused while users may not delete recordings (403).
 
     A stitch or merge job that waits or runs is not canceled (409,
     job_not_cancelable). The owner of the job or a full administrator may
@@ -3258,7 +3264,9 @@ def delete_job(job_id):
     """
     from src.services import job_actions
     try:
-        outcome = job_actions.cancel_or_delete(job_id, current_user)
+        outcome = job_actions.cancel_or_delete(job_id, current_user, scope_refusal=missing_scope_refusal)
+        if outcome.response is not None:
+            return outcome.response
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Error deleting job {job_id}: {e}", exc_info=True)

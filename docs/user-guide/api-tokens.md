@@ -43,8 +43,8 @@ A token with scopes can call only the API v1 routes those scopes cover. The scop
 | `write` | Editing recordings, notes and summaries; adding and removing tags; creating and editing tags, folders and speakers; assigning speakers |
 | `upload` | `POST /recordings/upload` and the ASR Voice Recorder upload |
 | `process` | Requests that use model or GPU time: transcribe, summarize, regenerate title, identify speakers, chat |
-| `share` | Creating, listing and revoking shares |
-| `delete` | Deleting recordings, audio, tags, folders and speakers |
+| `share` | Creating, listing and revoking shares; turning on sharing for a group tag or folder |
+| `delete` | Deleting recordings, audio, tags, folders and speakers; merging speakers; clearing voice data; setting or shortening the retention period of a tag, and ending the deletion protection of a tag or folder |
 | `webhooks` | Everything under `/api/v1/webhooks` |
 | `account` | Account settings under `/api/v1/settings`, and the tokens of the account under `/api/v1/tokens` |
 | `voice` | [Identify Voices](api-reference.md#identify-voices): send voice embeddings and get the name of the matching speaker. Not part of full access. |
@@ -54,6 +54,8 @@ A token with scopes can call only the API v1 routes those scopes cover. The scop
 - **Scoped tokens work only in a header.** A scoped token sent as `?token=` gets `401`. A full-access token is accepted in the query parameter on `GET` requests only, and only when an administrator has turned the deprecated query parameter on.
 - **Scoped tokens work only on API v1.** Web-interface routes, token management and every route without a declared scope refuse a scoped token with `403`.
 - **Scopes can be narrowed, never widened.** `PATCH /api/tokens/{id}` with a smaller `scopes` list removes scopes from a token. A token that needs more scopes needs a new token.
+- **A token cannot change how an account is signed in to.** Linking or unlinking SSO, setting a password, changing an email address and giving the administrator right require a browser sign-in. With a token of any scope the answer is `403` with `"code": "browser_session_required"`.
+- **Tokens end with a password reset.** All API tokens of an account are revoked when its password is reset by email or set by an administrator. For a normal password change this is an option in the dialog.
 - **Full access does not include `voice`.** Voice identification needs a token whose scope list names `voice`. The **Custom** access of the form offers the `voice` box only while the administrator has turned voice identification on for the server and for the account. Such a token is created in Account settings only: a request made with an API token cannot create one, an existing token cannot be given the scope, and an SSO access token never has it.
 - A request a token is not allowed to make is refused before anything changes, with `403` and the code `insufficient_scope`.
 

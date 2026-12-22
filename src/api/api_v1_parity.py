@@ -407,6 +407,8 @@ PARITY_OPENAPI_PATHS = {
         'delete': {
             'tags': ['Processing'],
             'summary': 'Cancel an active job or remove a finished job',
+            'description': 'Removing the failed job of a new upload also deletes its recording and audio. A '
+                           'scoped token needs the delete scope for that.',
             'responses': {'200': {'description': 'Job removed or canceled'}},
         },
     },
@@ -475,7 +477,9 @@ PARITY_OPENAPI_PATHS = {
             'tags': ['Recordings'],
             'summary': 'Merge multiple recordings into one recording',
             'description': 'Requires the write scope; setting delete_originals or '
-                           'remove_original_audio also requires the delete scope for scoped tokens.',
+                           'remove_original_audio also requires the delete scope for scoped tokens, and '
+                           'the share scope is required when a tag or the folder of the sources shares '
+                           'the merged recording with a group.',
             'responses': {'200': {'description': 'Merge job queued or completed'}},
         },
     },
@@ -915,7 +919,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     # ---- Speakers (delegated directly to src.api.speakers) -----------------
 
     @bp.route('/speakers/merge', methods=['POST'])
-    @require_scope('write')
+    @require_scope('write', 'delete')
     @login_required
     def v1_merge_speakers():
         from src.api.speakers import merge_speaker_profiles
@@ -929,7 +933,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         return get_speaker_suggestions(recording_id)
 
     @bp.route('/speakers/<int:speaker_id>/clear-embeddings', methods=['POST'])
-    @require_scope('write')
+    @require_scope('delete')
     @login_required
     def v1_clear_speaker_embeddings(speaker_id):
         from src.api.speakers import clear_speaker_embeddings
