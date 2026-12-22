@@ -163,9 +163,10 @@
                                         class="spk-option" :class="{ 'is-active': nameOptionIndex === i, 'is-taken': option.taken }"
                                         @mousedown.prevent
                                         @click="chooseName(entry.id, option.name)">
-                                        <i class="fas" :class="option.source === 'voice' ? 'fa-wave-square' : 'fa-user'"></i>
+                                        <i class="fas" :class="{ voice: 'fa-wave-square', meeting: 'fa-video' }[option.source] || 'fa-user'"></i>
                                         <span class="spk-option-name">${ option.name }</span>
                                         <span v-if="option.source === 'voice'" class="t-meta" v-text="t('speakerModal.voiceMatch') + ' ' + formatPercent(option.similarity)"></span>
+                                        <span v-else-if="option.source === 'meeting' && !option.taken" class="t-meta" v-text="t('speakerModal.meetingParticipant')"></span>
                                         <span v-else-if="option.taken" class="t-meta" v-text="t('speakerModal.alreadyAssigned')"></span>
                                         <span v-else class="t-meta" v-text="tc('speakerModal.usedTimes', option.useCount, { count: option.useCount })"></span>
                                     </li>
@@ -183,6 +184,14 @@
                                     <span class="t-meta truncate"
                                           v-text="t('speakerModal.voiceMatchTitle', { name: otherVoiceMatch(entry.id).name, similarity: formatNumber(otherVoiceMatch(entry.id).similarity) })"></span>
                                     <button class="btn btn--quiet btn--sm" @click="chooseName(entry.id, otherVoiceMatch(entry.id).name)"
+                                            v-text="t('speakerModal.useSavedSpelling')"></button>
+                                </div>
+
+                                <div v-if="meetingHint(entry.id)" class="spk-spelling spk-meeting-hint">
+                                    <i class="fas fa-video" aria-hidden="true"></i>
+                                    <span class="t-meta" v-text="meetingHint(entry.id).text"></span>
+                                    <button v-if="meetingHint(entry.id).name" class="btn btn--quiet btn--sm"
+                                            @click="chooseName(entry.id, meetingHint(entry.id).name)"
                                             v-text="t('speakerModal.useSavedSpelling')"></button>
                                 </div>
 

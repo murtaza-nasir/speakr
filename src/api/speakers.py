@@ -272,15 +272,23 @@ def get_speaker_suggestions(recording_id):
             'SPEAKER_01': [...],
             ...
         }
+
+    For a meeting recorded by a bot, meeting_suggestions has, per speaker,
+    the participant the platform showed as speaking at the time: a hint, with
+    the kind telling whether several voices share the connection.
     """
     try:
         recording = db.session.get(Recording, recording_id)
         if not recording or not has_recording_access(recording, current_user):
             return jsonify(api_error('recording_not_found')), 404
 
+        from src.services import meeting_speaker_hints
+        meeting_suggestions = meeting_speaker_hints.suggestions_for_recording(recording, current_user.id)
+
         # Get speaker embeddings from recording
         if not recording.speaker_embeddings:
-            return jsonify({'suggestions': {}, 'message': translate('server.apiMessage.noSpeakerEmbeddings')}), 200
+            return jsonify({'suggestions': {}, 'meeting_suggestions': meeting_suggestions,
+                            'message': translate('server.apiMessage.noSpeakerEmbeddings')}), 200
 
         # Matching compares each voice with every voice variant of each
         # person, within the recording's embedding space. The threshold is
@@ -293,6 +301,7 @@ def get_speaker_suggestions(recording_id):
         return jsonify({
             'success': True,
             'suggestions': suggestions,
+            'meeting_suggestions': meeting_suggestions,
             'recording_id': recording_id
         })
 

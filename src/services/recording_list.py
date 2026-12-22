@@ -27,6 +27,7 @@ from src.utils import system_settings
 _LIST_DEFERRED = (
     Recording.transcription, Recording.summary, Recording.transcription_translation,
     Recording.error_message, Recording.speaker_embeddings, Recording.speaker_label_map,
+    Recording.meeting_speakers,
     Recording.prompt_variables, Recording.resolved_hotwords, Recording.resolved_initial_prompt,
     Recording.summary_prompt_used, Recording.summary_prompt_source_name,
 )
@@ -36,6 +37,7 @@ _LIST_DEFERRED = (
 _API_V1_LIST_DEFERRED = (
     Recording.transcription, Recording.summary, Recording.transcription_translation,
     Recording.notes, Recording.speaker_embeddings, Recording.speaker_label_map,
+    Recording.meeting_speakers,
     Recording.prompt_variables, Recording.resolved_hotwords, Recording.resolved_initial_prompt,
     Recording.summary_prompt_used, Recording.summary_prompt_source_name,
 )

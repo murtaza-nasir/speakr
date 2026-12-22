@@ -18,7 +18,7 @@
 import {
     parseModalSegments, computeSpeakerStats, orderSpeakers, splitMinorSpeakers,
     buildNameOptions, differingVoiceMatch, findSavedSpelling, playingSegmentPosition, turnStarts,
-    formatClock, mergeSpeakerSegments, MINOR_SPEAKER_SECONDS,
+    formatClock, meetingHintText, meetingNameOptions, mergeSpeakerSegments, MINOR_SPEAKER_SECONDS,
 } from '../utils/speaker-modal-model.js';
 import { segmentUnits } from '../utils/transcript-window.js';
 import { useTranscriptView } from './transcript-view.js';
@@ -31,7 +31,7 @@ export function useSpeakerModal(state, utils) {
     const { ref, computed, watch, nextTick } = Vue;
     const {
         showSpeakerModal, selectedRecording, speakerMap, speakerColorMap, modalSpeakers,
-        speakerModalTab, voiceSuggestions, editedTranscriptData, playerVolume, audioIsMuted,
+        speakerModalTab, voiceSuggestions, meetingSuggestions, editedTranscriptData, playerVolume, audioIsMuted,
         modalAudioCurrentTime, modalPlaybackRate, playbackSpeeds, speakerModalTranscriptRef,
     } = state;
     const { showToast } = utils;
@@ -210,6 +210,7 @@ export function useSpeakerModal(state, utils) {
         const taken = modalSpeakers.value.filter(other => other !== id).map(nameOf).filter(Boolean);
         return buildNameOptions({
             voice: voiceSuggestions.value[id] || [],
+            meeting: meetingNameOptions(meetingSuggestions.value[id]),
             saved: [...(nameSearchResults.value[id] || []), ...savedSpeakers.value],
             query: typed,
             takenNames: taken,
@@ -229,6 +230,15 @@ export function useSpeakerModal(state, utils) {
     const otherVoiceMatch = (id) => {
         if (speakerMap.value[id]?.isMe) return null;
         return differingVoiceMatch(nameOf(id), voiceSuggestions.value[id]);
+    };
+
+    // What the meeting platform says about an unnamed speaker. A hint for the
+    // person who names the speakers; "Apply suggested names" leaves it out.
+    const meetingHint = (id) => {
+        if (speakerMap.value[id]?.isMe || nameOf(id).trim()) return null;
+        const hint = meetingSuggestions.value[id];
+        const text = meetingHintText(hint);
+        return text ? { text: t(text.key, text.params), name: hint.kind === 'single' ? hint.name : null } : null;
     };
 
     const onNameFocus = (id) => {
@@ -500,7 +510,7 @@ export function useSpeakerModal(state, utils) {
         playingSegmentIndex, speakerColor, speakerMeta, speakerShare, labelOf,
         selectSpeaker, clearSelectedSpeaker, showAllSegments, showOnlySelectedSpeaker, goToTurn,
         mergeSpeakersInto,
-        openNameField, nameOptionIndex, nameOptions, savedSpellingFor, topVoiceMatch, otherVoiceMatch,
+        openNameField, nameOptionIndex, nameOptions, savedSpellingFor, topVoiceMatch, otherVoiceMatch, meetingHint,
         onNameFocus, onNameInput, onNameBlur, onNameKeydown, chooseName,
         toggleModalPlayback, playModalSegment, playSpeakerSample, onModalTimeUpdate, seekModalPlayer,
         setModalVolume, toggleModalMute, cycleSpeakerModalRate,

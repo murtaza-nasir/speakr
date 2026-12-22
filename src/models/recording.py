@@ -142,6 +142,10 @@ class Recording(db.Model):
     # Diarization label -> the name it was assigned, so a later rename can
     # still find the label's embedding after the transcript shows names.
     speaker_label_map = db.Column(db.JSON, nullable=True)
+    # The participants of a bot-recorded meeting and when the platform showed
+    # each as speaking; a hint for naming voices, never a name by itself
+    # (services/meeting_speaker_hints.py has the format).
+    meeting_speakers = db.Column(db.JSON, nullable=True)
 
     # Per-recording prompt-template variables (e.g. {"agenda": "...", "attendees": "..."}).
     # Substituted into {{name}} placeholders in the resolved summary prompt at summarisation time.

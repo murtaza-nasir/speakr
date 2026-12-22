@@ -6,6 +6,10 @@
   status. Vexa records audio only and keeps the camera off.
 - GET /meetings/{id}: status (requested, joining, awaiting_admission,
   needs_help, active, stopping, completed, failed) and completion_reason.
+  After the end also retained_context, in the versions that record it: the
+  participants and when the platform highlighted each. Its times are UTC;
+  capture_started_at_ms of the audio file (GET /recordings) is the moment the
+  audio begins.
 - DELETE /bots/{platform}/{native_meeting_id}: the bot leaves.
 - POST /bots/google_meet/{native_meeting_id}/chat {"text"}: chat, on Meet
   only and only while the bot is active.
@@ -26,6 +30,7 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import datetime
 from urllib.parse import quote
 
 from src.services.meeting_bots.base import (
@@ -57,6 +62,8 @@ _REASONS = {
     'validation_error': 'invalid_url',
     'join_failure': 'join_failed',
 }
+
+_RETAINED_CONTEXT_VERSION = 1
 
 # Seconds a signed webhook may be old.
 WEBHOOK_TOLERANCE_SECONDS = 300
@@ -164,6 +171,26 @@ class VexaAdapter(MeetingBotAdapter):
         self._download(url, dest_path, headers={'X-API-Key': self.api_key})
         return '.' + (fmt if fmt in ('wav', 'webm', 'ogg', 'mp3', 'm4a', 'flac') else 'wav')
 
+    def speaker_activity(self, handle):
+        info = self._handle(handle)
+        meeting = self._call('GET', f"/meetings/{info['id']}")
+        context = meeting.get('retained_context') if isinstance(meeting, dict) else None
+        if not isinstance(context, dict) or context.get('schema_version') != _RETAINED_CONTEXT_VERSION:
+            return None
+        return _speaker_timeline(context, self._capture_start(self._recording(info['id'])))
+
+    @staticmethod
+    def _capture_start(recording):
+        """When the recording's audio begins, or None when Vexa names no
+        moment or more than one."""
+        starts = {media.get('capture_started_at_ms') for media in (recording or {}).get('media_files') or []
+                  if isinstance(media, dict) and media.get('type') in (None, 'audio')}
+        starts.discard(None)
+        value = starts.pop() if len(starts) == 1 else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            return None
+        return parse_time(value)
+
     def verify_webhook(self, headers, body):
         signature = (headers.get('X-Webhook-Signature') or '').strip()
         timestamp = (headers.get('X-Webhook-Timestamp') or '').strip()
@@ -213,3 +240,55 @@ class VexaAdapter(MeetingBotAdapter):
         elif isinstance(reason, str) and reason in _REASONS:
             status.failure_reason = _REASONS[reason]
         return status
+
+
+def _speaker_timeline(context, audio_start):
+    """retained_context as the value for Recording.meeting_speakers, or None.
+
+    Without audio_start the names are kept and the times are not. Vexa numbers
+    the events and drops some from the middle of a very long list: where seq
+    jumps, the time between the two events is unknown. A turn without an end
+    lasts until the participant was last seen.
+    """
+    from src.services.meeting_speaker_hints import build
+
+    def seconds(value):
+        at = parse_time(value) if isinstance(value, str) else None
+        return (at - audio_start).total_seconds() if isinstance(at, datetime) else None
+
+    people = {}
+    for participant in context.get('participants') or []:
+        if isinstance(participant, dict) and isinstance(participant.get('participant_key'), str):
+            people[participant['participant_key']] = participant
+    if audio_start is None:
+        return build('vexa', [(p.get('display_name'), ()) for p in people.values()], timed=False)
+
+    events = [e for e in context.get('speaker_events') or []
+              if isinstance(e, dict) and type(e.get('seq')) is int and e.get('participant_key') in people]
+    turns = {key: [] for key in people}
+    unknown, speaking = [], {}
+    last_seq, last_at, resumed_at = 0, 0.0, None
+    for event in sorted(events, key=lambda e: e['seq']):
+        at = seconds(event.get('at'))
+        if at is None:
+            continue
+        if event['seq'] > last_seq + 1:
+            unknown.append((last_at, at))
+            for key, since in speaking.items():
+                turns[key].append((since, last_at))
+            speaking, resumed_at = {}, at
+        key = event['participant_key']
+        if event.get('kind') == 'started_speaking':
+            speaking.setdefault(key, at)
+        elif event.get('kind') == 'stopped_speaking':
+            # After a jump, an end without a beginning belongs to a turn that
+            # began in the unknown time.
+            since = speaking.pop(key, resumed_at)
+            if since is not None:
+                turns[key].append((since, at))
+        last_seq, last_at = event['seq'], at
+    for key, since in speaking.items():
+        end = seconds(people[key].get('last_seen_at'))
+        if end is not None:
+            turns[key].append((since, end))
+    return build('vexa', [(p.get('display_name'), turns[key]) for key, p in people.items()], unknown)

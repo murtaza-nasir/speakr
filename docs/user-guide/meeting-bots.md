@@ -43,6 +43,16 @@ The bot leaves when you select **Leave meeting**, when the meeting ends, or afte
 
 The recording has the title you entered, or "<Platform> meeting <date and time>" until a title is generated from the transcript. The meeting date, the tags, the folder and your notes are set. The transcript and the summary follow as with an upload; while the transcript is made, the Transcript tab shows the progress.
 
+### Who was speaking
+
+When the meeting-bot service reports it, the recording keeps the names of the participants and when the platform highlighted each of them as speaking. Speakr compares these times with the voices of the transcript, and the [speaker identification dialog](transcripts.md#speaker-identification) shows the result below a speaker without a name:
+
+- **Shown speaking in the meeting: Alice Example (92%).** While this voice spoke, Alice Example was highlighted for 92% of the time. **Use** enters the name.
+- **Several voices came through the connection of Meeting Room 2.** A participant is a connection, not a person: several people can sit at one microphone. You decide who is who.
+- **Alice Example and Bob Sample were both shown speaking.** The transcript may have put two people under one speaker. Check the segments, and assign them to two speakers when needed.
+
+These are hints. No speaker is named from them alone. With automatic speaker labelling, a hint can settle which of two similar saved voices is speaking, or support a voice match just below the threshold; a clear match with another saved voice counts more than the hint. **Identify from conversation** gives the hints to the text model together with the transcript, to be checked against what is said.
+
 ## When a bot cannot record
 
 A failed bot is listed under **Failed** in the processing queue, with the reason:

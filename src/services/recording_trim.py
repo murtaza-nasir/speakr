@@ -460,6 +460,9 @@ def run_trim_job(recording, params):
         recording.transcription = json.dumps(kept, ensure_ascii=False)
         _trim_snippets(recording.id, index_map, start, end)
         _trim_embeddings(recording, old_speakers, _speakers(kept))
+        if recording.meeting_speakers:
+            from src.services.meeting_speaker_hints import trimmed
+            recording.meeting_speakers = trimmed(recording.meeting_speakers, start, end)
         from src.models import TranscriptChunk
         TranscriptChunk.query.filter_by(recording_id=recording.id).delete(synchronize_session=False)
         db.session.commit()

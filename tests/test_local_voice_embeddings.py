@@ -463,7 +463,7 @@ def labelled(enabled, recording):
     def run(vectors, model_names, native=None):
         asked = []
 
-        def contextual(transcription, user_id, candidate_names=None):
+        def contextual(transcription, user_id, candidate_names=None, recording=None):
             asked.append(list(candidate_names))
             return dict(model_names)
 

@@ -175,6 +175,10 @@ Before a bot is sent, the user's storage quota, the monthly transcription budget
 
 When the service has the audio ready, Speakr downloads it with a **Meeting audio download** job (`meeting_bot_fetch`) in the Conversion and trim queue. The **Jobs** tab shows the number of active bots on the **Meeting bots** line of that queue. The recording then goes through transcription and summary like an upload.
 
+### Participants and speaking times
+
+After the audio, Speakr reads the names of the participants and when the platform highlighted each as speaking, and uses them as [hints for naming the speakers](../user-guide/meeting-bots.md#who-was-speaking). This needs a Vexa version that returns `retained_context` for an ended meeting (`GET /meetings/{id}`) and `capture_started_at_ms` for its audio file (`GET /recordings`). With only the first, the names are kept without times and are given to the text model alone. With an older version, or with Attendee, the recording has no such hints and everything else works the same. There is nothing to configure.
+
 ## Troubleshooting
 
 | What happens | Cause and remedy |
@@ -195,4 +199,5 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 - The service's identifier of a bot is never shown or logged.
 - An ended bot stays in the user's history list for seven days and is then removed. The recording stays like any other recording.
 - The audio also stays in the meeting-bot service's storage (with Vexa Lite, the volume `vexa-lite-storagedata`) until it is removed there.
+- The names of the participants and their speaking times are stored with the recording and deleted with it. Whoever can open the recording sees the names in the speaker dialog. **Identify from conversation** and automatic labelling from the conversation send them to the configured text model with the transcript. They are not written to the log or sent in a webhook.
 - User webhooks receive `meeting_bot.started`, `meeting_bot.recording`, `meeting_bot.ended` and `meeting_bot.failed` (see [Webhooks](webhooks.md)); the audit log records `meeting_bot.created`, `meeting_bot.left` and `meeting_bot.failed` (see [Audit log](audit-log.md)).

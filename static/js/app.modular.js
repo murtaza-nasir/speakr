@@ -949,6 +949,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const modalSpeakers = ref([]);
             const regenerateSummaryAfterSpeakerUpdate = ref(true);
             const voiceSuggestions = ref({});
+            const meetingSuggestions = ref({});
             const loadingVoiceSuggestions = ref(false);
 
             // --- DateTime Picker State ---
@@ -2124,7 +2125,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 shareToDelete, showShareDeleteModal, recordingToDelete, recordingToReset,
                 reprocessType, reprocessRecording, reprocessPromptVariables, isAutoIdentifying, asrReprocessOptions,
                 speakerMap, speakerColorMap, modalSpeakers, regenerateSummaryAfterSpeakerUpdate,
-                voiceSuggestions, loadingVoiceSuggestions,
+                voiceSuggestions, meetingSuggestions, loadingVoiceSuggestions,
 
                 // DateTime Picker
                 showDateTimePicker, pickerMonth, pickerYear, pickerHour, pickerMinute,
