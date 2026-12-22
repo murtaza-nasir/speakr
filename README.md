@@ -258,12 +258,12 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 
 ## Latest Release (v0.12.13)
 
-- Faster: the recording list is loaded first when Speakr is opened, with fewer requests. Text search, semantic search, bulk actions and the filters on the Ask Ambrose page are faster, and less memory is used for them.
+- Faster: the recording list is loaded first when Speakr is opened, with fewer requests. Text search, semantic search, bulk actions and the filters on the Ask Ambrose page are faster, with lower memory use.
 - The lite image is about 20% smaller.
-- Fixed: the results of an earlier search could replace the newer ones, and an update of the recording list could open another recording or close the upload dialog.
+- Fixed: newer search results could be replaced by those of an earlier search, and another recording could be opened or the upload dialog closed when the recording list was updated.
 - Fixed: in the bubble view, other speakers with "me" in their name, such as James, were shown as the current user.
 - Shared recordings: only the tags and folders that can be used are offered in the menus.
-- Automatic deletion: when it is not recorded who added a group tag before v0.12.12, a recording is no longer deleted earlier because of this tag. The owner can remove the tag and add it again to apply the full retention period.
+- Automatic deletion: for some group tags added before v0.12.12, there is no record of who added the tag. Recordings are no longer deleted earlier because of such a tag. To apply the full retention period, the owner can remove the tag and add the tag again.
 - The installation guide and other pages of the documentation are corrected.
 
 ### v0.12.12
