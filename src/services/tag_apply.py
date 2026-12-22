@@ -161,8 +161,9 @@ def share_scope_refusal(tags, *, recording=None, owner_id=None, sharing_enabled=
 def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
     """Put tags on recording in the given order, after its last tag (no commit).
 
-    A tag already on the recording, or repeated in tags, is skipped. Each new
-    row gets added_at, and a group tag shares the recording as
+    A tag already on the recording, or repeated in tags, is skipped; when the
+    owner puts on a tag that someone else had put there, it becomes the
+    owner's and takes part in the retention (adopt_tag). Each new row gets added_at, and a group tag shares the recording as
     apply_tag_shares says. Returns the tags added. by_owner: whether the
     recording's owner puts the tags on; it is stored with each row.
     sharing_enabled is the caller's ENABLE_INTERNAL_SHARING (None reads
@@ -178,6 +179,8 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
     added = []
     for tag in tags:
         if tag is None or tag.id in present:
+            if tag is not None and by_owner:
+                adopt_tag(recording, tag)
             continue
         present.add(tag.id)
         order += 1
@@ -186,6 +189,17 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
         apply_tag_shares(recording, tag, sharing_enabled=sharing_enabled)
         added.append(tag)
     return added
+
+
+def adopt_tag(recording, tag):
+    """Record that the recording's owner put a tag on it that someone else
+    had put there (no commit). Returns whether that is new."""
+    from src.models import RecordingTag
+    row = db.session.get(RecordingTag, (recording.id, tag.id))
+    if row is None or row.applied_by_owner is not False:
+        return False
+    row.applied_by_owner = True
+    return True
 
 
 def detach_tags(recording, tags):

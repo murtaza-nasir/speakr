@@ -2776,8 +2776,12 @@ def update_recording(recording_id):
             db.session.rollback()
             return jsonify(api_error(error_key)), 403
         # A move that shares the recording needs the share scope on a scoped
-        # token, as tagging does; a refusal leaves every field as it was.
-        refusal = share_refusal(assign_folder(recording, target))
+        # token, as tagging does, and one that ends its protection the delete
+        # scope; a refusal leaves every field as it was.
+        from src.services.retention import DeleteScopeWatch
+        watch = DeleteScopeWatch()
+        watch.note(recording)
+        refusal = share_refusal(assign_folder(recording, target)) or watch.refusal()
         if refusal is not None:
             db.session.rollback()
             return refusal
@@ -3402,8 +3406,15 @@ def add_tags_to_recording(recording_id):
     if refusal is not None:
         return refusal
 
+    from src.services.retention import DeleteScopeWatch
+    watch = DeleteScopeWatch()
+    watch.note(recording)
     added_tags = [{'id': tag.id, 'name': tag.name} for tag in attach_tags(
         recording, wanted, by_owner=is_owner(recording, current_user))]
+    refusal = watch.refusal()
+    if refusal is not None:
+        db.session.rollback()
+        return refusal
 
     db.session.commit()
 
@@ -3468,11 +3479,18 @@ def replace_recording_tags(recording_id):
     if refusal is not None:
         return refusal
 
+    from src.services.retention import DeleteScopeWatch
+    watch = DeleteScopeWatch()
+    watch.note(recording)
     # Added first, so a share that a removed group tag gave and an added one
     # still gives is kept (#570, #582)
     attach_tags(recording, added, by_owner=is_owner(recording, current_user))
     removed = [t.id for t in detach_tags(recording, removable)]
     db.session.flush()
+    refusal = watch.refusal()
+    if refusal is not None:
+        db.session.rollback()
+        return refusal
     rows = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
     if has_recording_access(recording, current_user, require_edit=True):
         # The listed tags in their order, then the tags that stay
@@ -3509,9 +3527,16 @@ def remove_tag_from_recording(recording_id, tag_id):
     if error_key:
         return jsonify(api_error(error_key)), 403
 
+    from src.services.retention import DeleteScopeWatch
+    watch = DeleteScopeWatch()
+    watch.note(recording)
     # The shares the tag gave end with it (#570, #582)
     if not detach_tags(recording, [tag]):
         return jsonify(api_error('tag_not_on_recording')), 404
+    refusal = watch.refusal()
+    if refusal is not None:
+        db.session.rollback()
+        return refusal
     db.session.commit()
 
     return jsonify({'success': True, 'message': translate('server.apiMessage.tagRemoved')})
@@ -4623,6 +4648,8 @@ def batch_update_recordings():
         r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
     } if recording_ids else {}
     results = []
+    from src.services.retention import DeleteScopeWatch
+    watch = DeleteScopeWatch()
     for recording_id in recording_ids:
         recording = recs_by_id.get(recording_id)
         if not recording or not has_recording_access(recording, current_user):
@@ -4641,6 +4668,8 @@ def batch_update_recordings():
                 continue
 
         try:
+            if 'folder_id' in updates or add_tags or updates.get('remove_tag_ids'):
+                watch.note(recording)
             if 'is_inbox' in flags or 'is_highlighted' in flags:
                 # Per user, as on the single PATCH (#599)
                 set_user_recording_status(
@@ -4688,10 +4717,11 @@ def batch_update_recordings():
             results.append({'id': recording_id, 'success': False,
                             'error': unexpected_error_body(e)['error']})
 
-    # A move that shares a recording needs the share scope on a scoped
-    # token; a refusal changes none of the recordings.
+    # A move that shares a recording needs the share scope on a scoped token,
+    # and a tag or move that lets one be deleted earlier the delete scope; a
+    # refusal changes none of the recordings.
     from src.services.folder_assign import share_refusal
-    refusal = share_refusal(folder_shares_created)
+    refusal = share_refusal(folder_shares_created) or watch.refusal()
     if refusal is not None:
         db.session.rollback()
         return refusal

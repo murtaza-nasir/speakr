@@ -233,7 +233,7 @@ ADMIN_NOT_AUDITED = {
 
 _RECORDING_DATA = re.compile(r'\bRecording\b|TranscriptChunk|ProcessingJob|\.recordings\b|process_recording_chunks|'
                              r'process_auto_deletion|delete_recording_completely|build_overview|'
-                             r'\bjob_actions\b|\badmin_jobs\b')
+                             r'\bjob_actions\b|\badmin_jobs\b|\bsource_recordings\b')
 # is_admin in the view, or a helper that gives administrators more rights:
 # the delete rule of recording_deletion (an admin deletes any recording
 # through API v1, and is not bound by users_can_delete).

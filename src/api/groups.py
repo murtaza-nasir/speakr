@@ -28,7 +28,7 @@ def _group_fields_error(data):
     return None
 from src.services import audit
 from src.services.auto_shares import drop_stale_auto_shares, ensure_recipient_state
-from src.services.retention import is_recording_exempt_from_deletion
+from src.services.retention import keep_as_before, keeping_state, source_recordings
 from src.auth.permissions import CREATE_GROUPS, group_has_grant, set_group_grant, user_can
 from sqlalchemy.exc import IntegrityError
 
@@ -391,21 +391,16 @@ def delete_team(group_id):
     # creators they would stay on recordings of other members, whose owners
     # could neither see nor remove them.
     tags, folders = list(group.tags), list(group.folders)
-    recordings = {rt.recording for tag in tags for rt in tag.recording_associations if rt.recording is not None}
-    recordings.update(recording for folder in folders for recording in folder.recordings)
-    protected = [recording for recording in recordings if is_recording_exempt_from_deletion(recording)]
+    states = {recording: keeping_state(recording) for recording in source_recordings(tags, folders)}
     for source in (*tags, *folders):
         db.session.delete(source)
     db.session.flush()
     db.session.delete(group)
     # The group's tags and folders no longer share anything (#570)
     drop_stale_auto_shares(user_ids=member_ids)
-    # A recording that only the group protected from deletion stays protected:
-    # a deletion cannot be undone, and its owner may turn the protection off.
-    for recording in protected:
-        db.session.expire(recording)
-        if not is_recording_exempt_from_deletion(recording):
-            recording.deletion_exempt = True
+    # A recording that only the group protected from deletion, or kept for
+    # longer, is exempt from now on
+    keep_as_before(states)
     audit.record_in_tx('group.deleted', group_id=group_id)
     db.session.commit()
 

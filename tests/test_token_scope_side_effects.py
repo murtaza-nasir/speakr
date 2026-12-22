@@ -203,3 +203,104 @@ def test_voice_data_needs_delete(owner):
     with app.app_context():
         assert db.session.get(Speaker, b)
     assert _call(uid, ['delete'], 'POST', f'/speakers/{a}/clear-embeddings').status_code == 200
+
+
+# --- a tag or a folder on a recording: how long it is kept -----------------
+
+def _tagged(uid, *tags, **fields):
+    rid = _recording(uid, **fields)
+    with app.app_context():
+        for order, tag in enumerate(tags, 1):
+            db.session.add(RecordingTag(recording_id=rid, tag_id=tag, order=order, applied_by_owner=True))
+        db.session.commit()
+    return rid
+
+
+def _on(rid):
+    with app.app_context():
+        r = db.session.get(Recording, rid)
+        return {t.tag_id for t in r.tag_associations}, r.folder_id
+
+
+def _both(uid, method, path, body, unchanged):
+    """The request needs the delete scope, and a refusal changes nothing."""
+    before = unchanged()
+    _needs(_call(uid, ['read', 'write'], method, path, json=body), 'delete')
+    assert unchanged() == before
+    assert _call(uid, ['write', 'delete'], method, path, json=body).status_code == 200
+    assert unchanged() != before
+
+
+@pytest.mark.parametrize('how', ['post', 'put', 'batch'])
+def test_a_tag_with_a_period_is_put_on_only_with_delete(owner, how):
+    uid, _ = owner
+    short = _add(Tag, name=uuid.uuid4().hex[:8], user_id=uid, retention_days=1)
+    plain, protecting = (_add(Tag, name=uuid.uuid4().hex[:8], user_id=uid, **f)
+                         for f in ({}, {'protect_from_deletion': True}))
+    rid = _recording(uid)
+
+    def request(tag):
+        if how == 'batch':
+            return 'PATCH', '/recordings/batch', {'recording_ids': [rid], 'updates': {'add_tag_ids': [tag]}}
+        return how.upper(), f'/recordings/{rid}/tags', {'tag_ids': [tag]}
+    method, path, body = request(plain)
+    assert _call(uid, ['write'], method, path, json=body).status_code == 200
+    _both(uid, *request(short), lambda: _on(rid))
+    # On a protected recording the period deletes nothing
+    kept = _tagged(uid, protecting)
+    assert _call(uid, ['write'], 'POST', f'/recordings/{kept}/tags', json={'tag_ids': [short]}).status_code == 200
+
+
+@pytest.mark.parametrize('how', ['delete', 'put', 'batch'])
+def test_a_protecting_tag_is_taken_off_only_with_delete(owner, how):
+    uid, _ = owner
+    tag = _add(Tag, name=uuid.uuid4().hex[:8], user_id=uid, protect_from_deletion=True)
+    rid = _tagged(uid, tag)
+    _both(uid, *{'delete': ('DELETE', f'/recordings/{rid}/tags/{tag}', None),
+                 'put': ('PUT', f'/recordings/{rid}/tags', {'tag_ids': []}),
+                 'batch': ('PATCH', '/recordings/batch',
+                           {'recording_ids': [rid], 'updates': {'remove_tag_ids': [tag]}})}[how], lambda: _on(rid))
+
+
+@pytest.mark.parametrize('how', ['patch', 'batch'])
+def test_a_recording_leaves_a_protecting_folder_only_with_delete(owner, how):
+    uid, _ = owner
+    protecting, plain = (_add(Folder, name=uuid.uuid4().hex[:8], user_id=uid, protect_from_deletion=p)
+                         for p in (True, False))
+    for target in (None, plain):
+        rid = _recording(uid, folder_id=protecting)
+        _both(uid, 'PATCH', *((f'/recordings/{rid}', {'folder_id': target}) if how == 'patch' else (
+            '/recordings/batch', {'recording_ids': [rid], 'updates': {'folder_id': target}})), lambda: _on(rid))
+    rid = _recording(uid, folder_id=plain)
+    assert _call(uid, ['write'], 'PATCH', f'/recordings/{rid}', json={'folder_id': None}).status_code == 200
+
+
+def test_ending_a_period_longer_than_the_global_one_needs_delete(owner, monkeypatch):
+    from src.services import retention
+    uid, _ = owner
+    monkeypatch.setattr(retention, 'GLOBAL_RETENTION_DAYS', 30, raising=False)
+    for days, needed in ((365, True), (7, False)):
+        tag = _add(Tag, name=uuid.uuid4().hex[:8], user_id=uid, retention_days=days)
+        r = _call(uid, ['write'], 'PUT', f'/tags/{tag}', json={'retention_days': None})
+        if needed:
+            _needs(r, 'delete')
+        else:
+            assert r.status_code == 200, r.get_json()
+
+
+def test_a_merge_leaves_an_unusable_sharing_tag_behind_without_share(owner, monkeypatch):
+    uid, _ = owner
+    with app.app_context():
+        other = make_user('other')
+        group = Group(name=f'g_{uuid.uuid4().hex[:8]}')
+        db.session.add(group)
+        db.session.commit()
+        db.session.add(GroupMembership(group_id=group.id, user_id=other.id, role='member'))
+        db.session.commit()
+        other_id, group_id = other.id, group.id
+    tag = _add(Tag, name=uuid.uuid4().hex[:8], user_id=other_id, group_id=group_id, auto_share_on_apply=True)
+    ids = [_tagged(uid, tag), _recording(uid)]
+    monkeypatch.setattr('src.services.recording_merge._validate_sources',
+                        lambda user, ids, storage, **kw: [db.session.get(Recording, i) for i in ids])
+    r = _call(uid, ['write'], 'POST', '/recordings/merge', json={'recording_ids': ids})
+    assert r.status_code == 200, r.get_json()

@@ -64,7 +64,7 @@ app, through API v1 or by a speaker rename or merge. `fields_changed` uses these
 | `title`, `participants`, `notes`, `summary`, `meeting_date`, `folder_id` | that field |
 | `transcript` | the transcript text or its speaker names |
 | `speakers` | which name each diarization label shows |
-| `tags` | a tag was added, removed or reordered |
+| `tags` | a tag was added, removed or reordered; a change of a personal tag is sent only to webhooks of the tag's owner |
 | `external_refs` | the webhook owner's external references |
 | `events` | extracted calendar events changed |
 | `is_inbox`, `is_highlighted`, `is_archived` | the owner's flags |

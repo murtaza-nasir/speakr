@@ -763,13 +763,23 @@ OWNER_ONLY_FIELDS = frozenset({
 
 def _recipient_data(event_type, data):
     """data of a recording.* event for a recipient of the recording, or None
-    when the event is the owner's alone: a change to owner-only fields, or a
-    public link created or revoked."""
+    when the event is the owner's alone, as a public link created or revoked
+    is. Owner-only fields are left out of fields_changed."""
     if event_type.startswith('recording.share.'):
         return None
     if event_type != 'recording.updated' or 'fields_changed' not in data:
         return data
-    fields = [field for field in data['fields_changed'] if field not in OWNER_ONLY_FIELDS]
+    return dict(data, fields_changed=[field for field in data['fields_changed'] if field not in OWNER_ONLY_FIELDS])
+
+
+def _viewer_fields(data, viewer, tag_owners):
+    """data with 'tags' in fields_changed also for a viewer whose personal
+    tags changed, or None when nothing the viewer sees changed."""
+    if 'fields_changed' not in data:
+        return data
+    fields = list(data['fields_changed'])
+    if viewer in tag_owners and 'tags' not in fields:
+        fields = sorted([*fields, 'tags'])
     return dict(data, fields_changed=fields) if fields else None
 
 
@@ -796,10 +806,11 @@ def _shared_targets(session, event_type, data):
     return [(wh, wh.user_id) for wh in hooks if event_type in wh.event_list]
 
 
-def enqueue_event(session, user_id, event_type, data):
+def enqueue_event(session, user_id, event_type, data, tag_owners=frozenset()):
     """Write one pending delivery per subscribed webhook through ``session``
     and commit it: the owner's webhooks, and recipients' webhooks that ask for
-    shared recordings. Returns the number of deliveries written or merged."""
+    shared recordings. Returns the number of deliveries written or merged.
+    tag_owners: the users whose personal tags on the recording changed."""
     subscriptions = session.query(Webhook).filter_by(user_id=user_id, enabled=True).all()
     targets = [(w, user_id) for w in subscriptions if event_type in w.event_list]
     recipient_data = _recipient_data(event_type, data) if isinstance(data, dict) else None
@@ -824,7 +835,9 @@ def enqueue_event(session, user_id, event_type, data):
             else:
                 viewer_data = dict(_with_updated_at(session, event_type, recipient_data, viewer),
                                    owner_user_id=user_id)
-            per_user[viewer] = viewer_data
+            per_user[viewer] = _viewer_fields(viewer_data, viewer, tag_owners)
+        if per_user[viewer] is None:
+            continue
         if _deliver_one(session, wh, viewer, event_type, per_user[viewer], event_id, first_attempt_at):
             created += 1
     if created:

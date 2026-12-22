@@ -3631,12 +3631,16 @@ def add_tag_to_recording(recording_id):
         # tag, with view access; a group tag needs a member who owns the
         # recording, or an admin of the group with edit and re-share
         # permission (#578, #579).
-        from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
+        from src.services.tag_apply import adopt_tag, attach_tags, share_scope_refusal, tag_apply_error
         error_key = tag_apply_error(current_user, recording, tag)
         if error_key:
             return jsonify(api_error(error_key)), 403
 
         if RecordingTag.query.filter_by(recording_id=recording_id, tag_id=tag.id).first():
+            # The owner may take over a tag that someone else put on
+            if is_owner(recording, current_user) and adopt_tag(recording, tag):
+                db.session.commit()
+                return jsonify({'success': True, 'recording': _web_recording(recording), 'tag': tag.to_dict()})
             return jsonify(api_error('tag_already_on_recording')), 400
 
         refusal = share_scope_refusal([tag], recording=recording, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)

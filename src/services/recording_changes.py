@@ -81,7 +81,7 @@ def _child_recording_ids(session):
     owner's view. Shares and a recipient's own state
     move updated_at but fire no recording.updated for the owner (None).
     """
-    from src.models import Event, InternalShare, RecordingAttachment, RecordingTag, SharedRecordingState
+    from src.models import Event, InternalShare, RecordingAttachment, RecordingTag, SharedRecordingState, Tag
     kinds = [(RecordingTag, 'tags'), (Event, 'events'), (InternalShare, None),
              (SharedRecordingState, None), (RecordingAttachment, 'attachments')]
     try:
@@ -100,6 +100,13 @@ def _child_recording_ids(session):
                         # References are private: only the owner's own tell
                         # the owner's webhooks something changed.
                         fields.add(('external_refs', getattr(obj, 'user_id', None)))
+                    elif field == 'tags':
+                        # A personal tag is private to its owner, a group tag
+                        # is seen by everyone who sees the recording's tags.
+                        with session.no_autoflush:
+                            tag = session.get(Tag, obj.tag_id) if obj.tag_id is not None else obj.tag
+                        personal = tag is not None and tag.group_id is None
+                        fields.add(('tags', tag.user_id) if personal else 'tags')
                     elif field:
                         fields.add(field)
     return ids
@@ -165,8 +172,9 @@ def _before_flush(session, flush_context, instances):
             if rec is not None and rec not in session.new:
                 rec.updated_at = now
                 plain = {f for f in fields if isinstance(f, str)}
-                if any(isinstance(f, tuple) and f[1] == rec.user_id for f in fields):
+                if ('external_refs', rec.user_id) in fields:
                     plain.add('external_refs')
+                plain.update(f for f in fields if isinstance(f, tuple) and f[0] == 'tags')
                 changes.setdefault(rid, set()).update(plain)
 
         for obj in session.deleted:
@@ -217,10 +225,12 @@ def _after_commit(session):
     for rid, columns in changes.items():
         fields = sorted({WEBHOOK_FIELD_NAMES.get(c, c) for c in columns
                          if c in WEBHOOK_FIELD_NAMES or c in ('tags', 'events', 'external_refs', 'attachments')})
-        if fields and rid in facts:
+        # The users whose personal tags changed: 'tags' is named to them alone
+        tag_owners = {c[1] for c in columns if isinstance(c, tuple)}
+        if (fields or tag_owners) and rid in facts:
             user_id, title, updated_at = facts[rid]
             events.append((user_id, {'recording_id': rid, 'title': title, 'fields_changed': fields,
-                                     'updated_at': updated_at}))
+                                     'updated_at': updated_at}, tag_owners))
     if not events:
         return
     try:
@@ -228,8 +238,8 @@ def _after_commit(session):
         if not _global_enabled():
             return
         with Session(bind=session.get_bind()) as webhook_session:
-            for user_id, data in events:
-                enqueue_event(webhook_session, user_id, 'recording.updated', data)
+            for user_id, data, tag_owners in events:
+                enqueue_event(webhook_session, user_id, 'recording.updated', data, tag_owners=tag_owners)
     except Exception as e:  # webhooks never undo or fail the change itself
         import logging
         logging.getLogger(__name__).warning(f"recording.updated webhook not queued: {e}")

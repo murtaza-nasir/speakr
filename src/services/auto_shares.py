@@ -272,6 +272,8 @@ def sync_source_shares(source, previous_state, sharing_enabled=None):
     from src.models import Tag
     if sharing_state(source) == previous_state:
         return 0, 0
+    if isinstance(source, Tag) and source.group_id is None:
+        _leave_other_owners(source)
     if isinstance(source, Tag):
         from src.services.tag_sharing import apply_tag_shares
         recordings = [association.recording for association in source.recording_associations]
@@ -284,6 +286,26 @@ def sync_source_shares(source, previous_state, sharing_enabled=None):
     for recording in recordings:
         created += apply(recording, source, sharing_enabled=sharing_enabled)
     return removed, created
+
+
+def _leave_other_owners(tag):
+    """Take a group tag that became personal off the recordings of others than
+    its owner, who could neither see nor remove it; no commit. A recording
+    that the tag protected, or kept for longer, is exempt from now on."""
+    from src.services.retention import keep_as_before
+    from src.services.tag_apply import detach_tags
+    days = tag.retention_days or 0
+    protects = bool(tag.protect_from_deletion or days == -1)
+    states = {}
+    for association in list(tag.recording_associations):
+        recording = association.recording
+        if recording is None or is_owner(recording, tag.user_id):
+            continue
+        # Only a tag the owner put on, or may have, counted (retention.py)
+        if association.applied_by_owner is not False and (protects or days > 0):
+            states[recording] = (protects, days if days > 0 else None)
+        detach_tags(recording, [tag])
+    keep_as_before(states)
 
 
 def share_settings_scope_refusal(source, previous_state):

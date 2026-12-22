@@ -91,7 +91,12 @@ def retention_scope_refusal(source, previous_state=(False, None)):
     """
     was_protected, old_days = previous_state
     protected, days = retention_state(source)
-    if protected or not (was_protected or (days is not None and (old_days is None or days < old_days))):
+    if protected:
+        return None
+    shorter = days is not None and (old_days is None or days < old_days)
+    # Without a period of its own, the global one applies
+    ended = days is None and old_days is not None and 0 < _self.GLOBAL_RETENTION_DAYS < old_days
+    if not (was_protected or shorter or ended):
         return None
     from src.utils.token_auth import missing_scope_refusal
     return missing_scope_refusal('delete')
@@ -156,6 +161,69 @@ def get_retention_days_for_recording(recording):
 
     return None
 
+
+
+def keeping_state(recording):
+    """(kept, days): whether the recording is exempt from auto-deletion, and
+    the retention period that applies to it (None: none)."""
+    return is_recording_exempt_from_deletion(recording), get_retention_days_for_recording(recording)
+
+
+def is_kept_less(recording, before):
+    """Whether the recording is now deleted earlier than its keeping_state
+    before said: it is no longer exempt, or its period is new or shorter."""
+    was_kept, old_days = before
+    db.session.flush()
+    db.session.expire(recording)
+    kept, days = keeping_state(recording)
+    if kept:
+        return False
+    return was_kept or (days is not None and (old_days is None or days < old_days))
+
+
+def keep_as_before(states):
+    """Exempt each recording that is now kept less than its state in states
+    ({recording: keeping_state}) says; no commit.
+
+    For a tag or folder that goes for a reason the recording's owner did not
+    choose, such as the deletion of a group or an account: a deletion cannot
+    be undone, and the owner may turn the exemption off.
+    """
+    for recording, before in states.items():
+        if is_kept_less(recording, before):
+            recording.deletion_exempt = True
+    db.session.flush()
+
+
+def source_recordings(tags, folders):
+    """The recordings that carry one of the tags or sit in one of the folders."""
+    recordings = {rt.recording for tag in tags for rt in tag.recording_associations if rt.recording is not None}
+    recordings.update(recording for folder in folders for recording in folder.recordings)
+    return recordings
+
+
+class DeleteScopeWatch:
+    """Whether a request of an API token without the delete scope makes a
+    recording be deleted earlier, by a tag or a folder.
+
+    note(recording) before its tags or folder change; refusal() after the
+    changes and before the commit gives the 403, or None. The caller rolls
+    back on a refusal. Sessions and tokens with the scope always pass.
+    """
+
+    def __init__(self):
+        from src.utils.token_auth import missing_scope_refusal
+        self._answer = missing_scope_refusal('delete')
+        self._states = {}
+
+    def note(self, recording):
+        if self._answer is not None and recording not in self._states:
+            self._states[recording] = keeping_state(recording)
+
+    def refusal(self):
+        if any(is_kept_less(recording, before) for recording, before in self._states.items()):
+            return self._answer
+        return None
 
 
 def process_auto_deletion():

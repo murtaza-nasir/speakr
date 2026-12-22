@@ -536,6 +536,9 @@ def admin_update_user(user_id):
             if existing and existing.id != user.id:
                 return jsonify(api_error('email_exists')), 400
             user.email = new_email
+            # A reset link went to the old address
+            user.password_reset_token = None
+            user.password_reset_sent_at = None
     
     if 'password' in data and data['password']:
         user.password = bcrypt.generate_password_hash(data['password']).decode('utf-8')
@@ -544,6 +547,9 @@ def admin_update_user(user_id):
         # For another account this is a reset, as with the emailed link
         if user.id != current_user.id:
             revoke_api_tokens(user)
+        # A reset link sent before no longer works
+        user.password_reset_token = None
+        user.password_reset_sent_at = None
         # A new password ends any login lock on the account (#529)
         login_lock.clear_failures(user.id)
 
@@ -690,10 +696,23 @@ def admin_delete_user(user_id):
     # Groups the user created keep existing without a creator (#576)
     Group.query.filter_by(created_by=user_id).update({'created_by': None}, synchronize_session=False)
 
+    # The group tags and folders the user made go with the account. The
+    # recordings of other members keep their protection, and the shares these
+    # tags and folders gave end.
+    from src.models import Folder, Tag
+    from src.services.auto_shares import drop_stale_auto_shares
+    from src.services.retention import keep_as_before, keeping_state, source_recordings
+    states = {recording: keeping_state(recording) for recording in source_recordings(
+        Tag.query.filter(Tag.user_id == user_id, Tag.group_id.isnot(None)),
+        Folder.query.filter(Folder.user_id == user_id, Folder.group_id.isnot(None)))}
+
     audit.record_in_tx('admin.user.deleted', target_user_id=user_id,
                        details={'username': user.username, 'recordings_deleted': len(recordings)})
     # Delete user (cascade will handle remaining related data including chunks/embeddings)
     db.session.delete(user)
+    keep_as_before(states)
+    if states:
+        drop_stale_auto_shares(recording_ids=[recording.id for recording in states])
     db.session.commit()
     if recordings:
         cleanup_orphaned_speakers_quietly()
@@ -719,6 +738,12 @@ def admin_toggle_admin(user_id):
     user = db.session.get(User, user_id)
     if not user:
         return jsonify(api_error('user_not_found')), 404
+
+    # An API token gives nobody the administrator right, as on the edit route
+    if not user.is_admin:
+        refusal = browser_session_refusal()
+        if refusal:
+            return refusal
 
     # Guard against demoting the last remaining admin (defence in depth; the
     # self-status check above already prevents the acting admin demoting itself).

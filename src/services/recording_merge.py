@@ -363,9 +363,10 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     from flask import has_request_context
     if has_request_context():
         from src.services.folder_assign import folder_share_refusal
-        from src.services.tag_apply import share_scope_refusal
+        from src.services.tag_apply import share_scope_refusal, tag_use_error
+        # A tag the user may not use stays behind (below)
         refusal = folder_share_refusal(first_folder, user.id) or share_scope_refusal(
-            [tag for rec in recordings for tag in rec.tags], owner_id=user.id)
+            [tag for rec in recordings for tag in rec.tags if not tag_use_error(user.id, tag)], owner_id=user.id)
         if refusal is not None:
             raise MergeScopeError(refusal)
 

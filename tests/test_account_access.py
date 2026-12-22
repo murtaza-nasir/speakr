@@ -138,6 +138,21 @@ def test_a_password_set_by_an_administrator_ends_the_tokens_of_another_account_o
     assert _me(app.test_client(), own) == admin
 
 
+def test_a_reset_link_ends_with_a_password_or_address_set_by_an_administrator():
+    _, admin_email = _account(is_admin=True)
+    client = _sign_in(admin_email)
+    for body in ({'password': OTHER}, {'email': f'{uuid.uuid4().hex[:8]}@local.test'}):
+        uid, _ = _account()
+        with app.app_context():
+            user = db.session.get(User, uid)
+            user.password_reset_token, user.password_reset_sent_at = uuid.uuid4().hex, datetime.utcnow()
+            db.session.commit()
+        assert client.put(f'/admin/users/{uid}', json=body).status_code == 200
+        with app.app_context():
+            user = db.session.get(User, uid)
+            assert user.password_reset_token is None and user.password_reset_sent_at is None
+
+
 # --- the first link to an external identity ----------------------------------------
 
 def _with_everything(uid):
@@ -258,6 +273,7 @@ def test_a_token_changes_no_sign_in(stale_cookie):
         client.put(f'/admin/users/{other}', headers=token, json={'password': OTHER}),
         client.put(f'/admin/users/{uid}', headers=token, json={'email': 'x@evil.test'}),
         client.put(f'/admin/users/{other}', headers=token, json={'is_admin': True}),
+        client.post(f'/admin/users/{other}/toggle-admin', headers=token),
         client.post('/admin/users', headers=token, json={
             'username': name, 'email': f'{name}@local.test', 'password': OTHER, 'is_admin': True}),
     ]

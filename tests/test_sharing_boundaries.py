@@ -910,3 +910,95 @@ def test_an_editors_summary_keeps_the_owners_prompt_variables(people, rec):  # n
     assert stored("editor", {}) == {"agenda": "owner", "place": "owner"}
     assert stored("editor", {"agenda": "editor"}) == {"agenda": "editor", "place": "owner"}
     assert stored("owner", {"agenda": "new"}) == {"agenda": "new"}
+
+
+# --- a tag or folder that goes for a reason the owner did not choose -----------------------------
+
+@pytest.mark.parametrize("settings,exempt", [
+    ({"protect_from_deletion": True}, True), ({"retention_days": -1}, True), ({"retention_days": 365}, True),
+    ({"retention_days": 7}, False), ({}, False)])
+@pytest.mark.parametrize("how", ["group", "account", "personal"])
+def test_no_recording_is_deleted_earlier_when_a_group_tag_goes(people, rec, how, settings, exempt, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(retention, "GLOBAL_RETENTION_DAYS", 30, raising=False)
+    group, tag, _ = make_group(people, "admin", ["owner"], auto_share_on_apply=False, **settings)
+    put_on(rec, tag, True)
+    if how == "account":
+        with app.app_context():
+            maker = User(username="sb" + secrets.token_hex(4), email=f"{secrets.token_hex(6)}@local.test", password="x")
+            db.session.add(maker)
+            db.session.flush()
+            db.session.get(Tag, tag).user_id = maker.id
+            db.session.commit()
+            url = f"/admin/users/{maker.id}"
+        assert call(people, "admin", "delete", url)[0] == 200
+    elif how == "group":
+        assert call(people, "admin", "delete", f"/api/admin/groups/{group}")[0] == 200
+    else:
+        assert call(people, "admin", "put", f"/api/tags/{tag}", {"group_id": None})[0] == 200
+    assert tag not in tags_on(rec)
+    with app.app_context():
+        assert bool(db.session.get(Recording, rec["id"]).deletion_exempt) is exempt
+
+
+def test_the_shares_of_a_group_tag_end_with_the_account_that_made_it(people, rec):  # noqa: F811
+    group, tag, _ = make_group(people, "admin", ["owner"], auto_share_on_apply=True)
+    with app.app_context():
+        maker, reader = (User(username="sb" + secrets.token_hex(4), email=f"{secrets.token_hex(6)}@local.test",
+                              password="x") for _ in range(2))
+        db.session.add_all([maker, reader])
+        db.session.flush()
+        db.session.get(Tag, tag).user_id = maker.id
+        db.session.add(GroupMembership(group_id=group, user_id=reader.id, role="member"))
+        db.session.add(InternalShare(recording_id=rec["id"], owner_id=people["owner"], shared_with_user_id=reader.id,
+                                     source_type="group_tag", source_tag_id=tag))
+        db.session.commit()
+        maker_id, reader_id = maker.id, reader.id
+    put_on(rec, tag, True)
+    assert reader_id in seen_by(rec)
+    assert call(people, "admin", "delete", f"/admin/users/{maker_id}")[0] == 200
+    assert reader_id not in seen_by(rec)
+
+
+@pytest.mark.parametrize("url", ["/api/recordings/{}/tags", "/api/v1/recordings/{}/tags"])
+def test_the_owner_takes_over_a_protecting_tag_someone_else_put_on(people, rec, url):  # noqa: F811
+    _, tag, _ = make_group(people, "editor", ["owner"], protect_from_deletion=True)
+    put_on(rec, tag, False)
+    assert kept(rec)[0] is False
+    body = {"tag_id": tag}
+    assert call(people, "owner", "post", url.format(rec["id"]), body)[0] == 200
+    assert kept(rec)[0] is True
+
+
+def test_a_webhook_hears_of_a_personal_tag_only_from_its_owner(people, rec):  # noqa: F811
+    group, shared_tag, _ = make_group(people, "editor", ["owner"], auto_share_on_apply=False)
+    with app.app_context():
+        InternalShare.query.filter_by(recording_id=rec["id"], shared_with_user_id=people["viewer"]).one()
+        hooks = {}
+        for who in ("owner", "viewer", "editor"):
+            hook = Webhook(user_id=people[who], name="sb", url="https://example.invalid/", secret="s", enabled=True,
+                           include_shared=True, events=json.dumps(["recording.updated"]))
+            db.session.add(hook)
+            db.session.flush()
+            hooks[hook.id] = who
+        db.session.commit()
+
+    def told():
+        with app.app_context():
+            rows = WebhookDelivery.query.filter(WebhookDelivery.webhook_id.in_(hooks)).all()
+            result = {hooks[d.webhook_id] for d in rows if "tags" in json.loads(d.payload)["data"]["fields_changed"]}
+            for d in rows:
+                assert json.loads(d.payload)["data"]["fields_changed"]
+                db.session.delete(d)
+            db.session.commit()
+            return result
+
+    url = f"/api/recordings/{rec['id']}/tags"
+    with patch("src.services.webhook_dispatch._global_enabled", return_value=True):
+        for who in ("owner", "viewer"):
+            tag = personal(people, who)
+            assert call(people, who, "post", url, {"tag_id": tag})[0] == 200
+            assert told() == {who}
+            assert call(people, who, "delete", f"{url}/{tag}")[0] == 200
+            assert told() == {who}
+        assert call(people, "owner", "post", url, {"tag_id": shared_tag})[0] == 200
+        assert told() == {"owner", "viewer", "editor"}
