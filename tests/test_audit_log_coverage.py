@@ -104,6 +104,7 @@ NOT_AUDITED = {
     'events.get_recording_events': 'requested with every view in the web interface (recording.viewed)',
     'recordings.index': 'the page shell; the content is read through get_recording_detail',
     # Organization and personal state, not content
+    'recordings.get_recording_options': 'ids of the usable tags and folders',
     'recordings.add_tag_to_recording': 'tag assignment',
     'recordings.remove_tag_from_recording': 'tag assignment',
     'recordings.reorder_recording_tags': 'tag order',
