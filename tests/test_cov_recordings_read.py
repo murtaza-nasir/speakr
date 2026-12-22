@@ -3,7 +3,7 @@ and AUTHORIZATION paths in src/api/recordings.py.
 
 Scope (this file owns the read/delete/authz side; the upload/write path lives
 elsewhere):
-  - list recordings (simple + paginated, owner-scoped, filters, pagination)
+  - list recordings (legacy redirect + paginated, owner-scoped, filters, pagination)
   - get single recording detail / status (owner OK, non-owner denied)
   - audio delivery (local send_file path, s3 redirect, deleted/missing audio,
     secure download filename)
@@ -43,6 +43,7 @@ Run:
 import os
 import sys
 import json
+import logging
 import uuid
 import tempfile
 from contextlib import contextmanager
@@ -252,28 +253,11 @@ def other():
 
 
 # =========================================================================== #
-# LIST: /recordings  (simple list, owner-scoped)
+# LIST: /recordings (legacy redirect) and the paginated list it points to
 # =========================================================================== #
 
-def test_get_recordings_lists_only_owner(owner, other):
-    with _db():
-        u = db.session.get(User, owner)
-        o = db.session.get(User, other)
-        mine = make_recording(u, title="mine-A")
-        theirs = make_recording(o, title="theirs-A")
-        mine_id, theirs_id = mine.id, theirs.id
-
-    c = new_client()
-    login(c, owner)
-    resp = c.get("/recordings")
-    assert resp.status_code == 200
-    ids = {r["id"] for r in resp.get_json()}
-    assert mine_id in ids
-    assert theirs_id not in ids
-
-
 def test_simple_recording_list_does_not_render_markdown(owner):
-    """The compatibility list keeps the HTML keys but does no Markdown work."""
+    """The paginated list carries no HTML keys and does no Markdown work."""
     with _db():
         u = db.session.get(User, owner)
         first = make_recording(u, title="md-one", summary="## Summary\n\n**bold**")
@@ -286,22 +270,48 @@ def test_simple_recording_list_does_not_render_markdown(owner):
     c = new_client()
     login(c, owner)
     with patch("src.models.recording.md_to_html") as md_to_html:
-        resp = c.get("/recordings")
+        resp = c.get("/api/recordings?per_page=100")
 
     assert resp.status_code == 200
-    rows = {r["id"]: r for r in resp.get_json()}
+    rows = {r["id"]: r for r in resp.get_json()["recordings"]}
     assert mine <= set(rows)
     for recording_id in mine:
-        assert rows[recording_id]["notes_html"] == ""
-        assert rows[recording_id]["summary_html"] == ""
+        assert "notes_html" not in rows[recording_id]
+        assert "summary_html" not in rows[recording_id]
     md_to_html.assert_not_called()
 
 
-def test_get_recordings_unauthenticated_returns_empty_array():
+def test_legacy_recordings_redirects_without_query_string(owner):
+    c = new_client()
+    login(c, owner)
+    resp = c.get("/recordings")
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "/api/recordings"
+
+
+def test_legacy_recordings_redirect_forwards_query_string_and_logs_without_values(owner, caplog):
+    c = new_client()
+    login(c, owner)
+    with caplog.at_level(logging.WARNING):
+        resp = c.get("/recordings?per_page=5&page=2&tag=a&tag=b&q=sentinel-value")
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "/api/recordings?per_page=5&page=2&tag=a&tag=b&q=sentinel-value"
+    assert sum(record.levelno == logging.WARNING
+               and "Legacy GET /recordings redirected to /api/recordings" in record.getMessage()
+               for record in caplog.records) == 1
+    assert "sentinel-value" not in caplog.text
+
+
+def test_legacy_recordings_redirect_unauthenticated_ends_at_401():
+    """Anonymous callers no longer get 200 []: the redirect lands on the
+    login-protected paginated endpoint, which answers 401 JSON."""
     c = new_client()
     resp = c.get("/recordings")
-    assert resp.status_code == 200
-    assert resp.get_json() == []
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "/api/recordings"
+    followed = c.get("/recordings", follow_redirects=True)
+    assert followed.status_code == 401
+    assert followed.get_json()["code"] == "authentication_required"
 
 
 # =========================================================================== #
