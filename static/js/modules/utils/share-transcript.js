@@ -10,6 +10,7 @@
  * can use the same window (composables/transcript-view.js).
  */
 
+import { isOwnSpeaker } from './speaker-labels.js';
 import { segmentRuns } from './transcript-window.js';
 
 // The speaker colors of the recording page: one per speaker in order of
@@ -17,7 +18,6 @@ import { segmentRuns } from './transcript-window.js';
 export const SPEAKER_COLOR_COUNT = 16;
 
 const speakerColor = (index) => `speaker-color-${(index % SPEAKER_COLOR_COUNT) + 1}`;
-const isMe = (name) => typeof name === 'string' && name.toLowerCase().includes('me');
 
 /** The rows of the bubble view: consecutive segments of one speaker. */
 export function bubbleRows(segments) {
@@ -25,7 +25,7 @@ export function bubbleRows(segments) {
     let last;
     (segments || []).forEach((segment) => {
         if (!rows.length || segment.speakerId !== last) {
-            rows.push({ speaker: segment.speaker, color: segment.color, isMe: isMe(segment.speaker), bubbles: [] });
+            rows.push({ speaker: segment.speaker, color: segment.color, isMe: isOwnSpeaker(segment.speaker), bubbles: [] });
             last = segment.speakerId;
         }
         rows[rows.length - 1].bubbles.push({

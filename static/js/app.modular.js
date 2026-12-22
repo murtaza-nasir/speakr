@@ -30,6 +30,7 @@ import { useRecordingOptions } from './modules/composables/recording-options.js'
 import { usePWA } from './modules/composables/pwa.js';
 import { useNotifications } from './modules/composables/notifications.js';
 import { scrollSegmentIntoView, useTranscriptView } from './modules/composables/transcript-view.js';
+import { isOwnSpeaker } from './modules/utils/speaker-labels.js';
 import { segmentRuns } from './modules/utils/transcript-window.js';
 import { useBulkSelection } from './modules/composables/bulk-selection.js';
 import { useBulkOperations } from './modules/composables/bulk-operations.js';
@@ -2611,7 +2612,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             bubbleRows.push({
                                 speaker: segment.speaker,
                                 color: segment.color,
-                                isMe: segment.speaker && (typeof segment.speaker === 'string') && segment.speaker.toLowerCase().includes('me'),
+                                isMe: isOwnSpeaker(segment.speaker, currentUserName.value),
                                 bubbles: []
                             });
                             lastBubbleSpeakerId = segment.speakerId;
@@ -2732,7 +2733,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 speaker: segment.speaker,
                                 color: segment.color,
                                 bubbles: [],
-                                isMe: segment.speaker && segment.speaker.toLowerCase().includes('me')
+                                isMe: isOwnSpeaker(segment.speaker, currentUserName.value)
                             };
                         }
                         currentRow.bubbles.push({

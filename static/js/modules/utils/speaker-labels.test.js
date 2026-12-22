@@ -1,11 +1,27 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SPEAKER_WORDS, isGenericSpeakerLabel, isRealSpeakerName, normalizeLabel, realSpeakers } from './speaker-labels.js';
+import { SPEAKER_WORDS, isGenericSpeakerLabel, isOwnSpeaker, isRealSpeakerName, normalizeLabel, realSpeakers } from './speaker-labels.js';
 import { isPlaceholderSpeaker, nextSpeakerLabel } from '../asr-editor/helpers.js';
 
 // The table the Python rule (src/utils/speaker_labels.py) is tested against.
 const cases = JSON.parse(readFileSync(new URL('../../../../tests/fixtures/speaker_label_cases.json', import.meta.url), 'utf8'));
 const locale = (code) => JSON.parse(readFileSync(new URL(`../../../locales/${code}.json`, import.meta.url), 'utf8'));
+
+describe('isOwnSpeaker', () => {
+    it.each(['me', 'Me', 'Me (Dana)', 'Dana/me'])('%j is the viewer', (name) => {
+        expect(isOwnSpeaker(name)).toBe(true);
+    });
+
+    it.each(['James', 'Carmen', 'Mehmet', 'Jérôme', '', undefined, null])('%j is not', (name) => {
+        expect(isOwnSpeaker(name)).toBe(false);
+        expect(isOwnSpeaker(name, 'Dana Reyes')).toBe(false);
+    });
+
+    it('takes the name of the account, in any case', () => {
+        expect(isOwnSpeaker('dana reyes', 'Dana Reyes')).toBe(true);
+        expect(isOwnSpeaker('Dana', 'Dana Reyes')).toBe(false);
+    });
+});
 
 describe('isGenericSpeakerLabel', () => {
     it('has a table to check', () => {

@@ -49,6 +49,13 @@ export function isRealSpeakerName(name) {
     return typeof name === 'string' && name.trim() !== '' && !isGenericSpeakerLabel(name);
 }
 
+/** True for the viewer's own bubbles: the word "me" in the name, or the name of the account. */
+export function isOwnSpeaker(name, accountName = '') {
+    if (typeof name !== 'string') return false;
+    const text = normalizeLabel(name);
+    return text.split(/[^\p{L}\p{M}\p{N}]+/u).includes('me') || (text !== '' && text === normalizeLabel(accountName));
+}
+
 /** The saved speakers ([{ name }]) that carry a real name. */
 export function realSpeakers(speakers) {
     return (Array.isArray(speakers) ? speakers : []).filter((speaker) => speaker && isRealSpeakerName(speaker.name));
