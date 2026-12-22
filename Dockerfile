@@ -115,7 +115,7 @@ COPY src src
 RUN tailwindcss -c tailwind.config.js -i static/css/tailwind.input.css -o static/css/tailwind.css --minify
 
 ###############################################################################
-# Stage 4: JS - bundle the module entries of the pages into static/dist with
+# Stage 4: JS and CSS - minify the stylesheets, and bundle the module entries of the pages into static/dist with
 # the standalone esbuild binary (no Node.js): ES modules with code splitting,
 # content-hashed names, source maps and the manifest the templates read
 # (src/utils/js_bundle.py). The binary comes from the npm registry package
@@ -148,6 +148,16 @@ WORKDIR /build
 COPY scripts/build_js.sh scripts/
 COPY static/js static/js
 RUN ESBUILD_BIN=/usr/local/bin/esbuild scripts/build_js.sh
+
+# The stylesheets, minified. Their font URLs get the ?v= of the release, with
+# which the browser keeps a file (src/utils/static_cache.py).
+COPY VERSION ./
+COPY static/css static/css
+COPY --from=builder /app/static/vendor/css/fontawesome.min.css static/vendor/css/
+RUN rm static/css/tailwind.input.css && \
+    esbuild static/css/*.css static/css/themes/*.css --minify --charset=utf8 --log-level=warning \
+        --outdir=static/css --outbase=static/css --allow-overwrite && \
+    sed -i "s/\.woff2/&?v=$(cat VERSION)/g" static/css/themes/*.css static/vendor/css/fontawesome.min.css
 
 ###############################################################################
 # Stage 5: Speaker model - the CAM++ model of the local speaker embeddings
@@ -207,6 +217,10 @@ COPY --from=builder /app/static/vendor /app/static/vendor
 # part of it: the license of Speakr, the list of the third-party components
 # and the license texts and notices that are not installed with a component.
 COPY . .
+
+# Minified stylesheets (see the js-stage above)
+COPY --from=js-stage /build/static/css /app/static/css
+COPY --from=js-stage /build/static/vendor/css /app/static/vendor/css
 
 # Compiled Tailwind stylesheet (not in git; see the css-stage above)
 COPY --from=css-stage /build/static/css/tailwind.css /app/static/css/tailwind.css

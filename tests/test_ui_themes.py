@@ -22,7 +22,7 @@ from sqlalchemy import inspect
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.app import app, db
+from src.app import _app_version, app, db
 from src.config import ui_themes
 from src.models import User
 
@@ -211,7 +211,8 @@ def test_an_available_theme_with_a_stylesheet_is_linked(user, classic_available,
     monkeypatch.setattr(ui_themes.UiTheme, "stylesheet",
                         property(lambda self: "css/themes/classic.css" if self.id == "classic" else None))
     page = _client(user).get("/").get_data(as_text=True)
-    assert _themes_json(page) == {"default": "", "classic": "/static/css/themes/classic.css"}
+    # With the version, so the browser keeps the file (src/utils/static_cache.py).
+    assert _themes_json(page) == {"default": "", "classic": f"/static/css/themes/classic.css?v={_app_version}"}
 
 
 # ---------------------------------------------------------------- the picker

@@ -67,7 +67,7 @@ These tools are used to build an image or the documentation, and are not part of
 | Tool | License | Use |
 |---|---|---|
 | [Tailwind CSS CLI][tailwind] | MIT | Compiles `static/css/tailwind.css` |
-| [esbuild][esbuild] | MIT | Bundles the JavaScript of the application into `static/dist/` |
+| [esbuild][esbuild] | MIT | Bundles the JavaScript of the application into `static/dist/` and minifies its stylesheets |
 | [uv][uv] | Apache-2.0 or MIT | Writes the lock files |
 | [MkDocs][mkdocs] | BSD-2-Clause | Builds the documentation site |
 | [Material for MkDocs][material] | MIT | Theme of the documentation site; its styles, scripts and icons are part of the published site |

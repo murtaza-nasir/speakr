@@ -891,7 +891,7 @@ def inject_ui_themes():
     from src.utils.localization import translate
 
     def static_url(path):
-        return url_for('static', filename=path) if has_request_context() else '/static/' + path
+        return url_for('static', filename=path, v=_app_version) if has_request_context() else '/static/' + path
 
     available = ui_themes.available_themes()
     signed_in = has_request_context() and current_user.is_authenticated
