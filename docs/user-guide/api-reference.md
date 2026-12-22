@@ -1536,6 +1536,24 @@ DELETE /api/v1/speakers/{id}
 
 **Scope:** `delete`
 
+### Merge Speakers
+
+```http
+POST /api/v1/speakers/merge
+```
+
+**Scope:** `write`
+
+```json
+{
+  "target_id": 5,
+  "source_ids": [6, 7],
+  "preview": false
+}
+```
+
+The speakers in `source_ids` are merged into the speaker `target_id` and then deleted. Their voice samples and quotes are added to that speaker, and their name is replaced in your recordings. With `"preview": true`, the result is described and nothing is changed.
+
 ### Identify Voices
 
 ```http

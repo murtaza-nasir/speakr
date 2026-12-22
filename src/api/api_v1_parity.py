@@ -425,7 +425,20 @@ PARITY_OPENAPI_PATHS = {
     '/speakers/merge': {
         'post': {
             'tags': ['Speakers'],
-            'summary': 'Merge one speaker profile into another',
+            'summary': 'Merge speaker profiles into one',
+            'description': 'The voice samples and quotes of the source speakers are added to the target speaker, their name is replaced in the recordings, and the source speakers are deleted. With preview set to true, the result is described and nothing is changed.',
+            'requestBody': {
+                'required': True,
+                'content': {'application/json': {'schema': {
+                    'type': 'object',
+                    'required': ['target_id', 'source_ids'],
+                    'properties': {
+                        'target_id': {'type': 'integer', 'description': 'The speaker to keep'},
+                        'source_ids': {'type': 'array', 'items': {'type': 'integer'}, 'description': 'The speakers to merge into it'},
+                        'preview': {'type': 'boolean', 'default': False},
+                    },
+                }}},
+            },
             'responses': {'200': {'description': 'Speakers merged'}},
         },
     },
@@ -905,8 +918,8 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @require_scope('write')
     @login_required
     def v1_merge_speakers():
-        from src.api.speakers import merge_speakers
-        return merge_speakers()
+        from src.api.speakers import merge_speaker_profiles
+        return merge_speaker_profiles()
 
     @bp.route('/recordings/<int:recording_id>/speakers/suggestions', methods=['GET'])
     @require_scope('read')
