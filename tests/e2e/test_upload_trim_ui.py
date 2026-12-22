@@ -124,6 +124,8 @@ def test_a_queued_range_is_checked_in_the_browser_and_kept_by_the_server(browser
                 break
             time.sleep(1)
         assert convert == ["completed"], f"the convert job did not finish: {convert}"
+        # The loop read the recording before the job list, so its values can be from before the end of the job
+        record = page.request.get(f"{BASE}/api/recordings/{recording_id}").json()
         print(f"\nupload with range 2-7 of a 10 s file: recording {recording_id} is {record.get('audio_duration')!r} s, "
               f"{record.get('file_size')!r} bytes, {record.get('mime_type')!r}, status {record.get('status')!r}")
         assert abs(float(record["audio_duration"]) - 5.0) < 0.3, record.get("audio_duration")
