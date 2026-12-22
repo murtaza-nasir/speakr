@@ -154,12 +154,12 @@
 {% endcall %}
 
 {% call phone_sheet('folder', "t('folderManagement.moveToFolder')") %}
-    <button type="button" class="ph-row" :class="{ 'is-on': !selectedRecording.folder_id }" data-phone-folder-option=""
+    <button v-if="canLeaveFolder" type="button" class="ph-row" :class="{ 'is-on': !selectedRecording.folder_id }" data-phone-folder-option=""
             @click="assignFolderToRecording(selectedRecording.id, null); closePhoneSheet()">
         <i class="fas fa-ban" aria-hidden="true"></i><span class="ph-row__label" v-text="t('folderManagement.noFolder')"></span>
         <span v-if="!selectedRecording.folder_id" class="ph-row__val"><i class="fas fa-check" aria-hidden="true"></i></span>
     </button>
-    <button v-for="folder in availableFolders" :key="folder.id" type="button" class="ph-row"
+    <button v-for="folder in foldersForRecording" :key="folder.id" type="button" class="ph-row"
             :class="{ 'is-on': selectedRecording.folder_id == folder.id }" :data-phone-folder-option="folder.id"
             @click="assignFolderToRecording(selectedRecording.id, folder.id); closePhoneSheet()">
         <i class="fas fa-folder" aria-hidden="true" :style="[{ color: getFolderMarkColor(folder.id) }, folderIndentStyle(folder)]"></i>

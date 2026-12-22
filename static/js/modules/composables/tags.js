@@ -15,6 +15,7 @@ export function useTags({
     showEditTagsModal,
     editingRecording,
     tagSearchFilter,
+    canApplyTag = () => true,
     showToast,
     setGlobalError
 }) {
@@ -38,7 +39,7 @@ export function useTags({
 
     const filteredAvailableTagsForModal = computed(() => {
         if (!editingRecording.value) return [];
-        const availableTagsForRec = getAvailableTagsForRecording(editingRecording.value);
+        const availableTagsForRec = getAvailableTagsForRecording(editingRecording.value).filter(canApplyTag);
         if (!tagSearchFilter.value) return availableTagsForRec;
 
         const filter = tagSearchFilter.value.toLowerCase();

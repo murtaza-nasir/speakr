@@ -1076,3 +1076,55 @@ def test_a_webhook_hears_of_a_personal_tag_only_from_its_owner(people, rec):  # 
             assert told() == {who}
         assert call(people, "owner", "post", url, {"tag_id": shared_tag})[0] == 200
         assert told() == {"owner", "viewer", "editor"}
+
+
+# --- the interface offers what the server accepts ----------------------------------------------------
+
+@pytest.mark.parametrize("who", ["owner", "viewer", "editor", "resharer", "gadmin", "member"])
+def test_every_offered_tag_and_folder_is_accepted_and_no_other(people, rec, who):  # noqa: F811
+    """GET /options against the answers of the routes that make the change."""
+    url = f"/api/recordings/{rec['id']}"
+    own_tag, own_folder = personal(people, who), personal(people, who, Folder)
+    asked = {own_tag}, {own_folder, None}
+    for settings in ({"auto_share_on_apply": True}, {"protect_from_deletion": True}):
+        for admin, members in ((who, ["target"]), ("target", [who]), ("target", [])):
+            _, tag, folder = make_group(people, admin, members, **settings)
+            asked[0].add(tag)
+            asked[1].add(folder)
+    with app.app_context():
+        held = next(iter(asked[0] - {own_tag}))
+    put_on(rec, held, True)
+
+    def reset():
+        with app.app_context():
+            RecordingTag.query.filter(RecordingTag.recording_id == rec["id"], RecordingTag.tag_id.in_(
+                asked[0])).delete(synchronize_session=False)
+            before = InternalShare.query.filter(InternalShare.recording_id == rec["id"],
+                                                InternalShare.id.notin_(shares))
+            before.delete(synchronize_session=False)
+            db.session.commit()
+        put_on(rec, held, True)
+        put_in(rec, None)
+
+    with app.app_context():
+        shares = [s.id for s in InternalShare.query.filter_by(recording_id=rec["id"])]
+    status, offered = call(people, who, "get", f"{url}/options")
+    assert status == 200
+    for tag in asked[0] - {held}:
+        ok = call(people, who, "post", f"{url}/tags", {"tag_id": tag})[0] == 200
+        assert ok == (tag in offered["tag_ids"]), tag
+        reset()
+    assert held not in offered["tag_ids"]
+    if held in offered["removable_tag_ids"]:
+        assert call(people, who, "delete", f"{url}/tags/{held}")[0] == 200
+        reset()
+    else:
+        assert call(people, who, "delete", f"{url}/tags/{held}")[0] in (403, 404)
+    for folder in asked[1]:
+        ok = call(people, who, "put", f"{url}/folder", {"folder_id": folder})[0] == 200
+        assert ok == (offered["no_folder"] if folder is None else folder in offered["folder_ids"]), folder
+        reset()
+
+
+def test_options_of_a_recording_are_hidden_from_a_stranger(people, rec):  # noqa: F811
+    assert call(people, "stranger", "get", f"/api/recordings/{rec['id']}/options")[0] == 404

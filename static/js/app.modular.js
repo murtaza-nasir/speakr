@@ -26,6 +26,7 @@ import { useSpeakerModal } from './modules/composables/speaker-modal.js';
 import { useChat } from './modules/composables/chat.js';
 import { createChatThreads, clearThreadsOnSignOut, threadKey } from './modules/composables/chat-threads.js';
 import { useTags } from './modules/composables/tags.js';
+import { useRecordingOptions } from './modules/composables/recording-options.js';
 import { usePWA } from './modules/composables/pwa.js';
 import { useNotifications } from './modules/composables/notifications.js';
 import { scrollSegmentIntoView, useTranscriptView } from './modules/composables/transcript-view.js';
@@ -3076,6 +3077,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const chatComposable = useChat(state, { ...utils, processedTranscription });
             const pwaComposable = usePWA(state, utils);
             const notificationsComposable = useNotifications(state, utils);
+            const recordingOptions = useRecordingOptions({ selectedRecording, availableFolders });
             const tagsComposable = useTags({
                 recordings,
                 availableTags,
@@ -3083,6 +3085,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 showEditTagsModal,
                 editingRecording,
                 tagSearchFilter,
+                canApplyTag: recordingOptions.canApplyTag,
                 showToast,
                 setGlobalError
             });
@@ -5610,6 +5613,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...speakersComposable,
                 ...speakerModalComposable,
                 ...chatComposable,
+                ...recordingOptions,
                 ...tagsComposable,
                 ...foldersComposable,
                 ...pwaComposable,

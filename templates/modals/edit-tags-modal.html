@@ -27,7 +27,7 @@
                         <span class="mr-1 text-xs font-normal">${index + 1}.</span>
                         <i v-if="tag.group_id" class="fas fa-users mr-1.5 text-xs"></i>
                         <span v-if="tag.group_id" class="font-normal">${ tag.group_name }: </span>${ tag.name }
-                        <button type="button" @click.stop="removeTagFromRecording(tag.id)" class="ml-2 hover:opacity-80"
+                        <button v-if="canRemoveTag(tag)" type="button" @click.stop="removeTagFromRecording(tag.id)" class="ml-2 hover:opacity-80"
                                 :title="t('tagsModal.removeTagNamed', { name: tag.name })"
                                 :aria-label="t('tagsModal.removeTagNamed', { name: tag.name })">
                             <i class="fas fa-times text-xs"></i>

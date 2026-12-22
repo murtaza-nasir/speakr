@@ -3601,6 +3601,44 @@ def chat_with_transcription():
             e, _recording, extra_sources=[v for v in (_data.get('message'),) if isinstance(v, str)])}), 500
 
 
+@recordings_bp.route('/api/recordings/<int:recording_id>/options', methods=['GET'])
+@login_required
+def get_recording_options(recording_id):
+    """The tags and folders the caller may use on this recording, as ids.
+
+    tag_ids can be put on and removable_tag_ids taken off (tag_apply.py),
+    folder_ids are the folders it may go into, and no_folder says whether it
+    may leave its folder (folder_assign.py). The interface offers these, so
+    it has no copy of the rules.
+    """
+    from src.models import Folder, GroupMembership
+    from src.services.folder_assign import folder_assign_error, folders_enabled
+    from src.services.recording_access import EDIT, can
+    from src.services.tag_apply import tag_apply_error, tag_remove_error
+    recording = db.session.get(Recording, recording_id)
+    if not recording or not has_recording_access(recording, current_user):
+        return jsonify(api_error('recording_not_found')), 404
+
+    groups = [g for (g,) in db.session.query(GroupMembership.group_id).filter_by(user_id=current_user.id)]
+
+    def usable(model):
+        return model.query.filter(db.or_(
+            db.and_(model.group_id.is_(None), model.user_id == current_user.id), model.group_id.in_(groups)))
+
+    tags = {tag.id: tag for tag in usable(Tag)}
+    on = {tag.id: tag for tag in recording.get_visible_tags(current_user)}
+    may_move = folders_enabled() and can(current_user, recording, EDIT)
+    folders = [folder for folder in usable(Folder)] if may_move else []
+    denied = 'target_folder_access_denied'
+    return jsonify({
+        'tag_ids': sorted(i for i, tag in tags.items()
+                          if i not in on and not tag_apply_error(current_user, recording, tag)),
+        'removable_tag_ids': sorted(i for i, tag in on.items() if not tag_remove_error(current_user, recording, tag)),
+        'folder_ids': sorted(f.id for f in folders if not folder_assign_error(recording, f, current_user, denied)),
+        'no_folder': may_move and not folder_assign_error(recording, None, current_user, denied),
+    })
+
+
 # --- Tag Management for Recordings ---
 
 @recordings_bp.route('/api/recordings/<int:recording_id>/tags', methods=['POST'])

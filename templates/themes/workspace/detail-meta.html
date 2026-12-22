@@ -37,14 +37,14 @@
                     <div v-if="showHeaderFolderMenu"
                          data-header-folder-dropdown
                          class="ws-menu absolute left-0 top-full mt-1 min-w-[12rem] max-h-72 overflow-y-auto z-50">
-                        <button @click="assignFolderToRecording(selectedRecording.id, null); showHeaderFolderMenu = false"
+                        <button v-if="canLeaveFolder" @click="assignFolderToRecording(selectedRecording.id, null); showHeaderFolderMenu = false"
                                 class="ws-menu__item"
                                 :class="!selectedRecording.folder_id ? 'is-current' : ''">
                             <i class="fas fa-ban w-4 text-center text-[var(--text-muted)]"></i>
                             <span class="flex-1 truncate">${ t('folderManagement.noFolder') }</span>
                             <i v-if="!selectedRecording.folder_id" class="fas fa-check text-xs text-[var(--text-accent)]"></i>
                         </button>
-                        <button v-for="folder in availableFolders" :key="folder.id"
+                        <button v-for="folder in foldersForRecording" :key="folder.id"
                                 @click="assignFolderToRecording(selectedRecording.id, folder.id); showHeaderFolderMenu = false"
                                 class="ws-menu__item"
                                 :class="selectedRecording.folder_id == folder.id ? 'is-current' : ''">
