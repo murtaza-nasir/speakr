@@ -27,7 +27,7 @@ import src.tasks.processing as proc
 from src.app import app
 from src.utils.ffmpeg_utils import FFmpegNotFoundError
 
-from tests.test_video_task_paths import ORIGINAL, task  # noqa: F401  (fixture)
+from tests.video_pipeline_support import ORIGINAL, task  # noqa: F401  (fixture)
 
 
 # --- the check of a retained video for fragments ---------------------------------------------------------

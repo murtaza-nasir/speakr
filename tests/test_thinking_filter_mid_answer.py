@@ -20,8 +20,15 @@ from src.app import app  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services.thinking_filter import ThinkingFilter, split_thinking  # noqa: E402
 from src.transcription_prompts import clean_llm_response  # noqa: E402
-from tests.test_inquire_agent import (  # noqa: E402,F401  (data, env_agent are fixtures)
-    FakeLLM, USER_CTX, data, env_agent, parse_events, text_chunk, tool_chunk)
+from tests.inquire_agent_support import (  # noqa: E402,F401  (data, env_agent are fixtures)
+    FakeLLM,
+    USER_CTX,
+    data,
+    env_agent,
+    parse_events,
+    text_chunk,
+    tool_chunk,
+)
 
 ALL_TAGS = ['think', 'thinking', 'thought', 'thoughts', 'reasoning']
 # The tags the mid-reply rule returns as text when they never close.

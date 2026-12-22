@@ -46,8 +46,8 @@ from src.api.recording_sessions import (
     cleanup_expired_sessions,
 )
 
-from tests.test_cov_recordings_write import _cleanup, _mk_user, _upload_mocks
-from tests.test_recording_sessions import _login
+from tests.recordings_write_support import _cleanup, _mk_user, _upload_mocks
+from tests.support import login_clearing as _login
 
 app.config["WTF_CSRF_ENABLED"] = False
 

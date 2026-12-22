@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.test_connector_architecture import reset_registry
+from tests.support import reset_registry
 
 
 @pytest.fixture

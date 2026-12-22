@@ -29,8 +29,7 @@ from src.services import inquire_agent as ia  # noqa: E402
 from src.services import inquire_tools  # noqa: E402
 from src.services import llm  # noqa: E402
 from src.services.thinking_filter import ThinkingFilter, split_thinking  # noqa: E402
-from tests.test_cov_inquire import (  # noqa: E402,F401  (client is a fixture)
-    _llm_msg, _login, _make_user, _sse_events, _stream_chunks, client)
+from tests.inquire_support import _llm_msg, _login, _make_user, _sse_events, _stream_chunks, client  # noqa: E402,F401  (client is a fixture)
 
 
 @pytest.fixture

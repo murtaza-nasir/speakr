@@ -20,7 +20,6 @@ import os
 import sqlite3
 
 import pytest
-from flask import Flask
 from sqlalchemy import inspect
 
 from src.database import db
@@ -28,8 +27,7 @@ from src.init_db import initialize_database
 from src.models import User, Recording
 
 
-FIXTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "schemas")
-FIXTURES = sorted(f for f in os.listdir(FIXTURE_DIR) if f.endswith(".sql"))
+from tests.upgrade_support import FIXTURE_DIR, FIXTURES, _fixture_app
 
 # Columns whose values must survive an upgrade. Seeded only where the fixture
 # already has them, so one list covers every version.
@@ -49,18 +47,6 @@ REALISTIC = {
 }
 
 
-def _fixture_app(db_path):
-    """A second Flask app bound to the fixture database.
-
-    Flask-SQLAlchemy supports one db instance across several apps, so this runs
-    the real initialize_database() against an arbitrary file without disturbing
-    the suite-wide app that conftest configured.
-    """
-    app = Flask(f"upgrade_test_{os.path.basename(db_path)}")
-    app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
-    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-    db.init_app(app)
-    return app
 
 
 def _seed(db_path):

@@ -16,10 +16,8 @@ from src.models import Recording, User
 from src.services import transcript_corrections as rules
 from src.services.transcription import TranscriptionResponse, TranscriptionSegment
 from src.utils import system_settings
-from tests.test_chunk_voice_matching import _run_chunked
-from tests.test_diarization_label_normalization import (  # noqa: F401
-    _FakeConnector, _chunks, _incognito, _ingest, recording,
-)
+from tests.diarization_support import _run_chunked
+from tests.diarization_support import _FakeConnector, _chunks, _incognito, _ingest, recording  # noqa: E402,F401  (recording is a fixture)
 
 
 def plain(text, value):

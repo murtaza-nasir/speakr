@@ -20,11 +20,11 @@ import src.api.api_v1 as api_v1_module
 import src.api.groups as groups_module
 import src.api.recordings as recordings_module
 import src.api.tags as tags_module
-from src.app import app, db
+from src.app import db
 from src.models import (Folder, Group, GroupMembership, InternalShare, Recording, RecordingTag,
-                        SharedRecordingState, Tag, User)
+                        Tag, User)
 
-from tests.test_folder_group_shares import _client, _shares, team  # noqa: F401  (fixture)
+from tests.folder_shares_support import _client, _shares, team  # noqa: F401  (fixture)
 
 
 @pytest.fixture(autouse=True)
@@ -33,19 +33,11 @@ def _sharing_on(monkeypatch):
         monkeypatch.setattr(module, "ENABLE_INTERNAL_SHARING", True, raising=False)
 
 
-def _state(recording_id, user_id):
-    return SharedRecordingState.query.filter_by(recording_id=recording_id, user_id=user_id).all()
+from tests.folder_shares_support import _state, _leftover_state, _can_read, _into_folder, _second_group, _drop_second_group
 
 
-def _leftover_state(recording_id, user_id, notes="my notes"):
-    """A state row as a revoked manual share leaves it: no share, notes kept."""
-    db.session.add(SharedRecordingState(recording_id=recording_id, user_id=user_id,
-                                        is_inbox=False, is_highlighted=False, personal_notes=notes))
-    db.session.commit()
 
 
-def _can_read(user, recording_id):
-    return _client(user).get(f"/api/recordings/{recording_id}").status_code == 200
 
 
 # --- #571 ------------------------------------------------------------------
@@ -107,8 +99,6 @@ def test_sync_shares_after_revoked_share_reuses_state(team):
 
 # --- #570 ------------------------------------------------------------------
 
-def _into_folder(t, r, f):
-    assert _client(t["owner"]).put(f"/api/recordings/{r.id}/folder", json={"folder_id": f.id}).status_code == 200
 
 
 def test_removed_member_loses_folder_share(team):
@@ -398,37 +388,8 @@ def test_cleanup_removes_only_unfounded_auto_shares(team):
 
 # --- #586: a folder's group changes; the new group's members get the share ---
 
-def _second_group(t, roles=("member",)):
-    """A group the owner administers, with new users of the given roles."""
-    other = Group(name=f"g5_{uuid.uuid4().hex[:8]}")
-    db.session.add(other)
-    users = []
-    for _role in roles:
-        s = uuid.uuid4().hex[:8]
-        users.append(User(username=f"nc_{s}", email=f"nc_{s}@local.test", password="x"))
-    db.session.add_all(users)
-    db.session.commit()
-    db.session.add(GroupMembership(user_id=t["owner"].id, group_id=other.id, role="admin"))
-    db.session.add_all([GroupMembership(user_id=u.id, group_id=other.id, role=role) for u, role in zip(users, roles)])
-    db.session.commit()
-    return other, users
 
 
-def _drop_second_group(other, users, recording_ids):
-    db.session.rollback()
-    ids = [u.id for u in users]
-    InternalShare.query.filter(InternalShare.recording_id.in_(recording_ids),
-                               InternalShare.shared_with_user_id.in_(ids)).delete(synchronize_session=False)
-    SharedRecordingState.query.filter(SharedRecordingState.recording_id.in_(recording_ids),
-                                      SharedRecordingState.user_id.in_(ids)).delete(synchronize_session=False)
-    Folder.query.filter(Folder.group_id == other.id).update({"group_id": None})
-    # A tag moved into the second group would be removed with it on PostgreSQL
-    # (foreign keys are enforced there), while recordings still carry it.
-    Tag.query.filter(Tag.group_id == other.id).update({"group_id": None})
-    GroupMembership.query.filter_by(group_id=other.id).delete()
-    Group.query.filter_by(id=other.id).delete()
-    User.query.filter(User.id.in_(ids)).delete(synchronize_session=False)
-    db.session.commit()
 
 
 def test_changing_folder_group_shares_with_the_new_group(team):

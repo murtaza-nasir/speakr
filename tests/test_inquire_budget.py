@@ -19,9 +19,16 @@ from src.app import app, db  # noqa: E402
 from src.models.token_usage import TokenUsage  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services.token_tracking import token_tracker  # noqa: E402
-from tests.test_inquire_agent import (  # noqa: E402,F401  (data, env_agent are fixtures)
-    FakeLLM, NS, USER_CTX, data, env_agent, nonstream_response, parse_events,
-    text_chunk, tool_chunk,
+from tests.inquire_agent_support import (  # noqa: E402,F401  (data, env_agent are fixtures)
+    FakeLLM,
+    NS,
+    USER_CTX,
+    data,
+    env_agent,
+    nonstream_response,
+    parse_events,
+    text_chunk,
+    tool_chunk,
 )
 
 
@@ -118,8 +125,15 @@ def test_cached_tool_result_does_not_double_count(data, monkeypatch):
 def test_single_shot_streaming_answer_records_usage(monkeypatch):
     """The single-shot (non-agent) answer reads its stream in the route, so
     the route records the usage the stream reported, once."""
-    from tests.test_cov_inquire import (
-        _get_chunk_pair, _llm_msg, _login, _make_chunk, _make_recording, _make_user, _sse_events)
+    from tests.inquire_support import (
+    _get_chunk_pair,
+    _llm_msg,
+    _login,
+    _make_chunk,
+    _make_recording,
+    _make_user,
+    _sse_events,
+)
 
     monkeypatch.setenv('ENABLE_INQUIRE_AGENT', 'false')
     user_id = _make_user()

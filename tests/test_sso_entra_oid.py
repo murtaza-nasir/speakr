@@ -21,9 +21,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tests.test_sso_access_tokens import (  # noqa: E402,F401  (fixtures)
-    CLIENT, ISSUER, _alice, _b64, _bearer, provider, settings, world,
-)
+from tests.sso_support import CLIENT, ISSUER, _alice, _b64, _bearer, provider, settings, world  # noqa: F401  (fixtures)
 
 from src.app import app, db  # noqa: E402
 from src.auth import sso  # noqa: E402

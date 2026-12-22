@@ -64,7 +64,7 @@ def test_tag_defaults_override_owner():
 
 
 def test_folder_fills_gaps_not_covered_by_tag():
-    from tests.test_folder_settings_off import folders_on
+    from tests.folder_settings_support import folders_on
     # A folder's settings apply while folders are on
     with app.app_context(), folders_on():
         user = _mk_user()

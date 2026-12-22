@@ -16,12 +16,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_browser_smoke import (  # noqa: E402,F401
-    browser_page,
-    test_inquire_page,
-    test_main_view,
-    test_settings_pages,
-)
+from test_browser_smoke import test_inquire_page, test_main_view, test_settings_pages  # noqa: E402,F401
+from browser_smoke_support import browser_page  # noqa: E402,F401
 
 # The skip mark of test_browser_smoke.py belongs to that module and does not
 # come along with the imported tests.

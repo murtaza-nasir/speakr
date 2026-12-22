@@ -82,14 +82,7 @@ def clear_env():
         os.environ.pop(key, None)
 
 
-def reset_registry():
-    """Reset the connector registry singleton."""
-    from src.services.transcription import registry
-    registry._registry = None
-    registry.ConnectorRegistry._instance = None
-    registry.ConnectorRegistry._initialized = False
-    registry.ConnectorRegistry._active_connector = None
-    registry.ConnectorRegistry._connector_name = ""
+from tests.support import reset_registry
 
 
 # =============================================================================

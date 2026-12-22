@@ -18,10 +18,8 @@ from src.database import db
 from src.models import APIToken, ProcessingJob, Recording
 from src.services import recording_trim
 
-from tests.test_upload_conversion_job import (  # noqa: F401
-    _run_convert_job, user,
-)
-from tests.test_upload_trim import _post_api, _post_upload, _token, _two_tone_mp3
+from tests.upload_conversion_support import _run_convert_job, user  # noqa: F401  (user is a fixture)
+from tests.upload_trim_support import _post_api, _post_upload, _token, _two_tone_mp3
 
 pytestmark = pytest.mark.skipif(
     not (shutil.which("ffmpeg") and shutil.which("ffprobe")),

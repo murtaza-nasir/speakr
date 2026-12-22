@@ -19,27 +19,14 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tests.test_upgrade_path import FIXTURE_DIR, FIXTURES, _fixture_app
-from src.init_db import initialize_database
+from tests.upgrade_support import FIXTURES
 
 
-def _load(tmp_path, fixture):
-    db_path = str(tmp_path / fixture.replace(".sql", ".db"))
-    con = sqlite3.connect(db_path)
-    con.executescript(open(os.path.join(FIXTURE_DIR, fixture)).read())
-    con.commit()
-    return db_path, con
+from tests.upgrade_support import _load, _columns, _upgrade
 
 
-def _columns(con, table):
-    return {row[1] for row in con.execute(f'PRAGMA table_info("{table}")')}
 
 
-def _upgrade(db_path):
-    app = _fixture_app(db_path)
-    with app.app_context():
-        initialize_database(app)
-    return app
 
 
 def _seed_token(con):

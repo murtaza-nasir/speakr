@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import db
 from src.models import Folder, InternalShare, Recording
 
-from tests.test_folder_group_shares import _client, _shares, team  # noqa: F401  (fixture)
+from tests.folder_shares_support import _client, _shares, team  # noqa: F401  (fixture)
 
 
 @pytest.fixture

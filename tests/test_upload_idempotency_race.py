@@ -24,7 +24,7 @@ from src.init_db import unique_upload_idempotency_key
 from src.models import Recording, Webhook, WebhookDelivery
 from src.services.storage import get_storage_service
 from src.services.storage.service import StorageService
-from tests.test_api_v1_external_refs import _no_media_tools, _upload, world  # noqa: F401
+from tests.api_v1_external_refs_support import _no_media_tools, _upload, world  # noqa: F401
 
 CODEC = {"has_video": False, "audio_codec": "opus", "video_codec": None, "duration": 5.0}
 

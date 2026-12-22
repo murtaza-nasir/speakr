@@ -60,7 +60,7 @@ def _chunks(rec, vectors=None):
 @pytest.fixture(autouse=True)
 def _folders_on():
     """Ambrose names folders and filters by them only while folders are on."""
-    from tests.test_folder_settings_off import folders_on
+    from tests.folder_settings_support import folders_on
     with app.app_context(), folders_on():
         yield
 
@@ -374,7 +374,7 @@ def test_prompt_carries_names_and_search_guidance():
 
 def test_agent_loop_sends_the_names_line(lib, monkeypatch):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from test_inquire_agent import FakeLLM, text_chunk, USER_CTX
+    from inquire_agent_support import FakeLLM, text_chunk, USER_CTX
     monkeypatch.setenv('INQUIRE_AGENT_TOOL_MODE', 'native')
     fake = FakeLLM([[text_chunk('Done. ' * 50)]])
     list(ia.run_inquire_agent(app, lib['owner'], USER_CTX, 'what is tagged?', [], None, {}, llm_call=fake))

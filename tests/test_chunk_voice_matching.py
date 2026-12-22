@@ -14,7 +14,6 @@ SHARED-DB: assertions are scoped to the rows the test made.
 import math
 import os
 import sys
-import time
 import uuid
 from unittest.mock import patch
 
@@ -28,9 +27,7 @@ import src.tasks.processing as proc
 from src.services import voice_profiles as vp
 from src.services.transcription.base import TranscriptionResponse, TranscriptionSegment
 from src.utils import system_settings
-from tests.test_diarization_label_normalization import (  # noqa: F401  (recording is a fixture)
-    _FakeConnector, _chunks, _ingest, _stored, _stored_speakers, recording,
-)
+from tests.diarization_support import _FakeConnector, _chunks, _stored_speakers, recording  # noqa: F401  (recording is a fixture)
 
 LONG = 20.0     # seconds of speech, above the gate
 SHORT = 5.0     # below it
@@ -387,18 +384,7 @@ def test_a_failed_chunk_in_the_middle_does_not_break_the_match(calibrated, tmp_p
 # What a chunked run stores on the recording (#806)
 # ---------------------------------------------------------------------------
 
-def _run_chunked(recording, tmp_path, *responses):
-    connector = _FakeConnector(*responses)
-
-    def run(chunker):
-        chunker.create_chunks.return_value = _chunks(tmp_path, len(responses))
-        with patch('src.audio_chunking.extract_speaker_samples', return_value={}):
-            return proc.transcribe_with_connector(
-                app.app_context(), recording.id, recording.path, 'labels.mp3', time.time(),
-                mime_type='audio/mpeg')
-
-    _ingest(recording, connector, needs_chunking=True, task=run)
-    return _stored(recording.id)
+from tests.diarization_support import _run_chunked
 
 
 def test_a_chunked_run_stores_the_merged_embeddings_and_the_next_run_replaces_them(

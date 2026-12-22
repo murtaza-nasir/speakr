@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import Recording, User
-from tests.test_recording_sessions import _login
+from tests.support import login_clearing as _login
 
 app.config["WTF_CSRF_ENABLED"] = False
 SECRET = "postgresql://speakr:hunter2@db.internal:5432/speakr /srv/app/data/x.db"

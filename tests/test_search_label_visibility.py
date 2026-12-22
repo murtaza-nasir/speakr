@@ -33,8 +33,14 @@ from src.services import embeddings as emb  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services import search_v1  # noqa: E402
 from src.utils.token_auth import hash_token  # noqa: E402
-from tests.test_cov_inquire import (  # noqa: E402,F401  (client is a fixture)
-    _by_operation, _capturing_chat_completion, _login, _rag_router_then, _sse_events, client)
+from tests.inquire_support import (  # noqa: E402,F401  (client is a fixture)
+    _by_operation,
+    _capturing_chat_completion,
+    _login,
+    _rag_router_then,
+    _sse_events,
+    client,
+)
 
 USERS = ('owner', 'member', 'recipient', 'stranger')
 

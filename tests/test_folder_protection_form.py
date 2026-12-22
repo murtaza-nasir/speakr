@@ -22,8 +22,8 @@ import src.api.folders as folders_module
 from src.app import app, db
 from src.models import Folder, Group, GroupMembership, User
 
-from tests.test_folder_group_shares import _client
-from tests.test_folder_settings_off import folders_on
+from tests.folder_shares_support import _client
+from tests.folder_settings_support import folders_on
 
 app.config["WTF_CSRF_ENABLED"] = False
 
