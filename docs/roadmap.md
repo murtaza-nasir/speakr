@@ -10,7 +10,7 @@ and community demand, not strict priority.
 
 ## Shipped releases
 
-Speakr v0.12.9 is the current release. The notes of v0.12.9 and of every earlier
+Speakr v0.12.12 is the current release. The notes of v0.12.12 and of every earlier
 release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
 
 ### v0.10 and v0.11 in brief
@@ -30,6 +30,16 @@ release are on the [GitHub Releases page](https://github.com/murtaza-nasir/speak
 - **v0.12.7 to v0.12.9** completed the API v1 parity for preferences, tags
   and capability flags, added SSO group rules and the attachment extension
   limit, and closed with security fixes and faster pages in v0.12.9.
+- **v0.12.10 to v0.12.12** added optional LDAP and Active Directory sign-in
+  and limited tokens created with a scoped token to its scopes and expiry
+  (v0.12.10); refused uploaded playlists, kept a scoped token's limits with
+  an invalid session cookie, and refused webhook addresses outside the
+  public internet (v0.12.11); and closed with a security release that
+  requires re-share permission to bring a shared recording into a group,
+  requires the `share` and `delete` scopes for indirect sharing and
+  deletion through API tokens, rechecks access when a job is retried or
+  started, and fixes speaker merging in the Android app and API v1
+  (v0.12.12).
 
 ### Shipped in v0.9.0
 

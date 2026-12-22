@@ -1214,11 +1214,11 @@ If an update causes issues, you can rollback by specifying the previous version 
 
 ```yaml
 # The publish workflow tags a release with its version minus the leading `v`,
-# so release v0.12.9 produces learnedmachine/speakr:0.12.9.
-image: learnedmachine/speakr:0.12.9  # Replace with your previous version
+# so release v0.12.12 produces learnedmachine/speakr:0.12.12.
+image: learnedmachine/speakr:0.12.12  # Replace with your previous version
 ```
 
-The tag has to exist in the registry. The release workflow publishes `<version>`, `sha-<short SHA>` and `latest` for the full image (and `lite`, `<version>-lite` and `sha-<short SHA>-lite` for the lite image); it does not publish `v<version>`, so `learnedmachine/speakr:v0.12.9` is not published by it. Check Docker Hub or the Actions run before pinning a tag you are unsure about.
+The tag has to exist in the registry. The release workflow publishes `<version>`, `sha-<short SHA>` and `latest` for the full image (and `lite`, `<version>-lite` and `sha-<short SHA>-lite` for the lite image); it does not publish `v<version>`, so `learnedmachine/speakr:v0.12.12` is not published by it. Check Docker Hub or the Actions run before pinning a tag you are unsure about.
 
 ## Troubleshooting Common Issues
 
