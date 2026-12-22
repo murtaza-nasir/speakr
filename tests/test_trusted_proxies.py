@@ -1,6 +1,6 @@
 """TRUSTED_PROXIES limits X-Forwarded-* to listed peers (#498, #501).
 
-Unset keeps the old behaviour: the headers are read from any peer.
+Unset, the headers are read from peers of a private network only.
 """
 
 import os
@@ -34,9 +34,26 @@ def _probe(peer, env):
                                        environ_overrides={"REMOTE_ADDR": peer}).get_json()
 
 
-def test_unset_list_keeps_the_old_default():
-    seen = _probe("198.51.100.5", {})
+PRIVATE_PEERS = ("127.0.0.1", "10.1.2.3", "172.18.0.3", "192.168.1.9", "100.64.0.7", "169.254.1.1", "::1",
+                 "fd00::3", "fe80::1%eth0", "::ffff:172.18.0.3", "")
+PUBLIC_PEERS = ("93.184.216.34", "172.32.0.1", "100.128.0.1", "2a00:1450::1", "::ffff:93.184.216.34", "nonsense")
+
+
+@pytest.mark.parametrize('peer', PRIVATE_PEERS)
+def test_unset_list_trusts_a_private_peer(peer):
+    seen = _probe(peer, {})
     assert seen == {"addr": "203.0.113.7", "secure": True, "host": "attacker.example"}
+
+
+@pytest.mark.parametrize('peer', PUBLIC_PEERS)
+def test_unset_list_does_not_trust_a_public_peer(peer, caplog, monkeypatch):
+    import src.utils.proxy as proxy
+    monkeypatch.setattr(proxy, '_warned_public_peer', False)
+    for _ in range(2):
+        seen = _probe(peer, {})
+        assert seen == {"addr": peer, "secure": False, "host": "localhost"}
+    assert [r.getMessage() for r in caplog.records].count(
+        next(r.getMessage() for r in caplog.records if 'TRUSTED_PROXIES' in r.getMessage())) == 1
 
 
 @pytest.mark.parametrize('env', [

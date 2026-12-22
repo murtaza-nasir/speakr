@@ -624,7 +624,12 @@ addresses or CIDR ranges, such as `172.16.0.0/12` for the default Docker
 networks. When it is set, the forwarded headers are read only from requests whose
 connection comes from one of those addresses; a client that reaches Speakr
 directly cannot set its own address, scheme or host. When it is unset, the
-headers are read from any client, and Speakr logs a warning at startup.
+headers are read from connections of loopback and private network addresses only
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, link-local
+addresses and their IPv6 equivalents), and a warning is logged at startup. A
+reverse proxy that connects from a public address must be listed in
+`TRUSTED_PROXIES`. Set the list on a network shared with other people as well: a
+client with a private address could otherwise set these headers itself.
 The client address is also used for the
 [login lock](../admin-guide/system-settings.md#login-lock).
 

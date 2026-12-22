@@ -7,7 +7,6 @@ metadata, and AI-generated content.
 """
 
 import json
-import re
 import os
 from datetime import datetime
 from src.database import db
@@ -88,18 +87,14 @@ class NamingTemplate(db.Model):
 
         # Extract custom variables from filename using regex patterns
         regex_patterns = self.get_regex_patterns()
-        for var_name, pattern in regex_patterns.items():
-            try:
-                match = re.search(pattern, filename_no_ext)
-                if match:
-                    # Use first capture group if exists, else full match
-                    variables[var_name] = match.group(1) if match.groups() else match.group(0)
-                else:
-                    variables[var_name] = ''
-            except (re.error, TypeError):
-                # Invalid regex, or a stored value that is not a string
-                # (written before #658): treat as empty
-                variables[var_name] = ''
+        from src.utils.user_regex import search_all
+        for var_name, match in zip(regex_patterns, search_all(regex_patterns.values(), filename_no_ext)):
+            # The first capture group if there is one, else the full match.
+            # Empty without a match: also for an invalid pattern, a stored
+            # value that is not a string (written before #658), a group that
+            # took no part in the match, and a pattern stopped at the limit.
+            value = (match['groups'][0] if match['groups'] else match['match']) if match else None
+            variables[var_name] = value or ''
 
         # Replace all variables in template
         for var_name, value in variables.items():

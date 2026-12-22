@@ -126,26 +126,27 @@ def parse_filename_date(filename: str, pattern_key: str = 'auto',
     elif pattern_key in PRESET_PATTERNS:
         candidates = [PRESET_PATTERNS[pattern_key]]
     elif pattern_key == 'custom' and custom_regex:
-        try:
-            candidates = [re.compile(custom_regex)]
-        except re.error:
-            return None
+        candidates = [custom_regex]
     else:
         return None
 
     for pattern in candidates:
-        try:
+        if isinstance(pattern, str):
+            from src.utils.user_regex import search_all
+            found = search_all([pattern], stem)[0]
+            if not found:
+                continue
+            groups, match_end = found['named'], found['end']
+        else:
             match = pattern.search(stem)
-        except Exception:
-            continue
-        if not match:
-            continue
-        groups = match.groupdict()
+            if not match:
+                continue
+            groups, match_end = match.groupdict(), match.end()
         parsed = _build_datetime(groups)
         if parsed is None:
             continue
 
-        if _has_time(groups) and _UTC_SUFFIX.match(stem, match.end()):
+        if _has_time(groups) and _UTC_SUFFIX.match(stem, match_end):
             return parsed
 
         # Local wall-clock -> naive UTC per the storage convention. A named zone

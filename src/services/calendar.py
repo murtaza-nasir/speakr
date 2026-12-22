@@ -2,8 +2,22 @@
 Calendar/ICS file generation services.
 """
 
+import re
 import uuid
 from datetime import datetime, timedelta
+
+
+_ADDRESS = re.compile(r'[^\s@<>"\'(),:;\\\[\]]+@[^\s@<>"\'(),:;\\\[\]]+')
+_CONTROL = re.compile(r'[\x00-\x1f\x7f\x85\u2028\u2029]+')
+
+
+def _is_address(value):
+    return bool(value and _ADDRESS.fullmatch(value))
+
+
+def _one_line(value):
+    """value without control characters and line breaks, which end a property."""
+    return _CONTROL.sub(' ', value).strip() if value else value
 
 
 def generate_ics_content(event):
@@ -46,7 +60,11 @@ def generate_ics_content(event):
     lines.append(f'SUMMARY:{escape_ical_text(event.title)}')
 
     people = event.attendee_list() if hasattr(event, 'attendee_list') else []
-    unaddressed = [p['name'] for p in people if p['name'] and not p['email']]
+    # An address goes into the file as it is, so only one without spaces, line
+    # breaks and separators is used; anything else is listed as text.
+    people = [{'name': _one_line(p['name']), 'email': _one_line(p['email'])} for p in people]
+    unaddressed = [' '.join(filter(None, (p['name'], p['email']))) for p in people if not _is_address(p['email'])]
+    unaddressed = [text for text in unaddressed if text]
     description = event.description or ''
     if unaddressed:
         description = (description + '\n\n' if description else '') + 'Attendees: ' + ', '.join(unaddressed)
@@ -58,7 +76,7 @@ def generate_ics_content(event):
         lines.append(f'LOCATION:{escape_ical_text(event.location)}')
 
     for person in people:
-        if person['email']:
+        if _is_address(person['email']):
             name = (person['name'] or person['email']).replace('"', "'")
             lines.append(f'ATTENDEE;CN="{name}":mailto:{person["email"]}')
 

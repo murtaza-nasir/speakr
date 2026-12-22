@@ -184,6 +184,9 @@ def _delay_for_attempt(attempt_count: int) -> int:
 
 # ---- URL safety / SSRF guard ----------------------------------------------
 
+# The platform service of Azure virtual machines: a public address by its
+# number, answered by the host of the virtual machine.
+_AZURE_PLATFORM = ipaddress.ip_address('168.63.129.16')
 _NAT64_NETWORKS = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 
 
@@ -200,6 +203,8 @@ def _is_blocked_ip(ip_str) -> bool:
         return True
     if ip.version == 6 and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    if ip == _AZURE_PLATFORM:
+        return True
     if ip.version == 6 and (ip.sixtofour is not None or ip.teredo is not None
                             or any(ip in net for net in _NAT64_NETWORKS)):
         # A 6to4 (2002::/16), Teredo (2001::/32) or NAT64 address names an
@@ -461,6 +466,11 @@ def ssrf_guarded_session(pins=None, allow_private=False) -> requests.Session:
     for an allowlisted intranet host, never the pinning.
     """
     session = requests.Session()
+    # A proxy from HTTP(S)_PROXY would make the connection in place of the
+    # guarded adapter, to an address that nobody validated, and .netrc would
+    # add credentials. The CA bundle variables are kept.
+    session.trust_env = False
+    session.verify = os.environ.get('REQUESTS_CA_BUNDLE') or os.environ.get('CURL_CA_BUNDLE') or True
     adapter = SSRFGuardAdapter(max_retries=0, pins=pins, allow_private=allow_private)
     session.mount('http://', adapter)
     session.mount('https://', adapter)

@@ -309,6 +309,8 @@ payloads.
 | `WEBHOOK_DELIVERY_RETENTION_DAYS` | `30` | Days after which a delivery record is removed; `0` keeps the records without limit. Also a system setting (`webhook_delivery_retention_days`). |
 | `WEBHOOK_OMIT_TITLES` | `false` | With `true`, `title` and `original_filename` are left out of every payload. Also a system setting (`webhook_omit_titles`). |
 
+Webhooks are always sent directly, also when `HTTP_PROXY` or `HTTPS_PROXY` is set, because the address check applies to the connection itself. A CA bundle from `REQUESTS_CA_BUNDLE` or `CURL_CA_BUNDLE` is used.
+
 ### Retention of delivery records
 
 A row in `webhook_delivery` holds the payload that was sent and the first 2,000 characters of the answer of the receiver. Every row older than `webhook_delivery_retention_days` (default 30) is removed by the hourly cleanup, whatever its state. With `0`, no row is removed. A removed delivery is no longer listed and cannot be replayed.

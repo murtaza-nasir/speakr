@@ -3,9 +3,12 @@
 ProxyFix trusts TRUSTED_PROXY_HOPS forwarded headers from whoever connects.
 With no reverse proxy in front of Speakr, that is the client itself, which can
 then choose its own address for rate limits and the scheme and host the app
-sees. TRUSTED_PROXIES (comma-separated addresses or CIDR ranges) restricts
-the headers to requests whose TCP peer is one of those proxies. When it is
-unset, behaviour is unchanged: the headers are trusted from any peer.
+sees. The headers are therefore read only when the TCP peer is one of
+TRUSTED_PROXIES (comma-separated addresses or CIDR ranges). When it is unset,
+that is any address of a private network, where a proxy on the same host, in
+the same Docker network or on the same LAN connects from. A proxy with a
+public address has to be listed. A client on the private network can still
+set the headers then; only a list excludes it.
 """
 
 import ipaddress
@@ -15,6 +18,25 @@ import os
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 logger = logging.getLogger(__name__)
+
+
+# The peers trusted while TRUSTED_PROXIES is unset: loopback, private and
+# link-local ranges, and 100.64.0.0/10 (carrier-grade NAT, used by Tailscale).
+PRIVATE_NETWORKS = tuple(ipaddress.ip_network(n) for n in (
+    '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '100.64.0.0/10',
+    '::1/128', 'fc00::/7', 'fe80::/10'))
+
+_warned_public_peer = False
+
+
+def _warn_public_peer(peer):
+    """Once per process: a public address sent the headers and was not believed."""
+    global _warned_public_peer
+    if _warned_public_peer:
+        return
+    _warned_public_peer = True
+    logger.warning("X-Forwarded-* headers from %s were ignored: it is a public address and TRUSTED_PROXIES "
+                   "is unset. If it is your reverse proxy, add it to TRUSTED_PROXIES.", peer)
 
 
 def parse_trusted_proxies(raw):
@@ -42,7 +64,8 @@ def _peer_is_trusted(peer, networks):
 
 
 class TrustedProxyMiddleware:
-    """ProxyFix for listed peers only; plain ProxyFix when no list is set.
+    """ProxyFix for trusted peers only: the listed ones, or those of a
+    private network when no list is set.
 
     The environment is read on each request so that tests can change it.
     """
@@ -72,7 +95,15 @@ class TrustedProxyMiddleware:
         if hops <= 0:
             return self.app(environ, start_response)
         raw = os.environ.get('TRUSTED_PROXIES', '').strip()
-        if raw and not _peer_is_trusted(environ.get('REMOTE_ADDR'), self._networks(raw)):
+        peer = environ.get('REMOTE_ADDR')
+        if raw:
+            trusted = _peer_is_trusted(peer, self._networks(raw))
+        else:
+            # No address: the server listens on a Unix socket, so the peer is local
+            trusted = not peer or _peer_is_trusted(peer, PRIVATE_NETWORKS)
+            if not trusted and environ.get('HTTP_X_FORWARDED_FOR'):
+                _warn_public_peer(peer)
+        if not trusted:
             return self.app(environ, start_response)
         return self._proxy_fix(hops)(environ, start_response)
 
@@ -86,6 +117,6 @@ def log_proxy_trust():
         hops = 1
     if hops > 0 and not os.environ.get('TRUSTED_PROXIES', '').strip():
         logger.warning(
-            "X-Forwarded-For/-Proto/-Host are trusted from any client (TRUSTED_PROXY_HOPS=%d, "
-            "TRUSTED_PROXIES unset). Behind a reverse proxy, set TRUSTED_PROXIES to its address "
-            "or network; with no proxy in front of Speakr, set TRUSTED_PROXY_HOPS=0.", hops)
+            "X-Forwarded-For/-Proto/-Host are trusted from every private network address "
+            "(TRUSTED_PROXY_HOPS=%d, TRUSTED_PROXIES unset). Behind a reverse proxy, set TRUSTED_PROXIES "
+            "to its address or network; with no proxy in front of Speakr, set TRUSTED_PROXY_HOPS=0.", hops)
