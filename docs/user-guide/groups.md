@@ -49,7 +49,7 @@ Combine group tags with personal tags for powerful organization. Use group tags 
 
 When recordings touch multiple groups, you can apply multiple group tags. Each group tag grants access to its respective group members, creating overlapping access that matches cross-functional work. Be thoughtful with multi-group tagging - ensure all tagged groups actually need access to avoid overcommunicating.
 
-On a recording of another user, a group admin needs edit access and re-share permission to apply a group tag, since the tag shares the recording. Without re-share permission, a tag of the group can be applied only when the group already has the recording as widely through another tag or folder of the group.
+On a recording of another user, a group admin needs edit access and re-share permission to apply a group tag, since a recording with a group tag is shared with the group. Without re-share permission, a tag of the group can be applied only when the group already has the recording as widely through another tag or folder of the group.
 
 ### Group Tag Features
 
@@ -57,7 +57,7 @@ Some group tags carry special capabilities beyond basic sharing. Your administra
 
 Protected group tags prevent automatic deletion entirely, regardless of age. Recordings with protected tags are never auto-deleted, making them perfect for compliance requirements, important decisions, or reference material. The protection lasts until the tag is removed, ensuring critical content remains accessible.
 
-Only a tag that the recording's owner applied sets a retention period or protection. A tag that another person applies shares the recording and leaves its retention unchanged, and only the owner can remove a tag that sets a retention period or protects the recording. For a group tag applied before version 0.12.12, Speakr does not know who applied it. Such a tag keeps its full effect while the owner is a member of the group. Otherwise it still protects the recording but no longer sets a retention period.
+Only a tag that the recording's owner applied sets a retention period or protection. When another person applies a group tag, the recording is shared but its retention is unchanged. Only the owner can remove a tag that sets a retention period or protects the recording. For a group tag applied before version 0.12.12, there is no record of who applied the tag. The retention period of such a tag applies only while the owner is a member of the group. Its deletion protection always applies.
 
 Group tags can also include custom AI prompts that generate specialized summaries. When you apply a tag with a custom prompt, reprocessing the summary uses that prompt instead of your default. This lets different types of group content receive appropriate AI treatment - technical reviews get detailed technical summaries, while executive briefings get high-level overviews.
 

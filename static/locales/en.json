@@ -4020,7 +4020,7 @@
       "auto_processing_not_running": "Auto-processing is not running",
       "batch_limit_50": "Maximum 50 recordings per batch",
       "browser_recording_disabled": "Recording in the browser is disabled on this server",
-      "browser_session_required": "This action needs a browser sign-in and cannot be done with an API token.",
+      "browser_session_required": "A browser sign-in is required for this action. API tokens are not accepted.",
       "bulk_delete_limit": "Cannot delete more than {{max}} recordings at once",
       "bulk_reprocess_limit": "Cannot reprocess more than {{max}} recordings at once",
       "bulk_update_limit": "Cannot update more than {{max}} recordings at once",

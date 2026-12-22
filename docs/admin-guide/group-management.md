@@ -113,7 +113,7 @@ Click the red trash icon next to a group to delete it entirely. A confirmation d
 - Deletes all group folders; the recordings in them stay and are then in no folder
 - Preserves all recordings (including previously group-tagged ones)
 - Removes the internal shares made through the group's tags and folders
-- Keeps a recording protected that only the group's tag or folder protected from deletion: Speakr turns on the recording's own protection, which its owner can turn off
+- Excludes recordings from automatic deletion that were protected, or kept for longer, because of the group's tags or folders; the owner of a recording can turn the exclusion off
 
 Group deletion is irreversible. Once deleted, the group structure is gone and members lose the access they had through the group. Recordings and shares made by hand stay.
 

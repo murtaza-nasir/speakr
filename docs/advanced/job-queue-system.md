@@ -232,7 +232,7 @@ The result depends on the state of the job:
 | `queued` | The job is removed and the recording is settled as described under [Cancel](#7-cancel). | `200`, `canceled: true` |
 | `processing` | The job is marked for cancel and is stopped at the next safe point. The row stays in the queue status, with `cancel_requested: true`, until then. A repeated request gets the same answer. | `202`, `cancel_requested: true` |
 | `completed` | The row is removed. The recording is not changed. | `200` |
-| `failed` | The row is removed. For a failed new upload (`is_new_upload`), the recording and its audio are deleted with it. This needs the permission to delete recordings (`403`, `recording_delete_admin_only` otherwise) and, with a scoped API token, the `delete` scope. | `200` |
+| `failed` | The row is removed. For a failed new upload (`is_new_upload`), the recording and its audio are deleted with it. The permission to delete recordings is required (`403`, `recording_delete_admin_only` otherwise) and, with a scoped API token, the `delete` scope. | `200` |
 | `queued` or `processing`, type `stitch` or `merge` | Nothing is changed: the audio of the recording is not assembled yet. | `409`, `job_not_cancelable` |
 | Ended between the request and the cancel | Nothing is canceled; the row stays in the list. | `409`, `job_already_finished` |
 | Unknown id, or a second request for a removed job | | `404`, `job_not_found` |
