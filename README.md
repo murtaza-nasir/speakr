@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.12-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.13-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -256,7 +256,17 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.12)
+## Latest Release (v0.12.13)
+
+- Faster: the recording list is loaded first when Speakr is opened, with fewer requests. Text search, semantic search, bulk actions and the filters on the Ask Ambrose page are faster, and less memory is used for them.
+- The lite image is about 20% smaller.
+- Fixed: the results of an earlier search could replace the newer ones, and an update of the recording list could open another recording or close the upload dialog.
+- Fixed: in the bubble view, other speakers with "me" in their name, such as James, were shown as the current user.
+- Shared recordings: only the tags and folders that can be used are offered in the menus.
+- Automatic deletion: when it is not recorded who added a group tag before v0.12.12, a recording is no longer deleted earlier because of this tag. The owner can remove the tag and add it again to apply the full retention period.
+- The installation guide and other pages of the documentation are corrected.
+
+### v0.12.12
 
 - Security: re-share permission is now required when an editor adds a group tag to a shared recording or moves the recording into a group folder. The retention of a recording depends only on tags added by its owner.
 - Security: all earlier access to an account ends when the account is linked to SSO by email address for the first time, unless the address was confirmed through a verification email.
@@ -277,14 +287,7 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - LDAP and Active Directory sign-in: people can sign in with the login and password of a directory, in the web app, the mobile app and the API. The feature is optional and off by default. An existing account with the same email address is linked at the first sign-in, and an account is created for a new user.
 - LDAP groups: sign-in can be limited to the members of listed groups, and the admin right can be given and removed by group membership, with nested groups for Active Directory. Each step of a sign-in against the directory can be checked with `scripts/ldap_check.py`.
 
-### v0.12.9
-
-- Security: a merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients. A meeting bot webhook with a body over 256 KiB is refused.
-- Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
-- Faster: fewer database queries are made for the System statistics tab, the recording page, the processing queue panel, and keyword and semantic search, and an uploaded file is inspected with fewer ffprobe runs.
-- Processing jobs: a job that follows another job, such as the summary after a transcription, is started without the wait of up to one second.
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.12) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.13) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 

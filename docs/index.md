@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.12: security fixes"
-    Security problems in sharing, SSO sign-in, API tokens and other areas are fixed. The update is recommended for every server with more than one user. If the reverse proxy connects from a public address, please add the address to `TRUSTED_PROXIES` before the update.
+!!! success "Latest Release: v0.12.13: faster lists and searches"
+    The recording list, the searches and bulk actions are faster, and the lite image is about 20% smaller. Several problems in the recording list, the bubble view and shared recordings are fixed.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.12) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.13) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,15 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.13 - faster lists and searches"
+    - Faster: the recording list is loaded first when Speakr is opened, with fewer requests. Text search, semantic search, bulk actions and the filters on the Ask Ambrose page are faster, and less memory is used for them.
+    - The lite image is about 20% smaller.
+    - Fixed: the results of an earlier search could replace the newer ones, and an update of the recording list could open another recording or close the upload dialog.
+    - Fixed: in the bubble view, other speakers with "me" in their name, such as James, were shown as the current user.
+    - Shared recordings: only the tags and folders that can be used are offered in the menus.
+    - Automatic deletion: when it is not recorded who added a group tag before v0.12.12, a recording is no longer deleted earlier because of this tag. The owner can remove the tag and add it again to apply the full retention period.
+    - The installation guide and other pages of the documentation are corrected.
+
 !!! info "Version 0.12.12 - security fixes"
     - Security: re-share permission is now required when an editor adds a group tag to a shared recording or moves the recording into a group folder. The retention of a recording depends only on tags added by its owner.
     - Security: all earlier access to an account ends when the account is linked to SSO by email address for the first time, unless the address was confirmed through a verification email.
@@ -145,12 +154,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Security: new tokens that are created with a scoped API token are limited to the scopes of that token, and cannot expire later than an expiring token they are created with. In versions 0.12.6 to 0.12.9, a full-access token could be created with a token that had only the `account` scope.
     - LDAP and Active Directory sign-in: people can sign in with the login and password of a directory, in the web app, the mobile app and the API. The feature is optional and off by default. An existing account with the same email address is linked at the first sign-in, and an account is created for a new user.
     - LDAP groups: sign-in can be limited to the members of listed groups, and the admin right can be given and removed by group membership, with nested groups for Active Directory. Each step of a sign-in against the directory can be checked with `scripts/ldap_check.py`.
-
-!!! info "Version 0.12.9 - security fixes, faster pages"
-    - Security: a merge in which the originals are deleted is accepted from a scoped API token only with the `delete` scope. While usernames are hidden, a recipient who may share a recording onward is no longer given the usernames of the owner and of the other recipients. A meeting bot webhook with a body over 256 KiB is refused.
-    - Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
-    - Faster: fewer database queries are made for the System statistics tab, the recording page, the processing queue panel, and keyword and semantic search, and an uploaded file is inspected with fewer ffprobe runs.
-    - Processing jobs: a job that follows another job, such as the summary after a transcription, is started without the wait of up to one second.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
