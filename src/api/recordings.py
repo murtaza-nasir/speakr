@@ -3164,10 +3164,14 @@ def get_job_queue_status():
         rec_ids = {job.recording_id for job in all_jobs if job.recording_id is not None}
         rec_titles = {}
         if rec_ids:
-            for rid, title, orig in db.session.query(
-                Recording.id, Recording.title, Recording.original_filename
-            ).filter(Recording.id.in_(rec_ids)).all():
-                rec_titles[rid] = title or orig or 'Untitled'
+            rows = db.session.query(
+                Recording.id, Recording.user_id, Recording.title, Recording.original_filename
+            ).filter(Recording.id.in_(rec_ids)).all()
+            viewable = recording_access.viewable_recording_ids(rows, current_user)
+            rec_titles = {row.id: row.title or row.original_filename or 'Untitled'
+                          for row in rows if row.id in viewable}
+        # The titles of the recordings the user may still view: a job outlives
+        # the share it was started through
 
         job_details = []
         for job in all_jobs:
@@ -3186,7 +3190,8 @@ def get_job_queue_status():
                 'queue_type': queue_type,
                 'position': position,
                 'is_new_upload': job.is_new_upload,
-                'error_message': job.error_message,
+                # An error can quote the recording
+                'error_message': job.error_message if job.recording_id in rec_titles else None,
                 'progress_done': job.progress_done,
                 'progress_total': job.progress_total,
                 # A real number or nothing: {'done', 'total'} in chunks, or

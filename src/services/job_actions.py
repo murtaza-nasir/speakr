@@ -16,7 +16,9 @@ The actions:
                lists; a failed one first releases its task on the
                transcription service. No recording is deleted.
 
-The rule: the owner of the job, or a full administrator. The owner routes
+The rule: the owner of the job, or a full administrator. A retry also needs
+the owner of the job to have the right to reprocess the recording still
+(may_run): a job outlives the share it was started through. The owner routes
 of src/api/recordings.py and the admin routes of the Jobs tab
 (src/api/admin.py) call the functions below, so both give the same outcome
 for a job in the same state. tests/test_job_actions_owner.py fails when
@@ -113,6 +115,22 @@ def may_act(user, job):
     return job.user_id == getattr(user, 'id', None) or bool(getattr(user, 'is_admin', False))
 
 
+def may_run(job, recording):
+    """Whether job may still change recording: its user owns the recording or
+    has REPROCESS on it now. The access a job was started with can end while
+    it waits or after it failed, so a retry asks this, and so does the worker
+    at the start of every job (src/services/job_queue.py)."""
+    from src.services.recording_access import REPROCESS, can
+    return can(job.user_id, recording, REPROCESS)
+
+
+def _retry_refused(job):
+    """Whether a retry of job is refused because its user lost the access."""
+    from src.models import Recording
+    recording = db.session.get(Recording, job.recording_id)
+    return recording is not None and not may_run(job, recording)
+
+
 def _admin_acting(user, job, admin):
     """An action that is recorded in the audit log: through the Jobs tab, or
     by an administrator on the job of another account."""
@@ -184,6 +202,8 @@ def retry(job_id, user, *, admin=False):
         return refused
     if job.status != 'failed':
         return _refuse(job, user, admin, 'admin.job.retried', 'job_retry_failed_only', 400, {'action': RETRY})
+    if _retry_refused(job):
+        return _refuse(job, user, admin, 'admin.job.retried', 'access_denied', 403, {'action': RETRY})
 
     # Only one job of a type may be queued or running per recording
     # (ux_processing_job_active_type), so a newer one blocks the retry.
@@ -232,6 +252,8 @@ def retry_now(job_id, user, *, admin=False):
         return refused
     if job.status != 'queued' or job.retry_after_at is None:
         return _refuse(job, user, admin, 'admin.job.retried', 'job_not_retrying', 409, {'action': RETRY_NOW})
+    if _retry_refused(job):
+        return _refuse(job, user, admin, 'admin.job.retried', 'access_denied', 403, {'action': RETRY_NOW})
     view_id, view_recording, view_owner, view_type = job.id, job.recording_id, job.user_id, job.job_type
     changed = db.session.execute(
         update(ProcessingJob)
