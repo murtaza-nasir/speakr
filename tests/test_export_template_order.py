@@ -47,7 +47,7 @@ def templates():
 def _rec(tag_tid=None, folder_tid=None):
     tags = [SimpleNamespace(export_template_id=tag_tid)] if tag_tid else []
     folder = SimpleNamespace(id=1, export_template_id=folder_tid) if folder_tid else None
-    return SimpleNamespace(tags=tags, folder=folder, folder_id=folder.id if folder else None)
+    return SimpleNamespace(owner=SimpleNamespace(id=1), get_visible_tags=lambda viewer: tags, folder=folder, folder_id=folder.id if folder else None)
 
 
 @pytest.mark.parametrize("tag,folder,expected", [

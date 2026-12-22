@@ -382,6 +382,13 @@ def format_duration(seconds):
         return f"{secs}s"
 
 
+def _owner_tags(recording):
+    """The tags of the recording that its owner sees. The exported file is the
+    owner's, so a personal tag that a recipient of a share put on it gives it
+    neither a template nor a name."""
+    return recording.get_visible_tags(recording.owner) if recording.owner is not None else []
+
+
 def get_user_export_template(user, recording=None):
     """
     Get the export template to use for a recording.
@@ -403,8 +410,8 @@ def get_user_export_template(user, recording=None):
     from src.database import db
 
     # 1. Check tags' export templates
-    if recording and recording.tags:
-        for tag in recording.tags:
+    if recording:
+        for tag in _owner_tags(recording):
             if tag.export_template_id:
                 template = db.session.get(ExportTemplate, tag.export_template_id)
                 if template:
@@ -533,7 +540,7 @@ def generate_from_template(recording, user, template_str, labels, user_language,
         'original_filename': recording.original_filename or '',
         'file_size': format_file_size(recording.file_size, user_language) if recording.file_size else '',
         'participants': recording.participants or '',
-        'tags': ', '.join([tag.name for tag in recording.tags]) if recording.tags else '',
+        'tags': ', '.join(tag.name for tag in _owner_tags(recording)),
         'transcription_duration': format_duration(recording.transcription_duration_seconds) if recording.transcription_duration_seconds else '',
         'summarization_duration': format_duration(recording.summarization_duration_seconds) if recording.summarization_duration_seconds else '',
         'notes': recording.notes or '' if include_summary else '',  # Notes included with summary setting
@@ -605,8 +612,8 @@ def generate_default_markdown(recording, user, labels, user_language,
     if recording.participants:
         lines.append(f"- **{labels.get('participants', 'Participants')}:** {recording.participants}")
 
-    if recording.tags:
-        tag_names = [tag.name for tag in recording.tags]
+    tag_names = [tag.name for tag in _owner_tags(recording)]
+    if tag_names:
         lines.append(f"- **{labels.get('tags', 'Tags')}:** {', '.join(tag_names)}")
 
     if recording.transcription_duration_seconds:

@@ -35,6 +35,9 @@ Deleting a whole recording or a whole tag removes its rows by cascade.
 - detach_tags: the only remover of single RecordingTag rows. It ends the
   shares the removed tags gave, unless another reason still gives them
   (drop_stale_auto_shares in src/services/auto_shares.py).
+- drop_recipient_tags: a recipient's personal tags leave the recording when
+  the share ends. The flush listener of src/services/recording_changes.py
+  calls it for every ended share.
 
 Callers check the rules first and keep their own response codes; attach_tags
 and detach_tags check nothing.
@@ -207,3 +210,18 @@ def detach_tags(recording, tags):
         drop_stale_auto_shares(recording_ids=[recording.id])
     removed = {row.tag_id for row in rows}
     return [tag for tag_id, tag in wanted.items() if tag_id in removed]
+
+
+def drop_recipient_tags(session, recording_id, user_id):
+    """Take a former recipient's personal tags off a recording (no flush).
+
+    Nobody else sees those tags, so they would stay on the owner's recording
+    with no one able to remove them. For the flush listener: session is the
+    session that ends the share.
+    """
+    from src.models import Recording, RecordingTag, Tag
+    if is_owner(session.get(Recording, recording_id), user_id):
+        return
+    for row in session.query(RecordingTag).join(Tag, RecordingTag.tag_id == Tag.id).filter(
+            RecordingTag.recording_id == recording_id, Tag.group_id.is_(None), Tag.user_id == user_id):
+        session.delete(row)
