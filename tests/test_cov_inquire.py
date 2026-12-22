@@ -1112,7 +1112,7 @@ def test_available_filters_error_500(client):
     user_id = _make_user()
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
-         patch('src.api.inquire.get_accessible_recording_ids',
+         patch('src.api.inquire.listed_condition',
                side_effect=RuntimeError("db gone")):
         resp = client.get('/api/inquire/available_filters')
         assert resp.status_code == 500

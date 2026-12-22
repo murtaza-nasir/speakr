@@ -26,6 +26,8 @@ from src.services.embeddings import (get_accessible_recording_ids, prefetch_chun
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
+from src.services.recording_access import listed_condition
+from src.services.recording_list import folder_dicts, folder_load_options, tag_dicts, tag_load_options
 from src.services.llm import (call_chat_completion, get_chat_config, process_streaming_with_thinking,
                               record_stream_usage, TokenBudgetExceeded)
 from src.services.thinking_filter import ThinkingFilter
@@ -1213,42 +1215,34 @@ def get_available_filters():
         return jsonify(api_error('inquire_disabled')), 403
     try:
         # Get user's personal tags
-        user_tags = Tag.query.filter_by(user_id=current_user.id, group_id=None).all()
+        user_tags = Tag.query.options(*tag_load_options()).filter_by(user_id=current_user.id, group_id=None).all()
 
         # Get group tags from user's teams
         group_tags = []
         memberships = GroupMembership.query.filter_by(user_id=current_user.id).all()
         group_ids = [m.group_id for m in memberships]
         if group_ids:
-            group_tags = Tag.query.filter(Tag.group_id.in_(group_ids)).all()
+            group_tags = Tag.query.options(*tag_load_options()).filter(Tag.group_id.in_(group_ids)).all()
 
         # Combine all tags
         all_tags = user_tags + group_tags
 
-        # Get all accessible recording IDs (own + shared)
-        accessible_recording_ids = get_accessible_recording_ids(current_user.id)
+        # The recordings listed for the user (own + shared)
+        listed = listed_condition(current_user.id, 'all')
 
         # Get unique speakers from accessible recordings' participants field
-        recordings_with_participants = Recording.query.filter(
-            Recording.id.in_(accessible_recording_ids),
-            Recording.participants.isnot(None),
-            Recording.participants != ''
-        ).all()
-
         speaker_names = set()
-        for recording in recordings_with_participants:
-            if recording.participants:
-                # Split participants by comma and clean up; diarization
-                # labels (SPEAKER_00) are never offered as a filter
-                participants = real_speaker_names(recording.participants.split(','))
-                speaker_names.update(participants)
+        for (participants,) in db.session.query(Recording.participants).filter(
+                listed, Recording.participants.isnot(None), Recording.participants != '').distinct():
+            # Split participants by comma and clean up; diarization
+            # labels (SPEAKER_00) are never offered as a filter
+            speaker_names.update(real_speaker_names(participants.split(',')))
 
         speaker_names = sorted(list(speaker_names))
 
         # Get accessible recordings for recording-specific filtering
-        recordings = Recording.query.filter(
-            Recording.id.in_(accessible_recording_ids),
-            Recording.status == 'COMPLETED'
+        recordings = db.session.query(Recording.id, Recording.title, Recording.meeting_date).filter(
+            listed, Recording.status == 'COMPLETED'
         ).order_by(Recording.created_at.desc()).all()
 
         # Folders (#428): the user's own and those of their groups, when the
@@ -1256,16 +1250,16 @@ def get_available_filters():
         folders = []
         from src.services.folder_assign import folders_enabled
         if folders_enabled():
-            folders = Folder.query.filter_by(user_id=current_user.id, group_id=None).all()
+            folders = Folder.query.options(*folder_load_options()).filter_by(
+                user_id=current_user.id, group_id=None).all()
             if group_ids:
-                folders += Folder.query.filter(Folder.group_id.in_(group_ids)).all()
+                folders += Folder.query.options(*folder_load_options()).filter(Folder.group_id.in_(group_ids)).all()
             folders.sort(key=lambda f: f.name.lower())
 
         return jsonify({
-            'tags': [tag.to_dict() for tag in all_tags],
-            'folders': [{'id': f.id, 'name': f.name, 'color': f.color,
-                         'group_name': f.group.name if f.group else None,
-                         'recording_count': len(f.recordings) if f.recordings else 0} for f in folders],
+            'tags': tag_dicts(all_tags),
+            'folders': [{key: f[key] for key in ('id', 'name', 'color', 'group_name', 'recording_count')}
+                        for f in folder_dicts(folders)],
             'speakers': speaker_names,
             'recordings': [{'id': r.id, 'title': r.title, 'meeting_date': r.meeting_date.isoformat() if r.meeting_date else None} for r in recordings]
         })
