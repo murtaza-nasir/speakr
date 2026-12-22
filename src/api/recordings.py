@@ -1386,8 +1386,8 @@ def get_recordings_paginated():
         return arg_error
     try:
         # Parse query parameters
-        page = request.args.get('page', 1, type=int)
-        per_page = min(request.args.get('per_page', 25, type=int), 100)  # Cap at 100 per page
+        page = max(request.args.get('page', 1, type=int), 1)
+        per_page = min(max(request.args.get('per_page', 25, type=int), 1), 100)  # Cap at 100 per page
         search_query = request.args.get('q', '').strip()
         # 'archived' is the user's own archive (#394); 'audio_removed' is the
         # state left when the media file was deleted and the transcript kept.
@@ -3622,12 +3622,14 @@ def get_recording_options(recording_id):
 
     tag_ids can be put on and removable_tag_ids taken off (tag_apply.py),
     folder_ids are the folders it may go into, and no_folder says whether it
-    may leave its folder (folder_assign.py). The interface offers these, so
-    it has no copy of the rules.
+    may leave its folder (folder_assign.py). A folder the caller cannot see
+    is answered as no folder. The interface offers these, so it has no copy
+    of the rules.
     """
     from src.models import Folder, GroupMembership
     from src.services.folder_assign import folder_assign_error, folders_enabled
     from src.services.recording_access import EDIT, can
+    from src.services.recording_scope import visible_folder
     from src.services.tag_apply import tag_apply_error, tag_remove_error
     recording = db.session.get(Recording, recording_id)
     if not recording or not has_recording_access(recording, current_user):
@@ -3644,12 +3646,14 @@ def get_recording_options(recording_id):
     may_move = folders_enabled() and can(current_user, recording, EDIT)
     folders = [folder for folder in usable(Folder)] if may_move else []
     denied = 'target_folder_access_denied'
+    share = recording_access.shares_of(current_user, [recording.id]).get(recording.id)
     return jsonify({
         'tag_ids': sorted(i for i, tag in tags.items()
                           if i not in on and not tag_apply_error(current_user, recording, tag)),
         'removable_tag_ids': sorted(i for i, tag in on.items() if not tag_remove_error(current_user, recording, tag)),
         'folder_ids': sorted(f.id for f in folders if not folder_assign_error(recording, f, current_user, denied)),
-        'no_folder': may_move and not folder_assign_error(recording, None, current_user, denied),
+        'no_folder': may_move and (visible_folder(recording, current_user.id, share) is None
+                                   or not folder_assign_error(recording, None, current_user, denied)),
     })
 
 

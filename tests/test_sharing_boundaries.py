@@ -833,8 +833,9 @@ def test_the_migration_settles_the_personal_tags(people, rec):  # noqa: F811
 
 @pytest.mark.parametrize("case,settled", [
     ("no share", True), ("own admin", True), ("share of the tag", True), ("younger share", True),
-    ("view share", True), ("share of a member", True), ("older edit share", False), ("undated tag", False),
-    ("ended share", False), ("ended long ago", False), ("owner no member", None)])
+    ("view share", True), ("share of a member", False), ("share of a stranger", False),
+    ("older share, now of the tag", False), ("older edit share", False), ("undated tag", False),
+    ("ended share", False), ("ended long ago", False), ("ended share of a member", False), ("owner no member", None)])
 def test_the_migration_settles_a_group_tag_nobody_else_could_have_added(people, rec, case, settled):  # noqa: F811
     from datetime import timedelta
     from src.init_db import _settle_group_tag_origin
@@ -842,6 +843,8 @@ def test_the_migration_settles_a_group_tag_nobody_else_could_have_added(people, 
     from tests.support import make_user
     day = datetime(2026, 6, 1)
     with app.app_context():
+        for model in (RecordingTombstone, SharedRecordingState):  # of an earlier recording with this id (SQLite)
+            model.query.filter_by(recording_id=rec["id"]).delete()
         admin, member = make_user("sbadm").id, make_user("sbmem").id
         group = Group(name="sb-" + secrets.token_hex(4))
         db.session.add(group)
@@ -867,12 +870,16 @@ def test_the_migration_settles_a_group_tag_nobody_else_could_have_added(people, 
             share(admin, 1)
         elif case == "view share":
             share(admin, -1, can_edit=False)
-        elif case == "share of a member":
+        elif case == "share of a member":  # an admin at the time, or a bulk change before v0.10.20
             share(member, -1)
+        elif case == "share of a stranger":
+            share(people["stranger"], -1)
+        elif case == "older share, now of the tag":
+            share(admin, -1, source=tag.id)
         elif case in ("older edit share", "undated tag"):
             share(admin, -1)
-        elif case == "ended share":
-            db.session.add(RecordingTombstone(recording_id=rec["id"], user_id=admin, deleted_at=day,
+        elif case.startswith("ended share"):
+            db.session.add(RecordingTombstone(recording_id=rec["id"], user_id=member if "member" in case else admin, deleted_at=day,
                                               reason="access_revoked"))
         elif case == "ended long ago":
             db.session.add(SharedRecordingState(recording_id=rec["id"], user_id=admin))
@@ -885,8 +892,9 @@ def test_the_migration_settles_a_group_tag_nobody_else_could_have_added(people, 
             assert row.applied_by_owner is (True if settled else None)
     with app.app_context():
         SharedRecordingState.query.filter_by(user_id=admin).delete()
-        RecordingTombstone.query.filter_by(user_id=admin).delete()
-        InternalShare.query.filter(InternalShare.shared_with_user_id.in_([admin, member])).delete(
+        RecordingTombstone.query.filter(RecordingTombstone.user_id.in_([admin, member])).delete(
+            synchronize_session=False)
+        InternalShare.query.filter(InternalShare.shared_with_user_id.in_([admin, member, people["stranger"]])).delete(
             synchronize_session=False)
         db.session.commit()
 
@@ -1124,6 +1132,25 @@ def test_every_offered_tag_and_folder_is_accepted_and_no_other(people, rec, who)
         ok = call(people, who, "put", f"{url}/folder", {"folder_id": folder})[0] == 200
         assert ok == (offered["no_folder"] if folder is None else folder in offered["folder_ids"]), folder
         reset()
+
+
+def test_the_options_do_not_reveal_a_folder_the_caller_cannot_see(people, rec):  # noqa: F811
+    url = f"/api/recordings/{rec['id']}/options"
+    without = call(people, "editor", "get", url)
+    put_in(rec, personal(people, "owner", Folder))
+    assert call(people, "editor", "get", url) == without
+
+
+def test_a_group_folder_the_caller_sees_but_does_not_administer_cannot_be_left(people, rec):  # noqa: F811
+    _, _, folder = make_group(people, "owner", ["editor"])
+    put_in(rec, folder)
+    with app.app_context():
+        InternalShare.query.filter_by(recording_id=rec["id"], shared_with_user_id=people["editor"]).update(
+            {"source_type": "group_folder", "source_folder_id": folder})
+        db.session.commit()
+    url = f"/api/recordings/{rec['id']}"
+    assert call(people, "editor", "get", f"{url}/options")[1]["no_folder"] is False
+    assert call(people, "editor", "put", f"{url}/folder", {"folder_id": None})[0] == 403
 
 
 def test_options_of_a_recording_are_hidden_from_a_stranger(people, rec):  # noqa: F811
