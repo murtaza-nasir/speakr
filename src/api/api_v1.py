@@ -3119,6 +3119,11 @@ def create_tag():
         if existing:
             return jsonify(api_error('tag_name_exists')), 400
 
+    # The check of the web routes
+    color_ok, color = tags_mod._validate_tag_color(data.get('color'))
+    if not color_ok:
+        return jsonify(api_error('invalid_tag_color')), 400
+
     # Retention & protection alignment: retention_days == -1 means protected from deletion
     retention_days = data.get('retention_days')
     protect_from_deletion = bool(data.get('protect_from_deletion', False))
@@ -3140,7 +3145,7 @@ def create_tag():
         name=data['name'],
         user_id=current_user.id,
         group_id=group_id,
-        color=data.get('color', '#3B82F6'),
+        color=color or tags_mod._DEFAULT_TAG_COLOR,
         custom_prompt=data.get('custom_prompt'),
         title_prompt=data.get('title_prompt') or None,
         default_language=data.get('default_language') or None,
@@ -3203,6 +3208,10 @@ def update_tag(tag_id):
     fields_error = id_fields_error(data, ('group_id',)) or clean_fields(data, PROCESSING_FIELDS)
     if fields_error:
         return fields_error
+    # The check of the web routes
+    color_ok, color = tags_mod._validate_tag_color(data.get('color'))
+    if not color_ok:
+        return jsonify(api_error('invalid_tag_color')), 400
     from src.services.auto_shares import regroup_error, regroup_name_error, share_scope_refusal, sharing_state, sync_source_shares
     before = sharing_state(tag)
 
@@ -3225,7 +3234,7 @@ def update_tag(tag_id):
     if 'name' in data:
         tag.name = data['name']
     if 'color' in data:
-        tag.color = data['color']
+        tag.color = color or tags_mod._DEFAULT_TAG_COLOR
     if 'custom_prompt' in data:
         tag.custom_prompt = data['custom_prompt']
     if 'title_prompt' in data:
