@@ -40,6 +40,16 @@ describe('rememberForOfflineRecorder', () => {
         expect(postMessage).not.toHaveBeenCalled();
     });
 
+    it('asks the worker that takes control after the load', () => {
+        const serviceWorker = Object.assign(new EventTarget(), { controller: null });
+        rememberForOfflineRecorder({ userId: 7, locale: 'de' }, { storage: fakeStorage(), serviceWorker });
+        const postMessage = vi.fn();
+        serviceWorker.controller = { postMessage };
+        serviceWorker.dispatchEvent(new Event('controllerchange'));
+        expect(postMessage).toHaveBeenCalledTimes(1);
+        expect(postMessage).toHaveBeenCalledWith({ type: 'PREPARE_OFFLINE_RECORDER', locale: 'de' });
+    });
+
     it('works without a worker in control and without storage', () => {
         expect(rememberForOfflineRecorder({ userId: 1 }, { storage: fakeStorage(), serviceWorker: { controller: null } })).toMatchObject({ userId: '1' });
         const refusing = { setItem: () => { throw new Error('SecurityError'); }, removeItem: () => {} };

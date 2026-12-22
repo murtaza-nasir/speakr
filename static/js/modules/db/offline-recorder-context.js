@@ -35,10 +35,16 @@ export function rememberForOfflineRecorder(facts, env = {}) {
     } catch (e) {
         // Storage unavailable: the recorder then records nothing.
     }
-    if (context && sw && sw.controller) {
-        try {
-            sw.controller.postMessage({ type: 'PREPARE_OFFLINE_RECORDER', locale: context.locale });
-        } catch (e) { /* no worker: nothing to prepare */ }
+    if (context && sw) {
+        const prepare = () => {
+            try {
+                if (sw.controller) sw.controller.postMessage({ type: 'PREPARE_OFFLINE_RECORDER', locale: context.locale });
+            } catch (e) { /* no worker: nothing to prepare */ }
+        };
+        prepare();
+        // On a first visit, and after an update, the worker of this release
+        // takes control only later, possibly after this point.
+        if (sw.addEventListener) sw.addEventListener('controllerchange', prepare);
     }
     return context;
 }

@@ -432,6 +432,22 @@ def test_an_upload_whose_answer_was_lost_is_not_stored_twice(context, app, admin
     assert not recovery_offered(page)
 
 
+def test_the_recorder_is_stored_when_the_worker_takes_control_late(context, admin_cookies):
+    context.add_cookies(admin_cookies)
+    context.add_init_script("""(() => {
+        if (!navigator.serviceWorker) return;
+        const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+        navigator.serviceWorker.register = async (...args) => {
+            while (!localStorage.getItem('speakr.offlineRecorder')) await new Promise((r) => setTimeout(r, 50));
+            await new Promise((r) => setTimeout(r, 1000));
+            return register(...args);
+        };
+    })()""")
+    page = context.new_page()
+    open_app(page)
+    wait_for_recorder_files(page)
+
+
 # ---- 3: the app opened without a connection ------------------------------------
 
 def _offline_start(context, page, admin_api, away):
