@@ -332,7 +332,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Set true on mount when arriving via the /label/<name> deep link.
             // The first loadRecordings would otherwise auto-select the last
             // viewed recording, opening the detail view and rewriting the
-            // address bar to /recordings/<id>. The flag suppresses that one
+            // address bar to /recordings/<id>. The flag suppresses that
             // auto-selection so the label list is what the user lands on.
             const labelDeepLinkPending = ref(false);
             const dragover = ref(false);

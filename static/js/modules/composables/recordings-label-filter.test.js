@@ -162,18 +162,17 @@ describe('loadRecordings auto-selection after a label deep link', () => {
         expect(state.recordings.value).toHaveLength(1);
     });
 
-    it('consumes the flag, so the next load behaves normally', async () => {
-        const { state, composable } = setup({ labelDeepLinkPending: ref(true) });
+    it('leaves later loads of the label list without a selection too', async () => {
+        const { composable } = setup({ labelDeepLinkPending: ref(true) });
         stubFetchReturning([{ id: 7, title: 'tagged' }]);
 
         await composable.loadRecordings(1, false, 'tag:foo');
-        expect(state.labelDeepLinkPending.value).toBe(false);
-
         await composable.loadRecordings(1, false, 'tag:foo');
-        expect(getItem).toHaveBeenCalledWith('lastSelectedRecordingId');
+
+        expect(getItem).not.toHaveBeenCalledWith('lastSelectedRecordingId');
     });
 
-    it('still auto-selects on an ordinary load', async () => {
+    it('auto-selects on the first ordinary load', async () => {
         const { composable } = setup();
         stubFetchReturning([{ id: 7, title: 'tagged' }]);
 
@@ -189,9 +188,8 @@ describe('loadRecordings auto-selection after a label deep link', () => {
 
         await composable.loadRecordings(2, true, 'tag:foo');
 
-        // append never auto-selects, and must not burn the one-shot flag.
         expect(state.recordings.value).toHaveLength(2);
-        expect(state.labelDeepLinkPending.value).toBe(true);
+        expect(getItem).not.toHaveBeenCalledWith('lastSelectedRecordingId');
     });
 });
 

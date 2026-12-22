@@ -23,7 +23,7 @@ export function useRecordings(state, utils, reprocessComposable) {
         filterFolder, includeChildFolders, sortBy,
         availableTags, availableSpeakers, availableFolders, selectedTagIds, uploadLanguage, uploadMinSpeakers, uploadMaxSpeakers, uploadHotwords, uploadInitialPrompt,
         useAsrEndpoint, connectorSupportsDiarization, globalError, uploadQueue, isProcessingActive, currentView, showUploadModal, uploadDeepLinkPending, labelDeepLinkPending,
-        isMobileScreen, isSidebarCollapsed, isRecording, audioBlobURL, windowWidth,
+        isMobileScreen, isSidebarCollapsed, isRecording, audioBlobURL,
         speakerColorMap,
         // Incognito mode
         incognitoRecording
@@ -112,13 +112,15 @@ export function useRecordings(state, utils, reprocessComposable) {
         return await response.json();
     };
 
+    // Only the latest load may change the list: the answer to an older search
+    // can arrive after the answer to a newer one.
+    let loadCount = 0;
+    let firstListLoaded = false;
     const loadRecordings = async (page = 1, append = false, searchQueryParam = '') => {
+        const load = ++loadCount;
         globalError.value = null;
-        if (!append) {
-            isLoadingRecordings.value = true;
-        } else {
-            isLoadingMore.value = true;
-        }
+        isLoadingRecordings.value = !append;
+        isLoadingMore.value = append;
 
         try {
             const data = await fetchRecordingsPage({
@@ -138,6 +140,8 @@ export function useRecordings(state, utils, reprocessComposable) {
                 include_children: (includeChildFolders && includeChildFolders.value
                     && filterFolder && filterFolder.value && filterFolder.value !== 'none') ? 'true' : '',
             });
+
+            if (load !== loadCount) return;
 
             const recordingsList = data.recordings;
             const pagination = data.pagination;
@@ -164,27 +168,22 @@ export function useRecordings(state, utils, reprocessComposable) {
             if (append) {
                 recordings.value = [...recordings.value, ...recordingsList];
             } else {
-                recordings.value = recordingsList;
-                // Arriving via /label/<name> means the user asked for the
-                // list of that label, not for a recording. Auto-selecting the
-                // last viewed one here would open the detail view and rewrite
-                // the address bar to /recordings/<id>, losing the label link.
-                // Consume the one-shot flag so later loads behave normally.
-                if (labelDeepLinkPending && labelDeepLinkPending.value) {
-                    labelDeepLinkPending.value = false;
-                } else {
+                // The open recording stays the same object in the list, so that
+                // an edit of its title, date or participants shows in both.
+                const open = selectedRecording.value;
+                recordings.value = recordingsList.map(r => (open && r.id === open.id ? open : r));
+                // The last viewed recording is opened once, with the first
+                // list of the page. A later load (a search, a filter, a
+                // finished job) never selects: that would act as a click, and
+                // offer to discard a recording in progress. A label or
+                // recording link asks for something else than the last one.
+                const first = !firstListLoaded;
+                firstListLoaded = true;
+                const uploadOpen = showUploadModal.value && !uploadDeepLinkPending?.value;
+                if (first && !labelDeepLinkPending?.value && !open && !uploadOpen && !hasUnsavedRecording()) {
                     const lastRecordingId = localStorage.getItem('lastSelectedRecordingId');
-                    // On a phone the list is a screen of its own: a search or a
-                    // filter there loads the list again, and selecting the open
-                    // recording once more would close the list under the reader.
-                    const openOnPhone = windowWidth && windowWidth.value < 768
-                        && selectedRecording.value && selectedRecording.value.id == lastRecordingId;
-                    if (lastRecordingId && recordingsList.length > 0 && !openOnPhone) {
-                        const recordingToSelect = recordingsList.find(r => r.id == lastRecordingId);
-                        if (recordingToSelect) {
-                            selectRecording(recordingToSelect);
-                        }
-                    }
+                    const last = lastRecordingId && recordings.value.find(r => r.id == lastRecordingId);
+                    if (last) selectRecording(last);
                 }
             }
 
@@ -194,20 +193,23 @@ export function useRecordings(state, utils, reprocessComposable) {
             // The job queue system (ProcessingJob) handles background processing.
 
         } catch (error) {
+            if (load !== loadCount) return;
             console.error('Load Recordings Error:', error);
             setGlobalError(t('errors.loadRecordingsFailedDetail', { error: error.message }));
             if (!append) {
                 recordings.value = [];
             }
         } finally {
-            isLoadingRecordings.value = false;
-            isLoadingMore.value = false;
+            if (load === loadCount) {
+                isLoadingRecordings.value = false;
+                isLoadingMore.value = false;
+            }
         }
         fillShortList();
     };
 
     const loadMoreRecordings = async () => {
-        if (!hasNextPage.value || isLoadingMore.value) return;
+        if (!hasNextPage.value || isLoadingMore.value || isLoadingRecordings.value) return;
         await loadRecordings(currentPage.value + 1, true, searchQuery.value);
     };
 
