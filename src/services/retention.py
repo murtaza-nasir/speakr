@@ -8,6 +8,7 @@ from flask import current_app
 from src.database import db
 from src.models import Recording
 from src.models.recording_status import SETTLED_STATUSES
+from src.services.recording_list import deferred_long_columns
 from src.services.storage import get_storage_service
 from src.utils.localization import api_error
 from src.utils.log_filters import loggable_locator
@@ -234,6 +235,12 @@ class DeleteScopeWatch:
         return None
 
 
+def _in_batches(query, recording_ids, size=100):
+    """The recordings of query with these ids, read `size` at a time."""
+    for start in range(0, len(recording_ids), size):
+        yield from query.filter(Recording.id.in_(recording_ids[start:start + size])).all()
+
+
 def process_auto_deletion():
     """
     Process auto-deletion of recordings based on retention policies.
@@ -270,21 +277,15 @@ def process_auto_deletion():
         # or PROCESSING, so an in-flight backlog can't be swept mid-work)
         # In audio_only mode: Skip recordings where audio was already deleted
         # In full_recording mode: Include all (to catch audio-only deletions for full cleanup)
-        settled_statuses = SETTLED_STATUSES
+        settled = Recording.query.filter(Recording.status.in_(SETTLED_STATUSES))
         if _self.DELETION_MODE == 'audio_only':
-            all_recordings = Recording.query.filter(
-                Recording.status.in_(settled_statuses),
-                Recording.audio_deleted_at.is_(None)  # Skip already-deleted audio
-            ).all()
-        else:  # full_recording mode
-            all_recordings = Recording.query.filter(
-                Recording.status.in_(settled_statuses)
-            ).all()
+            settled = settled.filter(Recording.audio_deleted_at.is_(None))  # Skip already-deleted audio
 
-        stats['checked'] = len(all_recordings)
+        recording_ids = [rid for (rid,) in settled.with_entities(Recording.id).order_by(Recording.id)]
+        stats['checked'] = len(recording_ids)
         current_time = datetime.utcnow()
 
-        for recording in all_recordings:
+        for recording in _in_batches(settled.options(*deferred_long_columns()), recording_ids):
             try:
                 # Check if exempt from deletion entirely
                 if is_recording_exempt_from_deletion(recording):

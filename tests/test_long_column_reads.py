@@ -1,7 +1,7 @@
 """Which requests read the long text columns of the recordings.
 
 A transcript can hold hundreds of kilobytes. The Inquire filters and the
-bulk actions, and the semantic search do not need it, and a
+bulk actions, the semantic search and the retention run do not need it, and a
 text search has to scan it, but once. The statements of each request are
 collected, and the answers are checked beside them. ?fields=name of GET /speakers leaves the voice samples unread.
 
@@ -20,7 +20,7 @@ from sqlalchemy import event
 
 from src.app import app, db
 from src.models import Recording, RecordingTag, Speaker, Tag, TranscriptChunk, User
-from src.services import embeddings
+from src.services import embeddings, retention
 
 app.config['WTF_CSRF_ENABLED'] = False
 
@@ -175,3 +175,14 @@ def test_semantic_search_ranks_without_the_long_text(library):
     assert not [sql for sql in seen['sql'] if reads_transcripts(sql)]
     ranking = [sql for sql in seen['sql'] if 'transcript_chunk.embedding IS NOT NULL' in sql]
     assert len(ranking) == 1 and 'speaker_name' not in ranking[0]
+
+
+def test_retention_reads_no_transcript(library):
+    with app.app_context(), patch.object(retention, 'ENABLE_AUTO_DELETION', True, create=True), \
+            patch.object(retention, 'GLOBAL_RETENTION_DAYS', 0, create=True), collected() as seen:
+        stats = retention.process_auto_deletion()
+        query = Recording.query.filter(Recording.id.in_(library['ids']))
+        batches = [r.id for r in retention._in_batches(query, library['ids'], size=3)]
+    assert stats['checked'] >= 7 and not stats['errors']
+    assert sorted(batches) == library['ids']
+    assert not [sql for sql in seen['sql'][:-3] if reads_transcripts(sql)]
