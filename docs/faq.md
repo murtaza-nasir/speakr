@@ -63,7 +63,7 @@ Yes, Speakr can run completely offline once set up. The Docker image contains al
 
 - Use a local ASR endpoint (like the WhisperX container) for transcription
 - Use Ollama or another local LLM for summaries
-- **Ask Ambrose**: The embedding model downloads automatically on first use and caches to `instance/huggingface/`. After the initial download, it loads from cache without needing internet access.
+- **Ask Ambrose**: The embedding model downloads automatically on first use and caches to `instance/huggingface/`. After the initial download, it loads from cache without needing internet access. This applies to the full image; the `lite` image contains no embedding model and uses text search for Ask Ambrose unless `EMBEDDING_BASE_URL` points at an embedding provider.
 
 Run Speakr once with internet access to cache the embedding model, then disconnect - everything works offline.
 
@@ -89,7 +89,7 @@ Transcription accuracy depends on several factors - audio quality, speaker clari
 
 ### What's the difference between Whisper API and ASR endpoints?
 
-Whisper API provides basic transcription - converting speech to text without speaker identification. The [recommended ASR container](getting-started.md#required-transcription-service) (`onerahmet/openai-whisper-asr-webservice`) offers advanced features like [speaker diarization](features.md#speaker-diarization), which identifies and labels different speakers in the conversation. Learn to [manage speakers](user-guide/transcripts.md#speaker-identification) after transcription. Diarization is essential for meetings with multiple participants, while Whisper API works fine for single-speaker recordings like dictations or podcasts.
+Whisper API provides basic transcription - converting speech to text without speaker identification. The [basic ASR container](getting-started.md#transcription-service) (`onerahmet/openai-whisper-asr-webservice`) offers advanced features like [speaker diarization](features.md#speaker-diarization), which identifies and labels different speakers in the conversation. For a self-hosted setup, the installation guide recommends the WhisperX ASR Service instead; see [Running ASR Service for Speaker Diarization](getting-started/installation.md#running-asr-service-for-speaker-diarization). Learn to [manage speakers](user-guide/transcripts.md#speaker-identification) after transcription. Diarization is essential for meetings with multiple participants, while Whisper API works fine for single-speaker recordings like dictations or podcasts.
 
 OpenAI's `gpt-4o-transcribe-diarize` model also offers cloud-based diarization. For longer files (over ~23 minutes), speaker tracking supports up to 4 speakers - recordings with more speakers may have inconsistent labels across sections.
 
@@ -147,7 +147,7 @@ Only you can see your recordings by default. [Admin users](admin-guide/user-mana
 
 ### How do speaker profiles work?
 
-When you [identify speakers](user-guide/transcripts.md#speaker-identification) in a transcription by clicking on generic labels (SPEAKER_01, etc.) and assigning names, Speakr saves these as speaker profiles. Manage them in [account settings](user-guide/settings.md#speakers-management-tab). With **Auto Speaker Labeling** enabled in your [processing preferences](user-guide/settings.md#processing-preferences), a new recording is compared against your profiles and matching speakers are labeled automatically, subject to the confidence threshold you choose. This requires a backend that returns speaker embeddings: WhisperX, or OpenASR from openasr#379 onward with `ASR_RETURN_SPEAKER_EMBEDDINGS=true`. Over time, you build a library of recognized speakers that makes multi-person transcriptions much more useful.
+When you [identify speakers](user-guide/transcripts.md#speaker-identification) in a transcription by clicking on generic labels (SPEAKER_01, etc.) and assigning names, Speakr saves these as speaker profiles. Manage them in [account settings](user-guide/settings.md#speakers-tab). With **Auto-label** enabled in the Speakers tab of your [account settings](user-guide/settings.md#processing-preferences), new recordings are labeled automatically: against your voice profiles when the backend returns speaker embeddings (WhisperX, or OpenASR from openasr#379 onward with `ASR_RETURN_SPEAKER_EMBEDDINGS=true`), subject to the confidence threshold you choose, or from the conversation context when it returns none. Over time, you build a library of recognized speakers that makes multi-person transcriptions much more useful.
 
 ### Can I edit transcriptions after they're generated?
 
@@ -155,7 +155,7 @@ Yes, transcriptions are fully editable. Click the Edit button above any transcri
 
 ### What export formats are available?
 
-Speakr can export recordings in multiple formats. Copy transcriptions directly to your clipboard for pasting into other applications. Learn about [export options](features.md#export-options) and [sharing](user-guide/sharing.md). Download summaries and notes as Word documents (.docx); transcripts download as text or Markdown. [Share links](user-guide/sharing.md) provide read-only web access. Configure what's visible in [share settings](user-guide/sharing.md#creating-a-share-link). The chat history can also be exported for documentation purposes.
+Speakr can export recordings in multiple formats. Copy transcriptions directly to your clipboard for pasting into other applications. Learn about [export options](features.md#export-options) and [sharing](user-guide/sharing.md). Download summaries as Word documents (.docx) or Markdown (.md), and notes as Word documents (.docx); transcripts download as text or Markdown. [Share links](user-guide/sharing.md) provide read-only web access. Configure what's visible in [share settings](user-guide/sharing.md#creating-a-share-link). The chat history can also be exported for documentation purposes.
 
 ## Troubleshooting
 
@@ -165,7 +165,7 @@ Several factors affect transcription speed - file size, API service load, networ
 
 ### My recordings are stuck in "pending" status
 
-This usually means the background processor has stopped or encountered an error. Check the Docker logs for error messages. See the [troubleshooting guide](troubleshooting.md#transcription-never-starts) for details. Monitor processing in [vector store](admin-guide/vector-store.md). Common causes include invalid API keys, exceeded API quotas, or network connectivity issues. Restarting the container often resolves temporary issues. Check your API provider's dashboard for usage limits or billing problems.
+This usually means the background processor has stopped or encountered an error. Check the Docker logs for error messages. See the [troubleshooting guide](troubleshooting.md#transcription-never-starts) for details. Monitor processing in the Admin page's **Jobs** tab (the [vector store](admin-guide/vector-store.md) has a tab of its own). Common causes include invalid API keys, exceeded API quotas, or network connectivity issues. Restarting the container often resolves temporary issues. Check your API provider's dashboard for usage limits or billing problems.
 
 ### Why are all speakers showing as "UNKNOWN_SPEAKER"?
 
@@ -221,7 +221,7 @@ You can set these at multiple levels, from most to least priority:
 
 ### How can I maximize transcription accuracy?
 
-Speak clearly and avoid talking over others. Minimize background noise and echo. For technical content, use [hotwords and initial prompts](#certain-specialized-words-dont-get-transcribed-properly-how-do-i-fix-this) to help the transcription engine with domain-specific vocabulary. You can set these through [tags](user-guide/settings.md#transcription-hints-hotwords-initial-prompt), [folders](user-guide/folders.md), or your [personal defaults](user-guide/settings.md#transcription-hints). Users can also set [custom summary prompts](user-guide/settings.md#custom-prompts-tab) for their recordings. Use the appropriate [language setting](user-guide/settings.md#language-preferences) rather than relying on auto-detection. Review [language support](features.md#language-support) for best results. For multi-speaker recordings, use the [ASR endpoint](getting-started.md#required-transcription-service) with appropriate speaker count settings. [Identify speakers](user-guide/transcripts.md#speaker-identification) after transcription for best results.
+Speak clearly and avoid talking over others. Minimize background noise and echo. For technical content, use [hotwords and initial prompts](#certain-specialized-words-dont-get-transcribed-properly-how-do-i-fix-this) to help the transcription engine with domain-specific vocabulary. You can set these through [tags](user-guide/settings.md#transcription-hints-hotwords-initial-prompt), [folders](user-guide/folders.md), or your [personal defaults](user-guide/settings.md#transcription-hints). Users can also set [custom summary prompts](user-guide/settings.md#prompt-options-tab) for their recordings. Use the appropriate [language setting](user-guide/settings.md#language-preferences) rather than relying on auto-detection. Review [language support](features.md#language-support) for best results. For multi-speaker recordings, use the [ASR endpoint](getting-started.md#transcription-service) with appropriate speaker count settings. [Identify speakers](user-guide/transcripts.md#speaker-identification) after transcription for best results.
 
 For Chinese transcription specifically, use the large-v3 model as smaller models may not output Chinese characters correctly. For other languages, test different models to find the best accuracy for your specific language and accent.
 

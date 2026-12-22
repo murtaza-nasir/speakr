@@ -1,7 +1,8 @@
 services:
   app:
     # Use 'lite' tag for a smaller image (~700MB vs ~4.4GB) without PyTorch
-    # Semantic search in Inquire Mode falls back to text search; all other features work normally
+    # Semantic search in Inquire Mode falls back to text search unless EMBEDDING_BASE_URL
+    # points at an embedding provider; all other features work normally
     image: learnedmachine/speakr:latest
     container_name: speakr
     restart: unless-stopped
@@ -23,10 +24,11 @@ services:
     #    - Self-hosted ASR/WhisperX (set ASR_BASE_URL=http://your-asr:9000)
     #    - Legacy Whisper (set TRANSCRIPTION_MODEL=whisper-1)
     #
-    #    config/env.example lists every setting. Provider templates:
-    #    - config/env.whisper.example    - Standard Whisper API
-    #    - config/env.whisperx.example   - WhisperX with voice profiles
-    #    - config/env.asr.example        - Basic ASR with diarization
+    #    config/env.example lists the settings. Provider templates:
+    #    - config/env.whisper.example        - Standard Whisper API
+    #    - config/env.whisperx.example       - WhisperX with voice profiles
+    #    - config/env.asr.example            - Basic ASR with diarization
+    #    - config/env.transcription.example  - Transcription connectors only
     #
     # 3. Edit the .env file to add your API keys:
     #    - TRANSCRIPTION_API_KEY (for OpenAI) or ASR_BASE_URL (for self-hosted)

@@ -229,15 +229,15 @@ To send the messages in this form from the first request for every model, turn o
 
 ### Speaker Identification Not Working
 
-[Speaker diarization](features.md#speaker-diarization) requires a backend that supports it, such as the [ASR endpoint](getting-started.md#required-transcription-service) or OpenAI's `gpt-4o-transcribe-diarize` model, not the standard Whisper API. Configure speaker settings in [system settings](admin-guide/system-settings.md). Verify you've configured ASR settings correctly in your environment file. The ASR_BASE_URL should point to a valid ASR service that supports diarization.
+[Speaker diarization](features.md#speaker-diarization) requires a backend that supports it, such as the [ASR endpoint](getting-started.md#transcription-service) or OpenAI's `gpt-4o-transcribe-diarize` model, not the standard Whisper API. Configure speaker settings in [system settings](admin-guide/system-settings.md). Verify you've configured ASR settings correctly in your environment file. The ASR_BASE_URL should point to a valid ASR service that supports diarization.
 
 Even with ASR enabled, you must explicitly request diarization when uploading or reprocessing recordings. Speakr should do this by default, but user settings may override this behavior. Check the speaker count settings - if you set min and max speakers to 1, diarization effectively disables. Use reasonable ranges like 2-6 speakers for most recordings.
 
-After transcription, speakers appear as generic labels (SPEAKER_01, etc.). You must manually [identify speakers](user-guide/transcripts.md#speaker-identification) by clicking the labels and assigning names. Manage your [speaker library](user-guide/settings.md#speakers-management-tab) in account settings.
+After transcription, speakers appear as generic labels (SPEAKER_01, etc.). You must manually [identify speakers](user-guide/transcripts.md#speaker-identification) by clicking the labels and assigning names. Manage your [speaker library](user-guide/settings.md#speakers-tab) in account settings.
 
 ### Several Saved Speakers With the Same Name
 
-In v0.12.7 and earlier, with the SQLite database, a saved speaker whose name has a capital letter outside the English alphabet (for example "Иван", "Élodie" or "Östen") was not found by its own name. Each time that name was saved in a recording, another speaker with the same name was created, and no voice sample was stored for it. Later releases find the speaker. The speakers created before stay in [Speakers Management](user-guide/settings.md#speakers-management-tab) until they are merged.
+In v0.12.7 and earlier, with the SQLite database, a saved speaker whose name has a capital letter outside the English alphabet (for example "Иван", "Élodie" or "Östen") was not found by its own name. Each time that name was saved in a recording, another speaker with the same name was created, and no voice sample was stored for it. Later releases find the speaker. The speakers created before stay in the [Speakers tab](user-guide/settings.md#speakers-tab) until they are merged.
 
 A user can merge them by hand with **Merge speakers**. An administrator can merge them for all users with a command in the container. Without `--apply` the command changes nothing and prints what it would merge:
 

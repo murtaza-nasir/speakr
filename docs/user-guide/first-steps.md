@@ -6,13 +6,13 @@ The Speakr main view is where you'll spend most of your time. It's designed as a
 
 ## Understanding the Interface Layout
 
-The main view is organized into three distinct sections that work together seamlessly. On the left, you have the recordings sidebar where all your audio files are listed and can be filtered. The center panel displays the full transcription of your selected recording. If your recording was processed with ASR and speaker diarization, you'll see speaker labels and can click any sentence to jump to that position in the audio. The right panel contains the AI-generated summary, your personal notes, and an interactive chat interface. Above both the center and right panels, spanning across the top, is the metadata bar with recording information and action buttons.
+The main view is organized into three distinct sections that work together seamlessly. On the left, you have the recordings sidebar where all your audio files are listed and can be filtered. The center panel displays the full transcription of your selected recording. If your recording was processed with ASR and speaker diarization, you'll see speaker labels and can click any sentence to jump to that position in the audio. The right panel contains the AI-generated summary and your personal notes; chat with Ambrose opens in a floating panel. Below the header, a metadata strip shows the recording's folder and tag chips, participants, meeting date, and file facts.
 
 ## Top Navigation Bar
 
-The header is a single adaptive bar — in list view it shows the Speakr logo and global controls; when you open a recording it consolidates to also show the recording title, the edit pen, regenerate-title button, status badge, and the row of action icons (folder, inbox, star, tags, reprocess transcription, regenerate summary, identify speakers, share, delete). On the right side, the **Ask Ambrose** button opens the library page, where you ask questions about all your recordings (formerly Inquire), the **+ New Recording** button opens the upload modal as an overlay (your current detail view stays visible behind), and your username appears with a dropdown menu containing settings, language preferences, dark mode toggle, color scheme picker, and logout.
+The header is a single adaptive bar — in list view it shows the Speakr logo and global controls; when you open a recording it consolidates to also show the recording title, the edit pen, regenerate-title button, status badge, and the row of recording action icons described below. On the right side, the **Ask Ambrose** button opens the library page, where you ask questions about all your recordings (formerly Inquire), the **+ New Recording** button opens the upload modal as an overlay (your current detail view stays visible behind), and the user menu button opens a menu with Account settings, Shared recordings, Admin and Group Management when available, Keyboard shortcuts, Help Center, the color scheme and dark-mode controls, and Sign out. Language preferences live in Account settings.
 
-On mobile the header keeps just the title, edit pen, regenerate-title, search, +, and user menu — the per-recording action toolbar moves into the chevron-expand row of the detail view below.
+On a phone, an open recording shows only a back button, the title, the star, and a **More** button — the rest of the recording actions are in the sheet behind More. Search, new recording, and the user menu are on the list screen.
 
 ## Left Sidebar - Recording List and Filters
 
@@ -44,7 +44,7 @@ The center panel is where you'll read and interact with your transcription. This
 
 The transcription display varies depending on how your audio was processed. If you used a standard Whisper API endpoint, you'll see a simple continuous text transcription without speaker identification. The text flows as a single narrative, which works well for single-speaker recordings or when speaker identification isn't needed.
 
-If you've used an ASR endpoint with speaker diarization enabled, each speaker's contributions are clearly labeled with colored tags like "SPEAKER_01", "SPEAKER_02", etc. These labels are color-coded to help you follow multi-person conversations visually. While timestamps aren't displayed in the text, clicking on any sentence will automatically move the audio player to that exact position, making it easy to navigate through the recording.
+If you've used an ASR endpoint with speaker diarization enabled, each speaker's contributions are clearly labeled with colored tags like "SPEAKER_01", "SPEAKER_02", etc. These labels are color-coded to help you follow multi-person conversations visually. With **Show timestamps in simple view** turned on, each speaker turn also shows its start time next to the speaker name. Clicking on any sentence will automatically move the audio player to that exact position, making it easy to navigate through the recording.
 
 ### View Options
 
@@ -54,24 +54,24 @@ If your recording was processed with speaker diarization, you'll also see a Simp
 
 ## Recording Metadata Bar
 
-Spanning across the top of both the center and right panels, the metadata bar displays important recording information and provides quick access to actions. From left to right, you'll see the recording title, participant names (if identified), recording date and time, file size, and duration. The action buttons sit in the global header alongside the title, in groups: inbox, star and archive; folder and tags; a **Reprocess** menu (transcription, summary, and reset for a stuck recording) and identify speakers; then share and a **⋯** menu with **Delete audio, keep transcript** and **Delete recording**. Deleting the audio keeps the transcript, summary and notes; for a video recording it deletes the video file.
+Below the header, a metadata strip runs across the top of the detail view. From left to right it shows the folder and tag chips, participant names (if identified), the meeting date, and file facts such as size and duration; facts that do not fit collapse into a **More** popover. The recording title itself sits in the adaptive header above the strip. The action buttons sit in the global header alongside the title, in groups: inbox, star and archive; folder and tags; a **Reprocess** menu (transcription, summary, and reset for a stuck recording) and identify speakers; then share and a **⋯** menu with **Delete audio, keep transcript** and **Delete recording**. Deleting the audio keeps the transcript, summary and notes; for a video recording it deletes the video file.
 
 ## Right Rail Tabs (Desktop)
 
-The right-rail carries three core tabs (Summary, Notes, Chat) plus a contextual tab and a fold that appear when applicable:
+The right-rail carries two core tabs (Summary, Notes) plus a contextual Events tab and a fold that appear when applicable. Chat is not a tab: it opens in the floating Ambrose panel:
 
-- **Stats** — A fold docked at the bottom of the Summary tab, closed until it is selected, with total length, speaker count, conversation turns, word count as four figures in one row, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The fold only appears when the transcript has speaker diarisation with per-segment timestamps.
+- **Stats** — A fold docked at the top or the bottom of the Summary tab (your Display setting chooses; the default is the bottom), closed until it is selected, with total length, speaker count, conversation turns, word count as four figures in one row, then a per-speaker table showing each speaker's speaking time, percentage of total audio, turn count, words, and words-per-minute. A trailing silence row shows how much of the recording was actually quiet. The fold only appears when the transcript has speaker diarisation with per-segment timestamps.
 - **Events** — Extracted calendar events from the transcript when present, with export-to-ICS.
 
 The tab bar carries an inline action toolbar on the right (copy / download / edit for Summary and Notes; export-to-calendar for Events) so per-tab actions are reachable without leaving the tab.
 
 ## Right Panel - Playback, Summary, Notes, and Chat
 
-The right panel contains three tabbed sections that enhance your transcription with AI-powered features and personal annotations.
+The right panel contains the Summary and Notes tabbed sections (plus Events when the recording has extracted events) that enhance your transcription with AI-powered features and personal annotations. Chat with Ambrose opens in a floating, dockable panel instead of a tab.
 
 ### Playback Controls
 
-At the top of the right panel, you'll find the audio player controls. The play button starts and pauses playback, while the timeline shows your current position in the recording. You can click anywhere on the timeline to jump to that point. The speed control lets you adjust playback from 0.5x to 3x speed, which is particularly useful for quickly reviewing content or carefully analyzing specific sections.
+The audio player sits either above the transcript and right-panel split, just under the metadata strip, or as a persistent bar at the bottom of the detail view, depending on the player position preference in Account settings > Display. The play button starts and pauses playback, while the timeline shows your current position in the recording. You can click anywhere on the timeline to jump to that point. The speed control lets you adjust playback from 0.5x to 3x speed, which is particularly useful for quickly reviewing content or carefully analyzing specific sections.
 
 If your recording has speaker diarization, clicking on any sentence in the transcription will automatically seek the audio player to that exact moment, providing seamless navigation through the recording.
 
@@ -83,7 +83,7 @@ The Summary tab displays an AI-generated overview of your recording. This summar
 
 The Notes tab is your personal workspace for adding context, thoughts, or follow-up items related to the recording. These notes are private to you and searchable, making them perfect for adding meeting outcomes, personal reminders, or additional context that wasn't captured in the recording. The notes support markdown formatting, allowing you to create lists, headers, and formatted text.
 
-When the administrator has turned on attachments, the Notes tab also has the [files](transcripts.md#files) attached to the recording, such as slides or an agenda, in a **Files** fold docked at the bottom of the tab.
+When the administrator has turned on attachments, the Notes tab also has the [files](transcripts.md#files) attached to the recording, such as slides or an agenda, in a **Files** fold docked at the top or the bottom of the Notes tab, per the same Display setting (the default is the bottom).
 
 ### Ambrose, the assistant
 

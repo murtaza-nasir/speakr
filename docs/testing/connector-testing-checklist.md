@@ -161,14 +161,20 @@ TRANSCRIPTION_MODEL=vibevoice
 
 ## 3. UI Feature Visibility
 
-### Test 3.1: Speaker Count Controls (ASR Only)
-**ASR Config:**
+### Test 3.1: Speaker Count Controls (Capability-Based)
+The controls follow the connector capability, not the connector family: `/api/config` reports `connector_supports_speaker_count` for range connectors and `connector_supports_exact_speaker_count` for exact-count connectors.
+
+**Range connector config** (ASR endpoint, FunASR or AssemblyAI):
 
 - [ ] Min speakers field visible in upload form
 - [ ] Max speakers field visible in upload form
 - [ ] Min/max speakers visible in reprocess modal
 
-**OpenAI Config:**
+**Exact-count connector config** (OpenASR):
+
+- [ ] Exact speaker count field visible in upload form and reprocess modal, with no min/max range fields
+
+**Connector without the capability** (for example legacy OpenAI Whisper):
 
 - [ ] Min speakers field NOT visible
 - [ ] Max speakers field NOT visible
@@ -400,8 +406,7 @@ ASR_RETURN_SPEAKER_EMBEDDINGS=false
   "transcription": {
     "connector": "asr_endpoint",
     "supports_diarization": true,
-    "supports_speaker_embeddings": true,
-    "supports_speaker_count": true
+    "supports_speaker_embeddings": true
   }
 }
 ```
@@ -409,7 +414,11 @@ ASR_RETURN_SPEAKER_EMBEDDINGS=false
 - [ ] connector field matches active connector
 - [ ] supports_diarization accurate
 - [ ] supports_speaker_embeddings accurate
-- [ ] supports_speaker_count accurate
+
+The speaker-count capabilities are not part of this response: `GET /api/config` reports them as `connector_supports_speaker_count` and `connector_supports_exact_speaker_count`.
+
+- [ ] connector_supports_speaker_count accurate in `/api/config`
+- [ ] connector_supports_exact_speaker_count accurate in `/api/config`
 
 ---
 
@@ -477,8 +486,9 @@ ASR_RETURN_SPEAKER_EMBEDDINGS=false
 
 **Expected:**
 
-- [ ] Hotwords and initial prompt combined into single `prompt` parameter
-- [ ] Combined with `. ` separator
+- [ ] Legacy OpenAI Whisper (`whisper-1`): hotwords and initial prompt combined into a single `prompt` parameter, joined with `. `
+- [ ] OpenAI Transcribe (`gpt-transcribe`): hotwords sent as the `keywords` list and the initial prompt sent separately as `prompt`
+- [ ] OpenAI Transcribe (`gpt-4o-transcribe-diarize`): both hotwords and initial prompt ignored
 
 ### Test 10.4: Precedence Hierarchy
 **Steps:**
@@ -525,6 +535,6 @@ Upload corrupt/invalid audio file
 
 ## Notes
 
-- Run automated tests first: `docker exec speakr-dev python /app/tests/test_connector_architecture.py`
-- After significant changes, test with all three connectors
+- Run automated tests first from a source checkout: `python -m pytest tests/test_connector_architecture.py -q` (the published image does not contain `tests/`)
+- After significant changes, test with the built-in connectors affected by the change; twelve are registered: OpenAI Whisper, OpenAI Transcribe, ASR endpoint, Azure OpenAI Transcribe, Mistral, VibeVoice, FunASR, Mossland, AssemblyAI, Tencent ASR, OpenASR and audio.cpp
 - Voice profile tests only work with WhisperX ASR Service

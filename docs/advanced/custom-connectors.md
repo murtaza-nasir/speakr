@@ -57,7 +57,7 @@ Provider-specific constraints and requirements:
 
 ```python
 from dataclasses import dataclass
-from typing import Optional, FrozenSet
+from typing import Callable, Dict, FrozenSet, List, Optional
 
 @dataclass
 class ConnectorSpecifications:
@@ -76,6 +76,7 @@ class ConnectorSpecifications:
     # Audio format support
     supported_codecs: Optional[FrozenSet[str]] = None    # Override defaults
     unsupported_codecs: Optional[FrozenSet[str]] = None  # Exclude from defaults
+    preserve_original_audio: bool = False  # Provider accepts the original audio; do not transcode it
 ```
 
 ### Request/Response Types
@@ -92,12 +93,23 @@ class TranscriptionRequest:
     diarize: bool = False
     min_speakers: Optional[int] = None
     max_speakers: Optional[int] = None
+    known_speaker_names: Optional[List[str]] = None
+    known_speaker_references: Optional[Dict[str, Any]] = None
 
     # Advanced options
     prompt: Optional[str] = None          # Initial prompt for context/guidance
     hotwords: Optional[str] = None        # Comma-separated words to bias recognition
     temperature: Optional[float] = None
+    model: Optional[str] = None           # Per-request model override, where supported
     extra_options: Dict[str, Any] = field(default_factory=dict)
+
+    # Submit-and-poll hooks, set by the processing job; None outside one
+    provider_task: Optional[Dict[str, Any]] = None
+    save_provider_task: Optional[Callable[[Optional[Dict[str, Any]]], None]] = None
+    task_key: Optional[str] = None
+    report_progress: Optional[Callable[[int, int], None]] = None
+    report_stage: Optional[Callable[[Optional[str]], None]] = None
+    should_cancel: Optional[Callable[[], bool]] = None
 
 
 @dataclass
@@ -108,6 +120,7 @@ class TranscriptionSegment:
     end_time: Optional[float] = None
     confidence: Optional[float] = None
     words: Optional[List[Dict[str, Any]]] = None
+    identified_speaker: Optional[str] = None  # Enrolled identity, independent of the chunk-local label
 
 
 @dataclass
@@ -121,6 +134,7 @@ class TranscriptionResponse:
     provider: str = ""
     model: str = ""
     raw_response: Optional[Dict[str, Any]] = None
+    speaker_embeddings_space_id: Optional[int] = None  # Set by the worker for local vectors
 ```
 
 ## Creating a Custom Connector

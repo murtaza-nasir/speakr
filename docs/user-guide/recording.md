@@ -46,7 +46,7 @@ On a phone, the queue is opened as a sheet:
 
 The rows are grouped in this order: **Active**, **Waiting**, **Failed**, **Recently finished**. The following is given for each row:
 
-- **Stage**: Uploading, Converting, Transcribing, Titling, Summarizing or Translating. For a waiting file, the place in its queue is given, for example "Queued #2 for transcription". A step reported by the transcription service is added after the stage, for example "Transcribing · aligning".
+- **Stage**: Uploading (or Checking while the server processes an upload), Converting, Assembling (joining the parts of an upload), Joining (merging recordings), Transcribing, Titling, Summarizing, Translating, Indexing, Trimming, or Downloading (fetching a meeting bot recording). For a waiting file, the place in its queue is given, for example "Queued #2 for transcription". A step reported by the transcription service is added after the stage, for example "Transcribing · aligning".
 - **Progress**: a number is given only where a measured one exists. These are the uploaded share of a file, the finished parts of a long recording that is transcribed in parts ("3 of 8"), the finished parts of a translation, and the share reported by a transcription service that measures it. In every other case a moving bar is shown with the time since the step started. Remaining time is never estimated.
 - **Result**: finished files stay in the list for an hour, with the time since the end. Failed files are listed with the reason, on up to two lines; the full text is shown when the pointer rests on it. A finished file with the same content as an earlier upload is marked "Duplicate file".
 
@@ -56,7 +56,7 @@ The actions of a row depend on its group:
 
 | Group | Actions |
 |---|---|
-| Active, Waiting | Open the recording. Cancel. |
+| Active, Waiting | Open the recording. Cancel, where the job allows it (see below). |
 | Failed | **Retry**. Open the recording. **Delete**: the row is removed; for a failed new upload, the recording and its audio are deleted with it. A recording refused because the storage is full has **Upload again** and **Save to Downloads** (see [Uploads When the Storage Is Full](#uploads-when-the-storage-is-full)). |
 | Recently finished | Open the recording, also with a click on the row. Remove the row from the list. |
 
@@ -64,7 +64,7 @@ With **Clear finished** and **Clear failed**, all rows of the group are removed 
 
 After a reload of the page, the rows that failed or finished within the last hour are listed again.
 
-Processing can be canceled while a file waits or is processed:
+Processing can be canceled while a file waits or is processed, except for jobs that assemble or ingest audio, join merged recordings, or fetch a meeting bot recording: the recording's audio does not exist until those jobs finish, so no Cancel is offered for them.
 
 - A file that waits is removed from the queue at once.
 - A file in processing is stopped at the next safe point: between two parts of a long recording, at the next status check of the transcription service, or before the next request to the language model. A request that is already under way is finished first and its result is discarded. Until then, "Canceling…" is shown as the stage of the row.
@@ -93,7 +93,7 @@ The colors of the four types are the same in every theme and color scheme. On a 
 
 ## Recording Live Audio
 
-The **New recording** dialog has two tabs, **Upload files** and **Record**. The tab that was used last is opened the next time. On the **Record** tab, choose the source (**Microphone**, **System audio** or **Microphone + system**) and press **Start recording**. The source is remembered as well. Where the browser can only capture tab audio on the detected platform (see the [platform matrix](#platform-support-matrix) below), a note under the source control links to the help guide. In browsers without display audio capture, the two system sources are disabled.
+The **New recording** dialog has **Upload files** and **Record** tabs, plus a **Record a meeting** tab when the meeting bot is on for you; the Record tab is hidden when microphone recording is disabled. The tab that was used last is opened the next time. On the **Record** tab, choose the source (**Microphone**, **System audio** or **Microphone + system**) and press **Start recording**. The source is remembered as well. Where the browser can only capture tab audio on the detected platform (see the [platform matrix](#platform-support-matrix) below), a note under the source control links to the help guide. In browsers without display audio capture, the two system sources are disabled.
 
 ![Recording Options](../assets/images/screenshots/recording-single-source.png)
 
@@ -284,7 +284,7 @@ After stopping a recording or dropping a file, the dialog stays open so you can 
 
 ### Adding Tags
 
-The tag system is one of Speakr's most powerful organizational features. Expand the **Options** group to see the tag picker. Tags appear as colored pills that you can select to categorize your recording. You can apply multiple tags to a single recording, making it easy to cross-reference content across different categories.
+The tag system is one of Speakr's most powerful organizational features. The upload options panel shows its **Organization** and **Transcription** sections directly, with the tag picker in the Organization section. Tags appear as colored pills that you can select to categorize your recording. You can apply multiple tags to a single recording, making it easy to cross-reference content across different categories.
 
 ![Tag Selection and Stacking](../assets/images/screenshots/upload-tag-stacking.png)
 
@@ -296,7 +296,7 @@ As shown in the interface, if you add tags that include summarization instructio
 
 ### Advanced ASR Options
 
-If your administrator has configured ASR endpoints with speaker diarization, you'll see an expandable "Advanced ASR options" section. Here you can specify the transcription language if your content is not in English, set the minimum and maximum number of expected speakers for better diarization accuracy, and configure other ASR-specific settings based on your setup.
+In the upload dialog, the Transcription section shows the language, the minimum and maximum number of expected speakers, and the transcription model directly; only the **Transcription hints** group (saved prompt templates, initial prompt, and hotwords) is collapsible. (The recorder and reprocess dialogs group the same controls under "Advanced ASR options".) Here you can specify the transcription language if your content is not in English, set the minimum and maximum number of expected speakers for better diarization accuracy, and configure other ASR-specific settings based on your setup.
 
 These settings are particularly useful for meetings with known participants, as setting accurate speaker counts improves the AI's ability to separate different voices in the transcription.
 
@@ -308,7 +308,7 @@ The **Hotwords** field lets you provide a comma-separated list of words or phras
 
 The **Initial prompt** field provides context to the transcription engine about what the recording contains. Think of it as a brief description that steers the model's expectations. For example: "This is a meeting about AI-powered audio transcription tools." This helps the model make better word choices when the audio is ambiguous.
 
-Both fields follow a precedence hierarchy: values you set in the upload form override tag defaults, which override folder defaults, which override your personal defaults in [account settings](settings.md#custom-prompts-tab). If you regularly transcribe similar content, set your defaults at the tag or user level so you don't have to enter them every time.
+Both fields follow a precedence hierarchy: values you set in the upload form override tag defaults, which override folder defaults, which override your personal defaults in [account settings](settings.md#prompt-options-tab). If you regularly transcribe similar content, set your defaults at the tag or user level so you don't have to enter them every time.
 
 The same fields, along with the saved-template picker, are also available in the in-app recorder: after stopping a recording, expand **Upload settings**, then **Advanced ASR options**. Values set there travel with the recording through every upload path, including crash recovery and incognito processing.
 
@@ -416,6 +416,8 @@ If the pieces are still files on your computer, join them while uploading instea
 - **From the recording view.** After you finish an in-app recording, the **Upload recording & notes** button has a small arrow on its right edge. Its menu offers **Merge with an existing recording**, which lets you append the recording you just made onto one or more existing recordings — the common case being an interrupted recording you had to restart. The new recording is added to the end by default, since it continues the earlier one.
 
 A merge takes at most 20 recordings. Deleting the originals, and keeping them without their audio, are offered only when you may delete recordings (an administrator can turn deletion off for users).
+
+The merged recording is checked against your storage quota before anything is stored, counting only the net growth over the source audio the merge frees when you delete the originals or keep them without their audio. If the merge would exceed your quota, nothing is stored and the sources keep their audio. When the problem is only that keeping the originals with their audio would not fit, the dialog stays open with a storage notice and keeping the originals without their audio preselected, so you can confirm at once.
 
 When the originals are deleted, their [files](transcripts.md#files) are moved to the merged recording. The dialog says so before you confirm, when one of the selected recordings has a file. Originals that are kept, with or without their audio, keep their files.
 

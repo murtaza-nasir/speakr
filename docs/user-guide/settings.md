@@ -28,32 +28,30 @@ Control how your recordings are automatically processed:
 
 #### Auto-Summarization
 
-The **Auto-Summarization** toggle controls whether summaries are automatically generated after transcription completes. When enabled (the default), every recording receives an AI-generated summary using your custom prompt or the system default. Disable this if you prefer to manually trigger summarization or if you only need transcripts.
+The **Auto-summarize** toggle sits in the header of the **Prompts** tab (Prompt options), next to your custom summary prompt. It controls whether summaries are automatically generated after transcription completes. When enabled (the default), every recording receives an AI-generated summary using your custom prompt or the system default. Disable this if you prefer to manually trigger summarization or if you only need transcripts.
 
 #### Auto Speaker Labeling
 
-When you have speaker voice profiles with embeddings (from a backend that returns them, such as WhisperX), the **Auto Speaker Labeling** feature can automatically identify and label speakers in new recordings.
+The **Auto-label** toggle sits in the header of the **Speakers** tab. It can automatically identify and label speakers in new recordings in two ways:
 
-- **Enable/Disable** - Toggle automatic speaker identification
-- **Confidence Threshold** - Choose how strict the matching should be:
+- **Voice matching** - when a backend returns speaker voice embeddings (such as WhisperX), the new recording's embeddings are compared against your saved speaker profiles. When a match exceeds your confidence threshold, the speaker is automatically labeled with the known name:
   - **Low** - More matches, but may have false positives
   - **Medium** - Balanced accuracy (recommended)
   - **High** - Fewer matches, but higher confidence
-
-Auto speaker labeling works by comparing voice embeddings from the new recording against your saved speaker profiles. When a match exceeds your confidence threshold, the speaker is automatically labeled with the known name.
+- **Contextual labeling** - when the transcription service returns no embeddings, speakers are matched from the conversation itself (who is addressed by name, who answers whom). There is no similarity score, so no threshold applies; expect mistakes when nobody is named in the conversation. A speaker matched by voice keeps that name, and the rest are labeled from the context.
 
 !!! tip "Building Voice Profiles"
-    Auto speaker labeling requires voice profiles with embeddings. These are created when you identify speakers in recordings processed with a backend that returns speaker embeddings: WhisperX, or OpenASR from openasr#379 onward with `ASR_RETURN_SPEAKER_EMBEDDINGS=true`. The more recordings you identify a speaker in, the better the matching becomes.
+    Voice matching requires voice profiles with embeddings. These are created when you identify speakers in recordings processed with a backend that returns speaker embeddings: WhisperX, or OpenASR from openasr#379 onward with `ASR_RETURN_SPEAKER_EMBEDDINGS=true`. The more recordings you identify a speaker in, the better the matching becomes. Contextual labeling needs no embeddings: it works from the names already used in your conversations.
 
 ### Account Actions
 
-The account actions section provides quick access to essential functions. The prominent "Go to recordings" button takes you directly to your recording library. The "Change password" button opens a secure dialog for updating your credentials. The "Manage speakers" link provides a shortcut to speaker profile management, though this functionality is also accessible via its dedicated tab.
+The Speakr logo in the header is the link back to your recordings. The **Sign-in & security** section of the Account tab holds the **Change password** (or Set password) button and, when SSO is enabled, the link for your provider account.
 
-## Custom Prompts Tab
+## Prompt Options Tab
 
 ![Custom Prompts](../assets/images/screenshots/custom-summary-prompt.png)
 
-The Custom Prompts tab unlocks one of Speakr's most powerful features - the ability to shape how AI interprets and summarizes your recordings.
+The Prompt options tab unlocks one of Speakr's most powerful features - the ability to shape how AI interprets and summarizes your recordings.
 
 ### Your Custom Summary Prompt
 
@@ -251,7 +249,7 @@ The Shared recordings tab, also opened from **Shared recordings** in the user me
 
 - **Public links**: each recording with a public link, when you created it, whether it includes the summary, notes and attachments, and the link itself.
 - **People and groups**: each recording you have shared with other users, with each person's permissions (view, edit, share). A share made through a group tag or group folder is marked as such. It lasts until the tag or folder is removed from the recording, so it has no revoke button here.
-- **Shared with me**: recordings other users have shared with you, with the owner, your permissions and a link to open each one.
+- **Shared with me**: recordings other users have shared with you, with your permissions and a link to open each one. The owner is named only while usernames are visible; with usernames hidden, no owner name is shown.
 
 The last two sections appear when internal sharing is enabled. In the user menu dialog they are split into two tabs, **Shared by me** and **Shared with me**.
 
@@ -267,12 +265,12 @@ To change what a person may do, click **Change permissions**, check or clear **A
 
 For a public link, click the delete button (trash icon) to revoke access immediately. Once deleted, anyone trying to access that link sees an error message. This instant revocation provides security when you've accidentally shared with wrong parties or when access is no longer appropriate. Remember that deletion can't retrieve information already viewed or downloaded by recipients.
 
-## Speakers Management Tab
+## Speakers Tab
 
-![Speakers Management with Voice Profiles](../assets/images/screenshots/speaker-id-voice-profiles.png)
-*Speakers Management with voice profile statistics, confidence scores, and voice sample playback*
+![Speakers with Voice Profiles](../assets/images/screenshots/speaker-id-voice-profiles.png)
+*Speakers with voice profile statistics, confidence scores, and voice sample playback*
 
-The Speakers Management tab provides a comprehensive interface for managing all speakers identified across your recordings, including advanced voice profile capabilities.
+The Speakers tab provides a comprehensive interface for managing all speakers identified across your recordings, including advanced voice profile capabilities.
 
 ### Automatic Speaker Creation
 
@@ -298,7 +296,7 @@ The voice profile data improves speaker suggestion accuracy when identifying spe
 
 ### Interface Layout
 
-The grid layout accommodates multiple speakers per row, making efficient use of screen space while maintaining readability. Each card includes action buttons - an edit icon for updating speaker details and a delete icon for removal. The red trash icon on each card provides individual deletion, while the "Delete all" button at the bottom enables bulk cleanup when needed.
+The grid layout accommodates multiple speakers per row, making efficient use of screen space while maintaining readability. Each card includes action buttons - an edit icon for updating speaker details and a delete icon for removal. The red trash icon on each card provides individual deletion. For bulk cleanup, select speakers with their checkboxes and use the toolbar's **Delete**, **Clear**, or **Merge** buttons; they stay disabled until a selection exists.
 
 ### Library Statistics
 
@@ -372,7 +370,7 @@ Tags can also carry default **hotwords** and an **initial prompt** to improve tr
 
 For example, a "Medical Rounds" tag might include hotwords like `epinephrine, tachycardia, intubation` and an initial prompt like "This is a medical team discussion about patient care in an ICU setting." When you upload a recording with this tag, these hints are automatically applied during transcription.
 
-These values follow a precedence hierarchy: upload form values take highest priority, then tag defaults, then folder defaults, then your personal defaults in [account settings](#custom-prompts-tab). They apply both at initial upload and when reprocessing the transcription, so changes you make to a tag's defaults will affect future reprocesses of recordings carrying that tag.
+These values follow a precedence hierarchy: upload form values take highest priority, then tag defaults, then folder defaults, then your personal defaults in [account settings](#prompt-options-tab). They apply both at initial upload and when reprocessing the transcription, so changes you make to a tag's defaults will affect future reprocesses of recordings carrying that tag.
 
 ### Default Transcription Model
 
@@ -457,9 +455,9 @@ This section provides complete transparency about your instance's capabilities. 
 
 Quick access buttons connect you to essential resources. The GitHub Repository button links to source code, issues, and releases - your primary channel for reporting bugs or requesting features. The Docker Hub button provides access to official container images for deployment and updates. The Documentation button opens setup guides and user manuals, ensuring help is always one click away.
 
-### Key Features
+### Third-Party Notices
 
-Colorful cards remind you of Speakr's core capabilities. Audio Transcription highlights support for both Whisper API and custom ASR with high accuracy. AI Summarization emphasizes the OpenRouter and Ollama integrations for flexible, powerful summary generation. Speaker Diarization showcases the ability to identify and label different speakers automatically. Interactive Chat demonstrates the conversational AI capabilities for exploring transcripts. Library search highlights questions across all recordings. Sharing & Export emphasizes the ability to share recordings and export to various formats.
+The pane also carries the third-party notices for the software Speakr bundles.
 
 ### Using This Information
 

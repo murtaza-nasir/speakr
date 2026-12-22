@@ -13,7 +13,7 @@ It does **not** run on pushes to `master` and it does **not** run when a tag is 
 
 ## Pipeline Stages
 
-1. **Version check** (`version-check`; the comparison runs only for a release event). The workflow compares the contents of the `VERSION` file, with whitespace removed, against `github.event.release.tag_name`. They must match exactly, including the leading `v` (`VERSION` currently reads `v0.11.7`, so the release tag must be `v0.11.7`). A mismatch fails the run before anything is built. A manual run has no release tag to compare, so this step is skipped.
+1. **Version check** (`version-check`; the comparison runs only for a release event). The workflow compares the contents of the `VERSION` file, with whitespace removed, against `github.event.release.tag_name`. They must match exactly, including the leading `v` (`VERSION` currently reads `v0.12.9`, so the release tag must be `v0.12.9`). A mismatch fails the run before anything is built. A manual run has no release tag to compare, so this step is skipped.
 2. **Lite image smoke test** (`smoke-lite`). The lite image is built for `linux/amd64` into the runner's local Docker daemon and started with the environment that `tests/e2e/smoke_env.py` generates. `tests/e2e/test_image_smoke.py` opens its pages in a real browser. Both build jobs depend on this job, so an image that fails this check is never pushed.
 3. **Full image** (`build`). Multi-arch (`linux/amd64`, `linux/arm64`) build and push.
 4. **Lite image** (`build-lite`). Multi-arch build and push of the image without PyTorch.
@@ -22,12 +22,12 @@ The workflow pushes to the `learnedmachine/speakr` repository on Docker Hub.
 
 ## Published Tags
 
-A release with tag `v0.11.7` publishes:
+A release with tag `v0.12.9` publishes:
 
 | Image | Tags |
 | --- | --- |
-| Full | `0.11.7`, `sha-<short SHA>`, `latest` |
-| Lite | `lite`, `0.11.7-lite`, `sha-<short SHA>-lite` |
+| Full | `0.12.9`, `sha-<short SHA>`, `latest` |
+| Lite | `lite`, `0.12.9-lite`, `sha-<short SHA>-lite` |
 
 - The version tag is the release tag with the leading `v` removed (`type=match,pattern=v(.*),group=1`). There is no `major.minor` tag and no tag with the `v` prefix.
 - The SHA tag identifies the exact commit the image was built from.
@@ -45,7 +45,7 @@ Set them under **Settings > Secrets and variables > Actions**. If you run your o
 
 ## Release Process
 
-1. Update `VERSION` to the new version, including the leading `v` (for example `v0.11.8`), and commit it.
+1. Update `VERSION` to the new version, including the leading `v` (for example `v0.12.10`), and commit it.
 2. Publish a GitHub Release whose tag is exactly the contents of `VERSION`, targeting that commit.
 3. Publishing the release starts the workflow. If the version check fails, no image is built; correct `VERSION` or the tag and publish a new release, because re-running the failed job on the same commit repeats the same check.
 4. Watch the run under the **Actions** tab. A green run ends with both images pushed to Docker Hub.
@@ -59,7 +59,7 @@ Pin a version in `docker-compose.yml` instead of following `latest`:
 ```yaml
 services:
   app:
-    image: learnedmachine/speakr:0.11.7
+    image: learnedmachine/speakr:0.12.9
     container_name: speakr
     restart: unless-stopped
     ports:

@@ -67,7 +67,7 @@ Recordings shared via group tags appear in your main interface alongside your ow
 
 ### Identifying Group Content
 
-The recording cards show multiple badges that communicate status at a glance. A blue "Group" badge indicates the recording has group tags applied, signaling it's group content. If you don't own the recording, a purple "Shared" badge appears, showing you've received access through sharing. Hovering over shared recordings reveals the owner's username, maintaining clarity about content source.
+The recording cards show one combined sharing badge whose icons communicate status at a glance: a down arrow when someone shared the recording with you, a users icon when it has group tags, an up arrow when you shared it out, and a globe when it has public links. Hovering the badge names the owner in its tooltip while usernames are visible; with usernames hidden the tooltip falls back to "Unknown".
 
 Group tags themselves appear on recording cards, each marked with the users icon. When you see multiple tags on a recording, the icon helps identify which are group-wide (accessible to all group members) versus personal tags (visible only to the owner).
 
@@ -75,7 +75,7 @@ The **From others** filter in the sidebar isolates recordings others have shared
 
 ### Your Permissions on Group Recordings
 
-As a group member, you receive read access to recordings with group tags; group admins also receive edit permissions on them. With edit access, you can modify the title to add clarity, update the participant list with correct names, adjust the meeting date if needed, edit notes to add context or corrections, and add tags for better organization.
+As a group member, you receive read access to recordings with group tags; group admins also receive edit permissions on them. With edit access, you can modify the title to add clarity, update the participant list with correct names, adjust the meeting date if needed, add your own personal notes, and add tags for better organization.
 
 Your edit capabilities come with important limitations. You cannot delete group recordings even with edit access - only the original owner can delete content. This prevents accidental data loss while enabling collaborative enhancement. You also cannot share group recordings with users outside the group without re-share permissions, which are typically reserved for group administrators.
 
@@ -85,7 +85,7 @@ When you access a group recording, you can add personal notes that remain comple
 
 Personal notes are kept when your access to the recording ends, for example when you leave the group. They cannot be seen while you have no access, and they are shown again if you get access to the recording again.
 
-Use personal notes to track what matters to you without cluttering shared notes. The recording owner's notes should contain universal context, while your personal notes capture your specific perspective, tasks, or concerns. This separation keeps shared notes focused while giving everyone space for individual tracking.
+Use personal notes to track what matters to you. There are no shared notes for recipients: the recording's own notes belong to its owner, while your personal notes capture your specific perspective, tasks, or concerns and stay invisible to the owner and other recipients.
 
 ## Group Membership
 
@@ -155,9 +155,9 @@ Use descriptive group tag names that clearly communicate content type or purpose
 
 Review group tags periodically with your group admin to ensure they remain relevant. Projects end, organizational structures change, and tag systems that once made sense can become outdated. Regular maintenance keeps group organization clean and useful.
 
-Contribute to shared notes when you add valuable context, but avoid duplicating information. Read existing notes before adding your own to prevent redundant content. Well-maintained shared notes become valuable group resources, while cluttered notes lose utility.
+Add context and corrections to your personal notes; the recording's own notes are the owner's alone, so nothing you write there reaches other members. If the context matters to the group, raise it with the owner so it lands in the recording itself.
 
-Use personal notes liberally for your individual tracking needs. Don't worry about perfect notes since only you see them. Personal notes are your space for rough thoughts, action items, questions, and observations that might not be polished enough for shared notes.
+Use personal notes liberally for your individual tracking needs. Don't worry about perfect notes since only you see them. Personal notes are your space for rough thoughts, action items, questions, and observations.
 
 ## Groups on the Ask Ambrose page
 
@@ -165,7 +165,7 @@ When your instance has library search enabled, group tags appear in the filters 
 
 Recordings shared through group tags are included when you ask Ambrose about your library. This means semantic search spans both your personal recordings and group content, creating a comprehensive knowledge base. The AI understands context across all accessible recordings, providing better answers by drawing on collective group knowledge.
 
-Your personal notes on group recordings remain private on the Ask Ambrose page as well. When semantic search uses a group recording to answer questions, it draws on the transcription and shared notes, but never exposes your personal annotations. This maintains the privacy boundary while enabling powerful group-wide search.
+Your personal notes on group recordings remain private on the Ask Ambrose page as well. When semantic search uses a group recording to answer questions, it draws on the transcription and, for recordings you own, their notes, but never exposes your personal annotations. This maintains the privacy boundary while enabling powerful group-wide search.
 
 ---
 

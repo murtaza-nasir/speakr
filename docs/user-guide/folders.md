@@ -16,7 +16,7 @@ Once enabled, all users will see folder management options in their Account Sett
 
 ## Creating Folders
 
-Access folder management from **Account Settings → Folders** tab.
+Access folder management from **Account Settings → Tags & folders** tab, **Folders** subtab.
 
 Click **Create folder** to add a new folder. Each folder has:
 
@@ -46,7 +46,7 @@ These settings work like tag settings - when you add a recording to a folder, th
 
 A folder can sit inside another folder. To create a subfolder:
 
-1. Open **Account Settings → Folders** and click **Create folder**, or click the edit button on an existing folder
+1. Open **Account Settings → Tags & folders → Folders** and click **Create folder**, or click the edit button on an existing folder
 2. Choose the folder it belongs in under **Parent folder**; **None (top level)** keeps it at the top
 3. Save the folder
 
@@ -90,11 +90,11 @@ Recordings display a small colored pill showing their folder name. This appears 
 - The recording detail header
 - Search results
 
-Click the pill to quickly filter to that folder.
+In the sidebar list, clicking the pill of a folder you own filters the list to that folder. A pill for a folder that granted you access to someone else's recording is not clickable, and neither is the pill in the detail metadata strip.
 
 ### Title Bar Icon
 
-When viewing a recording that's in a folder, a folder icon appears in the title bar next to the recording title. Click it to see folder details or change the folder assignment.
+There is no folder icon next to the recording title. The folder control is one of the recording actions in the header; it opens the menu for assigning the recording to a folder.
 
 ## Group Folders
 

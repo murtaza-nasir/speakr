@@ -32,6 +32,7 @@ All settings are read from the environment. Only `FILE_STORAGE_BACKEND` is requi
 | `S3_BUCKET_NAME` | (none) | Target bucket. Required when the backend is `s3`. |
 | `S3_REGION` | (none) | Region for the bucket. Required by most providers. |
 | `S3_ENDPOINT_URL` | (none) | Service endpoint. Leave unset for AWS S3; set it for MinIO and other S3-compatible providers. |
+| `S3_INTRANET_ENDPOINT_URL` | (none) | Endpoint for presigned URLs handed to an external transcription service, such as the FunASR staging URL. Leave unset to sign those URLs with `S3_ENDPOINT_URL`. |
 | `S3_ACCESS_KEY_ID` | (none) | Access key. |
 | `S3_SECRET_ACCESS_KEY` | (none) | Secret key. |
 | `S3_SESSION_TOKEN` | (none) | Optional session token for temporary credentials. |

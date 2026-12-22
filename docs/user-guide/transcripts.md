@@ -11,7 +11,7 @@ When you select a recording from the sidebar, the center panel displays the full
 
 ## Speaker Identification
 
-If your recording was processed with [speaker diarization](../features.md#speaker-diarization) enabled, each speaker's contributions are labeled with colored tags like SPEAKER_01, SPEAKER_02, and so on. This requires the [ASR endpoint](../getting-started.md#required-transcription-service). These labels are automatically generated during transcription and help you follow multi-person conversations.
+If your recording was processed with [speaker diarization](../features.md#speaker-diarization) enabled, each speaker's contributions are labeled with colored tags like SPEAKER_01, SPEAKER_02, and so on. This requires the [ASR endpoint](../getting-started.md#transcription-service). These labels are automatically generated during transcription and help you follow multi-person conversations.
 
 A label such as `SPEAKER_01` is a placeholder for a voice that has not been named. It belongs to one recording: `SPEAKER_01` of one recording and `SPEAKER_01` of another are unrelated voices. A placeholder is therefore never saved as a speaker. No voice profile, voice sample or quote is kept for it, and it is not listed under the participants, in the **Speakers** filters or in the saved speakers of a name field. In the transcript, in the speaker statistics and in downloads, it is shown as before. The same applies to the other forms of a placeholder, such as `Speaker 1`, `Speaker A`, `spk_0`, `Unknown` and `Unknown Speaker`.
 
@@ -37,15 +37,15 @@ The same names and voice matches are saved from both places. There is no separat
 
 ### Managing Saved Speakers
 
-All speakers you identify are automatically saved to your speaker database. You can manage these saved speakers through the dedicated [Speakers Management tab](settings.md#speakers-management-tab) in your [account settings](settings.md). Navigate to Account > Speakers Management to view all your saved speakers.
+All speakers you identify are automatically saved to your speaker database. You can manage these saved speakers through the dedicated [Speakers tab](settings.md#speakers-tab) in your [account settings](settings.md). Navigate to Account > Speakers to view all your saved speakers.
 
-A speaker is saved when a name is given. When a placeholder such as `Speaker 1` or `SPEAKER_03` is typed as the name, the turns are shown under that text and the speaker still counts as unnamed: nothing is saved, and no error is shown. When a named speaker of a recording is given a placeholder again, the voice of that recording is removed from the voice profile of the person; the saved speaker stays. A saved speaker cannot be renamed to a placeholder under Speakers Management.
+A speaker is saved when a name is given. When a placeholder such as `Speaker 1` or `SPEAKER_03` is typed as the name, the turns are shown under that text and the speaker still counts as unnamed: nothing is saved, and no error is shown. When a named speaker of a recording is given a placeholder again, the voice of that recording is removed from the voice profile of the person; the saved speaker stays. A saved speaker cannot be renamed to a placeholder in the Speakers tab.
 
-![Speakers Management](../assets/images/screenshots/settings-speakers-management.png)
+![Speakers](../assets/images/screenshots/settings-speakers-management.png)
 
-The Speakers Management interface displays all your saved speakers in a responsive grid layout. Each speaker card shows the speaker's name, usage statistics including how many times they've been identified, when they were last used in a recording, and when they were first added to your database. The interface includes internal scrolling to handle large numbers of speakers while keeping the header and action buttons always visible.
+The Speakers interface displays all your saved speakers in a responsive grid layout. Each speaker card shows the speaker's name, usage statistics including how many times they've been identified, when they were last used in a recording, and when they were first added to your database. The interface includes internal scrolling to handle large numbers of speakers while keeping the header and action buttons always visible.
 
-You can delete individual speakers by clicking the trash icon on their card, or use the "Delete all" button to clear your entire speaker database. This is useful for maintaining privacy or when you need to start fresh with a new set of speakers. The speaker count at the bottom keeps track of how many speakers you have saved.
+You can delete individual speakers by clicking the trash icon on their card. To clear speakers in bulk, select them with their checkboxes and use the toolbar's **Delete** or **Clear** buttons, which stay disabled until a selection exists. This is useful for maintaining privacy or when you need to start fresh with a new set of speakers. The speaker count at the bottom keeps track of how many speakers you have saved.
 
 The system uses these saved speakers to provide suggestions when you're identifying speakers in new recordings, making the identification process faster over time as you build up your speaker database.
 
@@ -162,7 +162,7 @@ On a shorter transcript, Ctrl+F opens the browser's search as usual, because the
 
 ## Recording Stats
 
-A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a fold, headed **Stats**, docked at the bottom edge of the **Summary** tab. While the fold is closed, the length of the recording and the numbers of speakers and words are shown beside the heading. The fold is at the same place whatever the length of the summary, and also while the recording has no summary. Select the heading to open the fold: the stats take up to about half of the tab, and the summary keeps the rest and scrolls on its own. The fold stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the Summary tab is shown and the fold is opened. The fold shows:
+A recording with speaker diarisation and per-segment timestamps has speaker stats. On a desktop screen they are a fold, headed **Stats**, docked at the top or the bottom edge of the **Summary** tab (the Display setting in Account settings chooses; the default is the bottom). While the fold is closed, the length of the recording and the numbers of speakers and words are shown beside the heading. The fold is at the same place whatever the length of the summary, and also while the recording has no summary. Select the heading to open the fold: the stats take up to about half of the tab, and the summary keeps the rest and scrolls on its own. The fold stays open or closed for the next recordings and after a reload, in the same browser. With the `3` key the Summary tab is shown and the fold is opened. The fold shows:
 
 - **Four figures in one row**: the length of the recording, the number of distinct speakers, the conversation turns (each speaker switch counts as a turn), and the total word count.
 - **A table of the speakers**, sorted by speaking time: the speaking time of each speaker, the percentage of the total audio, the turn count, the words, and the words per minute (WPM, only when a meaningful sample is present). A slim bar shows the share of each speaker. In a narrow pane the turns, words and WPM columns are left out.
@@ -217,7 +217,7 @@ Speakr provides multiple levels of customization for summary generation, allowin
 
 **Admin Level**: System administrators can set a default summary prompt that applies to all users who haven't configured their own. This is configured in the Admin Dashboard under Default Prompts and serves as the baseline for the entire system.
 
-**User Level**: Individual users can set their personal summary prompt in [Account Settings under Custom Prompts](settings.md#custom-prompts-tab). This overrides the admin default and applies to all of their recordings unless a tag-specific prompt is used.
+**User Level**: Individual users can set their personal summary prompt in [Account Settings under Prompt options](settings.md#prompt-options-tab). This overrides the admin default and applies to all of their recordings unless a tag-specific prompt is used.
 
 **Tag Level**: Each tag can have its own custom prompt configured. When creating or editing a tag, you can specify a summary prompt that will be used for any recording with that tag. This is particularly powerful for different types of content - for example, a "Legal Meeting" tag might focus on compliance issues and risk factors, while a "Product Planning" tag might emphasize features and timelines.
 
@@ -291,7 +291,7 @@ Each extracted event can be exported as an ICS file that's compatible with virtu
 
 ### Enabling Event Extraction
 
-Event extraction can be toggled on or off in your Account Settings under the Custom Prompts tab. When it is enabled, the AI is asked in a separate request to identify calendar-worthy items, with the summary when there is one and the transcript otherwise. This feature works with any LLM provider configured in your system and adapts to different conversation styles, from formal meetings to casual discussions. The quality of event extraction depends on the AI model being used, with more advanced models providing better detection of nuanced scheduling references.
+Event extraction can be toggled on or off in your Account Settings under the Prompt options tab. When it is enabled, the AI is asked in a separate request to identify calendar-worthy items, with the summary when there is one and the transcript otherwise. This feature works with any LLM provider configured in your system and adapts to different conversation styles, from formal meetings to casual discussions. The quality of event extraction depends on the AI model being used, with more advanced models providing better detection of nuanced scheduling references.
 
 ## Ask Ambrose about a recording
 
@@ -354,7 +354,7 @@ When viewing a shared recording, you can always add and edit your own notes with
 
 ### Files
 
-A recording can have files attached to it, such as slides, an agenda or a spreadsheet. The files are in a fold of the **Notes** tab, headed **Files** with the number of files and docked at the bottom edge of the tab. The fold is at the same place whatever the length of the notes. Select the heading to open the fold: the list has the name and the size of each file, a long list scrolls inside the fold, and the notes keep the rest of the tab and scroll on their own. The fold stays open or closed for the next recordings and after a reload, in the same browser. Select a name to download the file. Files are not previewed, and their content is not sent to the transcription or summary service.
+A recording can have files attached to it, such as slides, an agenda or a spreadsheet. The files are in a fold of the **Notes** tab, headed **Files** with the number of files and docked at the top or the bottom edge of the tab (the Display setting chooses; the default is the bottom). The fold is at the same place whatever the length of the notes. Select the heading to open the fold: the list has the name and the size of each file, a long list scrolls inside the fold, and the notes keep the rest of the tab and scroll on their own. The fold stays open or closed for the next recordings and after a reload, in the same browser. Select a name to download the file. Files are not previewed, and their content is not sent to the transcription or summary service.
 
 Attachments are off on a new installation. An administrator turns them on with `enable_attachments` in [System Settings](../admin-guide/system-settings.md#recording-attachments). While attachments are off, the Notes tab has no file controls.
 
