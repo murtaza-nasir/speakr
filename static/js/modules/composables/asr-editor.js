@@ -136,7 +136,7 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
     // label and the user's saved speakers.
     const loadSpeakerData = async (session) => {
         try {
-            const response = await fetch('/speakers');
+            const response = await fetch('/speakers?fields=name');
             const speakers = response.ok ? await response.json() : [];
             if (current() === session) session.savedSpeakers.value = Array.isArray(speakers) ? speakers : [];
         } catch (error) { /* offline: the picker lists the recording's speakers only */ }

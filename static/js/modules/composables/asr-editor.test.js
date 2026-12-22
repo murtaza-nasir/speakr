@@ -44,7 +44,7 @@ function setup({ segments = SEGMENTS, saveOk = true, confirm = true, autosave = 
         }
         if (url === '/recording/7/status') return { ok: true, json: async () => ({ status: statuses.length > 1 ? statuses.shift() : statuses[0] }) };
         if (url === '/api/recordings/7') return { ok: true, json: async () => ({ id: 7, status: 'COMPLETED', summary: 'New summary', transcription: recording.transcription }) };
-        return { ok: true, json: async () => (url === '/speakers' ? [] : { success: true, suggestions: {} }) };
+        return { ok: true, json: async () => (url === '/speakers?fields=name' ? [] : { success: true, suggestions: {} }) };
     };
     const text = JSON.stringify(segments);
     const recording = { id: 7, status: 'COMPLETED', summary: 'Old summary', transcription: text, transcription_translation: translation ? text : null, incognito };

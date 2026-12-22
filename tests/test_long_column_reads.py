@@ -135,3 +135,12 @@ def test_bulk_toggle_commits_once_and_reads_no_transcript(library, field, column
     with app.app_context():
         rows = Recording.query.filter(Recording.id.in_(library['ids'])).all()
         assert {getattr(r, column) for r in rows} == {value}
+
+
+def test_the_short_form_of_the_speakers(library):
+    with collected() as seen:
+        short = library['client'].get('/speakers?fields=name').get_json()
+    full = library['client'].get('/speakers').get_json()
+    assert [s['name'] for s in short] == ['Ben', 'Ana']
+    assert short == [{'id': s['id'], 'name': s['name']} for s in full]
+    assert not [sql for sql in seen['sql'] if 'speaker_voice_sample' in sql]

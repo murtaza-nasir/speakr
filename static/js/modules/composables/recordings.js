@@ -272,7 +272,7 @@ export function useRecordings(state, utils, reprocessComposable) {
 
     const loadSpeakers = async () => {
         try {
-            const response = await fetch('/speakers');
+            const response = await fetch('/speakers?fields=name');
             if (response.ok) {
                 // The Speakers filter lists people: never a diarization label.
                 availableSpeakers.value = realSpeakers(await response.json());

@@ -2212,7 +2212,7 @@ export function useUI(state, utils, processedTranscription) {
 
         // Fetch speakers from database for autocomplete
         try {
-            const response = await fetch('/speakers');
+            const response = await fetch('/speakers?fields=name');
             if (response.ok) {
                 const speakers = await response.json();
                 state.allParticipants.value = realSpeakers(speakers).map(s => s.name).sort();

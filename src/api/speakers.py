@@ -44,8 +44,16 @@ def init_speakers_helpers(**kwargs):
 @speakers_bp.route('/speakers', methods=['GET'])
 @login_required
 def get_speakers():
-    """Get all speakers for the current user, ordered by usage frequency and recency."""
+    """Get all speakers for the current user, ordered by usage frequency and recency.
+
+    ?fields=name answers with the id and name of each speaker only.
+    """
     try:
+        if request.args.get('fields') == 'name':
+            rows = db.session.query(Speaker.id, Speaker.name).filter_by(user_id=current_user.id)\
+                             .order_by(Speaker.use_count.desc(), Speaker.last_used.desc())
+            return jsonify([{'id': row.id, 'name': row.name} for row in rows
+                            if not is_generic_speaker_label(row.name)])
         speakers = Speaker.query.filter_by(user_id=current_user.id)\
                                .order_by(Speaker.use_count.desc(), Speaker.last_used.desc())\
                                .all()
