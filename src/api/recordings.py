@@ -2978,7 +2978,7 @@ def get_recording_detail(recording_id):
         batch = RecordingListBatch([recording], current_user, share_map=share_map,
                                    duplicates=False, share_counts=context.owner)
         duplicate_info_map = {}
-        if recording.file_hash:
+        if recording.file_hash and context.owner:
             duplicate_info = recording.get_duplicate_info()
             if duplicate_info is not None:
                 duplicate_info_map[recording.file_hash] = duplicate_info

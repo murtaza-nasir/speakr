@@ -568,7 +568,7 @@ class Recording(db.Model):
 
         tags_ser, folder_ser, folder_id_ser = self._serialize_tags_and_folder(viewer_user, share_map, batch)
 
-        return {
+        data = {
             'id': self.id,
             'title': self.title,
             'participants': self.participants,
@@ -610,6 +610,36 @@ class Recording(db.Model):
             'audio_duration': self.get_audio_duration(),
             'keep_audio_only': self.keep_audio_only,
         }
+        return self._for_viewer(data, viewer_user, batch)
+
+    def _for_viewer(self, data, viewer_user, batch):
+        """Replace what belongs to the owner alone in a serialized recording,
+        for every viewer who is not the owner (viewer_user None: no viewer).
+
+        The one place that decides which fields a recipient does not get:
+        the owner's other copies of the file, the share and link counts, and
+        the hints and prompt variables of the owner's runs. The inbox, star
+        and archive flags and has_notes are the viewer's own.
+        """
+        if viewer_user is None or _is_owner(self, viewer_user):
+            return data
+        data.update(duplicate_info=None, shared_with_count=0, public_share_count=0)
+        for field, blank in (('prompt_variables', {}), ('resolved_hotwords', None),
+                             ('resolved_initial_prompt', None)):
+            if field in data:
+                data[field] = blank
+        if batch is not None:
+            state = batch.states.get(self.id)
+        else:
+            from src.models.sharing import SharedRecordingState
+            state = SharedRecordingState.query.filter_by(
+                recording_id=self.id, user_id=viewer_user.id).first()
+        data['is_inbox'] = bool(state.is_inbox) if state and state.is_inbox is not None else True
+        data['is_highlighted'] = bool(state and state.is_highlighted)
+        data['is_archived'] = bool(state and state.is_archived)
+        if 'has_notes' in data:
+            data['has_notes'] = bool(state and (state.personal_notes or '').strip())
+        return data
 
     def _dup_from_map_or_query(self, duplicate_info_map):
         """Use a pre-batched duplicate-info map when provided, else fall
@@ -741,7 +771,7 @@ class Recording(db.Model):
             data['notes_html'] = ""
             data['summary_html'] = ""
 
-        return data
+        return self._for_viewer(data, viewer_user, batch)
 
 
 class TranscriptChunk(db.Model):

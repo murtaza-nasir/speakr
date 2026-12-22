@@ -182,7 +182,9 @@ class RecordingListBatch:
         owner_ids = sorted({r.user_id for r in foreign if r.user_id is not None})
         self.owners = {u.id: u for u in User.query.filter(User.id.in_(owner_ids))} if owner_ids else {}
 
-        self._duplicates = self._load_duplicates(recordings) if duplicates else {}
+        # The owner's copies are shown to the owner only (Recording._for_viewer)
+        owned = [r for r in recordings if is_owner(r, viewer)]
+        self._duplicates = self._load_duplicates(owned) if duplicates else {}
 
         member_group_ids = group_ids_of(viewer, recordings)
         self._visible = {r.id: r.get_visible_tags(viewer, member_group_ids) for r in recordings}
@@ -196,8 +198,7 @@ class RecordingListBatch:
                                      sorted({r.folder_id for r in recordings if r.folder_id is not None}))
 
     def _load_duplicates(self, recordings):
-        # Scoped to each row's owner, as Recording.get_duplicate_info is, so a
-        # shared row lists its owner's copies and never the viewer's.
+        # Scoped to each row's owner, as Recording.get_duplicate_info is.
         pairs = {(r.user_id, r.file_hash) for r in recordings if r.file_hash and r.user_id is not None}
         if not pairs:
             return {}
