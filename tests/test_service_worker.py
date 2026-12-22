@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import User
+from src.utils import system_settings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -67,6 +68,28 @@ def test_the_worker_is_revalidated_with_its_etag():
     client = app.test_client()
     etag = client.get("/sw.js").headers["ETag"]
     assert client.get("/sw.js", headers={"If-None-Match": etag}).status_code == 304
+
+
+def test_firefox_direct_pages_is_off_by_default():
+    assert system_settings.setting("firefox_direct_pages").default is False
+
+
+def test_firefox_direct_pages_sets_the_flag_before_the_worker(monkeypatch):
+    client = app.test_client()
+    off = client.get("/sw.js")
+    monkeypatch.setenv("FIREFOX_DIRECT_PAGES", "true")
+    on = client.get("/sw.js")
+    assert on.data == b"self.SPEAKR_FIREFOX_DIRECT_PAGES = true;\n" + _worker_source()
+    assert on.mimetype == "text/javascript"
+    assert on.headers["Cache-Control"] == "no-cache"
+    assert "Set-Cookie" not in on.headers
+    # Another ETag, so a browser with the worker of the other setting gets the new one.
+    etag = on.headers["ETag"]
+    assert etag != off.headers["ETag"]
+    assert client.get("/sw.js", headers={"If-None-Match": off.headers["ETag"]}).status_code == 200
+    assert client.get("/sw.js", headers={"If-None-Match": etag}).status_code == 304
+    monkeypatch.setenv("FIREFOX_DIRECT_PAGES", "false")
+    assert client.get("/sw.js").data == _worker_source()
 
 
 def _signed_out_cookie(response):

@@ -571,6 +571,7 @@
       "meetingBotDefaultNameDesc": "表单默认使用的机器人名称，必须包含“录音”等词。",
       "enableVoiceIdentifyDesc": "启用后，API 客户端可以发送声音嵌入向量并获取匹配的已保存说话人的姓名。每个账户还需要在用户对话框中获得权限，每个令牌还需要 voice 范围。声音档案绝不会被返回。",
       "meetingBotImageDesc": "在服务支持时，将 Speakr 图片作为机器人的摄像头画面。",
+      "firefoxDirectPagesDesc": "启用后，Firefox 在联网时会自行加载 Speakr 的页面。适用于 Speakr 使用私有地址，且在 Firefox 中访问公共页面后（例如 SSO 登录后）页面加载不完整的情况。此时如果只是服务器无法访问，Firefox 中不会显示离线录音器。",
       "matchSpeakersAcrossChunksDesc": "启用后，分块转录的录音中，当转录服务返回的声音嵌入向量匹配时，说话人沿用之前分块中的标签。关闭后，每个分块的说话人单独编号。",
       "transcriptCorrectionsDesc": "启用后，账户的自动纠正规则会应用于其新转写和重新转写的录音，每位用户都可以在账户页面编辑规则。关闭后，已保存的规则会保留，但不会应用。",
       "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。默认关闭：声音嵌入向量属于生物特征数据，此设置适用于所有用户的录音。关闭后，已有的嵌入向量和声纹档案会保留。"

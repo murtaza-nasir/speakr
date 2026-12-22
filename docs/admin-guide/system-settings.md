@@ -380,6 +380,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `enable_public_sharing` | `ENABLE_PUBLIC_SHARING` |
 | `enable_stream_options` | `ENABLE_STREAM_OPTIONS` |
 | `enable_voice_identify` | `ENABLE_VOICE_IDENTIFY` |
+| `firefox_direct_pages` | `FIREFOX_DIRECT_PAGES` |
 | `fold_system_messages` | `FOLD_SYSTEM_MESSAGES` |
 | `global_retention_days` | `GLOBAL_RETENTION_DAYS` |
 | `help_center_label` | `HELP_CENTER_LABEL` |
@@ -521,6 +522,16 @@ When a password is changed, reset by email, or set by an administrator, the acco
 ### Static file caching
 
 **STATIC_IMMUTABLE_CACHE**: When `true`, a static file that is requested with the running release in its address (`?v=<version>`) is answered with `Cache-Control: public, max-age=2592000, immutable`, so it is not requested again for 30 days. The header is set only in a built release (the JavaScript bundle is present and in use, the version is known, and the app is not in debug mode); a source checkout keeps revalidating every file. The service worker file, `manifest.json` and the offline recorder page are always revalidated. Set it to `false` when static files are patched or mounted without a version change. Read at startup. Default: `true`.
+
+### Firefox and private addresses
+
+**FIREFOX_DIRECT_PAGES** (setting `firefox_direct_pages`): When `true`, Firefox loads the pages of Speakr itself while it is online, and the service worker does not answer them. Default: `false`.
+
+Turn it on when all of the following apply: Speakr runs on a private address (a home or company network) behind HTTP/2, and its pages load incompletely in Firefox after a visit to a page on the public internet, for example the sign-in page of an SSO provider. The cause is the Local Network Access check of Firefox, which blocks these requests. The reverse proxy logs them with status 499.
+
+With this setting, the [offline recorder](../user-guide/pwa.md#service-worker) is not shown in Firefox when the device is online and only the server cannot be reached, for example away from home with a mobile connection. Leave it off when your users record in Firefox in this situation. Other browsers are not affected.
+
+A change applies in a browser after the next page load. The first page after the change can still be answered in the earlier way.
 
 ### Public Share Page Rendering
 

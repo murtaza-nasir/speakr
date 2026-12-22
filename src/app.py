@@ -1315,6 +1315,9 @@ def third_party_notices():
 
 
 # --- Service worker -----------------------------------------------------------
+FIREFOX_DIRECT_PAGES_LINE = b'self.SPEAKR_FIREFOX_DIRECT_PAGES = true;\n'
+
+
 @app.route('/sw.js')
 def service_worker():
     """Serve static/sw.js from the root, so that its scope is the whole app.
@@ -1323,8 +1326,19 @@ def service_worker():
     /static/sw.js it controlled no page. No Service-Worker-Allowed header is
     needed for a file at the root. The browser's update check must see a new
     release at once, so the file is revalidated on every request.
+
+    With the system setting firefox_direct_pages, a line that sets the flag is
+    sent before the file. The bytes and the ETag then differ, so browsers
+    install the changed worker without a new release.
     """
-    response = send_file(os.path.join(app.static_folder, 'sw.js'), mimetype='text/javascript', max_age=0)
+    path = os.path.join(app.static_folder, 'sw.js')
+    if system_settings.get('firefox_direct_pages'):
+        with open(path, 'rb') as f:
+            response = app.response_class(FIREFOX_DIRECT_PAGES_LINE + f.read(), mimetype='text/javascript')
+        response.add_etag()
+        response = response.make_conditional(request)
+    else:
+        response = send_file(path, mimetype='text/javascript', max_age=0)
     response.headers['Cache-Control'] = 'no-cache'
     return response
 
