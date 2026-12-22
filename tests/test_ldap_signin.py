@@ -24,8 +24,6 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
-
-ldap3 = pytest.importorskip("ldap3", reason="ldap3 is needed for the in-memory LDAP directory tests")
 from ldap3 import MOCK_SYNC, Connection, Server
 from ldap3.core.exceptions import LDAPSocketOpenError
 
