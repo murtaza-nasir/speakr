@@ -38,6 +38,20 @@ describe('useRecordingOptions', () => {
         expect([o.canLeaveFolder.value, ids(o)]).toEqual([false, [2]]);
     });
 
+    it('has no folder menu when no folder can be chosen', async () => {
+        const menu = async (answer, folderId) => {
+            globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => answer }));
+            const o = useRecordingOptions({
+                selectedRecording: ref({ id: 5, is_shared: true, folder_id: folderId }), availableFolders: folders });
+            await new Promise(resolve => setTimeout(resolve, 5));
+            return o.canChangeFolder.value;
+        };
+        expect(await menu({ folder_ids: [], no_folder: true }, null)).toBe(false);
+        expect(await menu({ folder_ids: [], no_folder: false }, 1)).toBe(false);
+        expect(await menu({ folder_ids: [], no_folder: true }, 1)).toBe(true);
+        expect(await menu({ folder_ids: [2], no_folder: false }, null)).toBe(true);
+    });
+
     it('offers everything when there is no answer: the server still refuses', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });

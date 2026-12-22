@@ -23,7 +23,7 @@
 
             <!-- Place: folder and tags -->
             <div class="ws-tb-group">
-                <div v-if="canAssignFolder(selectedRecording)" class="relative inline-flex">
+                <div v-if="canAssignFolder(selectedRecording) && canChangeFolder" class="relative inline-flex">
                     <button @click.stop="showHeaderFolderMenu = !showHeaderFolderMenu"
                             data-header-folder-toggle
                             class="ws-tb" :class="{ 'is-on': showHeaderFolderMenu }"

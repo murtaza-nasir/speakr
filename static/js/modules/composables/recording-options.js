@@ -46,5 +46,9 @@ export function useRecordingOptions({ selectedRecording, availableFolders }) {
     const foldersForRecording = computed(() => (availableFolders.value || []).filter(
         folder => folder.id == selectedRecording.value?.folder_id || allows('folder_ids', folder.id)));
 
-    return { canApplyTag, canRemoveTag, canLeaveFolder, foldersForRecording };
+    // Whether the folder menu has anything to choose
+    const canChangeFolder = computed(() => options.value === null || !!options.value?.folder_ids?.length
+        || (canLeaveFolder.value && !!selectedRecording.value?.folder_id));
+
+    return { canApplyTag, canRemoveTag, canLeaveFolder, canChangeFolder, foldersForRecording };
 }

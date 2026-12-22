@@ -31,7 +31,7 @@
     </template>
 
     <div v-if="!selectedRecording.incognito || canEditRecording(selectedRecording)" class="ph-group" v-text="t('phone.organize')"></div>
-    <button v-if="canAssignFolder(selectedRecording)"
+    <button v-if="canAssignFolder(selectedRecording) && canChangeFolder"
             type="button" class="ph-row" data-phone-action="folder" @click="openPhoneSheet('folder')">
         <i class="fas fa-folder" aria-hidden="true"></i><span class="ph-row__label" v-text="t('folderManagement.moveToFolder')"></span>
         <span class="ph-row__val" v-text="selectedRecording.folder_id ? getFolderName(selectedRecording.folder_id) : t('folderManagement.noFolder')"></span>

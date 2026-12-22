@@ -41,7 +41,7 @@
             <!-- Assign-folder dropdown. A custom themed menu, not a raw
                  <select> (whose OS-rendered option list ignored the app
                  theme — looked out of place against the dark UI). -->
-            <div v-if="canAssignFolder(selectedRecording)" class="relative hidden md:inline-flex">
+            <div v-if="canAssignFolder(selectedRecording) && canChangeFolder" class="relative hidden md:inline-flex">
                 <button @click.stop="showHeaderFolderMenu = !showHeaderFolderMenu"
                         data-header-folder-toggle
                         class="btn btn--icon"

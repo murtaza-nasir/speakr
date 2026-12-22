@@ -29,7 +29,7 @@
             <!-- Assign-folder dropdown. A custom themed menu, not a raw
                  <select> (whose OS-rendered option list ignored the app
                  theme — looked out of place against the dark UI). -->
-            <div v-if="canAssignFolder(selectedRecording)" class="relative hidden lg:inline-flex">
+            <div v-if="canAssignFolder(selectedRecording) && canChangeFolder" class="relative hidden lg:inline-flex">
                 <button @click.stop="showHeaderFolderMenu = !showHeaderFolderMenu"
                         data-header-folder-toggle
                         class="btn btn--icon"
@@ -141,7 +141,7 @@
                         <i class="fas fa-box-archive w-4 text-center" :style="selectedRecording.is_archived ? 'color: var(--text-accent);' : 'color: var(--text-muted);'"></i>
                         <span v-text="selectedRecording.is_archived ? t('archive.unarchive') : t('archive.archive')"></span>
                     </button>
-                    <details v-if="canAssignFolder(selectedRecording)" class="lg:hidden" data-header-more-folders>
+                    <details v-if="canAssignFolder(selectedRecording) && canChangeFolder" class="lg:hidden" data-header-more-folders>
                         <summary role="menuitem" class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap cursor-pointer list-none">
                             <i class="fas fa-folder w-4 text-center"
                                :style="{ color: selectedRecording.folder_id ? getFolderMarkColor(selectedRecording.folder_id) : 'var(--text-muted)' }"></i>
