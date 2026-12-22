@@ -559,7 +559,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 status = data.get('status')
                 self._note_progress(job_id, data, request, state)
                 if status == 'done':
-                    result = self._fetch_result(client, job_id)
+                    result = self._fetch_result(client, job_id, request, deadline)
                     if result is not None:
                         return result
                 elif status == 'error':
@@ -575,31 +575,78 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                 wait = _poll_wait(data, response)
 
             if _now() + wait > deadline:
-                outlook = ("a retry resumes the same job" if request.save_provider_task is not None
-                           else "the job is deleted on the service")
-                raise TranscriptionError(
-                    f"ASR job {job_id} timed out after {self.timeout}s (status {status}); {outlook}")
+                raise self._job_timeout_error(job_id, status, request)
             _sleep(wait)
 
-    def _fetch_result(self, client, job_id: str) -> Optional[Dict[str, Any]]:
-        """GET /jobs/{id}/result as JSON; None while the job is unfinished."""
-        timeout = httpx.Timeout(None, connect=60.0, read=float(self.timeout), write=60.0, pool=None)
-        response = client.get(f"{self.base_url}/jobs/{job_id}/result",
-                              params={'output_format': 'json'}, timeout=timeout)
-        if response.status_code == 202:
-            return None
-        if response.status_code == 404:
-            raise _RemoteJobGone("the result has expired or is not known to the service")
-        if response.status_code == 409:
-            raise RemoteJobFailed(f"ASR job {job_id} ended without a result", permanent=False,
-                                  provider=self.PROVIDER_NAME)
-        if response.status_code != 200:
-            self._raise_for_status(response, f"ASR job {job_id} result")
-        data = _json_body(response)
-        if not isinstance(data, dict):
-            raise ProviderError(f"ASR job {job_id} returned an invalid result",
-                                provider=self.PROVIDER_NAME, status_code=response.status_code)
-        return data
+    def _job_timeout_error(self, job_id: str, status: Any,
+                           request: TranscriptionRequest) -> TranscriptionError:
+        """The attempt deadline expired; a saved remote job is resumed by the retry."""
+        outlook = ("a retry resumes the same job" if request.save_provider_task is not None
+                   else "the job is deleted on the service")
+        return TranscriptionError(
+            f"ASR job {job_id} timed out after {self.timeout}s (status {status}); {outlook}")
+
+    def _fetch_result(self, client, job_id: str, request: TranscriptionRequest,
+                      deadline: float) -> Optional[Dict[str, Any]]:
+        """GET /jobs/{id}/result as JSON, streamed; None while the job is unfinished.
+
+        The body is read in chunks with the attempt deadline and the cancel
+        mark checked between them (and before the request is sent, and again
+        once the headers arrive), so a service that trickles the result is
+        stopped at the first chunk after the timeout or a cancel instead of
+        holding the worker indefinitely. The httpx
+        connect/read timeouts are capped at the time remaining when the
+        download starts: that timeout applies per read, so a service that
+        falls silent aborts within it counted from its last chunk, and a
+        cancel landing during that silence is noticed only when it fires.
+        Transport errors mid-body propagate to the caller, which already
+        turns them into a retryable attempt failure.
+        """
+        if request.should_cancel and request.should_cancel():
+            raise JobCanceled(job_id)
+        remaining = deadline - _now()
+        if remaining <= 0:
+            raise self._job_timeout_error(job_id, 'done', request)
+        timeout = httpx.Timeout(None, connect=min(60.0, remaining), read=remaining, write=60.0, pool=None)
+        with client.stream("GET", f"{self.base_url}/jobs/{job_id}/result",
+                           params={'output_format': 'json'}, timeout=timeout) as response:
+            # The headers took whatever time they took: recheck before
+            # acting on the status, against a cancel or the deadline that
+            # landed while waiting for them.
+            if request.should_cancel and request.should_cancel():
+                raise JobCanceled(job_id)
+            if _now() >= deadline:
+                raise self._job_timeout_error(job_id, 'done', request)
+            if response.status_code == 202:
+                return None
+            if response.status_code == 404:
+                raise _RemoteJobGone("the result has expired or is not known to the service")
+            if response.status_code == 409:
+                raise RemoteJobFailed(f"ASR job {job_id} ended without a result", permanent=False,
+                                      provider=self.PROVIDER_NAME)
+            chunks = []
+            for chunk in response.iter_bytes():
+                chunks.append(chunk)
+                if request.should_cancel and request.should_cancel():
+                    raise JobCanceled(job_id)
+                if _now() >= deadline:
+                    raise self._job_timeout_error(job_id, 'done', request)
+            body = b''.join(chunks)
+            # iter_bytes() already decoded any content-encoding; this copy is
+            # only parsed, never sent, so drop the wire encoding/length
+            # headers instead of decoding a second time.
+            headers = httpx.Headers([(name, value) for name, value in response.headers.raw
+                                     if name.lower() not in (b'content-encoding', b'content-length',
+                                                            b'transfer-encoding')])
+            assembled = httpx.Response(response.status_code, headers=headers,
+                                       content=body, request=response.request)
+            if response.status_code != 200:
+                self._raise_for_status(assembled, f"ASR job {job_id} result")
+            data = _json_body(assembled)
+            if not isinstance(data, dict):
+                raise ProviderError(f"ASR job {job_id} returned an invalid result",
+                                    provider=self.PROVIDER_NAME, status_code=response.status_code)
+            return data
 
     def _delete_job(self, client, job_id: str) -> bool:
         """DELETE /jobs/{id}: the job and its transcript leave the service.
