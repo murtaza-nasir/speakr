@@ -24,15 +24,17 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
+
+ldap3 = pytest.importorskip("ldap3", reason="ldap3 is needed for the in-memory LDAP directory tests")
 from ldap3 import MOCK_SYNC, Connection, Server
 from ldap3.core.exceptions import LDAPSocketOpenError
 
-from src.api.auth import authenticate_password_credentials, password_sign_in_method
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin
 from src.models import APIToken, LoginFailure, User
 from src.services import audit
 from tests.audit_log_support import max_id as _max_id, reset_audit_settings, rows_after
+from tests.ldap_support import LDAP_NAMES, clear_ldap_env, get_user, remove_accounts, sign_in
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = "dc=example,dc=test"
@@ -43,14 +45,6 @@ SERVICE_PASSWORD = "service-Secret-91"
 PASSWORD = "Directory-Pass-47!"
 LOCAL_PASSWORD = "Local-Pass-83!"
 ADDRESS = "10.20.30.40"
-
-LDAP_NAMES = [
-    "LDAP_ENABLED", "LDAP_URL", "LDAP_START_TLS", "LDAP_TLS_VERIFY", "LDAP_CA_CERT_PATH",
-    "LDAP_ALLOW_PLAINTEXT", "LDAP_BIND_DN", "LDAP_BIND_PASSWORD", "LDAP_USER_BASE", "LDAP_USER_FILTER",
-    "LDAP_ID_ATTRIBUTE", "LDAP_EMAIL_ATTRIBUTE", "LDAP_NAME_ATTRIBUTE", "LDAP_USERNAME_ATTRIBUTE",
-    "LDAP_GROUP_ATTRIBUTE", "LDAP_GROUP_BASE", "LDAP_ALLOWED_GROUPS", "LDAP_ADMIN_GROUPS",
-    "LDAP_NESTED_GROUPS", "LDAP_AUTO_REGISTER", "LDAP_LINK_BY_EMAIL", "LDAP_TIMEOUT",
-]
 
 
 class MockDirectory:
@@ -90,8 +84,7 @@ class MockDirectory:
 @pytest.fixture
 def directory(monkeypatch):
     """LDAP sign-in on, against a directory in memory."""
-    for name in LDAP_NAMES:
-        monkeypatch.delenv(name, raising=False)
+    clear_ldap_env(monkeypatch)
     monkeypatch.setenv("LDAP_ENABLED", "true")
     monkeypatch.setenv("LDAP_URL", "ldaps://ldap.example.test")
     monkeypatch.setenv("LDAP_BIND_DN", SERVICE_DN)
@@ -119,16 +112,13 @@ def _clean():
     with app.app_context():
         audit.flush()
         db.session.rollback()
-        for user in User.query.filter(User.email.like("%@ldap.test")).all():
-            APIToken.query.filter_by(user_id=user.id).delete()
-            db.session.delete(user)
+        remove_accounts("%@ldap.test", with_tokens=True)
         db.session.commit()
 
 
 @pytest.fixture(autouse=True)
 def _no_ldap_settings_of_the_host(monkeypatch):
-    for name in LDAP_NAMES:
-        monkeypatch.delenv(name, raising=False)
+    clear_ldap_env(monkeypatch)
 
 
 def _local(email=None, password=LOCAL_PASSWORD, **extra):
@@ -149,9 +139,7 @@ def max_id():
 
 
 def _get(uid):
-    with app.app_context():
-        db.session.rollback()
-        return db.session.get(User, uid)
+    return get_user(uid)
 
 
 def _by_ldap_id(ldap_id):
@@ -169,9 +157,7 @@ def _address():
 
 def _auth(login, password, address=ADDRESS):
     """(user id or None, refusal, method) of one password sign-in."""
-    with app.test_request_context(environ_base={"REMOTE_ADDR": address}):
-        user, refusal = authenticate_password_credentials(login, password, allow_username=True)
-        return (user.id if user is not None else None), refusal, password_sign_in_method()
+    return sign_in(login, password, address)
 
 
 def _client(uid=None):

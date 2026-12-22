@@ -50,10 +50,10 @@ import pytest
 LDAP_TEST_URL = os.environ.get("LDAP_TEST_URL", "").strip()
 pytestmark = pytest.mark.skipif(not LDAP_TEST_URL, reason="LDAP_TEST_URL is not set")
 
-from src.api.auth import authenticate_password_credentials, password_sign_in_method  # noqa: E402
 from src.app import app, db  # noqa: E402
 from src.auth import ldap_signin  # noqa: E402
 from src.models import User  # noqa: E402
+from tests.ldap_support import clear_ldap_env, get_user, remove_accounts, sign_in
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.environ.get("LDAP_TEST_BASE", "dc=example,dc=org")
@@ -64,20 +64,12 @@ BIND_PASSWORD = os.environ.get("LDAP_TEST_BIND_PASSWORD", "readonly-test-pw")
 CA_FILE = os.environ.get("LDAP_TEST_CA_FILE", "").strip()
 MISMATCH_URL = os.environ.get("LDAP_TEST_MISMATCH_URL", "").strip()
 HOST = urlsplit(LDAP_TEST_URL).hostname if LDAP_TEST_URL else None
-TLS_URL = f"ldaps://{HOST}:636"
+SOURCE_ADDRESS = "10.50.60.70"
 
 ALICE_PASSWORD = "Alice-Directory-Pass-1!"
 BOB_PASSWORD = "Bob-Directory-Pass-2!"
 
 needs_ca = pytest.mark.skipif(not CA_FILE, reason="LDAP_TEST_CA_FILE is not set")
-
-LDAP_NAMES = [
-    "LDAP_ENABLED", "LDAP_URL", "LDAP_START_TLS", "LDAP_TLS_VERIFY", "LDAP_CA_CERT_PATH",
-    "LDAP_ALLOW_PLAINTEXT", "LDAP_BIND_DN", "LDAP_BIND_PASSWORD", "LDAP_USER_BASE", "LDAP_USER_FILTER",
-    "LDAP_ID_ATTRIBUTE", "LDAP_EMAIL_ATTRIBUTE", "LDAP_NAME_ATTRIBUTE", "LDAP_USERNAME_ATTRIBUTE",
-    "LDAP_GROUP_ATTRIBUTE", "LDAP_GROUP_BASE", "LDAP_ALLOWED_GROUPS", "LDAP_ADMIN_GROUPS",
-    "LDAP_NESTED_GROUPS", "LDAP_AUTO_REGISTER", "LDAP_LINK_BY_EMAIL", "LDAP_TIMEOUT",
-]
 
 
 class Seed:
@@ -138,8 +130,7 @@ def seed():
 @pytest.fixture(autouse=True)
 def _settings(monkeypatch, seed):
     """Plain LDAP to the test server; a test changes what it is about."""
-    for name in LDAP_NAMES:
-        monkeypatch.delenv(name, raising=False)
+    clear_ldap_env(monkeypatch)
     monkeypatch.setenv("LDAP_ENABLED", "true")
     monkeypatch.setenv("LDAP_URL", LDAP_TEST_URL)
     monkeypatch.setenv("LDAP_ALLOW_PLAINTEXT", "true")
@@ -152,27 +143,35 @@ def _settings(monkeypatch, seed):
     ldap_signin._pending_failures.clear()
     with app.app_context():
         db.session.rollback()
-        for user in User.query.filter(User.email.like("%@ldapreal.test")).all():
-            db.session.delete(user)
+        remove_accounts("%@ldapreal.test")
         db.session.commit()
 
 
 def _auth(login, password):
-    with app.test_request_context(environ_base={"REMOTE_ADDR": "10.50.60.70"}):
-        user, refusal = authenticate_password_credentials(login, password, allow_username=True)
-        return (user.id if user is not None else None), refusal, password_sign_in_method()
+    return sign_in(login, password, SOURCE_ADDRESS)
 
 
 def _get(uid):
-    with app.app_context():
-        db.session.rollback()
-        return db.session.get(User, uid)
+    return get_user(uid)
 
 
 def _count():
     with app.app_context():
         db.session.rollback()
         return User.query.filter(User.email.like("%@ldapreal.test")).count()
+
+
+def _arrange_tls(monkeypatch, kind, host=None):
+    """LDAP_URL and LDAP_START_TLS for one transport test. `host` is the
+    server under its own name by default; another host also needs the plain
+    URL under that name, because LDAP_URL points at HOST."""
+    host = HOST if host is None else host
+    if kind == "ldaps":
+        monkeypatch.setenv("LDAP_URL", f"ldaps://{host}:636")
+    else:
+        monkeypatch.setenv("LDAP_START_TLS", "true")
+        if host != HOST:
+            monkeypatch.setenv("LDAP_URL", f"ldap://{host}:389")
 
 
 # --- Bind and search ----------------------------------------------------------
@@ -248,10 +247,7 @@ def test_plain_ldap_is_refused_without_the_explicit_setting(seed, monkeypatch):
 def test_tls_with_the_ca_of_the_server(seed, monkeypatch, kind):
     monkeypatch.delenv("LDAP_ALLOW_PLAINTEXT")
     monkeypatch.setenv("LDAP_CA_CERT_PATH", CA_FILE)
-    if kind == "ldaps":
-        monkeypatch.setenv("LDAP_URL", TLS_URL)
-    else:
-        monkeypatch.setenv("LDAP_START_TLS", "true")
+    _arrange_tls(monkeypatch, kind)
     cfg = ldap_signin.get_ldap_config()
     assert ldap_signin.transport(cfg) == kind and ldap_signin.config_problems(cfg) == []
     with ldap_signin.Directory(cfg) as directory:
@@ -267,10 +263,7 @@ def test_a_certificate_of_an_unknown_ca_is_refused(seed, monkeypatch, caplog, ki
     """Without LDAP_CA_CERT_PATH the certificates of the system are used, and
     the CA of the test server is not one of them."""
     monkeypatch.delenv("LDAP_ALLOW_PLAINTEXT")
-    if kind == "ldaps":
-        monkeypatch.setenv("LDAP_URL", TLS_URL)
-    else:
-        monkeypatch.setenv("LDAP_START_TLS", "true")
+    _arrange_tls(monkeypatch, kind)
     with caplog.at_level(logging.DEBUG):
         assert _auth(seed.alice, ALICE_PASSWORD) == (None, "ldap_unavailable", "ldap")
     assert "CERTIFICATE_VERIFY_FAILED" in caplog.text or "certificate verify failed" in caplog.text
@@ -285,11 +278,7 @@ def test_a_certificate_for_another_host_name_is_refused(seed, monkeypatch, kind)
     other = urlsplit(MISMATCH_URL).hostname
     monkeypatch.delenv("LDAP_ALLOW_PLAINTEXT")
     monkeypatch.setenv("LDAP_CA_CERT_PATH", CA_FILE)
-    if kind == "ldaps":
-        monkeypatch.setenv("LDAP_URL", f"ldaps://{other}:636")
-    else:
-        monkeypatch.setenv("LDAP_URL", f"ldap://{other}:389")
-        monkeypatch.setenv("LDAP_START_TLS", "true")
+    _arrange_tls(monkeypatch, kind, host=other)
     assert _auth(seed.alice, ALICE_PASSWORD) == (None, "ldap_unavailable", "ldap")
     assert _count() == 0
     # The name itself reaches the server: without the check the sign-in works.
@@ -301,10 +290,7 @@ def test_a_certificate_for_another_host_name_is_refused(seed, monkeypatch, kind)
 def test_with_verification_off_any_certificate_is_accepted(seed, monkeypatch, kind):
     monkeypatch.delenv("LDAP_ALLOW_PLAINTEXT")
     monkeypatch.setenv("LDAP_TLS_VERIFY", "false")
-    if kind == "ldaps":
-        monkeypatch.setenv("LDAP_URL", TLS_URL)
-    else:
-        monkeypatch.setenv("LDAP_START_TLS", "true")
+    _arrange_tls(monkeypatch, kind)
     cfg = ldap_signin.get_ldap_config()
     assert any("LDAP_TLS_VERIFY=false" in warning for warning in ldap_signin.config_warnings(cfg))
     assert _auth(seed.alice, ALICE_PASSWORD)[1] is None
