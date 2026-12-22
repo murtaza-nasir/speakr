@@ -1645,6 +1645,8 @@
     "currentPassword": "Current password",
     "newPassword": "New password",
     "passwordRequirement": "Password must be at least 8 characters long",
+    "revokeTokens": "Also revoke all API tokens",
+    "revokeTokensHint": "A new sign-in or a new token is then needed in apps and scripts that use a token.",
     "title": "Change password"
   },
   "chat": {
@@ -3978,10 +3980,12 @@
       "tooShort": "Password must be at least 8 characters long."
     },
     "sso": {
+      "accountOfDirectory": "The password of this account is managed by your organization's directory, so it cannot be linked to SSO.",
       "autoRegistrationDisabled": "SSO auto-registration is disabled",
       "domainNotAllowed": "Email domain is not allowed for SSO sign-up",
       "emailNotVerified": "SSO email address is not verified",
       "groupNotAllowed": "Your account is not in a group that is allowed to sign in with SSO",
+      "linkedToOtherIdentity": "An account with this email address is linked to another SSO identity. Ask your administrator.",
       "missingSubject": "SSO userinfo does not include 'sub'"
     },
     "budget": {
@@ -4016,6 +4020,7 @@
       "auto_processing_not_running": "Auto-processing is not running",
       "batch_limit_50": "Maximum 50 recordings per batch",
       "browser_recording_disabled": "Recording in the browser is disabled on this server",
+      "browser_session_required": "This action needs a browser sign-in and cannot be done with an API token.",
       "bulk_delete_limit": "Cannot delete more than {{max}} recordings at once",
       "bulk_reprocess_limit": "Cannot reprocess more than {{max}} recordings at once",
       "bulk_update_limit": "Cannot update more than {{max}} recordings at once",

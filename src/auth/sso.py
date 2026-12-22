@@ -54,6 +54,10 @@ def get_sso_config() -> Dict[str, Optional[str]]:
         # (GHSA-w4q5-3526-j82j). Set SSO_REQUIRE_VERIFIED_EMAIL=false ONLY for a
         # trusted IdP that does not send an email_verified claim.
         "require_verified_email": _str_to_bool(os.environ.get("SSO_REQUIRE_VERIFIED_EMAIL", "true")),
+        # Move an account that is linked to another SSO subject to the subject
+        # of a sign-in with the same email address: for the change to another
+        # identity provider, and to be turned off after it.
+        "relink_by_email": _str_to_bool(os.environ.get("SSO_RELINK_BY_EMAIL", "false")),
         # Group rules (#839, src/auth/sso_groups.py) and the scopes of the
         # authorization request. All unset: no group rule, the default scopes.
         "groups_claim": os.environ.get("SSO_GROUPS_CLAIM", "groups"),
@@ -260,6 +264,43 @@ def record_object_id(user: User, claims: Dict) -> None:
     user.sso_object_id = key
 
 
+def _link_by_email(user: User, subject: str, claims: Dict, cfg: Dict) -> None:
+    """Link an account that was found by its email address (no commit).
+
+    Refused for an account of the LDAP directory, which would get a second way
+    in that bypasses the directory, and for an account that is linked to
+    another SSO identity. The second case is allowed when the Entra object ID
+    is the same (the subject changes with a new app registration), and with
+    SSO_RELINK_BY_EMAIL=true for a move to another identity provider.
+
+    Whoever registered the address may be another person than the one who now
+    signs in. Access from before a first link ends, except when the address
+    was proven by a verification email and for an administrator, a right that
+    nobody can register for.
+    """
+    from src.auth.ldap_signin import is_ldap_managed
+    from src.auth.sso_access_tokens import object_key
+    from src.services import audit
+    from src.services.account_access import address_is_proven, end_access_before_link
+
+    if is_ldap_managed(user):
+        raise PermissionError(translate('server.sso.accountOfDirectory'))
+    if user.sso_subject:
+        key = object_key(claims)
+        same_person = key is not None and user.sso_object_id == key
+        if not same_person and not cfg["relink_by_email"]:
+            current_app.logger.warning(
+                "SSO sign-in refused: user %s is linked to another SSO identity (SSO_RELINK_BY_EMAIL)", user.id)
+            raise PermissionError(translate('server.sso.linkedToOtherIdentity'))
+    elif not user.is_admin and not address_is_proven(user):
+        end_access_before_link(user)
+        current_app.logger.info("SSO: user %s was linked by email address; the password, sessions and API "
+                                "tokens from before the link were removed", user.id)
+    user.sso_provider = cfg["provider_name"]
+    user.sso_subject = subject
+    audit.record_in_tx('auth.sso.linked', actor_kind='system', target_user_id=user.id)
+
+
 def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     """Create or update a user from SSO (OIDC) claims."""
     cfg = get_sso_config()
@@ -298,8 +339,7 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     if email:
         existing_email_user = User.find_by_email(email)
         if existing_email_user:
-            existing_email_user.sso_provider = cfg["provider_name"]
-            existing_email_user.sso_subject = subject
+            _link_by_email(existing_email_user, subject, userinfo, cfg)
             _update_profile_fields(existing_email_user, userinfo, name_claim)
             record_object_id(existing_email_user, userinfo)
             db.session.commit()

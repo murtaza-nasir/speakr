@@ -1645,6 +1645,8 @@
     "currentPassword": "Senha atual",
     "newPassword": "Nova senha",
     "passwordRequirement": "A senha deve ter pelo menos 8 caracteres",
+    "revokeTokens": "Revogar também todos os tokens de API",
+    "revokeTokensHint": "Aplicativos e scripts que usam um token precisam fazer login novamente ou receber um novo token.",
     "title": "Alterar senha"
   },
   "chat": {
@@ -3978,10 +3980,12 @@
       "tooShort": "A senha deve ter pelo menos 8 caracteres."
     },
     "sso": {
+      "accountOfDirectory": "Esta conta faz login pelo diretório da organização e não pode ser vinculada ao SSO.",
       "autoRegistrationDisabled": "O cadastro automático via SSO está desativado",
       "domainNotAllowed": "O domínio de e-mail não é permitido para cadastro via SSO",
       "emailNotVerified": "O endereço de e-mail do SSO não está verificado",
       "groupNotAllowed": "Sua conta não pertence a nenhum grupo autorizado a entrar com SSO",
+      "linkedToOtherIdentity": "Uma conta com este endereço de e-mail está vinculada a outra identidade SSO. Fale com o administrador.",
       "missingSubject": "As informações do usuário do SSO não incluem 'sub'"
     },
     "budget": {
@@ -4016,6 +4020,7 @@
       "auto_processing_not_running": "O processamento automático não está em execução",
       "batch_limit_50": "Máximo de 50 gravações por lote",
       "browser_recording_disabled": "A gravação no navegador está desativada neste servidor",
+      "browser_session_required": "Esta ação exige login no navegador e não pode ser feita com um token de API.",
       "bulk_delete_limit": "Não é possível excluir mais de {{max}} gravações de uma vez",
       "bulk_reprocess_limit": "Não é possível reprocessar mais de {{max}} gravações de uma vez",
       "bulk_update_limit": "Não é possível atualizar mais de {{max}} gravações de uma vez",

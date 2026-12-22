@@ -1645,6 +1645,8 @@
     "currentPassword": "Pašreizējā parole",
     "newPassword": "Jaunā parole",
     "passwordRequirement": "Parolē jābūt vismaz 8 rakstzīmēm",
+    "revokeTokens": "Atsaukt arī visus API tokenus",
+    "revokeTokensHint": "Lietotnēm un skriptiem, kas izmanto tokenu, ir jāpierakstās vēlreiz vai jāsaņem jauns tokens.",
     "title": "Mainīt paroli"
   },
   "chat": {
@@ -3978,10 +3980,12 @@
       "tooShort": "Parolei jābūt vismaz 8 rakstzīmes garai."
     },
     "sso": {
+      "accountOfDirectory": "Šis konts pierakstās, izmantojot organizācijas direktoriju, un to nevar saistīt ar SSO.",
       "autoRegistrationDisabled": "SSO automātiskā reģistrācija ir atspējota",
       "domainNotAllowed": "E-pasta domēns nav atļauts SSO reģistrācijai",
       "emailNotVerified": "SSO e-pasta adrese nav apstiprināta",
       "groupNotAllowed": "Jūsu konts nav nevienā grupā, kurai atļauts pierakstīties ar SSO",
+      "linkedToOtherIdentity": "Konts ar šo e-pasta adresi ir saistīts ar citu SSO identitāti. Sazinieties ar administratoru.",
       "missingSubject": "SSO lietotāja informācijā nav iekļauts 'sub'"
     },
     "budget": {
@@ -4016,6 +4020,7 @@
       "auto_processing_not_running": "Automātiskā apstrāde nedarbojas",
       "batch_limit_50": "Maksimālais ierakstu skaits partijā: 50",
       "browser_recording_disabled": "Ierakstīšana pārlūkā šajā serverī ir atspējota",
+      "browser_session_required": "Šai darbībai nepieciešama pierakstīšanās pārlūkprogrammā, un to nevar veikt ar API tokenu.",
       "bulk_delete_limit": "Vienlaikus nevar dzēst vairāk nekā {{max}} ierakstus",
       "bulk_reprocess_limit": "Vienlaikus nevar atkārtoti apstrādāt vairāk nekā {{max}} ierakstus",
       "bulk_update_limit": "Vienlaikus nevar atjaunināt vairāk nekā {{max}} ierakstus",

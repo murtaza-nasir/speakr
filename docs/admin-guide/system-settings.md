@@ -502,7 +502,7 @@ If the process that owns the background work is recycled or killed, the replacem
 
 **REMEMBER_COOKIE_DAYS**: How long a sign-in with "Remember me" lasts, in days from the sign-in. The option is on the sign-in page for password and SSO sign-ins; without it, the sign-in ends when the browser is closed. The cookie follows `SESSION_COOKIE_SECURE` and is `SameSite=Lax`. Default: `30`.
 
-When a password is changed, reset by email, or set by an administrator, the account is signed out of every browser. The browser in which the password was changed stays signed in. Sign-ins made before v0.10.15 remain valid until the account's password is next set.
+When a password is changed, reset by email, or set by an administrator, the account is signed out of every browser. The browser in which the password was changed stays signed in. API tokens are also revoked when a password is reset by email or set by an administrator for another account; for a normal password change, select **Also revoke all API tokens**. Webhooks are not changed. Sign-ins made before v0.10.15 remain valid until the account's password is next set.
 
 ### Response compression
 

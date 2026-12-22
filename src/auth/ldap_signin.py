@@ -663,24 +663,14 @@ def _update_profile(user, entry: DirectoryEntry) -> None:
 
 
 def _link(user, entry: DirectoryEntry) -> None:
-    """Link an existing account to the entry. The local password is removed,
-    and what a password change ends is ended: every browser session. The API
-    tokens of the account are removed too, since their holder may not be the
+    """Link an existing account to the entry. All access from before the link
+    ends (src/services/account_access.py), since its holder may not be the
     person of the directory entry."""
-    from src.database import db
-    from src.models import APIToken
-    from src.services import audit, login_lock
+    from src.services import audit
+    from src.services.account_access import end_access_before_link
 
     user.ldap_id = entry.ldap_id
-    user.password = None
-    user.password_reset_token = None
-    user.password_reset_sent_at = None
-    user.end_all_sessions()
-    login_lock.clear_failures(user.id)
-    for token in APIToken.query.filter_by(user_id=user.id).all():
-        audit.record_in_tx("token.revoked", actor_kind="system", target_user_id=user.id,
-                           details={"token_id": token.id})
-        db.session.delete(token)
+    end_access_before_link(user)
     audit.record_in_tx('auth.ldap.linked', actor_kind="system", target_user_id=user.id)
     _update_profile(user, entry)
     logger.info("LDAP: user %s was linked to the directory entry %s; the local password and the "

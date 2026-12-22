@@ -30,6 +30,8 @@ from src.services.transcription_tracking import transcription_tracker
 from src.services import budget as budget_owner
 from src.services.storage_quota import default_quota_mb, storage_total, storage_used as user_storage_used
 from src.services import audit, llm_config, login_lock
+from src.services.account_access import revoke_api_tokens
+from src.utils.token_auth import browser_session_refusal
 from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
 from src.config import settings_spec
 from src.config.startup import get_file_monitor_functions
@@ -401,6 +403,11 @@ def admin_add_user():
     if flag_error:
         return flag_error
     
+    if flags.get('is_admin'):
+        refusal = browser_session_refusal()
+        if refusal:
+            return refusal
+
     # The username column holds 20 characters; PostgreSQL refuses a longer
     # value, which gave a 500 instead of this message
     if not 2 <= len(str(data['username']).strip()) <= 20:
@@ -490,6 +497,14 @@ def admin_update_user(user_id):
             _quota_mb(data['storage_quota_mb'])
         except (TypeError, ValueError):
             return jsonify(api_error('invalid_storage_quota')), 400
+    # A token can expire or be revoked; a password, an email address (which
+    # receives the reset link) and the administrator right remain.
+    if (data.get('password')
+            or (flags.get('is_admin') and not user.is_admin)
+            or ('email' in data and User.normalize_email(data['email']) != user.email)):
+        refusal = browser_session_refusal()
+        if refusal:
+            return refusal
     # An account of the LDAP directory is given no local password: it would
     # be a way in that bypasses the directory.
     if data.get('password'):
@@ -526,6 +541,9 @@ def admin_update_user(user_id):
         user.password = bcrypt.generate_password_hash(data['password']).decode('utf-8')
         # Sign the account out of every browser (#437)
         user.end_all_sessions()
+        # For another account this is a reset, as with the emailed link
+        if user.id != current_user.id:
+            revoke_api_tokens(user)
         # A new password ends any login lock on the account (#529)
         login_lock.clear_failures(user.id)
 

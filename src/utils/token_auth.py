@@ -270,6 +270,21 @@ def signed_in_by_session():
     return known[1]
 
 
+def browser_session_refusal():
+    """The 403 answer for a request that is not signed in by a browser session, or None.
+
+    For the actions that change how an account is signed in to (SSO link,
+    password, email address, administrator right). A token can expire or be
+    revoked, and an account changed in this way would stay open to whoever
+    held the token.
+    """
+    if signed_in_by_session():
+        return None
+    from flask import jsonify
+    from src.utils.localization import api_error
+    return jsonify(api_error('browser_session_required')), 403
+
+
 def current_api_token():
     """The API token authenticating this request, or None for a session request."""
     if not has_request_context():
@@ -487,6 +502,18 @@ def scope_error_response(missing, api_token):
     resp.headers['WWW-Authenticate'] = 'Bearer error="insufficient_scope"' + (
         f', scope="{" ".join(names)}"' if names else '')
     return resp
+
+
+def missing_scope_refusal(scope):
+    """The 403 answer when this request's API token lacks scope, else None.
+
+    For a scope that depends on what the request asks for, so that the route
+    cannot declare it with require_scope. Sessions and full tokens pass.
+    """
+    token = current_api_token()
+    if token is None or token.scope_set is None or scope in token.scope_set:
+        return None
+    return scope_error_response({scope}, token)
 
 
 def load_user_from_token_headers_only():

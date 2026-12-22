@@ -5,6 +5,7 @@ This module defines the User model for authentication and user profiles,
 and the Speaker model for tracking speaker profiles used in diarization.
 """
 
+import secrets
 from datetime import datetime
 from flask_login import UserMixin
 from src.database import db
@@ -14,6 +15,16 @@ from src.database import db
 def _current_release_key():
     from src.config.version import release_key
     return release_key()
+
+
+def _first_session_version():
+    """The session version of a new account: a random one.
+
+    SQLite gives the id of a deleted account to the next new account. A
+    browser that still holds the sign-in of the deleted account must not be
+    signed in to the new one, so its version may not be the usual first one.
+    """
+    return secrets.randbelow(2 ** 30) + 1
 
 
 class User(db.Model, UserMixin):
@@ -189,8 +200,9 @@ class User(db.Model, UserMixin):
     # every browser: the login id that Flask-Login keeps in the session and
     # the remember-me cookie carries it, and an id with an older value is
     # refused. Null and 0 keep the plain id, so sign-ins made before the
-    # column existed stay valid until the password is next set.
-    session_version = db.Column(db.Integer, nullable=True, default=0)
+    # column existed stay valid until the password is next set. A new account
+    # starts at a random version (_first_session_version).
+    session_version = db.Column(db.Integer, nullable=True, default=lambda: _first_session_version())
 
     # Time of the last use of the account (browser session or API token), for
     # the "Last active" column of the admin user list. NULL means never. Only

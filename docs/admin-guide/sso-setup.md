@@ -232,10 +232,22 @@ If your IdP does not send an `email_verified` claim and you trust it, set `SSO_R
 
 > **Changed in v0.10.2-alpha:** `SSO_REQUIRE_VERIFIED_EMAIL` now defaults to `true` (previously `false`). Deployments whose IdP does not send `email_verified` must set it to `false` to keep the old behavior.
 
+### First sign-in to an existing account
+
+An account may have been registered with an email address by someone other than its owner. When an account is linked by its email address for the first time, all access from before the link is therefore removed: the password, every browser session, the API tokens and the push subscriptions are deleted, and webhooks are turned off. Recordings, settings and shares stay. The user can set a new password with **Forgot password**.
+
+Two kinds of account keep their earlier access: accounts whose email address was confirmed through a verification email from Speakr, and administrators.
+
+The sign-in is refused, and nothing is changed, in these cases:
+
+- The account is linked to another SSO identity. An exception is a sign-in from Microsoft Entra ID with the same tenant and object ID, which are unchanged when the app registration is replaced. For a move to another identity provider, set `SSO_RELINK_BY_EMAIL=true` until every user has signed in once, and remove it afterwards.
+- The account belongs to the LDAP directory and `LDAP_ENABLED` is `true`.
+
 ## Linking existing users
 
 - In **Account > Single Sign-On**, click **Link {PROVIDER} account** while logged in.
 - If the SSO subject is already linked to another user, the link is rejected.
+- Linking and unlinking require a browser sign-in. A request with an API token gets `403`.
 
 ## Unlinking SSO
 

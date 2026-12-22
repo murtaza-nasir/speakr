@@ -2233,6 +2233,13 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                         <label for="confirm_password" class="block text-sm font-medium text-[var(--text-secondary)] mb-1" data-i18n="changePasswordModal.confirmPassword">Confirm new password</label>
                         <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" required class="field">
                     </div>
+                    <div>
+                        <label for="revoke_tokens" class="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                            <input type="checkbox" id="revoke_tokens" name="revoke_tokens" value="1" aria-describedby="revoke_tokens_hint">
+                            <span data-i18n="changePasswordModal.revokeTokens">Also revoke all API tokens</span>
+                        </label>
+                        <p id="revoke_tokens_hint" class="t-meta mt-1" data-i18n="changePasswordModal.revokeTokensHint">A new sign-in or a new token is then needed in apps and scripts that use a token.</p>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" id="cancelBtn" class="btn btn--ghost" data-i18n="common.cancel">Cancel</button>

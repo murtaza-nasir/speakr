@@ -21,6 +21,8 @@ from src.models import User, SystemSetting, GroupMembership
 from src.utils import password_check, is_safe_url
 from src.utils.search import text_equals
 from src.services import audit, login_lock
+from src.services.account_access import revoke_api_tokens
+from src.utils.token_auth import browser_session_refusal
 from src.utils.localization import format_file_size, format_number, translate, api_error, request_language, LazyTranslation
 from src.auth import ldap_signin, sso_groups
 from src.auth.sso import (
@@ -567,6 +569,10 @@ def sso_callback():
     # no pending link for the next SSO sign-in in this browser
     # (GHSA-w7wf-8p3w-rmj7).
     link_user_id = session.pop('sso_link_user_id', None)
+    if link_user_id:
+        refusal = browser_session_refusal() if current_user.is_authenticated else None
+        if refusal:
+            return refusal
     next_url = session.pop('sso_next', None)
     remember = bool(session.pop('sso_remember', False))
     native_challenge = session.pop('sso_native_challenge', None)
@@ -614,6 +620,10 @@ def sso_callback():
         target_user = db.session.get(User, int(link_user_id))
         if not target_user:
             flash(translate('server.flash.ssoLinkUserNotFound'), 'danger')
+            return redirect(url_for('auth.account'))
+
+        if ldap_signin.is_ldap_managed(target_user):
+            flash(translate('server.sso.accountOfDirectory'), 'danger')
             return redirect(url_for('auth.account'))
 
         existing = User.query.filter_by(sso_subject=subject).first()
@@ -688,6 +698,9 @@ def sso_callback():
 @auth_bp.route('/auth/sso/link', methods=['POST'])
 @login_required
 def sso_link():
+    refusal = browser_session_refusal()
+    if refusal:
+        return refusal
     if not is_sso_enabled():
         flash(translate('server.flash.ssoNotConfigured'), 'danger')
         return redirect(url_for('auth.account'))
@@ -701,6 +714,9 @@ def sso_link():
 @auth_bp.route('/auth/sso/unlink', methods=['POST'])
 @login_required
 def sso_unlink():
+    refusal = browser_session_refusal()
+    if refusal:
+        return refusal
     if not current_user.sso_subject:
         flash(translate('server.flash.ssoNotLinked'), 'warning')
         return redirect(url_for('auth.account'))
@@ -799,7 +815,8 @@ def resend_verification():
         return redirect(url_for('auth.login'))
 
     # Get email from session (set during failed login) or form
-    email = User.normalize_email(session.get('unverified_email') or request.form.get('email'))
+    signed_in_email = User.normalize_email(session.get('unverified_email'))
+    email = signed_in_email or User.normalize_email(request.form.get('email'))
 
     if not email:
         flash(translate('server.flash.emailRequired'), 'danger')
@@ -807,10 +824,19 @@ def resend_verification():
 
     user = User.find_by_email(email)
 
-    if not user:
-        # Don't reveal if user exists
+    if user is None or not signed_in_email:
+        # The address was only typed: the answer is the same whether an
+        # account exists, is verified, is inside the cooldown, or the email
+        # could not be sent. The details below are for someone who gave the
+        # password of the account.
+        if user is not None and not user.email_verified and can_resend_verification(user)[0]:
+            send_verification_email(user)
         flash(translate('server.flash.verificationSentIfExists'), 'info')
-        return redirect(url_for('auth.login'))
+        return render_template('auth/check_email.html',
+                             title='Check Your Email',
+                             email=email,
+                             action='verification_required',
+                             show_resend=True)
 
     if user.email_verified:
         flash(translate('server.flash.emailAlreadyVerified'), 'info')
@@ -973,6 +999,9 @@ def reset_password(token):
         user.password_reset_sent_at = None
         # Sign the account out of every browser (#437)
         user.end_all_sessions()
+        # A reset is also the answer to a stolen password, and an API token
+        # can be created with a password alone.
+        revoke_api_tokens(user, actor_kind='system')
         # A new password ends any login lock on the account (#529)
         login_lock.clear_failures(user.id)
 
@@ -1497,6 +1526,9 @@ def update_auto_summarization():
 @login_required
 @rate_limit("10 per minute")
 def change_password():
+    refusal = browser_session_refusal()
+    if refusal:
+        return refusal
     # Check if password management is disabled for non-admins
     sso_config = get_sso_config()
     password_login_disabled = is_sso_enabled() and sso_config.get('disable_password_login', False)
@@ -1570,6 +1602,8 @@ def change_password():
     # in again with the new login id.
     remembered = current_app.config.get('REMEMBER_COOKIE_NAME', 'remember_token') in request.cookies
     current_user.end_all_sessions()
+    if request.form.get('revoke_tokens'):
+        revoke_api_tokens(current_user)
     audit.record_in_tx('auth.password.changed')
     db.session.commit()
     # The real object, not the proxy: login_user stores what it is given as

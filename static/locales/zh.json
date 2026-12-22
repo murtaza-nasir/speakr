@@ -1645,6 +1645,8 @@
     "currentPassword": "当前密码",
     "newPassword": "新密码",
     "passwordRequirement": "密码必须至少 8 个字符",
+    "revokeTokens": "同时撤销所有 API 令牌",
+    "revokeTokensHint": "使用令牌的应用和脚本需要重新登录或使用新令牌。",
     "title": "更改密码"
   },
   "chat": {
@@ -3978,10 +3980,12 @@
       "tooShort": "密码长度必须至少为 8 个字符。"
     },
     "sso": {
+      "accountOfDirectory": "此账户通过组织目录登录，不能关联 SSO。",
       "autoRegistrationDisabled": "SSO 自动注册已停用",
       "domainNotAllowed": "此邮箱域名不允许通过 SSO 注册",
       "emailNotVerified": "SSO 邮箱地址未经验证",
       "groupNotAllowed": "您的账户不属于任何允许通过 SSO 登录的群组",
+      "linkedToOtherIdentity": "使用此电子邮件地址的账户已关联到另一个 SSO 身份。请联系管理员。",
       "missingSubject": "SSO 用户信息中不包含 'sub'"
     },
     "budget": {
@@ -4016,6 +4020,7 @@
       "auto_processing_not_running": "自动处理未在运行",
       "batch_limit_50": "每批最多 50 条录音",
       "browser_recording_disabled": "此服务器已禁用浏览器录制",
+      "browser_session_required": "此操作需要在浏览器中登录，不能使用 API 令牌完成。",
       "bulk_delete_limit": "一次不能删除超过 {{max}} 条录音",
       "bulk_reprocess_limit": "一次不能重新处理超过 {{max}} 条录音",
       "bulk_update_limit": "一次不能更新超过 {{max}} 条录音",

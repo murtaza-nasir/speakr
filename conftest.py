@@ -187,6 +187,25 @@ def _restore_upload_folder():
     app.config["UPLOAD_FOLDER"] = previous
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _plain_first_session_version():
+    """New accounts start at session version 0 in tests.
+
+    In the application the first version is random (src/models/user.py), so
+    that a cookie of a deleted account cannot open a new account with the same
+    id. Many tests sign a user in by writing the bare id into the session,
+    which is the sign-in of version 0. The random version itself is tested in
+    tests/test_account_access.py, with the original function.
+    """
+    import src.models.user as user_module
+
+    original = user_module._first_session_version
+    user_module._first_session_version = lambda: 0
+    user_module._first_session_version.original = original
+    yield
+    user_module._first_session_version = original
+
+
 def _drop_llm_overrides():
     import sys
 
