@@ -647,9 +647,15 @@ def admin_delete_user(user_id):
 
     # Explicitly delete related records that might not cascade properly
     ProcessingJob.query.filter_by(user_id=user_id).delete()
-    InternalShare.query.filter(
+    # The shares this user received and made on other users' recordings end as
+    # by a normal revoke: with every share further down the chain
+    from src.api.shares import revoke_share
+    concerned = InternalShare.query.filter(
         (InternalShare.owner_id == user_id) | (InternalShare.shared_with_user_id == user_id)
-    ).delete()
+    ).order_by(InternalShare.id)
+    while (share := concerned.first()) is not None:
+        revoke_share(share)
+        db.session.flush()
 
     # Rows of the former share_audit_log table that name the account as the
     # target of a share. Their foreign key has no ON DELETE, so on PostgreSQL

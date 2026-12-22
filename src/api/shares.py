@@ -147,6 +147,23 @@ def _audit_internal_share(action, share, old=None, cascade=False):
                        target_user_id=share.shared_with_user_id, details=details)
 
 
+def revoke_share(share):
+    """End an internal share and every share below it; no commit. Returns the
+    number of shares that ended below it.
+
+    CASCADE REVOCATION: every share below the user losing access, at any
+    depth (#740). Each of those recipients reached the recording only
+    through this chain, so none of them keeps access.
+    """
+    downstream = InternalShare.find_downstream_shares(share.recording_id, share.shared_with_user_id)
+    for below in downstream:
+        _audit_internal_share('revoked', below, cascade=True)
+        db.session.delete(below)
+    _audit_internal_share('revoked', share)
+    db.session.delete(share)
+    return len(downstream)
+
+
 @shares_bp.route('/share/<string:public_id>', methods=['GET'])
 def view_shared_recording(public_id):
     """View a publicly shared recording."""
@@ -918,23 +935,8 @@ def revoke_internal_share(share_id):
     if share.owner_id != current_user.id:
         return jsonify(api_error('share_revoke_denied')), 403
 
-    recording_id = share.recording_id
-    revoked_user_id = share.shared_with_user_id
-    revoked_count = 0
-
     try:
-        # CASCADE REVOCATION: every share below the user losing access, at
-        # any depth (#740). Each of those recipients reached the recording
-        # only through this chain, so none of them keeps access.
-        for downstream in InternalShare.find_downstream_shares(recording_id, revoked_user_id):
-            _audit_internal_share('revoked', downstream, cascade=True)
-            db.session.delete(downstream)
-            revoked_count += 1
-
-        _audit_internal_share('revoked', share)
-
-        # Delete the primary share
-        db.session.delete(share)
+        revoked_count = revoke_share(share)
         db.session.commit()
 
         return jsonify({
