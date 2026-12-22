@@ -225,6 +225,7 @@ ADMIN_NOT_AUDITED = {
     'admin.get_auto_deletion_stats': 'counts of the retention rules, no id or title',
     'admin.admin_inquire_status': 'counts of the search index, no id or title',
     'api_v1.get_stats': 'counts; with scope=all the totals of the instance, no id or title',
+    'groups.delete_team': 'the recordings leave the folders and tags of the group, no id or title (group.deleted is recorded)',
     'recordings.get_recordings_paginated': 'the own list; the admin right only sets can_delete on own recordings',
     'recordings.clear_completed_jobs': 'removes the completed jobs of the signed-in account only',
     'recordings.clear_failed_jobs': 'removes the failed jobs of the signed-in account only',

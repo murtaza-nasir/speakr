@@ -28,6 +28,7 @@ def _group_fields_error(data):
     return None
 from src.services import audit
 from src.services.auto_shares import drop_stale_auto_shares, ensure_recipient_state
+from src.services.retention import is_recording_exempt_from_deletion
 from src.auth.permissions import CREATE_GROUPS, group_has_grant, set_group_grant, user_can
 from sqlalchemy.exc import IntegrityError
 
@@ -386,17 +387,25 @@ def delete_team(group_id):
 
     group_name = group.name
     member_ids = [m.user_id for m in group.memberships]
-    # The group's folders become personal folders of their creators. A
-    # parent created by someone else would then be in another user's
-    # scope, so that child becomes top level (#585).
-    group_folders = {folder.id: folder for folder in group.folders}
-    for folder in group_folders.values():
-        parent = group_folders.get(folder.parent_id)
-        if folder.parent_id is not None and (parent is None or parent.user_id != folder.user_id):
-            folder.parent_id = None
+    # The group's tags and folders go with it. As personal ones of their
+    # creators they would stay on recordings of other members, whose owners
+    # could neither see nor remove them.
+    tags, folders = list(group.tags), list(group.folders)
+    recordings = {rt.recording for tag in tags for rt in tag.recording_associations if rt.recording is not None}
+    recordings.update(recording for folder in folders for recording in folder.recordings)
+    protected = [recording for recording in recordings if is_recording_exempt_from_deletion(recording)]
+    for source in (*tags, *folders):
+        db.session.delete(source)
+    db.session.flush()
     db.session.delete(group)
     # The group's tags and folders no longer share anything (#570)
     drop_stale_auto_shares(user_ids=member_ids)
+    # A recording that only the group protected from deletion stays protected:
+    # a deletion cannot be undone, and its owner may turn the protection off.
+    for recording in protected:
+        db.session.expire(recording)
+        if not is_recording_exempt_from_deletion(recording):
+            recording.deletion_exempt = True
     audit.record_in_tx('group.deleted', group_id=group_id)
     db.session.commit()
 

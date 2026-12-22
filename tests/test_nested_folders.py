@@ -362,7 +362,7 @@ def test_removing_a_user_promotes_children_created_by_others():
         _drop(bob, group)
 
 
-def test_deleting_a_group_keeps_each_creators_tree():
+def test_deleting_a_group_deletes_its_folders():
     with app.app_context():
         SystemSetting.set_setting("enable_folders", "true", setting_type="boolean")
         alice, bob = _user("nf_galice"), _user("nf_gbob")
@@ -380,10 +380,8 @@ def test_deleting_a_group_keeps_each_creators_tree():
 
         assert _client(site_admin).delete(f"/api/admin/groups/{group.id}").status_code == 200
         db.session.expire_all()
-        kept_root, kept_a, kept_b = (db.session.get(Folder, f["id"]) for f in (root, a_child, b_child))
-        assert kept_root.group_id is None and kept_a.group_id is None and kept_b.group_id is None
-        assert kept_a.parent_id == root["id"]
-        assert kept_b.parent_id is None
+        # As its tags; none becomes a personal folder of its creator
+        assert [db.session.get(Folder, f["id"]) for f in (root, a_child, b_child)] == [None] * 3
         _drop(alice, bob, site_admin)
 
 
