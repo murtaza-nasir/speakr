@@ -160,4 +160,4 @@ def test_one_function_decides_between_session_and_token():
     pattern = re.compile(r"""session(?:\.get\(|\[)\s*['"]_user_id['"]""")
     found = {str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.py")
              if pattern.search(p.read_text(encoding="utf-8"))}
-    assert found <= allowed, found - allowed
+    assert found == allowed, found

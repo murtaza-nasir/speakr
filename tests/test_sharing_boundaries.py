@@ -545,7 +545,6 @@ def test_regrouping_a_tag_or_folder_needs_reshare_on_other_peoples_recordings(pe
 
 def test_merging_keeps_who_put_a_tag_on(people, rec):  # noqa: F811
     """A short tag that somebody else put on a source does not bind the merged recording."""
-    from src.services import recording_merge
     _, others, _ = make_group(people, "resharer", ["owner"], retention_days=1)
     _, own, _ = make_group(people, "resharer", ["owner"], retention_days=30)
     put_on(rec, others, False)
@@ -572,7 +571,6 @@ def test_merging_keeps_who_put_a_tag_on(people, rec):  # noqa: F811
             == {others: False, own: True}
         assert [t.id for t in retention.retention_tags(merged)
                 if t.retention_days] == [own]
-    assert recording_merge  # the module under test
 
 
 # --- leaving a folder ----------------------------------------------------------------------
@@ -647,13 +645,18 @@ def test_no_job_is_retried_or_run_after_its_user_lost_edit_access(people, rec, j
     url = "/api/recordings/jobs/{}/retry"
     failed = _job(people, rec, job_type, status="failed")
     _lose(people, rec, how)
+    asked = 0
     for who in ("editor", "admin"):
         for prefix in ("", "/api/v1"):
             if prefix and not any(r.rule == "/api/v1/recordings/jobs/<int:job_id>/retry"
                                   for r in app.url_map.iter_rules()):
                 continue
             status, _ = call(people, who, "post", prefix + url.format(failed))
+            asked += 1
             assert status == 403, (who, prefix)
+    v1_retry = any(r.rule == "/api/v1/recordings/jobs/<int:job_id>/retry"
+                   for r in app.url_map.iter_rules())
+    assert asked == 2 * (2 if v1_retry else 1), asked
     with app.app_context():
         assert db.session.get(ProcessingJob, failed).status == "failed"
         ProcessingJob.query.filter_by(id=failed).delete()
