@@ -11,6 +11,12 @@ tests/test_folder_assign_paths.py drives every path through the same cases;
 tests/test_folder_assign_owner.py fails when a module outside this one
 writes Recording.folder_id.
 
+Another user's recording: a group folder shares the recording, so putting it
+there needs re-share permission as well (group_reshare_error in
+src/services/tag_sharing.py), and it comes out only of a group folder that
+the caller administers. Only the owner starts or ends the deletion
+protection a folder gives (folder_assign_error, also with folder None).
+
 Moving a recording into a group folder can share it. A scoped API token
 without the share scope may not do that (mailr spec section 8), as it may
 not share by tagging: share_refusal and folder_share_refusal answer for it.
@@ -129,8 +135,38 @@ def placement_error(owner_id, folder, user, denied_key):
 
 
 def folder_assign_error(recording, folder, user, denied_key):
-    """Why user may not put recording into folder, as an error key, or None (see placement_error)."""
-    return placement_error(recording.user_id, folder, user, denied_key)
+    """Why user may not put recording into folder (None: take it out of its folder), as an error key, or None.
+
+    The owner: placement_error; the owner takes a recording out of any
+    folder. Anyone else puts it only where placement_error and
+    group_reshare_error allow, takes it only out of a group folder they
+    administer, and never changes its deletion protection. Edit access to
+    the recording is checked by each path.
+    """
+    from src.models import GroupMembership
+    from src.services.recording_access import is_owner
+    from src.services.retention import folder_change_decides_retention
+    from src.services.tag_sharing import group_reshare_error
+    if folder is not None:
+        error_key = placement_error(recording.user_id, folder, user, denied_key)
+        if error_key:
+            return error_key
+    if is_owner(recording, user):
+        return None
+    if folder is not None:
+        error_key = group_reshare_error(recording, folder.group_id, user, everyone=bool(folder.auto_share_on_apply))
+        if error_key:
+            return error_key
+    current = _stored_folder(recording)
+    if current is None and folder is None:
+        return None
+    leaves = current is not None and (folder is None or folder.id != current.id)
+    if leaves and (not current.group_id or GroupMembership.query.filter_by(
+            group_id=current.group_id, user_id=user.id, role='admin').first() is None):
+        return 'recording_modify_denied'
+    if folder_change_decides_retention(current, folder):
+        return 'recording_modify_denied'
+    return None
 
 
 def folder_share_targets(folder, owner_id, recording_id=None, sharing_enabled=None):

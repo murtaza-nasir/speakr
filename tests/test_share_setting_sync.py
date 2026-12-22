@@ -237,7 +237,7 @@ def outsider_recording(team):
 
 @pytest.mark.parametrize("how", HOWS)
 @pytest.mark.parametrize("kind", KINDS)
-def test_regroup_onto_another_users_recording_needs_edit_access(team, tag_on, token_for, outsider_recording,
+def test_regroup_onto_another_users_recording_needs_edit_and_reshare_access(team, tag_on, token_for, outsider_recording,
                                                                 how, kind):
     t = team
     r, share = outsider_recording
@@ -248,8 +248,16 @@ def test_regroup_onto_another_users_recording_needs_edit_access(team, tag_on, to
     assert db.session.get(type(source), source.id).group_id is None
     assert set(_shares(r.id)) == {t["owner"].id}
 
-    # With edit access, the owner outside the group gets no share and the group does
+    # Edit access alone does not do: the regroup shares the recording
     share.can_edit = True
+    db.session.commit()
+    resp = _change(t, source, {"group_id": t["group"].id}, how, token_for, expect=403)
+    assert resp.get_json()["code"] == "recording_share_denied"
+    db.session.expire_all()
+    assert set(_shares(r.id)) == {t["owner"].id}
+
+    # With re-share permission, the owner outside the group gets no share and the group does
+    share.can_reshare = True
     db.session.commit()
     _change(t, source, {"group_id": t["group"].id}, how, token_for)
     shares = _shares(r.id)

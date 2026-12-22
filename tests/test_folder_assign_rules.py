@@ -44,12 +44,12 @@ def _move(path, client, rec_id, folder_id):
                         json={"recording_ids": [rec_id], "updates": {"folder_id": folder_id}})
 
 
-def _refused(path, resp):
+def _refused(path, resp, code="folder_assign_restricted"):
     if path == "batch":
         assert resp.status_code == 200
         result = resp.get_json()["results"][0]
-        return result["success"] is False and result["code"] == "folder_assign_restricted"
-    return resp.status_code == 403 and resp.get_json()["code"] == "folder_assign_restricted"
+        return result["success"] is False and result["code"] == code
+    return resp.status_code == 403 and resp.get_json()["code"] == code
 
 
 PATHS = ["web", "bulk", "v1", "batch"]
@@ -68,9 +68,14 @@ def test_member_editor_cannot_move_into_group_folder(editors, path):
 
 
 @pytest.mark.parametrize("path", PATHS)
-def test_group_admin_editor_may_move_and_it_shares(editors, path):
+def test_group_admin_editor_may_move_with_reshare_and_it_shares(editors, path):
     t = editors
     f = t["folder"]()
+    resp = _move(path, _client(t["other_admin"]), t["rec"].id, f.id)
+    assert _refused(path, resp, "recording_share_denied"), resp.get_data(as_text=True)
+    InternalShare.query.filter_by(recording_id=t["rec"].id, shared_with_user_id=t["other_admin"].id).update(
+        {"can_reshare": True})
+    db.session.commit()
     resp = _move(path, _client(t["other_admin"]), t["rec"].id, f.id)
     assert resp.status_code == 200, resp.get_data(as_text=True)
     if path == "batch":
@@ -106,13 +111,16 @@ def test_owner_moves_as_before(editors, path):
 
 
 @pytest.mark.parametrize("path", PATHS)
-def test_editor_may_still_remove_from_a_folder(editors, path):
+def test_an_editor_removes_from_a_folder_of_a_group_they_administer(editors, path):
     t = editors
     f = t["folder"]()
     rec = db.session.get(Recording, t["rec"].id)
     rec.folder_id = f.id
     db.session.commit()
-    resp = _move(path, _client(t["member"]), t["rec"].id, None)
+    _move(path, _client(t["member"]), t["rec"].id, None)
+    db.session.expire_all()
+    assert db.session.get(Recording, t["rec"].id).folder_id == f.id
+    resp = _move(path, _client(t["other_admin"]), t["rec"].id, None)
     assert resp.status_code == 200, resp.get_data(as_text=True)
     db.session.expire_all()
     assert db.session.get(Recording, t["rec"].id).folder_id is None

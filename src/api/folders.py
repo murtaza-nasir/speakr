@@ -350,7 +350,7 @@ def update_folder(folder_id):
         new_group_id = data['group_id'] if data['group_id'] else None
         # str() lets a group id sent as "3" match 3.
         if str(new_group_id or '') != str(folder.group_id or ''):
-            # Admin of the new group, with edit access to other users' recordings in the folder
+            # Admin of the new group, with edit and re-share permission on other users' recordings in the folder
             error_key = regroup_error(folder, new_group_id, current_user)
             if error_key:
                 return jsonify(api_error(error_key)), 403
@@ -676,10 +676,10 @@ def assign_recording_folder(recording_id):
         if not folder:
             return jsonify(api_error('folder_not_found')), 404
 
-        # Check if user can put this recording in this folder
-        error_key = folder_assign_error(recording, folder, current_user, 'folder_access_denied')
-        if error_key:
-            return jsonify(api_error(error_key)), 403
+    # Whether the user can move this recording there, or out of its folder
+    error_key = folder_assign_error(recording, folder, current_user, 'folder_access_denied')
+    if error_key:
+        return jsonify(api_error(error_key)), 403
 
     # The folder's shares, and the end of the previous folder's (#515, #582)
     refusal = share_refusal(assign_folder(recording, folder))
@@ -709,6 +709,9 @@ def remove_recording_folder(recording_id):
         return jsonify(api_error('recording_not_found')), 404
     if not has_recording_access(recording, current_user, require_edit=True):
         return jsonify(api_error('recording_modify_denied')), 403
+    error_key = folder_assign_error(recording, None, current_user, 'folder_access_denied')
+    if error_key:
+        return jsonify(api_error(error_key)), 403
 
     # Leaving a group folder ends the shares it made (#582)
     assign_folder(recording, None)
@@ -768,11 +771,14 @@ def bulk_assign_folder():
             skipped.append(skipped_entry(rec_id, 'permission_denied'))
             continue
 
-        # Another user's recording: refuse the whole move before changing any
-        if folder is not None:
-            error_key = folder_assign_error(recording, folder, current_user, 'folder_access_denied')
-            if error_key:
-                return jsonify(api_error(error_key)), 403
+        # Another user's recording: refuse the whole move before changing any;
+        # one the caller may not take out of its folder is skipped
+        error_key = folder_assign_error(recording, folder, current_user, 'folder_access_denied')
+        if error_key and folder is not None:
+            return jsonify(api_error(error_key)), 403
+        if error_key:
+            skipped.append(skipped_entry(rec_id, error_key))
+            continue
         recordings.append(recording)
 
     updated_count = 0

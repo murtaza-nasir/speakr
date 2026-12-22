@@ -184,9 +184,9 @@ def test_a_manual_share_survives_leaving_the_folder(world, path):
     assert set(shares) == {t["member"].id} and shares[t["member"].id].source_type in (None, "manual")
 
 
-def _share_with(t, rec, user, can_edit):
+def _share_with(t, rec, user, can_edit, can_reshare=False):
     db.session.add(InternalShare(recording_id=rec.id, owner_id=t["owner"].id, shared_with_user_id=user.id,
-                                 can_edit=can_edit, can_reshare=False))
+                                 can_edit=can_edit, can_reshare=can_reshare))
     db.session.commit()
 
 
@@ -223,10 +223,10 @@ def test_a_viewer_cannot_move(world, path):
 
 
 @pytest.mark.parametrize("path", MOVE_PATHS)
-def test_a_group_admin_with_edit_access_may_move_and_it_shares(world, path):
+def test_a_group_admin_with_edit_and_reshare_access_may_move_and_it_shares(world, path):
     t = world
     f, rec = t["folder"](), t["recording"]()
-    _share_with(t, rec, t["other_admin"], can_edit=True)
+    _share_with(t, rec, t["other_admin"], can_edit=True, can_reshare=True)
     _ok(path, _move(path, _client(t["other_admin"]), rec.id, f.id))
     assert _folder_of(rec.id) == f.id
     assert set(_shares(rec.id)) == {t["other_admin"].id, t["member"].id}

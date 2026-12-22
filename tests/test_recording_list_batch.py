@@ -533,8 +533,8 @@ def test_fixture_covers_every_kind_of_row(world):
     assert (a["is_inbox"], a["is_highlighted"], a["has_group_tags"]) == (False, True, True)
     assert [c["id"] for c in a["duplicate_info"]["copies"]] == [w["a"], w["b"]]
     assert b["duplicate_info"]["copies"][1]["title"] == f"#{w['b']}" and b["is_archived"] is True
-    # shared: owner-scoped duplicates, recipient state, edit rights
-    assert [c["id"] for c in s1["duplicate_info"]["copies"]] == [w["s1"], w["s1_copy"]]
+    # shared: no duplicates (the owner's other copies), recipient state, edit rights
+    assert s1["duplicate_info"] is None
     assert [c["id"] for c in rows[w["v1"]]["duplicate_info"]["copies"]] == [w["v1"], w["v2"]]
     assert (s1["is_inbox"], s1["is_highlighted"], s1["can_edit"]) == (False, True, True)
     assert s1["tags"] == [] and s1["folder"] is None

@@ -9,7 +9,7 @@ not.
 
 Deleting a recording writes a tombstone for the owner and for every user it
 was shared with; removing an internal share writes an access_revoked
-tombstone for that user. The changes feed reads updated_at and the
+tombstone for that user and takes the user's personal tags off the recording. The changes feed reads updated_at and the
 tombstones in one order, (changed_at, kind, id), and pages with an opaque
 cursor.
 
@@ -174,6 +174,8 @@ def _before_flush(session, flush_context, instances):
                 _tombstones_for_deleted_recording(session, obj, now)
             elif isinstance(obj, InternalShare) and obj.recording_id not in deleted_recordings:
                 _add_tombstone(session, obj.recording_id, obj.shared_with_user_id, now, 'access_revoked')
+                from src.services.tag_apply import drop_recipient_tags
+                drop_recipient_tags(session, obj.recording_id, obj.shared_with_user_id)
 
 
 def _tombstones_for_deleted_recording(session, recording, now):

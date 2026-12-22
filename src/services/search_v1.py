@@ -121,14 +121,18 @@ def folder_condition(folder_id, include_children=False, viewer_id=None):
     (#585, #799); it has no effect without an integer folder_id. With
     viewer_id, a folder id matches a recording only while that user can see
     the folder on it (src/services/library_labels.py): a folder of another
-    user matches nothing through a shared recording.
+    user matches nothing through a shared recording, and 'none' matches a
+    recording on which the user sees no folder.
     """
     from sqlalchemy import and_
     from src.models import Recording
     if folder_id is None:
         return None
     if folder_id == 'none':
-        return Recording.folder_id.is_(None)
+        if viewer_id is None:
+            return Recording.folder_id.is_(None)
+        from src.services.recording_access import no_visible_folder_condition
+        return no_visible_folder_condition(viewer_id)
     if include_children:
         from src.services.folder_tree import folder_filter_ids
         condition = Recording.folder_id.in_(folder_filter_ids(folder_id))

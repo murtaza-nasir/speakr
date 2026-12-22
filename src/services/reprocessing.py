@@ -290,7 +290,8 @@ def queue_summary_reprocess(recording, user, custom_prompt=None, prompt_mode='re
 
     custom_prompt, prompt_mode and additional_instructions are read by
     summary_prompt_params. prompt_variables, when given, replace the
-    recording's template variables (sanitised as at upload). job_type is
+    recording's template variables (sanitised as at upload); those of someone
+    else than the owner are added to the recording's. job_type is
     'summarize' for the web generate-summary route, which has always queued
     that type.
     """
@@ -311,7 +312,12 @@ def queue_summary_reprocess(recording, user, custom_prompt=None, prompt_mode='re
     custom_prompt, append = summary_prompt_params(custom_prompt, prompt_mode, additional_instructions)
     custom_prompt, append = caller_summary_prompt(recording, user, custom_prompt, append)
     if prompt_variables is not None:
-        recording.prompt_variables = sanitize_variable_values(prompt_variables)
+        values = sanitize_variable_values(prompt_variables)
+        if not is_owner(recording, user):
+            # The owner's values are not shown to an editor (Recording._for_viewer),
+            # so those the editor leaves out stay
+            values = {**(recording.prompt_variables or {}), **(values or {})} or None
+        recording.prompt_variables = values
 
     from src.services.job_cancel import snapshot_for_reprocess
     restore_state = snapshot_for_reprocess(recording, 'summary')

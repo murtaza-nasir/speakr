@@ -1188,7 +1188,7 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
         # Add tags to recording if selected (preserve order). The recording
         # is not completed yet: a group tag shares it when processing
         # completes (src/tasks/processing.py).
-        attach_tags(recording, selected_tags)
+        attach_tags(recording, selected_tags, by_owner=True)
 
         db.session.commit()
     except Exception:

@@ -18,7 +18,7 @@ The recipient's SharedRecordingState is kept, as a manual revoke keeps it,
 so personal notes survive; a later share reuses the row (#571).
 """
 
-from src.services.recording_access import EDIT, can
+from src.services.recording_access import EDIT, can, is_owner
 from src.database import db
 
 AUTO_SOURCES = ('group_tag', 'group_folder')
@@ -174,7 +174,8 @@ def regroup_error(source, new_group_id, user):
     already on recordings puts a group tag on each, so each must allow that
     by the rule for applying a group tag (#578, #579). A folder shares the
     recordings in it, so another user's recording in it needs the caller's
-    edit access, as a move into a group folder does (#515). The check comes
+    edit access and re-share permission, as a move into a group folder does
+    (#515). The check comes
     before the change: after it, the group tag or folder itself would grant
     edit access. Making a tag or folder personal (new_group_id empty) needs
     no check here.
@@ -193,9 +194,15 @@ def regroup_error(source, new_group_id, user):
             if error_key:
                 return error_key
         return None
+    from src.services.tag_sharing import group_reshare_error
     for recording in source.recordings:
+        if is_owner(recording, user):
+            continue
         if not can(user, recording, EDIT):
             return 'recording_modify_denied'
+        error_key = group_reshare_error(recording, new_group_id, user)
+        if error_key:
+            return error_key
     return None
 
 

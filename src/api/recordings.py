@@ -1467,8 +1467,9 @@ def get_recordings_paginated():
         # Apply folder filter (AND with other filters)
         if folder_filter:
             if folder_filter.lower() == 'none':
-                # Filter recordings with no folder
-                stmt = stmt.where(Recording.folder_id.is_(None))
+                # Recordings with no folder the user sees
+                from src.services.recording_access import no_visible_folder_condition
+                stmt = stmt.where(no_visible_folder_condition(current_user))
             elif folder_filter.isdecimal():
                 folder_id = int(folder_filter)
                 # include_children=true adds the folder's descendants (#585).
@@ -1610,7 +1611,13 @@ def get_recordings_paginated():
                     # used over ilike so '%' and '_' in a tag name stay literal.
                     tag_conditions.append(text_equals(Tag.name, tag_name))
 
-                stmt = stmt.join(RecordingTag).join(Tag).where(db.or_(*tag_conditions))
+                # Only the tags the user sees (visible_tag_ids), so a private
+                # tag of another user on a shared recording matches nothing,
+                # like a name that does not exist.
+                from src.services.library_labels import visible_tag_ids
+                named = db.session.execute(select(Tag.id).where(db.or_(*tag_conditions))).scalars().all()
+                stmt = stmt.join(RecordingTag).where(
+                    RecordingTag.tag_id.in_(sorted(visible_tag_ids(current_user.id, named))))
 
             # Apply speaker filters
             if speaker_filters:
@@ -2982,7 +2989,7 @@ def get_recording_detail(recording_id):
         batch = RecordingListBatch([recording], current_user, share_map=share_map,
                                    duplicates=False, share_counts=context.owner)
         duplicate_info_map = {}
-        if recording.file_hash:
+        if recording.file_hash and context.owner:
             duplicate_info = recording.get_duplicate_info()
             if duplicate_info is not None:
                 duplicate_info_map[recording.file_hash] = duplicate_info
@@ -3165,13 +3172,17 @@ def get_job_queue_status():
 
         from src.utils.dates import utc_iso
 
+        # The titles of the recordings the user may still view: a job outlives
+        # the share it was started through
         rec_ids = {job.recording_id for job in all_jobs if job.recording_id is not None}
         rec_titles = {}
         if rec_ids:
-            for rid, title, orig in db.session.query(
-                Recording.id, Recording.title, Recording.original_filename
-            ).filter(Recording.id.in_(rec_ids)).all():
-                rec_titles[rid] = title or orig or 'Untitled'
+            rows = db.session.query(
+                Recording.id, Recording.user_id, Recording.title, Recording.original_filename
+            ).filter(Recording.id.in_(rec_ids)).all()
+            viewable = recording_access.viewable_recording_ids(rows, current_user)
+            rec_titles = {row.id: row.title or row.original_filename or 'Untitled'
+                          for row in rows if row.id in viewable}
 
         job_details = []
         for job in all_jobs:
@@ -3190,7 +3201,8 @@ def get_job_queue_status():
                 'queue_type': queue_type,
                 'position': position,
                 'is_new_upload': job.is_new_upload,
-                'error_message': job.error_message,
+                # An error can quote the recording
+                'error_message': job.error_message if job.recording_id in rec_titles else None,
                 'progress_done': job.progress_done,
                 'progress_total': job.progress_total,
                 # A real number or nothing: {'done', 'total'} in chunks, or
@@ -3617,7 +3629,8 @@ def add_tag_to_recording(recording_id):
         # One rule for every path that puts a tag on a recording
         # (src/services/tag_apply.py): only the tag's owner uses a personal
         # tag, with view access; a group tag needs a member who owns the
-        # recording or administers the group, with edit access (#578, #579).
+        # recording, or an admin of the group with edit and re-share
+        # permission (#578, #579).
         from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
         error_key = tag_apply_error(current_user, recording, tag)
         if error_key:
@@ -3632,7 +3645,8 @@ def add_tag_to_recording(recording_id):
 
         # After the last tag; a group tag with sharing shares the completed
         # recording (src/services/tag_sharing.py)
-        attach_tags(recording, [tag], sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+        attach_tags(recording, [tag], by_owner=is_owner(recording, current_user),
+                    sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
 
         db.session.commit()
 
@@ -3871,8 +3885,8 @@ def bulk_update_tags():
 
         if action == 'add':
             # A personal tag needs view access; a group tag edit access, and
-            # on another user's recording a group admin (#578). Others are
-            # skipped.
+            # on another user's recording a group admin with re-share
+            # permission (#578). Others are skipped.
             recs_by_id = {
                 r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
             } if recording_ids else {}
@@ -3892,7 +3906,8 @@ def bulk_update_tags():
             for recording in targets:
                 try:
                     # A group tag shares the same way as on the single-tag route (#591)
-                    if attach_tags(recording, [tag], sharing_enabled=_self.ENABLE_INTERNAL_SHARING):
+                    if attach_tags(recording, [tag], by_owner=is_owner(recording, current_user),
+                                   sharing_enabled=_self.ENABLE_INTERNAL_SHARING):
                         affected_ids.append(recording.id)
                 except Exception as e:
                     current_app.logger.error(f"Error updating tag for recording {recording.id}: {e}")

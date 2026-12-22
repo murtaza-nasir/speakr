@@ -15,24 +15,61 @@ from src.utils.log_filters import loggable_locator
 
 
 
-def tag_binds_retention(recording, tag):
-    """Whether a tag on the recording takes part in its retention.
+def _applied_by_owner(recording, association):
+    """Whether the recording's owner put this tag on it; None when unknown.
 
-    A group tag always does. A personal tag is private to the user who made
-    it, and anyone who can view a recording may attach their own (#589), so
-    only the owner's personal tags count: a tag the owner cannot see must
-    not shorten the recording's life or keep it forever.
+    A personal tag is private to the user who made it, and anyone who can
+    view a recording may attach their own (#589), so it is the owner's only
+    when the owner made it. A group tag from before applied_by_owner was
+    recorded counts as the owner's while the owner is a member of the group,
+    who could have applied it; otherwise nobody can tell.
     """
-    if tag is None:
+    tag = association.tag
+    if tag is None or recording.user_id is None:
         return False
-    if tag.group_id is not None:
+    if tag.group_id is None and tag.user_id != recording.user_id:
+        return False
+    if association.applied_by_owner is not None:
+        return bool(association.applied_by_owner)
+    if tag.group_id is None:
         return True
-    return recording.user_id is not None and tag.user_id == recording.user_id
+    from src.models import GroupMembership
+    member = GroupMembership.query.filter_by(group_id=tag.group_id, user_id=recording.user_id).first()
+    return True if member is not None else None
 
 
 def retention_tags(recording):
-    """The recording's tags that take part in its retention."""
-    return [assoc.tag for assoc in recording.tag_associations if tag_binds_retention(recording, assoc.tag)]
+    """The recording's tags whose retention period applies to it: those its
+    owner put on it. A tag that someone else put on never has its recording
+    deleted, nor changes how long it is kept."""
+    return [assoc.tag for assoc in recording.tag_associations if _applied_by_owner(recording, assoc)]
+
+
+def protecting_tags(recording):
+    """The recording's tags that protect it from deletion, if their settings
+    say so: retention_tags, and the group tags nobody can tell the origin of,
+    since a deletion cannot be undone."""
+    return [assoc.tag for assoc in recording.tag_associations
+            if _applied_by_owner(recording, assoc) is not False]
+
+
+def _protects(source):
+    """Whether the settings of a tag or folder protect from deletion: the
+    flag, or retention_days == -1."""
+    return source is not None and bool(source.protect_from_deletion or source.retention_days == -1)
+
+
+def tag_decides_retention(recording, tag):
+    """Whether taking tag off recording could change how long it is kept."""
+    if _protects(tag):
+        return tag in protecting_tags(recording)
+    return bool(tag.retention_days) and tag in retention_tags(recording)
+
+
+def folder_change_decides_retention(old, new):
+    """Whether a move from folder old to folder new (None: no folder) starts
+    or ends the deletion protection a folder gives."""
+    return _protects(old) != _protects(new)
 
 
 def retention_state(source):
@@ -79,18 +116,11 @@ def is_recording_exempt_from_deletion(recording):
     # retention_days other than -1 is stored but not applied.
     from src.services.folder_assign import protecting_folder
     folder = protecting_folder(recording)
-    if folder is not None and (folder.protect_from_deletion or folder.retention_days == -1):
+    if _protects(folder):
         return True
 
     # Check if any of the recording's tags protect it from deletion
-    # Protection can be indicated by either protect_from_deletion flag OR retention_days == -1
-    for tag in retention_tags(recording):
-        if tag.protect_from_deletion:
-            return True
-        if tag.retention_days == -1:
-            return True
-
-    return False
+    return any(_protects(tag) for tag in protecting_tags(recording))
 
 
 

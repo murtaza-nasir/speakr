@@ -14,24 +14,30 @@ Deleting a whole recording or a whole tag removes its rows by cascade.
 - tag_apply_error: whether a user may put a tag on one recording. A
   personal tag needs view access to the recording; a group tag needs the
   group rule of group_tag_apply_error (membership, the recording's owner or
-  a group admin, edit access; #578, #579).
+  a group admin, edit access; #578, #579) and, on another user's recording,
+  re-share permission, since a group tag shares the recording.
 - share_scope_refusal: the 403 for an API token without the share scope
   when the tags would share the recording, now or when processing
   completes (mailr spec section 8).
-- tag_remove_error: whether a user may take a tag off one recording, the
-  rule of tag_apply_error with one exception: a personal tag by its owner
-  with view access, a group tag by the group rule, and any group tag by the
-  recording's owner, member of the group or not. A group tag can share the
-  owner's recording with a group the owner is not in, and the owner may
-  always end that.
+- tag_remove_error: whether a user may take a tag off one recording: a
+  personal tag by its owner with view access, a group tag by the group rule
+  (without re-share permission: a removal shares nothing), and any group tag
+  by the recording's owner, member of the group or not. A group tag can
+  share the owner's recording with a group the owner is not in, and the
+  owner may always end that. Only the owner takes off a tag that decides how
+  long the recording is kept.
 - attach_tags: the only writer of new RecordingTag rows. It appends after the
-  recording's last tag, sets added_at, skips tags already on the recording
-  and applies the group-tag shares (src/services/tag_sharing.py). A
+  recording's last tag, sets added_at and applied_by_owner (only a tag the
+  owner put on takes part in the retention, src/services/retention.py),
+  skips tags already on the recording and applies the group-tag shares (src/services/tag_sharing.py). A
   recording that is not completed yet gets those shares when processing
   completes (apply_team_tag_auto_shares in src/tasks/processing.py).
 - detach_tags: the only remover of single RecordingTag rows. It ends the
   shares the removed tags gave, unless another reason still gives them
   (drop_stale_auto_shares in src/services/auto_shares.py).
+- drop_recipient_tags: a recipient's personal tags leave the recording when
+  the share ends. The flush listener of src/services/recording_changes.py
+  calls it for every ended share.
 
 Callers check the rules first and keep their own response codes; attach_tags
 and detach_tags check nothing.
@@ -60,8 +66,8 @@ def tag_apply_error(user, recording, tag):
     """Why user may not put tag on recording, as an error key, or None.
 
     Keys: tag_not_found, tag_access_denied, personal_tag_apply_own_only,
-    group_tag_apply_restricted, group_tag_apply_denied and, for a personal
-    tag on a recording the user cannot see, recording_not_found.
+    group_tag_apply_restricted, group_tag_apply_denied,
+    recording_share_denied and, for a personal tag on a recording the user cannot see, recording_not_found.
     Access to the recording is recording_access's.
     """
     from src.services.tag_sharing import group_tag_apply_error
@@ -69,7 +75,7 @@ def tag_apply_error(user, recording, tag):
     if error:
         return error
     if tag.group_id:
-        return group_tag_apply_error(recording, tag.group_id, user)
+        return group_tag_apply_error(recording, tag.group_id, user, everyone=bool(tag.auto_share_on_apply))
     if not can(user, recording, VIEW):
         return 'recording_not_found'
     return None
@@ -85,19 +91,26 @@ REMOVE_ERRORS = {
 def tag_remove_error(user, recording, tag):
     """Why user may not take tag off recording, as an error key, or None.
 
-    The rule of tag_apply_error, so a user takes off the tags the user may
-    put on: a personal tag by its owner with view access, a group tag by a
+    A personal tag comes off by its owner with view access, a group tag by a
     member who owns the recording or administers the group, with edit
-    access. One exception: the recording's owner takes off any group tag,
-    also of a group the owner is not in, since such a tag shares the
-    owner's recording with that group. Another user's personal tag stays
+    access. The recording's owner takes off any group tag, also of a group
+    the owner is not in, since such a tag shares the owner's recording with
+    that group. Nobody else takes off a tag that protects the recording from
+    deletion or sets how long it is kept. Another user's personal tag stays
     its owner's to remove. Keys: tag_not_found, tag_access_denied,
     personal_tag_remove_own_only, group_tag_remove_restricted,
     group_tag_remove_denied and recording_not_found.
     """
     if tag is not None and tag.group_id and is_owner(recording, user):
         return None
-    error = tag_apply_error(user, recording, tag)
+    if tag is not None and tag.group_id:
+        from src.services.retention import tag_decides_retention
+        from src.services.tag_sharing import group_tag_manage_error
+        error = tag_use_error(user.id, tag) or group_tag_manage_error(recording, tag.group_id, user)
+        if error is None and tag_decides_retention(recording, tag):
+            error = 'group_tag_apply_denied'
+    else:
+        error = tag_apply_error(user, recording, tag)
     return REMOVE_ERRORS.get(error, error)
 
 
@@ -145,13 +158,15 @@ def share_scope_refusal(tags, *, recording=None, owner_id=None, sharing_enabled=
     return None
 
 
-def attach_tags(recording, tags, *, sharing_enabled=None):
+def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
     """Put tags on recording in the given order, after its last tag (no commit).
 
     A tag already on the recording, or repeated in tags, is skipped. Each new
     row gets added_at, and a group tag shares the recording as
-    apply_tag_shares says. Returns the tags added. sharing_enabled is the
-    caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
+    apply_tag_shares says. Returns the tags added. by_owner: whether the
+    recording's owner puts the tags on; it is stored with each row.
+    sharing_enabled is the caller's ENABLE_INTERNAL_SHARING (None reads
+    src.app's).
     """
     from src.models import RecordingTag
     from src.services.tag_sharing import apply_tag_shares
@@ -166,7 +181,8 @@ def attach_tags(recording, tags, *, sharing_enabled=None):
             continue
         present.add(tag.id)
         order += 1
-        db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now))
+        db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now,
+                                    applied_by_owner=by_owner))
         apply_tag_shares(recording, tag, sharing_enabled=sharing_enabled)
         added.append(tag)
     return added
@@ -194,3 +210,18 @@ def detach_tags(recording, tags):
         drop_stale_auto_shares(recording_ids=[recording.id])
     removed = {row.tag_id for row in rows}
     return [tag for tag_id, tag in wanted.items() if tag_id in removed]
+
+
+def drop_recipient_tags(session, recording_id, user_id):
+    """Take a former recipient's personal tags off a recording (no flush).
+
+    Nobody else sees those tags, so they would stay on the owner's recording
+    with no one able to remove them. For the flush listener: session is the
+    session that ends the share.
+    """
+    from src.models import Recording, RecordingTag, Tag
+    if is_owner(session.get(Recording, recording_id), user_id):
+        return
+    for row in session.query(RecordingTag).join(Tag, RecordingTag.tag_id == Tag.id).filter(
+            RecordingTag.recording_id == recording_id, Tag.group_id.is_(None), Tag.user_id == user_id):
+        session.delete(row)

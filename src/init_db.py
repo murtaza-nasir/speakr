@@ -145,6 +145,35 @@ def _clear_plaintext_account_tokens(engine, app):
                         f"{counts['password_reset_token']} password reset token(s) stored in plaintext")
 
 
+def _settle_recording_tag_origin(engine, app):
+    """Personal tags on recordings: remove those of former recipients and
+    record who put on the others.
+
+    A personal tag goes when its user neither owns the recording nor has a
+    share of it: nobody else can see or remove it. A personal tag can only be
+    put on by its user, so applied_by_owner of the others is known. Group
+    tags keep NULL (unknown). A second run finds nothing to change.
+    """
+    others_personal = (
+        "SELECT 1 FROM tag t, recording r WHERE t.id = recording_tags.tag_id AND r.id = recording_tags.recording_id "
+        "AND t.group_id IS NULL AND r.user_id IS NOT NULL AND t.user_id <> r.user_id")
+    with engine.begin() as conn:
+        removed = conn.execute(text(
+            f"DELETE FROM recording_tags WHERE EXISTS ({others_personal} AND NOT EXISTS ("
+            "SELECT 1 FROM internal_share s WHERE s.recording_id = r.id AND s.shared_with_user_id = t.user_id))"
+        )).rowcount
+        conn.execute(text(
+            "UPDATE recording_tags SET applied_by_owner = :no "
+            f"WHERE applied_by_owner IS NULL AND EXISTS ({others_personal})"), {'no': False})
+        conn.execute(text(
+            "UPDATE recording_tags SET applied_by_owner = :yes WHERE applied_by_owner IS NULL AND EXISTS ("
+            "SELECT 1 FROM tag t, recording r WHERE t.id = recording_tags.tag_id "
+            "AND r.id = recording_tags.recording_id AND t.group_id IS NULL AND t.user_id = r.user_id)"),
+            {'yes': True})
+    if removed:
+        app.logger.info(f"Removed {removed} personal tag(s) of users who no longer have a share of the recording")
+
+
 def _clear_ended_session_text(engine, app):
     """Clear the text of the user in recording sessions that have ended.
 
@@ -536,6 +565,9 @@ def _run_migrations(app, engine):
         # Add columns to recording_tags for order tracking
         add_column('recording_tags', 'added_at', 'DATETIME')
         add_column('recording_tags', 'order', '"order" INTEGER DEFAULT 0')
+        # Whether the recording's owner put the tag on it; NULL for a group
+        # tag from before the column existed (src/services/retention.py)
+        add_column('recording_tags', 'applied_by_owner', 'BOOLEAN')
 
         # Add auto-deletion and retention columns
         add_column('recording', 'audio_deleted_at', 'DATETIME')
@@ -1619,6 +1651,15 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Hot foreign-key indexes skipped, retried next start: {e}")
+
+        # Personal tags of former recipients stayed on the recordings, and
+        # who put a tag on a recording was not recorded.
+        try:
+            run_once(engine, '0018_recording_tag_origin',
+                     lambda eng: _settle_recording_tag_origin(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Recording tag cleanup skipped, retried next start: {e}")
 
         # Workers read the oldest queued jobs of a queue in creation order.
         try:

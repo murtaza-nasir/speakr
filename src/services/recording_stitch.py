@@ -292,7 +292,7 @@ def _apply_finalize_metadata(recording, metadata):
         selected_tags.append(tag)
     # In order after any tag already there; shares come when processing
     # completes (src/services/tag_apply.py)
-    attach_tags(recording, selected_tags)
+    attach_tags(recording, selected_tags, by_owner=True)
 
     first_tag = selected_tags[0] if selected_tags else None
     # The folder's defaults apply while folders are on

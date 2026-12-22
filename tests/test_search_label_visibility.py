@@ -322,11 +322,12 @@ def test_the_api_v1_search_with_child_folders(world, mode):
 
 
 def test_the_api_v1_search_without_a_folder_is_unchanged(world):
-    # folder_id=none and a search without label filters keep their results.
+    # A search without label filters keeps its results. folder_id=none finds
+    # the shared recordings on which the recipient sees no folder.
     body = _v1_search(world, 'recipient', q=world['word'], scope='all')
     assert _names(world, [r['recording_id'] for r in body['results']]) == {'r_personal', 'r_group'}
     body = _v1_search(world, 'recipient', q=world['word'], scope='all', folder_id='none')
-    assert _names(world, [r['recording_id'] for r in body['results']]) == set()
+    assert 'r_personal' in _names(world, [r['recording_id'] for r in body['results']])
 
 
 # ---------------------------------------------------------------------------

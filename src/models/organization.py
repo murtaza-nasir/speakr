@@ -81,6 +81,10 @@ class RecordingTag(db.Model):
     tag_id = db.Column(db.Integer, db.ForeignKey('tag.id'), primary_key=True)
     added_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=True)
     order = db.Column(db.Integer, nullable=False, default=0)
+    # Whether the recording's owner put the tag on it. Only such a tag takes
+    # part in the recording's retention (src/services/retention.py). NULL: a
+    # group tag from before the column existed.
+    applied_by_owner = db.Column(db.Boolean, nullable=True)
 
     # The primary key starts with recording_id; tag counts read by tag (D#483)
     __table_args__ = (db.Index('ix_recording_tags_tag_id', 'tag_id'),)

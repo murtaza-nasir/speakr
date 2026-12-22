@@ -109,9 +109,11 @@ A group can be deleted by a site admin, and by the user who created it while tha
 Click the red trash icon next to a group to delete it entirely. A confirmation dialog prevents accidental deletion. Deleting a group:
 
 - Removes all group memberships
-- Deletes all group tags (via database cascade)
+- Deletes all group tags
+- Deletes all group folders; the recordings in them stay and are then in no folder
 - Preserves all recordings (including previously group-tagged ones)
 - Removes the internal shares made through the group's tags and folders
+- Keeps a recording protected that only the group's tag or folder protected from deletion: Speakr turns on the recording's own protection, which its owner can turn off
 
 Group deletion is irreversible. Once deleted, the group structure is gone and members lose the access they had through the group. Recordings and shares made by hand stay.
 
@@ -290,7 +292,7 @@ Groups use several database tables that work together:
 - `auto_share_on_apply`: Boolean (share with all members)
 - `share_with_group_lead`: Boolean (share with group admins only)
 
-Cascade deletion is configured so deleting a group deletes its tags and memberships, preserves recordings, and removes the shares made through its tags and folders.
+Cascade deletion is configured so deleting a group deletes its tags, folders and memberships, preserves recordings, and removes the shares made through its tags and folders.
 
 ## Troubleshooting
 

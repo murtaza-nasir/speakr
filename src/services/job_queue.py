@@ -783,6 +783,15 @@ class FairJobQueue:
                 runner_name = JOB_RUNNERS.get(job_type)
                 if runner_name is None:
                     raise ValueError(f"Unknown job type: {job_type}")
+                # The user who asked may have lost the access to the recording
+                # while the job waited. It ends as a canceled job does: the
+                # recording gets back what the request had cleared.
+                from src.services.job_actions import may_run
+                if not may_run(job, recording):
+                    logger.info(f"Job {job_id} ({job_type}): user {job.user_id} may no longer reprocess "
+                                f"recording {recording_id}; job dropped")
+                    self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at)
+                    return
                 # A cancel that arrived between the claim and this point.
                 control.check_cancel()
                 runner_outcome = getattr(self, runner_name)(job, recording, params, job_type=job_type)
