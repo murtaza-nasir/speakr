@@ -22,6 +22,7 @@ from src.services.budget import TokenBudgetExceeded  # noqa: F401
 
 from src.services import budget, llm_config
 from src.utils import system_settings
+from src.services.assistant_events import sse
 from src.services.system_message_fold import fold_system_messages, has_later_system_message
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
@@ -692,11 +693,11 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
         # chunks and preserving the order of visible and thinking pieces.
         if chunk.choices and chunk.choices[0].delta.content:
             for kind, text in thinking_filter.feed_events(chunk.choices[0].delta.content):
-                yield f"data: {json.dumps({kind: text})}\n\n"
+                yield sse({kind: text})
 
     # Handle any remaining content
     for kind, text in thinking_filter.flush_events():
-        yield f"data: {json.dumps({kind: text})}\n\n"
+        yield sse({kind: text})
 
     # Signal the end of the stream, propagating the provider's finish_reason
     # so the frontend can flag truncated (finish_reason == 'length') responses.
@@ -705,7 +706,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
         end_event['finish_reason'] = finish_reason
         if finish_reason == 'length':
             end_event['truncated'] = True
-    yield f"data: {json.dumps(end_event)}\n\n"
+    yield sse(end_event)
 
 
 
