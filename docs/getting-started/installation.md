@@ -25,7 +25,7 @@ The connector can be specified or inferred based on your configuration. For text
 
 ## Prerequisites
 
-For a production deployment, ensure your system meets these requirements. You'll need Docker Engine version 20.10 or later and Docker Compose version 2.0 or later. The system should have at least 4GB of RAM, with 8GB recommended for optimal performance, especially if you're processing longer recordings. Plan for at least 20GB of free disk space to accommodate recordings and transcriptions, though actual requirements will depend on your usage patterns. The server should have a stable internet connection for API calls to transcription and AI services, unless you're running everything locally.
+For a production deployment, ensure your system meets these requirements. You'll need Docker Engine version 20.10 or later and Docker Compose version 2.0 or later. The system should have at least 4GB of RAM, with 8GB recommended for optimal performance, especially if you're processing longer recordings. Plan for at least 20GB of free disk space to accommodate recordings and transcriptions, though actual requirements will depend on your usage patterns. The server should have a stable internet connection for API calls to transcription and AI services, unless you're running everything locally. The published images support linux/amd64 and linux/arm64 hosts, and building from source supports only those two architectures. Make sure TCP port 8899 is free on the host, or change the port mapping in `docker-compose.yml`. The download commands in this guide use `wget`; where `wget` is not installed (for example on a stock macOS install), `curl -o <file> <url>` with the same URL downloads the same file.
 
 ### Supported browsers
 
@@ -264,7 +264,7 @@ for engines, large files, resource packages and how failed jobs are retried.
 
 #### For AssemblyAI (Cloud-Based Diarization)
 
-AssemblyAI is a cloud transcription provider with strong speaker diarization on long, multi-speaker recordings. It is not OpenAI-compatible (it uses its own asynchronous upload-and-poll API), so it has a dedicated connector. It ingests files up to 10 hours in a single job, so the app does not chunk for it. New accounts get free credits and no credit card is required to create an API key.
+AssemblyAI is a cloud transcription provider with strong speaker diarization on long, multi-speaker recordings. It is not OpenAI-compatible (it uses its own asynchronous upload-and-poll API), so it has a dedicated connector. It ingests files up to 10 hours in a single job, so the app does not chunk for it.
 
 ```bash
 TRANSCRIPTION_CONNECTOR=assemblyai
@@ -542,7 +542,7 @@ Watch the logs for any error messages. You should see messages about database in
 
 Open your web browser and navigate to `http://your-server:8899`, replacing `your-server` with your actual server address or `localhost` if you're running locally. You should see the Speakr sign-in page with its distinctive gradient design.
 
-Sign in with the admin credentials you configured in the environment file. If sign-in fails, check your Docker logs to ensure the admin user was created successfully. Sometimes typos in the environment file can cause issues.
+Sign in with the email address and password from Step 4. The sign-in form asks for an email address, so use `ADMIN_EMAIL` and `ADMIN_PASSWORD`, not `ADMIN_USERNAME`. If sign-in fails, check your Docker logs to ensure the admin user was created successfully. Sometimes typos in the environment file can cause issues.
 
 Once logged in, test the installation by creating a test recording or uploading a sample audio file. The recording interface should show options for microphone, system audio, or both. Try uploading a small audio file first to verify that your API keys are working correctly. The transcription process should complete within a few moments for short files, and you should see the transcribed text appear along with an AI-generated summary.
 
@@ -1297,6 +1297,17 @@ git clone https://github.com/murtaza-nasir/speakr.git
 cd speakr
 ```
 
+Docker must be able to reach the internet during the build: it downloads the base images, the locked Python packages and the vendor assets (FFmpeg, Tailwind CSS, esbuild and the speaker model). The build cache takes several GB of disk space on top of the final image.
+
+Create your environment file and the data directories first. The Compose file below mounts both directories, and Docker would otherwise create them owned by root:
+
+```bash
+cp config/env.example .env
+mkdir -p uploads instance
+```
+
+Then edit `.env` as in Step 3 and Step 4 above — at minimum `ADMIN_PASSWORD` and the API keys for your chosen providers — before launching.
+
 Modify the docker-compose.yml to build locally instead of using the pre-built image:
 
 ```yaml
@@ -1329,6 +1340,8 @@ To build a lightweight image without PyTorch directly:
 ```bash
 docker build --build-arg LIGHTWEIGHT=1 -t speakr:lite .
 ```
+
+An image built that way is only run if the Compose file points at it: either set `image: speakr:lite` and remove the `build:` section, or — simpler — keep the Compose snippet above, set `LIGHTWEIGHT: 1` under `build.args`, and use `docker compose up -d --build`.
 
 The `--build` flag forces Docker to rebuild the image even if one exists. This is useful when you've made code changes and want to test them.
 

@@ -15,7 +15,10 @@ First, create a directory for your Speakr installation and navigate into it:
 ```bash
 mkdir speakr
 cd speakr
+mkdir -p uploads instance
 ```
+
+The `uploads` and `instance` directories hold your recordings and database and are mounted by the Compose file. Create them now, owned by your user: if they do not exist, Docker creates them owned by root, and you then need sudo to read, back up or remove your own data.
 
 ## Step 2: Download Configuration Files
 
@@ -28,6 +31,8 @@ wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker
 # Download the unified configuration template (supports all providers)
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
+
+If `wget` is not installed (for example on a stock macOS install), download the same URLs with `curl -o <file> <url>` instead.
 
 The unified configuration auto-detects your transcription provider based on your settings:
 
@@ -129,7 +134,7 @@ Once the container is running, open your web browser and navigate to:
 http://localhost:8899
 ```
 
-Sign in with the admin credentials you configured in Step 4. You should now see the Speakr main screen, ready for your first recording.
+Sign in with the email address and password from Step 4 (`ADMIN_EMAIL` and `ADMIN_PASSWORD`). The sign-in form asks for an email address, not the `ADMIN_USERNAME`. You should now see the Speakr main screen, ready for your first recording.
 
 ## Your First Recording
 
