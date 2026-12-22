@@ -13,6 +13,7 @@ it, and replace the checksum (sha256sum <file>).
 
 import hashlib
 import os
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -72,33 +73,17 @@ VUE_PRODUCTION = (
 
 # Font Awesome webfonts: file name -> (URL, SHA-256)
 FONTAWESOME_FONTS = {
-    "fa-brands-400.ttf": (
-        "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-brands-400.ttf",
-        "9e122861bc5f7d6190d580b22acc5b1c3f8cdba9f495593cccd3b47d2cbfa2fd",
-    ),
     "fa-brands-400.woff2": (
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-brands-400.woff2",
         "29bc44694c394921d1f00271128a2e4cd8293516216e24eac07a73fa821fc1f5",
-    ),
-    "fa-regular-400.ttf": (
-        "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-regular-400.ttf",
-        "709034805d10429d24862ad685d561808328329debdbca4f70487b508320a3ff",
     ),
     "fa-regular-400.woff2": (
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-regular-400.woff2",
         "fa79fc4f2559112ff3dd27cf5be216d9b5f88066ceef728264f5a3a1a195fc1e",
     ),
-    "fa-solid-900.ttf": (
-        "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-solid-900.ttf",
-        "1782156bfa2054db429277b42f143298a1ce03437c05e2779ca7875112b19d3c",
-    ),
     "fa-solid-900.woff2": (
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-solid-900.woff2",
         "1b099f88c06ed0869872561c157f0ec9cbe133a0939d9ece4ee1e1f54bd4683d",
-    ),
-    "fa-v4compatibility.ttf": (
-        "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-v4compatibility.ttf",
-        "fde941c0964fab984f6af0697b3fec92e7df384eec9941babfd3e4cbbd6211c2",
     ),
     "fa-v4compatibility.woff2": (
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/fa-v4compatibility.woff2",
@@ -188,6 +173,13 @@ def download_file(url, sha256, filepath):
     print(f"  ✓ Downloaded and verified {filepath.name}")
 
 
+def local_font_urls(css):
+    """The Font Awesome CSS with the fonts of static/vendor/ and without the
+    .ttf fallbacks, which are not downloaded."""
+    css = re.sub(r',\s*url\([^)]*\.ttf\)\s*format\("truetype"\)', '', css)
+    return re.sub(r'url\([^)]*/webfonts/', 'url(../fonts/webfonts/', css)
+
+
 def main():
     print("Downloading offline dependencies...")
     print(f"Vendor directory: {VENDOR_DIR}")
@@ -234,20 +226,7 @@ def main():
         with open(fa_css_path, 'r') as f:
             content = f.read()
 
-        # Replace CDN URLs with local paths - handle both relative and absolute URLs
-        content = content.replace(
-            "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/webfonts/",
-            "../fonts/webfonts/"
-        )
-        # Also replace any relative URLs that might be in the minified CSS
-        content = content.replace(
-            "../webfonts/",
-            "../fonts/webfonts/"
-        )
-        content = content.replace(
-            "./webfonts/",
-            "../fonts/webfonts/"
-        )
+        content = local_font_urls(content)
 
         with open(fa_css_path, 'w') as f:
             f.write(content)
