@@ -1701,7 +1701,9 @@ window.AsrModels = AsrModels;
                             'meeting_bot_default_name',
                             'meeting_bot_max_minutes',
                             'meeting_bot_max_concurrent',
-                            'meeting_bot_image'
+                            'meeting_bot_image',
+                            'meeting_calendar_enabled',
+                            'meeting_calendar_lead_seconds'
                         ];
                         data.sort((a, b) => {
                             const ai = settingOrder.indexOf(a.key);
@@ -2181,6 +2183,8 @@ window.AsrModels = AsrModels;
                         'meeting_bot_max_concurrent': 'adminDashboard.settings.meetingBotMaxConcurrentDesc',
                         'meeting_bot_default_name': 'adminDashboard.settings.meetingBotDefaultNameDesc',
                         'meeting_bot_image': 'adminDashboard.settings.meetingBotImageDesc',
+                        'meeting_calendar_enabled': 'adminDashboard.settings.meetingCalendarEnabledDesc',
+                        'meeting_calendar_lead_seconds': 'adminDashboard.settings.meetingCalendarLeadSecondsDesc',
                         'enable_voice_identify': 'adminDashboard.settings.enableVoiceIdentifyDesc',
                         'match_speakers_across_chunks': 'adminDashboard.settings.matchSpeakersAcrossChunksDesc',
                         'transcript_corrections': 'adminDashboard.settings.transcriptCorrectionsDesc',

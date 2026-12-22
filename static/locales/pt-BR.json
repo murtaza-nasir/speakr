@@ -573,7 +573,9 @@
       "meetingBotImageDesc": "Mostrar a imagem do Speakr como imagem de câmera do bot, onde o serviço permitir.",
       "matchSpeakersAcrossChunksDesc": "Quando ativado, um falante de uma gravação transcrita em partes mantém o rótulo de uma parte anterior quando os embeddings de voz retornados pelo serviço de transcrição coincidem. Desative para numerar separadamente os falantes de cada parte.",
       "transcriptCorrectionsDesc": "Quando ativado, as correções automáticas da transcrição de uma conta são aplicadas às suas gravações novas e retranscritas, e cada usuário pode editar as regras na página da conta. Quando desativado, as regras salvas são mantidas e não são aplicadas.",
-      "localSpeakerEmbeddingsDesc": "Quando ativado, os embeddings de voz são calculados neste servidor para gravações cujo serviço de transcrição retorna rótulos de falante sem embeddings. Os embeddings são usados nos perfis de voz e na correspondência de falantes entre partes. Desativado por padrão: um embedding de voz é um dado biométrico, e a configuração vale para as gravações de todos os usuários. Depois de desativar, os embeddings e perfis de voz existentes são mantidos."
+      "localSpeakerEmbeddingsDesc": "Quando ativado, os embeddings de voz são calculados neste servidor para gravações cujo serviço de transcrição retorna rótulos de falante sem embeddings. Os embeddings são usados nos perfis de voz e na correspondência de falantes entre partes. Desativado por padrão: um embedding de voz é um dado biométrico, e a configuração vale para as gravações de todos os usuários. Depois de desativar, os embeddings e perfis de voz existentes são mantidos.",
+      "meetingCalendarEnabledDesc": "Permite que quem pode enviar bots de reunião conecte o calendário do Outlook, para que o bot entre sozinho nas reuniões. Requer o registro de aplicativo da Microsoft (MS_CALENDAR_*).",
+      "meetingCalendarLeadSecondsDesc": "Segundos antes do início de uma reunião do calendário em que o bot é enviado (0 a 600)."
     },
     "storageUsed": "Armazenamento usado",
     "summarizationInstructions": "Instruções de resumo",
@@ -4499,7 +4501,17 @@
       "meeting_bot_not_found": "Bot de reuniões não encontrado",
       "meeting_notes_closed": "As notas desta reunião agora estão na gravação dela.",
       "invalid_notice": "A configuração do aviso no chat deve ser true ou false.",
-      "invalid_signature": "A assinatura do webhook não é válida."
+      "invalid_signature": "A assinatura do webhook não é válida.",
+      "calendar_not_available": "A conexão com o calendário não está disponível neste servidor ou para esta conta.",
+      "calendar_not_connected": "Nenhum calendário está conectado.",
+      "calendar_state_invalid": "O login do calendário expirou ou não começou nesta página. Comece de novo.",
+      "calendar_consent_denied": "O acesso ao calendário não foi concedido.",
+      "calendar_scope_missing": "A Microsoft não concedeu acesso de leitura ao calendário. Pergunte ao administrador sobre as permissões do aplicativo.",
+      "calendar_provider_error": "Não foi possível contatar a Microsoft ou ela recusou a solicitação. Tente mais tarde.",
+      "calendar_meeting_not_found": "Esta reunião não está na lista do seu calendário.",
+      "invalid_calendar_mode": "Seleção de reuniões desconhecida.",
+      "invalid_calendar_keyword": "A palavra-chave pode ter no máximo 50 caracteres.",
+      "invalid_calendar_choice": "A opção de uma reunião deve ser auto, on ou off."
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",

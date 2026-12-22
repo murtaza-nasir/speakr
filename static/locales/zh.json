@@ -573,7 +573,9 @@
       "meetingBotImageDesc": "在服务支持时，将 Speakr 图片作为机器人的摄像头画面。",
       "matchSpeakersAcrossChunksDesc": "启用后，分块转录的录音中，当转录服务返回的声音嵌入向量匹配时，说话人沿用之前分块中的标签。关闭后，每个分块的说话人单独编号。",
       "transcriptCorrectionsDesc": "启用后，账户的自动纠正规则会应用于其新转写和重新转写的录音，每位用户都可以在账户页面编辑规则。关闭后，已保存的规则会保留，但不会应用。",
-      "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。默认关闭：声音嵌入向量属于生物特征数据，此设置适用于所有用户的录音。关闭后，已有的嵌入向量和声纹档案会保留。"
+      "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。默认关闭：声音嵌入向量属于生物特征数据，此设置适用于所有用户的录音。关闭后，已有的嵌入向量和声纹档案会保留。",
+      "meetingCalendarEnabledDesc": "允许可发送会议机器人的用户连接其 Outlook 日历，机器人会自动加入他们的会议。需要 Microsoft 应用注册（MS_CALENDAR_*）。",
+      "meetingCalendarLeadSecondsDesc": "日历会议开始前多少秒发送机器人（0 到 600）。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -4499,7 +4501,17 @@
       "meeting_bot_not_found": "未找到会议机器人",
       "meeting_notes_closed": "此会议的笔记现已在其录音中。",
       "invalid_notice": "聊天通知设置必须为 true 或 false。",
-      "invalid_signature": "Webhook 签名无效。"
+      "invalid_signature": "Webhook 签名无效。",
+      "calendar_not_available": "此服务器或此账户无法使用日历连接。",
+      "calendar_not_connected": "未连接日历。",
+      "calendar_state_invalid": "日历登录已过期或不是从此页面开始的。请重新开始。",
+      "calendar_consent_denied": "未授予日历访问权限。",
+      "calendar_scope_missing": "Microsoft 未授予日历的读取权限。请向管理员询问该应用的权限。",
+      "calendar_provider_error": "无法连接 Microsoft，或请求被拒绝。请稍后再试。",
+      "calendar_meeting_not_found": "此会议不在您的日历列表中。",
+      "invalid_calendar_mode": "未知的会议选择。",
+      "invalid_calendar_keyword": "关键词最多 50 个字符。",
+      "invalid_calendar_choice": "会议的选择必须是 auto、on 或 off。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",

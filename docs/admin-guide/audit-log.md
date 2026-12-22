@@ -73,9 +73,14 @@ With media on S3 storage, a request is answered with a redirect to the storage. 
 | `recording.job.canceled` | A waiting or running job of a recording was canceled | `kind` |
 | `recording.trimmed` | A trim of the audio and the transcript of a recording was started | `start` and `end` (seconds of the audio before the trim), `removed_segments` |
 | `recording.merged` | Recordings were merged into a new recording | `count`: the number of source recordings |
-| `meeting_bot.created` | A user sent a meeting bot to a meeting | `bot_id`, `platform`, `provider` |
+| `meeting_bot.created` | A meeting bot was sent to a meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
 | `meeting_bot.left` | A user made a meeting bot leave its meeting | `bot_id`, `platform` |
 | `meeting_bot.failed` | A meeting bot ended without a recording, recorded with the actor `system` | `bot_id`, `platform`, `reason` |
+| `calendar.connected` | A user connected a calendar for meeting bots | `provider` |
+| `calendar.disconnected` | A user disconnected the calendar, or it was removed when an SSO or LDAP identity was linked to the account for the first time (then with the actor `system`) | `provider`, `reason` (`user` or `account_linked`) |
+| `calendar.reauth_required` | The provider no longer accepted the stored token; the user has to connect again. Recorded with the actor `system` | `provider` |
+| `calendar.settings_changed` | A user changed which meetings of the calendar get a bot | `mode` |
+| `calendar.series_paused` | The bots of a recurring meeting were not admitted three times in a row, so the series gets no bot until the user resumes it. Recorded with the actor `system` | `series_id`, `count` |
 
 A deletion by a retention rule is recorded with the actor `system`.
 

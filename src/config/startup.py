@@ -35,6 +35,7 @@ WEBHOOK_DISPATCHER_OWNER_LOCK = 'speakr.webhook_dispatcher_owner'
 VOICE_EMBEDDING_CHECK_OWNER_LOCK = 'speakr.voice_embedding_check_owner'
 TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK = 'speakr.transcript_unicode_rewrite_owner'
 MEETING_BOT_POLLER_OWNER_LOCK = 'speakr.meeting_bot_poller_owner'
+MEETING_CALENDAR_SYNC_OWNER_LOCK = 'speakr.meeting_calendar_sync_owner'
 
 # Every lock name this module elects on. The test suite asserts that each
 # background starter in run_startup_tasks() goes through one of these.
@@ -47,6 +48,7 @@ SINGLE_INSTANCE_LOCKS = (
     VOICE_EMBEDDING_CHECK_OWNER_LOCK,
     TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK,
     MEETING_BOT_POLLER_OWNER_LOCK,
+    MEETING_CALENDAR_SYNC_OWNER_LOCK,
 )
 
 
@@ -428,6 +430,31 @@ def initialize_meeting_bot_poller(app):
     threading.Thread(target=_loop, daemon=True, name="MeetingBotPoller").start()
 
 
+def initialize_meeting_calendar_sync(app):
+    """Read the connected calendars and send their bots, on a background thread.
+
+    Every MEETING_CALENDAR_SYNC_INTERVAL_SECONDS (default 60): each connected
+    calendar for the next hours, the bots that are due, and the removal of
+    meetings that ended a week ago (src/services/meeting_calendar/service.py,
+    sync_once). Without the Microsoft app registration, meeting bots or the
+    system setting meeting_calendar_enabled, a pass does nothing.
+    """
+    from src.services.meeting_calendar.service import sync_interval_seconds
+    interval = sync_interval_seconds()
+
+    def _loop():
+        from src.services.meeting_calendar.service import sync_once
+        while True:
+            time.sleep(interval)
+            try:
+                with app.app_context():
+                    sync_once()
+            except Exception as e:
+                app.logger.error(f"Meeting calendar sync failed: {type(e).__name__}")
+
+    threading.Thread(target=_loop, daemon=True, name="MeetingCalendarSync").start()
+
+
 def run_startup_tasks(app):
     """Run all startup tasks that need to happen after app creation."""
     from src.models import SystemSetting
@@ -514,6 +541,12 @@ def run_startup_tasks(app):
         start_single_instance(
             app, MEETING_BOT_POLLER_OWNER_LOCK,
             lambda: initialize_meeting_bot_poller(app), 'meeting bot poller')
+
+        # Reads the connected calendars and sends their bots. Several syncs
+        # would send the bot of one meeting more than once.
+        start_single_instance(
+            app, MEETING_CALENDAR_SYNC_OWNER_LOCK,
+            lambda: initialize_meeting_calendar_sync(app), 'meeting calendar sync')
 
         # Not elected: this only creates a directory and logs. No thread, no
         # sweep, nothing to duplicate. If it ever grows a background task it

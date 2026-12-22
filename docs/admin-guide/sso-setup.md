@@ -234,7 +234,7 @@ If your IdP does not send an `email_verified` claim and you trust it, set `SSO_R
 
 ### First sign-in to an existing account
 
-An account may have been registered with an email address by someone other than its owner. When an account is linked by its email address for the first time, all access from before the link is therefore removed: the password, every browser session, the API tokens and the push subscriptions are deleted, and webhooks are turned off. Recordings, settings and shares stay. The user can set a new password with **Forgot password**.
+An account may have been registered with an email address by someone other than its owner. When an account is linked by its email address for the first time, all access from before the link is therefore removed: the password, every browser session, the API tokens, the push subscriptions and a connected calendar are deleted, and webhooks are turned off. Recordings, settings and shares stay. The user can set a new password with **Forgot password**.
 
 Two kinds of account keep their earlier access: accounts whose email address was confirmed through a verification email from Speakr, and administrators.
 

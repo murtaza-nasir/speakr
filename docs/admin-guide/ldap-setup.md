@@ -107,7 +107,7 @@ The files named in `LDAP_CA_CERT_PATH` and `LDAP_BIND_PASSWORD_FILE` must be rea
 The Speakr account of a directory entry is found in this order:
 
 1. **By the stable ID.** The account that was linked to this entry at an earlier sign-in. The login, the DN, the name and the email address of the user can change without effect on the link.
-2. **By email address**, when `LDAP_LINK_BY_EMAIL=true`. An existing account with the email address of the entry is linked to the entry. At the link the local password of the account is removed, every browser session of the account ends, its API tokens and push subscriptions are deleted, and its webhooks are turned off. The recordings, settings and shares of the account stay.
+2. **By email address**, when `LDAP_LINK_BY_EMAIL=true`. An existing account with the email address of the entry is linked to the entry. At the link the local password of the account is removed, every browser session of the account ends, its API tokens, push subscriptions and connected calendar are deleted, and its webhooks are turned off. The recordings, settings and shares of the account stay.
 3. **A new account**, when `LDAP_AUTO_REGISTER=true`. The account has no local password. Its username comes from `LDAP_USERNAME_ATTRIBUTE` and is made unique; the default quota and the defaults for new users apply.
 
 Name and email address of the account are updated from the directory at each LDAP sign-in. An email address that another Speakr account already has is not taken over: the stored address is kept and a warning is logged.

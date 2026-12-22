@@ -573,7 +573,9 @@
       "meetingBotImageDesc": "Afficher l'image de Speakr comme image de caméra du bot, là où le service le permet.",
       "matchSpeakersAcrossChunksDesc": "Si activé, un intervenant d'un enregistrement transcrit par segments garde l'étiquette d'un segment précédent lorsque les embeddings de voix renvoyés par le service de transcription correspondent. Désactivez pour numéroter séparément les intervenants de chaque segment.",
       "transcriptCorrectionsDesc": "Si activé, les corrections automatiques des transcriptions d'un compte sont appliquées à ses enregistrements nouveaux et retranscrits, et chaque utilisateur peut modifier les règles sur la page du compte. Si désactivé, les règles enregistrées sont conservées et ne sont pas appliquées.",
-      "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Désactivé par défaut : une empreinte vocale est une donnée biométrique, et le réglage s'applique aux enregistrements de tous les utilisateurs. Après désactivation, les empreintes et les profils vocaux existants sont conservés."
+      "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Désactivé par défaut : une empreinte vocale est une donnée biométrique, et le réglage s'applique aux enregistrements de tous les utilisateurs. Après désactivation, les empreintes et les profils vocaux existants sont conservés.",
+      "meetingCalendarEnabledDesc": "Les utilisateurs autorisés à envoyer des bots de réunion peuvent connecter leur calendrier Outlook, pour que le bot rejoigne leurs réunions de lui-même. Nécessite l’inscription d’application Microsoft (MS_CALENDAR_*).",
+      "meetingCalendarLeadSecondsDesc": "Secondes avant le début d’une réunion du calendrier auxquelles son bot est envoyé (0 à 600)."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -4499,7 +4501,17 @@
       "meeting_bot_not_found": "Bot de réunion introuvable",
       "meeting_notes_closed": "Les notes de cette réunion sont maintenant dans son enregistrement.",
       "invalid_notice": "Le réglage de l’avis dans le chat doit être true ou false.",
-      "invalid_signature": "La signature du webhook n’est pas valide."
+      "invalid_signature": "La signature du webhook n’est pas valide.",
+      "calendar_not_available": "La connexion au calendrier n’est pas disponible sur ce serveur ou pour ce compte.",
+      "calendar_not_connected": "Aucun calendrier n’est connecté.",
+      "calendar_state_invalid": "La connexion au calendrier a expiré ou n’a pas commencé sur cette page. Recommencez.",
+      "calendar_consent_denied": "L’accès au calendrier n’a pas été accordé.",
+      "calendar_scope_missing": "Microsoft n’a pas accordé l’accès en lecture au calendrier. Demandez à votre administrateur les autorisations de l’application.",
+      "calendar_provider_error": "Microsoft est injoignable ou a refusé la demande. Réessayez plus tard.",
+      "calendar_meeting_not_found": "Cette réunion ne figure pas dans la liste de votre calendrier.",
+      "invalid_calendar_mode": "Choix de réunions inconnu.",
+      "invalid_calendar_keyword": "Le mot-clé peut comporter au plus 50 caractères.",
+      "invalid_calendar_choice": "Le choix pour une réunion doit être auto, on ou off."
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",

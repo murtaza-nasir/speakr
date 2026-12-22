@@ -109,9 +109,17 @@ EVENTS = {
     'recording.merged': ('change', frozenset({'count'})),
     # A meeting bot sent, told to leave, or failed (src/services/meeting_bots/).
     # Never the meeting URL or the provider's handle of the bot.
-    'meeting_bot.created': ('change', frozenset({'bot_id', 'platform', 'provider'})),
+    # origin: web (sent by hand) or calendar.
+    'meeting_bot.created': ('change', frozenset({'bot_id', 'platform', 'provider', 'origin'})),
     'meeting_bot.left': ('change', frozenset({'bot_id', 'platform'})),
     'meeting_bot.failed': ('change', frozenset({'bot_id', 'platform', 'reason'})),
+    # A calendar connected for meeting bots (src/services/meeting_calendar/):
+    # never a token, a meeting link, a mailbox address or a meeting title.
+    'calendar.connected': ('auth', frozenset({'provider'})),
+    'calendar.disconnected': ('auth', frozenset({'provider', 'reason'})),
+    'calendar.reauth_required': ('auth', frozenset({'provider'})),
+    'calendar.settings_changed': ('change', frozenset({'mode'})),
+    'calendar.series_paused': ('change', frozenset({'series_id', 'count'})),
     # Sharing
     'share.internal.created': ('share', frozenset({'share_id', 'can_edit', 'can_reshare', 'imported'})),
     'share.internal.changed': ('share', frozenset({

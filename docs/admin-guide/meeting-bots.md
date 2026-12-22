@@ -175,6 +175,46 @@ Before a bot is sent, the user's storage quota, the monthly transcription budget
 
 When the service has the audio ready, Speakr downloads it with a **Meeting audio download** job (`meeting_bot_fetch`) in the Conversion and trim queue. The **Jobs** tab shows the number of active bots on the **Meeting bots** line of that queue. The recording then goes through transcription and summary like an upload.
 
+## Outlook calendar
+
+Users who may send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. Speakr then reads the next hours of their calendar every minute and sends the bot about a minute before each meeting they chose (all online meetings, those they organize, those organized inside the organization, or those with a keyword), in their name: the permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording belongs to the user whose calendar it is.
+
+### App registration in Microsoft Entra ID
+
+1. In the Entra admin center, **App registrations → New registration**. Name it, for example *Speakr calendar*; supported account types: **Accounts in this organizational directory only**.
+2. Under **Redirect URI**, choose the platform **Web** and enter `<APP_BASE_URL>/calendar/microsoft/callback`, for example `https://speakr.example.com/calendar/microsoft/callback`.
+3. **API permissions → Add a permission → Microsoft Graph → Delegated permissions**: `Calendars.Read` and `offline_access`. Remove `User.Read` if it was added by default; Speakr does not need it. Then **Grant admin consent** for the tenant, so users are not asked to consent one by one.
+4. **Certificates & secrets → New client secret**. Note its value and when it expires: when it has expired, no calendar is read until a new secret is set.
+5. Set the variables below and recreate the Speakr container.
+
+| Variable | Value |
+|---|---|
+| `MS_CALENDAR_TENANT_ID` | Directory (tenant) ID, from the overview of the app |
+| `MS_CALENDAR_CLIENT_ID` | Application (client) ID |
+| `MS_CALENDAR_CLIENT_SECRET` | The client secret (or `MS_CALENDAR_CLIENT_SECRET_FILE`) |
+| `MS_CALENDAR_REDIRECT_URI` | Only when the registered address is not `<APP_BASE_URL>/calendar/microsoft/callback` |
+| `MEETING_CALENDAR_SYNC_INTERVAL_SECONDS` | Seconds between two reads of the calendars, default 60 |
+| `MEETING_CALENDAR_LOOKAHEAD_HOURS` | Hours read ahead and listed, default 12, at most 168 (a week); a higher value counts as 168. Every calendar is read for the whole time on each pass |
+| `MEETING_CALENDAR_INTERNAL_DOMAINS` | Domains whose organizers count as internal, comma-separated; default the domain of each connected mailbox |
+
+The **Calendar** tab appears for a user only when the three `MS_CALENDAR_` values are set, meeting bots work, the user has **Can record meetings with the bot**, and `meeting_calendar_enabled` is on.
+
+| Setting | Variable | Default | Meaning |
+|---|---|---|---|
+| `meeting_calendar_enabled` | `MEETING_CALENDAR_ENABLED` | on | Whether users can connect their calendar. Off: no calendar is read and no bot is sent from one; connections are kept |
+| `meeting_calendar_lead_seconds` | `MEETING_CALENDAR_LEAD_SECONDS` | 60 | Seconds before the start at which the bot is sent |
+
+### How it works
+
+- Sign-in is the OAuth 2.0 authorization code flow with PKCE. Speakr stores the refresh token encrypted with a key derived from `SECRET_KEY`. When `SECRET_KEY` changes, every user has to connect again.
+- When Microsoft no longer accepts a token (revoked, expired after a long pause, password reset), the connection shows **Connect again** and the audit log has `calendar.reauth_required`.
+- Speakr reads `calendarView` of the user's default calendar from Microsoft Graph, for the coming `MEETING_CALENDAR_LOOKAHEAD_HOURS`. The meeting link is the event's online meeting link, else a link of the location or the text; it is accepted only for the platform hosts of meeting bots, and it is never stored or logged.
+- For the list of coming meetings, Speakr stores the title, the time, the organizer and the attendees (names, else addresses; no rooms) of each meeting it reads. Only the user whose calendar it is sees them. They are removed a week after the meeting, and at once when the user disconnects the calendar or the account is deleted; they are not logged and not in the audit log.
+- One pass reads at most 500 events of a calendar, the earliest first. Meetings beyond that are not taken for removed; they are read when they come closer.
+- One meeting of a calendar gets one bot. When several users connect their calendars and the same meeting is chosen in each, every one of them gets a bot and a recording of their own. A moved meeting gets one at its new start; a cancelled, declined or removed meeting gets none. A refusal that can pass (the bot limits, the service) is tried again on every pass until 15 minutes after the start.
+- After three bots of a series in a row were not admitted, the series is paused (`calendar.series_paused`) until the user resumes it.
+- Each bot is recorded as `meeting_bot.created` with `origin` `calendar`.
+
 ## Troubleshooting
 
 | What happens | Cause and remedy |

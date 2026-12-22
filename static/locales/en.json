@@ -573,7 +573,9 @@
       "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it.",
       "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately.",
       "transcriptCorrectionsDesc": "When enabled, the automatic transcript corrections of an account are applied to its new and retranscribed recordings, and each user can edit the rules on the account page. When disabled, the saved rules are kept and not applied.",
-      "localSpeakerEmbeddingsDesc": "When enabled, voice embeddings are computed on this server for recordings whose transcription service returns speaker labels without embeddings. The embeddings are used for voice profiles and for matching speakers across chunks. Off by default: a voice embedding is biometric data, and the setting applies to the recordings of all users. After turning it off, existing embeddings and voice profiles are kept."
+      "localSpeakerEmbeddingsDesc": "When enabled, voice embeddings are computed on this server for recordings whose transcription service returns speaker labels without embeddings. The embeddings are used for voice profiles and for matching speakers across chunks. Off by default: a voice embedding is biometric data, and the setting applies to the recordings of all users. After turning it off, existing embeddings and voice profiles are kept.",
+      "meetingCalendarEnabledDesc": "Let users who may send meeting bots connect their Outlook calendar, so that the bot joins their meetings by itself. Needs the Microsoft app registration (MS_CALENDAR_*).",
+      "meetingCalendarLeadSecondsDesc": "Seconds before the start of a calendar meeting at which its bot is sent (0 to 600)."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
@@ -4499,7 +4501,17 @@
       "meeting_bot_not_found": "Meeting bot not found",
       "meeting_notes_closed": "The notes of this meeting are in its recording now.",
       "invalid_notice": "The chat notice setting must be true or false.",
-      "invalid_signature": "The webhook signature is not valid."
+      "invalid_signature": "The webhook signature is not valid.",
+      "calendar_not_available": "The calendar connection is not available on this server or for this account.",
+      "calendar_not_connected": "No calendar is connected.",
+      "calendar_state_invalid": "The calendar sign-in expired or did not start on this page. Start it again.",
+      "calendar_consent_denied": "Access to the calendar was not granted.",
+      "calendar_scope_missing": "Microsoft did not grant read access to the calendar. Ask your administrator about the permissions of the app.",
+      "calendar_provider_error": "Microsoft could not be reached or refused the request. Try again later.",
+      "calendar_meeting_not_found": "This meeting is not in your calendar list.",
+      "invalid_calendar_mode": "Unknown choice of meetings.",
+      "invalid_calendar_keyword": "The keyword can have at most 50 characters.",
+      "invalid_calendar_choice": "The choice for a meeting must be auto, on or off."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
