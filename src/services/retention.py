@@ -21,8 +21,8 @@ def _applied_by_owner(recording, association):
     A personal tag is private to the user who made it, and anyone who can
     view a recording may attach their own (#589), so it is the owner's only
     when the owner made it. A group tag from before applied_by_owner was
-    recorded counts as the owner's while the owner is a member of the group,
-    who could have applied it; otherwise nobody can tell.
+    recorded is unknown when someone else may have put it on
+    (src/init_db.py, _settle_group_tag_origin).
     """
     tag = association.tag
     if tag is None or recording.user_id is None:
@@ -31,11 +31,7 @@ def _applied_by_owner(recording, association):
         return False
     if association.applied_by_owner is not None:
         return bool(association.applied_by_owner)
-    if tag.group_id is None:
-        return True
-    from src.models import GroupMembership
-    member = GroupMembership.query.filter_by(group_id=tag.group_id, user_id=recording.user_id).first()
-    return True if member is not None else None
+    return True if tag.group_id is None else None
 
 
 def retention_tags(recording):
@@ -43,6 +39,14 @@ def retention_tags(recording):
     owner put on it. A tag that someone else put on never has its recording
     deleted, nor changes how long it is kept."""
     return [assoc.tag for assoc in recording.tag_associations if _applied_by_owner(recording, assoc)]
+
+
+def _tags_of_unknown_origin(recording):
+    """The recording's group tags of which nobody can tell who put them on.
+    A deletion cannot be undone, so they may keep a recording for longer and
+    never have it deleted earlier."""
+    return [assoc.tag for assoc in recording.tag_associations if _applied_by_owner(recording, assoc) is None
+            and assoc.tag is not None]
 
 
 def protecting_tags(recording):
@@ -63,7 +67,10 @@ def tag_decides_retention(recording, tag):
     """Whether taking tag off recording could change how long it is kept."""
     if _protects(tag):
         return tag in protecting_tags(recording)
-    return bool(tag.retention_days) and tag in retention_tags(recording)
+    days = tag.retention_days or 0
+    if days > 0 and tag in _tags_of_unknown_origin(recording):
+        return 0 < _self.GLOBAL_RETENTION_DAYS < days
+    return bool(days) and tag in retention_tags(recording)
 
 
 def folder_change_decides_retention(old, new):
@@ -155,9 +162,10 @@ def get_retention_days_for_recording(recording):
     if tag_retention_periods:
         return min(tag_retention_periods)
 
-    # Fall back to global retention
+    # Fall back to global retention, or the longer period of a tag of unknown origin
     if _self.GLOBAL_RETENTION_DAYS > 0:
-        return _self.GLOBAL_RETENTION_DAYS
+        unknown = [tag.retention_days for tag in _tags_of_unknown_origin(recording) if (tag.retention_days or 0) > 0]
+        return max(_self.GLOBAL_RETENTION_DAYS, min(unknown, default=0))
 
     return None
 

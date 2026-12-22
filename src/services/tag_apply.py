@@ -192,11 +192,11 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
 
 
 def adopt_tag(recording, tag):
-    """Record that the recording's owner put a tag on it that someone else
-    had put there (no commit). Returns whether that is new."""
+    """Record that the recording's owner put a tag on it that someone else,
+    or nobody knows who, had put there (no commit). Returns whether that is new."""
     from src.models import RecordingTag
     row = db.session.get(RecordingTag, (recording.id, tag.id))
-    if row is None or row.applied_by_owner is not False:
+    if row is None or row.applied_by_owner:
         return False
     row.applied_by_owner = True
     return True

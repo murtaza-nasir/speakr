@@ -473,17 +473,31 @@ def test_the_cleanup_does_not_delete_for_a_tag_someone_else_put_on(people, rec):
 
 
 def test_a_group_tag_of_unknown_origin(people, rec):  # noqa: F811
-    """A row from before applied_by_owner: full effect while the owner is a
-    member of the group, protection only when not."""
-    with patch.object(retention, "GLOBAL_RETENTION_DAYS", 0, create=True):
-        for members, settings, expected in (
-                (["owner"], {"retention_days": 1}, (False, 1)),
-                ([], {"retention_days": 1}, (False, None)),
-                (["owner"], {"protect_from_deletion": True}, (True, None)),
-                ([], {"protect_from_deletion": True}, (True, None))):
-            _, tag, _ = make_group(people, "editor", members, **settings)
+    """It may keep the recording for longer, and never has it deleted earlier."""
+    for global_days, settings, expected in (
+            (0, {"retention_days": 1}, (False, None)), (30, {"retention_days": 1}, (False, 30)),
+            (30, {"retention_days": 90}, (False, 90)), (0, {"protect_from_deletion": True}, (True, None))):
+        with patch.object(retention, "GLOBAL_RETENTION_DAYS", global_days, create=True):
+            _, tag, _ = make_group(people, "editor", ["owner"], **settings)
             put_on(rec, tag, None)
-            assert kept(rec) == expected, (members, settings)
+            assert kept(rec) == expected, settings
+            # The owner's own tag decides alone
+            if global_days:
+                short = personal(people, "owner", retention_days=7)
+                put_on(rec, short, True)
+                assert kept(rec) == (False, 7)
+                with app.app_context():
+                    RecordingTag.query.filter_by(tag_id=short).delete()
+                    db.session.commit()
+            # Only a change that could shorten the period is left to the owner
+            with app.app_context():
+                r, t = db.session.get(Recording, rec["id"]), db.session.get(Tag, tag)
+                assert retention.tag_decides_retention(r, t) == (settings != {"retention_days": 1})
+            # Put on again by the owner, it has its full effect
+            url = f"/api/recordings/{rec['id']}/tags"
+            assert call(people, "owner", "post", url, {"tag_id": tag})[0] == 200
+            days = settings.get("retention_days")
+            assert kept(rec) == ((False, days) if days else (True, global_days or None))
             with app.app_context():
                 RecordingTag.query.filter_by(tag_id=tag).delete()
                 db.session.commit()
@@ -815,6 +829,66 @@ def test_the_migration_settles_the_personal_tags(people, rec):  # noqa: F811
         with app.app_context():
             _settle_recording_tag_origin(db.engine, app)
         assert origins() == {people["tag"]: None, tags["owner"]: True, tags["viewer"]: False}
+
+
+@pytest.mark.parametrize("case,settled", [
+    ("no share", True), ("own admin", True), ("share of the tag", True), ("younger share", True),
+    ("view share", True), ("share of a member", True), ("older edit share", False), ("undated tag", False),
+    ("ended share", False), ("ended long ago", False), ("owner no member", None)])
+def test_the_migration_settles_a_group_tag_nobody_else_could_have_added(people, rec, case, settled):  # noqa: F811
+    from datetime import timedelta
+    from src.init_db import _settle_group_tag_origin
+    from src.models import RecordingTombstone
+    from tests.support import make_user
+    day = datetime(2026, 6, 1)
+    with app.app_context():
+        admin, member = make_user("sbadm").id, make_user("sbmem").id
+        group = Group(name="sb-" + secrets.token_hex(4))
+        db.session.add(group)
+        db.session.flush()
+        tag = Tag(name="sb-" + secrets.token_hex(4), user_id=admin, group_id=group.id, retention_days=1)
+        db.session.add(tag)
+        db.session.flush()
+        for user, role in ((admin, "admin"), (member, "member"), (people["owner"], "admin")):
+            if case == "owner no member" and user == people["owner"]:
+                continue
+            db.session.add(GroupMembership(group_id=group.id, user_id=user, role=role))
+        db.session.add(RecordingTag(recording_id=rec["id"], tag_id=tag.id, order=9,
+                                    added_at=None if case == "undated tag" else day))
+
+        def share(user, days, can_edit=True, source=None):
+            db.session.add(InternalShare(
+                recording_id=rec["id"], owner_id=people["owner"], shared_with_user_id=user, can_edit=can_edit,
+                created_at=day + timedelta(days=days), source_tag_id=source,
+                source_type="group_tag" if source else "manual"))
+        if case == "share of the tag":
+            share(admin, 0, source=tag.id)
+        elif case == "younger share":
+            share(admin, 1)
+        elif case == "view share":
+            share(admin, -1, can_edit=False)
+        elif case == "share of a member":
+            share(member, -1)
+        elif case in ("older edit share", "undated tag"):
+            share(admin, -1)
+        elif case == "ended share":
+            db.session.add(RecordingTombstone(recording_id=rec["id"], user_id=admin, deleted_at=day,
+                                              reason="access_revoked"))
+        elif case == "ended long ago":
+            db.session.add(SharedRecordingState(recording_id=rec["id"], user_id=admin))
+        db.session.commit()
+        tag_id = tag.id
+    for _ in range(2):  # a second run changes nothing
+        with app.app_context():
+            _settle_group_tag_origin(db.engine, app)
+            row = db.session.get(RecordingTag, (rec["id"], tag_id))
+            assert row.applied_by_owner is (True if settled else None)
+    with app.app_context():
+        SharedRecordingState.query.filter_by(user_id=admin).delete()
+        RecordingTombstone.query.filter_by(user_id=admin).delete()
+        InternalShare.query.filter(InternalShare.shared_with_user_id.in_([admin, member])).delete(
+            synchronize_session=False)
+        db.session.commit()
 
 
 # --- deleting a user, deleting a group ---------------------------------------------------------------

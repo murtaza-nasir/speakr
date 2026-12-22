@@ -174,6 +174,43 @@ def _settle_recording_tag_origin(engine, app):
         app.logger.info(f"Removed {removed} personal tag(s) of users who no longer have a share of the recording")
 
 
+def _settle_group_tag_origin(engine, app):
+    """Group tags on recordings from before applied_by_owner: the owner's,
+    unless someone else may have put them on.
+
+    Only the owner, as a member of the group, or an admin of the group with
+    edit access could. An admin may have had it when they have an edit share
+    that did not come from the tag and is not younger than the tag, or when
+    their access ended: the per-user state of a recipient outlives the share,
+    and a tombstone is written at its end. Such rows keep NULL (unknown), as
+    do those whose owner is no member. A second run finds nothing to change.
+    """
+    unknown = ("SELECT rt.recording_id, rt.tag_id FROM recording_tags rt JOIN tag t ON t.id = rt.tag_id "
+               "JOIN recording r ON r.id = rt.recording_id "
+               "WHERE rt.applied_by_owner IS NULL AND t.group_id IS NOT NULL")
+    settled = (
+        "FROM tag t, recording r WHERE t.id = recording_tags.tag_id AND r.id = recording_tags.recording_id "
+        "AND t.group_id IS NOT NULL "
+        "AND EXISTS (SELECT 1 FROM group_membership o WHERE o.group_id = t.group_id AND o.user_id = r.user_id) "
+        "AND NOT EXISTS (SELECT 1 FROM group_membership m "
+        "WHERE m.group_id = t.group_id AND m.role = 'admin' AND m.user_id <> r.user_id AND ("
+        "EXISTS (SELECT 1 FROM internal_share s WHERE s.recording_id = r.id AND s.shared_with_user_id = m.user_id "
+        "AND s.can_edit = :yes AND (s.source_tag_id IS NULL OR s.source_tag_id <> t.id) "
+        "AND (s.created_at IS NULL OR recording_tags.added_at IS NULL OR s.created_at <= recording_tags.added_at)) "
+        "OR EXISTS (SELECT 1 FROM recording_tombstone d WHERE d.recording_id = r.id AND d.user_id = m.user_id "
+        "AND d.reason = 'access_revoked') "
+        "OR (EXISTS (SELECT 1 FROM shared_recording_state p WHERE p.recording_id = r.id AND p.user_id = m.user_id) "
+        "AND NOT EXISTS (SELECT 1 FROM internal_share s WHERE s.recording_id = r.id "
+        "AND s.shared_with_user_id = m.user_id))))")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE recording_tags SET applied_by_owner = :yes "
+                          f"WHERE applied_by_owner IS NULL AND EXISTS (SELECT 1 {settled})"), {'yes': True})
+        left = conn.execute(text(f"SELECT COUNT(*) FROM ({unknown}) AS u")).scalar()
+    if left:
+        app.logger.info(f"{left} group tag(s) on recordings may have been added by someone other than the owner; "
+                        "their retention periods never shorten how long a recording is kept")
+
+
 def _clear_ended_session_text(engine, app):
     """Clear the text of the user in recording sessions that have ended.
 
@@ -1660,6 +1697,14 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Recording tag cleanup skipped, retried next start: {e}")
+
+        # Group tags from before the origin was recorded, by the shares.
+        try:
+            run_once(engine, '0019_group_tag_origin',
+                     lambda eng: _settle_group_tag_origin(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Group tag origin skipped, retried next start: {e}")
 
         # Workers read the oldest queued jobs of a queue in creation order.
         try:
