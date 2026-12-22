@@ -561,11 +561,11 @@ OPENAPI_SPEC = {
             "get": {"tags": ["Audio"], "summary": "Download audio", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}, {"name": "download", "in": "query", "schema": {"type": "boolean"}}], "responses": {"200": {"description": "Audio file"}}}
         },
         "/recordings/{id}/tags": {
-            "post": {"tags": ["Tags"], "summary": "Add tags to recording", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"tag_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Tags added"}}},
+            "post": {"tags": ["Tags"], "summary": "Add tags to recording", "description": "A group tag shares the recording. On another user's recording it needs admin rights in the group, edit access and re-share permission.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"tag_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Tags added"}}},
             "put": {"tags": ["Tags"], "summary": "Set recording tags", "description": "Set the recording's visible tags to exactly tag_ids, in that order. Tags the caller cannot see stay on the recording. An unknown or forbidden tag id refuses the whole request.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["tag_ids"], "properties": {"tag_ids": {"type": "array", "items": {"type": "integer"}}}}}}}, "responses": {"200": {"description": "Tags replaced"}, "400": {"description": "Invalid or forbidden tag ids"}, "403": {"description": "Permission denied"}, "404": {"description": "Recording not found"}}}
         },
         "/recordings/{id}/tags/{tag_id}": {
-            "delete": {"tags": ["Tags"], "summary": "Remove tag from recording", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}, {"name": "tag_id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Tag removed"}}}
+            "delete": {"tags": ["Tags"], "summary": "Remove tag from recording", "description": "Only the owner of the recording removes a group tag that protects it from deletion or sets how long it is kept.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}, {"name": "tag_id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Tag removed"}}}
         },
         "/recordings/{id}/speakers": {
             "get": {"tags": ["Speakers"], "summary": "Get speakers in recording", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Speakers with suggestions"}}}
@@ -682,7 +682,7 @@ OPENAPI_SPEC = {
             "post": {"tags": ["Tags"], "summary": "Create tag", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer", "nullable": True}, "protect_from_deletion": {"type": "boolean"}, "is_auto_process": {"type": "boolean"}}}}}}, "responses": {"201": {"description": "Tag created"}}}
         },
         "/tags/{id}": {
-            "put": {"tags": ["Tags"], "summary": "Update tag", "description": "After a change of group_id, auto_share_on_apply or share_with_group_lead, the recordings that carry the tag are shared as the new values say, as in the web app. A change that creates shares requires the share scope.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "group_id": {"type": "integer", "nullable": True, "description": "Group of the tag; null for a personal tag. Only an admin of the new group can set it."}, "auto_share_on_apply": {"type": "boolean", "description": "Group tags only: share the tagged recordings with every group member"}, "share_with_group_lead": {"type": "boolean", "description": "Group tags only: share the tagged recordings with the group admins"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer", "nullable": True}, "protect_from_deletion": {"type": "boolean"}, "is_auto_process": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "Tag updated"}, "403": {"description": "Not an admin of the new group, a recording that does not allow the group tag, or a token without the share scope for a change that creates shares"}}},
+            "put": {"tags": ["Tags"], "summary": "Update tag", "description": "After a change of group_id, auto_share_on_apply or share_with_group_lead, the recordings that carry the tag are shared as the new values say, as in the web app. A change that creates shares requires the share scope.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "group_id": {"type": "integer", "nullable": True, "description": "Group of the tag; null for a personal tag. Only an admin of the new group can set it. On another user's recording, a change to a group needs edit access and re-share permission."}, "auto_share_on_apply": {"type": "boolean", "description": "Group tags only: share the tagged recordings with every group member"}, "share_with_group_lead": {"type": "boolean", "description": "Group tags only: share the tagged recordings with the group admins"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer", "nullable": True}, "protect_from_deletion": {"type": "boolean"}, "is_auto_process": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "Tag updated"}, "403": {"description": "Not an admin of the new group, a recording that does not allow the group tag, or a token without the share scope for a change that creates shares"}}},
             "delete": {"tags": ["Tags"], "summary": "Delete tag", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Tag deleted"}}}
         },
         "/folders": {
@@ -691,7 +691,7 @@ OPENAPI_SPEC = {
         },
         "/folders/{id}": {
             "get": {"tags": ["Folders"], "summary": "Get folder", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Folder", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Folder"}}}}}},
-            "patch": {"tags": ["Folders"], "summary": "Update folder", "description": "Also accepted as PUT. After a change of group_id, auto_share_on_apply or share_with_group_lead, the recordings in the folder are shared as the new values say, as in the web app. A change that creates shares requires the share scope.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "parent_id": {"type": "integer", "nullable": True}, "group_id": {"type": "integer", "nullable": True, "description": "Group of the folder; null for a personal folder. Only an admin of the new group can set it; a folder with subfolders keeps its group."}, "auto_share_on_apply": {"type": "boolean", "description": "Group folders only: share the recordings in the folder with every group member"}, "share_with_group_lead": {"type": "boolean", "description": "Group folders only: share the recordings in the folder with the group admins"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer"}}}}}}, "responses": {"200": {"description": "Folder updated"}}},
+            "patch": {"tags": ["Folders"], "summary": "Update folder", "description": "Also accepted as PUT. After a change of group_id, auto_share_on_apply or share_with_group_lead, the recordings in the folder are shared as the new values say, as in the web app. A change that creates shares requires the share scope.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "parent_id": {"type": "integer", "nullable": True}, "group_id": {"type": "integer", "nullable": True, "description": "Group of the folder; null for a personal folder. Only an admin of the new group can set it; a folder with subfolders keeps its group. On another user's recording, a change to a group needs edit access and re-share permission."}, "auto_share_on_apply": {"type": "boolean", "description": "Group folders only: share the recordings in the folder with every group member"}, "share_with_group_lead": {"type": "boolean", "description": "Group folders only: share the recordings in the folder with the group admins"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer"}}}}}}, "responses": {"200": {"description": "Folder updated"}}},
             "put": {"tags": ["Folders"], "summary": "Update folder (PUT alias)", "description": "Same as PATCH /folders/{id}.", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "color": {"type": "string"}, "parent_id": {"type": "integer", "nullable": True}, "group_id": {"type": "integer", "nullable": True}, "auto_share_on_apply": {"type": "boolean"}, "share_with_group_lead": {"type": "boolean"}, "custom_prompt": {"type": "string"}, "title_prompt": {"type": "string"}, "default_language": {"type": "string"}, "default_min_speakers": {"type": "integer"}, "default_max_speakers": {"type": "integer"}, "default_hotwords": {"type": "string"}, "default_initial_prompt": {"type": "string"}, "default_transcription_model": {"type": "string"}, "retention_days": {"type": "integer"}}}}}}, "responses": {"200": {"description": "Folder updated"}}},
             "delete": {"tags": ["Folders"], "summary": "Delete folder", "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Folder deleted"}}}
         },
@@ -2761,9 +2761,10 @@ def update_recording(recording_id):
             target = db.session.get(Folder, new_folder_id)
             if not target:
                 return jsonify(api_error('folder_id_not_found', folderId=new_folder_id)), 404
-            error_key = folder_assign_error(recording, target, current_user, 'target_folder_access_denied')
-            if error_key:
-                return jsonify(api_error(error_key)), 403
+        error_key = folder_assign_error(recording, target, current_user, 'target_folder_access_denied')
+        if error_key:
+            db.session.rollback()
+            return jsonify(api_error(error_key)), 403
         # A move that shares the recording needs the share scope on a scoped
         # token, as tagging does; a refusal leaves every field as it was.
         refusal = share_refusal(assign_folder(recording, target))
@@ -3372,7 +3373,8 @@ def add_tags_to_recording(recording_id):
     if refusal is not None:
         return refusal
 
-    added_tags = [{'id': tag.id, 'name': tag.name} for tag in attach_tags(recording, wanted)]
+    added_tags = [{'id': tag.id, 'name': tag.name} for tag in attach_tags(
+        recording, wanted, by_owner=is_owner(recording, current_user))]
 
     db.session.commit()
 
@@ -3439,7 +3441,7 @@ def replace_recording_tags(recording_id):
 
     # Added first, so a share that a removed group tag gave and an added one
     # still gives is kept (#570, #582)
-    attach_tags(recording, added)
+    attach_tags(recording, added, by_owner=is_owner(recording, current_user))
     removed = [t.id for t in detach_tags(recording, removable)]
     db.session.flush()
     rows = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
@@ -4602,7 +4604,7 @@ def batch_update_recordings():
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 
-        if target is not None:
+        if 'folder_id' in updates:
             from src.services.folder_assign import folder_assign_error
             error_key = folder_assign_error(recording, target, current_user, 'target_folder_access_denied')
             if error_key:
@@ -4633,7 +4635,8 @@ def batch_update_recordings():
             if add_tags:
                 from src.services.tag_apply import attach_tags, tag_apply_error
                 attach_tags(recording, [tag for tag in add_tags
-                                        if not tag_apply_error(current_user, recording, tag)])
+                                        if not tag_apply_error(current_user, recording, tag)],
+                            by_owner=is_owner(recording, current_user))
 
             # Tag removals by the rule of the single remove
             # (src/services/tag_apply.py): a personal tag by its owner, a

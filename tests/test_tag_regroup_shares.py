@@ -223,7 +223,7 @@ def test_regroup_shares_a_recording_whose_owner_is_not_in_the_group(team, tag_on
     db.session.commit()
     try:
         db.session.add(InternalShare(recording_id=r.id, owner_id=outsider.id, shared_with_user_id=t["owner"].id,
-                                     can_edit=True, can_reshare=False, source_type="manual"))
+                                     can_edit=True, can_reshare=True, source_type="manual"))
         db.session.commit()
         tag = tag_on(None, r)
         _regroup(t, tag, t["group"].id)

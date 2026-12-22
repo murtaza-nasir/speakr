@@ -1072,7 +1072,7 @@ PATCH /api/v1/recordings/{id}
 }
 ```
 
-All fields are optional. `title`, `participants`, `notes` and `summary` are strings or `null`. `participants` is at most 500 characters, `notes` and `summary` at most 200,000 each; a longer `title` is cut to 200. A value of another type, or a longer one, gives `400` with the code `invalid_parameter` and changes nothing. The same limits apply to Replace Notes and Replace Summary. Set `folder_id` to an integer to move the recording into that folder (you must have access to the target folder), or to `null` to remove it from any folder. Moving a recording into a folder requires folders to be enabled; `null` also works while they are off, and ends the shares the folder gave.
+All fields are optional. `title`, `participants`, `notes` and `summary` are strings or `null`. `participants` is at most 500 characters, `notes` and `summary` at most 200,000 each; a longer `title` is cut to 200. A value of another type, or a longer one, gives `400` with the code `invalid_parameter` and changes nothing. The same limits apply to Replace Notes and Replace Summary. Set `folder_id` to an integer to move the recording into that folder (you must have access to the target folder), or to `null` to remove it from any folder. Moving a recording into a folder requires folders to be enabled; `null` also works while they are off, and ends the shares the folder gave. On a recording shared with you, a group folder also needs re-share permission (`403 recording_share_denied`), and you can take the recording out only of a folder of a group you administer, without a change of its protection from deletion (`403 recording_modify_denied`).
 
 `meeting_date` is read as on [Upload Recording](#upload-recording): an ISO 8601 date or date-time from 1800 to 2100, a date-time without a zone as UTC, a date alone as noon UTC. `null`, `""` or blanks remove the date. Another value gives `400` with the code `invalid_meeting_date` and changes nothing.
 
@@ -1384,7 +1384,7 @@ PUT /api/v1/tags/{id}
 }
 ```
 
-All fields are optional. `group_id` moves the tag to a group, or makes it personal again with `null`; only an admin of the new group can set it, and each recording that carries the tag must allow the group tag (on another user's recording, edit access is required). `auto_share_on_apply` and `share_with_group_lead` apply to group tags only. After a change of any of these three fields, the completed recordings that carry the tag are shared as the new values say, as in the web app, and access the tag no longer gives ends. Manual shares and access through another group tag or group folder stay. A change that creates shares requires the `share` scope (`403 insufficient_scope` otherwise; nothing is changed). The response contains the updated tag, including `group_id`, `is_group_tag`, `auto_share_on_apply` and `share_with_group_lead`.
+All fields are optional. `group_id` moves the tag to a group, or makes it personal again with `null`; only an admin of the new group can set it, and each recording that carries the tag must allow the group tag (on another user's recording, edit access and re-share permission are required). `auto_share_on_apply` and `share_with_group_lead` apply to group tags only. After a change of any of these three fields, the completed recordings that carry the tag are shared as the new values say, as in the web app, and access the tag no longer gives ends. Manual shares and access through another group tag or group folder stay. A change that creates shares requires the `share` scope (`403 insufficient_scope` otherwise; nothing is changed). The response contains the updated tag, including `group_id`, `is_group_tag`, `auto_share_on_apply` and `share_with_group_lead`.
 
 ### Delete Tag
 
@@ -1410,7 +1410,7 @@ POST /api/v1/recordings/{id}/tags
 }
 ```
 
-Adds the tags after the ones already on the recording, by the rules of the web app. Your own personal tag needs view access to the recording, so a recipient of a view-only share can add it. A group tag needs a member of the group who owns the recording or administers the group, with edit access. Another user's personal tag cannot be added. A tag you may not add is left out and reported in `errors`.
+Adds the tags after the ones already on the recording, by the rules of the web app. Your own personal tag needs view access to the recording, so a recipient of a view-only share can add it. A group tag needs a member of the group who owns the recording or administers the group, with edit access. On another user's recording, a group tag also needs re-share permission (`recording_share_denied`), unless a tag or folder of the group already shares the recording as widely. Another user's personal tag cannot be added. A tag you may not add is left out and reported in `errors`.
 
 **Tags that share.** A group tag with *auto-share on apply* (or *share with group lead*) shares a completed recording with the group, as in the web app: admins get edit access, members read access; a recording still processing is shared when processing completes. A scoped token needs the `share` scope for such a tag, on this route, on `PUT`, on the batch update (`add_tag_ids`) and on an upload (`tag_ids`); without it the request gets `403 insufficient_scope` and nothing changes.
 
@@ -1448,7 +1448,7 @@ DELETE /api/v1/recordings/{id}/tags/{tag_id}
 
 **Scope:** `write`
 
-The rules of Add Tags apply: you remove your own personal tag with view access, and a group tag needs a member of the group who owns the recording or administers the group, with edit access. The owner of a recording may also remove any group tag from it, including a tag of a group the owner is not in. Another user's personal tag stays. A refusal gives `403` with the reason in `code` (`personal_tag_remove_own_only`, `group_tag_remove_restricted`, `group_tag_remove_denied`, `tag_access_denied`); a tag that is not on the recording gives `404 tag_not_on_recording`. The shares a group tag gave end with it, unless another group tag or a group folder still gives them.
+You remove your own personal tag with view access, and a group tag needs a member of the group who owns the recording or administers the group, with edit access. The owner of a recording may also remove any group tag from it, including a tag of a group the owner is not in. Only the owner removes a group tag that protects the recording from deletion or sets how long it is kept. Another user's personal tag stays. A refusal gives `403` with the reason in `code` (`personal_tag_remove_own_only`, `group_tag_remove_restricted`, `group_tag_remove_denied`, `tag_access_denied`); a tag that is not on the recording gives `404 tag_not_on_recording`. The shares a group tag gave end with it, unless another group tag or a group folder still gives them.
 
 ---
 
@@ -2177,7 +2177,7 @@ PUT   /api/v1/folders/{id}
 
 **Scope:** `write`
 
-Accepts the same fields as create, plus `auto_share_on_apply` and `share_with_group_lead` for a group folder; all are optional. A folder cannot be moved beneath itself or a descendant, and a folder with child folders cannot change its group. Only the folder owner (personal) or a group admin (group folder) may update. `group_id` moves the folder to a group, or makes it personal again with `null`; only an admin of the new group can set it, with edit access to every recording in the folder that belongs to another user. After a change of `group_id`, `auto_share_on_apply` or `share_with_group_lead`, the recordings in the folder are shared as the new values say, and access the folder no longer gives ends; manual shares and access through a group tag stay. A change that creates shares requires the `share` scope. Returns the updated folder.
+Accepts the same fields as create, plus `auto_share_on_apply` and `share_with_group_lead` for a group folder; all are optional. A folder cannot be moved beneath itself or a descendant, and a folder with child folders cannot change its group. Only the folder owner (personal) or a group admin (group folder) may update. `group_id` moves the folder to a group, or makes it personal again with `null`; only an admin of the new group can set it, with edit access and re-share permission on every recording in the folder that belongs to another user. After a change of `group_id`, `auto_share_on_apply` or `share_with_group_lead`, the recordings in the folder are shared as the new values say, and access the folder no longer gives ends; manual shares and access through a group tag stay. A change that creates shares requires the `share` scope. Returns the updated folder.
 
 ### Delete Folder
 

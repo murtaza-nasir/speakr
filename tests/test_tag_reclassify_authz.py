@@ -102,13 +102,18 @@ def test_view_only_account_cannot_rename(world):
     assert db.session.get(Recording, w["rec"].id).title == "original"
 
 
-def test_editor_who_administers_the_group_may_reclassify(world):
-    """Same as applying a group tag directly: an editor who is a group admin may."""
+def test_editor_who_administers_the_group_may_reclassify_with_reshare(world):
+    """Same as applying a group tag directly: an editor who is a group admin
+    may, with re-share permission."""
     w = world
     w["share"].can_edit = True
     db.session.commit()
     recipient = _client(w["recipient"])
     tag_id = _personal_tag_on(recipient, w["rec"].id)
+    resp = recipient.put(f"/api/tags/{tag_id}", json={"group_id": w["group"].id})
+    assert (resp.status_code, resp.get_json()["code"]) == (403, "recording_share_denied")
+    w["share"].can_reshare = True
+    db.session.commit()
     assert recipient.put(f"/api/tags/{tag_id}", json={"group_id": w["group"].id}).status_code == 200
     assert db.session.get(Tag, tag_id).group_id == w["group"].id
 

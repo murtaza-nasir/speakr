@@ -13,7 +13,7 @@ wherever it is applied.
 
 from flask import current_app
 
-from src.services.recording_access import EDIT, can, is_owner
+from src.services.recording_access import EDIT, RESHARE, can, is_owner
 from src.database import db
 
 
@@ -55,15 +55,57 @@ def share_targets(recording, tag, require_completed=True, sharing_enabled=None):
     return [m for m in members if m.user_id != recording.user_id and m.user_id not in already]
 
 
-def group_tag_apply_error(recording, group_id, user):
+def shared_with_group(recording, group_id, everyone=True):
+    """Whether a group tag on the recording, or the group folder it is in,
+    already shares it with group group_id: with every member, or, when
+    everyone is False, at least with the group's admins."""
+    from src.models import Folder, RecordingTag, Tag
+
+    def reaches(source):
+        return db.or_(source.auto_share_on_apply.is_(True),
+                      db.false() if everyone else source.share_with_group_lead.is_(True))
+
+    tagged = db.session.query(Tag.id).join(RecordingTag, RecordingTag.tag_id == Tag.id).filter(
+        RecordingTag.recording_id == recording.id, Tag.group_id == group_id, reaches(Tag)).first()
+    if tagged is not None:
+        return True
+    return recording.folder_id is not None and db.session.query(Folder.id).filter(
+        Folder.id == recording.folder_id, Folder.group_id == group_id, reaches(Folder)).first() is not None
+
+
+def group_reshare_error(recording, group_id, user, everyone=True):
+    """'recording_share_denied' when bringing recording into group group_id
+    needs re-share permission that user does not have, else None.
+
+    A group tag or group folder shares the recording with people the owner
+    did not choose, now or when the group or its settings change, so on
+    another user's recording it needs RESHARE, as sharing by hand does. The
+    one exception shares with nobody new: the group already has the
+    recording (shared_with_group). everyone: whether the tag or folder
+    shares with every member, not only with the group's admins.
+    """
+    if can(user, recording, RESHARE) or shared_with_group(recording, group_id, everyone):
+        return None
+    return 'recording_share_denied'
+
+
+def group_tag_apply_error(recording, group_id, user, everyone=True):
     """Why user may not put a tag of group group_id on recording, as an error key, or None.
 
-    The rule of the single-tag route: a member of the group, the recording's
-    owner or an admin of the group, with edit access to the recording. A
-    group tag shares the recording with the group and gives its admins edit
+    The rule of the single-tag route: group_tag_manage_error, and re-share
+    permission on another user's recording (group_reshare_error). A group
+    tag shares the recording with the group and gives its admins edit
     access, so every path that puts one on a recording asks the same,
     including turning a tag already on it into a group tag (#578, #579).
     """
+    return (group_tag_manage_error(recording, group_id, user)
+            or group_reshare_error(recording, group_id, user, everyone))
+
+
+def group_tag_manage_error(recording, group_id, user):
+    """The part of the group-tag rule that holds for putting a tag on and
+    taking it off: a member of the group, the recording's owner or an admin
+    of the group, with edit access to the recording."""
     from src.models import GroupMembership
     membership = GroupMembership.query.filter_by(group_id=group_id, user_id=user.id).first()
     if not membership:

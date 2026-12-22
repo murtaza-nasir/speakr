@@ -374,9 +374,16 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # Only the tags the merging user may put on the merged recording are
     # copied (src/services/tag_apply.py): another user's personal tag on a
     # source, or a tag of a group the user has left, stays behind.
-    # attach_tags keeps each once, in this order.
-    attach_tags(recording, [tag for rec in recordings for tag in rec.tags
-                            if not tag_apply_error(user, recording, tag)])
+    # attach_tags keeps each once, in this order. Merging does not make a tag
+    # that someone else put on a source the owner's: applied_by_owner is
+    # copied, True when the owner put the tag on any of the sources.
+    applied = {}
+    for rec in recordings:
+        for association in sorted(rec.tag_associations, key=lambda a: a.order):
+            if not tag_apply_error(user, recording, association.tag):
+                applied.setdefault(association.tag, []).append(association.applied_by_owner)
+    for tag, origins in applied.items():
+        attach_tags(recording, [tag], by_owner=True if True in origins else None if None in origins else False)
 
     from flask import has_request_context
     from src.services import audit

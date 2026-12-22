@@ -187,7 +187,7 @@ def create_joined_recording(owner, parts, *, title=None, notes=None, folder=None
         assign_folder(recording, folder)
     db.session.flush()
     from src.services.tag_apply import attach_tags
-    attach_tags(recording, list(tags))
+    attach_tags(recording, list(tags), by_owner=True)
     for p in parts:
         p.recording_id = recording.id
     db.session.commit()

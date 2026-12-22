@@ -140,8 +140,8 @@ class RetentionTestBase(unittest.TestCase):
         self._created_tags.append(tag)
         return tag
 
-    def tag_recording(self, recording, tag):
-        assoc = RecordingTag(recording_id=recording.id, tag_id=tag.id, order=0)
+    def tag_recording(self, recording, tag, applied_by_owner=None):
+        assoc = RecordingTag(recording_id=recording.id, tag_id=tag.id, order=0, applied_by_owner=applied_by_owner)
         db.session.add(assoc)
         db.session.commit()
 
@@ -495,11 +495,12 @@ class TestForeignPersonalTag(RetentionTestBase):
         db.session.commit()
         try:
             rec = self.make_recording()
-            self.tag_recording(rec, self.foreign_tag(retention_days=3, group_id=group.id))
+            self.tag_recording(rec, self.foreign_tag(retention_days=3, group_id=group.id), applied_by_owner=True)
             with patch.object(retention, 'GLOBAL_RETENTION_DAYS', 30):
                 self.assertEqual(retention.get_retention_days_for_recording(rec), 3)
             other_rec = self.make_recording()
-            self.tag_recording(other_rec, self.foreign_tag(protect_from_deletion=True, group_id=group.id))
+            self.tag_recording(other_rec, self.foreign_tag(protect_from_deletion=True, group_id=group.id),
+                               applied_by_owner=True)
             self.assertTrue(retention.is_recording_exempt_from_deletion(other_rec))
         finally:
             db.session.rollback()

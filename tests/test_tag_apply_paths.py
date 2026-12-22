@@ -188,6 +188,13 @@ def _put(world, path, user, tag, rec="rec", token=None):
     raise AssertionError(path)
 
 
+def _let_reshare(world, user="editor", allowed=True):
+    with app.app_context():
+        InternalShare.query.filter_by(shared_with_user_id=world[user], source_type="manual").update(
+            {"can_reshare": allowed})
+        db.session.commit()
+
+
 def _seed(world, tag, rec="rec", order=1):
     with app.app_context():
         db.session.add(RecordingTag(recording_id=world[rec], tag_id=world[tag], order=order))
@@ -236,6 +243,10 @@ def test_view_only_recipient_cannot_add_group_tag(world, path):
 
 @pytest.mark.parametrize("path", ROUTE_PATHS)
 def test_editor_who_administers_the_group_adds_group_tag_and_it_shares(world, path):
+    # Only with re-share permission: the tag shares the owner's recording
+    _put(world, path, "editor", "team")
+    assert not _on(world, "team") and not _group_shares(world)
+    _let_reshare(world)
     resp = _put(world, path, "editor", "team")
     assert resp.status_code == 200, resp.get_json()
     assert _on(world, "team")
@@ -450,6 +461,7 @@ def test_put_by_a_view_only_recipient_keeps_what_they_may_not_remove(world):
 def test_owner_takes_off_a_group_tag_of_a_group_they_are_not_in_and_its_shares_end(world, path):
     # An admin of the outside group with edit access puts its tag on the
     # owner's recording, which shares it with that group
+    _let_reshare(world)
     assert _put(world, "web_single", "editor", "outside").status_code == 200
     assert _group_shares(world) == {(world["member"], False)}
     # The tag is hidden from the owner, who is not in its group
@@ -464,6 +476,7 @@ def test_owner_takes_off_a_group_tag_of_a_group_they_are_not_in_and_its_shares_e
 
 
 def test_owner_sees_a_group_tag_of_a_group_they_are_not_in_marked_in_the_web_app(world):
+    _let_reshare(world)
     assert _put(world, "web_single", "editor", "outside").status_code == 200
     _seed(world, "a", order=2)
     owner = _client(world, "owner")
@@ -504,6 +517,14 @@ def test_the_settings_of_a_group_tag_of_a_group_the_owner_is_not_in_do_not_apply
 def test_tag_remove_error_is_the_rule_of_tag_apply_error_except_for_the_owner(world):
     from src.services.tag_apply import tag_apply_error, tag_remove_error
     _share(world, "member", can_edit=True)
+    # Putting on another user's recording also needs re-share permission,
+    # taking off does not
+    with app.app_context():
+        rec, editor = db.session.get(Recording, world["rec"]), db.session.get(User, world["editor"])
+        team = db.session.get(Tag, world["team"])
+        assert tag_apply_error(editor, rec, team) == "recording_share_denied"
+        assert tag_remove_error(editor, rec, team) is None
+    _let_reshare(world)
     with app.app_context():
         rec = db.session.get(Recording, world["rec"])
         for user_key in ("owner", "editor", "viewer", "member"):
@@ -575,6 +596,9 @@ def test_tag_apply_error_is_the_rule(world):
         assert tag_apply_error(u["viewer"], rec, t["mine_viewer"]) is None
         assert tag_apply_error(u["viewer"], rec, t["a"]) == "personal_tag_apply_own_only"
         assert tag_apply_error(u["viewer"], rec, t["team"]) == "group_tag_apply_denied"
+        assert tag_apply_error(u["editor"], rec, t["team"]) == "recording_share_denied"
+        InternalShare.query.filter_by(recording_id=rec.id, shared_with_user_id=u["editor"].id).one().can_reshare = True
+        db.session.commit()
         assert tag_apply_error(u["editor"], rec, t["team"]) is None
         assert tag_apply_error(u["editor"], rec, t["other"]) == "tag_access_denied"
         assert tag_apply_error(u["owner"], rec, None) == "tag_not_found"
@@ -595,7 +619,7 @@ def test_attach_tags_on_upload_defers_shares_to_processing(world):
     with app.app_context():
         rec = db.session.get(Recording, world["pending"])
         added = attach_tags(rec, [db.session.get(Tag, world["team"]), db.session.get(Tag, world["a"]),
-                                  db.session.get(Tag, world["team"])])
+                                  db.session.get(Tag, world["team"])], by_owner=True)
         db.session.commit()
         assert [t.id for t in added] == [world["team"], world["a"]]
     rows = _rows(world, "pending")
@@ -687,7 +711,10 @@ def test_recording_tag_rows_are_removed_in_one_module():
     # A tag comes off a recording only through tag_apply.detach_tags.
     # Deleting a whole recording or a whole tag removes its rows by the
     # models' cascade, which names no RecordingTag and is not listed here.
-    assert _deletes_recording_tag_rows() == set()
+    # A startup migration cleans rows up once (_settle_recording_tag_origin).
+    found = _deletes_recording_tag_rows()
+    assert len([where for where in found if where.startswith("init_db.py:")]) <= 1
+    assert {where for where in found if not where.startswith("init_db.py:")} == set()
 
 
 def test_group_tag_shares_are_applied_in_one_module_and_at_completion():

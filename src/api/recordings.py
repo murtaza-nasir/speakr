@@ -3609,7 +3609,8 @@ def add_tag_to_recording(recording_id):
         # One rule for every path that puts a tag on a recording
         # (src/services/tag_apply.py): only the tag's owner uses a personal
         # tag, with view access; a group tag needs a member who owns the
-        # recording or administers the group, with edit access (#578, #579).
+        # recording, or an admin of the group with edit and re-share
+        # permission (#578, #579).
         from src.services.tag_apply import attach_tags, share_scope_refusal, tag_apply_error
         error_key = tag_apply_error(current_user, recording, tag)
         if error_key:
@@ -3624,7 +3625,8 @@ def add_tag_to_recording(recording_id):
 
         # After the last tag; a group tag with sharing shares the completed
         # recording (src/services/tag_sharing.py)
-        attach_tags(recording, [tag], sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+        attach_tags(recording, [tag], by_owner=is_owner(recording, current_user),
+                    sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
 
         db.session.commit()
 
@@ -3863,8 +3865,8 @@ def bulk_update_tags():
 
         if action == 'add':
             # A personal tag needs view access; a group tag edit access, and
-            # on another user's recording a group admin (#578). Others are
-            # skipped.
+            # on another user's recording a group admin with re-share
+            # permission (#578). Others are skipped.
             recs_by_id = {
                 r.id: r for r in Recording.query.filter(Recording.id.in_(set(recording_ids))).all()
             } if recording_ids else {}
@@ -3884,7 +3886,8 @@ def bulk_update_tags():
             for recording in targets:
                 try:
                     # A group tag shares the same way as on the single-tag route (#591)
-                    if attach_tags(recording, [tag], sharing_enabled=_self.ENABLE_INTERNAL_SHARING):
+                    if attach_tags(recording, [tag], by_owner=is_owner(recording, current_user),
+                                   sharing_enabled=_self.ENABLE_INTERNAL_SHARING):
                         affected_ids.append(recording.id)
                 except Exception as e:
                     current_app.logger.error(f"Error updating tag for recording {recording.id}: {e}")
