@@ -99,3 +99,25 @@ def test_available_filters_read_no_transcript(library):
     assert data['recordings'][0] == {'id': library['ids'][-1], 'title': 'R6', 'meeting_date': None}
     assert sorted(t['recording_count'] for t in data['tags']) == [1, 1]
     assert not [sql for sql in seen['sql'] if reads_transcripts(sql)]
+
+
+@pytest.mark.parametrize('sort_by', ['created_at', 'meeting_date'])
+def test_a_text_search_scans_the_transcripts_once(library, sort_by):
+    found = library['ids'][4::-1]
+    for page, rows in ((1, found[:2]), (2, found[2:4]), (3, found[4:]), (4, [])):
+        with collected() as seen:
+            data = library['client'].get('/api/recordings', query_string={
+                'q': 'BUDGET', 'per_page': 2, 'page': page, 'sort_by': sort_by}).get_json()
+        assert [r['id'] for r in data['recordings']] == rows
+        assert data['pagination']['total'] == 5
+        assert data['pagination']['total_pages'] == 3
+        assert data['pagination']['has_next'] == (page < 3)
+        assert len([sql for sql in seen['sql'] if 'LIKE' in sql.upper() and 'recording.transcription' in sql]) == 1
+
+
+def test_a_text_search_with_two_tags_keeps_a_row_per_tag(library):
+    query = ' '.join(f'tag:{name}' for name in library['tags'])
+    for q in (query, f'{query} budget'):
+        data = library['client'].get('/api/recordings', query_string={'q': q}).get_json()
+        assert [r['id'] for r in data['recordings']] == [library['ids'][0]] * 2
+        assert data['pagination']['total'] == 2

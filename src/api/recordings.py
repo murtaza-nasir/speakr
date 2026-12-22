@@ -1500,6 +1500,7 @@ def get_recordings_paginated():
             stmt = stmt.where(needs_speakers_condition())
 
         # Apply search filters if provided
+        text_query = ''
         if search_query:
             # Extract date filters. A token starts the query or follows a
             # space, so a word such as candidate:x stays text (#631).
@@ -1685,17 +1686,27 @@ def get_recordings_paginated():
 
         # Get total count for pagination info; the order does not change the
         # count, so it is left out of the counting query (D#441)
-        count_stmt = select(db.func.count()).select_from(stmt.order_by(None).subquery())
-        total_count = db.session.execute(count_stmt).scalar()
-
-        # Apply pagination
         offset = (page - 1) * per_page
-        stmt = stmt.offset(offset).limit(per_page)
+        if text_query:
+            # A text search reads every transcript, so it runs once: all
+            # matching ids in list order give the total and the page.
+            ids = db.session.execute(stmt.with_only_columns(
+                Recording.id, maintain_column_froms=True)).scalars().all()
+            total_count = len(ids)
+            page_ids = ids[offset:offset + per_page]
+            stmt = select(Recording).where(Recording.id.in_(page_ids))
+        else:
+            count_stmt = select(db.func.count()).select_from(stmt.order_by(None).subquery())
+            total_count = db.session.execute(count_stmt).scalar()
+            stmt = stmt.offset(offset).limit(per_page)
 
         # Execute query. Tags, folders and their names load for the whole
         # page, and the long text columns the list never shows stay behind (D#483).
         from src.services.recording_list import RecordingListBatch, list_load_options
         recordings = db.session.execute(stmt.options(*list_load_options())).scalars().all()
+        if text_query:
+            by_id = {r.id: r for r in recordings}
+            recordings = [by_id[i] for i in page_ids if i in by_id]
 
         # Batch-load this viewer's shares for the page so serialization can resolve
         # the #314 share-reason tag/folder without an N+1 query.
