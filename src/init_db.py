@@ -178,12 +178,15 @@ def _settle_group_tag_origin(engine, app):
     """Group tags on recordings from before applied_by_owner: the owner's,
     unless someone else may have put them on.
 
-    Only the owner, as a member of the group, or an admin of the group with
-    edit access could. An admin may have had it when they have an edit share
-    that did not come from the tag and is not younger than the tag, or when
-    their access ended: the per-user state of a recipient outlives the share,
-    and a tombstone is written at its end. Such rows keep NULL (unknown), as
-    do those whose owner is no member. A second run finds nothing to change.
+    Before v0.10.20 anyone with edit access could add a group tag in a bulk
+    change, later only an admin of the group, who may have lost that role
+    since. So the group role of today proves nothing. Someone else may have
+    added the tag when they have an edit share that is not younger than the
+    tag, or when their access ended: the per-user state of a recipient
+    outlives the share, and a tombstone is written at its end. A share that
+    the tag itself gave is younger than the tag; an older one that names the
+    tag had another source before. Such rows keep NULL (unknown), as do those
+    whose owner is no member. A second run finds nothing to change.
     """
     unknown = ("SELECT rt.recording_id, rt.tag_id FROM recording_tags rt JOIN tag t ON t.id = rt.tag_id "
                "JOIN recording r ON r.id = rt.recording_id "
@@ -192,16 +195,15 @@ def _settle_group_tag_origin(engine, app):
         "FROM tag t, recording r WHERE t.id = recording_tags.tag_id AND r.id = recording_tags.recording_id "
         "AND t.group_id IS NOT NULL "
         "AND EXISTS (SELECT 1 FROM group_membership o WHERE o.group_id = t.group_id AND o.user_id = r.user_id) "
-        "AND NOT EXISTS (SELECT 1 FROM group_membership m "
-        "WHERE m.group_id = t.group_id AND m.role = 'admin' AND m.user_id <> r.user_id AND ("
-        "EXISTS (SELECT 1 FROM internal_share s WHERE s.recording_id = r.id AND s.shared_with_user_id = m.user_id "
-        "AND s.can_edit = :yes AND (s.source_tag_id IS NULL OR s.source_tag_id <> t.id) "
-        "AND (s.created_at IS NULL OR recording_tags.added_at IS NULL OR s.created_at <= recording_tags.added_at)) "
-        "OR EXISTS (SELECT 1 FROM recording_tombstone d WHERE d.recording_id = r.id AND d.user_id = m.user_id "
-        "AND d.reason = 'access_revoked') "
-        "OR (EXISTS (SELECT 1 FROM shared_recording_state p WHERE p.recording_id = r.id AND p.user_id = m.user_id) "
         "AND NOT EXISTS (SELECT 1 FROM internal_share s WHERE s.recording_id = r.id "
-        "AND s.shared_with_user_id = m.user_id))))")
+        "AND s.shared_with_user_id <> r.user_id AND s.can_edit = :yes "
+        "AND (s.created_at IS NULL OR recording_tags.added_at IS NULL OR s.created_at < recording_tags.added_at "
+        "OR (s.created_at = recording_tags.added_at AND (s.source_tag_id IS NULL OR s.source_tag_id <> t.id)))) "
+        "AND NOT EXISTS (SELECT 1 FROM recording_tombstone d WHERE d.recording_id = r.id "
+        "AND d.user_id <> r.user_id AND d.reason = 'access_revoked') "
+        "AND NOT EXISTS (SELECT 1 FROM shared_recording_state p WHERE p.recording_id = r.id "
+        "AND p.user_id <> r.user_id AND NOT EXISTS (SELECT 1 FROM internal_share s WHERE s.recording_id = r.id "
+        "AND s.shared_with_user_id = p.user_id))")
     with engine.begin() as conn:
         conn.execute(text("UPDATE recording_tags SET applied_by_owner = :yes "
                           f"WHERE applied_by_owner IS NULL AND EXISTS (SELECT 1 {settled})"), {'yes': True})
