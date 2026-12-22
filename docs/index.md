@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.11: security fixes"
-    Security problems in uploads, API tokens and webhooks are fixed. The update is recommended for every server with more than one user. For webhooks to Tailscale addresses, the host must now be allowed with `WEBHOOK_INTRANET_HOST_ALLOWLIST`; see [webhooks](admin-guide/webhooks.md#ssrf-guard).
+!!! success "Latest Release: v0.12.12: security fixes"
+    Security problems in sharing, SSO sign-in, API tokens and other areas are fixed. The update is recommended for every server with more than one user. If the reverse proxy connects from a public address, please add the address to `TRUSTED_PROXIES` before the update.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.11) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.12) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,14 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.12 - security fixes"
+    - Security: re-share permission is now required when an editor adds a group tag to a shared recording or moves the recording into a group folder. The retention of a recording depends only on tags added by its owner.
+    - Security: all earlier access to an account ends when the account is linked to SSO by email address for the first time, unless the address was confirmed through a verification email.
+    - Security: with a scoped API token, the `share` and `delete` scopes are now required for all actions with the same effect. An API token can no longer be used to set a password, change an email address, grant administrator rights or link SSO.
+    - Security: forwarded headers are accepted only from private network addresses or from the addresses in `TRUSTED_PROXIES`. If the reverse proxy connects from a public address, the address must be added there before the update.
+    - Webhooks are sent directly, also when `HTTP_PROXY` or `HTTPS_PROXY` is set.
+    - Speakers can be merged again in the Android app and through API v1.
+
 !!! info "Version 0.12.11 - security fixes"
     - Security: with an uploaded playlist, such as an `.m3u8` file, a user could copy the stored audio of another user into a recording of their own. Playlists and similar file lists are now refused at upload. The files listed in a playlist that is already stored are no longer read.
     - Security: a scoped API token was accepted with full access when the request also had a session cookie that was no longer valid. The scopes and the expiry of a token now apply to every such request. Versions 0.10.11 to 0.12.10 are affected.
@@ -143,14 +151,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Fixed: a value of the wrong type in a native sign-in or templates API request is answered with 400, and the path of the migration script in `scripts/migrate_docker.sh` is corrected.
     - Faster: fewer database queries are made for the System statistics tab, the recording page, the processing queue panel, and keyword and semantic search, and an uploaded file is inspected with fewer ffprobe runs.
     - Processing jobs: a job that follows another job, such as the summary after a transcription, is started without the wait of up to one second.
-
-!!! info "Version 0.12.8 - SSO group rules, attachment extension list"
-    - SSO group rules: access and the administrator role can be decided by the groups of the identity provider, with `SSO_ALLOWED_GROUPS`, `SSO_ADMIN_GROUPS`, `SSO_GROUPS_CLAIM` and `SSO_SCOPES`. The settings for Microsoft Entra ID, Keycloak, Authentik and Authelia are in the [SSO guide](https://murtaza-nasir.github.io/speakr/admin-guide/sso-setup/#access-and-administrators-from-groups).
-    - Attachment extensions: an administrator can limit the extensions of attached files in Admin > System settings (`allowed_attachment_extensions`).
-    - Fixed on SQLite: a saved speaker, tag, group or username with a capital letter outside ASCII, such as "Иван" or "Élodie", is found by its name again. Duplicate speakers from earlier versions can be merged with `scripts/merge_duplicate_speakers.py`; see [troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting/).
-    - Fixed: the admin dashboard in Safari on iPhone, the advice for a "File too large" error, and repeated uploads to the transcription service after a 504 answer.
-    - Merge: at most 20 recordings can be merged at once, deleting the originals is offered only to users who may delete recordings, and the storage quota is checked.
-    - Security: the session is renewed at sign-in, native SSO sign-in and attachment handling are checked more strictly, a tag or folder filter is applied only for tags and folders that the user can see, and the addresses of the meeting bot service are validated.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
