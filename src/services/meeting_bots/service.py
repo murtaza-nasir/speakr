@@ -336,8 +336,17 @@ def _active_count(user_id=None):
     return query.count()
 
 
-def create(user, data):
-    """Send a bot for user; returns the MeetingBot. MeetingBotRefused for every refusal."""
+ORIGINS = ('web', 'calendar')
+
+
+def create(user, data, origin='web'):
+    """Send a bot for user; returns the MeetingBot. MeetingBotRefused for every refusal.
+
+    origin names who asked, for the audit log: the web interface or the user's
+    calendar (src/services/meeting_calendar/). Both go through the same checks.
+    """
+    if origin not in ORIGINS:
+        raise ValueError(f'Unknown meeting bot origin {origin!r}')
     if not user_allowed(user):
         raise MeetingBotRefused('not_allowed', 403)
     adapter = get_adapter()
@@ -396,9 +405,10 @@ def create(user, data):
         db.session.flush()
         from src.services import audit
         audit.record_in_tx('meeting_bot.created', target_user_id=user.id,
-                           details={'bot_id': bot.id, 'platform': platform, 'provider': bot.provider})
+                           details={'bot_id': bot.id, 'platform': platform, 'provider': bot.provider,
+                                    'origin': origin})
         db.session.commit()
-    logger.info(f"Meeting bot {bot.id} sent for user {user.id} ({platform}, {bot.provider})")
+    logger.info(f"Meeting bot {bot.id} sent for user {user.id} ({platform}, {bot.provider}, {origin})")
     _emit(bot, 'meeting_bot.started')
     return bot
 

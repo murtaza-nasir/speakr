@@ -598,6 +598,7 @@ Each secret in the table below can be given in two ways: as the value of its var
 | `S3_SESSION_TOKEN` | `S3_SESSION_TOKEN_FILE` | S3-compatible storage |
 | `MEETING_BOT_API_KEY` | `MEETING_BOT_API_KEY_FILE` | Meeting-bot service |
 | `MEETING_BOT_WEBHOOK_SECRET` | `MEETING_BOT_WEBHOOK_SECRET_FILE` | Signature of the meeting-bot webhooks |
+| `MS_CALENDAR_CLIENT_SECRET` | `MS_CALENDAR_CLIENT_SECRET_FILE` | Microsoft app registration of the meeting calendar |
 
 The rules are the same for every row:
 

@@ -10,6 +10,7 @@ import {
     rowOfLine, rowProblems, serializeRules,
 } from '../modules/utils/correction-rules.js';
 import { parseServerInstant } from '../modules/utils/server-instant.js';
+import { initMeetingCalendar } from './meeting-calendar.js';
 import { fetchSystemInfo, updateFooterVersion } from '../modules/utils/system-info.js';
 
 const pageData = JSON.parse(document.getElementById('account-bootstrap').textContent);
@@ -700,6 +701,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             const tabTemplates = document.getElementById('tab-templates');
             const tabTokens = document.getElementById('tab-tokens');
             const tabWebhooks = document.getElementById('tab-webhooks');
+            const tabCalendar = document.getElementById('tab-calendar');
             const tabAbout = document.getElementById('tab-about');
             const tabPreferences = document.getElementById('tab-preferences');
             const contentAccount = document.getElementById('content-account');
@@ -713,6 +715,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             const contentTemplates = document.getElementById('content-templates');
             const contentTokens = document.getElementById('content-tokens');
             const contentWebhooks = document.getElementById('content-webhooks');
+            const contentCalendar = document.getElementById('content-calendar');
             const contentAbout = document.getElementById('content-about');
             const sharesContainer = document.getElementById('shares-container');
 
@@ -729,9 +732,10 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 { tab: tabOrganize, content: contentOrganize, name: 'organize' },
                 { tab: tabTemplates, content: contentTemplates, name: 'templates' },
                 { tab: tabTokens, content: contentTokens, name: 'tokens' },
+                { tab: tabCalendar, content: contentCalendar, name: 'calendar' },
                 { tab: tabWebhooks, content: contentWebhooks, name: 'webhooks' },
                 { tab: tabAbout, content: contentAbout, name: 'about' }
-            ];
+            ].filter(({ tab, content }) => tab && content); // Calendar is there only when the server offers it
 
             function switchToTab(targetName) {
                 tabs.forEach(({ tab, content, name }) => {
@@ -744,6 +748,13 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     }
                 });
 
+                // The address names the Calendar tab while it is open, so a
+                // reload stays there.
+                if ((window.location.hash === '#calendar') !== (targetName === 'calendar')) {
+                    window.history.replaceState(null, '', window.location.pathname + window.location.search
+                        + (targetName === 'calendar' ? '#calendar' : ''));
+                }
+
                 // Load content when switching tabs
                 if (targetName === 'speakers') {
                     loadSpeakersTab();
@@ -755,6 +766,8 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     loadTemplates();
                 } else if (targetName === 'tokens') {
                     loadTokensTab();
+                } else if (targetName === 'calendar') {
+                    meetingCalendar.load();
                 } else if (targetName === 'webhooks') {
                     loadWebhooks();
                 } else if (targetName === 'about') {
@@ -885,6 +898,17 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 e.preventDefault();
                 showAboutTab();
             });
+
+            const meetingCalendar = initMeetingCalendar({
+                tf,
+                showToast: (message, type) => showToast(message, type),
+            });
+            if (tabCalendar) {
+                tabCalendar.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    switchToTab('calendar');
+                });
+            }
 
             // Load speakers for the Speakers Management tab
             let speakersTabData = [];
@@ -3843,6 +3867,11 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             showSharesTab();
         } else if (urlHash === 'about') {
             showAboutTab();
+        } else if (urlHash === 'calendar' && tabCalendar) {
+            // Also where the Microsoft sign-in returns to. The tab strip
+            // scrolls on a narrow window and starts at its left end.
+            switchToTab('calendar');
+            tabCalendar.scrollIntoView({ block: 'nearest', inline: 'center' });
         } else if (storedTab) {
             // Restore previously active tab after language change
             if (storedTab === 'preferences') {

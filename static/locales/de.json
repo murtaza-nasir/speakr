@@ -394,7 +394,8 @@
     "transcriptTemplates": "Transkript-Vorlagen",
     "preferences": "Einstellungen",
     "webhooks": "Webhooks",
-    "display": "Anzeige"
+    "display": "Anzeige",
+    "calendar": "Kalender"
   },
   "admin": {
     "title": "Administration",
@@ -574,7 +575,9 @@
       "firefoxDirectPagesDesc": "Wenn aktiviert, lädt Firefox die Seiten von Speakr selbst, solange er online ist. Für ein Speakr unter einer privaten Adresse, dessen Seiten in Firefox nach dem Besuch einer öffentlichen Seite unvollständig laden, zum Beispiel nach der SSO-Anmeldung. Der Offline-Rekorder wird in Firefox dann nicht angezeigt, wenn nur der Server nicht erreichbar ist.",
       "matchSpeakersAcrossChunksDesc": "Wenn aktiviert, behält ein Sprecher einer in Abschnitten transkribierten Aufnahme die Bezeichnung aus einem früheren Abschnitt, sofern die vom Transkriptionsdienst gelieferten Stimm-Embeddings übereinstimmen. Deaktivieren, um die Sprecher jedes Abschnitts getrennt zu nummerieren.",
       "transcriptCorrectionsDesc": "Wenn aktiviert, werden die automatischen Transkriptkorrekturen eines Kontos auf dessen neue und erneut transkribierte Aufnahmen angewendet, und jeder Benutzer kann die Regeln auf der Kontoseite bearbeiten. Wenn deaktiviert, bleiben die gespeicherten Regeln erhalten und werden nicht angewendet.",
-      "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Standardmäßig aus: Ein Stimm-Embedding ist ein biometrisches Datum, und die Einstellung gilt für die Aufnahmen aller Benutzer. Nach dem Ausschalten bleiben vorhandene Embeddings und Stimmprofile erhalten."
+      "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Standardmäßig aus: Ein Stimm-Embedding ist ein biometrisches Datum, und die Einstellung gilt für die Aufnahmen aller Benutzer. Nach dem Ausschalten bleiben vorhandene Embeddings und Stimmprofile erhalten.",
+      "meetingCalendarEnabledDesc": "Wer Meeting Bots schicken darf, kann seinen Outlook-Kalender verbinden; der Bot tritt dann den Meetings selbst bei. Braucht die Microsoft-App-Registrierung (MS_CALENDAR_*).",
+      "meetingCalendarLeadSecondsDesc": "Sekunden vor Beginn eines Kalendertermins, zu denen sein Bot geschickt wird (0 bis 600)."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -4500,7 +4503,17 @@
       "meeting_bot_not_found": "Meeting-Bot nicht gefunden",
       "meeting_notes_closed": "Die Notizen dieser Besprechung sind jetzt in ihrer Aufnahme.",
       "invalid_notice": "Die Einstellung für den Chat-Hinweis muss true oder false sein.",
-      "invalid_signature": "Die Webhook-Signatur ist ungültig."
+      "invalid_signature": "Die Webhook-Signatur ist ungültig.",
+      "calendar_not_available": "Die Kalenderverbindung ist auf diesem Server oder für dieses Konto nicht verfügbar.",
+      "calendar_not_connected": "Es ist kein Kalender verbunden.",
+      "calendar_state_invalid": "Die Anmeldung für den Kalender ist abgelaufen oder wurde nicht auf dieser Seite begonnen. Bitte neu starten.",
+      "calendar_consent_denied": "Der Zugriff auf den Kalender wurde nicht erteilt.",
+      "calendar_scope_missing": "Microsoft hat keinen Lesezugriff auf den Kalender erteilt. Fragen Sie Ihre Administration nach den Berechtigungen der App.",
+      "calendar_provider_error": "Microsoft ist nicht erreichbar oder hat die Anfrage abgelehnt. Bitte später erneut versuchen.",
+      "calendar_meeting_not_found": "Dieser Termin steht nicht in Ihrer Kalenderliste.",
+      "invalid_calendar_mode": "Unbekannte Auswahl der Termine.",
+      "invalid_calendar_keyword": "Das Stichwort darf höchstens 50 Zeichen haben.",
+      "invalid_calendar_choice": "Die Auswahl für einen Termin muss auto, on oder off sein."
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -5130,6 +5143,73 @@
       "provider_error": "Der Meeting-Bot-Dienst hat nicht geantwortet. Versuchen Sie es später erneut.",
       "generic": "Der Bot konnte nicht gestartet werden.",
       "network": "Keine Verbindung zum Server."
+    }
+  },
+  "meetingCalendar": {
+    "title": "Outlook-Kalender",
+    "intro": "Verbinden Sie Ihren Outlook-Kalender, dann schickt Speakr den Meeting Bot selbst kurz vor Beginn in Ihre Meetings. Die Aufnahme landet in Ihrem Konto. Speakr liest Ihren Kalender nur.",
+    "notConnected": "Es ist kein Kalender verbunden.",
+    "connect": "Outlook-Kalender verbinden",
+    "reconnect": "Erneut verbinden",
+    "disconnect": "Trennen",
+    "disconnectConfirm": "Kalender trennen? Bots, die schon in Meetings sind, bleiben; aus dem Kalender werden keine neuen Bots geschickt.",
+    "connected": "Verbunden",
+    "connectedAs": "Verbunden: {{account}}",
+    "lastSync": "Zuletzt abgeglichen: {{time}}",
+    "neverSynced": "Noch nicht abgeglichen. Der erste Abgleich folgt innerhalb einer Minute.",
+    "connectionStatus": {
+      "reauth_required": "Microsoft akzeptiert die Verbindung nicht mehr. Bitte verbinden Sie Ihren Kalender erneut.",
+      "error": "Der letzte Abgleich Ihres Kalenders ist fehlgeschlagen. Speakr versucht es jede Minute erneut."
+    },
+    "notice": "Sagen Sie den anderen Teilnehmenden, dass das Meeting aufgenommen wird. Der Bot wartet in der Lobby, bis ihn jemand zulässt.",
+    "modeTitle": "Welche Meetings den Bot bekommen",
+    "mode": {
+      "off": "Keine, nur die Termine, die ich unten einschalte",
+      "all": "Alle Online-Meetings",
+      "organizer": "Nur Meetings, die ich organisiere",
+      "internal_organizer": "Nur Meetings, die jemand aus meiner Organisation organisiert",
+      "keyword": "Nur Meetings mit einem Stichwort in Betreff oder Text"
+    },
+    "keyword": "Stichwort",
+    "keywordHelp": "Zum Beispiel #speakr. Groß- und Kleinschreibung spielt keine Rolle.",
+    "save": "Speichern",
+    "saved": "Gespeichert",
+    "upcomingTitle": "Kommende Termine",
+    "upcomingHelp": "Die nächsten {{hours}} Stunden Ihres Kalenders. Eine Änderung hier gilt ab dem nächsten Abgleich, innerhalb einer Minute.",
+    "noMeetings": "Keine Termine in dieser Zeit.",
+    "untitled": "(ohne Betreff)",
+    "organizer": "Organisator: {{name}}",
+    "attendees": "Teilnehmer: {{names}}",
+    "moreAttendees": "+{{count}} weitere",
+    "fewerAttendees": "Weniger anzeigen",
+    "choiceLabel": "Bot für diesen Termin",
+    "choice": {
+      "auto": "Wie oben gewählt",
+      "on": "Bot schicken",
+      "off": "Kein Bot"
+    },
+    "status": {
+      "botJoins": "Der Bot tritt bei",
+      "noBot": "Kein Bot",
+      "noLink": "Kein Meeting-Link",
+      "seriesPaused": "Ausgesetzt: Der Bot wurde dreimal nacheinander nicht zugelassen",
+      "retrying": "Der Bot konnte noch nicht beitreten; Speakr versucht es erneut"
+    },
+    "state": {
+      "sent": "Bot geschickt",
+      "recorded": "Aufgenommen",
+      "not_admitted": "Nicht zugelassen",
+      "failed": "Fehlgeschlagen",
+      "missed": "Kein Bot geschickt"
+    },
+    "reason": {
+      "late": "der Beginn war vorbei",
+      "bot_removed": "der Bot ist nicht mehr bekannt"
+    },
+    "resume": "Serie fortsetzen",
+    "loadError": "Der Kalender konnte nicht geladen werden.",
+    "result": {
+      "connected": "Ihr Kalender ist verbunden."
     }
   },
   "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll"

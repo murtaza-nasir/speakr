@@ -394,7 +394,8 @@
     "transcriptTemplates": "Plantillas de transcripción",
     "preferences": "Preferencias",
     "webhooks": "Webhooks",
-    "display": "Visualización"
+    "display": "Visualización",
+    "calendar": "Calendario"
   },
   "admin": {
     "title": "Administración",
@@ -574,7 +575,9 @@
       "firefoxDirectPagesDesc": "Si se activa, Firefox carga por sí mismo las páginas de Speakr mientras está en línea. Para un Speakr en una dirección privada cuyas páginas se cargan incompletas en Firefox después de visitar una página pública, por ejemplo tras iniciar sesión con SSO. La grabadora sin conexión no se muestra entonces en Firefox cuando solo el servidor no está disponible.",
       "matchSpeakersAcrossChunksDesc": "Si está activado, un hablante de una grabación transcrita por fragmentos conserva la etiqueta de un fragmento anterior cuando coinciden los embeddings de voz devueltos por el servicio de transcripción. Desactívelo para numerar por separado a los hablantes de cada fragmento.",
       "transcriptCorrectionsDesc": "Si está activado, las correcciones automáticas de la transcripción de una cuenta se aplican a sus grabaciones nuevas y a las que se vuelven a transcribir, y cada usuario puede editar las reglas en la página de la cuenta. Si está desactivado, las reglas guardadas se conservan y no se aplican.",
-      "localSpeakerEmbeddingsDesc": "Si está activado, los embeddings de voz se calculan en este servidor para las grabaciones cuyo servicio de transcripción devuelve etiquetas de hablante sin embeddings. Los embeddings se usan para los perfiles de voz y para identificar a los hablantes entre fragmentos. Desactivado de forma predeterminada: un embedding de voz es un dato biométrico, y el ajuste se aplica a las grabaciones de todos los usuarios. Al desactivarlo, los embeddings y perfiles de voz existentes se conservan."
+      "localSpeakerEmbeddingsDesc": "Si está activado, los embeddings de voz se calculan en este servidor para las grabaciones cuyo servicio de transcripción devuelve etiquetas de hablante sin embeddings. Los embeddings se usan para los perfiles de voz y para identificar a los hablantes entre fragmentos. Desactivado de forma predeterminada: un embedding de voz es un dato biométrico, y el ajuste se aplica a las grabaciones de todos los usuarios. Al desactivarlo, los embeddings y perfiles de voz existentes se conservan.",
+      "meetingCalendarEnabledDesc": "Permite que quienes pueden enviar bots de reuniones conecten su calendario de Outlook, para que el bot se una solo a sus reuniones. Requiere el registro de la aplicación de Microsoft (MS_CALENDAR_*).",
+      "meetingCalendarLeadSecondsDesc": "Segundos antes del inicio de una reunión del calendario en que se envía su bot (0 a 600)."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",
@@ -4500,7 +4503,17 @@
       "meeting_bot_not_found": "Bot de reuniones no encontrado",
       "meeting_notes_closed": "Las notas de esta reunión ya están en su grabación.",
       "invalid_notice": "La opción del aviso en el chat debe ser true o false.",
-      "invalid_signature": "La firma del webhook no es válida."
+      "invalid_signature": "La firma del webhook no es válida.",
+      "calendar_not_available": "La conexión del calendario no está disponible en este servidor o para esta cuenta.",
+      "calendar_not_connected": "No hay ningún calendario conectado.",
+      "calendar_state_invalid": "El inicio de sesión del calendario caducó o no empezó en esta página. Vuelva a empezar.",
+      "calendar_consent_denied": "No se concedió el acceso al calendario.",
+      "calendar_scope_missing": "Microsoft no concedió acceso de lectura al calendario. Consulte a su administrador sobre los permisos de la aplicación.",
+      "calendar_provider_error": "No se pudo contactar con Microsoft o rechazó la solicitud. Inténtelo más tarde.",
+      "calendar_meeting_not_found": "Esta reunión no está en la lista de su calendario.",
+      "invalid_calendar_mode": "Selección de reuniones desconocida.",
+      "invalid_calendar_keyword": "La palabra clave puede tener como máximo 50 caracteres.",
+      "invalid_calendar_choice": "La opción de una reunión debe ser auto, on u off."
     },
     "apiMessage": {
       "accountUpdated": "Datos de la cuenta actualizados",
@@ -5130,6 +5143,73 @@
       "provider_error": "El servicio de bots de reunión no respondió. Inténtelo más tarde.",
       "generic": "No se pudo iniciar el bot.",
       "network": "Sin conexión con el servidor."
+    }
+  },
+  "meetingCalendar": {
+    "title": "Calendario de Outlook",
+    "intro": "Conecte su calendario de Outlook y Speakr enviará el bot de reuniones a sus reuniones poco antes de que empiecen. La grabación llega a su cuenta. Speakr solo lee su calendario.",
+    "notConnected": "No hay ningún calendario conectado.",
+    "connect": "Conectar calendario de Outlook",
+    "reconnect": "Volver a conectar",
+    "disconnect": "Desconectar",
+    "disconnectConfirm": "¿Desconectar su calendario? Los bots que ya están en reuniones se quedan; no se envían bots nuevos desde el calendario.",
+    "connected": "Conectado",
+    "connectedAs": "Conectado: {{account}}",
+    "lastSync": "Última comprobación: {{time}}",
+    "neverSynced": "Aún no comprobado. La primera comprobación llega en un minuto.",
+    "connectionStatus": {
+      "reauth_required": "Microsoft ya no acepta la conexión. Vuelva a conectar su calendario.",
+      "error": "La última comprobación de su calendario falló. Speakr lo intenta de nuevo cada minuto."
+    },
+    "notice": "Avise a los demás participantes de que la reunión se graba. El bot espera en la sala de espera hasta que alguien lo admita.",
+    "modeTitle": "Qué reuniones reciben el bot",
+    "mode": {
+      "off": "Ninguna, solo las reuniones que active abajo",
+      "all": "Todas las reuniones en línea",
+      "organizer": "Solo las reuniones que organizo",
+      "internal_organizer": "Solo las reuniones organizadas por alguien de mi organización",
+      "keyword": "Solo las reuniones con una palabra clave en el asunto o el texto"
+    },
+    "keyword": "Palabra clave",
+    "keywordHelp": "Por ejemplo #speakr. No distingue mayúsculas de minúsculas.",
+    "save": "Guardar",
+    "saved": "Guardado",
+    "upcomingTitle": "Próximas reuniones",
+    "upcomingHelp": "Las próximas {{hours}} horas de su calendario. Un cambio aquí se aplica desde la siguiente comprobación, en un minuto.",
+    "noMeetings": "No hay reuniones en este periodo.",
+    "untitled": "(sin asunto)",
+    "organizer": "Organizador: {{name}}",
+    "attendees": "Asistentes: {{names}}",
+    "moreAttendees": "+{{count}} más",
+    "fewerAttendees": "Mostrar menos",
+    "choiceLabel": "Bot para esta reunión",
+    "choice": {
+      "auto": "Según lo elegido arriba",
+      "on": "Enviar el bot",
+      "off": "Sin bot"
+    },
+    "status": {
+      "botJoins": "El bot se une",
+      "noBot": "Sin bot",
+      "noLink": "Sin enlace de reunión",
+      "seriesPaused": "En pausa: el bot no fue admitido tres veces seguidas",
+      "retrying": "El bot aún no pudo unirse; Speakr lo vuelve a intentar"
+    },
+    "state": {
+      "sent": "Bot enviado",
+      "recorded": "Grabada",
+      "not_admitted": "No admitido",
+      "failed": "Error",
+      "missed": "No se envió ningún bot"
+    },
+    "reason": {
+      "late": "el inicio ya había pasado",
+      "bot_removed": "el bot ya no se conoce"
+    },
+    "resume": "Reanudar la serie",
+    "loadError": "No se pudo cargar el calendario.",
+    "result": {
+      "connected": "Su calendario está conectado."
     }
   },
   "recorderWords": "grabadora, grabador, grabación, grabacion, grabando"

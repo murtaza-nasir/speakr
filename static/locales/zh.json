@@ -394,7 +394,8 @@
     "transcriptTemplates": "转录模板",
     "preferences": "偏好设置",
     "webhooks": "Webhook",
-    "display": "显示"
+    "display": "显示",
+    "calendar": "日历"
   },
   "admin": {
     "title": "管理员",
@@ -574,7 +575,9 @@
       "firefoxDirectPagesDesc": "启用后，Firefox 在联网时会自行加载 Speakr 的页面。适用于 Speakr 使用私有地址，且在 Firefox 中访问公共页面后（例如 SSO 登录后）页面加载不完整的情况。此时如果只是服务器无法访问，Firefox 中不会显示离线录音器。",
       "matchSpeakersAcrossChunksDesc": "启用后，分块转录的录音中，当转录服务返回的声音嵌入向量匹配时，说话人沿用之前分块中的标签。关闭后，每个分块的说话人单独编号。",
       "transcriptCorrectionsDesc": "启用后，账户的自动纠正规则会应用于其新转写和重新转写的录音，每位用户都可以在账户页面编辑规则。关闭后，已保存的规则会保留，但不会应用。",
-      "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。默认关闭：声音嵌入向量属于生物特征数据，此设置适用于所有用户的录音。关闭后，已有的嵌入向量和声纹档案会保留。"
+      "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。默认关闭：声音嵌入向量属于生物特征数据，此设置适用于所有用户的录音。关闭后，已有的嵌入向量和声纹档案会保留。",
+      "meetingCalendarEnabledDesc": "允许可发送会议机器人的用户连接其 Outlook 日历，机器人会自动加入他们的会议。需要 Microsoft 应用注册（MS_CALENDAR_*）。",
+      "meetingCalendarLeadSecondsDesc": "日历会议开始前多少秒发送机器人（0 到 600）。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -4500,7 +4503,17 @@
       "meeting_bot_not_found": "未找到会议机器人",
       "meeting_notes_closed": "此会议的笔记现已在其录音中。",
       "invalid_notice": "聊天通知设置必须为 true 或 false。",
-      "invalid_signature": "Webhook 签名无效。"
+      "invalid_signature": "Webhook 签名无效。",
+      "calendar_not_available": "此服务器或此账户无法使用日历连接。",
+      "calendar_not_connected": "未连接日历。",
+      "calendar_state_invalid": "日历登录已过期或不是从此页面开始的。请重新开始。",
+      "calendar_consent_denied": "未授予日历访问权限。",
+      "calendar_scope_missing": "Microsoft 未授予日历的读取权限。请向管理员询问该应用的权限。",
+      "calendar_provider_error": "无法连接 Microsoft，或请求被拒绝。请稍后再试。",
+      "calendar_meeting_not_found": "此会议不在您的日历列表中。",
+      "invalid_calendar_mode": "未知的会议选择。",
+      "invalid_calendar_keyword": "关键词最多 50 个字符。",
+      "invalid_calendar_choice": "会议的选择必须是 auto、on 或 off。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -5130,6 +5143,73 @@
       "provider_error": "会议机器人服务没有响应。请稍后再试。",
       "generic": "无法启动机器人。",
       "network": "无法连接服务器。"
+    }
+  },
+  "meetingCalendar": {
+    "title": "Outlook 日历",
+    "intro": "连接您的 Outlook 日历后，Speakr 会在会议开始前不久自动把会议机器人派到您的会议。录音保存到您的账户。Speakr 只读取您的日历。",
+    "notConnected": "未连接日历。",
+    "connect": "连接 Outlook 日历",
+    "reconnect": "重新连接",
+    "disconnect": "断开连接",
+    "disconnectConfirm": "断开日历连接？已在会议中的机器人会保留；不会再从日历发送新的机器人。",
+    "connected": "已连接",
+    "connectedAs": "已连接：{{account}}",
+    "lastSync": "上次检查：{{time}}",
+    "neverSynced": "尚未检查。第一次检查将在一分钟内进行。",
+    "connectionStatus": {
+      "reauth_required": "Microsoft 不再接受此连接。请重新连接您的日历。",
+      "error": "上次检查日历失败。Speakr 每分钟重试一次。"
+    },
+    "notice": "请告知其他参与者会议正在录制。机器人会在等候室等待，直到有人允许它进入。",
+    "modeTitle": "哪些会议派出机器人",
+    "mode": {
+      "off": "不派出，只有我在下方开启的会议",
+      "all": "所有在线会议",
+      "organizer": "仅我组织的会议",
+      "internal_organizer": "仅由我所在组织的人组织的会议",
+      "keyword": "仅主题或正文中含有关键词的会议"
+    },
+    "keyword": "关键词",
+    "keywordHelp": "例如 #speakr。不区分大小写。",
+    "save": "保存",
+    "saved": "已保存",
+    "upcomingTitle": "即将召开的会议",
+    "upcomingHelp": "您日历中接下来 {{hours}} 小时。在此处的更改将在下一次检查时（一分钟内）生效。",
+    "noMeetings": "此时间段内没有会议。",
+    "untitled": "（无主题）",
+    "organizer": "组织者：{{name}}",
+    "attendees": "参与者：{{names}}",
+    "moreAttendees": "另外 {{count}} 人",
+    "fewerAttendees": "收起",
+    "choiceLabel": "此会议的机器人",
+    "choice": {
+      "auto": "按上方选择",
+      "on": "派出机器人",
+      "off": "不派出机器人"
+    },
+    "status": {
+      "botJoins": "机器人将加入",
+      "noBot": "无机器人",
+      "noLink": "没有会议链接",
+      "seriesPaused": "已暂停：机器人连续三次未被允许进入",
+      "retrying": "机器人尚未能加入；Speakr 正在重试"
+    },
+    "state": {
+      "sent": "已派出机器人",
+      "recorded": "已录制",
+      "not_admitted": "未被允许进入",
+      "failed": "失败",
+      "missed": "未派出机器人"
+    },
+    "reason": {
+      "late": "开始时间已过",
+      "bot_removed": "该机器人已不存在"
+    },
+    "resume": "恢复系列会议",
+    "loadError": "无法加载日历。",
+    "result": {
+      "connected": "您的日历已连接。"
     }
   },
   "recorderWords": "录音, 录制, 记录"

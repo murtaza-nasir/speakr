@@ -8,7 +8,8 @@ Three events end access that existed before them:
     a first link to an external identity by email address (SSO, LDAP)
         Whoever registered the address first may be another person, so what
         that person could still use is ended: password, reset and verification
-        links, sessions, API tokens, webhooks and push subscriptions.
+        links, sessions, API tokens, webhooks, push subscriptions and the
+        connected calendar.
 
 No function commits. Webhooks are disabled and kept, so that their owner can
 turn them on again.
@@ -47,6 +48,7 @@ def end_access_before_link(user):
     by email address to an external identity."""
     from src.models import PushSubscription, Webhook
     from src.services import login_lock
+    from src.services.meeting_calendar import service as meeting_calendar
 
     user.password = None
     user.password_reset_token = None
@@ -58,3 +60,5 @@ def end_access_before_link(user):
     Webhook.query.filter_by(user_id=user.id, enabled=True).update(
         {Webhook.enabled: False}, synchronize_session='fetch')
     PushSubscription.query.filter_by(user_id=user.id).delete(synchronize_session='fetch')
+    # It would go on sending bots to the meetings of the person who connected it.
+    meeting_calendar.remove_connection(user, 'account_linked', actor_kind='system')

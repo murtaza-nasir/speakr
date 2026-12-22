@@ -1109,6 +1109,7 @@ from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
 from src.api.recording_sessions import recording_sessions_bp
 from src.api.webhooks import webhooks_bp
 from src.api.meeting_bots import meeting_bots_bp
+from src.api.meeting_calendar import meeting_calendar_bp
 
 # Database initialization (extracted to src/init_db.py)
 from src.init_db import initialize_database
@@ -1189,6 +1190,10 @@ csrf.exempt(webhooks_bp)
 app.register_blueprint(meeting_bots_bp)
 from src.api.meeting_bots import meeting_bot_webhook as _meeting_bot_webhook_view
 csrf.exempt(_meeting_bot_webhook_view)
+
+# Meeting calendar: the SPA routes keep CSRF; the two GET routes of the
+# Microsoft sign-in change no data but the pending sign-in of the session.
+app.register_blueprint(meeting_calendar_bp)
 
 # PWA Web Share Target (issue #285): the native share sheet cannot round-trip
 # a CSRF token, so the share-target endpoint is exempted. Authentication still

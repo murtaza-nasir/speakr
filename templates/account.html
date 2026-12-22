@@ -286,6 +286,11 @@
                     <a href="#" id="tab-tokens" class="tab">
                         <i class="fas fa-key"></i><span data-i18n="accountTabs.apiTokens">API tokens</span>
                     </a>
+                    {% if meeting_calendar_available %}
+                    <a href="#" id="tab-calendar" class="tab">
+                        <i class="fas fa-calendar-check"></i><span data-i18n="accountTabs.calendar">Calendar</span>
+                    </a>
+                    {% endif %}
                     <a href="#" id="tab-webhooks" class="tab">
                         <i class="fas fa-link"></i><span data-i18n="accountTabs.webhooks">Webhooks</span>
                     </a>
@@ -2028,6 +2033,67 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                       </div>
                       <div class="tab-footer"></div>
                     </div>
+
+                    <!-- Meeting calendar: an Outlook calendar sends the meeting bot to the
+                         user's meetings (src/services/meeting_calendar/). The server
+                         decides whether the tab is there; its content is built from
+                         GET /api/meeting-calendar by static/js/account/meeting-calendar.js.
+                         Meeting titles come from the calendar and are set as text only. -->
+                    {% if meeting_calendar_available %}
+                    <div id="content-calendar" class="hidden tab-content">
+                      <div class="tab-scroll">
+                        <div class="space-y-6 max-w-3xl">
+                            <div>
+                                <h2 class="text-2xl font-semibold text-[var(--text-primary)]" data-i18n="meetingCalendar.title">Outlook calendar</h2>
+                                <p class="text-sm text-[var(--text-muted)] mt-1" data-i18n="meetingCalendar.intro">Connect your Outlook calendar and Speakr sends the meeting bot to your meetings by itself, shortly before they start. The recording lands in your account. Speakr only reads your calendar.</p>
+                            </div>
+
+                            <div id="calendarConnection" class="p-4 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md space-y-3">
+                                <p id="calendarStatusText" class="text-sm text-[var(--text-primary)]" data-i18n="common.loading">Loading…</p>
+                                <p id="calendarStatusDetail" class="text-xs text-[var(--text-muted)]" hidden></p>
+                                <p id="calendarError" class="text-sm text-[var(--text-danger)]" role="alert" hidden></p>
+                                <div class="flex flex-wrap gap-2">
+                                    <a id="calendarConnectBtn" href="/calendar/microsoft/connect" hidden
+                                       class="inline-flex items-center gap-2 px-3 py-2 bg-[var(--bg-button)] text-[var(--text-button)] rounded-md hover:bg-[var(--bg-button-hover)] text-sm">
+                                        <i class="fab fa-microsoft"></i><span id="calendarConnectLabel" data-i18n="meetingCalendar.connect">Connect Outlook calendar</span>
+                                    </a>
+                                    <button type="button" id="calendarDisconnectBtn" hidden
+                                            class="inline-flex items-center gap-2 px-3 py-2 border border-[var(--border-secondary)] text-[var(--text-primary)] rounded-md hover:bg-[var(--bg-secondary)] text-sm">
+                                        <i class="fas fa-unlink"></i><span data-i18n="meetingCalendar.disconnect">Disconnect</span>
+                                    </button>
+                                </div>
+                                <p class="text-xs text-[var(--text-light)]" data-i18n="meetingCalendar.notice">Tell the other participants that the meeting is recorded. The bot waits in the lobby until someone admits it.</p>
+                            </div>
+
+                            <form id="calendarSettingsForm" class="space-y-3" hidden>
+                                <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide" data-i18n="meetingCalendar.modeTitle">Which meetings get the bot</h3>
+                                <div id="calendarModes" class="space-y-2" role="radiogroup" aria-labelledby="calendarModesLabel">
+                                    <span id="calendarModesLabel" class="sr-only" data-i18n="meetingCalendar.modeTitle">Which meetings get the bot</span>
+                                    <label class="flex items-start gap-2 text-sm text-[var(--text-primary)]"><input type="radio" name="calendarMode" value="off" class="mt-1"> <span data-i18n="meetingCalendar.mode.off">None, only the meetings I switch on below</span></label>
+                                    <label class="flex items-start gap-2 text-sm text-[var(--text-primary)]"><input type="radio" name="calendarMode" value="all" class="mt-1"> <span data-i18n="meetingCalendar.mode.all">All online meetings</span></label>
+                                    <label class="flex items-start gap-2 text-sm text-[var(--text-primary)]"><input type="radio" name="calendarMode" value="organizer" class="mt-1"> <span data-i18n="meetingCalendar.mode.organizer">Only meetings I organize</span></label>
+                                    <label class="flex items-start gap-2 text-sm text-[var(--text-primary)]"><input type="radio" name="calendarMode" value="internal_organizer" class="mt-1"> <span><span data-i18n="meetingCalendar.mode.internal_organizer">Only meetings organized by someone of my organization</span> <span id="calendarDomains" class="text-xs text-[var(--text-muted)]"></span></span></label>
+                                    <label class="flex items-start gap-2 text-sm text-[var(--text-primary)]"><input type="radio" name="calendarMode" value="keyword" class="mt-1"> <span data-i18n="meetingCalendar.mode.keyword">Only meetings with a keyword in the subject or text</span></label>
+                                </div>
+                                <div id="calendarKeywordRow" hidden>
+                                    <label for="calendarKeyword" class="block text-sm font-medium text-[var(--text-muted)]" data-i18n="meetingCalendar.keyword">Keyword</label>
+                                    <input type="text" id="calendarKeyword" maxlength="50" autocomplete="off" spellcheck="false" placeholder="#speakr"
+                                           class="mt-1 block w-full max-w-xs px-3 py-2 border border-[var(--border-secondary)] rounded-md shadow-sm focus:outline-none focus:ring-[var(--border-focus)] focus:border-[var(--border-focus)] sm:text-sm bg-[var(--bg-input)] text-[var(--text-primary)]">
+                                    <p class="text-xs text-[var(--text-light)] mt-1" data-i18n="meetingCalendar.keywordHelp">For example #speakr. Upper and lower case do not matter.</p>
+                                </div>
+                                <button type="submit" class="px-3 py-2 bg-[var(--bg-button)] text-[var(--text-button)] rounded-md hover:bg-[var(--bg-button-hover)] text-sm" data-i18n="meetingCalendar.save">Save</button>
+                            </form>
+
+                            <div id="calendarMeetingsSection" class="space-y-2" hidden>
+                                <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide" data-i18n="meetingCalendar.upcomingTitle">Coming meetings</h3>
+                                <p id="calendarUpcomingHelp" class="text-xs text-[var(--text-light)]"></p>
+                                <ul id="calendarMeetings" class="divide-y divide-[var(--border-secondary)] border border-[var(--border-secondary)] rounded-md overflow-hidden"></ul>
+                                <p id="calendarMeetingsEmpty" class="text-sm text-[var(--text-muted)]" data-i18n="meetingCalendar.noMeetings" hidden>No meetings in this time.</p>
+                            </div>
+                        </div>
+                      </div>
+                    </div>
+                    {% endif %}
 
                     <!-- Webhooks Tab Content -->
                     <div id="content-webhooks" class="hidden tab-content">
