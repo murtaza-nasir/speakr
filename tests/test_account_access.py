@@ -36,6 +36,19 @@ def _random_versions(monkeypatch):
     monkeypatch.setattr(user_module, '_first_session_version', user_module._first_session_version.original)
 
 
+@pytest.fixture(autouse=True)
+def _no_administrators_left():
+    """Later tests count the notices of all administrators."""
+    with app.app_context():
+        before = {i for (i,) in db.session.query(User.id).filter(User.is_admin.is_(True))}
+    yield
+    with app.app_context():
+        for user in User.query.filter(User.is_admin.is_(True)):
+            if user.id not in before:
+                user.is_admin = False
+        db.session.commit()
+
+
 def _account(**fields):
     s = uuid.uuid4().hex[:8]
     fields.setdefault('password', bcrypt.generate_password_hash(PASSWORD).decode())

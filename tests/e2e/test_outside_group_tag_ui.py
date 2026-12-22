@@ -3,8 +3,8 @@ group the owner is not in.
 
 Setup, through the app's own HTTP API: internal sharing on, a user B, a
 group with B as its admin (the seeded admin is not a member), a group tag of
-that group made by B, an edit share of the admin's seeded meeting recording
-with B, and the tag put on the recording by B. The admin then opens the
+that group made by B, a share of the admin's seeded meeting recording with B
+(edit and re-share, which a group tag needs), and the tag put on the recording by B. The admin then opens the
 recording list and the recording: the tag shows as a marked chip in the
 list row and in the recording's tags, and the Edit Tags dialog removes it
 through DELETE /api/recordings/<id>/tags/<tag id>. Afterwards the tag, the
@@ -89,7 +89,7 @@ def world():
         r = admin.api("POST", f"/api/admin/groups/{w['group']}/members", {"user_id": user["id"], "role": "admin"})
         assert r.status == 201, f"member: {r.status} {r.text()}"
         r = admin.api("POST", f"/api/recordings/{w['rec']}/share-internal",
-                      {"user_id": user["id"], "can_edit": True, "can_reshare": False})
+                      {"user_id": user["id"], "can_edit": True, "can_reshare": True})
         assert r.ok, f"share: {r.status} {r.text()}"
         b = Session(browser, user["email"], user["password"])
         w["b"] = b
