@@ -239,7 +239,7 @@ def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page
     candidates, _ = candidate_query(user, terms, fields, **filters)
     deferred = [
         Recording.transcription_translation, Recording.speaker_embeddings,
-        Recording.speaker_label_map, Recording.prompt_variables,
+        Recording.speaker_label_map, Recording.meeting_speakers, Recording.prompt_variables,
         Recording.resolved_hotwords, Recording.resolved_initial_prompt,
         Recording.summary_prompt_used, Recording.summary_prompt_source_name,
     ]

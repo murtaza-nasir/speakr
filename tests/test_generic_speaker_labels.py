@@ -422,7 +422,7 @@ def test_auto_labelling_never_offers_or_accepts_a_label(world):
     rec = world['recording'](embeddings=False)
     seen = {}
 
-    def fake_identify(data, user_id, candidate_names=None):
+    def fake_identify(data, user_id, candidate_names=None, recording=None):
         seen['candidates'] = list(candidate_names)
         return {'SPEAKER_00': 'Dana Lee', 'SPEAKER_01': ''}
 

@@ -916,7 +916,7 @@ def auto_identify_speakers(recording_id, *, include_error_detail=True):
         if not isinstance(transcription_data, list):
             return jsonify(api_error('transcription_format_unsupported_for_identification')), 400
 
-        speaker_map = identify_speakers_from_transcript(transcription_data, current_user.id)
+        speaker_map = identify_speakers_from_transcript(transcription_data, current_user.id, recording=recording)
 
         if not speaker_map:
             return jsonify(api_error('no_speakers_in_transcription')), 400

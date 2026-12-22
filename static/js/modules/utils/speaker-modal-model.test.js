@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     parseModalSegments, computeSpeakerStats, orderSpeakers, splitMinorSpeakers,
     buildNameOptions, differingVoiceMatch, findSavedSpelling, playingSegmentPosition, turnStarts,
-    formatClock, mergeSpeakerSegments,
+    formatClock, meetingHintText, meetingNameOptions, mergeSpeakerSegments,
 } from './speaker-modal-model.js';
 
 const seg = (speaker, start, end, sentence = 'x') => ({ speaker, start_time: start, end_time: end, sentence });
@@ -205,5 +205,32 @@ describe('buildNameOptions and diarization labels', () => {
     it('keeps names that only contain the word', () => {
         const options = buildNameOptions({ saved: [{ name: 'Speaker Johnson' }, { name: 'Guest 1' }, { name: 'A' }] });
         expect(options.map((o) => o.name)).toEqual(['Speaker Johnson', 'Guest 1', 'A']);
+    });
+});
+
+describe('meeting hints', () => {
+    const single = { kind: 'single', name: 'Alice Example', share: 92, names: ['Alice Example'] };
+    const shared = { ...single, kind: 'shared' };
+    const mixed = { kind: 'mixed', name: 'Alice Example', share: 50, names: ['Alice Example', 'Bob Sample'] };
+
+    it('says what kind of evidence it is', () => {
+        expect(meetingHintText(single)).toEqual({ key: 'speakerModal.meetingHint', params: { name: 'Alice Example', share: 92 } });
+        expect(meetingHintText(shared).key).toBe('speakerModal.meetingHintShared');
+        expect(meetingHintText(mixed)).toEqual({ key: 'speakerModal.meetingHintMixed', params: { first: 'Alice Example', second: 'Bob Sample' } });
+        expect(meetingHintText(undefined)).toBe(null);
+        expect(meetingHintText({ kind: 'new' })).toBe(null);
+    });
+
+    it('offers its names after the voice matches and before the saved speakers', () => {
+        const options = buildNameOptions({
+            voice: [{ name: 'Carol', similarity: 80 }, { name: 'alice example', similarity: 70 }],
+            meeting: meetingNameOptions(mixed),
+            saved: [{ name: 'Bob Sample', use_count: 3 }, { name: 'Dora', use_count: 1 }],
+        });
+        expect(options.map(o => [o.name, o.source])).toEqual([
+            ['Carol', 'voice'], ['alice example', 'voice'], ['Bob Sample', 'meeting'], ['Dora', 'saved'],
+        ]);
+        expect(meetingNameOptions(single)).toEqual([{ name: 'Alice Example', share: 92 }]);
+        expect(meetingNameOptions(undefined)).toEqual([]);
     });
 });

@@ -646,6 +646,7 @@ def run_fetch(recording, params):
             raise MeetingBotFetchError(str(e), permanent=e.permanent)
         path = part[:-len('.part')] + extension
         os.replace(part, path)
+        _store_speaker_activity(adapter, bot, recording)
         form = {'title': bot.title or '', 'meeting_date': utc_iso(bot.recording_started_at) or ''}
         if bot.notes:
             form['notes'] = bot.notes
@@ -685,6 +686,25 @@ def run_fetch(recording, params):
     body = response.get_json(silent=True) or {}
     code = body.get('code') or f'HTTP {status}'
     raise MeetingBotFetchError(f"The meeting audio could not be stored ({code})", permanent=400 <= status < 500)
+
+
+def _store_speaker_activity(adapter, bot, recording):
+    """Keep who the platform showed as speaking, for the naming of the voices.
+
+    Stored before the audio is ingested, because that queues the transcription
+    that reads it. It is a hint: without it the recording is complete, so no
+    failure here stops the job.
+    """
+    try:
+        activity = adapter.speaker_activity(bot.provider_handle)
+        if activity:
+            recording.meeting_speakers = activity
+            db.session.commit()
+    except ProviderError as e:
+        logger.info(f"Meeting bot {bot.id}: participants not read: {e}")
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f"Meeting bot {bot.id}: participants not stored ({type(e).__name__})")
 
 
 def _settle_done(bot):

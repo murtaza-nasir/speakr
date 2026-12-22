@@ -55,6 +55,10 @@ LEGACY_MAX_WEIGHT = 5.0
 DEFAULT_SUGGESTION_THRESHOLD = 0.60
 DEFAULT_AUTO_LABEL_THRESHOLDS = {'low': 0.3, 'medium': 0.6, 'high': 0.8}
 AMBIGUITY_MARGIN = 0.05
+# How far below the threshold a voice match may be when the meeting platform
+# showed the same person speaking at the time, and the lowest such match.
+MEETING_HINT_SUPPORT = 0.05
+MEETING_HINT_FLOOR = 0.3
 # Within one recording, compare each chunk with the voices heard so far. This
 # is the lowest similarity ever taken as the same voice; chunk_match_threshold()
 # raises it to the calibrated threshold of the embedding space.
@@ -745,8 +749,15 @@ def auto_label_map(recording, user, threshold):
     Labels with too little speech are skipped, as is any label whose two best
     candidates are within AMBIGUITY_MARGIN. The remaining pairs are assigned
     greedily from the most similar down, so no person gets two labels.
+
+    For a meeting recorded by a bot, the participant the platform showed as
+    speaking can settle such a tie, or support a match just below the
+    threshold when it is the best one. It decides nothing else: a clear voice
+    match of another person stands, a close one is left open, and without a
+    voice match no name is given.
     """
     import json
+    from src.services.meeting_speaker_hints import confirming_names, name_key
     embeddings = load_embeddings(recording)
     if not embeddings:
         return {}
@@ -754,13 +765,31 @@ def auto_label_map(recording, user, threshold):
         seconds = speech_seconds_by_label(json.loads(recording.transcription or '[]'))
     except (TypeError, ValueError):
         seconds = None
+    hints = confirming_names(recording)
+    supported_threshold = min(threshold, max(MEETING_HINT_FLOOR, threshold - MEETING_HINT_SUPPORT))
     candidates = []
     for label, vector in embeddings.items():
         if not enough_speech(seconds, label):
             continue
-        matches = find_matches(vector, user.id, recording.speaker_embeddings_space_id, threshold)
+        hint = hints.get(label)
+        matches = find_matches(vector, user.id, recording.speaker_embeddings_space_id,
+                               supported_threshold if hint else threshold)
         if not matches:
             continue
+        if hint:
+            tied = [m for m in matches
+                    if (matches[0]['similarity'] - m['similarity']) / 100.0 <= AMBIGUITY_MARGIN]
+            supported = [m for m in tied if name_key(m['name']) == hint]
+            if len(supported) == 1 and (len(tied) > 1 or supported[0]['similarity'] / 100.0 < threshold):
+                m = supported[0]
+                # Below the threshold only as the best match: a hint for the
+                # second best leaves the voice open.
+                if m is matches[0] or m['similarity'] / 100.0 >= threshold:
+                    candidates.append((m['similarity'], label, m['speaker_id'], m['name']))
+                continue
+            matches = [m for m in matches if m['similarity'] / 100.0 >= threshold]
+            if not matches:
+                continue
         if len(matches) >= 2 and (matches[0]['similarity'] - matches[1]['similarity']) / 100.0 <= AMBIGUITY_MARGIN:
             continue
         for m in matches:

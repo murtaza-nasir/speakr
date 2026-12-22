@@ -810,6 +810,9 @@ def _run_migrations(app, engine):
         add_column('recording', 'speaker_embeddings_space_id', 'INTEGER')
         add_column('recording', 'speaker_label_map', 'JSON')
 
+        # What a meeting bot reported about who was shown speaking.
+        add_column('recording', 'meeting_speakers', 'JSON')
+
         # Archive hides a recording from the main list without deleting
         # anything. Per user, like inbox and star (#394).
         add_column('recording', 'is_archived', 'BOOLEAN DEFAULT 0')

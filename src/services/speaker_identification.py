@@ -18,7 +18,7 @@ CONTEXTUAL_SPEAKER_SYSTEM_MESSAGE = (
 )
 
 
-def identify_speakers_from_transcript(transcription_data, user_id, candidate_names=None):
+def identify_speakers_from_transcript(transcription_data, user_id, candidate_names=None, recording=None):
     """
     Identify speakers in a transcription using an LLM.
 
@@ -30,6 +30,9 @@ def identify_speakers_from_transcript(transcription_data, user_id, candidate_nam
             no voice embeddings), the model may only assign these exact names or
             an empty string, and the prompt switches to a prefix-cache-friendly
             transcript-first layout with an admin-editable guidance suffix.
+        recording: Optional recording the transcript belongs to. What a meeting
+            bot reported about its participants is added to the prompt as a hint
+            to check (services/meeting_speaker_hints.py).
 
     Returns:
         dict mapping original speaker labels to identified names.
@@ -90,6 +93,13 @@ def identify_speakers_from_transcript(transcription_data, user_id, candidate_nam
     # is admin-editable (see DEFAULT_CONTEXTUAL_SPEAKER_PROMPT).
     candidates = [str(name).strip() for name in (candidate_names or []) if str(name).strip()]
 
+    meeting_hints = ''
+    if recording is not None:
+        from src.services.meeting_speaker_hints import prompt_text
+        meeting_hints = prompt_text(recording, speaker_to_label)
+        if meeting_hints:
+            meeting_hints += "\n\n"
+
     if candidates:
         from src.config.prompts import DEFAULT_CONTEXTUAL_SPEAKER_PROMPT
         from src.tasks.processing import prefix_cache_flags
@@ -107,6 +117,7 @@ def identify_speakers_from_transcript(transcription_data, user_id, candidate_nam
             f"{guidance}\n\n"
             f"Known speaker profiles you may assign: {', '.join(candidates)}\n"
             f"Speakers to identify: {', '.join(speaker_labels)}\n\n"
+            f"{meeting_hints}"
             "Respond with a single JSON object whose keys are the speaker labels and whose "
             "values are the assigned profile name (copied exactly from the list above) or an "
             'empty string "" when no profile clearly matches.\n\n'
@@ -117,6 +128,10 @@ def identify_speakers_from_transcript(transcription_data, user_id, candidate_nam
             "}\n\n"
             "JSON Response:\n"
         )
+        # This path applies its answer without anybody checking it.
+        if meeting_hints:
+            suffix = suffix.replace(meeting_hints, meeting_hints.rstrip() + (
+                " This information alone is no reason to assign a profile.\n\n"), 1)
         # Reuses the shared transcript-first prefix so the layout matches the
         # title/summary calls when prefix caching is enabled; with it off
         # CONTEXTUAL_SPEAKER_SYSTEM_MESSAGE keeps the upstream layout.
@@ -147,7 +162,7 @@ Here is the complete conversation transcript:
 
 Based on the conversation above, identify the most likely real names for the speakers. Pay close attention to how speakers address each other and any names that are mentioned in the dialogue.
 
-Respond with a single JSON object where keys are the speaker labels (e.g., "SPEAKER_01") and values are the identified full names. If a name cannot be determined from the conversation context, use an empty string "".
+{meeting_hints}Respond with a single JSON object where keys are the speaker labels (e.g., "SPEAKER_01") and values are the identified full names. If a name cannot be determined from the conversation context, use an empty string "".
 
 Example format:
 {{
@@ -388,7 +403,7 @@ def apply_contextual_auto_labels(recording, user, identified_speakers=()):
     loaded_created_at = getattr(recording, "created_at", None)
     try:
         speaker_map = identify_speakers_from_transcript(
-            transcription_data, user.id, candidate_names=candidates
+            transcription_data, user.id, candidate_names=candidates, recording=recording
         )
     except Exception as error:
         from src.utils.error_text import log_failure

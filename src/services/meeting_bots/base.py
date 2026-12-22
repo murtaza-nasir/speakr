@@ -244,6 +244,13 @@ class MeetingBotAdapter:
         (with its dot). Raises NotReady while there is nothing to download."""
         raise NotImplementedError
 
+    def speaker_activity(self, handle):
+        """Who was in the meeting and when the platform showed each speaking, as
+        the value for Recording.meeting_speakers (meeting_speaker_hints.build),
+        or None when the provider does not say. Read after fetch_audio; the
+        times are seconds of that audio."""
+        return None
+
     def verify_webhook(self, headers, body):
         """Whether a webhook request (its headers and raw body) is signed with
         the webhook secret. False without a secret."""

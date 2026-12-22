@@ -144,7 +144,7 @@ const norm = (s) => (s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
  * Voice matches come first, duplicates are dropped ignoring case. A name
  * that is a diarization label (SPEAKER_00, "Speaker 1") is never offered.
  */
-export function buildNameOptions({ voice = [], saved = [], query = '', takenNames = [], limit = 8 }) {
+export function buildNameOptions({ voice = [], meeting = [], saved = [], query = '', takenNames = [], limit = 8 }) {
     const q = norm(query);
     const taken = new Set(takenNames.map(norm));
     const seen = new Set();
@@ -157,6 +157,7 @@ export function buildNameOptions({ voice = [], saved = [], query = '', takenName
         out.push({ ...opt, taken: taken.has(key) });
     };
     for (const v of voice) push({ name: v.name, source: 'voice', similarity: v.similarity });
+    for (const m of meeting) push({ name: m.name, source: 'meeting', share: m.share });
     for (const s of saved) push({ name: s.name, source: 'saved', useCount: s.use_count ?? s.useCount ?? 0 });
     const free = out.filter(o => !o.taken);
     const used = out.filter(o => o.taken);
@@ -187,6 +188,30 @@ export function differingVoiceMatch(name, voiceMatches) {
     const matches = voiceMatches || [];
     if (!key || !matches.length) return null;
     return matches.some(m => norm(m.name) === key) ? null : matches[0];
+}
+
+/**
+ * The names the meeting platform offers for a speaker: the participant shown
+ * as speaking, or both for a voice that two participants share.
+ */
+export function meetingNameOptions(hint) {
+    if (!hint) return [];
+    if (hint.kind === 'mixed') return (hint.names || []).map(name => ({ name }));
+    return hint.name ? [{ name: hint.name, share: hint.share }] : [];
+}
+
+/**
+ * The i18n key and parameters of the line that explains a meeting hint, or
+ * null for a hint of an unknown kind.
+ */
+export function meetingHintText(hint) {
+    if (!hint) return null;
+    if (hint.kind === 'single') return { key: 'speakerModal.meetingHint', params: { name: hint.name, share: hint.share } };
+    if (hint.kind === 'shared') return { key: 'speakerModal.meetingHintShared', params: { name: hint.name } };
+    if (hint.kind === 'mixed' && (hint.names || []).length === 2) {
+        return { key: 'speakerModal.meetingHintMixed', params: { first: hint.names[0], second: hint.names[1] } };
+    }
+    return null;
 }
 
 /**

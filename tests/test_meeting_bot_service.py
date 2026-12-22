@@ -553,6 +553,37 @@ def test_ready_audio_creates_one_recording_and_the_fetch_fills_it(users, provide
     assert listed['state'] == 'done' and listed['recording_id'] == rec.id
 
 
+def test_the_participants_are_stored_before_the_transcription_is_queued(users, vexa, monkeypatch):
+    uid = users()
+    bot_id = _send(uid, url=MEET_URL).get_json()['bot']['id']
+    key = 'p_0123456789abcdef01234567'
+    vexa.routes[('GET', '/meetings/4242')] = {**VEX['completed'], 'retained_context_status': 'recorded', 'retained_context': {
+        'schema_version': 1, 'truncated': False, 'participants_dropped': 0, 'speaker_events_dropped': 0,
+        'participants': [{'participant_key': key, 'display_name': 'Bea Room', 'identity_quality': 'ephemeral',
+                          'first_seen_at': '2025-12-05T14:01:00.000Z', 'last_seen_at': '2025-12-05T14:40:00.000Z'}],
+        'speaker_events': [
+            {'seq': 1, 'participant_key': key, 'kind': 'started_speaking', 'at': '2025-12-05T14:01:04.000Z',
+             'source': 'dom-outline'},
+            {'seq': 2, 'participant_key': key, 'kind': 'stopped_speaking', 'at': '2025-12-05T14:01:09.500Z',
+             'source': 'dom-outline'}]}}
+    vexa.routes[('GET', '/recordings')] = VEX['recordings']
+    vexa.routes[('GET', '/recordings/901/master')] = VEX['master']
+    vexa.routes[('GET', '/recordings/901/media/77/raw?type=audio&download=1')] = FakeResponse(200, b'RIFF' + bytes(60))
+    seen = []
+
+    def ingest(*, existing_recording, **_):
+        db.session.refresh(existing_recording)
+        seen.append(existing_recording.meeting_speakers)
+        return {}, 202
+    monkeypatch.setattr('src.api.recordings.ingest_uploaded_recording', ingest)
+    with app.app_context():
+        service.poll_once()
+        rec = db.session.get(Recording, _bot(bot_id).recording_id)
+        service.run_fetch(rec, {'meeting_bot_id': bot_id})
+    assert seen == [{'version': 1, 'source': 'vexa', 'timed': True, 'unknown': [],
+                     'participants': [{'name': 'Bea Room', 'turns': [[4.0, 9.5]]}]}]
+
+
 @pytest.mark.parametrize('replay_on', [False, True])
 def test_meeting_audio_the_user_already_uploaded_still_fills_the_bot_recording(users, provider, mp3, replay_on):
     """replay_duplicate_uploads never applies to a bot: its recording exists

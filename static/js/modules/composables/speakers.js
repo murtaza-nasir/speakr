@@ -18,7 +18,7 @@ export function useSpeakers(state, utils, processedTranscription) {
         newSpeakerSuggestions, loadingNewSpeakerSuggestions, showNewSpeakerSuggestions,
         editingSegmentIndex, editingSpeakerIndex, editedText, editedTranscriptData,
         isAutoIdentifying, currentUserName,
-        voiceSuggestions, loadingVoiceSuggestions
+        voiceSuggestions, loadingVoiceSuggestions, meetingSuggestions
     } = state;
 
     const { showToast, setGlobalError, onChatComplete } = utils;
@@ -124,6 +124,7 @@ export function useSpeakers(state, utils, processedTranscription) {
         isAutoIdentifying.value = false;
         regenerateSummaryAfterSpeakerUpdate.value = true;
         voiceSuggestions.value = {};
+        meetingSuggestions.value = {};
         speakerModalTab.value = 'speakers';  // Reset to speakers tab on mobile
 
         showSpeakerModal.value = true;
@@ -337,12 +338,14 @@ export function useSpeakers(state, utils, processedTranscription) {
 
         loadingVoiceSuggestions.value = true;
         voiceSuggestions.value = {};
+        meetingSuggestions.value = {};
 
         try {
             const response = await fetch(`/speakers/suggestions/${selectedRecording.value.id}`);
             if (!response.ok) throw new Error('Failed to load voice suggestions');
 
             const data = await response.json();
+            meetingSuggestions.value = data.meeting_suggestions || {};
 
             if (data.success && data.suggestions) {
                 // Only keep suggestions that have matches
