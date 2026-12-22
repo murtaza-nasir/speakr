@@ -33,6 +33,9 @@
 //     is part of this file. Both load the requested page again once
 //     the server answers. No page of the server is ever stored: pages embed
 //     user data and CSRF tokens.
+//     Firefox loads its pages itself while it has a network connection (see
+//     PAGES_LEFT_TO_BROWSER); the offline pages are answered there only when
+//     the browser knows that it is offline.
 //   - The recorder's files are stored when the signed-in app asks for them
 //     (the PREPARE_OFFLINE_RECORDER message of
 //     modules/db/offline-recorder-context.js, sent at each online load):
@@ -213,6 +216,17 @@ const isLeftoverScope = (scope) => {
     return false;
   }
 };
+// Firefox's Local Network Access check blocks requests of a page from the
+// public internet to a private address. A page that a worker answered counts
+// there as being from wherever the page before it came. So on a Speakr with
+// a private address, reached over HTTP/2, a page after a public one (the
+// sign-in page of an SSO provider, a link in a web mail) loses many of its
+// requests, and so do its reload and every Speakr page after it. A page that
+// Firefox loads itself counts as being from the server's own address.
+// Neither navigation preload nor a newly built Response changes this. Other
+// browsers are not affected.
+const PAGES_LEFT_TO_BROWSER = / Firefox\/\d/.test((self.navigator && self.navigator.userAgent) || '');
+
 const LEFTOVER = isLeftoverScope(self.registration ? self.registration.scope : `${self.location.origin}/`);
 
 const OFFLINE_HTML = `<!DOCTYPE html>
@@ -531,8 +545,10 @@ self.addEventListener('fetch', (event) => {
     range: request.headers.has('range'),
   }, self.location.origin, VERSION);
 
-  if (route === 'navigate') event.respondWith(navigate(event));
-  else if (route === 'static-cache-first') event.respondWith(cacheFirst(event, route));
+  if (route === 'navigate') {
+    if (PAGES_LEFT_TO_BROWSER && self.navigator.onLine !== false) return;
+    event.respondWith(navigate(event));
+  } else if (route === 'static-cache-first') event.respondWith(cacheFirst(event, route));
   else if (route === 'static-network-first') event.respondWith(networkFirst(event, route));
   // bypass and static-network-only: no respondWith, the browser fetches it.
 });
