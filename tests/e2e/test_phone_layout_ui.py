@@ -233,7 +233,7 @@ class Phone:
 
     def set_theme(self, theme):
         """Save a UI theme in the account (the page takes the account's theme on every load)."""
-        response = self.page.request.post(f"{BASE}/api/user/preferences", headers={"X-CSRFToken": self.csrf(), "Content-Type": "application/json"},
+        response = self.page.request.post(f"{BASE}/api/user/preferences", max_retries=2, headers={"X-CSRFToken": self.csrf(), "Content-Type": "application/json"},
                                           data=json.dumps({"ui_theme": theme}))
         assert response.ok, f"could not save the theme {theme}: HTTP {response.status}"
 
