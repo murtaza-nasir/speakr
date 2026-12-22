@@ -50,7 +50,7 @@ import {
     baseSourceKind, promptsDiffer, runVariables, saveLabel, sourceLabel,
 } from './modules/utils/regenerate-summary.js';
 import { errorTextMatches } from './modules/utils/error-patterns.js';
-import { cancelResult, clockOffsetMs, parseServerInstant as parseQueueInstant, queueFieldsFromJob, settledCancels } from './modules/utils/queue-data.js';
+import { cancelResult, clockOffsetMs, finishedBefore, parseServerInstant as parseQueueInstant, queueFieldsFromJob, settledCancels } from './modules/utils/queue-data.js';
 import { parseServerInstant as parseSharedServerInstant } from './modules/utils/server-instant.js';
 import {
     cancelNeedsConfirm, finishedAgo, formatElapsed, groupQueueItems, queueSummary as summarizeQueue,
@@ -852,8 +852,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Folder Selection
             const availableFolders = ref([]);
             const selectedFolderId = ref(null);
-            const foldersEnabled = ref(false);
-            const filterFolder = ref('');
+            const foldersEnabled = ref(document.getElementById('app')?.dataset.enableFolders === 'True');
+            // The saved folder applies to the first list already.
+            const filterFolder = ref((foldersEnabled.value && localStorage.getItem('selectedFolder')) || '');
             // Folder filter also lists recordings in subfolders (#585); off by default.
             const includeChildFolders = ref(false);
 
@@ -3598,11 +3599,31 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Track completed recording IDs to detect new completions
             const completedRecordingIds = new Set();
+            // The queue also lists the jobs of the last hour. Those that had
+            // finished before this page asked for the list are in it already.
+            const pageStartedAt = Date.now();
 
             // Watch allJobs for completed/failed transitions - update local recordings state
             watch(allJobs, async (jobs) => {
                 let reconcileNeeded = false;
+                let budgetChanged = false;
+                // The full recording, read once per batch and only when it is
+                // open or its row or its upload is on screen; else null.
+                const details = new Map();
+                const shownDetail = async (id) => {
+                    const shown = selectedRecording.value?.id === id
+                        || recordings.value.some(r => r.id === id)
+                        || uploadQueue.value.some(u => u.recordingId === id);
+                    if (!shown) return null;
+                    if (!details.has(id)) {
+                        const response = await fetch(`/api/recordings/${id}`);
+                        details.set(id, response.ok ? await response.json() : null);
+                    }
+                    return details.get(id);
+                };
                 for (const job of jobs) {
+                    if (['completed', 'failed'].includes(job.job_status)
+                        && finishedBefore(job, pageStartedAt + jobQueueClockOffset.value)) continue;
                     // A 'stitch' job is an intermediate step for server-side
                     // recordings (#287): a 'transcribe' job always follows it.
                     // Only the terminal job is the recording's completion. If
@@ -3632,19 +3653,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     if (job.job_status === 'completed' && !completedRecordingIds.has(`${job.job_type}_${job.id}`)) {
                         completedRecordingIds.add(`${job.job_type}_${job.id}`);
+                        budgetChanged = true;
+                        // Completed recording we don't have locally —
+                        // e.g. a merge result, an auto-processed file,
+                        // or one created in another tab. Reconcile.
+                        if (!recordings.value.some(r => r.id === job.recording_id)) reconcileNeeded = true;
                         try {
-                            const fullResponse = await fetch(`/api/recordings/${job.recording_id}`);
-                            if (fullResponse.ok) {
-                                const data = await fullResponse.json();
+                            const data = await shownDetail(job.recording_id);
+                            if (data) {
                                 const idx = recordings.value.findIndex(r => r.id === job.recording_id);
-                                if (idx !== -1) {
-                                    recordings.value[idx] = data;
-                                } else {
-                                    // Completed recording we don't have locally —
-                                    // e.g. a merge result, an auto-processed file,
-                                    // or one created in another tab. Reconcile.
-                                    reconcileNeeded = true;
-                                }
+                                if (idx !== -1) recordings.value[idx] = data;
                                 if (selectedRecording.value?.id === job.recording_id) {
                                     selectedRecording.value = data;
                                 }
@@ -3654,8 +3672,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     queueItem.displayName = data.title || data.original_filename || queueItem.file?.name;
                                     queueItem.status = 'completed';
                                 }
-                                // Refresh token budget
-                                if (typeof loadTokenBudget === 'function') loadTokenBudget();
                             }
                         } catch (err) {
                             console.error(`Error fetching completed recording ${job.recording_id}:`, err);
@@ -3663,9 +3679,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     } else if (job.job_status === 'failed' && !completedRecordingIds.has(`fail_${job.id}`)) {
                         completedRecordingIds.add(`fail_${job.id}`);
                         try {
-                            const failedResponse = await fetch(`/api/recordings/${job.recording_id}`);
-                            if (failedResponse.ok) {
-                                const failedData = await failedResponse.json();
+                            const failedData = await shownDetail(job.recording_id);
+                            if (failedData) {
                                 const idx = recordings.value.findIndex(r => r.id === job.recording_id);
                                 if (idx !== -1) {
                                     recordings.value[idx] = failedData;
@@ -3684,6 +3699,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         }
                     }
                 }
+
+                if (budgetChanged) loadTokenBudget();
 
                 // A merge created a new recording and/or deleted its sources that
                 // our local list doesn't reflect. Reload page 1 (respecting the
@@ -4841,6 +4858,237 @@ document.addEventListener('DOMContentLoaded', async () => {
                     console.warn('[App] share-target query handling failed:', e);
                 }
 
+                // The configuration, the list and the recovery checks run side
+                // by side. The checks read IndexedDB and may ask the server;
+                // the list does not wait for them.
+                const configLoaded = (async () => {
+                    try {
+                        const response = await fetch('/api/config');
+                        if (response.ok) {
+                            const config = await response.json();
+                            maxFileSizeMB.value = config.max_file_size_mb || 250;
+                            maxAttachmentSizeMB.value = config.max_attachment_size_mb;
+                            maxAttachmentsPerRecording.value = config.max_attachments_per_recording;
+                            allowedAttachmentExtensions.value = config.allowed_attachment_extensions;
+                            chunkingEnabled.value = config.chunking_enabled !== false;
+                            chunkingMode.value = config.chunking_mode || 'size';
+                            chunkingLimit.value = config.chunking_limit || 20;
+                            recordingDisclaimer.value = config.recording_disclaimer || '';
+                            uploadDisclaimer.value = config.upload_disclaimer || '';
+                            customBanner.value = config.custom_banner || '';
+                            canDeleteRecordings.value = config.can_delete_recordings !== false;
+                            enableInternalSharing.value = config.enable_internal_sharing === true;
+                            enableAudioRemovedFilter.value = config.enable_audio_removed_filter === true;
+                            showUsernamesInUI.value = config.show_usernames_in_ui === true;
+                            userSearchScope.value = resolveSearchScope(config.user_search_scope, showUsernamesInUI.value);
+                            enableIncognitoMode.value = config.enable_incognito_mode === true;
+                            // What's new after an update: once per account. Every
+                            // release with notes since the one the account last saw
+                            // is listed, newest first (utils/whats-new.js).
+                            const wn = config.whats_new;
+                            if (wn && wn.enabled && wn.release && wn.seen !== wn.release && window.i18n?.items) {
+                                const available = window.i18n.keys ? window.i18n.keys('whatsNew.releases') : [wn.release];
+                                const releases = releasesToShow(available, wn.release, wn.seen)
+                                    .map((key) => ({ key, version: releaseVersion(key),
+                                                     items: window.i18n.items('whatsNew.releases.' + key) }))
+                                    .filter((release) => release.items.length);
+                                if (releases.length) {
+                                    whatsNew.value = { show: true, releases, items: releases[0].items,
+                                        version: String(wn.version || '').replace(/^v/, '').replace(/-.*$/, '') };
+                                }
+                            }
+                            maxConcurrentUploads.value = config.max_concurrent_uploads || 3;
+                            // Video / audio-only upload config. videoRetention from
+                            // the server controls whether the "Keep audio only"
+                            // toggle is shown; max_audio_only_video_size_mb sets
+                            // the larger limit applied to video uploads in
+                            // audio-only mode.
+                            videoRetentionEnabled.value = config.video_retention === true;
+                            if (typeof config.max_audio_only_video_size_mb === 'number') {
+                                maxAudioOnlyVideoSizeMB.value = config.max_audio_only_video_size_mb;
+                            } else if (config.max_audio_only_video_size_mb) {
+                                maxAudioOnlyVideoSizeMB.value = parseInt(config.max_audio_only_video_size_mb, 10) || 1000;
+                            }
+
+                            // Per-upload transcription model dropdown options
+                            // (issue #266). Only set when admin configured at least
+                            // one model in TRANSCRIPTION_MODELS_AVAILABLE.
+                            transcriptionModelOptions.value = Array.isArray(config.transcription_model_options)
+                                ? config.transcription_model_options
+                                : [];
+
+                            // Set user's default transcription language for upload and reprocess forms
+                            if (config.user_transcription_language) {
+                                userTranscriptionLanguage.value = config.user_transcription_language;
+                                uploadLanguage.value = config.user_transcription_language;
+                            }
+
+                            // Capture the user's personal summary prompt and the
+                            // site-wide admin default so the upload form can scan
+                            // them for `{{variable}}` placeholders when no tag /
+                            // folder prompt is active.
+                            userSummaryPrompt.value = config.user_summary_prompt || '';
+                            adminDefaultSummaryPrompt.value = config.admin_default_summary_prompt || '';
+
+                            // Set default incognito mode state if feature enabled and default is true
+                            if (config.enable_incognito_mode && config.incognito_mode_default) {
+                                incognitoMode.value = true;
+                            }
+                        }
+                    } catch (error) {
+                        console.error('Failed to load config:', error);
+                    }
+                })();
+
+                // Detect the ?upload=1 deep-link (inquire mode's "+ New
+                // Recording") BEFORE loading recordings. loadRecordings
+                // auto-selects the last viewed recording via an unawaited
+                // selectRecording(), which sets showUploadModal=false AFTER an
+                // awaited fetch — so a post-load setTimeout race always loses.
+                // Instead we set uploadDeepLinkPending now so that first
+                // selectRecording leaves the modal alone, then open the modal
+                // once data has loaded. Strip the query param so a refresh
+                // doesn't re-trigger.
+                let wantUploadDeepLink = false;
+                try {
+                    const params = new URLSearchParams(window.location.search);
+                    if (params.get('upload') === '1') {
+                        wantUploadDeepLink = true;
+                        uploadDeepLinkPending.value = true;
+                        params.delete('upload');
+                        const qs = params.toString();
+                        const newUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+                        window.history.replaceState({}, '', newUrl);
+                    }
+                } catch (_) { /* no-op: param parsing/replaceState are best-effort */ }
+
+                // The queue as it stands: rows that failed or finished in
+                // the last hour are in the indicator after a reload too
+                // (polling starts only with something in progress).
+                fetchJobQueueStatus(true);
+
+                // ?open=shares|appearance: the header on the other pages opens
+                // these main-app dialogs by linking here.
+                let openDialogDeepLink = null;
+                try {
+                    const params = new URLSearchParams(window.location.search);
+                    const wanted = params.get('open');
+                    if (wanted === 'shares' || wanted === 'appearance') {
+                        openDialogDeepLink = wanted;
+                        params.delete('open');
+                        const qs = params.toString();
+                        window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+                    }
+                } catch (_) { /* best-effort */ }
+
+                // Deep link to a specific recording: /recordings/<id> (#301).
+                // Captured before load; selected once recordings are in.
+                let deepLinkRecordingId = null;
+                // Optional ?t=<seconds> seek (Inquire citations link to the
+                // cited moment): after the recording opens, seek the main
+                // player there and start playback.
+                let deepLinkSeekSeconds = null;
+                try {
+                    const m = window.location.pathname.match(/^\/recordings\/(\d+)\/?$/);
+                    if (m) deepLinkRecordingId = m[1];
+                    const t = new URLSearchParams(window.location.search).get('t');
+                    if (m && t !== null && /^\d+(\.\d+)?$/.test(t)) deepLinkSeekSeconds = parseFloat(t);
+                } catch (_) { /* best-effort */ }
+
+                const applyDeepLinkSeek = (seconds) => {
+                    const startedAt = Date.now();
+                    const attempt = () => {
+                        // The detail view's player is the media element whose
+                        // source is the recording's /audio/ stream.
+                        const media = [...document.querySelectorAll('audio, video')]
+                            .find(el => ((el.currentSrc || el.src || '').includes('/audio/')));
+                        if (media && media.readyState >= 1) {
+                            const target = isFinite(media.duration)
+                                ? Math.min(seconds, Math.max(0, media.duration - 1))
+                                : seconds;
+                            media.currentTime = target;
+                            // Best-effort autoplay; stays paused at the right
+                            // spot if the browser blocks it.
+                            media.play().catch(() => {});
+                            return;
+                        }
+                        if (Date.now() - startedAt < 15000) setTimeout(attempt, 400);
+                    };
+                    setTimeout(attempt, 400);
+                };
+
+                // Deep link to a label: /label/<name>. Unlike the recording
+                // deep link this has to be resolved BEFORE the list loads —
+                // the name only becomes tag ids once the tags are in, and the
+                // filter has to be in place for the very first page fetch so
+                // the user never sees the unfiltered list flash past.
+                const deepLinkLabelName = parseLabelPath(window.location.pathname);
+
+                // The app is on screen during startup, so the last viewed
+                // recording that loadRecordings opens would show before the
+                // linked one. The flag skips that selection.
+                if (deepLinkRecordingId && !wantUploadDeepLink) {
+                    labelDeepLinkPending.value = true;
+                }
+
+                let labelDeepLinkResolved = false;
+                const loadFirstList = async () => {
+                    if (deepLinkLabelName) {
+                        labelDeepLinkPending.value = true;
+                        await recordingsComposable.loadTags();
+                        labelDeepLinkResolved = recordingsComposable.filterByLabelName(deepLinkLabelName);
+                        if (labelDeepLinkResolved) {
+                            // Applying the filter also wakes the filterTags ->
+                            // searchQuery watchers, which queue a debounced
+                            // re-search. Let them run, then drop the timer: the
+                            // load below already carries the filter, so a second
+                            // identical fetch 300ms later is pure waste.
+                            await nextTick();
+                            clearTimeout(searchDebounceTimer.value);
+                        } else {
+                            labelDeepLinkPending.value = false;
+                        }
+                    }
+                    await recordingsComposable.loadRecordings(1, false, searchQuery.value);
+                };
+
+                // Load initial data
+                const dataLoaded = Promise.all([
+                    loadFirstList(),
+                    ...(deepLinkLabelName ? [] : [recordingsComposable.loadTags()]),
+                    recordingsComposable.loadFolders(),
+                    recordingsComposable.loadSpeakers(),
+                    loadTokenBudget()
+                ]).then(async () => {
+                    // The viewer has no label by that name (wrong case is fine,
+                    // a typo or someone else's private tag is not). Say so rather
+                    // than let an unfiltered list masquerade as the label's
+                    // contents, and drop the dead path from the address bar.
+                    if (deepLinkLabelName && !labelDeepLinkResolved) {
+                        showToast(t('tags.noLabelNamed', { name: deepLinkLabelName }), 'fa-tag', 4000, 'error');
+                        syncAddressBar();
+                    }
+
+                    // Now open the upload modal. The pending flag (set above)
+                    // prevents the auto-selected recording's selectRecording() from
+                    // closing it once its fetch resolves.
+                    if (openDialogDeepLink === 'shares') {
+                        sharingComposable.openSharesList();
+                    } else if (openDialogDeepLink === 'appearance') {
+                        uiComposable.openColorSchemeModal();
+                    }
+                    if (wantUploadDeepLink) {
+                        await nextTick();
+                        uiComposable.switchToUploadView();
+                    } else if (deepLinkRecordingId) {
+                        // Honour the /recordings/<id> deep link now that data is loaded.
+                        await recordingsComposable.selectRecordingById(deepLinkRecordingId);
+                        if (deepLinkSeekSeconds !== null) {
+                            applyDeepLinkSeek(deepLinkSeekSeconds);
+                        }
+                    }
+                });
+
                 // Unified recording recovery (#287 task #4): ONE decision so
                 // the user never sees two prompts for the same recording.
                 // Preference order:
@@ -4939,151 +5187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     console.warn('[App] Recording recovery check failed:', error);
                 }
 
-                // Detect the ?upload=1 deep-link (inquire mode's "+ New
-                // Recording") BEFORE loading recordings. loadRecordings
-                // auto-selects the last viewed recording via an unawaited
-                // selectRecording(), which sets showUploadModal=false AFTER an
-                // awaited fetch — so a post-load setTimeout race always loses.
-                // Instead we set uploadDeepLinkPending now so that first
-                // selectRecording leaves the modal alone, then open the modal
-                // once data has loaded. Strip the query param so a refresh
-                // doesn't re-trigger.
-                let wantUploadDeepLink = false;
-                try {
-                    const params = new URLSearchParams(window.location.search);
-                    if (params.get('upload') === '1') {
-                        wantUploadDeepLink = true;
-                        uploadDeepLinkPending.value = true;
-                        params.delete('upload');
-                        const qs = params.toString();
-                        const newUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
-                        window.history.replaceState({}, '', newUrl);
-                    }
-                } catch (_) { /* no-op: param parsing/replaceState are best-effort */ }
-
-                // The queue as it stands: rows that failed or finished in
-                // the last hour are in the indicator after a reload too
-                // (polling starts only with something in progress).
-                fetchJobQueueStatus(true);
-
-                // ?open=shares|appearance: the header on the other pages opens
-                // these main-app dialogs by linking here.
-                let openDialogDeepLink = null;
-                try {
-                    const params = new URLSearchParams(window.location.search);
-                    const wanted = params.get('open');
-                    if (wanted === 'shares' || wanted === 'appearance') {
-                        openDialogDeepLink = wanted;
-                        params.delete('open');
-                        const qs = params.toString();
-                        window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
-                    }
-                } catch (_) { /* best-effort */ }
-
-                // Deep link to a specific recording: /recordings/<id> (#301).
-                // Captured before load; selected once recordings are in.
-                let deepLinkRecordingId = null;
-                // Optional ?t=<seconds> seek (Inquire citations link to the
-                // cited moment): after the recording opens, seek the main
-                // player there and start playback.
-                let deepLinkSeekSeconds = null;
-                try {
-                    const m = window.location.pathname.match(/^\/recordings\/(\d+)\/?$/);
-                    if (m) deepLinkRecordingId = m[1];
-                    const t = new URLSearchParams(window.location.search).get('t');
-                    if (m && t !== null && /^\d+(\.\d+)?$/.test(t)) deepLinkSeekSeconds = parseFloat(t);
-                } catch (_) { /* best-effort */ }
-
-                const applyDeepLinkSeek = (seconds) => {
-                    const startedAt = Date.now();
-                    const attempt = () => {
-                        // The detail view's player is the media element whose
-                        // source is the recording's /audio/ stream.
-                        const media = [...document.querySelectorAll('audio, video')]
-                            .find(el => ((el.currentSrc || el.src || '').includes('/audio/')));
-                        if (media && media.readyState >= 1) {
-                            const target = isFinite(media.duration)
-                                ? Math.min(seconds, Math.max(0, media.duration - 1))
-                                : seconds;
-                            media.currentTime = target;
-                            // Best-effort autoplay; stays paused at the right
-                            // spot if the browser blocks it.
-                            media.play().catch(() => {});
-                            return;
-                        }
-                        if (Date.now() - startedAt < 15000) setTimeout(attempt, 400);
-                    };
-                    setTimeout(attempt, 400);
-                };
-
-                // Deep link to a label: /label/<name>. Unlike the recording
-                // deep link this has to be resolved BEFORE the list loads —
-                // the name only becomes tag ids once the tags are in, and the
-                // filter has to be in place for the very first page fetch so
-                // the user never sees the unfiltered list flash past.
-                const deepLinkLabelName = parseLabelPath(window.location.pathname);
-
-                // The app is on screen during startup, so the last viewed
-                // recording that loadRecordings opens would show before the
-                // linked one. The one-shot flag skips that selection.
-                if (deepLinkRecordingId && !wantUploadDeepLink) {
-                    labelDeepLinkPending.value = true;
-                }
-
-                let labelDeepLinkResolved = false;
-                if (deepLinkLabelName) {
-                    labelDeepLinkPending.value = true;
-                    await recordingsComposable.loadTags();
-                    labelDeepLinkResolved = recordingsComposable.filterByLabelName(deepLinkLabelName);
-                    if (labelDeepLinkResolved) {
-                        // Applying the filter also wakes the filterTags ->
-                        // searchQuery watchers, which queue a debounced
-                        // re-search. Let them run, then drop the timer: the
-                        // load below already carries the filter, so a second
-                        // identical fetch 300ms later is pure waste.
-                        await nextTick();
-                        clearTimeout(searchDebounceTimer.value);
-                    } else {
-                        labelDeepLinkPending.value = false;
-                    }
-                }
-
-                // Load initial data
-                await Promise.all([
-                    recordingsComposable.loadRecordings(1, false, searchQuery.value),
-                    ...(deepLinkLabelName ? [] : [recordingsComposable.loadTags()]),
-                    recordingsComposable.loadFolders(),
-                    recordingsComposable.loadSpeakers(),
-                    loadTokenBudget()
-                ]);
-
-                // The viewer has no label by that name (wrong case is fine,
-                // a typo or someone else's private tag is not). Say so rather
-                // than let an unfiltered list masquerade as the label's
-                // contents, and drop the dead path from the address bar.
-                if (deepLinkLabelName && !labelDeepLinkResolved) {
-                    showToast(t('tags.noLabelNamed', { name: deepLinkLabelName }), 'fa-tag', 4000, 'error');
-                    syncAddressBar();
-                }
-
-                // Now open the upload modal. The pending flag (set above)
-                // prevents the auto-selected recording's selectRecording() from
-                // closing it once its fetch resolves.
-                if (openDialogDeepLink === 'shares') {
-                    sharingComposable.openSharesList();
-                } else if (openDialogDeepLink === 'appearance') {
-                    uiComposable.openColorSchemeModal();
-                }
-                if (wantUploadDeepLink) {
-                    await nextTick();
-                    uiComposable.switchToUploadView();
-                } else if (deepLinkRecordingId) {
-                    // Honour the /recordings/<id> deep link now that data is loaded.
-                    await recordingsComposable.selectRecordingById(deepLinkRecordingId);
-                    if (deepLinkSeekSeconds !== null) {
-                        applyDeepLinkSeek(deepLinkSeekSeconds);
-                    }
-                }
+                await dataLoaded;
 
                 // Auto-retry any uploads that previously failed and were saved to
                 // IndexedDB (#313): once on load, and again whenever the browser
@@ -5092,92 +5196,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 uploadComposable.resurfaceFailedUploads();
                 window.addEventListener('online', () => uploadComposable.resurfaceFailedUploads());
 
-                // Load config
-                try {
-                    const response = await fetch('/api/config');
-                    if (response.ok) {
-                        const config = await response.json();
-                        maxFileSizeMB.value = config.max_file_size_mb || 250;
-                        maxAttachmentSizeMB.value = config.max_attachment_size_mb;
-                        maxAttachmentsPerRecording.value = config.max_attachments_per_recording;
-                        allowedAttachmentExtensions.value = config.allowed_attachment_extensions;
-                        chunkingEnabled.value = config.chunking_enabled !== false;
-                        chunkingMode.value = config.chunking_mode || 'size';
-                        chunkingLimit.value = config.chunking_limit || 20;
-                        recordingDisclaimer.value = config.recording_disclaimer || '';
-                        uploadDisclaimer.value = config.upload_disclaimer || '';
-                        customBanner.value = config.custom_banner || '';
-                        canDeleteRecordings.value = config.can_delete_recordings !== false;
-                        enableInternalSharing.value = config.enable_internal_sharing === true;
-                        enableAudioRemovedFilter.value = config.enable_audio_removed_filter === true;
-                        showUsernamesInUI.value = config.show_usernames_in_ui === true;
-                        userSearchScope.value = resolveSearchScope(config.user_search_scope, showUsernamesInUI.value);
-                        enableIncognitoMode.value = config.enable_incognito_mode === true;
-                        foldersEnabled.value = config.enable_folders === true;
-                        // What's new after an update: once per account. Every
-                        // release with notes since the one the account last saw
-                        // is listed, newest first (utils/whats-new.js).
-                        const wn = config.whats_new;
-                        if (wn && wn.enabled && wn.release && wn.seen !== wn.release && window.i18n?.items) {
-                            const available = window.i18n.keys ? window.i18n.keys('whatsNew.releases') : [wn.release];
-                            const releases = releasesToShow(available, wn.release, wn.seen)
-                                .map((key) => ({ key, version: releaseVersion(key),
-                                                 items: window.i18n.items('whatsNew.releases.' + key) }))
-                                .filter((release) => release.items.length);
-                            if (releases.length) {
-                                whatsNew.value = { show: true, releases, items: releases[0].items,
-                                    version: String(wn.version || '').replace(/^v/, '').replace(/-.*$/, '') };
-                            }
-                        }
-                        maxConcurrentUploads.value = config.max_concurrent_uploads || 3;
-                        // Video / audio-only upload config. videoRetention from
-                        // the server controls whether the "Keep audio only"
-                        // toggle is shown; max_audio_only_video_size_mb sets
-                        // the larger limit applied to video uploads in
-                        // audio-only mode.
-                        videoRetentionEnabled.value = config.video_retention === true;
-                        if (typeof config.max_audio_only_video_size_mb === 'number') {
-                            maxAudioOnlyVideoSizeMB.value = config.max_audio_only_video_size_mb;
-                        } else if (config.max_audio_only_video_size_mb) {
-                            maxAudioOnlyVideoSizeMB.value = parseInt(config.max_audio_only_video_size_mb, 10) || 1000;
-                        }
-
-                        // Per-upload transcription model dropdown options
-                        // (issue #266). Only set when admin configured at least
-                        // one model in TRANSCRIPTION_MODELS_AVAILABLE.
-                        transcriptionModelOptions.value = Array.isArray(config.transcription_model_options)
-                            ? config.transcription_model_options
-                            : [];
-
-                        // Set user's default transcription language for upload and reprocess forms
-                        if (config.user_transcription_language) {
-                            userTranscriptionLanguage.value = config.user_transcription_language;
-                            uploadLanguage.value = config.user_transcription_language;
-                        }
-
-                        // Capture the user's personal summary prompt and the
-                        // site-wide admin default so the upload form can scan
-                        // them for `{{variable}}` placeholders when no tag /
-                        // folder prompt is active.
-                        userSummaryPrompt.value = config.user_summary_prompt || '';
-                        adminDefaultSummaryPrompt.value = config.admin_default_summary_prompt || '';
-
-                        // Restore saved folder selection from localStorage
-                        if (foldersEnabled.value) {
-                            const savedFolder = localStorage.getItem('selectedFolder');
-                            if (savedFolder) {
-                                filterFolder.value = savedFolder;
-                            }
-                        }
-
-                        // Set default incognito mode state if feature enabled and default is true
-                        if (config.enable_incognito_mode && config.incognito_mode_default) {
-                            incognitoMode.value = true;
-                        }
-                    }
-                } catch (error) {
-                    console.error('Failed to load config:', error);
-                }
+                await configLoaded;
 
                 // The account and language for the offline recorder page,
                 // and its files in the service worker's cache (#650).

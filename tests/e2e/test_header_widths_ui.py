@@ -44,7 +44,7 @@ PAGE_LABEL = "header span.t-meta[class*='md:inline']"
 
 class Session:
     def __init__(self, browser):
-        self.context = browser.new_context(viewport={"width": 1300, "height": 900}, locale="en-US")
+        self.context = browser.new_context(service_workers="block", viewport={"width": 1300, "height": 900}, locale="en-US")
         self.page = self.context.new_page()
         self.problems = PageProblems(self.page, BASE)
         login(self.page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
@@ -129,12 +129,18 @@ def test_without_delete_rights_the_more_menu_is_shown_below_1024px_only(session)
     config_url = re.compile(r"/api/config$")
 
     def config(route):
-        # Deletion turned off by the admin, folders on
+        # Deletion turned off by the admin
         response = route.fetch()
-        route.fulfill(response=response, json={**response.json(), "can_delete_recordings": False,
-                                                "enable_folders": True})
+        route.fulfill(response=response, json={**response.json(), "can_delete_recordings": False})
 
+    def folders_on(route):
+        response = route.fetch()
+        route.fulfill(response=response,
+                      body=response.text().replace('data-enable-folders="False"', 'data-enable-folders="True"'))
+
+    page_url = re.compile(r"/recordings/\d+$")
     page.route(config_url, config)
+    page.route(page_url, folders_on)
     try:
         open_page(page, session.problems, BASE, f"/recordings/{session.ids[TITLES[1]]}")
         more = page.locator(f"[data-header-more-menu] button[aria-label='{en('headerActions.more')}']")
@@ -152,6 +158,7 @@ def test_without_delete_rights_the_more_menu_is_shown_below_1024px_only(session)
         assert _row_buttons(page, "fa-user-tag") == 1, "1300px: Identify speakers is not in the row"
     finally:
         page.unroute(config_url)
+        page.unroute(page_url)
         session.width(1300)
 
 

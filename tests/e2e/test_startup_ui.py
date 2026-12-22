@@ -17,12 +17,17 @@ underneath. This test checks:
   stays hidden and the overlay says so and offers a reload, which loads
   the app;
 - a link to a recording opens that recording and not, first, the one that
-  was open last.
+  was open last;
+- the list does not wait for the check of an interrupted server recording,
+  and a saved folder is in the first request of the list;
+- the jobs that finished before the page opened cause no request for their
+  recordings, and two of one recording that finish later cause one.
 
 It runs only with SPEAKR_BROWSER_SMOKE=1 against a running Speakr at
 SPEAKR_BASE_URL, the instance of the browser smoke test.
 """
 
+import datetime
 import json
 import os
 import re
@@ -345,6 +350,73 @@ def test_a_link_to_a_recording_does_not_open_the_last_one_first(browser, account
         page.wait_for_timeout(1000)
         assert linked in opened, f"the linked recording was not loaded: {opened}"
         assert last not in opened, f"the last viewed recording was opened first: {opened}"
+        assert not problems.errors, f"JavaScript errors: {problems.errors}"
+    finally:
+        context.close()
+
+
+def finished_job(job_id, recording_id, job_type="transcribe", seconds=0):
+    at = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"id": job_id, "recording_id": recording_id, "recording_title": "Job", "job_type": job_type,
+            "job_status": "completed", "queue_type": "transcription", "is_new_upload": True, "error_message": None,
+            "created_at": at, "started_at": at, "completed_at": at, "finished_at": at}
+
+
+def answer_queue(page, jobs):
+    page.route(re.compile(r"/api/recordings/job-queue-status$"), lambda route: route.fulfill(
+        status=200, content_type="application/json", body=json.dumps({"server_time": None, "jobs": jobs})))
+
+
+def test_the_list_does_not_wait_and_has_the_saved_folder(browser, account):
+    context, page, problems = session(browser, account)
+    lists, held = [], []
+
+    def with_folders(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=re.sub(r'data-enable-folders="\w+"', 'data-enable-folders="True"', response.text()))
+    try:
+        page.route(f"{BASE}/", with_folders)
+        page.route(re.compile(r"/api/folders$"), lambda route: route.fulfill(
+            status=200, content_type="application/json", body='[{"id": 4711, "name": "Saved", "parent_id": null}]'))
+        page.route(re.compile(r"/upload/session/held$"), lambda route: held.append(route))
+        page.on("request", lambda r: lists.append(r.url) if "/api/recordings?" in r.url else None)
+        page.add_init_script("""try {
+            localStorage.setItem('selectedFolder', '4711');
+            localStorage.setItem('speakr.serverRecordingSession', JSON.stringify({session_id: 'held'}));
+        } catch (e) {}""")
+        page.goto(f"{BASE}/")
+        page.wait_for_function(SHOWN, timeout=SHOWN_WITHIN)
+        page.wait_for_timeout(3000)
+        assert held, "the interrupted server recording was not checked"
+        assert len(lists) == 1, lists
+        assert "folder=4711" in lists[0], lists
+        assert not problems.errors, f"JavaScript errors: {problems.errors}"
+    finally:
+        context.close()
+
+
+def test_jobs_finished_before_the_page_opened_are_not_fetched(browser, account):
+    context, page, problems = session(browser, account)
+    ids = list(account["ids"].values())
+    jobs = [finished_job(990100 + n, ids[n % len(ids)], seconds=-60) for n in range(10)]
+    # Keeps the queue polled
+    jobs.append(dict(finished_job(990200, 990001), job_status="processing", completed_at=None, finished_at=None))
+    details, lists = [], []
+    try:
+        answer_queue(page, jobs)
+        page.on("request", lambda r: details.append(r.url) if re.search(r"/api/recordings/\d+$", r.url) else None)
+        page.on("request", lambda r: lists.append(r.url) if "/api/recordings?" in r.url else None)
+        page.goto(f"{BASE}/")
+        page.wait_for_function(SHOWN, timeout=SHOWN_WITHIN)
+        page.wait_for_timeout(3000)
+        assert details == [], details
+        assert len(lists) == 1, lists
+        # Two jobs of one recording that finish now: one request
+        jobs[:0] = [finished_job(990201, ids[0], seconds=5), finished_job(990202, ids[0], "summarize", seconds=5)]
+        with page.expect_response(re.compile(r"/job-queue-status$")):
+            page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(1500)
+        assert len(details) == 1, details
         assert not problems.errors, f"JavaScript errors: {problems.errors}"
     finally:
         context.close()

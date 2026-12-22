@@ -105,6 +105,12 @@ export function clockOffsetMs(serverTime, receivedAtMs = Date.now()) {
     return server === null ? 0 : server - receivedAtMs;
 }
 
+/** Whether a finished job had finished at `instantMs` (server clock); false without a time. */
+export function finishedBefore(job, instantMs) {
+    const finished = parseServerInstant(job.completed_at);
+    return finished !== null && finished < instantMs;
+}
+
 /**
  * The fields the panel reads for one job row, beside title and messages:
  * stage, progress, times, queue place and what can be done with the row.

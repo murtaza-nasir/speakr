@@ -262,12 +262,11 @@ export function useRecordings(state, utils, reprocessComposable) {
                 const folders = await response.json();
                 availableFolders.value = window.SpeakrFolderTree
                     ? window.SpeakrFolderTree.orderTree(folders) : folders;
-            } else {
-                availableFolders.value = [];
             }
+            // After a failure the list stays as it was: an empty one would
+            // drop the saved folder filter.
         } catch (error) {
             console.warn('Error loading folders:', error);
-            availableFolders.value = [];
         }
     };
 

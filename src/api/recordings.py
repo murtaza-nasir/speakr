@@ -1246,6 +1246,7 @@ def index(recording_id=None, label_name=None):
 
     # The "Audio removed" filter matters when retention removes audio; users
     # who can delete recordings can also remove audio by hand.
+    from src.services.folder_assign import folders_enabled
     from src.services.recording_deletion import may_delete_recordings
     enable_audio_removed_filter = ((_self.ENABLE_AUTO_DELETION and _self.DELETION_MODE == 'audio_only')
                                    or may_delete_recordings(current_user))
@@ -1333,6 +1334,7 @@ def index(recording_id=None, label_name=None):
                          inquire_mode_enabled=ENABLE_INQUIRE_MODE,
                          enable_audio_removed_filter=enable_audio_removed_filter,
                          enable_internal_sharing=_self.ENABLE_INTERNAL_SHARING,
+                         enable_folders=folders_enabled(),
                          user_language=user_language,
                          default_translation_language=default_translation_language,
                          is_team_admin=is_team_admin,

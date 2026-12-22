@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    cancelResult, clockOffsetMs, elapsedSeconds, jobProgress, jobStage, parseServerInstant, queueFieldsFromJob,
+    cancelResult, clockOffsetMs, elapsedSeconds, finishedBefore, jobProgress, jobStage, parseServerInstant, queueFieldsFromJob,
     settledCancels,
 } from './queue-data.js';
 
@@ -185,5 +185,18 @@ describe('settledCancels', () => {
         const pending = new Map([[5, null]]);
         expect(settledCancels(pending, [])).toEqual([]);
         expect(pending.size).toBe(0);
+    });
+});
+
+describe('finishedBefore', () => {
+    const instant = Date.UTC(2026, 10, 15, 9, 30);
+
+    it('compares the end of the job with an instant of the server clock', () => {
+        expect(finishedBefore({ completed_at: '2026-11-15T09:29:59Z' }, instant)).toBe(true);
+        expect(finishedBefore({ completed_at: '2026-11-15T09:30:01Z' }, instant)).toBe(false);
+    });
+
+    it('is false for a job without a time', () => {
+        expect(finishedBefore({ completed_at: null }, instant)).toBe(false);
     });
 });
