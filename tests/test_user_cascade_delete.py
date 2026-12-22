@@ -18,16 +18,14 @@ Run with: python -m pytest tests/test_user_cascade_delete.py
 import os
 import sys
 import unittest
-from datetime import datetime, date
+from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import (
-    User, Recording, ProcessingJob, Share, InternalShare, SharedRecordingState,
-    TokenUsage, TranscriptionUsage, GroupMembership, Group, Tag, Folder,
-    Speaker, APIToken, InquireSession, ExportTemplate, TranscriptTemplate,
-    NamingTemplate, TranscriptChunk, PushSubscription, ShareAuditLog,
+    User, Recording, ProcessingJob, InternalShare, SharedRecordingState,
+    TokenUsage, TranscriptionUsage, GroupMembership, Group, PushSubscription,
 )
 
 

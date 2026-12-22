@@ -19,7 +19,6 @@ SHARED-DB: the user, speaker, snippets, recording, jobs and usage are removed af
 """
 
 import json
-import os
 import time
 from contextlib import ExitStack
 from types import SimpleNamespace

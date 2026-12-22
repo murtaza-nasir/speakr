@@ -20,7 +20,6 @@ removed afterwards.
 """
 
 import json
-import uuid
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch

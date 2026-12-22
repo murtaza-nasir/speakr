@@ -8,7 +8,6 @@ request has no side effect.
 SHARED-DB: users, tokens and recordings are removed afterwards.
 """
 
-import io
 import json
 import os
 import secrets

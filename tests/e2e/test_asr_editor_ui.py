@@ -33,7 +33,6 @@ SPEAKR_E2E_SHOTS set, screenshots of the editor are saved in that directory.
 
 import json
 import os
-import re
 import sys
 import time
 
@@ -655,7 +654,6 @@ def test_the_timeline_shows_the_recording_and_follows_the_selection(meeting):
     editor, _ = meeting
     page = editor.page
     editor.tl_ready()
-    seeded = meeting_segments()
 
     # One lane per speaker, in the colours of the speaker chips, and the waveform of the audio
     assert editor.tl("lanes") == [{"name": "SPEAKER_00", "count": 6}, {"name": "SPEAKER_01", "count": 6}]
@@ -896,7 +894,6 @@ def test_dragging_an_edge_changes_the_times_and_undo_restores_them(editor):
 
 def test_dragging_a_block_moves_it_or_changes_its_speaker(meeting):
     editor, recording_id = meeting
-    page = editor.page
     editor.tl_ready()
     seeded = meeting_segments()
 
@@ -997,7 +994,6 @@ def test_dragging_on_empty_lane_space_adds_a_segment(meeting):
     page = editor.page
     editor.tl_ready()
     editor.action("timeline-zoom-fit").click()
-    count = editor.rows().count()
 
     # After the last segment (71.5 s) the lanes are empty
     editor.tl_drag(editor.tl_point(76.0, lane=1), editor.tl_point(82.0, lane=1), keys=["Control"])

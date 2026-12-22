@@ -37,7 +37,6 @@ def _drain_app_contexts():
     popped = 0
     while has_app_context() and popped < 50:
         try:
-            app_ctx = app.app_context()
             # Pop whatever is currently on top of the stack.
             from flask.globals import app_ctx as _current  # type: ignore
             _current._get_current_object().pop()

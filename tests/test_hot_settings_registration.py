@@ -11,7 +11,6 @@ variable and the default come from src/utils/system_settings.py.
 """
 
 import importlib
-import os
 import sys
 from pathlib import Path
 

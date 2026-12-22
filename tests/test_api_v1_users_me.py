@@ -5,7 +5,6 @@ scraping a private endpoint. This endpoint returns a stable subset of the
 profile and preferences fields plus group memberships.
 """
 
-import json
 import os
 import sys
 import uuid

@@ -8,7 +8,6 @@ carries the number, a stage code and timestamps with a UTC marker.
 """
 
 import io
-import json
 import os
 import sys
 import uuid

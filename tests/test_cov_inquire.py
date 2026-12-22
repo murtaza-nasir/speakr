@@ -533,7 +533,7 @@ def test_chat_direct_path(client):
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.call_chat_completion',
-               return_value=_llm_msg("DIRECT")) as router, \
+               return_value=_llm_msg("DIRECT")), \
          patch('src.api.inquire.process_streaming_with_thinking',
                return_value=iter([
                    "data: " + json.dumps({'delta': 'Here is a formatted answer.'}) + "\n\n",

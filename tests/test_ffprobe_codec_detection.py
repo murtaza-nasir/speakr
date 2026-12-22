@@ -25,7 +25,6 @@ from src.utils.ffprobe import (
     is_video_file,
     is_lossless_audio,
     get_duration,
-    FFProbeError,
 )
 
 

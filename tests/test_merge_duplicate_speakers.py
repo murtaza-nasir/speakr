@@ -333,7 +333,7 @@ def test_user_is_an_id_or_a_username_and_an_unknown_one_stops(ctx):
 def test_a_failed_group_is_left_as_it_was_and_the_others_are_merged(ctx):
     user = _user()
     a1, a2 = _speaker(user, "Иван", use_count=2), _speaker(user, "иван")
-    b1, b2 = _speaker(user, "Élodie", use_count=2), _speaker(user, "élodie")
+    b1, _b2 = _speaker(user, "Élodie", use_count=2), _speaker(user, "élodie")
     from src.services import speaker_merge
 
     def failing(target_id, source_ids, user_id):

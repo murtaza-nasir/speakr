@@ -7,7 +7,6 @@ owner's, in the notes route, the detail, PATCH or search.
 SHARED-DB: users, tokens, shares and the recording are removed afterwards.
 """
 
-import json
 import os
 import secrets
 import sys

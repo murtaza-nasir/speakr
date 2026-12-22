@@ -1,7 +1,6 @@
 """The conversation header on the Ask page (/inquire): label, scope chip, Download and Clear conversation."""
 import json
 import os
-import re
 
 import pytest
 

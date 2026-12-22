@@ -669,7 +669,6 @@ def _chosen(uid):
 
 
 def test_a_new_account_has_no_changed_settings(cleanup):
-    client = app.test_client()
     s = uuid.uuid4().hex[:8]
     with mock.patch.object(auth_mod, "is_registration_domain_allowed", return_value=True), \
             mock.patch.dict(os.environ, {"ALLOW_REGISTRATION": "true"}):

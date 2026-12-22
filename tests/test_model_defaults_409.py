@@ -12,7 +12,6 @@ SHARED-DB: every test restores the admin default setting and removes its rows.
 
 import hashlib
 import io
-import json
 import logging
 import os
 import sys
@@ -79,8 +78,7 @@ def _set_default(value):
 @contextmanager
 def _no_allowlist():
     with patch("src.config.app_config.TRANSCRIPTION_MODELS_AVAILABLE", []), \
-         patch.object(SystemSetting, "get_setting", wraps=SystemSetting.get_setting) as get:
-        original = get.side_effect
+         patch.object(SystemSetting, "get_setting", wraps=SystemSetting.get_setting):
         yield
 
 
@@ -361,7 +359,7 @@ def test_api_capabilities_list_visible_profiles_only(ctx):
     configured, visible profile is selectable."""
     user = _user()
     try:
-        created = _set_default('large-v3')
+        _set_default('large-v3')
         with patch('src.config.app_config.TRANSCRIPTION_MODEL_OPTIONS',
                    [{'value': 'env-model', 'label': 'Env'}]):
             r = _client(user).get('/api/v1/transcription')

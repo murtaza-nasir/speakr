@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.services.transcription.base import TranscriptionRequest
-from src.services.transcription.exceptions import ProviderError, TranscriptionError
+from src.services.transcription.exceptions import TranscriptionError
 from src.utils.error_body import redact_secrets, summarize_error_body
 from src.utils.error_formatting import format_error_for_storage, format_error_for_user
 

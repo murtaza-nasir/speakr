@@ -3,7 +3,6 @@
 SHARED-DB: users, tokens, shares, states and recordings are removed afterwards.
 """
 
-import json
 import os
 import secrets
 import sys
@@ -91,7 +90,7 @@ def test_own_is_the_default_and_all_merges(world):
     assert own["recordings"][0]["owner"] is None and own["recordings"][0]["share"] is None
     every = _get(world, "/api/v1/recordings?scope=all")
     assert _ids(every) == {world["mine"], world["manual"], world["by_tag"], world["by_folder"]}
-    pages, seen = 0, set()
+    seen = set()
     for page in (1, 2, 3, 4):
         body = _get(world, f"/api/v1/recordings?scope=all&per_page=1&page={page}")
         seen |= _ids(body)

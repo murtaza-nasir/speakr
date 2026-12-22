@@ -12,7 +12,6 @@ method (via the module-level `job_queue` singleton) rather than re-implementing
 the claim SQL inline, so a regression in the source claim logic would fail here.
 """
 
-import os
 import sys
 import threading
 import uuid

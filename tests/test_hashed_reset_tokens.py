@@ -9,7 +9,6 @@ version stored in plaintext is removed once on upgrade.
 SHARED-DB: the users are removed afterwards.
 """
 
-import os
 import re
 import uuid
 from unittest.mock import patch

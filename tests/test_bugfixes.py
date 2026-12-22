@@ -9,7 +9,6 @@ Tests for specific bug fixes.
 import json
 import os
 import sys
-import time
 import tempfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock

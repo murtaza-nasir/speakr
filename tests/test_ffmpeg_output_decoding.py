@@ -16,7 +16,6 @@ import locale
 import struct
 import subprocess
 import sys
-import os
 from pathlib import Path
 from unittest import mock
 

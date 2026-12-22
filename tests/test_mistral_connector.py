@@ -17,10 +17,9 @@ Run with: docker exec speakr-dev python /app/tests/test_mistral_connector.py
 import os
 import sys
 import io
-import json
 import re
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 

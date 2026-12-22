@@ -13,7 +13,6 @@ Run with: python -m pytest tests/test_video_passthrough.py
 import os
 import sys
 import unittest
-from pathlib import Path
 
 import pytest
 

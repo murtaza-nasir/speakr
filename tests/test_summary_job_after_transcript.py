@@ -33,7 +33,7 @@ import src.tasks.processing as proc
 from src.services import job_control
 from src.services.job_cancel import cancel_job
 from src.services.job_queue import (
-    job_queue, SUMMARY_JOBS, SUMMARY_QUEUED, AUTO_SUMMARY_PARAMS, MAX_RETRIES, is_auto_summary,
+    job_queue, SUMMARY_QUEUED, AUTO_SUMMARY_PARAMS, is_auto_summary,
 )
 
 TRANSCRIPT = "Hello there, this is a transcript long enough to summarize."

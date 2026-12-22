@@ -135,7 +135,7 @@ class FakeWhisperX:
                 self.deleted.append(job_id)
                 if job_id not in self.jobs:
                     return httpx.Response(404, json={'error': 'not_found'})
-                job = self.jobs.pop(job_id)
+                self.jobs.pop(job_id)
                 return httpx.Response(200, json={'job_id': job_id, 'status': 'cancelled'})
             if job_id not in self.jobs:
                 return httpx.Response(404, json={'error': 'not_found'})
