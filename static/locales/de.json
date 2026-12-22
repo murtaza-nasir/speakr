@@ -394,7 +394,8 @@
     "transcriptTemplates": "Transkript-Vorlagen",
     "preferences": "Einstellungen",
     "webhooks": "Webhooks",
-    "display": "Anzeige"
+    "display": "Anzeige",
+    "calendar": "Kalender"
   },
   "admin": {
     "title": "Administration",
@@ -5107,6 +5108,73 @@
       "provider_error": "Der Meeting-Bot-Dienst hat nicht geantwortet. Versuchen Sie es später erneut.",
       "generic": "Der Bot konnte nicht gestartet werden.",
       "network": "Keine Verbindung zum Server."
+    }
+  },
+  "meetingCalendar": {
+    "title": "Outlook-Kalender",
+    "intro": "Verbinden Sie Ihren Outlook-Kalender, dann schickt Speakr den Meeting Bot selbst kurz vor Beginn in Ihre Meetings. Die Aufnahme landet in Ihrem Konto. Speakr liest Ihren Kalender nur.",
+    "notConnected": "Es ist kein Kalender verbunden.",
+    "connect": "Outlook-Kalender verbinden",
+    "reconnect": "Erneut verbinden",
+    "disconnect": "Trennen",
+    "disconnectConfirm": "Kalender trennen? Bots, die schon in Meetings sind, bleiben; aus dem Kalender werden keine neuen Bots geschickt.",
+    "connected": "Verbunden",
+    "connectedAs": "Verbunden: {{account}}",
+    "lastSync": "Zuletzt abgeglichen: {{time}}",
+    "neverSynced": "Noch nicht abgeglichen. Der erste Abgleich folgt innerhalb einer Minute.",
+    "connectionStatus": {
+      "reauth_required": "Microsoft akzeptiert die Verbindung nicht mehr. Bitte verbinden Sie Ihren Kalender erneut.",
+      "error": "Der letzte Abgleich Ihres Kalenders ist fehlgeschlagen. Speakr versucht es jede Minute erneut."
+    },
+    "notice": "Sagen Sie den anderen Teilnehmenden, dass das Meeting aufgenommen wird. Der Bot wartet in der Lobby, bis ihn jemand zulässt.",
+    "modeTitle": "Welche Meetings den Bot bekommen",
+    "mode": {
+      "off": "Keine, nur die Termine, die ich unten einschalte",
+      "all": "Alle Online-Meetings",
+      "organizer": "Nur Meetings, die ich organisiere",
+      "internal_organizer": "Nur Meetings, die jemand aus meiner Organisation organisiert",
+      "keyword": "Nur Meetings mit einem Stichwort in Betreff oder Text"
+    },
+    "keyword": "Stichwort",
+    "keywordHelp": "Zum Beispiel #speakr. Groß- und Kleinschreibung spielt keine Rolle.",
+    "save": "Speichern",
+    "saved": "Gespeichert",
+    "upcomingTitle": "Kommende Termine",
+    "upcomingHelp": "Die nächsten {{hours}} Stunden Ihres Kalenders. Eine Änderung hier gilt ab dem nächsten Abgleich, innerhalb einer Minute.",
+    "noMeetings": "Keine Termine in dieser Zeit.",
+    "untitled": "(ohne Betreff)",
+    "organizer": "Organisator: {{name}}",
+    "attendees": "Teilnehmer: {{names}}",
+    "moreAttendees": "+{{count}} weitere",
+    "fewerAttendees": "Weniger anzeigen",
+    "choiceLabel": "Bot für diesen Termin",
+    "choice": {
+      "auto": "Wie oben gewählt",
+      "on": "Bot schicken",
+      "off": "Kein Bot"
+    },
+    "status": {
+      "botJoins": "Der Bot tritt bei",
+      "noBot": "Kein Bot",
+      "noLink": "Kein Meeting-Link",
+      "seriesPaused": "Ausgesetzt: Der Bot wurde dreimal nacheinander nicht zugelassen",
+      "retrying": "Der Bot konnte noch nicht beitreten; Speakr versucht es erneut"
+    },
+    "state": {
+      "sent": "Bot geschickt",
+      "recorded": "Aufgenommen",
+      "not_admitted": "Nicht zugelassen",
+      "failed": "Fehlgeschlagen",
+      "missed": "Kein Bot geschickt"
+    },
+    "reason": {
+      "late": "der Beginn war vorbei",
+      "bot_removed": "der Bot ist nicht mehr bekannt"
+    },
+    "resume": "Serie fortsetzen",
+    "loadError": "Der Kalender konnte nicht geladen werden.",
+    "result": {
+      "connected": "Ihr Kalender ist verbunden."
     }
   },
   "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll"

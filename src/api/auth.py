@@ -225,6 +225,13 @@ def _voice_identify_available(user) -> bool:
     return voice_identify.available_for(user)
 
 
+def _meeting_calendar_available(user) -> bool:
+    """Whether Account settings has the Calendar tab (Outlook calendar for the
+    meeting bot): configured, switched on, and the bot permission."""
+    from src.services.meeting_calendar import service as meeting_calendar
+    return meeting_calendar.available_for(user)
+
+
 def _email_notifications_available(user) -> bool:
     """Whether to offer this user the completion-email toggle (#386).
 
@@ -1447,6 +1454,7 @@ def account():
                            has_password=bool(current_user.password),
                            ldap_managed=ldap_signin.is_ldap_managed(current_user),
                            voice_identify_available=_voice_identify_available(current_user),
+                           meeting_calendar_available=_meeting_calendar_available(current_user),
                            password_login_disabled=password_login_disabled,
                            speaker_embeddings_enabled=connector_supports_speaker_embeddings,
                            local_voice_vectors=local_voice_vectors,

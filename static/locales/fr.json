@@ -394,7 +394,8 @@
     "transcriptTemplates": "Modèles de transcription",
     "preferences": "Préférences",
     "webhooks": "Webhooks",
-    "display": "Affichage"
+    "display": "Affichage",
+    "calendar": "Calendrier"
   },
   "admin": {
     "title": "Administration",
@@ -5107,6 +5108,73 @@
       "provider_error": "Le service de bots de réunion n'a pas répondu. Réessayez plus tard.",
       "generic": "Le bot n'a pas pu démarrer.",
       "network": "Pas de connexion au serveur."
+    }
+  },
+  "meetingCalendar": {
+    "title": "Calendrier Outlook",
+    "intro": "Connectez votre calendrier Outlook et Speakr envoie de lui-même le bot de réunion dans vos réunions, peu avant leur début. L’enregistrement arrive dans votre compte. Speakr ne fait que lire votre calendrier.",
+    "notConnected": "Aucun calendrier n’est connecté.",
+    "connect": "Connecter le calendrier Outlook",
+    "reconnect": "Reconnecter",
+    "disconnect": "Déconnecter",
+    "disconnectConfirm": "Déconnecter votre calendrier ? Les bots déjà en réunion restent ; aucun nouveau bot n’est envoyé depuis le calendrier.",
+    "connected": "Connecté",
+    "connectedAs": "Connecté : {{account}}",
+    "lastSync": "Dernière vérification : {{time}}",
+    "neverSynced": "Pas encore vérifié. La première vérification suit dans la minute.",
+    "connectionStatus": {
+      "reauth_required": "Microsoft n’accepte plus la connexion. Reconnectez votre calendrier.",
+      "error": "La dernière vérification de votre calendrier a échoué. Speakr réessaie chaque minute."
+    },
+    "notice": "Prévenez les autres participants que la réunion est enregistrée. Le bot attend dans la salle d’attente jusqu’à ce que quelqu’un l’admette.",
+    "modeTitle": "Quelles réunions reçoivent le bot",
+    "mode": {
+      "off": "Aucune, seulement les réunions que j’active ci-dessous",
+      "all": "Toutes les réunions en ligne",
+      "organizer": "Seulement les réunions que j’organise",
+      "internal_organizer": "Seulement les réunions organisées par quelqu’un de mon organisation",
+      "keyword": "Seulement les réunions avec un mot-clé dans l’objet ou le texte"
+    },
+    "keyword": "Mot-clé",
+    "keywordHelp": "Par exemple #speakr. Majuscules et minuscules n’ont pas d’importance.",
+    "save": "Enregistrer",
+    "saved": "Enregistré",
+    "upcomingTitle": "Réunions à venir",
+    "upcomingHelp": "Les {{hours}} prochaines heures de votre calendrier. Une modification ici s’applique à la prochaine vérification, dans la minute.",
+    "noMeetings": "Aucune réunion sur cette période.",
+    "untitled": "(sans objet)",
+    "organizer": "Organisateur : {{name}}",
+    "attendees": "Participants : {{names}}",
+    "moreAttendees": "+{{count}} autres",
+    "fewerAttendees": "Afficher moins",
+    "choiceLabel": "Bot pour cette réunion",
+    "choice": {
+      "auto": "Selon le choix ci-dessus",
+      "on": "Envoyer le bot",
+      "off": "Pas de bot"
+    },
+    "status": {
+      "botJoins": "Le bot rejoint la réunion",
+      "noBot": "Pas de bot",
+      "noLink": "Pas de lien de réunion",
+      "seriesPaused": "En pause : le bot n’a pas été admis trois fois de suite",
+      "retrying": "Le bot n’a pas encore pu rejoindre ; Speakr réessaie"
+    },
+    "state": {
+      "sent": "Bot envoyé",
+      "recorded": "Enregistrée",
+      "not_admitted": "Non admis",
+      "failed": "Échec",
+      "missed": "Aucun bot envoyé"
+    },
+    "reason": {
+      "late": "le début était passé",
+      "bot_removed": "le bot n’est plus connu"
+    },
+    "resume": "Reprendre la série",
+    "loadError": "Le calendrier n’a pas pu être chargé.",
+    "result": {
+      "connected": "Votre calendrier est connecté."
     }
   },
   "recorderWords": "enregistreur, enregistrement, enregistre"

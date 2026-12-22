@@ -276,6 +276,21 @@ def test_the_admin_switch_hides_the_feature(users, configured, monkeypatch):
         assert service.sync_once(now=NOW) == 0
 
 
+@pytest.mark.parametrize('allowed, set_up, offered', [
+    (True, True, True), (False, True, False), (True, False, False)])
+def test_the_server_decides_whether_the_account_page_has_the_tab(users, configured, monkeypatch, allowed, set_up,
+                                                                 offered):
+    uid = users(allowed=allowed)
+    if not set_up:
+        monkeypatch.delenv('MS_CALENDAR_CLIENT_SECRET')
+    page = login_client(app, uid).get('/account').get_data(as_text=True)
+    assert ('id="tab-calendar" class="tab"' in page) is offered
+    assert ('id="content-calendar"' in page) is offered
+    assert 'id="tab-webhooks"' in page and 'id="content-webhooks"' in page
+
+
+# --- Connecting -------------------------------------------------------------------------
+
 def test_connecting_asks_only_for_calendar_read_with_pkce(users, configured):
     uid = users()
     client = login_client(app, uid)

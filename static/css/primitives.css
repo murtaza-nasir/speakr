@@ -767,6 +767,9 @@ html.dark select.field {
 .rule-rows__empty[hidden],
 .rule-rows__error[hidden],
 .rule-row__error[hidden] { display: none; }
+/* The Calendar tab of Account settings hides its parts with the hidden
+   attribute, which wins over a display class such as inline-flex here. */
+#content-calendar [hidden] { display: none !important; }
 .rule-rows__list {
     display: grid;
     gap: var(--sp-2);

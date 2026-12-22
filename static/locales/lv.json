@@ -394,7 +394,8 @@
     "templates": "Veidnes",
     "transcriptTemplates": "Transkripcijas veidnes",
     "webhooks": "Webhook",
-    "display": "Attēlojums"
+    "display": "Attēlojums",
+    "calendar": "Kalendārs"
   },
   "admin": {
     "title": "Administrēšana",
@@ -5107,6 +5108,73 @@
       "provider_error": "Sapulču robotu pakalpojums neatbildēja. Mēģiniet vēlāk.",
       "generic": "Robotu neizdevās palaist.",
       "network": "Nav savienojuma ar serveri."
+    }
+  },
+  "meetingCalendar": {
+    "title": "Outlook kalendārs",
+    "intro": "Pievienojiet savu Outlook kalendāru, un Speakr pats nosūtīs sapulču robotu uz jūsu sapulcēm neilgi pirms to sākuma. Ieraksts nonāk jūsu kontā. Speakr jūsu kalendāru tikai lasa.",
+    "notConnected": "Neviens kalendārs nav pievienots.",
+    "connect": "Pievienot Outlook kalendāru",
+    "reconnect": "Pievienot vēlreiz",
+    "disconnect": "Atvienot",
+    "disconnectConfirm": "Atvienot kalendāru? Roboti, kas jau ir sapulcēs, paliek; no kalendāra jauni roboti netiek sūtīti.",
+    "connected": "Pievienots",
+    "connectedAs": "Pievienots: {{account}}",
+    "lastSync": "Pēdējā pārbaude: {{time}}",
+    "neverSynced": "Vēl nav pārbaudīts. Pirmā pārbaude notiks minūtes laikā.",
+    "connectionStatus": {
+      "reauth_required": "Microsoft vairs nepieņem savienojumu. Pievienojiet kalendāru vēlreiz.",
+      "error": "Pēdējā kalendāra pārbaude neizdevās. Speakr mēģina vēlreiz katru minūti."
+    },
+    "notice": "Pastāstiet pārējiem dalībniekiem, ka sapulce tiek ierakstīta. Robots gaida uzgaidāmajā telpā, līdz kāds to ielaiž.",
+    "modeTitle": "Kurām sapulcēm sūtīt robotu",
+    "mode": {
+      "off": "Nevienai, tikai tām, ko ieslēdzu zemāk",
+      "all": "Visām tiešsaistes sapulcēm",
+      "organizer": "Tikai sapulcēm, ko organizēju es",
+      "internal_organizer": "Tikai sapulcēm, ko organizē kāds no manas organizācijas",
+      "keyword": "Tikai sapulcēm ar atslēgvārdu tēmā vai tekstā"
+    },
+    "keyword": "Atslēgvārds",
+    "keywordHelp": "Piemēram, #speakr. Lielajiem un mazajiem burtiem nav nozīmes.",
+    "save": "Saglabāt",
+    "saved": "Saglabāts",
+    "upcomingTitle": "Gaidāmās sapulces",
+    "upcomingHelp": "Jūsu kalendāra nākamās {{hours}} stundas. Izmaiņas šeit stājas spēkā nākamajā pārbaudē, minūtes laikā.",
+    "noMeetings": "Šajā laikā sapulču nav.",
+    "untitled": "(bez tēmas)",
+    "organizer": "Organizators: {{name}}",
+    "attendees": "Dalībnieki: {{names}}",
+    "moreAttendees": "+vēl {{count}}",
+    "fewerAttendees": "Rādīt mazāk",
+    "choiceLabel": "Robots šai sapulcei",
+    "choice": {
+      "auto": "Kā izvēlēts augstāk",
+      "on": "Sūtīt robotu",
+      "off": "Bez robota"
+    },
+    "status": {
+      "botJoins": "Robots pievienosies",
+      "noBot": "Bez robota",
+      "noLink": "Nav sapulces saites",
+      "seriesPaused": "Apturēts: robots trīs reizes pēc kārtas netika ielaists",
+      "retrying": "Robots vēl nevarēja pievienoties; Speakr mēģina vēlreiz"
+    },
+    "state": {
+      "sent": "Robots nosūtīts",
+      "recorded": "Ierakstīts",
+      "not_admitted": "Netika ielaists",
+      "failed": "Neizdevās",
+      "missed": "Robots netika nosūtīts"
+    },
+    "reason": {
+      "late": "sākums jau bija pagājis",
+      "bot_removed": "robots vairs nav zināms"
+    },
+    "resume": "Atsākt sēriju",
+    "loadError": "Kalendāru nevarēja ielādēt.",
+    "result": {
+      "connected": "Jūsu kalendārs ir pievienots."
     }
   },
   "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta"
