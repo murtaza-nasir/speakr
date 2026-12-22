@@ -24,7 +24,7 @@ from src.models.recording_status import TRANSCRIPT_STORED_STATUSES, TRANSCRIPTIO
 from src.services.llm import call_llm_completion, format_api_error_message, TokenBudgetExceeded
 from src.services import budget, llm_config
 from src.utils import safe_json_loads
-from src.utils.ffprobe import get_codec_info, is_video_file, FFProbeError, has_audio_stream, probe_rejected_input
+from src.utils.ffprobe import get_codec_info, is_video_file, FFProbeError, has_audio_stream, probe_rejected_input, probe_stat_matches
 from src.utils.ffmpeg_utils import convert_to_mp3, extract_audio_from_video as ffmpeg_extract_audio, FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError, AUDIO_DECODE_FAILED_MESSAGE
 from src.utils.audio_conversion import convert_if_needed
 from src.utils.error_formatting import sanitize_error_message
@@ -2042,7 +2042,7 @@ def _resolve_transcription_connector(model):
     return None, name.strip() if isinstance(name, str) and name.strip() else None
 
 
-def transcribe_with_connector(app_context, recording_id, filepath, original_filename, start_time, mime_type=None, language=None, diarize=None, min_speakers=None, max_speakers=None, tag_id=None, hotwords=None, initial_prompt=None, transcription_model=None):
+def transcribe_with_connector(app_context, recording_id, filepath, original_filename, start_time, mime_type=None, language=None, diarize=None, min_speakers=None, max_speakers=None, tag_id=None, hotwords=None, initial_prompt=None, transcription_model=None, probe_facts=None):
     """
     Transcribe audio using the new connector-based architecture.
 
@@ -2070,6 +2070,10 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
         tag_id: Optional tag ID to apply custom prompt from
         hotwords: Optional comma-separated hotwords to bias recognition
         initial_prompt: Optional initial prompt to steer transcription
+        probe_facts: Optional upload-probe facts (codec mapping, duration,
+            MP3-duration answer and file fingerprint) the queue matched to
+            ``filepath``. Each consumer re-checks that they still describe
+            the file before using them; absent facts probe as before.
     """
     from src.services.transcription import (
         get_connector, TranscriptionNotConfigured, TranscriptionRequest
@@ -2175,9 +2179,30 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             actual_filename = original_filename
             audio_filepath = None  # Track temp audio extracted from video (for cleanup)
 
+            # Upload-probe facts matched to this file by the queue. They
+            # describe only ``filepath`` while it stays untouched: each
+            # consumer below re-checks the fingerprint, so extracted,
+            # converted or in-place-rewritten files are probed as before.
+            _facts = probe_facts if isinstance(probe_facts, dict) else {}
+            _facts_codec = _facts.get('codec_info')
+            known_codec_info = (
+                _facts_codec if isinstance(_facts_codec, dict)
+                and {'audio_codec', 'duration', 'has_video'} <= set(_facts_codec) else None)
+            known_duration = _facts.get('duration')
+            known_mp3_estimated = _facts.get('mp3_duration_is_estimated')
+
+            def _facts_describe(path):
+                return (
+                    known_codec_info is not None and path == filepath
+                    and probe_stat_matches(
+                        (_facts.get('probe_size'), _facts.get('probe_mtime_ns')),
+                        path, local_copy=bool(_facts.get('local_copy', True))))
+
             # Use codec detection to check if file is a video
             try:
-                is_video = is_video_file(filepath, timeout=10)
+                is_video = is_video_file(
+                    filepath, timeout=10,
+                    codec_info=known_codec_info if _facts_describe(filepath) else None)
                 if is_video:
                     current_app.logger.info(f"Video detected for recording {recording_id} ({loggable_path(filepath, recording_id)})")
             except FFProbeError as e:
@@ -2320,14 +2345,21 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             else:
                 try:
                     # Check if chunking will be needed (affects which codecs are supported)
+                    chunking_kwargs = {}
+                    if _facts_describe(actual_filepath) and known_duration is not None:
+                        chunking_kwargs['known_duration'] = known_duration
                     needs_chunking_check = (
                         chunking_service and
-                        chunking_service.needs_chunking(actual_filepath, False, connector_specs)
+                        chunking_service.needs_chunking(
+                            actual_filepath, False, connector_specs, **chunking_kwargs)
                     )
 
                     conversion_result = convert_if_needed(
                         filepath=actual_filepath,
                         original_filename=actual_filename,
+                        codec_info=known_codec_info if _facts_describe(actual_filepath) else None,
+                        mp3_estimated=(
+                            known_mp3_estimated if _facts_describe(actual_filepath) else None),
                         needs_chunking=needs_chunking_check,
                         is_asr_endpoint=False,  # Using connector architecture
                         delete_original=False,  # Keep original, we may need it for retry
@@ -2375,7 +2407,11 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                 current_app.logger.info(_connector_specs_log(connector_specs))
 
                 if chunking_service:
-                    should_chunk = chunking_service.needs_chunking(actual_filepath, False, connector_specs)
+                    chunking_kwargs = {}
+                    if _facts_describe(actual_filepath) and known_duration is not None:
+                        chunking_kwargs['known_duration'] = known_duration
+                    should_chunk = chunking_service.needs_chunking(
+                        actual_filepath, False, connector_specs, **chunking_kwargs)
                     current_app.logger.info(f"Chunking decision: should_chunk={should_chunk}")
                 else:
                     should_chunk = False
@@ -2608,7 +2644,10 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             and os.path.exists(actual_filepath)):
                         duration_probe_candidates.append(actual_filepath)
                     for candidate_path in duration_probe_candidates:
-                        cached_audio_duration = chunking_service.get_audio_duration(candidate_path)
+                        if known_duration is not None and _facts_describe(candidate_path):
+                            cached_audio_duration = known_duration
+                        else:
+                            cached_audio_duration = chunking_service.get_audio_duration(candidate_path)
                         if cached_audio_duration and cached_audio_duration > 0:
                             recording.audio_duration_seconds = float(cached_audio_duration)
                             break
@@ -2920,7 +2959,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             raise
 
 
-def transcribe_audio_task(app_context, recording_id, filepath, filename_for_asr, start_time, language=None, min_speakers=None, max_speakers=None, tag_id=None, hotwords=None, initial_prompt=None, transcription_model=None):
+def transcribe_audio_task(app_context, recording_id, filepath, filename_for_asr, start_time, language=None, min_speakers=None, max_speakers=None, tag_id=None, hotwords=None, initial_prompt=None, transcription_model=None, probe_facts=None):
     """Runs the transcription and summarization in a background thread.
 
     Uses the connector-based architecture which supports:
@@ -2974,6 +3013,7 @@ def transcribe_audio_task(app_context, recording_id, filepath, filename_for_asr,
         hotwords=hotwords,
         initial_prompt=initial_prompt,
         transcription_model=transcription_model,
+        probe_facts=probe_facts,
     )
 
     # After transcription completes, calculate processing time

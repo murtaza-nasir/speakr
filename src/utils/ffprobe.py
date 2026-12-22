@@ -193,6 +193,40 @@ def mp3_duration_is_estimated_from_probe(codec_info: Optional[Dict[str, Any]]) -
     return 'Estimating duration from bitrate' in stderr
 
 
+def file_probe_stat(filename: str):
+    """The ``(size, mtime_ns)`` pair of a file, or None when it cannot be stated.
+
+    A caller that hands probe facts to a later job records this pair with
+    them, so the job can tell whether the file it opens is still the file
+    that was probed.
+    """
+    try:
+        st = os.stat(filename)
+    except OSError:
+        return None
+    return (st.st_size, st.st_mtime_ns)
+
+
+def probe_stat_matches(stat, filename: str, *, local_copy: bool = True) -> bool:
+    """Whether a stat taken at probe time still describes ``filename``.
+
+    ``local_copy`` is False when ``filename`` is a fresh copy of the stored
+    object (a remote materialization): its mtime is the copy's, so only the
+    size can match. A missing or malformed stat never matches, so callers
+    fall back to probing the file themselves.
+    """
+    if not stat:
+        return False
+    try:
+        size, mtime_ns = stat
+        st = os.stat(filename)
+    except (OSError, TypeError, ValueError):
+        return False
+    if st.st_size != size:
+        return False
+    return not local_copy or st.st_mtime_ns == mtime_ns
+
+
 def _positive_or_absent(value) -> bool:
     """True when an ffprobe stream field is missing or a positive number."""
     if value is None:

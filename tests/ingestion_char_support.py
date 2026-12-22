@@ -281,6 +281,12 @@ class World:
         if key == "bit_rate" and isinstance(value, (int, float)):
             # Encoder metadata varies between ffmpeg runs of the same media.
             return "<bit_rate>"
+        if key == "probe_mtime_ns" and isinstance(value, int):
+            # The staged file's mtime varies from run to run.
+            return "<probe_mtime_ns>"
+        if key == "probe_size" and isinstance(value, int):
+            # Generated media sizes vary between ffmpeg runs.
+            return "<probe_size>"
         if isinstance(value, float):
             return round(value, 1)
         if isinstance(value, str):

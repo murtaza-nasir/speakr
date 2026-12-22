@@ -1188,7 +1188,8 @@ def test_a_failure_while_deciding_keeps_the_conversion(tmp_path):
 
 
 
-def _enqueue(uid, rec, deferred, limit=None, codec_info=None, duration=None):
+def _enqueue(uid, rec, deferred, limit=None, codec_info=None, duration=None,
+             mp3_duration_is_estimated=None, probe_stat=None):
     events = []
     with patch("src.api.recordings.job_queue") as queue, \
             patch("src.services.webhook_dispatch.emit_recording_created",
@@ -1197,7 +1198,9 @@ def _enqueue(uid, rec, deferred, limit=None, codec_info=None, duration=None):
         queue.enqueue.side_effect = lambda **kw: events.append(("enqueue", kw["job_type"]))
         result = enqueue_ingestion_jobs(rec, owner=db.session.get(User, uid), resolved_params=PARAMS,
                                         conversion_deferred=deferred, extracted_audio_limit_mb=limit,
-                                        codec_info=codec_info, duration=duration)
+                                        codec_info=codec_info, duration=duration,
+                                        mp3_duration_is_estimated=mp3_duration_is_estimated,
+                                        probe_stat=probe_stat)
     return result, queue, emit, info, events
 
 
@@ -1228,12 +1231,17 @@ def test_convert_job_carries_the_probe_codec_info_and_duration(owner):
         rec = _recording(owner, status="PENDING")
         info = {"audio_codec": "opus", "format_name": "matroska,webm"}
         _, queue, _, _, _ = _enqueue(owner, rec, deferred=True, limit=40,
-                                     codec_info=info, duration=90.0)
+                                     codec_info=info, duration=90.0,
+                                     mp3_duration_is_estimated=False,
+                                     probe_stat=(111, 222))
         assert queue.enqueue.call_args.kwargs["params"] == {
             "transcribe": PARAMS,
             "extracted_audio_limit_mb": 40,
             "codec_info": info,
             "duration": 90.0,
+            "mp3_duration_is_estimated": False,
+            "probe_size": 111,
+            "probe_mtime_ns": 222,
         }
 
 
@@ -1241,20 +1249,33 @@ def test_convert_job_omits_missing_probe_fields(owner):
     with app.app_context():
         rec = _recording(owner, status="PENDING")
         info = {"audio_codec": "opus"}
-        _, queue, _, _, _ = _enqueue(owner, rec, deferred=True, codec_info=info)
+        _, queue, _, _, _ = _enqueue(owner, rec, deferred=True, codec_info=info,
+                                     probe_stat=(111, 222))
         assert queue.enqueue.call_args.kwargs["params"] == {
             "transcribe": PARAMS,
             "extracted_audio_limit_mb": None,
             "codec_info": info,
+            "probe_size": 111,
+            "probe_mtime_ns": 222,
         }
 
 
-def test_transcription_job_drops_the_probe_fields(owner):
+def test_transcription_job_carries_the_probe_fields(owner):
     with app.app_context():
         rec = _recording(owner, status="PENDING")
+        info = {"audio_codec": "mp3", "duration": 2.0, "has_video": False}
         _, queue, _, _, _ = _enqueue(owner, rec, deferred=False,
-                                     codec_info={"audio_codec": "mp3"}, duration=2.0)
-        assert queue.enqueue.call_args.kwargs["params"] == PARAMS
+                                     codec_info=info, duration=2.0,
+                                     mp3_duration_is_estimated=False,
+                                     probe_stat=(111, 222))
+        assert queue.enqueue.call_args.kwargs["params"] == {
+            **PARAMS,
+            "codec_info": info,
+            "duration": 2.0,
+            "mp3_duration_is_estimated": False,
+            "probe_size": 111,
+            "probe_mtime_ns": 222,
+        }
 
 
 def test_without_deferral_enqueues_transcribe_job(owner):
@@ -1461,8 +1482,16 @@ def test_ingest_queues_transcription_directly_for_an_upload_that_needs_no_conver
     assert enqueue["conversion_deferred"] is False
     assert enqueue["trim_params"] is None
     assert enqueue["retain_video"] is False
-    assert enqueue["codec_info"] is None
-    assert enqueue["duration"] is None
+    # The stored file is still the probed one, so its probe facts travel to
+    # the transcription job instead of being dropped.
+    assert enqueue["codec_info"] == _codec()
+    assert enqueue["duration"] == 2.0
+    # A plain codec mapping carries no probe log, so the MP3 fact stays
+    # unknown and the job derives it as it always has.
+    assert enqueue["mp3_duration_is_estimated"] is None
+    staged = os.stat(seen["lookup"]["filepath"])
+    assert enqueue["probe_stat"] == (staged.st_size, staged.st_mtime_ns)
+    assert staged.st_size == len(PAYLOAD)
 
 
 def test_ingest_keeps_a_deferred_cut_and_passes_the_full_probed_duration(tmp_path):

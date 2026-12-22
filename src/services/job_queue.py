@@ -1194,6 +1194,30 @@ class FairJobQueue:
             filepath = materialized.local_path
             filename_for_asr = recording.original_filename or os.path.basename(filepath)
 
+            # Hand the transcription the upload probe's facts only when they
+            # still describe this file (fingerprint match). Anything else —
+            # an older job row, a reprocess, a replaced file — leaves the
+            # job probing the file itself, as it always has.
+            probe_facts = None
+            codec_info = params.get('codec_info')
+            if (params.get('probe_size') is not None and isinstance(codec_info, dict)
+                    and {'audio_codec', 'duration', 'has_video'} <= set(codec_info)):
+                from src.utils.ffprobe import probe_stat_matches
+                if probe_stat_matches(
+                        (params.get('probe_size'), params.get('probe_mtime_ns')),
+                        filepath, local_copy=not materialized.cleanup_required):
+                    probe_facts = {
+                        'codec_info': codec_info,
+                        'probe_size': params.get('probe_size'),
+                        'probe_mtime_ns': params.get('probe_mtime_ns'),
+                        'local_copy': not materialized.cleanup_required,
+                    }
+                    if params.get('duration') is not None:
+                        probe_facts['duration'] = params['duration']
+                    if params.get('mp3_duration_is_estimated') is not None:
+                        probe_facts['mp3_duration_is_estimated'] = bool(
+                            params.get('mp3_duration_is_estimated'))
+
             # Emit recording.transcription.started AFTER the file is on disk
             # (materialized from storage) so subscribers don't see misleading
             # started→failed events for jobs that abort immediately. Best-effort;
@@ -1205,6 +1229,10 @@ class FairJobQueue:
                 except Exception as e:
                     logger.warning(f"Webhook emit ({job_type} started) failed: {e}")
 
+            # Jobs without probe facts call the task exactly as before.
+            transcribe_kwargs = {}
+            if probe_facts is not None:
+                transcribe_kwargs['probe_facts'] = probe_facts
             return transcribe_audio_task(
                 current_app._get_current_object().app_context(),
                 recording.id,
@@ -1218,6 +1246,7 @@ class FairJobQueue:
                 hotwords=params.get('hotwords'),
                 initial_prompt=params.get('initial_prompt'),
                 transcription_model=params.get('transcription_model'),
+                **transcribe_kwargs,
             )
 
     def _run_summarization(self, job, recording, params, job_type=None):

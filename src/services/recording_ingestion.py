@@ -92,9 +92,9 @@ from src.utils.dates import MeetingDateError, parse_meeting_date, to_utc_naive
 from src.utils.log_filters import loggable_error, loggable_locator, loggable_path
 from src.utils.ffmpeg_utils import FFmpegError, FFmpegNotFoundError, FFmpegTimeoutError
 from src.utils.ffprobe import (
-    FFProbeError, creation_date_from_probe, get_codec_info, get_creation_date, get_duration,
-    has_audio_stream, mp3_duration_is_estimated_from_probe, probe_rejected_input,
-    try_repair_malformed_webm,
+    FFProbeError, creation_date_from_probe, file_probe_stat, get_codec_info, get_creation_date,
+    get_duration, has_audio_stream, mp3_duration_is_estimated_from_probe, probe_rejected_input,
+    probe_stat_matches, try_repair_malformed_webm,
 )
 from src.utils.filenames import shorten_filename
 from src.utils.localization import api_error, format_number, translate
@@ -1243,9 +1243,34 @@ def build_ingestion_response(recording, *, owner, duplicate_warning, reuse_dupli
     return jsonify(response_data), success_status
 
 
+def _probe_job_params(codec_info, duration, mp3_duration_is_estimated, probe_stat):
+    """Upload-probe facts a job's params can carry, JSON-safe or absent.
+
+    Only facts that exist are included: a job that finds none (a row queued
+    before these keys existed, or an upload whose probe failed) probes the
+    file itself, exactly as jobs always have. The codec mapping is copied to
+    a plain dict: attributes of the probe result object (its raw payload and
+    warning log) do not survive JSON serialization, so the MP3-duration fact
+    travels as its own key.
+    """
+    if codec_info is None or probe_stat is None:
+        return {}
+    params = {
+        'codec_info': dict(codec_info),
+        'probe_size': probe_stat[0],
+        'probe_mtime_ns': probe_stat[1],
+    }
+    if duration is not None:
+        params['duration'] = duration
+    if mp3_duration_is_estimated is not None:
+        params['mp3_duration_is_estimated'] = bool(mp3_duration_is_estimated)
+    return params
+
+
 def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_deferred,
                            extracted_audio_limit_mb, trim_params=None, retain_video=False,
-                           codec_info=None, duration=None):
+                           codec_info=None, duration=None, mp3_duration_is_estimated=None,
+                           probe_stat=None):
     """Queue the committed recording's first job and emit its recording.created event.
 
     A deferred conversion queues the convert job, which carries the
@@ -1289,10 +1314,8 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
             convert_params.update(trim_params)
         if retain_video:
             convert_params['retain_video'] = True
-        if codec_info is not None:
-            convert_params['codec_info'] = codec_info
-        if duration is not None:
-            convert_params['duration'] = duration
+        convert_params.update(_probe_job_params(
+            codec_info, duration, mp3_duration_is_estimated, probe_stat))
         job_queue.enqueue(
             user_id=owner_id,
             recording_id=recording_id,
@@ -1305,11 +1328,15 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
         from src.utils.log_filters import loggable_params
         current_app.logger.info(f"Queueing transcription for recording {recording_id} with params: {loggable_params(job_params)}")
         current_app.logger.debug(f"Transcription params in full for recording {recording_id}: {job_params}")
+        # A copy: job_params aliases the caller's resolved params.
+        transcribe_params = dict(job_params)
+        transcribe_params.update(_probe_job_params(
+            codec_info, duration, mp3_duration_is_estimated, probe_stat))
         job_queue.enqueue(
             user_id=owner_id,
             recording_id=recording_id,
             job_type='transcribe',
-            params=job_params,
+            params=transcribe_params,
             is_new_upload=True
         )
         current_app.logger.info(f"Transcription job queued for recording ID: {recording_id}")
@@ -1492,6 +1519,10 @@ def ingest(
         probed_filepath = filepath
         probe_error = upload_probe.probe_error
         has_video = upload_probe.has_video
+        # Fingerprint of the probed file. A job handed the probe facts below
+        # re-checks it against the file it opens before reusing them, so a
+        # file replaced or rewritten since this probe is probed again there.
+        probe_stat = file_probe_stat(filepath) if codec_info is not None else None
 
         # --- Convert files only when chunking is needed ---
 
@@ -1924,6 +1955,14 @@ def ingest(
                 trim_end=(trim_params or {}).get('trim_end'),
             )
 
+        # The file about to be stored is still the probed one only when
+        # nothing in this request replaced or rewrote it (a conversion, a
+        # cut, an in-place remux). Only then do its probe facts travel to
+        # the first job.
+        stored_is_probed = (
+            codec_info is not None and filepath == probed_filepath
+            and probe_stat_matches(probe_stat, filepath))
+
         stored = store_recording(
             owner=owner,
             storage=storage,
@@ -1967,8 +2006,11 @@ def ingest(
             extracted_audio_limit_mb=extracted_audio_limit_mb,
             trim_params=trim_params,
             retain_video=retain_video and conversion_deferred,
-            codec_info=codec_info if conversion_deferred else None,
-            duration=probed_duration if conversion_deferred else None,
+            codec_info=codec_info if stored_is_probed else None,
+            duration=probed_duration if stored_is_probed else None,
+            mp3_duration_is_estimated=(
+                mp3_duration_is_estimated_from_probe(codec_info) if stored_is_probed else None),
+            probe_stat=probe_stat if stored_is_probed else None,
         )
 
         return build_ingestion_response(
