@@ -209,6 +209,7 @@ def convert_if_needed(
     connector_specs: Optional[Any] = None,
     keep_start: Optional[int] = None,
     keep_end: Optional[int] = None,
+    mp3_estimated: Any = _MP3_NOT_GIVEN,
 ) -> ConversionResult:
     """
     Handle ALL audio conversion needs in one place.
@@ -233,6 +234,9 @@ def convert_if_needed(
         keep_end: Whole second to keep through, when a tail is dropped. None reads
             through the real end. A range that is the whole file leaves both unset,
             so a file that needs no conversion is still stored as it arrived.
+        mp3_estimated: Whether an MP3's duration had to be estimated, as a
+            probe of this file already read it. Omitted derives it from
+            ``codec_info``'s raw probe; an explicit None checks the file.
 
     Returns:
         ConversionResult with output path, mime type, and conversion stats
@@ -519,7 +523,13 @@ def convert_if_needed(
             from src.utils.ffprobe import (mp3_duration_is_estimated,
                                            mp3_duration_is_estimated_from_probe)
             from src.utils.ffmpeg_utils import remux_mp3_in_place
-            estimated = mp3_duration_is_estimated_from_probe(codec_info)
+            # A caller that already probed this file (a job handed the upload
+            # probe through its params) passes the answer; an explicit None
+            # is an unknown answer and checks the file, as an omitted one does.
+            if mp3_estimated is _MP3_NOT_GIVEN or mp3_estimated is None:
+                estimated = mp3_duration_is_estimated_from_probe(codec_info)
+            else:
+                estimated = mp3_estimated
             if estimated is None:
                 estimated = mp3_duration_is_estimated(filepath)
             if estimated:

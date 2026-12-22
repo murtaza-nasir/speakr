@@ -98,7 +98,7 @@ def conversion_settings(local_path, *, known_duration=_DURATION_NOT_GIVEN):
     return connector_specs, needs_chunking
 
 
-def probe_still_describes(codec_info):
+def probe_still_describes(codec_info, mp3_duration_is_estimated=None):
     """Whether the upload probe can stand for a file whose size and time are unchanged.
 
     An MP3 is the one file the conversion rewrites in place (the remux that
@@ -106,10 +106,29 @@ def probe_still_describes(codec_info):
     commit, finds the size and time it started with, while the duration the
     upload read was the estimate the remux corrected. The probe of an MP3,
     and of a file whose codec the probe did not name, is therefore not
-    reused.
+    reused — unless the probe itself read that the MP3 carries its header
+    (``mp3_duration_is_estimated is False``), in which case no remux rewrites
+    it and the probed duration stands.
     """
     audio_codec = (codec_info or {}).get('audio_codec')
-    return bool(audio_codec) and audio_codec != 'mp3'
+    return bool(audio_codec) and (
+        audio_codec != 'mp3' or mp3_duration_is_estimated is False)
+
+
+def _probe_still_matches_file(params, local_path, *, cleanup_required):
+    """Whether the probe fingerprint in ``params`` still matches the file.
+
+    Params queued before the fingerprint existed carry no ``probe_size``:
+    they keep the behaviour they always had and count as matching here. A
+    fingerprint that is present must match (size, plus mtime for the stored
+    file itself) or the probe facts are not reused.
+    """
+    if params.get('probe_size') is None:
+        return True
+    from src.utils.ffprobe import probe_stat_matches
+    return probe_stat_matches(
+        (params.get('probe_size'), params.get('probe_mtime_ns')),
+        local_path, local_copy=not cleanup_required)
 
 
 def convert_uploaded_recording(recording_id, params):
@@ -118,9 +137,12 @@ def convert_uploaded_recording(recording_id, params):
     params holds the transcription parameters resolved at upload time
     ('transcribe') and, when only the extracted audio of a video has to fit
     the upload limit, that limit in MB ('extracted_audio_limit_mb'). It may
-    also carry the upload probe's 'codec_info' and 'duration', so the job
-    need not probe the file again when the stored bytes stay the same
-    (see :func:`probe_still_describes` for the one exception). A real
+    also carry the upload probe's 'codec_info', 'duration',
+    'mp3_duration_is_estimated' and probe fingerprint ('probe_size',
+    'probe_mtime_ns'), so the job need not probe the file again when the
+    stored bytes stay the same (see :func:`probe_still_describes` for the
+    one exception); when they do, the facts travel on to the transcription
+    job it queues. A real
     cut also carries 'trim_start' and/or 'trim_end', whole seconds. The
     encode keeps that span; a range that is the whole file carries neither.
     'retain_video' stores that span as a video, so playback and the
@@ -163,8 +185,12 @@ def convert_uploaded_recording(recording_id, params):
         # AAC is converted for an ASR endpoint chosen by the active connector,
         # not only by the deprecated USE_ASR_ENDPOINT flag (#754).
         from src.services.transcription.registry import asr_endpoint_in_use
-        if (not already_cut and probe_still_describes(params.get('codec_info'))
-                and params.get('duration') is not None):
+        probe_matches = (
+            probe_still_describes(params.get('codec_info'),
+                                  params.get('mp3_duration_is_estimated'))
+            and _probe_still_matches_file(
+                params, local_path, cleanup_required=materialized.cleanup_required))
+        if not already_cut and probe_matches and params.get('duration') is not None:
             connector_specs, needs_chunking = conversion_settings(
                 local_path, known_duration=params.get('duration'))
         else:
@@ -188,6 +214,11 @@ def convert_uploaded_recording(recording_id, params):
                     connector_specs=connector_specs,
                     keep_start=trim_start,
                     keep_end=trim_end,
+                    # The probe's MP3 answer travels only with a probe that
+                    # still describes this file; otherwise the conversion
+                    # derives it (or checks the file) as it always has.
+                    mp3_estimated=(
+                        params.get('mp3_duration_is_estimated') if probe_matches else None),
                 )
                 output_path = result.output_path
         except FFmpegNotFoundError as e:
@@ -228,7 +259,7 @@ def convert_uploaded_recording(recording_id, params):
             # size and time do not show that for an MP3 remuxed in place by
             # an earlier run of this job (probe_still_describes).
             probe_reusable = (not already_cut and not converted and not stat_changed
-                              and probe_still_describes(params.get('codec_info')))
+                              and probe_matches)
             if probe_reusable:
                 reused_duration = params.get('duration')
             if reused_duration is not None:
@@ -307,10 +338,22 @@ def convert_uploaded_recording(recording_id, params):
     if _recording_deleted(recording_id, loaded_created_at):
         current_app.logger.info(f"Recording {recording_id} was deleted after its conversion; no transcription is queued")
         return
+    # Probe facts travel onward only when this job left the file exactly as
+    # probed; a converted file is probed by the transcription job itself.
+    transcribe_params = dict(params.get('transcribe') or {})
+    if probe_reusable and params.get('probe_size') is not None:
+        transcribe_params['codec_info'] = dict(params.get('codec_info') or {})
+        transcribe_params['probe_size'] = params.get('probe_size')
+        transcribe_params['probe_mtime_ns'] = params.get('probe_mtime_ns')
+        if duration is not None:
+            transcribe_params['duration'] = duration
+        if params.get('mp3_duration_is_estimated') is not None:
+            transcribe_params['mp3_duration_is_estimated'] = bool(
+                params.get('mp3_duration_is_estimated'))
     job_queue.enqueue(
         user_id=recording.user_id,
         recording_id=recording.id,
         job_type='transcribe',
-        params=params.get('transcribe') or {},
+        params=transcribe_params,
         is_new_upload=True,
     )
