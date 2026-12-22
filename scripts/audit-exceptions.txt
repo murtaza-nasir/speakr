@@ -15,3 +15,8 @@ PYSEC-2026-2290      2027-01-31  only the administrator's embedding model is loa
 PYSEC-2026-3929      2027-01-31  tokenizers are never saved
 PYSEC-2026-4174      2027-01-31  load_custom_generate is not used
 PYSEC-2026-4164      2027-01-31  only the administrator's embedding model is loaded
+GHSA-p9cj-vqc4-6qf6  2027-01-31  the transformers serve command is not used
+
+# pillow (embeddings image only): installed for sentence-transformers. Speakr
+# embeds text only and never opens an image with it. No fixed version yet.
+GHSA-rr9w-vmjp-9cg9  2027-01-31  ImageMath is not used
