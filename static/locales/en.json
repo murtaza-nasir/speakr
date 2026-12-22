@@ -4842,6 +4842,25 @@
         "1": "A merge that deletes the originals is accepted from an API token only with the delete scope.",
         "2": "While usernames are hidden, a recipient who may share a recording onward no longer sees the usernames of the owner or the other recipients.",
         "3": "The recording page, search, the processing queue and the system statistics now load with fewer database queries, and a job that follows another starts without waiting."
+      },
+      "0_12_10": {
+        "1": "You can sign in with the login and password of an LDAP or Active Directory server, once an administrator has set this up.",
+        "2": "A token that is created with a scoped API token is limited to the scopes of that token."
+      },
+      "0_12_11": {
+        "1": "Playlist files, such as .m3u8, are no longer accepted as uploads.",
+        "2": "Webhooks to Tailscale addresses are delivered only when an administrator has allowed the host."
+      },
+      "0_12_12": {
+        "1": "Re-share permission is now required to add a group tag to a recording that was shared with you, or to move the recording into a group folder.",
+        "2": "All API tokens of an account are revoked when its password is reset. For a normal password change, this is an option.",
+        "3": "Speakers can be merged again in the Android app."
+      },
+      "0_12_13": {
+        "1": "Speakr opens with fewer requests, and search and the filters on the Ask Ambrose page are faster.",
+        "2": "The open recording stays open when the recording list is updated, and results of an earlier search no longer replace newer ones.",
+        "3": "In the bubble view, other speakers with \"me\" in their name, such as James, are no longer shown as you.",
+        "4": "For a recording that was shared with you, only the tags and folders that you can use are offered."
       }
     }
   },

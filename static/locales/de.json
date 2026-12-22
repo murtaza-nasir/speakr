@@ -4842,6 +4842,25 @@
         "1": "Eine Zusammenführung, bei der die Originale gelöscht werden, wird über ein API-Token nur mit dem Bereich delete akzeptiert.",
         "2": "Sind Benutzernamen verborgen, sieht eine Person, die eine Aufnahme weitergeben darf, die Benutzernamen des Besitzers und der anderen Empfänger nicht mehr.",
         "3": "Die Aufnahmenseite, die Suche, die Verarbeitungswarteschlange und die Systemstatistiken laden jetzt mit weniger Datenbankabfragen, und ein Auftrag, der einem anderen folgt, startet ohne Wartezeit."
+      },
+      "0_12_10": {
+        "1": "Die Anmeldung mit Benutzername und Passwort eines LDAP- oder Active-Directory-Servers ist möglich, sobald ein Administrator sie eingerichtet hat.",
+        "2": "Ein Token, das mit einem eingeschränkten API-Token erstellt wird, ist auf dessen Bereiche begrenzt."
+      },
+      "0_12_11": {
+        "1": "Playlist-Dateien wie .m3u8 werden beim Hochladen nicht mehr angenommen.",
+        "2": "Webhooks an Tailscale-Adressen werden nur zugestellt, wenn ein Administrator den Host erlaubt hat."
+      },
+      "0_12_12": {
+        "1": "Um einer mit Ihnen geteilten Aufnahme ein Gruppen-Tag hinzuzufügen oder sie in einen Gruppenordner zu verschieben, ist jetzt die Berechtigung zum Weiterteilen erforderlich.",
+        "2": "Beim Zurücksetzen des Passworts werden alle API-Token des Kontos widerrufen. Bei einer normalen Passwortänderung ist dies eine Option.",
+        "3": "Sprecher können in der Android-App wieder zusammengeführt werden."
+      },
+      "0_12_13": {
+        "1": "Speakr öffnet sich mit weniger Anfragen, und die Suche sowie die Filter auf der Seite „Ambrose fragen“ sind schneller.",
+        "2": "Die geöffnete Aufnahme bleibt geöffnet, wenn die Aufnahmeliste aktualisiert wird, und Ergebnisse einer früheren Suche ersetzen keine neueren mehr.",
+        "3": "In der Sprechblasenansicht werden andere Sprecher mit „me“ im Namen, etwa James, nicht mehr als Sie angezeigt.",
+        "4": "Bei einer mit Ihnen geteilten Aufnahme werden nur die Tags und Ordner angeboten, die Sie verwenden können."
       }
     }
   },

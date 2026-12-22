@@ -4842,6 +4842,25 @@
         "1": "Uma mesclagem que exclui os originais só é aceita a partir de um token de API com o escopo delete.",
         "2": "Com os nomes de usuário ocultos, quem pode compartilhar uma gravação não vê mais os nomes de usuário do proprietário nem dos outros destinatários.",
         "3": "A página da gravação, a busca, a fila de processamento e as estatísticas do sistema agora carregam com menos consultas ao banco de dados, e uma tarefa que sucede outra começa sem espera."
+      },
+      "0_12_10": {
+        "1": "É possível entrar com o usuário e a senha de um servidor LDAP ou Active Directory, depois que um administrador configurar esse acesso.",
+        "2": "Um token criado com um token de API limitado fica restrito aos escopos desse token."
+      },
+      "0_12_11": {
+        "1": "Arquivos de playlist, como .m3u8, não são mais aceitos no envio.",
+        "2": "Webhooks para endereços do Tailscale só são entregues quando um administrador permitiu o host."
+      },
+      "0_12_12": {
+        "1": "Agora é necessária a permissão de recompartilhar para adicionar uma etiqueta de grupo a uma gravação compartilhada com você ou movê-la para uma pasta de grupo.",
+        "2": "Todos os tokens de API de uma conta são revogados quando a senha é redefinida. Em uma troca de senha normal, isso é opcional.",
+        "3": "No aplicativo Android, é possível mesclar falantes novamente."
+      },
+      "0_12_13": {
+        "1": "O Speakr abre com menos solicitações, e a busca e os filtros da página do Ambrose estão mais rápidos.",
+        "2": "A gravação aberta continua aberta quando a lista é atualizada, e os resultados de uma busca anterior não substituem mais os mais recentes.",
+        "3": "Na visualização em bolhas, outros falantes com \"me\" no nome, como James, não aparecem mais como você.",
+        "4": "Em uma gravação compartilhada com você, são oferecidas apenas as etiquetas e pastas que você pode usar."
       }
     }
   },

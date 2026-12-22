@@ -4842,6 +4842,25 @@
         "1": "Una combinación que elimina los originales solo se acepta con un token de API que tenga el ámbito delete.",
         "2": "Con los nombres de usuario ocultos, quien puede compartir una grabación no ve ya los nombres de usuario del propietario ni de los demás destinatarios.",
         "3": "La página de la grabación, la búsqueda, la cola de procesamiento y las estadísticas del sistema ahora cargan con menos consultas a la base de datos, y una tarea que sigue a otra empieza sin esperar."
+      },
+      "0_12_10": {
+        "1": "Se puede iniciar sesión con el usuario y la contraseña de un servidor LDAP o Active Directory, una vez que un administrador lo haya configurado.",
+        "2": "Un token creado con un token de API limitado solo puede tener los ámbitos de ese token."
+      },
+      "0_12_11": {
+        "1": "Los archivos de lista de reproducción, como .m3u8, ya no se aceptan al subir archivos.",
+        "2": "Los webhooks a direcciones de Tailscale solo se entregan si un administrador ha permitido el host."
+      },
+      "0_12_12": {
+        "1": "Ahora se necesita el permiso para volver a compartir para añadir una etiqueta de grupo a una grabación compartida contigo o moverla a una carpeta de grupo.",
+        "2": "Al restablecer la contraseña se revocan todos los tokens de API de la cuenta. En un cambio de contraseña normal, es una opción.",
+        "3": "En la aplicación de Android se pueden combinar hablantes de nuevo."
+      },
+      "0_12_13": {
+        "1": "Speakr se abre con menos solicitudes, y la búsqueda y los filtros de la página de Ambrose son más rápidos.",
+        "2": "La grabación abierta permanece abierta cuando se actualiza la lista, y los resultados de una búsqueda anterior ya no sustituyen a los más recientes.",
+        "3": "En la vista de burbujas, otros hablantes con «me» en el nombre, como James, ya no se muestran como tú.",
+        "4": "En una grabación compartida contigo solo se ofrecen las etiquetas y carpetas que puedes usar."
       }
     }
   },

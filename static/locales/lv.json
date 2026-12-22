@@ -4842,6 +4842,25 @@
         "1": "Apvienošana, kas dzēš oriģinālus, no API tokena tiek pieņemta tikai ar tvērumu delete.",
         "2": "Kamēr lietotājvārdi ir paslēpti, persona, kas drīkst ierakstu kopīgot tālāk, vairs neredz īpašnieka un citu saņēmēju lietotājvārdus.",
         "3": "Ieraksta lapa, meklēšana, apstrādes rinda un sistēmas statistika tagad ielādējas ar mazāk datubāzes vaicājumiem, un darbs, kas seko citam, sākas bez gaidīšanas."
+      },
+      "0_12_10": {
+        "1": "Var pierakstīties ar LDAP vai Active Directory servera lietotājvārdu un paroli, kad administrators to ir iestatījis.",
+        "2": "Tokenam, kas izveidots ar ierobežotu API tokenu, ir pieejami tikai šī tokena tvērumi."
+      },
+      "0_12_11": {
+        "1": "Atskaņošanas sarakstu faili, piemēram, .m3u8, augšupielādē vairs netiek pieņemti.",
+        "2": "Webhook ziņojumi uz Tailscale adresēm tiek piegādāti tikai tad, ja administrators ir atļāvis resursdatoru."
+      },
+      "0_12_12": {
+        "1": "Lai ar jums kopīgotam ierakstam pievienotu grupas birku vai pārvietotu to uz grupas mapi, tagad ir nepieciešama atļauja kopīgot tālāk.",
+        "2": "Atiestatot konta paroli, visi tā API tokeni tiek atsaukti. Parastā paroles maiņā tā ir izvēles iespēja.",
+        "3": "Android lietotnē runātājus atkal var apvienot."
+      },
+      "0_12_13": {
+        "1": "Speakr atveras ar mazāk pieprasījumiem, un meklēšana un filtri Ambrose lapā ir ātrāki.",
+        "2": "Atvērtais ieraksts paliek atvērts, kad ierakstu saraksts tiek atjaunināts, un agrākas meklēšanas rezultāti vairs neaizstāj jaunākos.",
+        "3": "Burbuļu skatā citi runātāji, kuru vārdā ir “me”, piemēram, James, vairs netiek rādīti kā jūs.",
+        "4": "Ar jums kopīgotam ierakstam tiek piedāvātas tikai tās birkas un mapes, kuras varat izmantot."
       }
     }
   },
