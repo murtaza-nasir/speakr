@@ -12,6 +12,8 @@ pydantic>=2.14.1
 # advisories published on 27 Oct 2026, among them an ID token nonce bypass
 # and JWS signature forgery.
 authlib>=1.9.1,<2.0
+# Encryption of the stored calendar tokens (src/services/meeting_calendar/crypto.py)
+cryptography>=50.0.2
 itsdangerous>=2.2.0
 email-validator==2.4.0
 openai>=3.37.0
