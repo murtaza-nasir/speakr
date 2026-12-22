@@ -28,8 +28,6 @@ Babel==2.19.0
 bleach==6.4.0
 python-docx==1.2.0
 numpy==2.4.6
-scikit-learn==1.9.1
-scipy<1.18
 psycopg2-binary>=2.9.13
 boto3>=1.43.118
 # LDAP and Active Directory sign-in (LDAP_ENABLED). Pure Python, imported only

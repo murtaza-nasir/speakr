@@ -44,21 +44,10 @@ from src.utils.localization import api_error, format_number, translate
 
 # Optional imports for embedding functionality
 try:
-    import numpy as np
-    from sentence_transformers import SentenceTransformer
-    from sklearn.metrics.pairwise import cosine_similarity
+    from sentence_transformers import SentenceTransformer  # noqa: F401
     EMBEDDINGS_AVAILABLE = True
 except ImportError:
     EMBEDDINGS_AVAILABLE = False
-    # Create dummy classes to prevent import errors
-    class SentenceTransformer:
-        def __init__(self, *args, **kwargs):
-            pass
-        def encode(self, *args, **kwargs):
-            return []
-    
-    np = None
-    cosine_similarity = None
 
 # Load environment variables from .env file
 load_dotenv()
@@ -94,21 +83,13 @@ ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
 # Log embedding status on startup. Two paths can power Inquire mode: a local
 # sentence-transformers model (full image) or an OpenAI-compatible HTTP
-# provider (works in the lite image too, as long as scikit-learn is present
-# for cosine similarity, which it is in both images).
+# provider (works in the lite image too).
 _inquire_uses_api = bool(os.environ.get('EMBEDDING_BASE_URL', '').strip())
-try:
-    from sklearn.metrics.pairwise import cosine_similarity as _has_sklearn  # noqa: F401
-    _SKLEARN_AVAILABLE = True
-except ImportError:
-    _SKLEARN_AVAILABLE = False
 
 if ENABLE_INQUIRE_MODE and EMBEDDINGS_AVAILABLE:
     print("✅ Inquire Mode: Full semantic search enabled (local embedding model)")
-elif ENABLE_INQUIRE_MODE and _inquire_uses_api and _SKLEARN_AVAILABLE:
+elif ENABLE_INQUIRE_MODE and _inquire_uses_api:
     print("✅ Inquire Mode: Full semantic search enabled (API embedding provider)")
-elif ENABLE_INQUIRE_MODE and _inquire_uses_api and not _SKLEARN_AVAILABLE:
-    print("⚠️  Inquire Mode: Basic text search only (scikit-learn missing, cannot rank API embeddings)")
 elif ENABLE_INQUIRE_MODE and not EMBEDDINGS_AVAILABLE:
     print("⚠️  Inquire Mode: Basic text search only (embedding dependencies not available)")
     print("   To enable semantic search, install sentence-transformers locally OR set EMBEDDING_BASE_URL to use an OpenAI-compatible API.")

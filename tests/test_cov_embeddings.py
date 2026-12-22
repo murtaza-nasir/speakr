@@ -206,7 +206,7 @@ def test_chunk_no_overlap_infinite_loop_guard(local_emb):
 # ===========================================================================
 
 def test_serialize_roundtrip_when_available(api_emb):
-    # api_emb mode => EMBEDDINGS_AVAILABLE is True (sklearn present).
+    # api_emb mode => EMBEDDINGS_AVAILABLE is True.
     assert api_emb.EMBEDDINGS_AVAILABLE is True
     vec = np.array([1.0, 2.0, 3.0], dtype=np.float32)
     blob = api_emb.serialize_embedding(vec)

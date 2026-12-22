@@ -175,8 +175,6 @@ def _filters(world, kind, label):
 def _fake_embeddings():
     """A local embedding model that gives every text the same vector, so the
     semantic branch of the chunk search runs without a model."""
-    if getattr(emb, 'np', None) is None or emb.cosine_similarity is None:
-        pytest.skip('numpy or scikit-learn is not installed')
     model = MagicMock()
     model.encode.side_effect = lambda texts: emb.np.ones((len(texts), 4), dtype=emb.np.float32)
     with patch.object(emb, 'EMBEDDINGS_AVAILABLE', True), \

@@ -1004,7 +1004,7 @@ After changing embedding providers, models, or dimensions, use **Admin →
 Vector Store → Re-embed all recordings** to rebuild existing vectors. Audio does
 not need to be transcribed again.
 
-API mode does not require sentence-transformers to be installed, so the lightweight Docker image (`learnedmachine/speakr:lite`) can now run full semantic search by combining `EMBEDDING_BASE_URL` with any compatible provider. The lite image already ships `openai` and `scikit-learn`, so no further dependencies are needed.
+API mode does not require sentence-transformers to be installed, so the lightweight Docker image (`learnedmachine/speakr:lite`) can now run full semantic search by combining `EMBEDDING_BASE_URL` with any compatible provider. The lite image already ships `openai` and `numpy`, so no further dependencies are needed.
 
 ### Compatibility Note
 

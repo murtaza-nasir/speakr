@@ -1,9 +1,9 @@
 """Which requests read the long text columns of the recordings.
 
 A transcript can hold hundreds of kilobytes. The Inquire filters and the
-bulk actions do not need it, and a text search has to scan it, but once. The
-statements of each request are collected, and the answers are checked beside
-them. ?fields=name of GET /speakers leaves the voice samples unread.
+bulk actions do not need it, and a
+text search has to scan it, but once. The statements of each request are
+collected, and the answers are checked beside them. ?fields=name of GET /speakers leaves the voice samples unread.
 
 SHARED-DB: everything is created under a fresh user and removed afterwards.
 """
@@ -14,11 +14,13 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 from sqlalchemy import event
 
 from src.app import app, db
 from src.models import Recording, RecordingTag, Speaker, Tag, User
+from src.services import embeddings
 
 app.config['WTF_CSRF_ENABLED'] = False
 
@@ -80,7 +82,8 @@ def library():
     world['client'] = client
     yield world
     with app.app_context():
-        RecordingTag.query.filter(RecordingTag.recording_id.in_(ids)).delete(synchronize_session=False)
+        for model in (RecordingTag,):
+            model.query.filter(model.recording_id.in_(ids)).delete(synchronize_session=False)
         for model in (Recording, Tag, Speaker):
             model.query.filter_by(user_id=world['user']).delete()
         db.session.delete(db.session.get(User, world['user']))
@@ -144,3 +147,12 @@ def test_the_short_form_of_the_speakers(library):
     assert [s['name'] for s in short] == ['Ben', 'Ana']
     assert short == [{'id': s['id'], 'name': s['name']} for s in full]
     assert not [sql for sql in seen['sql'] if 'speaker_voice_sample' in sql]
+
+
+def test_cosine_similarity():
+    a = np.array([[1, 0], [0, 0]], dtype=np.float32)
+    b = np.array([[2, 0], [0, 3], [1, 1], [0, 0], [-1, 0]], dtype=np.float32)
+    scores = embeddings.cosine_similarity(a, b)
+    assert scores.dtype == np.float32
+    assert scores[0] == pytest.approx([1, 0, 0.5 ** 0.5, 0, -1])
+    assert scores[1] == pytest.approx([0] * 5)

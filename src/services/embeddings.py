@@ -18,21 +18,10 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 try:
     from sentence_transformers import SentenceTransformer
-    from sklearn.metrics.pairwise import cosine_similarity
     LOCAL_EMBEDDINGS_AVAILABLE = True
 except ImportError:
     LOCAL_EMBEDDINGS_AVAILABLE = False
     SentenceTransformer = None  # type: ignore
-    cosine_similarity = None
-
-# sklearn's cosine_similarity may be available even when sentence-transformers
-# is not (e.g., the lite image with API-mode embeddings). Try to import it
-# independently so semantic search can still run on API-generated vectors.
-if cosine_similarity is None:
-    try:
-        from sklearn.metrics.pairwise import cosine_similarity  # type: ignore
-    except ImportError:
-        cosine_similarity = None
 
 from src.database import db
 from src.models import Recording, TranscriptChunk, RecordingTag
@@ -71,7 +60,7 @@ EMBEDDING_IDENTIFIER = f"{EMBEDDING_BASE_URL or 'local'}::{EMBEDDING_MODEL}"
 
 # True when at least one embedding path can produce vectors. The legacy name
 # EMBEDDINGS_AVAILABLE is preserved for callers that import it elsewhere.
-EMBEDDINGS_AVAILABLE = LOCAL_EMBEDDINGS_AVAILABLE or (USE_API_EMBEDDINGS and cosine_similarity is not None)
+EMBEDDINGS_AVAILABLE = LOCAL_EMBEDDINGS_AVAILABLE or USE_API_EMBEDDINGS
 
 # Initialize embedding model (lazy loading)
 _embedding_model = None
@@ -705,6 +694,14 @@ def search_mode_of(results):
     return getattr(results, 'search_mode', SEARCH_MODE_SEMANTIC), getattr(results, 'reason', None)
 
 
+def cosine_similarity(a, b):
+    """The cosine similarity of every row of a with every row of b; 0 for a zero vector."""
+    def unit(matrix):
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        return matrix / np.where(norms == 0, 1, norms)
+    return unit(a) @ unit(b).T
+
+
 def _top_k_order(similarities, top_k):
     """Indices of the top_k highest similarities, highest first."""
     # Top-k via argpartition is faster than a full sort for large N.
@@ -867,9 +864,6 @@ def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
         if not EMBEDDINGS_AVAILABLE:
             return keyword_fallback('embeddings_unavailable')
 
-        if cosine_similarity is None:
-            return keyword_fallback('cosine_similarity_unavailable')
-
         # Embed only the unique query texts not already in this run's cache.
         # Attribute the API call to the searching user so embedding cost
         # tracking shows who issued the query.
@@ -922,8 +916,7 @@ def semantic_search_chunks_many(user_id, queries, filters=None, top_k=5):
         if embeddings_matrix is None:
             return empty_results()
 
-        # One sklearn call scores every query against the same matrix. It
-        # replaces one call per query over an identical stack of vectors.
+        # One call scores every query against the same matrix.
         query_matrix = np.asarray(query_vectors, dtype=np.float32)
         similarities = cosine_similarity(query_matrix, embeddings_matrix)
 

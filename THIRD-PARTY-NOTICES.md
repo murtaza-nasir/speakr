@@ -37,7 +37,7 @@ The EasyMDE and Swagger UI files are bundles, as published by their projects, an
 
 **Python packages.** The exact list is `requirements.lock` (lite image) or `requirements-embeddings.lock` (full image), together with `requirements-voice.lock`. The license of each package is installed with the package: the metadata and, where the package has them, the license files are in its `*.dist-info` folder under `site-packages`. The list can be printed in a container with `pip list` and, for one package, `pip show -f <name>`.
 
-The main packages are [Flask][flask] and [Werkzeug][werkzeug] (BSD-3-Clause), [SQLAlchemy][sqlalchemy] (MIT), [Gunicorn][gunicorn] (MIT), [Pydantic][pydantic] (MIT), [NumPy][numpy], [SciPy][scipy] and [scikit-learn][sklearn] (BSD-3-Clause), the [OpenAI Python library][openai] (Apache-2.0), [sherpa-onnx][sherpa] (Apache-2.0) and, in the full image, [PyTorch][pytorch] (BSD-3-Clause), [Transformers][transformers] and [Sentence Transformers][sbert] (Apache-2.0).
+The main packages are [Flask][flask] and [Werkzeug][werkzeug] (BSD-3-Clause), [SQLAlchemy][sqlalchemy] (MIT), [Gunicorn][gunicorn] (MIT), [Pydantic][pydantic] (MIT), [NumPy][numpy] (BSD-3-Clause), the [OpenAI Python library][openai] (Apache-2.0), [sherpa-onnx][sherpa] (Apache-2.0) and, in the full image, [SciPy][scipy], [scikit-learn][sklearn] and [PyTorch][pytorch] (BSD-3-Clause), [Transformers][transformers] and [Sentence Transformers][sbert] (Apache-2.0).
 
 The packages below have a license with conditions beyond the notice. All are used unmodified. The source code of the LGPL and MPL packages is published by their projects on [PyPI][pypi] at the version of the lock file.
 
