@@ -1751,11 +1751,12 @@ def _updated_at_z(recording):
     return iso_z(effective_updated_at(recording))
 
 
-def _recording_list_item(r, refs=None, shared=None):
+def _recording_list_item(r, refs=None, shared=None, member_group_ids=None):
     """One recording as GET /recordings lists it; the changes feed uses the same shape.
 
     refs: this caller's external references of the recording, when the caller
     loaded them for a whole page (refs_map); otherwise read here.
+    member_group_ids: the caller's groups, read once for a page (group_ids_of).
     """
     if refs is None:
         from src.services.external_refs import refs_for
@@ -1794,14 +1795,15 @@ def _recording_list_item(r, refs=None, shared=None):
         'folder': folder,
         'deletion_exempt': r.deletion_exempt,
         'error_message': r.error_message if r.status == 'FAILED' else None,
-        'tags': [{'id': t.id, 'name': t.name, 'color': t.color} for t in r.tags],
+        'tags': [{'id': t.id, 'name': t.name, 'color': t.color} for t in (
+            r.get_display_tags(current_user, member_group_ids) if shared is None else ())],
         'keep_audio_only': r.keep_audio_only,
         'updated_at': iso_z(effective_updated_at(r)),
         'external_refs': refs,
         'is_shared': False,
         'owner': None,
         'share': None,
-    } if shared is None else dict(_recording_list_item(r, refs), **shared)
+    } if shared is None else dict(_recording_list_item(r, refs, member_group_ids=member_group_ids), **shared)
 
 
 def _list_etag(response, total):
@@ -1964,7 +1966,9 @@ def list_recordings():
     # as on /api/v1/search, so a bad value never returns the unfiltered list (#514).
     if folder_filter:
         if folder_filter.lower() == 'none':
-            query = query.filter(Recording.folder_id.is_(None))
+            # Recordings with no folder the caller sees
+            from src.services.recording_access import no_visible_folder_condition
+            query = query.filter(no_visible_folder_condition(current_user))
         elif folder_filter.isdecimal():
             folder_id = int(folder_filter)
             # include_children=true adds the folder's descendants (#585).
@@ -2033,8 +2037,10 @@ def list_recordings():
     from src.services.external_refs import refs_map
     from src.services.recording_scope import share_details
     page_refs = refs_map([r.id for r in pagination.items], current_user.id)
+    from src.services.recording_list import group_ids_of
     page_shared = share_details(pagination.items, current_user)
-    recordings = [_recording_list_item(r, page_refs.get(r.id, []), page_shared.get(r.id))
+    member_group_ids = group_ids_of(current_user, pagination.items)
+    recordings = [_recording_list_item(r, page_refs.get(r.id, []), page_shared.get(r.id), member_group_ids)
                   for r in pagination.items]
 
     response = jsonify({
@@ -2363,12 +2369,14 @@ def list_recording_changes():
     from src.services.recording_scope import share_details
     upserts = [obj for kind, obj in items if kind == 'upsert']
     page_refs = refs_map([obj.id for obj in upserts], current_user.id)
+    from src.services.recording_list import group_ids_of
     page_shared = share_details(upserts, current_user)
+    member_group_ids = group_ids_of(current_user, upserts)
     changes = []
     for kind, obj in items:
         if kind == 'upsert':
             changes.append({'type': 'upsert', 'recording': _recording_list_item(
-                obj, page_refs.get(obj.id, []), page_shared.get(obj.id))})
+                obj, page_refs.get(obj.id, []), page_shared.get(obj.id), member_group_ids)})
         else:
             changes.append({'type': 'delete', 'id': obj.recording_id,
                             'deleted_at': iso_z(obj.deleted_at), 'reason': obj.reason})
@@ -2432,8 +2440,10 @@ def get_recording(recording_id):
         'deletion_exempt': recording.deletion_exempt,
         'events': [e.api_dict() for e in recording.events] if hasattr(recording, 'events') else [],
         'error_message': recording.error_message if recording.status == 'FAILED' else None,
-        'tags': [{'id': t.id, 'name': t.name, 'color': t.color} for t in recording.tags],
-        'duplicate_info': recording.get_duplicate_info(),
+        # The tags the caller sees, as in the list; never another user's personal ones
+        'tags': [{'id': t.id, 'name': t.name, 'color': t.color} for t in recording.get_display_tags(current_user)],
+        # The owner's other recordings are not the recipient's to know
+        'duplicate_info': recording.get_duplicate_info() if is_owner(recording, current_user) else None,
         'keep_audio_only': recording.keep_audio_only,
         'updated_at': iso_z(effective_updated_at(recording)),
         'external_refs': [x.to_dict() for x in __import__('src.services.external_refs', fromlist=['refs_for'])
@@ -2780,7 +2790,8 @@ def update_recording(recording_id):
     # recording.updated goes out from the change listener after the commit
     # (src/services/recording_changes.py), the same for every write path.
 
-    from src.services.folder_assign import folders_enabled
+    from src.services.recording_scope import visible_folder
+    folder = visible_folder(recording, current_user.id, recording_access.share_of(recording, current_user))
     caller_inbox, caller_highlighted = get_user_recording_status(recording, current_user)
     return jsonify({
         'success': True,
@@ -2794,8 +2805,8 @@ def update_recording(recording_id):
             'is_inbox': caller_inbox,
             'is_highlighted': caller_highlighted,
             'is_archived': get_user_archived(recording, current_user),
-            # Hidden while folders are off, as on the detail route
-            'folder_id': recording.folder_id if folders_enabled() else None,
+            # The folder the caller sees, as on the detail route
+            'folder_id': folder['id'] if folder else None,
             'updated_at': _updated_at_z(recording),
         }
     })

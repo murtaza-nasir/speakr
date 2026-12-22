@@ -625,7 +625,7 @@ GET /api/v1/recordings
 | `inbox` | boolean | - | Filter by inbox status |
 | `starred` | boolean | - | Filter by starred status |
 | `archived` | boolean | - | Filter by archive status. Omitted returns archived and unarchived recordings, as before. |
-| `folder_id` | string | - | Filter by folder. Pass an integer folder ID to list recordings in that folder, or the literal `none` to list recordings not in any folder. A shared recording is listed only under the folder through which it was shared with you; the personal folder of its owner matches nothing. Requires folders to be enabled. |
+| `folder_id` | string | - | Filter by folder. Pass an integer folder ID to list recordings in that folder, or the literal `none` to list recordings not in any folder. A shared recording is listed only under the folder through which it was shared with you; the personal folder of its owner matches nothing, and `none` lists the recording. Requires folders to be enabled. |
 | `include_children` | boolean | `false` | With `folder_id`, include recordings assigned to all descendant folders. |
 
 A `date_from` or `date_to` that is not an ISO date or date-time from 1800 to 2100 (`9999-99-99`, `2026-02-30`) gives `400` with the code `invalid_parameter`, as a bad `updated_since` or `folder_id` does; it is not ignored.
@@ -874,7 +874,7 @@ GET /api/v1/recordings/{id}
 ```
 
 !!! note "Field notes"
-    `audio_duration` is in seconds. The `*_duration_seconds` fields report how long each processing stage took. `events` is only populated when calendar-event extraction is enabled. `error_message` is non-null only when `status` is `FAILED`. `folder` / `folder_id` are populated when folders are enabled and the recording is assigned to one. `created_at`, `meeting_date` and `completed_at` are UTC, without a zone suffix.
+    `audio_duration` is in seconds. The `*_duration_seconds` fields report how long each processing stage took. `events` is only populated when calendar-event extraction is enabled. `error_message` is non-null only when `status` is `FAILED`. `tags` lists the tags you can see. `duplicate_info` is `null` on a recording shared with you. `folder` / `folder_id` are populated when folders are enabled and the recording is assigned to one. `created_at`, `meeting_date` and `completed_at` are UTC, without a zone suffix.
 
 !!! note "Transcript Formatting"
     The `transcription` field is automatically formatted using your default transcript template. Configure templates in Account Settings → Transcript Templates.

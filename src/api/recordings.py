@@ -1463,8 +1463,9 @@ def get_recordings_paginated():
         # Apply folder filter (AND with other filters)
         if folder_filter:
             if folder_filter.lower() == 'none':
-                # Filter recordings with no folder
-                stmt = stmt.where(Recording.folder_id.is_(None))
+                # Recordings with no folder the user sees
+                from src.services.recording_access import no_visible_folder_condition
+                stmt = stmt.where(no_visible_folder_condition(current_user))
             elif folder_filter.isdecimal():
                 folder_id = int(folder_filter)
                 # include_children=true adds the folder's descendants (#585).
@@ -1606,7 +1607,13 @@ def get_recordings_paginated():
                     # used over ilike so '%' and '_' in a tag name stay literal.
                     tag_conditions.append(text_equals(Tag.name, tag_name))
 
-                stmt = stmt.join(RecordingTag).join(Tag).where(db.or_(*tag_conditions))
+                # Only the tags the user sees (visible_tag_ids), so a private
+                # tag of another user on a shared recording matches nothing,
+                # like a name that does not exist.
+                from src.services.library_labels import visible_tag_ids
+                named = db.session.execute(select(Tag.id).where(db.or_(*tag_conditions))).scalars().all()
+                stmt = stmt.join(RecordingTag).where(
+                    RecordingTag.tag_id.in_(sorted(visible_tag_ids(current_user.id, named))))
 
             # Apply speaker filters
             if speaker_filters:
@@ -3161,6 +3168,8 @@ def get_job_queue_status():
 
         from src.utils.dates import utc_iso
 
+        # The titles of the recordings the user may still view: a job outlives
+        # the share it was started through
         rec_ids = {job.recording_id for job in all_jobs if job.recording_id is not None}
         rec_titles = {}
         if rec_ids:
@@ -3170,8 +3179,6 @@ def get_job_queue_status():
             viewable = recording_access.viewable_recording_ids(rows, current_user)
             rec_titles = {row.id: row.title or row.original_filename or 'Untitled'
                           for row in rows if row.id in viewable}
-        # The titles of the recordings the user may still view: a job outlives
-        # the share it was started through
 
         job_details = []
         for job in all_jobs:

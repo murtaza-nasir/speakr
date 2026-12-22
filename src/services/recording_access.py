@@ -461,6 +461,17 @@ def visible_folder_condition(user):
     return or_(Recording.user_id == uid, shared_through_folder)
 
 
+def no_visible_folder_condition(user):
+    """SQL condition on Recording: user sees no folder on it (folder "none").
+
+    A shared recording in a folder that the user does not see counts as
+    being in no folder, so the filter does not tell the two apart.
+    """
+    from sqlalchemy import not_, or_
+    from src.models import Recording
+    return or_(Recording.folder_id.is_(None), not_(visible_folder_condition(user)))
+
+
 def _shared_ids_query(user_id):
     from src.models import InternalShare
     return db.session.query(InternalShare.recording_id).filter(InternalShare.shared_with_user_id == user_id)
