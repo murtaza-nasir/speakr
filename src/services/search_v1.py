@@ -74,7 +74,7 @@ def _lines(text):
             yield line.strip()
 
 
-def _hit(recording, field, text, terms, when, notes_for, segment=None):
+def _hit(recording, field, text, terms, when, segment=None):
     spans = _spans(text, terms)
     if not spans:
         return None
@@ -257,28 +257,28 @@ def keyword_search(user, query_text, fields=FIELDS, speaker=None, limit=20, page
         when = recording.meeting_date or recording.created_at or datetime.min
         found = []
         if 'title' in fields and recording.title:
-            found.append(_hit(recording, 'title', recording.title, terms, when, None))
+            found.append(_hit(recording, 'title', recording.title, terms, when))
         if 'participants' in fields and recording.participants:
-            found.append(_hit(recording, 'participants', recording.participants, terms, when, None))
+            found.append(_hit(recording, 'participants', recording.participants, terms, when))
         if 'notes' in fields:
             notes = (recording.notes if is_owner(recording, user)
                      else personal_notes.get(recording.id))
             for line in _lines(notes):
-                found.append(_hit(recording, 'notes', line, terms, when, None))
+                found.append(_hit(recording, 'notes', line, terms, when))
         if 'summary' in fields:
             for line in _lines(recording.summary):
-                found.append(_hit(recording, 'summary', line, terms, when, None))
+                found.append(_hit(recording, 'summary', line, terms, when))
         if 'transcript' in fields and recording.transcription:
             segments = segments_of(recording.transcription)
             if segments is None:
                 if not speaker:
                     for line in _lines(recording.transcription):
-                        found.append(_hit(recording, 'transcript', line, terms, when, None))
+                        found.append(_hit(recording, 'transcript', line, terms, when))
             else:
                 for seg in segments:
                     if speaker and (seg['speaker'] or '').strip().lower() != speaker.strip().lower():
                         continue
-                    hit = _hit(recording, 'transcript', seg['text'], terms, when, None, segment=seg)
+                    hit = _hit(recording, 'transcript', seg['text'], terms, when, segment=seg)
                     found.append(hit)
         found = [h for h in found if h]
         # Every term must appear somewhere in this recording's real text (the
