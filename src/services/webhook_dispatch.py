@@ -743,6 +743,26 @@ def _merge_pending_update(session, webhook_id, data):
     return False
 
 
+# What recording.updated names that belongs to the owner alone: the owner's
+# notes, flags, folder and references, and settings only the owner sees.
+OWNER_ONLY_FIELDS = frozenset({
+    'notes', 'is_inbox', 'is_highlighted', 'is_archived', 'folder_id', 'deletion_exempt',
+    'prompt_variables', 'external_refs',
+})
+
+
+def _recipient_data(event_type, data):
+    """data of a recording.* event for a recipient of the recording, or None
+    when the event is the owner's alone: a change to owner-only fields, or a
+    public link created or revoked."""
+    if event_type.startswith('recording.share.'):
+        return None
+    if event_type != 'recording.updated' or 'fields_changed' not in data:
+        return data
+    fields = [field for field in data['fields_changed'] if field not in OWNER_ONLY_FIELDS]
+    return dict(data, fields_changed=fields) if fields else None
+
+
 def _shared_targets(session, event_type, data):
     """(webhook, recipient id) for recipients of a shared recording whose
     webhook asks for shared recordings (spec W6)."""
@@ -772,22 +792,28 @@ def enqueue_event(session, user_id, event_type, data):
     shared recordings. Returns the number of deliveries written or merged."""
     subscriptions = session.query(Webhook).filter_by(user_id=user_id, enabled=True).all()
     targets = [(w, user_id) for w in subscriptions if event_type in w.event_list]
-    targets += _shared_targets(session, event_type, data)
+    recipient_data = _recipient_data(event_type, data) if isinstance(data, dict) else None
+    if recipient_data is not None:
+        targets += _shared_targets(session, event_type, recipient_data)
     if not targets:
         return 0
     # Applies to every delivery of the event, the recipients' webhooks
     # included (#745). The receiver identifies the recording by recording_id.
     if isinstance(data, dict) and any(field in data for field in TITLE_FIELDS) and omit_titles():
         data = {key: value for key, value in data.items() if key not in TITLE_FIELDS}
+        if recipient_data is not None:
+            recipient_data = {key: value for key, value in recipient_data.items() if key not in TITLE_FIELDS}
     event_id = str(uuid.uuid4())
     first_attempt_at = datetime.utcnow()
     created = 0
     per_user = {}
     for wh, viewer in targets:
         if viewer not in per_user:
-            viewer_data = _with_updated_at(session, event_type, data, viewer)
-            if viewer != user_id:
-                viewer_data = dict(viewer_data, owner_user_id=user_id)
+            if viewer == user_id:
+                viewer_data = _with_updated_at(session, event_type, data, viewer)
+            else:
+                viewer_data = dict(_with_updated_at(session, event_type, recipient_data, viewer),
+                                   owner_user_id=user_id)
             per_user[viewer] = viewer_data
         if _deliver_one(session, wh, viewer, event_type, per_user[viewer], event_id, first_attempt_at):
             created += 1
