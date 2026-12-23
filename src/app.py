@@ -788,7 +788,8 @@ def handle_csrf_error(error):
         # sign anyone out.
         if request.endpoint == 'auth.logout' and same_origin:
             from flask_login import logout_user
-            from src.api.auth import signed_out_redirect
+            from src.api.auth import revoke_sessions_on_logout, signed_out_redirect
+            revoke_sessions_on_logout()
             logout_user()
             return signed_out_redirect()
         # Any other form with an expired or missing token: back to the page

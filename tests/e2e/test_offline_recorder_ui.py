@@ -132,9 +132,8 @@ def browser(pw):
     instance.close()
 
 
-@pytest.fixture(scope="module")
-def admin_cookies(browser):
-    """One sign-in through the form for the whole file (sign-ins are rate limited)."""
+def fresh_admin_cookies(browser):
+    """One sign-in through the form, in a profile of its own."""
     ctx = browser.new_context(locale="en-US")
     page = ctx.new_page()
     login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
@@ -143,8 +142,26 @@ def admin_cookies(browser):
     return cookies
 
 
-@pytest.fixture(scope="module")
-def admin_api(pw, admin_cookies):
+def refresh_admin_api(api, browser):
+    """Replace the cookies an API context holds with a fresh sign-in's.
+
+    Signing out ends every session of the account, copied cookies included,
+    so a context minted before a sign-out of the admin is refused until it
+    signs in again."""
+    api.clear_cookies()
+    api.add_cookies(fresh_admin_cookies(browser))
+
+
+@pytest.fixture
+def admin_cookies(browser):
+    """One sign-in through the form for each test. One sign-in cannot be
+    shared across the file: signing out ends every session of the account,
+    cookies copied into another profile included."""
+    return fresh_admin_cookies(browser)
+
+
+@pytest.fixture
+def admin_api(pw, browser, admin_cookies):
     """The admin's session outside every browser profile, to ask the server what it holds.
 
     Afterwards the recordings this file uploaded and their finished jobs are
@@ -155,7 +172,13 @@ def admin_api(pw, admin_cookies):
     before = server_ids(api)
     yield api
     try:
-        token = clear_finished_jobs(api, BASE)
+        try:
+            token = clear_finished_jobs(api, BASE)
+        except AssertionError:
+            # The test signed the admin out, revoking the copied session this
+            # context holds; sign in afresh so the cleanup can still run.
+            refresh_admin_api(api, browser)
+            token = clear_finished_jobs(api, BASE)
         for recording_id in server_ids(api) - before:
             api.delete(f"{BASE}/recording/{recording_id}", headers={"X-CSRFToken": token})
         clear_finished_jobs(api, BASE)
@@ -549,7 +572,7 @@ def sign_out(page):
     page.locator('form[action="/logout"] [type=submit]:visible').first.click()
 
 
-def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(context, app, admin_api):
+def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(context, app, admin_api, browser):
     page = app
     before = server_ids(admin_api)
     assert page.evaluate("() => JSON.parse(localStorage.getItem('speakr.offlineRecorder')).userId")
@@ -574,6 +597,10 @@ def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(c
     assert page.evaluate("() => localStorage.getItem('speakr.offlineRecorder')") is None
     assert pending(page) == []
     assert page.evaluate(LOCAL_SESSION) is None
+    # Signing out ended every session of the account, the copied one
+    # admin_api holds included; sign in afresh outside this profile to ask
+    # the server whether the waiting recording was uploaded.
+    refresh_admin_api(admin_api, browser)
     assert server_ids(admin_api) == before, "the recording deleted at sign-out was uploaded"
     # What is in Cache Storage now was requested by the sign-in page itself; the recorder is not.
     cached = page.evaluate("""async () => {
@@ -615,7 +642,7 @@ def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(c
         back_online(context, page)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def second_user(browser, admin_api, admin_cookies):
     """Another account, signed in once through the form."""
     ctx = browser.new_context(locale="en-US")

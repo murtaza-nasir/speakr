@@ -100,6 +100,46 @@ def _session_cookie_value(client):
     return cookie.value if cookie is not None else None
 
 
+def _cookie_value(client, name):
+    cookie = client.get_cookie(name)
+    return cookie.value if cookie is not None else None
+
+
+def _replay_client(name, value):
+    """A fresh client carrying only the one captured cookie.
+
+    Flask-Login caches the resolved user on g for the shared app context of
+    the test, so pop it to make the replay re-run the user loader against
+    the replayed cookie (pattern in test_old_session_id_rejected_after_login).
+    """
+    from flask import g
+    client = app.test_client()
+    client.set_cookie(name, value)
+    try:
+        g.pop('_login_user', None)
+    except RuntimeError:
+        pass
+    return client
+
+
+def _log_in_with_remember(client, user):
+    resp = client.post('/login', data={'email': user.email, 'password': GOOD_PW,
+                                       'remember': 'y'})
+    assert resp.status_code == 302, resp.data
+    return resp
+
+
+def _bearer_for(user_id):
+    """A full-access API token header for user_id, and the token's id."""
+    from src.models import APIToken
+    from src.utils.token_auth import hash_token
+    plain = 'tok-' + uuid.uuid4().hex
+    token = APIToken(user_id=user_id, token_hash=hash_token(plain), name='logout-test')
+    db.session.add(token)
+    db.session.commit()
+    return {'Authorization': f'Bearer {plain}'}, token.id
+
+
 @contextlib.contextmanager
 def _auto_translation_admin(allow):
     """Set the global auto-translation switch the account page reads, then
@@ -280,6 +320,113 @@ def test_logout_rejects_get(cleanup_users):
         assert resp.status_code == 405
         with client.session_transaction() as s:
             assert s.get('_user_id') == str(user.id)  # still logged in
+
+
+def test_logout_revokes_copied_session_and_remember_cookies(cleanup_users):
+    # Signing out ends every session of the account: a cookie copied before
+    # the sign-out must stop authenticating in a fresh browser, whether it
+    # is the session cookie or the remember-me cookie on its own. Both
+    # replays are shown to work first, so the refusals are the sign-out.
+    user = _mk_user(cleanup_users)
+    client = app.test_client()
+    _log_in_with_remember(client, user)
+    session_name = app.config.get('SESSION_COOKIE_NAME', 'session')
+    remember_name = app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+    session_cookie = _cookie_value(client, session_name)
+    remember_cookie = _cookie_value(client, remember_name)
+    assert session_cookie and remember_cookie
+    assert _replay_client(session_name, session_cookie).get('/api/recordings').status_code == 200
+    assert _replay_client(remember_name, remember_cookie).get('/account').status_code == 200
+
+    resp = client.post('/logout')
+    assert resp.status_code == 302
+
+    # This browser is signed out, as before.
+    assert client.get('/api/recordings').status_code == 401
+    with client.session_transaction() as s:
+        assert '_user_id' not in s
+
+    # The copied session cookie is refused everywhere now.
+    replayed = _replay_client(session_name, session_cookie)
+    assert replayed.get('/api/recordings').status_code == 401
+    resp = replayed.get('/account')
+    assert resp.status_code == 302 and '/login' in resp.headers['Location']
+
+    # The copied remember-me cookie alone is refused and mints no session:
+    # a second protected call with whatever it left behind is refused too.
+    replayed = _replay_client(remember_name, remember_cookie)
+    assert replayed.get('/api/recordings').status_code == 401
+    resp = replayed.get('/account')
+    assert resp.status_code == 302 and '/login' in resp.headers['Location']
+
+
+def test_login_after_logout_works_and_old_cookies_stay_revoked(cleanup_users):
+    user = _mk_user(cleanup_users)
+    client = app.test_client()
+    _log_in_with_remember(client, user)
+    session_name = app.config.get('SESSION_COOKIE_NAME', 'session')
+    remember_name = app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+    old_session = _cookie_value(client, session_name)
+    old_remember = _cookie_value(client, remember_name)
+    assert old_session and old_remember
+    assert client.post('/logout').status_code == 302
+
+    _log_in_with_remember(client, user)
+    assert client.get('/api/recordings').status_code == 200
+    assert client.get('/account').status_code == 200
+    new_session = _cookie_value(client, session_name)
+    new_remember = _cookie_value(client, remember_name)
+    assert new_session and new_session != old_session
+    assert new_remember and new_remember != old_remember
+
+    # The fresh remember-me cookie signs a fresh browser in on its own.
+    assert _replay_client(remember_name, new_remember).get('/api/recordings').status_code == 200
+
+    # The cookies from before the sign-out never become valid again.
+    assert _replay_client(session_name, old_session).get('/api/recordings').status_code == 401
+    replayed = _replay_client(remember_name, old_remember)
+    assert replayed.get('/api/recordings').status_code == 401
+    resp = replayed.get('/account')
+    assert resp.status_code == 302 and '/login' in resp.headers['Location']
+
+
+def test_logout_increments_the_persisted_session_version(cleanup_users):
+    user = _mk_user(cleanup_users)
+    before = db.session.get(User, user.id).session_version or 0
+    with _client_logged_in_as(user) as client:
+        assert client.post('/logout').status_code == 302
+        after = db.session.get(User, user.id).session_version or 0
+        assert after == before + 1
+        assert db.session.get(User, user.id).get_id() == f'{user.id}:{after}'
+        # A second sign-out, now anonymous, changes nothing.
+        assert client.post('/logout').status_code == 302
+        assert (db.session.get(User, user.id).session_version or 0) == after
+
+
+def test_anonymous_logout_redirects_and_changes_no_account(cleanup_users):
+    user = _mk_user(cleanup_users)  # an account exists, but nobody is signed in
+    before = db.session.get(User, user.id).session_version or 0
+    resp = app.test_client().post('/logout')
+    assert resp.status_code == 302 and resp.headers['Location'].endswith('/login')
+    assert (db.session.get(User, user.id).session_version or 0) == before
+
+
+def test_logout_leaves_api_tokens_working(cleanup_users):
+    # Only browser sessions end at sign-out; API tokens are not cookies and
+    # keep working until they are revoked as before.
+    from flask import g
+    from src.models import APIToken
+    user = _mk_user(cleanup_users)
+    headers, token_id = _bearer_for(user.id)
+    with _client_logged_in_as(user) as client:
+        assert client.post('/logout').status_code == 302
+    try:
+        g.pop('_login_user', None)
+    except RuntimeError:
+        pass
+    assert app.test_client().get('/api/recordings', headers=headers).status_code == 200
+    db.session.delete(db.session.get(APIToken, token_id))
+    db.session.commit()
 
 
 def test_login_blocked_when_email_unverified(cleanup_users):
