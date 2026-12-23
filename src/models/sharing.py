@@ -185,7 +185,7 @@ class SharedRecordingState(db.Model):
     is_archived = db.Column(db.Boolean, default=False)  # User's personal archive status (#394)
     last_viewed = db.Column(db.DateTime, default=datetime.utcnow)
     # What the recording's owner left this user of the shares that group tags
-    # and folders give: NULL all of it, VIEW_ONLY no editing. Kept by
+    # and folders give: NULL all of it, VIEW_ONLY no editing, REVOKED none. Kept by
     # src/services/auto_shares.py.
     group_share_limit = db.Column(db.Integer, nullable=True)
 

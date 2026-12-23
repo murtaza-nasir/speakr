@@ -20,8 +20,8 @@ else. Settings that are turned off end the shares of all; turned on again,
 they give each recording what it had. share_level_on is the one reader. The
 recording's owner who puts the tag on again agrees to the current settings.
 
-The recording's owner may take editing away from a member the group gives it to
-(limit_member). That stays while the tag or folder does; the owner who puts
+The recording's owner may take a share of the group away from a member, or only
+its editing (limit_member). That stays while the tag or folder does; the owner who puts
 the tag on, or puts the recording in the folder, again gives the members what
 the group gives (lift_limits), and so does a share the owner makes by hand.
 
@@ -82,7 +82,7 @@ def members_at(group_id, level):
 
 
 # What the owner left a member of the group shares (SharedRecordingState.group_share_limit)
-VIEW_ONLY = 1
+REVOKED, VIEW_ONLY = 0, 1
 
 
 def member_limits(recording_id):
@@ -104,6 +104,18 @@ def limit_member(recording_id, user_id, limit):
                                      is_inbox=True, is_highlighted=False)
         db.session.add(state)
     state.group_share_limit = limit
+
+
+def revoked_members(recording_id):
+    """The ids of the users who get no group share of a recording: its owner took it away."""
+    return {uid for uid, limit in member_limits(recording_id).items() if limit == REVOKED}
+
+
+def note_revoked(recording, share):
+    """The recording's owner ends share: no tag or folder that is on the
+    recording gives it to that person again; no commit."""
+    if share.source_type in AUTO_SOURCES or _reasons(recording, share.shared_with_user_id):
+        limit_member(recording.id, share.shared_with_user_id, REVOKED)
 
 
 def lift_limits(recording, source):
@@ -312,7 +324,7 @@ def apply_folder_shares(recording, folder, sharing_enabled=None):
     with every member of the group, share with group leads only with its
     admins. Admins get edit access, other members read access. A folder shares a recording
     whatever its processing status. A user who already has a share of the
-    recording gets no second one.
+    recording gets no second one, and one whose share the owner revoked none.
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
     from flask import current_app
@@ -326,6 +338,7 @@ def apply_folder_shares(recording, folder, sharing_enabled=None):
     already = {uid for (uid,) in db.session.query(InternalShare.shared_with_user_id)
                .filter(InternalShare.recording_id == recording.id)}
     limits = member_limits(recording.id)
+    already |= revoked_members(recording.id)
     created = 0
     for membership in members:
         if membership.user_id == recording.user_id or membership.user_id in already:

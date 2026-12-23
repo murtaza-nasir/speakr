@@ -195,6 +195,7 @@ The sync operation:
 - Creates missing shares for group members who should have access but don't
 - Respects the tag's sharing settings (all members vs. group admins only) as they were when the tag was added to the recording
 - Skips recordings where members already have access
+- Leaves out members whose access the owner of the recording revoked
 
 Confirm the sync to execute. Depending on the number of tagged recordings and group size, this might take a few seconds to several minutes. A result modal shows how many shares were created and how many recordings were processed.
 

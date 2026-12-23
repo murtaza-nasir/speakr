@@ -39,18 +39,25 @@ def group_share_members(tag, sharing_enabled=None, recording=None):
 
 
 def share_targets(recording, tag, require_completed=True, sharing_enabled=None):
-    """Group memberships that applying tag would share the recording with.
+    """Group memberships that applying tag would share the recording with:
+    without those who have a share, and those whose share the owner revoked.
 
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
     if require_completed and recording.status != 'COMPLETED':
         return []
-    return _without_share(recording, group_share_members(tag, sharing_enabled=sharing_enabled, recording=recording))
+    targets = _without_share(recording, group_share_members(tag, sharing_enabled=sharing_enabled, recording=recording))
+    if not targets:
+        return []
+    from src.services.auto_shares import revoked_members
+    revoked = revoked_members(recording.id)
+    return [m for m in targets if m.user_id not in revoked]
 
 
 def readded_targets(recording, tag, sharing_enabled=None):
     """Group memberships the recording would be shared with if its owner put
-    tag, which it has already, on it again: by the tag's current settings."""
+    tag, which it has already, on it again: by the tag's current settings,
+    and with those whose share the owner had revoked (lift_limits)."""
     return _without_share(recording, group_share_members(tag, sharing_enabled=sharing_enabled))
 
 

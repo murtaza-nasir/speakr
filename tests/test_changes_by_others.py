@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.app import app, db
-from src.models import Folder, InternalShare, Recording, RecordingTag, Tag
+from src.models import Folder, InternalShare, Recording, RecordingTag, Tag, User
 from src.services import retention
 from src.tasks.processing import apply_team_tag_auto_shares
 from tests.test_access_paths import people, rec  # noqa: F401
@@ -257,7 +257,6 @@ def test_a_group_does_not_have_a_recording_through_settings_of_later(people, rec
 
 
 def test_a_merged_recording_is_shared_as_its_sources(people, rec, mine):  # noqa: F811
-    from src.models import User
     from src.services.recording_merge import create_merge_recording
     _, tag, folder = make_group(people, "resharer", ["admin", "stranger"], **BOTH_OFF)
     place(people, mine, "tag", tag, None, "admin")
@@ -337,6 +336,11 @@ def flags(r, user_id):
         return None if s is None else (bool(s.can_edit), bool(s.can_reshare))
 
 
+def username(user_id):
+    with app.app_context():
+        return db.session.get(User, user_id).username
+
+
 def reshare(people, r, who, target, **fields):  # noqa: F811
     """A share made by who, a recipient, with target."""
     with app.app_context():
@@ -402,3 +406,51 @@ def test_the_owner_lowers_what_a_group_gives_an_admin(people, rec, kind, url):  
     # The owner puts it on again
     place(people, rec, kind, tag, folder)
     assert flags(rec, people["admin"]) == (True, False)
+
+
+@SHARE_URLS
+@SOURCES
+def test_a_group_share_the_owner_revoked_stays_revoked(people, rec, kind, url):  # noqa: F811
+    group, tag, folder = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=True)
+    place(people, rec, kind, tag, folder)
+    assert call(people, "owner", "delete", url.format(share_id(rec, people["stranger"])))[0] == 200
+    assert call(people, "admin", "post", f"/api/groups/{group}/sync-shares")[0] == 200
+    with app.app_context():
+        apply_team_tag_auto_shares(rec["id"])
+    change(people, kind, tag, folder, BOTH_OFF)
+    change(people, kind, tag, folder, {"auto_share_on_apply": True})
+    assert not shares_with_member(people, rec) and people["admin"] in seen_by(rec)
+    # The owner puts it on again
+    place(people, rec, kind, tag, folder)
+    assert shares_with_member(people, rec)
+
+
+def test_a_revoked_person_gets_the_recording_again_by_hand(people, rec):  # noqa: F811
+    group, tag, _ = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=True)
+    place(people, rec, "tag", tag, None)
+    url = "/api/internal-shares/{}"
+    assert call(people, "owner", "delete", url.format(share_id(rec, people["stranger"])))[0] == 200
+    assert call(people, "owner", "post", f"/api/recordings/{rec['id']}/share-internal",
+                {"identifier": username(people["stranger"])})[0] == 201
+    assert flags(rec, people["stranger"]) == (False, False)
+    # A share by hand that the owner ends does not come back through the tag
+    assert call(people, "owner", "delete", url.format(share_id(rec, people["stranger"])))[0] == 200
+    assert call(people, "admin", "post", f"/api/groups/{group}/sync-shares")[0] == 200
+    assert not shares_with_member(people, rec)
+    # Another tag of the group by the owner gives it again
+    assert call(people, "owner", "delete", f"/api/v1/recordings/{rec['id']}/tags/{tag}")[0] == 200
+    place(people, rec, "tag", tag, None)
+    assert shares_with_member(people, rec)
+
+
+def test_a_revoked_person_does_not_get_it_through_a_tag_of_somebody_else(people, rec):  # noqa: F811
+    group, tag, _ = make_group(people, "resharer", ["owner", "stranger"], auto_share_on_apply=True)
+    place(people, rec, "tag", tag, None)
+    assert call(people, "owner", "delete", f"/api/internal-shares/{share_id(rec, people['stranger'])}")[0] == 200
+    with app.app_context():
+        second = Tag(name="cb-again", user_id=people["resharer"], group_id=group, auto_share_on_apply=True)
+        db.session.add(second)
+        db.session.commit()
+        second = second.id
+    place(people, rec, "tag", second, None, "resharer")
+    assert second in tags_on(rec) and not shares_with_member(people, rec)

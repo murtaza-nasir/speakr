@@ -53,6 +53,8 @@ On your own recordings you can also turn off permissions of a share that someone
 
 Revoking access is immediate. When you revoke someone's access, they lose the ability to view the recording. Their personal notes on it are kept, so if you share it with them again they find their notes as they left them.
 
+When you revoke access that a group tag or group folder gave, that person does not get it back while the tag or folder stays on the recording, also when the recording is processed again or the shares of the group are synced. They get it back when you share the recording with them by hand, or when you remove the tag and add it again, or put the recording in the folder again.
+
 ### Personal Notes on Shared Recordings
 
 One of internal sharing's most powerful features is support for personal notes. When someone shares a recording with you, you can add your own private notes that only you can see. These personal notes never appear to the original owner or other recipients - they're your private space for observations, follow-ups, or context.

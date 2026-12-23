@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
 from src.services import recording_access
-from src.services.auto_shares import VIEW_ONLY, limit_member
+from src.services.auto_shares import VIEW_ONLY, limit_member, note_revoked
 from src.services.recording_access import (CHANGE, LOWER, has_recording_access, is_owner, owned_condition,
                                            share_control)
 from src.database import db
@@ -950,10 +950,13 @@ def revoke_internal_share(share_id):
     if not share:
         return jsonify(api_error('share_not_found')), 404
 
-    if share_control(current_user, db.session.get(Recording, share.recording_id), share) is None:
+    recording = db.session.get(Recording, share.recording_id)
+    if share_control(current_user, recording, share) is None:
         return jsonify(api_error('share_revoke_denied')), 403
 
     try:
+        if is_owner(recording, current_user):
+            note_revoked(recording, share)
         revoked_count = revoke_share(share)
         db.session.commit()
 
