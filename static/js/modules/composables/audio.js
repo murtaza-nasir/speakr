@@ -183,6 +183,7 @@ export function useAudio(state, utils) {
     let currentRecordingSessionStartTime = null;
     let serverSessionId = null;
     let serverSessionUploader = null;
+    let serverSessionResumed = false;   // continued after a reload of the page
     let serverSessionMimeType = 'audio/webm';
     let serverSessionLastError = null;
     // Mime type of the recording currently in memory (set at start, restored
@@ -210,6 +211,7 @@ export function useAudio(state, utils) {
     function _resetServerSessionState() {
         serverSessionId = null;
         serverSessionUploader = null;
+        serverSessionResumed = false;
         serverSessionLastError = null;
         if (isServerStreamedRecording) isServerStreamedRecording.value = false;
     }
@@ -1029,6 +1031,7 @@ export function useAudio(state, utils) {
                         // MediaRecorder's chunks append after what the server
                         // already has (its header chunk opens a new segment).
                         serverSessionId = resumeContext.sessionId;
+                        serverSessionResumed = true;
                         serverSessionMimeType = resumeContext.mimeType || mimeType.split(';')[0];
                         startIndex = (resumeContext.startIndex && resumeContext.startIndex > 1)
                             ? resumeContext.startIndex : 1;
@@ -1043,9 +1046,6 @@ export function useAudio(state, utils) {
                         startIndex,
                         onError: (info) => {
                             serverSessionLastError = info.error;
-                            if (info.droppedFromQueue) {
-                                console.warn('[Recording] dropped chunk after max retries:', info);
-                            }
                         },
                     });
                     // Mirror the streaming state into a ref so the recording
@@ -1370,6 +1370,13 @@ export function useAudio(state, utils) {
                 return result;
             } catch (e) {
                 console.error('[Recording] finalize failed; falling back to single-shot upload:', e);
+                if (serverSessionResumed && serverSessionUploader.getBacklog() > 0) {
+                    // Only the audio since the reload is in memory; the first
+                    // part is on the server. Everything is kept, and Upload
+                    // sends the waiting parts again.
+                    setGlobalError(e.message);
+                    return;
+                }
                 setGlobalError((utils.t && utils.t('errors.recordingFinalizeFallback')) || `Server-side stitch failed (${e.message}); uploading as a single file instead.`);
                 // Fall through to the legacy upload path below.
             }

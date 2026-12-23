@@ -216,13 +216,16 @@ async function safeJson(resp) {
  *
  * Returns a queue helper that callers (audio composable's
  * MediaRecorder.ondataavailable) push blobs into. Chunks POST in order;
- * failures retry with exponential backoff (1s, 2s, 4s, 8s, 16s, capped
- * at 30s, max 6 attempts) and the queue blocks subsequent chunks until
- * the head succeeds — preserving on-disk ordering on the server.
+ * failures retry with exponential backoff (1s, 2s, 4s, 8s, 16s, then every
+ * 30s) and the queue blocks subsequent chunks until the head succeeds,
+ * which keeps the order on the server. A chunk is never skipped: a recording
+ * assembled without it would lose that audio without a message. After a stop,
+ * drain() gives up once a chunk has failed maxAttempts times, and the caller
+ * uploads the recording another way.
  *
  *  const uploader = createUploader(sessionId);
  *  recorder.ondataavailable = (e) => uploader.enqueue(e.data);
- *  await uploader.drain();      // optional: wait for backlog to clear
+ *  await uploader.drain();      // wait for the backlog; rejects when it cannot be sent
  *  uploader.getBacklog();       // number of pending chunks
  *  uploader.lastError();        // most recent network/server error
  */
@@ -240,9 +243,13 @@ export function createUploader(sessionId, opts = {}) {
     let nextIndex = opts.startIndex && opts.startIndex > 1 ? opts.startIndex : 1;
     let pumpRunning = false;
     let lastErrorObj = null;
-    let drainResolvers = [];
+    let drainWaiters = [];     // [{resolve, reject}]
+    let wake = null;           // ends the current backoff at once
 
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const sleep = (ms) => new Promise(r => {
+        const timer = setTimeout(r, ms);
+        wake = () => { clearTimeout(timer); r(); };
+    });
     const backoff = (attempts) => Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempts));
 
     async function pump() {
@@ -280,29 +287,19 @@ export function createUploader(sessionId, opts = {}) {
                         continue;
                     }
 
-                    if (head.attempts >= maxAttempts) {
-                        // Give up on this chunk; surface the error so the
-                        // caller can decide (typically: pause recording and
-                        // surface a banner).
-                        onError({
-                            error: e,
-                            chunkIndex: indexForThis,
-                            droppedFromQueue: true,
-                        });
-                        queue.shift();
-                        nextIndex++;
-                        continue;
-                    }
-
-                    onError({ error: e, chunkIndex: indexForThis, droppedFromQueue: false });
+                    onError({ error: e, chunkIndex: indexForThis });
+                    // The recording has ended and somebody waits: the queue is
+                    // kept, so a later drain() tries again.
+                    if (drainWaiters.length && head.attempts >= maxAttempts) break;
                     await sleep(backoff(head.attempts));
+                    wake = null;
                 }
             }
         } finally {
             pumpRunning = false;
-            const resolvers = drainResolvers;
-            drainResolvers = [];
-            resolvers.forEach(r => r());
+            const waiters = drainWaiters;
+            drainWaiters = [];
+            waiters.forEach(w => (queue.length === 0 ? w.resolve() : w.reject(lastErrorObj)));
         }
     }
 
@@ -314,7 +311,11 @@ export function createUploader(sessionId, opts = {}) {
         },
         drain() {
             if (queue.length === 0 && !pumpRunning) return Promise.resolve();
-            return new Promise(resolve => { drainResolvers.push(resolve); });
+            return new Promise((resolve, reject) => {
+                drainWaiters.push({ resolve, reject });
+                if (wake) wake();
+                pump();
+            });
         },
         getBacklog() { return queue.length; },
         lastError() { return lastErrorObj; },

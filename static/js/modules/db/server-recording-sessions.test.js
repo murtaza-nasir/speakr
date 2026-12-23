@@ -253,25 +253,34 @@ describe('createUploader queue', () => {
         await uploader.drain();
         expect(uploader.getBacklog()).toBe(0);
         expect(global.fetch.mock.calls).toHaveLength(3);
-        expect(errors.filter(e => !e.droppedFromQueue)).toHaveLength(2);
+        expect(errors).toHaveLength(2);
     });
 
-    it('drops a chunk after maxAttempts', async () => {
-        global.fetch = _installFetchMock(
-            new Array(10).fill({ status: 500, body: { error: 'down' } })
-        );
-        const errors = [];
-        const uploader = createUploader('sid', {
-            maxAttempts: 3,
-            baseDelayMs: 1,
-            maxDelayMs: 1,
-            onError: (info) => errors.push(info),
-        });
+    it('skips no chunk during an outage longer than maxAttempts', async () => {
+        const down = new Array(9).fill({ status: 500, body: { error: 'down' } });
+        global.fetch = _installFetchMock([...down, { status: 204 }, { status: 204 }]);
+        const uploader = createUploader('sid', { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 1 });
         uploader.enqueue(new Uint8Array([1]));
+        uploader.enqueue(new Uint8Array([2]));
+        await vi.waitFor(() => expect(uploader.getBacklog()).toBe(0));
+        const urls = global.fetch.mock.calls.map(c => c[0]);
+        expect(urls.slice(-2)).toEqual(['/upload/session/sid/chunks/1', '/upload/session/sid/chunks/2']);
+        expect(urls).toHaveLength(11);
+    });
+
+    it('gives up after a stop when the server stays away, keeps the chunks, and can try again', async () => {
+        global.fetch = _installFetchMock(new Array(3).fill({ status: 500, body: { error: 'down' } }));
+        // A long backoff: drain() ends the wait
+        const uploader = createUploader('sid', { maxAttempts: 2, baseDelayMs: 60000 });
+        uploader.enqueue(new Uint8Array([1]));
+        uploader.enqueue(new Uint8Array([2]));
+        await vi.waitFor(() => expect(uploader.lastError()).toBeTruthy());
+        await expect(uploader.drain()).rejects.toThrow('down');
+        expect(uploader.getBacklog()).toBe(2);
+        global.fetch = _installFetchMock([{ status: 204 }, { status: 204 }]);
         await uploader.drain();
         expect(uploader.getBacklog()).toBe(0);
-        const dropped = errors.filter(e => e.droppedFromQueue);
-        expect(dropped).toHaveLength(1);
+        expect(global.fetch.mock.calls.map(c => c[0])).toEqual(['/upload/session/sid/chunks/1', '/upload/session/sid/chunks/2']);
     });
 
     it('resyncs nextIndex on 409 (server expects different index)', async () => {
