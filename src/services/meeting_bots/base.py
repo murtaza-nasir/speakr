@@ -222,9 +222,21 @@ class MeetingBotAdapter:
         own platforms are checked by the caller against self.platforms."""
         return _detect_platform(url)
 
-    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None):
-        """Send a bot to the meeting; returns CreatedBot."""
+    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None, request_id=None):
+        """Send a bot to the meeting; returns CreatedBot. request_id is a text
+        of Speakr that names this one request, for find_bot."""
         raise NotImplementedError
+
+    def find_bot(self, url, platform, *, request_id=None, known=frozenset()):
+        """The bot of a create_bot call whose answer was lost, as a
+        CreatedBot, or None. known holds the handle_key of every bot that
+        Speakr knows already."""
+        raise NotImplementedError
+
+    def in_meeting_of(self, handle, url, platform):
+        """Whether the provider counts the bot of handle and a link as the
+        same meeting. Asked after the provider refused a second bot."""
+        return False
 
     def bot_state(self, handle):
         """The bot's BotStatus, read from the provider."""

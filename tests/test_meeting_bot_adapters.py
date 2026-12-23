@@ -814,3 +814,48 @@ def test_vexa_webhooks_are_parsed_into_statuses():
     assert key == '4242' and (status.state, status.failure_reason) == ('failed', 'not_admitted')
     assert adapter.parse_webhook(VEX['webhook_active'])[1].state == 'recording'
     assert adapter.parse_webhook({'event_type': 'transcript.ready', 'data': {}}) is None
+
+
+# --- A bot whose answer was lost, and a second bot in one meeting -------------------------
+
+def test_attendee_finds_the_bot_of_a_request_by_its_key():
+    url = 'https://zoom.us/j/81234567890?pwd=x'
+    listed = {'results': [
+        dict(ATT['create'], id='bot_ended', state='ended', meeting_url=url),
+        dict(ATT['create'], id='bot_known', state='joining', meeting_url=url),
+        dict(ATT['create'], id='bot_elsewhere', state='joining', meeting_url='https://zoom.us/j/81234567899'),
+        dict(ATT['create'], id='bot_lost', state='joining', meeting_url=url)]}
+    adapter, session = _attendee({('POST', '/api/v1/bots'): FakeResponse(201, ATT['create']),
+                                  ('GET', '/api/v1/bots'): listed})
+    adapter.create_bot(url, 'zoom', 'Speakr recorder', None, request_id='speakr-1')
+    assert session.calls[0]['json']['deduplication_key'] == 'speakr-1'
+    found = adapter.find_bot(url, 'zoom', request_id='speakr-1', known={'bot_known'})
+    assert found.handle == 'bot_lost' and session.calls[1]['params'] == {'deduplication_key': 'speakr-1'}
+    assert adapter.find_bot(url, 'zoom', request_id='speakr-1', known={'bot_known', 'bot_lost'}) is None
+
+
+def test_vexa_finds_the_bot_of_a_meeting_among_the_running_ones():
+    def row(number, native, status='active', platform='teams'):
+        return {'id': number, 'platform': platform, 'native_meeting_id': native, 'status': status}
+
+    adapter, _ = _vexa({('GET', '/bots/status'): {'running_bots': [
+        row(1, '2123456789012', 'stopping'), row(2, '2123456789012'), row(3, '2123456789099'),
+        row(4, '2123456789012', platform='zoom'), row(5, '2123456789012')]}})
+    url = 'https://teams.microsoft.com/meet/2123456789012?p=x'
+    assert json.loads(adapter.find_bot(url, 'teams', known={'2'}).handle)['id'] == 5
+    assert adapter.find_bot(url, 'teams', known={'2', '5'}) is None
+
+
+@pytest.mark.parametrize('platform, native, url, same', [
+    ('teams', '2123456789012', 'https://teams.live.com/meet/2123456789012?p=x', True),
+    ('teams', '2123456789012', 'https://teams.microsoft.com/meet/2123456789013', False),
+    ('teams', '19:meeting_abc@thread.v2', 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0',
+     True),
+    ('zoom', '81234567890', 'https://us02web.zoom.us/j/81234567890?pwd=x', True),
+    ('google_meet', 'abc-defg-hij', 'https://meet.google.com/ABC-defg-hij', True),
+    ('zoom', '2123456789012', 'https://teams.microsoft.com/meet/2123456789012', False),
+])
+def test_vexa_counts_a_link_to_a_meeting_it_is_in(platform, native, url, same):
+    adapter, _ = _vexa()
+    asked = 'teams' if 'teams' in url else 'zoom' if 'zoom' in url else 'google_meet'
+    assert adapter.in_meeting_of(json.dumps({'id': 1, 'platform': platform, 'native': native}), url, asked) is same

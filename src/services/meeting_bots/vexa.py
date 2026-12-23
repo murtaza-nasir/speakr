@@ -4,6 +4,8 @@
   teams), bot_name, transcribe_enabled false, recording_enabled true. The
   answer is the meeting row: an integer id, platform, native_meeting_id and
   status. Vexa records audio only and keeps the camera off.
+  A second bot of the account for a meeting is refused with 409.
+- GET /bots/status: {running_bots}, the meeting rows of the bots at work.
 - GET /meetings/{id}: status (requested, joining, awaiting_admission,
   needs_help, active, stopping, completed, failed) and completion_reason.
 - DELETE /bots/{platform}/{native_meeting_id}: the bot leaves.
@@ -31,6 +33,7 @@ from urllib.parse import quote
 from src.services.meeting_bots.base import (
     BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time,
 )
+from src.services.meeting_bots.platforms import meeting_identity
 
 _VEXA_PLATFORMS = {'teams': 'teams', 'zoom': 'zoom', 'google_meet': 'google_meet'}
 
@@ -87,7 +90,7 @@ class VexaAdapter(MeetingBotAdapter):
         except ProviderError:
             return None
 
-    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None):
+    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None, request_id=None):
         body = {
             'meeting_url': url,
             'platform': _VEXA_PLATFORMS[platform],
@@ -96,6 +99,10 @@ class VexaAdapter(MeetingBotAdapter):
             'recording_enabled': True,
         }
         answer = self._call('POST', '/bots', json=body, expect=(200, 201))
+        return self._created(answer, platform)
+
+    def _created(self, answer, platform):
+        """CreatedBot for a meeting row of Vexa."""
         if not isinstance(answer, dict) or not isinstance(answer.get('id'), int):
             raise ProviderError('Vexa answered without a meeting id')
         answered_platform = answer.get('platform')
@@ -104,10 +111,42 @@ class VexaAdapter(MeetingBotAdapter):
                 raise ProviderError('Vexa answered with an unknown platform', permanent=True)
             platform_value = answered_platform
         else:
-            platform_value = body['platform']
+            platform_value = _VEXA_PLATFORMS[platform]
         handle = json.dumps({'id': answer['id'], 'platform': platform_value,
                              'native': answer.get('native_meeting_id')}, separators=(',', ':'))
         return CreatedBot(handle, self._status_of_meeting(answer))
+
+    @staticmethod
+    def _native_ids(url):
+        """The ids under which Vexa may know the meeting of a link."""
+        kind, _, name = meeting_identity(url).partition(':')
+        if kind == 'teams':
+            # "work:123", "live:123", or "thread:19:meeting_x@thread.v2/0";
+            # Vexa names a long link by its thread or by a hash of the link
+            name = name.partition(':')[2].rsplit('/', 1)[0]
+        return {name, hashlib.sha256(url.encode('utf-8')).hexdigest()[:16]}
+
+    def find_bot(self, url, platform, *, request_id=None, known=frozenset()):
+        # Vexa keeps no text of the caller: the bot is found by its meeting,
+        # among the running bots of the account that no row of Speakr has.
+        answer = self._call('GET', '/bots/status')
+        rows = answer.get('running_bots') if isinstance(answer, dict) else None
+        native_ids = self._native_ids(url)
+        for row in rows or []:
+            if not isinstance(row, dict) or not isinstance(row.get('id'), int) or str(row['id']) in known \
+                    or row.get('platform') != _VEXA_PLATFORMS[platform] \
+                    or row.get('native_meeting_id') not in native_ids:
+                continue
+            if self._status_of_meeting(row).state in ('joining', 'waiting_room', 'recording'):
+                return self._created(row, platform)
+        return None
+
+    def in_meeting_of(self, handle, url, platform):
+        try:
+            info = self._handle(handle)
+        except ProviderError:
+            return False
+        return info.get('platform') == _VEXA_PLATFORMS[platform] and info.get('native') in self._native_ids(url)
 
     def bot_state(self, handle):
         info = self._handle(handle)
