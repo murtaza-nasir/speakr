@@ -10,7 +10,7 @@ from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_login import login_required, current_user
 from werkzeug.exceptions import HTTPException
 
-from src.services.recording_access import has_recording_access
+from src.services.recording_access import PLAY, VIEW, allowed_ids, authorized
 from src.database import db
 from src.models import Recording, Speaker
 from src.utils.ffmpeg_utils import extract_audio_segment, FFmpegError, FFmpegNotFoundError
@@ -274,9 +274,9 @@ def get_speaker_suggestions(recording_id):
         }
     """
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
+        recording, error = authorized(recording_id, current_user, VIEW)
+        if error:
+            return error
 
         # Get speaker embeddings from recording
         if not recording.speaker_embeddings:
@@ -371,9 +371,9 @@ def list_voice_samples(speaker_id):
     titles = {}
     rec_ids = [r.recording_id for r in rows if r.recording_id]
     if rec_ids:
-        for rec in Recording.query.filter(Recording.id.in_(rec_ids)).all():
-            if has_recording_access(rec, current_user, require_edit=False):
-                titles[rec.id] = rec.title
+        recordings = Recording.query.filter(Recording.id.in_(rec_ids)).all()
+        viewable = allowed_ids(recordings, current_user, VIEW)
+        titles = {rec.id: rec.title for rec in recordings if rec.id in viewable}
     current = effective_space(storage_space_id())
     samples = []
     if not rows and speaker.average_embedding:
@@ -492,9 +492,9 @@ def get_snippet_audio(recording_id):
         duration = min(float(request.args.get('duration', 4.0)), 5.0)  # Max 5 seconds
 
         # Get the recording
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
+        recording, error = authorized(recording_id, current_user, PLAY)
+        if error:
+            return error
 
         if recording.audio_deleted_at:
             return jsonify(api_error('audio_deleted')), 410

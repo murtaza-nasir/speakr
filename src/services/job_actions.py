@@ -43,6 +43,9 @@ from sqlalchemy.exc import IntegrityError
 
 from src.database import db
 from src.models.recording_status import ACTIVE_JOB_STATES, ENDED_JOB_STATES
+from src.services.recording_access import DELETE as DELETE_RECORDING
+from src.services.recording_access import (
+    END_JOB, OWN_JOB, REPROCESS, TRIM, can, may_delete_recordings, owned_condition)
 from src.services.storage import get_storage_service
 from src.utils.localization import LazyTranslation
 
@@ -67,6 +70,16 @@ MESSAGES = {
 
 # The text of a waiting job that a reset of its recording retires.
 RESET_MESSAGE = 'Cancelled by manual reset.'
+
+# The effect of each job type (JOB_RUNNERS in src/services/job_queue.py) on its
+# recording. A stitch, merge, upload or meeting bot job works on a recording of
+# the user who started it.
+JOB_EFFECTS = {
+    **dict.fromkeys(('transcribe', 'reprocess_transcription', 'summarize', 'reprocess_summary',
+                     'translate_transcription', 'index_chunks', 'convert', 'ingest_upload', 'stitch', 'merge',
+                     'meeting_bot_fetch'), REPROCESS),
+    'trim': TRIM,
+}
 
 
 @dataclass
@@ -113,40 +126,33 @@ def may_act(user, job):
     """Whether user may retry, cancel, delete or clear job: who started it, or a
     full administrator. A group administrator has no right over the jobs of
     the members."""
-    if user is None or job is None or not getattr(user, 'is_authenticated', True):
-        return False
-    return job.user_id == getattr(user, 'id', None) or bool(getattr(user, 'is_admin', False))
+    return job is not None and can(user, None, OWN_JOB, job=job)
 
 
 def may_end(user, job):
     """Whether user may cancel, delete or clear job: whoever may_act, and the
     owner of the recording it works on."""
-    if may_act(user, job):
-        return True
-    if user is None or job is None or not getattr(user, 'is_authenticated', True):
-        return False
     from src.models import Recording
-    from src.services.recording_access import is_owner
-    return is_owner(db.session.get(Recording, job.recording_id), user)
+    return may_act(user, job) or (
+        job is not None and can(user, db.session.get(Recording, job.recording_id), END_JOB))
 
 
 def listed_jobs_condition(user):
     """SQL condition on ProcessingJob for the jobs in the user's list: those the
     user started, and those of others on the user's recordings."""
     from src.models import ProcessingJob, Recording
-    from src.services.recording_access import owned_condition
     return db.or_(ProcessingJob.user_id == user.id, ProcessingJob.recording_id.in_(
         db.session.query(Recording.id).filter(owned_condition(user))))
 
 
 def may_run(job, recording):
-    """Whether job may still change recording: its user owns the recording or
-    has REPROCESS on it now. A trim needs the owner (OWN). The access a job
-    was started with can end while it waits or after it failed, so a retry asks this, and so does the worker
-    at the start of every job (src/services/job_queue.py) and before it
-    stores a result (may_save)."""
-    from src.services.recording_access import OWN, REPROCESS, can
-    return can(job.user_id, recording, OWN if job.job_type == 'trim' else REPROCESS)
+    """Whether the user of job may still cause its effect (JOB_EFFECTS) on
+    recording. The access a job was started with can end while it waits or
+    after it failed, so a retry asks this, and so does the worker at the start
+    of every job (src/services/job_queue.py) and before it stores a result
+    (may_save)."""
+    # A type without a runner, from another version, fails in the worker
+    return can(job.user_id, recording, JOB_EFFECTS.get(job.job_type, REPROCESS))
 
 
 def may_save(job):
@@ -377,8 +383,8 @@ def deletes_recording(job):
 def delete(job_id, user, *, admin=False, scope_refusal=None):
     """Remove an ended job from the lists. A failed new upload takes its
     recording and audio with it, when user may delete recordings.
-    scope_refusal(scope) gives the 403 answer for an API token without that
-    scope, or None (the owner route passes it)."""
+    scope_refusal: the function of recording_access, which the owner route
+    passes, for an API token without the delete scope."""
     from src.models import ProcessingJob, Recording
 
     job, refused = _checked(job_id, user, may_end)
@@ -388,10 +394,9 @@ def delete(job_id, user, *, admin=False, scope_refusal=None):
         return _refuse(job, user, admin, 'admin.job.deleted', 'job_still_active', 409)
 
     if deletes_recording(job):
-        from src.services.recording_access import may_delete_recordings
         if not may_delete_recordings(user):
             return _refused('recording_delete_admin_only', 403, job_id)
-        response = scope_refusal('delete') if scope_refusal else None
+        response = scope_refusal(DELETE_RECORDING) if scope_refusal else None
         if response is not None:
             return Outcome(error='insufficient_scope', status=403, job_id=job_id, response=response)
 

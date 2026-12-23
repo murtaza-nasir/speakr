@@ -26,7 +26,7 @@ from src.services.embeddings import (get_accessible_recording_ids,
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
-from src.services.recording_access import listed_condition
+from src.services.recording_access import listed_condition, owned_condition
 from src.services.recording_list import folder_dicts, folder_load_options, tag_dicts, tag_load_options
 from src.services.llm import (call_chat_completion, get_chat_config, process_streaming_with_thinking,
                               record_stream_usage, TokenBudgetExceeded)
@@ -526,7 +526,8 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
             # Step 2.5: Auto-detect mentioned speakers and apply filters if needed
             with app.app_context():
                 # Get available speakers
-                recordings_with_participants = Recording.query.filter_by(user_id=user_id).filter(
+                recordings_with_participants = Recording.query.filter(
+                    owned_condition(user_id),
                     Recording.participants.isnot(None),
                     Recording.participants != ''
                 ).all()
@@ -746,7 +747,8 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                 transcript_limit = SystemSetting.get_setting('transcript_length_limit', 30000)
                 
                 # Get all available speakers for this user
-                recordings_with_participants = Recording.query.filter_by(user_id=user_id).filter(
+                recordings_with_participants = Recording.query.filter(
+                    owned_condition(user_id),
                     Recording.participants.isnot(None),
                     Recording.participants != ''
                 ).all()

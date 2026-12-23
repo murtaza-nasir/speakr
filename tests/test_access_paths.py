@@ -268,16 +268,86 @@ def test_every_route_of_an_action_gives_each_person_the_same_answer(people, rec,
 
 
 def test_the_owner_answers_what_the_routes_answer(people, rec):
-    """recording_access.refusal for each person and action, the table above."""
+    """recording_access.decide for each person and action, the table above."""
     want = {OK: None, DENIED: access.DENIED, HIDDEN: access.NOT_FOUND}
     with app.app_context():
         recording = db.session.get(Recording, rec["id"])
         for action, table in EXPECTED.items():
+            if action in ("own", "reshare"):
+                continue  # every effect of WHO["owner"] and WHO["resharer"] below
             for who, expected in table.items():
                 user = db.session.get(User, people[who])
-                assert access.refusal(user, recording, action) == want[expected], (action, who)
+                assert access.decide(user, recording, action) == want[expected], (action, who)
         admin = db.session.get(User, people["admin"])
-        assert access.refusal(admin, recording, access.DELETE, via_api=True) is None
+        assert access.decide(admin, recording, access.DELETE, access.API) is None
+
+
+# The effects by who may cause them, as people of the table above. A new effect,
+# or another answer to who may cause one, is a decision: change this on purpose.
+WHO = {
+    "viewer": ("view", {"view", "play", "ask_model", "own_state", "personal_tag"}),
+    "editor": ("edit", {"edit", "name_speakers", "order_tags", "delete_event", "reprocess", "reset", "see_trim",
+                        "group_tag", "move"}),
+    "resharer": ("reshare", {"see_shares", "share_user", "share_group"}),
+    "owner": ("own", {"trim", "end_job", "unshare_group", "public_link", "keeping", "add_file", "remove_file",
+                      "merge", "index", "delete_audio"}),
+    "owner_or_api_admin": ("delete", {"delete"}),
+}
+# Asked with a share or a job; shown by the tests that follow
+WITH_FACTS = {"share_maker": {"change_share"}, "share_maker_or_owner": {"lower_share"}, "link_maker": {"change_link"},
+              "job_starter": {"own_job"}}
+
+
+def test_every_effect_is_for_the_people_named_here(people, rec):
+    want = {**{who: effects for who, (_, effects) in WHO.items()}, **WITH_FACTS}
+    got = {}
+    for effect, rule in access.EFFECTS.items():
+        got.setdefault(rule.who.__name__, set()).add(effect)
+    assert got == want
+    answers = {OK: None, DENIED: access.DENIED, HIDDEN: access.NOT_FOUND}
+    with app.app_context():
+        recording = db.session.get(Recording, rec["id"])
+        users = {who: db.session.get(User, people[who]) for who in PEOPLE}
+        for action, effects in WHO.values():
+            for effect in effects:
+                for who, expected in EXPECTED[action].items():
+                    assert access.decide(users[who], recording, effect) == answers[expected], (effect, who)
+                    assert access.can(users[who], recording, effect) == (expected == OK), (effect, who)
+                    assert access.decide(users[who], None, effect) == access.NOT_FOUND
+
+
+def test_deleting_follows_the_setting(people, rec):
+    with app.app_context(), patch("src.services.recording_deletion.users_can_delete", return_value=False):
+        recording = db.session.get(Recording, rec["id"])
+        owner, viewer, admin = (db.session.get(User, people[who]) for who in ("owner", "viewer", "admin"))
+        for effect in ("delete", "delete_audio"):
+            assert access.decide(owner, recording, effect) == access.NOT_ALLOWED
+            assert access.decide(owner, recording, effect, may_delete=True) is None
+            assert access.decide(viewer, recording, effect) == access.DENIED
+        assert access.decide(admin, recording, "delete", access.API) is None
+
+
+def test_the_maker_of_a_share_and_the_owner_control_it(people, rec):
+    with app.app_context():
+        recording = db.session.get(Recording, rec["id"])
+        users = {who: db.session.get(User, people[who]) for who in PEOPLE}
+        by_hand = InternalShare(recording_id=rec["id"], owner_id=people["resharer"], source_type="manual")
+        by_group = InternalShare(recording_id=rec["id"], owner_id=people["owner"], source_type="group_tag")
+        for share, change, lower in ((by_hand, {"resharer"}, {"resharer", "owner"}), (by_group, set(), {"owner"})):
+            assert {w for w, u in users.items() if access.can(u, recording, "change_share", share=share)} == change
+            assert {w for w, u in users.items() if access.can(u, recording, "lower_share", share=share)} == lower
+        link = Share(recording_id=rec["id"], user_id=people["owner"])
+        assert {w for w, u in users.items() if access.can(u, None, "change_link", share=link)} == {"owner"}
+        job = ProcessingJob(recording_id=rec["id"], user_id=people["editor"])
+        assert {w for w, u in users.items() if access.can(u, None, "own_job", job=job)} == {"editor", "admin"}
+
+
+@pytest.mark.parametrize("ask", [
+    lambda: access.decide(1, None, "edit_everything"), lambda: access.can(1, None, "edit_everything"),
+    lambda: access.find(None, 1, "edit_everything"), lambda: access.scope_refusal("edit_everything")])
+def test_an_unknown_effect_is_an_error(ask):
+    with app.app_context(), pytest.raises(RuntimeError, match="edit_everything"):
+        ask()
 
 
 # --- lists, Inquire and webhooks -------------------------------------------------
@@ -373,6 +443,28 @@ def test_every_list_path_hides_a_shared_recording_only_before_its_first_transcri
     # Hidden from the lists, it still opens by id
     status_code, _ = _call(people, rec, "viewer", "get", "/api/recordings/{id}", None)
     assert status_code == 200
+
+
+def test_the_lists_agree_with_the_table(people, rec):
+    from src.services.job_actions import listed_jobs_condition, may_end
+    with app.app_context():
+        recording = db.session.get(Recording, rec["id"])
+        db.session.add_all([ProcessingJob(recording_id=rec["id"], user_id=people[who], job_type=kind, status="failed")
+                            for who, kind in (("owner", "transcribe"), ("editor", "summarize"))])
+        db.session.commit()
+        jobs = ProcessingJob.query.filter_by(recording_id=rec["id"]).all()
+        for who in PEOPLE:
+            user = db.session.get(User, people[who])
+
+            def found(condition):
+                return Recording.query.filter(Recording.id == rec["id"], condition).count() == 1
+            assert found(access.listed_condition(user, "all")) == access.can(user, recording, "view"), who
+            assert found(access.owned_condition(user)) == access.can(user, recording, "trim"), who
+            assert (access.allowed_ids([recording], user, "edit") == {rec["id"]}) == access.can(user, recording, "edit")
+            if who != "admin":  # an administrator lists the jobs of others in the administration
+                listed = ProcessingJob.query.filter(ProcessingJob.recording_id == rec["id"],
+                                                    listed_jobs_condition(user)).all()
+                assert {j.id for j in listed} == {j.id for j in jobs if may_end(user, j)}, who
 
 
 def test_webhooks_and_the_change_feed_reach_the_recipients(people, rec):

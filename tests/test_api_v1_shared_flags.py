@@ -8,7 +8,7 @@ batch PATCH now do the same, and the v1 detail shows the caller's flags.
 Inbox, star, archive and notes are the per-user fields (PER_USER_FIELDS):
 as in the web app and the v1 notes PUT, a recipient with view access sets
 their own, and any other field needs edit access. Both PATCH routes read
-the one rule, needs_edit_access. The batch PATCH sets the flags and refuses
+the one rule, patch_effects. The batch PATCH sets the flags and refuses
 notes (notes_not_batchable): notes belong to one recording.
 
 SHARED-DB: the users, recording, shares and states are removed afterwards.
@@ -193,9 +193,10 @@ def test_view_only_recipient_cannot_patch_other_fields(world, path):
 
 
 def test_the_edit_rule_lets_per_user_fields_through():
-    assert not api_v1_module.needs_edit_access(["is_inbox", "is_highlighted", "is_archived", "notes"])
-    assert api_v1_module.needs_edit_access(["is_inbox", "title"])
-    assert not api_v1_module.needs_edit_access(["add_tag_ids"], view_keys=("add_tag_ids",))
+    assert api_v1_module.patch_effects(["is_inbox", "is_highlighted", "is_archived", "notes"]) == {"own_state"}
+    assert api_v1_module.patch_effects(["is_inbox", "title", "folder_id"]) == {"own_state", "edit", "move"}
+    assert api_v1_module.patch_effects(["add_tag_ids"], tag_keys=("add_tag_ids",)) == set()
+    assert api_v1_module.patch_effects(["add_tag_ids"]) == {"edit"}
 
 
 def test_owner_patch_still_sets_recording_flags(world):

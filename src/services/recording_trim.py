@@ -377,10 +377,10 @@ def _requester_may_trim(recording, params):
     """Whether the user who asked for the trim may do it now: only the
     recording's owner (#751). Otherwise the job changes nothing. A job
     without the user is the owner's."""
-    from src.services.recording_access import OWN, can
+    from src.services.recording_access import TRIM, can
     from src.models import User
     user = db.session.get(User, params.get('user_id') or recording.user_id)
-    return user is not None and can(user, recording, OWN)
+    return user is not None and can(user, recording, TRIM)
 
 
 def run_trim_job(recording, params):

@@ -1,6 +1,6 @@
 """Authorization regression tests for the recording *download* endpoints.
 
-Mutation testing (2026-06-25) found that disabling the ``has_recording_access``
+Mutation testing (2026-06-25) found that disabling the access
 check in ``download_transcript_with_template`` broke no test, and a route-map
 audit showed the four Word/transcript download endpoints
 (``/download/{transcript,summary,chat,notes}``) had ZERO authorization coverage.

@@ -22,7 +22,10 @@ from datetime import datetime, date, timedelta, timezone
 from functools import wraps
 
 from src.services import recording_access
-from src.services.recording_access import has_recording_access, is_owner, owned_condition
+from src.services.recording_access import (
+    API, ASK_MODEL, CHANGE_LINK, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY,
+    PUBLIC_LINK, REPROCESS, SHARE_GROUP, VIEW, AccessContext, authorized, can, is_owner, owned_condition,
+    scope_refusal)
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2174,11 +2177,12 @@ def search_recordings_v1():
     return jsonify(body)
 
 
-def _ref_recording(recording_id, require_edit):
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
+def _v1_recording(recording_id, effect):
+    """authorized(), with the code not_found for a missing recording."""
+    recording, refused = recording_access.find(recording_id, current_user, effect)
+    if refused == recording_access.NOT_FOUND:
         return None, (jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404)
-    if not has_recording_access(recording, current_user, require_edit=require_edit):
+    if refused:
         return None, (jsonify(api_error('permission_denied')), 403)
     return recording, None
 
@@ -2189,7 +2193,7 @@ def _ref_recording(recording_id, require_edit):
 def list_external_refs(recording_id):
     """Your external references on a recording (mailr spec G8)."""
     from src.services.external_refs import refs_for
-    recording, err = _ref_recording(recording_id, require_edit=False)
+    recording, err = _v1_recording(recording_id, VIEW)
     if err:
         return err
     return jsonify({'external_refs': [r.to_dict() for r in refs_for(recording.id, current_user.id)]})
@@ -2201,7 +2205,7 @@ def list_external_refs(recording_id):
 def add_external_ref(recording_id):
     """Add one reference; an existing (system, kind, ref) answers 200 with it."""
     from src.services import external_refs as xr
-    recording, err = _ref_recording(recording_id, require_edit=True)
+    recording, err = _v1_recording(recording_id, EDIT)
     if err:
         return err
     try:
@@ -2218,7 +2222,7 @@ def add_external_ref(recording_id):
 def replace_external_refs(recording_id):
     """Replace your references of one system (?system=) with the given list."""
     from src.services import external_refs as xr
-    recording, err = _ref_recording(recording_id, require_edit=True)
+    recording, err = _v1_recording(recording_id, EDIT)
     if err:
         return err
     system = request.args.get('system', '')
@@ -2241,7 +2245,7 @@ def replace_external_refs(recording_id):
 @login_required
 def delete_external_ref(recording_id, ref_id):
     from src.models import RecordingExternalRef
-    recording, err = _ref_recording(recording_id, require_edit=True)
+    recording, err = _v1_recording(recording_id, EDIT)
     if err:
         return err
     row = db.session.get(RecordingExternalRef, ref_id)
@@ -2269,11 +2273,9 @@ def create_public_share(recording_id):
         return jsonify({'error': translate('server.apiError.public_link_https_required'), 'code': 'https_required'}), 403
     # Public links are the owner's: 404 for a recording the caller cannot
     # see, 403 for one shared with the caller (recording_access)
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
-    if refused:
-        return jsonify(api_error('permission_denied')), 403
+    recording, error = _v1_recording(recording_id, PUBLIC_LINK)
+    if error:
+        return error
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
@@ -2310,11 +2312,9 @@ def list_public_shares(recording_id):
     from src.services.public_shares import public_url, share_dict
     # Public links are the owner's: 404 for a recording the caller cannot
     # see, 403 for one shared with the caller (recording_access)
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
-    if refused:
-        return jsonify(api_error('permission_denied')), 403
+    recording, error = _v1_recording(recording_id, PUBLIC_LINK)
+    if error:
+        return error
     shares = (Share.query.filter_by(recording_id=recording.id, user_id=current_user.id)
               .order_by(Share.created_at.desc()).all())
     return jsonify({'shares': [dict(share_dict(s), share_url=public_url(s.public_id)) for s in shares]})
@@ -2327,7 +2327,7 @@ def revoke_public_share(share_id):
     from src.models import Share
     from src.services.public_shares import revoke
     share = db.session.get(Share, share_id)
-    if share is None or share.user_id != current_user.id:
+    if share is None or not can(current_user, None, CHANGE_LINK, share=share):
         return jsonify({'error': translate('server.apiError.share_not_found'), 'code': 'not_found'}), 404
     revoke(share)
     return '', 204
@@ -2400,9 +2400,9 @@ def get_recording(recording_id):
                  when translation is named.
         format: 'full' (default) or 'minimal' (excludes large text fields)
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     from src.services.recording_changes import effective_updated_at, iso_z
     from src.services.recording_scope import visible_folder
@@ -2492,9 +2492,9 @@ def get_transcript(recording_id):
     arg_error = id_args_error(('template_id',))
     if arg_error:
         return arg_error
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     if not recording.transcription:
         return jsonify(api_error('no_transcription')), 404
@@ -2606,9 +2606,9 @@ def get_transcript(recording_id):
 @_conditional('s')
 def get_summary(recording_id):
     """Get summary markdown."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     return jsonify({
         'summary': recording.summary,
@@ -2623,9 +2623,9 @@ def get_summary(recording_id):
 @_conditional('n')
 def get_notes(recording_id):
     """Get notes markdown."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     # The owner's notes for the owner; a recipient's own personal notes otherwise.
     notes = recording.get_user_notes(current_user)
@@ -2647,14 +2647,14 @@ PER_USER_FLAGS = ('is_inbox', 'is_highlighted', 'is_archived')
 PER_USER_FIELDS = PER_USER_FLAGS + ('notes',)
 
 
-def needs_edit_access(keys, view_keys=()):
-    """Whether a PATCH naming keys needs edit access to the recording.
+def patch_effects(keys, tag_keys=()):
+    """The effects a PATCH naming keys has on the recording.
 
-    The per-user fields need view access only, and so do view_keys (the
-    batch PATCH's tag changes, which follow the rules of the single add and
-    remove); any other key needs edit access.
+    The per-user fields need view access only. tag_keys, the batch PATCH's
+    tag changes, follow the rules of the single add and remove.
     """
-    return any(key not in PER_USER_FIELDS and key not in view_keys for key in keys)
+    return {OWN_STATE if key in PER_USER_FIELDS else MOVE if key == 'folder_id' else EDIT
+            for key in keys if key not in tag_keys}
 
 
 @api_v1_bp.route('/recordings/<int:recording_id>', methods=['PATCH'])
@@ -2677,9 +2677,10 @@ def update_recording(recording_id):
         "folder_id": 5            // or null to remove the recording from its folder
     }
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
+    context, refused = recording_access.resolve(recording_id, current_user, VIEW)
+    if refused:
         return jsonify(api_error('recording_not_found')), 404
+    recording = context.recording
 
     data, body_error = json_body()
     if body_error:
@@ -2689,9 +2690,8 @@ def update_recording(recording_id):
     if not isinstance(data, dict):
         return jsonify(api_error('body_must_be_object')), 400
 
-    # The per-user fields need view access only; any other field needs edit
-    # access (needs_edit_access, the rule of the batch PATCH too)
-    if needs_edit_access(data) and not has_recording_access(recording, current_user, require_edit=True):
+    # The rule of the batch PATCH too
+    if not all(context.may(effect) for effect in patch_effects(data)):
         return jsonify(api_error('permission_denied')), 403
 
     # `keep_audio_only` is set at upload time and dictates whether the
@@ -2758,7 +2758,7 @@ def update_recording(recording_id):
         set_user_archived(recording, current_user, flags['is_archived'], commit=False)
     if 'folder_id' in data:
         from src.services.folder_assign import (assign_folder, folder_assign_error,
-                                                folders_disabled_refusal, share_refusal)
+                                                folders_disabled_refusal)
         # A move into a folder needs folders on, as on the web; taking the
         # recording out of its folder does not
         new_folder_id = data['folder_id']
@@ -2782,7 +2782,7 @@ def update_recording(recording_id):
         from src.services.retention import DeleteScopeWatch
         watch = DeleteScopeWatch()
         watch.note(recording)
-        refusal = share_refusal(assign_folder(
+        refusal = scope_refusal(SHARE_GROUP, assign_folder(
             recording, target, by_owner=is_owner(recording, current_user))) or watch.refusal()
         if refusal is not None:
             db.session.rollback()
@@ -2824,11 +2824,11 @@ def update_recording(recording_id):
 @audit.emits('recording.edited')
 def replace_notes(recording_id):
     """Replace notes entirely."""
-    recording = db.session.get(Recording, recording_id)
     # Notes are per user, as in the web app: a recipient with view access
     # writes their personal notes, never the owner's.
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, OWN_STATE)
+    if error:
+        return error
 
     data, body_error = json_object_body()
     if body_error:
@@ -2854,12 +2854,9 @@ def replace_notes(recording_id):
 @audit.emits('recording.edited')
 def replace_summary(recording_id):
     """Replace summary entirely."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
+    recording, error = authorized(recording_id, current_user, EDIT)
+    if error:
+        return error
 
     data, body_error = json_object_body()
     if body_error:
@@ -2889,15 +2886,10 @@ def replace_summary(recording_id):
 @audit.emits('recording.deleted')
 def delete_recording(recording_id):
     """Delete a recording: the owner's own, or any recording for an admin."""
-    from src.services.recording_deletion import NOT_OWNER, deletable_recording, delete_refusal
-    recording = deletable_recording(recording_id, current_user, via_api=True)
-    if recording is None:
-        return jsonify(api_error('recording_not_found')), 404
-    refusal = delete_refusal(current_user, recording, via_api=True)
-    if refusal == NOT_OWNER:
-        return jsonify(api_error('delete_owner_only')), 403
-    if refusal:
-        return jsonify(api_error('deletion_not_allowed')), 403
+    recording, error = authorized(recording_id, current_user, DELETE, 'delete_owner_only',
+                                  not_allowed='deletion_not_allowed', channel=API)
+    if error:
+        return error
 
     # Same deletion as the web app: storage-aware media removal, snippets and
     # jobs first (NOT NULL recording_id), webhook, export and speaker cleanup.
@@ -2919,14 +2911,10 @@ def delete_recording(recording_id):
 @audit.emits('recording.audio.deleted')
 def delete_recording_audio(recording_id):
     """Delete a recording's media file and keep its transcript, summary and notes."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not is_owner(recording, current_user):
-        return jsonify(api_error('delete_owner_only')), 403
-    from src.services.recording_deletion import may_delete_recordings
-    if not may_delete_recordings(current_user):
-        return jsonify(api_error('deletion_not_allowed')), 403
+    recording, error = authorized(recording_id, current_user, DELETE_AUDIO, 'delete_owner_only',
+                                  not_allowed='deletion_not_allowed')
+    if error:
+        return error
     if recording.audio_deleted_at:
         return jsonify(api_error('audio_already_removed')), 409
     if recording.status not in SETTLED_STATUSES:
@@ -2946,9 +2934,9 @@ def delete_recording_audio(recording_id):
 @login_required
 def get_recording_status(recording_id):
     """Get processing status of a recording."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     # The recording's waiting and running jobs, read in one query (#728):
     # its place in the queue while it waits (1 = next), which step it is, a
@@ -3223,7 +3211,7 @@ def update_tag(tag_id):
     color_ok, color = tags_mod._validate_tag_color(data.get('color'))
     if not color_ok:
         return jsonify(api_error('invalid_tag_color')), 400
-    from src.services.auto_shares import (regroup_error, regroup_name_error, share_scope_refusal,
+    from src.services.auto_shares import (regroup_error, regroup_name_error,
                                           share_settings_scope_refusal, sharing_state, sync_source_shares)
     from src.services.retention import keep_as_before, retention_scope_refusal, retention_state, states_of_others
     before = sharing_state(tag)
@@ -3303,7 +3291,7 @@ def update_tag(tag_id):
         db.session.flush()
         # A new group or new share settings: the shares follow, as in the web app (#586)
         _removed, created = sync_source_shares(tag, before, user=current_user)
-        refusal = (share_scope_refusal(created) or share_settings_scope_refusal(tag, before)
+        refusal = (scope_refusal(SHARE_GROUP, created) or share_settings_scope_refusal(tag, before)
                    or retention_scope_refusal(tag, retention_before))
         if refusal is not None:
             db.session.rollback()
@@ -3371,9 +3359,9 @@ def add_tags_to_recording(recording_id):
     the caller's own needs view access, a group tag the group rule (edit
     access); a group tag that shares the recording also needs the share
     scope on a scoped token."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -3450,9 +3438,9 @@ def replace_recording_tags(recording_id):
     the order of the tags already on the recording stays, as on the web
     reorder route, and new tags go after them.
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
+    recording, error = _v1_recording(recording_id, VIEW)
+    if error:
+        return error
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
@@ -3501,7 +3489,7 @@ def replace_recording_tags(recording_id):
         db.session.rollback()
         return refusal
     rows = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
-    if has_recording_access(recording, current_user, require_edit=True):
+    if can(current_user, recording, ORDER_TAGS):
         # The listed tags in their order, then the tags that stay
         by_id = {rt.tag_id: rt for rt in rows}
         ordered = [by_id[t.id] for t in wanted] + [rt for rt in rows if rt.tag_id not in wanted_ids]
@@ -3524,9 +3512,9 @@ def remove_tag_from_recording(recording_id, tag_id):
     """Remove a tag from a recording, by the rule of the web app: a personal
     tag by its owner with view access, a group tag by the group rule or by
     the recording's owner."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     from src.services.tag_apply import detach_tags, tag_remove_error
     tag = db.session.get(Tag, tag_id)
@@ -4001,9 +3989,9 @@ def get_recording_speakers(recording_id):
     """Get speakers in a recording with suggestions."""
     from src.services.speaker_embedding_matcher import find_matching_speakers
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     # One entry per person in the transcript: the diarization label (when
     # known), the name it was given and the linked saved speaker. Email only
@@ -4091,12 +4079,9 @@ def assign_speakers(recording_id):
     """
 
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('permission_denied')), 403
+        recording, error = authorized(recording_id, current_user, NAME_SPEAKERS)
+        if error:
+            return error
 
         from src.services.reprocessing import transcript_edit_error
         edit_error = transcript_edit_error(recording)
@@ -4134,10 +4119,9 @@ def assign_speakers(recording_id):
         # A new summary uses model time, which needs the process scope, as on
         # POST /recordings/<id>/summarize. Nothing has been changed yet.
         if regenerate_summary:
-            from src.utils.token_auth import current_api_token, scope_error_response
-            token = current_api_token()
-            if token is not None and token.scope_set is not None and 'process' not in token.scope_set:
-                return scope_error_response({'process'}, token)
+            refusal = scope_refusal(REPROCESS)
+            if refusal is not None:
+                return refusal
 
         # Same rename and follow-up steps as the web update_speakers (#412).
         from src.services.speaker_assignment import apply_speaker_names
@@ -4275,9 +4259,9 @@ def chat_with_recording(recording_id):
     from src.services.citations import parse_sources
     from src.services.recording_chat import build_chat_messages
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, ASK_MODEL)
+    if error:
+        return error
 
     if not recording.transcription:
         return jsonify(api_error('no_transcription')), 400
@@ -4461,9 +4445,9 @@ def inquire_v1():
 @_conditional('e')
 def get_recording_events(recording_id):
     """Get calendar events extracted from a recording."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     events = Event.query.filter_by(recording_id=recording_id).all()
 
@@ -4477,9 +4461,9 @@ def get_recording_events(recording_id):
 def download_events_ics(recording_id):
     """Download all events as ICS file."""
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     events = Event.query.filter_by(recording_id=recording_id).all()
     if not events:
@@ -4507,9 +4491,9 @@ def download_events_ics(recording_id):
 @audit.access(audit.media_event, also=audit.MEDIA_EVENTS)
 def download_audio(recording_id):
     """Download or stream audio file."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, PLAY)
+    if error:
+        return error
 
     if recording.audio_deleted_at:
         return jsonify(api_error('audio_deleted')), 404
@@ -4563,17 +4547,17 @@ def download_audio(recording_id):
 # Batch Operations
 # =============================================================================
 
-def _batch_add_tags(recording_ids, tag_ids, needs_edit):
+def _batch_add_tags(recording_ids, tag_ids, effects):
     """The tags a batch PATCH adds, in order (unknown ids left out), and the
     share-scope refusal when one of them would share a recording the batch
-    may change, as on the single add (src/services/tag_apply.py). needs_edit
-    is True when the batch changes more than tags and per-user fields."""
+    may change, as on the single add (src/services/tag_apply.py). effects: of
+    the batch (patch_effects)."""
     from src.services.tag_apply import share_scope_refusal, tag_apply_error
     tags = [tag for tag in (db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(tag_ids)) if tag is not None]
     for recording_id in dict.fromkeys(recording_ids):
         recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user) \
-                or (needs_edit and not has_recording_access(recording, current_user, require_edit=True)):
+        context = AccessContext(recording, current_user)
+        if not all(context.may(effect) for effect in {VIEW, *effects}):
             continue
         allowed = [tag for tag in tags if not tag_apply_error(current_user, recording, tag)]
         refusal = share_scope_refusal(allowed, recording=recording)
@@ -4615,16 +4599,15 @@ def batch_update_recordings():
     # notes PUT write them.
     if 'notes' in updates:
         return jsonify(api_error('notes_not_batchable')), 400
-    # The per-user fields need view access only, as on the single PATCH
-    # (needs_edit_access). Tags follow the rules of the single add and
+    # As on the single PATCH. Tags follow the rules of the single add and
     # remove, which a view-only recipient may meet (a personal tag of their
-    # own). Any other update needs edit access.
-    needs_edit = needs_edit_access(updates, view_keys=('add_tag_ids', 'remove_tag_ids'))
+    # own).
+    effects = patch_effects(updates, tag_keys=('add_tag_ids', 'remove_tag_ids'))
     # A tag that would share a recording needs the share scope, checked
     # before the first change
     add_tags = []
     if updates.get('add_tag_ids'):
-        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'], needs_edit)
+        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'], effects)
         if tag_refusal is not None:
             return tag_refusal
 
@@ -4662,11 +4645,12 @@ def batch_update_recordings():
     watch = DeleteScopeWatch()
     for recording_id in recording_ids:
         recording = recs_by_id.get(recording_id)
-        if not recording or not has_recording_access(recording, current_user):
+        context = AccessContext(recording, current_user)
+        if not context.may(VIEW):
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
 
-        if needs_edit and not has_recording_access(recording, current_user, require_edit=True):
+        if not all(context.may(effect) for effect in effects):
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 
@@ -4731,8 +4715,7 @@ def batch_update_recordings():
     # A move that shares a recording needs the share scope on a scoped token,
     # and a tag or move that lets one be deleted earlier the delete scope; a
     # refusal changes none of the recordings.
-    from src.services.folder_assign import share_refusal
-    refusal = share_refusal(folder_shares_created) or watch.refusal()
+    refusal = scope_refusal(SHARE_GROUP, folder_shares_created) or watch.refusal()
     if refusal is not None:
         db.session.rollback()
         return refusal
@@ -4766,8 +4749,7 @@ def batch_delete_recordings():
     if not is_int_list(recording_ids):
         return jsonify(api_error('invalid_recording_ids_list')), 400
 
-    from src.services.recording_deletion import (
-        MAX_BATCH_DELETE, deletable_recording, delete_refusal, may_delete_recordings)
+    from src.services.recording_deletion import MAX_BATCH_DELETE, may_delete_recordings
     if len(recording_ids) > MAX_BATCH_DELETE:
         return jsonify(api_error('bulk_delete_limit', max=MAX_BATCH_DELETE)), 400
     allowed = may_delete_recordings(current_user)
@@ -4776,12 +4758,12 @@ def batch_delete_recordings():
 
     results = []
     for recording_id in recording_ids:
-        recording = deletable_recording(recording_id, current_user, via_api=True)
-        if recording is None:
+        recording, refused = recording_access.find(recording_id, current_user, DELETE, API, may_delete=allowed)
+        if refused == recording_access.NOT_FOUND:
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
 
-        if delete_refusal(current_user, recording, via_api=True, allowed=allowed):
+        if refused:
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 

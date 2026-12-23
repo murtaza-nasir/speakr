@@ -19,7 +19,8 @@ protection a folder gives (folder_assign_error, also with folder None).
 
 Moving a recording into a group folder can share it. A scoped API token
 without the share scope may not do that (mailr spec section 8), as it may
-not share by tagging: share_refusal and folder_share_refusal answer for it.
+not share by tagging: scope_refusal(SHARE_GROUP) in recording_access.py answers
+for it, and folder_share_refusal before a recording exists.
 
 The admin setting enable_folders turns the feature on and off for everyone.
 folders_enabled is the one reader of it. While folders are off, a request
@@ -144,14 +145,14 @@ def folder_assign_error(recording, folder, user, denied_key):
     the recording is checked by each path.
     """
     from src.models import GroupMembership
-    from src.services.recording_access import is_owner
+    from src.services.recording_access import KEEPING, SHARE_GROUP, UNSHARE_GROUP, can
     from src.services.retention import folder_change_decides_retention
     from src.services.tag_sharing import group_reshare_error
     if folder is not None:
         error_key = placement_error(recording.user_id, folder, user, denied_key)
         if error_key:
             return error_key
-    if is_owner(recording, user):
+    if all(can(user, recording, effect) for effect in (UNSHARE_GROUP, KEEPING, SHARE_GROUP)):
         return None
     if folder is not None:
         error_key = group_reshare_error(recording, folder.group_id, user, everyone=bool(folder.auto_share_on_apply))
@@ -192,19 +193,11 @@ def folder_share_targets(folder, owner_id, recording_id=None, sharing_enabled=No
     return [m.user_id for m in members if m.user_id != owner_id and m.user_id not in already]
 
 
-def share_refusal(created):
-    """The 403 for a scoped API token without the share scope when a move created shares, else None.
-
-    The caller rolls back on a refusal. Session requests and full-access
-    tokens always pass.
-    """
-    from src.services.auto_shares import share_scope_refusal
-    return share_scope_refusal(created)
-
-
 def folder_share_refusal(folder, owner_id, sharing_enabled=None):
-    """The same answer before a new recording of owner_id is put into folder (an upload)."""
-    return share_refusal(len(folder_share_targets(folder, owner_id, sharing_enabled=sharing_enabled)))
+    """The 403 for a scoped API token without the share scope when putting a new
+    recording of owner_id into folder (an upload) would share it, else None."""
+    from src.services.recording_access import SHARE_GROUP, scope_refusal
+    return scope_refusal(SHARE_GROUP, lambda: folder_share_targets(folder, owner_id, sharing_enabled=sharing_enabled))
 
 
 def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, level=None):

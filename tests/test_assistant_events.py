@@ -272,7 +272,7 @@ def test_the_web_panel_sends_the_builders_prompt(world):
 
 
 def test_a_recipient_gets_their_own_notes_and_the_default_name(world):
-    with patch("src.api.recordings.has_recording_access", lambda recording, user: True):
+    with patch("src.services.recording_access.AccessContext.may_view", True):
         _, seen, _ = _web_chat(world["guest"], world["rec"], "ok")
     system = seen["messages"][0]["content"]
     assert "GUEST NOTE" in system and "OWNER SECRET NOTE" not in system

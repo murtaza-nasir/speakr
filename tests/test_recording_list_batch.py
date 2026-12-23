@@ -212,7 +212,8 @@ def _legacy_rows(viewer_id, ids):
     It calls to_list_dict without page lookups, so it also runs the per-row
     fallback that single-row callers keep using.
     """
-    from src.app import get_user_recording_status, has_recording_access
+    from src.app import get_user_recording_status
+    from src.services import recording_access
     from src.services.recording_state import get_user_archived
     from src.services.recording_deletion import may_delete_recordings
 
@@ -235,7 +236,7 @@ def _legacy_rows(viewer_id, ids):
             rec_dict['is_inbox'] = user_inbox
             rec_dict['is_highlighted'] = user_highlighted
             rec_dict['is_archived'] = get_user_archived(recording, current_user)
-            rec_dict['can_edit'] = has_recording_access(recording, current_user, require_edit=True)
+            rec_dict['can_edit'] = recording_access.can(current_user, recording, recording_access.EDIT)
             rec_dict['can_delete'] = is_owner and may_delete_recordings(current_user)
             if not is_owner:
                 owner = db.session.get(User, recording.user_id)
@@ -311,7 +312,6 @@ def _legacy_detail(viewer_id, recording_id):
     """GET /api/recordings/<id> payload before PERF-5, per row."""
     from src.app import get_user_recording_status
     from src.services import recording_access
-    from src.services.recording_deletion import delete_refusal
     from src.services.recording_state import get_user_archived
 
     with app.app_context():
@@ -326,9 +326,8 @@ def _legacy_detail(viewer_id, recording_id):
         if system_settings.get('enable_attachments'):
             rec_dict['attachments'] = [item.to_dict() for item in recording.attachments]
         owns = rec_dict['is_owner']
-        rec_dict['can_edit'] = recording_access.has_recording_access(
-            recording, current_user, require_edit=True)
-        rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False) is None
+        rec_dict['can_edit'] = recording_access.can(current_user, recording, recording_access.EDIT)
+        rec_dict['can_delete'] = recording_access.can(current_user, recording, recording_access.DELETE)
         if not owns:
             owner = db.session.get(User, recording.user_id)
             rec_dict['owner_username'] = _legacy_owner_username(owner)

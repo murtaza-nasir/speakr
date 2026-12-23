@@ -32,7 +32,7 @@ The recipient's SharedRecordingState is kept, as a manual revoke keeps it,
 so personal notes survive; a later share reuses the row (#571).
 """
 
-from src.services.recording_access import EDIT, can, is_owner
+from src.services.recording_access import MOVE, SHARE_GROUP, can, is_owner, scope_refusal
 from src.database import db
 
 AUTO_SOURCES = ('group_tag', 'group_folder')
@@ -307,9 +307,7 @@ def regroup_error(source, new_group_id, user):
         return None
     from src.services.tag_sharing import group_reshare_error
     for recording in source.recordings:
-        if is_owner(recording, user):
-            continue
-        if not can(user, recording, EDIT):
+        if not can(user, recording, MOVE):
             return 'recording_modify_denied'
         error_key = group_reshare_error(recording, new_group_id, user)
         if error_key:
@@ -455,7 +453,7 @@ def share_settings_scope_refusal(source, previous_state):
     """The 403 for an API token without the share scope when a tag or folder
     now shares more than previous_state (sharing_state before the change), else None.
 
-    share_scope_refusal counts the shares created at that moment. A recording
+    The scope_refusal beside it counts the shares created at that moment. A recording
     that is still processing gets its shares when it completes, so the
     settings themselves need the scope. The caller rolls back on a refusal.
     """
@@ -465,22 +463,4 @@ def share_settings_scope_refusal(source, previous_state):
         return None
     if group == old_group and everyone <= old_all and leads <= (old_leads or old_all):
         return None
-    from src.utils.token_auth import missing_scope_refusal
-    return missing_scope_refusal('share')
-
-
-def share_scope_refusal(created):
-    """The 403 for an API token without the share scope when a change created shares, else None.
-
-    Applying a tag through API v1 needs the share scope when it shares the
-    recording; a change of a tag's or folder's group or share settings that
-    creates shares needs it too. The caller rolls back on a refusal. Session
-    requests and full-access tokens always pass.
-    """
-    if not created:
-        return None
-    from src.utils.token_auth import current_api_token, scope_error_response
-    token = current_api_token()
-    if token is None or token.scope_set is None or 'share' in token.scope_set:
-        return None
-    return scope_error_response({'share'}, token)
+    return scope_refusal(SHARE_GROUP)
