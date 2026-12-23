@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.13: faster lists and searches"
-    The recording list, the searches and bulk actions are faster, and the lite image is about 20% smaller. Several problems in the recording list, the bubble view and shared recordings are fixed.
+!!! success "Latest Release: v0.12.14: Outlook calendar for meeting bots"
+    Users with permission to send meeting bots can connect an Outlook calendar. A bot is then sent to each chosen meeting. An administrator must first [register an app with Microsoft](admin-guide/meeting-bots.md#outlook-calendar).
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.13) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.14) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,14 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.14"
+    - Outlook calendar for meeting bots: users with permission to send meeting bots can connect an Outlook calendar in the account settings. A bot is then sent to each chosen meeting about a minute before the start. Work, school and personal Microsoft accounts can be used, after an administrator has registered an app with Microsoft.
+    - The messages on the account page have the same design as in the rest of the app.
+    - Audio files are analyzed once after an upload instead of several times.
+    - New system setting `firefox_direct_pages`, off by default, for servers on a private address when pages are loaded incompletely in Firefox.
+    - Fixed: the download of a transcript from the WhisperX service could continue after the time limit or after a cancellation.
+    - For scripts: the old address `/recordings` is redirected to `/api/recordings`. The recordings are returned in pages of 25, and sign-in is required.
+
 !!! info "Version 0.12.13 - faster lists and searches"
     - Faster: the recording list is loaded first when Speakr is opened, with fewer requests. Text search, semantic search, bulk actions and the filters on the Ask Ambrose page are faster, with lower memory use.
     - The lite image is about 20% smaller.
@@ -149,11 +157,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Security: with an uploaded playlist, such as an `.m3u8` file, a user could copy the stored audio of another user into a recording of their own. Playlists and similar file lists are now refused at upload. The files listed in a playlist that is already stored are no longer read.
     - Security: a scoped API token was accepted with full access when the request also had a session cookie that was no longer valid. The scopes and the expiry of a token now apply to every such request. Versions 0.10.11 to 0.12.10 are affected.
     - Security: webhook addresses in the shared range `100.64.0.0/10`, which is used by Tailscale, are refused unless the host is allowed with `WEBHOOK_INTRANET_HOST_ALLOWLIST`.
-
-!!! info "Version 0.12.10 - LDAP sign-in, security fix"
-    - Security: new tokens that are created with a scoped API token are limited to the scopes of that token, and cannot expire later than an expiring token they are created with. In versions 0.12.6 to 0.12.9, a full-access token could be created with a token that had only the `account` scope.
-    - LDAP and Active Directory sign-in: people can sign in with the login and password of a directory, in the web app, the mobile app and the API. The feature is optional and off by default. An existing account with the same email address is linked at the first sign-in, and an account is created for a new user.
-    - LDAP groups: sign-in can be limited to the members of listed groups, and the admin right can be given and removed by group membership, with nested groups for Active Directory. Each step of a sign-in against the directory can be checked with `scripts/ldap_check.py`.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
