@@ -157,6 +157,20 @@ With webhooks, a state change arrives at once. The webhook address is `<APP_BASE
 - **Attendee:** the address is sent with each bot when `APP_BASE_URL` and the webhook secret are both set.
 - **Vexa:** Vexa refuses webhook addresses on private networks for its users. On a private network, set Vexa's system webhook (`VEXA_SYSTEM_WEBHOOK_URL`, `VEXA_SYSTEM_WEBHOOK_SECRET`, `VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP=true`) to the Speakr address, or rely on polling alone.
 
+### When the bot leaves an open call (Vexa)
+
+When a meeting is ended for everyone, the bot leaves at once. When the last participant only leaves the call, the call stays open. The bot then leaves after 10 minutes of silence, which is Vexa's default, and the recording is added to Speakr after that.
+
+To change the time, set `BOT_ALONE_SILENCE_WINDOW_MS` in Vexa's `.env` (not in Speakr's). The value is in milliseconds, for example 3 minutes:
+
+```bash
+BOT_ALONE_SILENCE_WINDOW_MS=180000
+```
+
+Then recreate the Vexa container with the start command from step 3 while no bot is in a meeting. The new time applies to every bot sent after that.
+
+The time counts silence, not the number of participants. With a short time, the bot can leave a meeting during a long pause.
+
 ### Settings in Admin → System Settings
 
 These apply without a restart. A saved value takes precedence over the environment variable of the same name.
