@@ -79,7 +79,8 @@ def resharer(access, facts):
 
 
 def owner_or_api_admin(access, facts):
-    return access.owner or (facts['channel'] == API and bool(getattr(access.user, 'is_admin', False)))
+    return access.owner or (facts['channel'] == API and access.recording is not None
+                            and bool(getattr(access.user, 'is_admin', False)))
 
 
 def share_maker(access, facts):

@@ -137,6 +137,16 @@ def test_one_batch_cap_for_both_batch_routes(people):
             assert r.status_code == 400 and r.get_json()["code"] == "bulk_delete_limit", path
 
 
+@pytest.mark.parametrize("who", ["owner", "admin"])
+def test_a_missing_recording_is_not_found(people, who):
+    headers = {"Authorization": f"Bearer {people['tokens'][people[who]]}"}
+    with app.test_client() as c:
+        for path in ("/api/v1/recordings/999999999", "/recording/999999999"):
+            assert c.delete(path, headers=headers).status_code == 404, path
+        r = c.delete("/api/v1/recordings/batch", headers=headers, json={"recording_ids": [999999999]})
+        assert [(x["id"], x["success"], x["code"]) for x in r.get_json()["results"]] == [(999999999, False, "not_found")]
+
+
 def test_the_list_flag_says_what_the_delete_route_would_do(people):
     """can_delete in the recording list follows the same rule (web: owner only)."""
     from src.services.recording_access import API, DELETE, can
