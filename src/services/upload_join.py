@@ -242,6 +242,13 @@ def discard_group(user_id, group, storage=None):
     return len(parts)
 
 
+def forget_parts_of(user_id, storage):
+    """Remove the parts of an account that is deleted, with their media; no commit."""
+    for p in UploadJoinPart.query.filter_by(user_id=user_id).all():
+        _delete_media(storage, p)
+        db.session.delete(p)
+
+
 def cleanup_stale_parts(max_age_hours=PART_TTL_HOURS, storage=None):
     """Remove parts older than the TTL; returns how many rows were removed.
 

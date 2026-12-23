@@ -672,6 +672,9 @@ def admin_delete_user(user_id):
     if recordings:
         current_app.logger.info(f"Deleted {len(recordings)} recordings of user {user_id}")
 
+    from src.services.upload_join import forget_parts_of
+    forget_parts_of(user_id, storage)
+
     # Explicitly delete related records that might not cascade properly
     ProcessingJob.query.filter_by(user_id=user_id).delete()
     # The shares this user received and made on other users' recordings end as

@@ -38,3 +38,8 @@ class UploadJoinPart(db.Model):
     claimed_at = db.Column(db.DateTime, nullable=True)  # set once, when the group is joined
     recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='SET NULL'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    # SQLite does not apply ON DELETE: a deleted recording is no longer named,
+    # and the parts of a deleted user go with the account.
+    recording = db.relationship('Recording', backref=db.backref('upload_join_parts'))
+    user = db.relationship('User', backref=db.backref('upload_join_parts', cascade='all, delete-orphan'))

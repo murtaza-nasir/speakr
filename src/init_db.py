@@ -254,6 +254,18 @@ def _group_admin_shares_may_edit(engine, app):
         app.logger.info(f"{raised} group share(s) of group admins now say that they may edit")
 
 
+def _remove_refs_of_deleted(engine, app):
+    """External references whose recording or user is gone (0023), left by
+    deletions on SQLite. A second run finds nothing."""
+    with engine.begin() as conn:
+        removed = conn.execute(text(
+            'DELETE FROM recording_external_ref WHERE '
+            'NOT EXISTS (SELECT 1 FROM recording r WHERE r.id = recording_external_ref.recording_id) OR '
+            'NOT EXISTS (SELECT 1 FROM "user" u WHERE u.id = recording_external_ref.user_id)')).rowcount
+    if removed:
+        app.logger.info(f"Removed {removed} external reference(s) of deleted recordings and accounts")
+
+
 def _clear_ended_session_text(engine, app):
     """Clear the text of the user in recording sessions that have ended.
 
@@ -1789,6 +1801,14 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Edit access of group admins skipped, retried next start: {e}")
+
+        # External references that deletions on SQLite left behind
+        try:
+            run_once(engine, '0023_refs_of_deleted_recordings',
+                     lambda eng: _remove_refs_of_deleted(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Removing references of deleted recordings skipped, retried next start: {e}")
 
         # Workers read the oldest queued jobs of a queue in creation order.
         try:

@@ -25,6 +25,11 @@ class RecordingExternalRef(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
+    # SQLite does not apply ON DELETE, and gives the id of a deleted row to a
+    # later one: the references go with their recording and their user here.
+    recording = db.relationship('Recording', backref=db.backref('external_ref_rows', cascade='all, delete-orphan'))
+    user = db.relationship('User', backref=db.backref('external_ref_rows', cascade='all, delete-orphan'))
+
     __table_args__ = (
         db.UniqueConstraint('recording_id', 'user_id', 'system', 'kind', 'ref', name='uq_recording_external_ref'),
         db.Index('ix_external_ref_user_system_ref', 'user_id', 'system', 'ref'),

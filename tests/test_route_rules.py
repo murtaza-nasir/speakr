@@ -789,8 +789,6 @@ def pointers_left(world, answer):
             and (name, key(name, row), column.name) not in settled}
 
 
-@pytest.mark.xfail(app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"), strict=True,
-                   raises=AssertionError, reason="tracked separately")
 def test_no_row_names_a_deleted_row(world):
     """A deletion takes the rows that name the deleted row with it, or clears the column."""
     left = defaultdict(set)
