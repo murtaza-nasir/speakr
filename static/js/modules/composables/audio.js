@@ -527,7 +527,7 @@ export function useAudio(state, utils) {
                     if (error.name === 'NotAllowedError') {
                         showToast((utils.t && utils.t('toasts.screenShareCancelled')) || 'Screen sharing was canceled', 'error');
                     } else if (retryDisplayDifferently(error, navigator.mediaDevices)) {
-                        showToast((utils.t && utils.t('toasts.systemAudioRetry')) || "System audio couldn't be started. Please try again. A different recording method is then used.", 'error');
+                        showToast((utils.t && utils.t('toasts.systemAudioRetry')) || "System audio couldn't be started. Try again to use a different recording method.", 'error');
                     } else {
                         showToast((utils.t && utils.t('toasts.captureFailed', { error: error.message })) || `Failed to capture: ${error.message}`, 'error');
                     }

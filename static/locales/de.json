@@ -3596,7 +3596,7 @@
     "noAudioTrackSeeHelp": "Es kam kein Audio an. Die Hilfe beschreibt die Einrichtung für Ihr System.",
     "screenShareCancelled": "Bildschirmfreigabe wurde abgebrochen",
     "captureFailed": "Aufnahme nicht möglich: {{error}}",
-    "systemAudioRetry": "Das Systemaudio konnte nicht gestartet werden. Bitte versuchen Sie es erneut. Dann wird eine andere Aufnahmemethode verwendet.",
+    "systemAudioRetry": "Das Systemaudio konnte nicht gestartet werden. Versuchen Sie es erneut, um eine andere Aufnahmemethode zu verwenden.",
     "secondaryInputUnavailable": "Zweiter Eingang nicht verfügbar. Nur der Haupteingang wird aufgenommen.",
     "recordingAutoStoppedAtSize": "Aufnahme bei {{size}} gestoppt"
   },

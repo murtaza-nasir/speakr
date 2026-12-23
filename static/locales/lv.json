@@ -3596,7 +3596,7 @@
     "noAudioTrackSeeHelp": "Audio signāls netika saņemts. Iestatīšanai savā sistēmā skatiet palīdzības rokasgrāmatu.",
     "screenShareCancelled": "Ekrāna kopīgošana tika atcelta",
     "captureFailed": "Neizdevās ierakstīt: {{error}}",
-    "systemAudioRetry": "Neizdevās palaist sistēmas audio. Lūdzu, mēģiniet vēlreiz. Tad tiks izmantota cita ierakstīšanas metode.",
+    "systemAudioRetry": "Neizdevās palaist sistēmas audio. Mēģiniet vēlreiz, lai izmantotu citu ierakstīšanas metodi.",
     "secondaryInputUnavailable": "Otrā ievade nav pieejama. Tiek ierakstīta tikai galvenā ievade.",
     "recordingAutoStoppedAtSize": "Ierakstīšana apturēta, sasniedzot izmēru: {{size}}"
   },

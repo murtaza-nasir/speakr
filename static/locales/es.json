@@ -3596,7 +3596,7 @@
     "noAudioTrackSeeHelp": "No llegó audio. Consulte la guía de ayuda para configurar su sistema.",
     "screenShareCancelled": "Se canceló el uso compartido de pantalla",
     "captureFailed": "No se pudo capturar: {{error}}",
-    "systemAudioRetry": "No se pudo iniciar el audio del sistema. Inténtelo de nuevo. Se usará entonces otro método de grabación.",
+    "systemAudioRetry": "No se pudo iniciar el audio del sistema. Inténtelo de nuevo para usar otro método de grabación.",
     "secondaryInputUnavailable": "La segunda entrada no está disponible. Solo se graba la entrada principal.",
     "recordingAutoStoppedAtSize": "La grabación se detuvo al llegar a {{size}}"
   },

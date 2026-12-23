@@ -3596,7 +3596,7 @@
     "noAudioTrackSeeHelp": "No audio came through. See the help guide for setup on your system.",
     "screenShareCancelled": "Screen sharing was canceled",
     "captureFailed": "Couldn't capture: {{error}}",
-    "systemAudioRetry": "System audio couldn't be started. Please try again. A different recording method is then used.",
+    "systemAudioRetry": "System audio couldn't be started. Try again to use a different recording method.",
     "secondaryInputUnavailable": "Second input unavailable. Recording the main input only.",
     "recordingAutoStoppedAtSize": "Recording stopped at {{size}}"
   },

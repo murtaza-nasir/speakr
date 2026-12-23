@@ -3596,7 +3596,7 @@
     "noAudioTrackSeeHelp": "Aucun audio n'a été reçu. Consultez le guide d'aide pour la configuration de votre système.",
     "screenShareCancelled": "Le partage d'écran a été annulé",
     "captureFailed": "Impossible de capturer : {{error}}",
-    "systemAudioRetry": "L'audio du système n'a pas pu être démarré. Veuillez réessayer. Une autre méthode d'enregistrement sera alors utilisée.",
+    "systemAudioRetry": "L'audio du système n'a pas pu être démarré. Réessayez pour utiliser une autre méthode d'enregistrement.",
     "secondaryInputUnavailable": "Deuxième entrée indisponible. Seule l'entrée principale est enregistrée.",
     "recordingAutoStoppedAtSize": "Enregistrement arrêté à {{size}}"
   },
