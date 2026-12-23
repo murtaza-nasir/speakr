@@ -169,6 +169,8 @@ BOT_ALONE_SILENCE_WINDOW_MS=180000
 
 Then recreate the Vexa container with the start command from step 3 while no bot is in a meeting. The new time applies to bots sent after the change.
 
+In a Teams call that all participants have left, a bot of Vexa 0.12.28 can stay longer than this time ([Vexa issue 1377](https://github.com/Vexa-ai/vexa/issues/1377)). The recording then ends at the time limit of Speakr, or when **Leave meeting** is selected.
+
 Only silence is measured, regardless of the number of participants. With a short time, the bot can leave a meeting during a long pause.
 
 ### Settings in Admin → System Settings
