@@ -77,12 +77,12 @@ def _user(cast, who):
 
 # --- no user ------------------------------------------------------------------
 
-@pytest.mark.parametrize("action", access.ACTIONS)
+@pytest.mark.parametrize("action", access.EFFECTS)
 @pytest.mark.parametrize("visitor", ["no user", "anonymous user"])
 def test_a_request_without_a_user_may_do_nothing(cast, visitor, action):
     user = None if visitor == "no user" else AnonymousUserMixin()
     assert access.can(user, _recording(cast), action) is False
-    assert access.refusal(user, _recording(cast), action) == access.NOT_FOUND
+    assert access.decide(user, _recording(cast), action) == access.NOT_FOUND
 
 
 def test_the_older_check_refuses_a_missing_user_and_a_missing_recording(cast):

@@ -29,11 +29,12 @@ ACCESS_FUNCTIONS = {
     "has_recording_access", "editable_recording_ids", "get_accessible_recording_ids", "scope_condition",
     "listed_condition", "get_user_max_permissions", "validate_reshare_permissions", "delete_refusal",
     "deletable_recording", "may_delete_recordings", "grantable_permissions", "reshare_refusal",
+    "authorized", "allowed_ids", "scope_refusal",
 }
 # Calls that decide access; a function that calls one may not also let
 # admins through on its own.
-ACCESS_CALLS = {"has_recording_access", "can", "find", "refusal", "is_owner", "deletable_recording",
-                "delete_refusal", "reprocess_error"}
+ACCESS_CALLS = {"has_recording_access", "can", "may", "decide", "find", "resolve", "authorized", "is_owner",
+                "allowed_ids", "deletable_recording", "delete_refusal", "reprocess_error"}
 
 # Modules that write the share table and look up a user's share to do so,
 # not to decide access.
@@ -190,7 +191,7 @@ def test_the_owner_is_called_by_every_kind_of_entry_point():
     """The web routes, API v1, the share, folder, tag, speaker and event
     routes, Inquire, Ambrose, the audit log, the reprocess, trim, merge and
     upload services and the webhook and change-feed workers ask the owner."""
-    owner_names = {"has_recording_access", "can", "find", "refusal", "is_owner", "share_of", "shares_of",
+    owner_names = {"has_recording_access", "can", "decide", "find", "resolve", "authorized", "allowed_ids", "is_owner", "share_of", "shares_of",
                    "editable_recording_ids", "get_accessible_recording_ids", "scope_condition", "recipient_ids",
                    "still_shared_ids", "received_shares_query", "reshare_refusal", "owned_condition",
                    "deletable_recording", "delete_refusal", "shared_recording_listed"}

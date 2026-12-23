@@ -16,8 +16,8 @@ from werkzeug.exceptions import HTTPException
 
 from src.services import recording_access
 from src.services.auto_shares import VIEW_ONLY, limit_member, note_revoked
-from src.services.recording_access import (CHANGE, LOWER, has_recording_access, is_owner, owned_condition,
-                                           share_control)
+from src.services.recording_access import (
+    CHANGE, LOWER, has_recording_access, is_owner, owned_condition, share_control)
 from src.database import db
 from src.models import Recording, Share, InternalShare, SharedRecordingState, User, Folder
 from src.services import audit

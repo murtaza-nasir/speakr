@@ -9,7 +9,8 @@ import json
 import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
-from src.services.recording_access import has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition
+from src.services.recording_access import (
+    has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue

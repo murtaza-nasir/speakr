@@ -90,8 +90,8 @@ def reprocess_error(recording, user, denied_key='recording_reprocess_denied',
     missing_key are the route's own codes for a refusal and a recording the
     user cannot see.
     """
-    from src.services.recording_access import NOT_FOUND, REPROCESS, refusal
-    refused = refusal(user, recording, REPROCESS)
+    from src.services.recording_access import NOT_FOUND, REPROCESS, decide
+    refused = decide(user, recording, REPROCESS)
     if refused == NOT_FOUND:
         return missing_key, 404
     if refused:

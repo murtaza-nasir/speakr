@@ -1,46 +1,35 @@
 """Who may do what with a recording, in one place.
 
-Every route, service and background task that asks "may user U do action A
-on recording R" or "which recordings may U see" asks this module. The web
-routes, API v1, the share routes, exports, chat, Inquire and Ambrose, the
-speaker, tag, folder and event routes, and the queued jobs had their own
-copies of these checks, and the copies disagreed (tests/test_access_owner.py
-keeps other modules from growing new ones; tests/test_access_paths.py
-asks every entry point the same question).
-
-Actions:
-
-    VIEW       read the recording and everything derived from it (detail,
-               transcript, summary, audio, peaks, exports, chat, events,
-               speakers, status); set one's own inbox, star and archive
-               flags and one's own notes.
-    EDIT       change the recording (metadata, transcript, speaker names,
-               summary, events, tag order, folder, translation).
-    REPROCESS  queue a new transcription, summary or title. The same people
-               as EDIT.
-    RESHARE    share the recording with other users and see its shares. An
-               existing share is changed by share_control.
-    OWN        what only the owner does: public links, removing the audio, a
-               trim, the deletion exemption, managing attachments, chunk processing, merging.
-    DELETE     delete the recording (see delete_refusal).
+Every route, service and background task that asks "may user U cause effect E
+on recording R" or "which recordings may U see" asks this module. EFFECTS
+below is the one table of effects: for each, who may cause it, the scope an
+API token with limited scopes needs, and the setting that applies. decide()
+reads it; can(), find(), resolve(), authorized() and allowed_ids() are its
+short forms. An effect that is not in the table raises RuntimeError.
+tests/test_access_owner.py keeps other modules from growing checks of their
+own, and tests/test_effect_coverage.py runs every route and fails when one
+changes or reads a recording without asking for the effect.
 
 The rules:
 
-- The owner may do everything; DELETE also needs may_delete_recordings.
+- The owner may cause every effect; deleting also needs may_delete_recordings.
 - A user with an InternalShare of the recording, while internal sharing is
-  on, may VIEW. EDIT and REPROCESS need the share's can_edit, RESHARE its
+  on, is a viewer; an editor with the share's can_edit, a resharer with its
   can_reshare. Manual, group tag and group folder shares are all
   InternalShare rows; those a group tag or folder gives the admins of the
   group are created with can_edit, and nothing else gives a group admin more
   than the share says.
 - A site admin has no other rights over a recording, with one exception:
-  through API v1 an admin may delete any recording (DELETE with via_api),
-  also one without an owner (#581).
+  through API v1 an admin may delete any recording (DELETE with channel API),
+  also one without an owner (#581). The jobs of others are an admin's too.
 - Anyone else may do nothing.
+
+An action with several effects asks for each: a group tag needs GROUP_TAG and,
+since it shares the recording, SHARE_GROUP.
 
 Status codes: a recording the user may not VIEW answers like a missing id
 (404), so its existence does not leak. A recording the user may VIEW but
-not act on answers 403. find() returns which of the two applies.
+not act on answers 403. decide() returns which of the two applies.
 
 Lists: a recording appears in a user's lists, Shared with me and the
 search and Inquire scope when the user owns it, or it is shared with the
@@ -52,26 +41,179 @@ completed (completed_at). Any reprocess, a transcription one too, keeps it
 listed. It can still be opened by id.
 """
 
+from typing import Callable, NamedTuple, Optional
+
 from src.database import db
 
-VIEW = 'view'
-EDIT = 'edit'
-REPROCESS = 'reprocess'
-RESHARE = 'reshare'
-OWN = 'own'
-DELETE = 'delete'
-ACTIONS = (VIEW, EDIT, REPROCESS, RESHARE, OWN, DELETE)
-
-# find() refusals: the route answers 404 for NOT_FOUND, 403 for DENIED.
+# decide() answers None, or why not: the route answers 404 for NOT_FOUND, and
+# 403 for DENIED and for NOT_ALLOWED (the setting of the effect is off).
 NOT_FOUND = 'not_found'
 DENIED = 'denied'
-
-# delete_refusal() answers
-NOT_OWNER = 'not_owner'
 NOT_ALLOWED = 'not_allowed'
+NOT_OWNER = 'not_owner'     # delete_refusal()
+
+# Where a request comes from (the channel of decide())
+WEB = 'web'
+API = 'api'
 
 # List scopes of API v1 (mailr spec G4)
 SCOPES = ('own', 'shared', 'all')
+
+
+# --- who may cause an effect --------------------------------------------------
+# Each takes the AccessContext and the facts of the question.
+
+def owner(access, facts):
+    return access.owner
+
+
+def viewer(access, facts):
+    return access.may_view
+
+
+def editor(access, facts):
+    return access.can_edit
+
+
+def resharer(access, facts):
+    return access.can_reshare
+
+
+def owner_or_api_admin(access, facts):
+    return access.owner or (facts['channel'] == API and bool(getattr(access.user, 'is_admin', False)))
+
+
+def share_maker(access, facts):
+    """The person who made facts['share'] by hand."""
+    share = facts['share']
+    return share.owner_id == _user_id(access.user) and (share.source_type or 'manual') == 'manual'
+
+
+def share_maker_or_owner(access, facts):
+    return share_maker(access, facts) or access.owner
+
+
+def job_starter(access, facts):
+    """The person who started facts['job'], or a full administrator."""
+    return facts['job'].user_id == _user_id(access.user) or bool(getattr(access.user, 'is_admin', False))
+
+
+def may_delete_recordings(user):
+    """Whether user may delete their own recordings at all (the
+    users_can_delete setting, read by recording_deletion)."""
+    from src.services import recording_deletion
+    return bool(user.is_admin) or recording_deletion.users_can_delete()
+
+
+# --- the effects --------------------------------------------------------------
+
+class Rule(NamedTuple):
+    who: Callable
+    scope: Optional[str]                    # None: no route for a token with limited scopes
+    setting: Optional[Callable] = None      # asked with the user, when who allows it
+
+
+VIEW = 'view'
+PLAY = 'play'
+ASK_MODEL = 'ask_model'
+OWN_STATE = 'own_state'
+PERSONAL_TAG = 'personal_tag'
+EDIT = 'edit'
+NAME_SPEAKERS = 'name_speakers'
+ORDER_TAGS = 'order_tags'
+DELETE_EVENT = 'delete_event'
+REPROCESS = 'reprocess'
+RESET = 'reset'
+SEE_TRIM = 'see_trim'
+TRIM = 'trim'
+OWN_JOB = 'own_job'
+END_JOB = 'end_job'
+SEE_SHARES = 'see_shares'
+SHARE_USER = 'share_user'
+CHANGE_SHARE = 'change_share'
+LOWER_SHARE = 'lower_share'
+GROUP_TAG = 'group_tag'
+SHARE_GROUP = 'share_group'
+UNSHARE_GROUP = 'unshare_group'
+PUBLIC_LINK = 'public_link'
+MOVE = 'move'
+KEEPING = 'keeping'
+ADD_FILE = 'add_file'
+REMOVE_FILE = 'remove_file'
+MERGE = 'merge'
+INDEX = 'index'
+DELETE_AUDIO = 'delete_audio'
+DELETE = 'delete'
+# Not yet split into the effects above
+RESHARE = 'reshare'
+OWN = 'own'
+
+EFFECTS = {
+    # Read
+    VIEW: Rule(viewer, 'read'),             # the recording and what was made from it: exports, events, status
+    PLAY: Rule(viewer, 'read'),             # the audio or video and its peaks
+    ASK_MODEL: Rule(viewer, 'process'),     # chat, and names the model suggests
+    # One's own state on it
+    OWN_STATE: Rule(viewer, 'write'),       # inbox, star, archive, and one's own notes
+    PERSONAL_TAG: Rule(viewer, 'write'),    # put on or take off a tag of one's own
+    # Edit
+    EDIT: Rule(editor, 'write'),            # title, participants, date, summary, transcript, references
+    NAME_SPEAKERS: Rule(editor, 'write'),
+    ORDER_TAGS: Rule(editor, 'write'),
+    DELETE_EVENT: Rule(editor, 'delete'),
+    REPROCESS: Rule(editor, 'process'),     # a new transcription, summary, title or translation
+    RESET: Rule(editor, 'process'),         # the status of a stuck or failed recording
+    SEE_TRIM: Rule(editor, None),           # how the newest trim went
+    TRIM: Rule(owner, None),
+    # Jobs (src/services/job_actions.py)
+    OWN_JOB: Rule(job_starter, 'process'),  # retry, cancel or remove a job
+    END_JOB: Rule(owner, 'process'),        # cancel or remove a job somebody else started on it
+    # Share
+    SEE_SHARES: Rule(resharer, 'share'),
+    SHARE_USER: Rule(resharer, 'share'),    # within grantable_permissions
+    CHANGE_SHARE: Rule(share_maker, 'share'),
+    LOWER_SHARE: Rule(share_maker_or_owner, 'share'),   # turn a flag off, or end the share
+    GROUP_TAG: Rule(editor, 'write'),       # put on or take off (src/services/tag_sharing.py)
+    SHARE_GROUP: Rule(resharer, 'share'),   # by a group tag or folder
+    UNSHARE_GROUP: Rule(owner, 'write'),    # take off any group tag, leave any group folder
+    PUBLIC_LINK: Rule(owner, 'share'),
+    # Place and keep
+    MOVE: Rule(editor, 'write'),            # into or out of a folder (src/services/folder_assign.py)
+    KEEPING: Rule(owner, 'delete'),         # how long it is kept; the scope when it is kept less
+    # Own and delete
+    ADD_FILE: Rule(owner, 'write'),
+    REMOVE_FILE: Rule(owner, 'delete'),
+    MERGE: Rule(owner, 'write'),
+    INDEX: Rule(owner, None),               # process its chunks for the search
+    DELETE_AUDIO: Rule(owner, 'delete', may_delete_recordings),
+    DELETE: Rule(owner_or_api_admin, 'delete', may_delete_recordings),
+    RESHARE: Rule(resharer, 'share'),
+    OWN: Rule(owner, None),
+}
+
+
+def rule_of(effect):
+    """The Rule of an effect; an effect that is not in the table is an error."""
+    try:
+        return EFFECTS[effect]
+    except KeyError:
+        raise RuntimeError(f'unknown effect {effect!r}') from None
+
+
+def scope_refusal(effect, causes=True):
+    """The 403 when the request has the effect and its API token lacks the
+    scope of the effect, else None. Sessions and full tokens pass.
+
+    For an effect that depends on what the request asks for, so that the route
+    cannot declare its scope with require_scope. causes: whether the request
+    has the effect, or a function that finds out, called only for a token
+    without the scope. The caller rolls back on a refusal.
+    """
+    from src.utils.token_auth import missing_scope_refusal
+    answer = missing_scope_refusal(rule_of(effect).scope)
+    if answer is None or not (causes() if callable(causes) else causes):
+        return None
+    return answer
 
 
 def sharing_enabled():
@@ -128,6 +270,9 @@ def shares_of(user, recording_ids):
 
 # --- one recording ------------------------------------------------------------
 
+_UNREAD = object()
+
+
 class AccessContext:
     """One user's resolved access to one recording.
 
@@ -136,20 +281,18 @@ class AccessContext:
     the InternalShare row only while internal sharing is on, as share_of().
     """
 
-    __slots__ = ('_share', '_share_resolved', 'owner', 'recording', 'user')
+    __slots__ = ('_share', 'owner', 'recording', 'user')
 
-    def __init__(self, recording, user):
+    def __init__(self, recording, user, share=_UNREAD):
         self.recording = recording
         self.user = user
         self.owner = is_owner(recording, user)
-        self._share = None
-        self._share_resolved = False
+        self._share = share
 
     @property
     def share(self):
-        if not self._share_resolved:
+        if self._share is _UNREAD:
             self._share = None if self.owner else share_of(self.recording, self.user)
-            self._share_resolved = True
         return self._share
 
     @property
@@ -164,40 +307,46 @@ class AccessContext:
     def can_reshare(self):
         return self.owner or bool(self.share is not None and self.share.can_reshare)
 
-    def decide(self, action, via_api=False):
-        """(may view, may do action) for a recording that exists."""
-        if self.user is None or _user_id(self.user) is None:
-            return False, False
-        recording = self.recording
-        owner = self.owner
-        share = None if owner else self.share
-        may_view = owner or share is not None
-        if action == DELETE:
-            return may_view, delete_refusal(self.user, recording, via_api=via_api) is None
-        if action == VIEW or owner:
-            return may_view, may_view
-        if action == OWN or share is None:
-            return may_view, False
-        if action in (EDIT, REPROCESS):
-            return True, self.can_edit
-        return True, bool(share.can_reshare)  # RESHARE
+    def _refused(self, effect, channel, facts):
+        """None, DENIED or NOT_ALLOWED; whether the user sees the recording is left open."""
+        rule = rule_of(effect)
+        if _user_id(self.user) is None or not rule.who(self, {**facts, 'channel': channel}):
+            return DENIED
+        if rule.setting is not None and not (
+                facts['may_delete'] if 'may_delete' in facts else rule.setting(self.user)):
+            return NOT_ALLOWED
+        return None
 
-    def refusal(self, action, via_api=False):
-        """NOT_FOUND or DENIED when the action is refused, else None."""
-        if action not in ACTIONS:
-            raise ValueError(f'unknown action {action!r}')
-        if self.recording is None:
-            return NOT_FOUND
-        may_view, may_act = self.decide(action, via_api)
-        if may_act:
-            return None
-        if not may_view and not (action == DELETE and via_api and getattr(self.user, 'is_admin', False)):
-            return NOT_FOUND
-        return DENIED
+    def may(self, effect, channel=WEB, **facts):
+        """Whether decide() allows it, with no query when only the owner may."""
+        return self._refused(effect, channel, facts) is None
+
+    def decide(self, effect, channel=WEB, **facts):
+        """None, or NOT_FOUND, DENIED or NOT_ALLOWED: see decide()."""
+        why = self._refused(effect, channel, facts)
+        return NOT_FOUND if why == DENIED and not self.may_view else why
 
 
-def resolve(recording_id, user, action=VIEW, *, via_api=False, load_options=None):
-    """(AccessContext, refusal) for a recording id.
+def decide(user, recording, effect, channel=WEB, **facts):
+    """None when user may cause effect on recording, else why not.
+
+    NOT_FOUND for a missing recording or one the user may not VIEW (the
+    route answers 404); DENIED for one the user may view but not act on
+    (403); NOT_ALLOWED when the setting of the effect is off (403).
+    channel: API for a request through API v1 (only DELETE reads it).
+    facts: share for CHANGE_SHARE and LOWER_SHARE, job for OWN_JOB, and
+    may_delete, may_delete_recordings(user), when the caller has it already.
+    """
+    return AccessContext(recording, user).decide(effect, channel, **facts)
+
+
+def can(user, recording, effect, channel=WEB, **facts):
+    """Whether decide() allows it, with no query when only the owner may."""
+    return AccessContext(recording, user).may(effect, channel, **facts)
+
+
+def resolve(recording_id, user, effect=VIEW, channel=WEB, *, load_options=None):
+    """(AccessContext, decide()) for a recording id.
 
     The recording is read once, with load_options when given (the detail
     view loads tags, folder and events in that query). The context keeps
@@ -212,53 +361,33 @@ def resolve(recording_id, user, action=VIEW, *, via_api=False, load_options=None
     else:
         recording = db.session.get(Recording, recording_id)
     context = AccessContext(recording, user)
-    return context, context.refusal(action, via_api=via_api)
+    return context, context.decide(effect, channel)
 
 
-def _decide(user, recording, action, via_api=False):
-    """(may view, may do action) for a recording that exists."""
-    return AccessContext(recording, user).decide(action, via_api=via_api)
-
-
-def can(user, recording, action, *, via_api=False):
-    """Whether user may do action on recording (see the module docstring).
-
-    via_api: the request came through API v1 (only DELETE reads it).
-    """
-    if action not in ACTIONS:
-        raise ValueError(f'unknown action {action!r}')
-    if recording is None:
-        return False
-    return _decide(user, recording, action, via_api)[1]
-
-
-def refusal(user, recording, action, *, via_api=False):
-    """None when user may do action on recording, else NOT_FOUND or DENIED.
-
-    NOT_FOUND for a missing recording or one the user may not VIEW (the
-    route answers 404); DENIED for one the user may view but not act on
-    (403). An admin deleting through the API finds every recording.
-    """
-    if action not in ACTIONS:
-        raise ValueError(f'unknown action {action!r}')
-    if recording is None:
-        return NOT_FOUND
-    may_view, may_act = _decide(user, recording, action, via_api)
-    if may_act:
-        return None
-    if not may_view and not (action == DELETE and via_api and getattr(user, 'is_admin', False)):
-        return NOT_FOUND
-    return DENIED
-
-
-def find(recording_id, user, action=VIEW, *, via_api=False):
-    """(recording, refusal) for a recording id: refusal as in refusal().
+def find(recording_id, user, effect=VIEW, channel=WEB):
+    """(recording, decide()) for a recording id.
 
     The recording is returned with DENIED too, so a route can name it;
     with NOT_FOUND it is None.
     """
-    context, why = resolve(recording_id, user, action, via_api=via_api)
+    context, why = resolve(recording_id, user, effect, channel)
     return (None if why == NOT_FOUND else context.recording), why
+
+
+def authorized(recording_id, user, effect, denied='permission_denied', *, missing='recording_not_found',
+               not_allowed=None, channel=WEB, load_options=None):
+    """(recording, None), or (None, the answer of the route) for a recording id.
+
+    denied, missing and not_allowed are the api_error() keys of the route for
+    DENIED (403), NOT_FOUND (404) and NOT_ALLOWED (403).
+    """
+    from flask import jsonify
+    from src.utils.localization import api_error
+    context, why = resolve(recording_id, user, effect, channel, load_options=load_options)
+    if why is None:
+        return context.recording, None
+    key, status = {NOT_FOUND: (missing, 404), DENIED: (denied, 403), NOT_ALLOWED: (not_allowed, 403)}[why]
+    return None, (jsonify(api_error(key)), status)
 
 
 def has_recording_access(recording, user, require_edit=False, require_reshare=False):
@@ -339,39 +468,21 @@ def share_control(user, recording, share):
 
 # --- deleting -----------------------------------------------------------------
 
-def may_delete_recordings(user):
-    """Whether user may delete their own recordings at all (the
-    users_can_delete setting, read by recording_deletion)."""
-    from src.services import recording_deletion
-    return bool(user.is_admin) or recording_deletion.users_can_delete()
-
-
 def delete_refusal(user, recording, *, via_api, allowed=None):
     """None when user may delete recording, else NOT_OWNER or NOT_ALLOWED.
 
-    The owner may delete while users_can_delete is on (admins are not bound
-    by it). Through API v1 an admin may delete any recording, also one
-    without an owner. The web interface stays owner-only for admins too.
     allowed: may_delete_recordings(user), when the caller has it already.
     """
-    if not is_owner(recording, user) and not (via_api and user.is_admin):
-        return NOT_OWNER
-    if not (may_delete_recordings(user) if allowed is None else allowed):
-        return NOT_ALLOWED
-    return None
+    facts = {} if allowed is None else {'may_delete': allowed}
+    context = AccessContext(recording, user)
+    if context.may(DELETE, API if via_api else WEB, **facts):
+        return None
+    return NOT_ALLOWED if context.may(DELETE, API if via_api else WEB, may_delete=True) else NOT_OWNER
 
 
 def deletable_recording(recording_id, user, *, via_api):
-    """The recording a delete route may look at, or None (the route's 404).
-
-    Through the API an admin finds any recording; everyone else the
-    recordings they may view.
-    """
-    recording, why = find(recording_id, user, VIEW)
-    if why == NOT_FOUND and via_api and getattr(user, 'is_admin', False):
-        from src.models import Recording
-        return db.session.get(Recording, recording_id)
-    return recording
+    """The recording a delete route may look at, or None (the route's 404)."""
+    return find(recording_id, user, DELETE, API if via_api else WEB)[0]
 
 
 # --- many recordings ----------------------------------------------------------
