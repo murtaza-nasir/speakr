@@ -138,7 +138,7 @@ def world():
             assert r.ok, f"internal sharing: {r.status} {r.text()}"
             for who in ("a", "b", "c"):
                 username = f"{COMMON}{who}"
-                user = {"username": username, "email": f"{username}@example.com", "password": secrets.token_urlsafe(16)}
+                user = {"username": username, "email": f"{username}@example.com", "password": secrets.token_urlsafe(16) + "!Aa1"}
                 r = admin.api("POST", "/admin/users", user)
                 assert r.status == 201, f"user {username}: {r.status} {r.text()}"
                 user["id"] = r.json()["id"]

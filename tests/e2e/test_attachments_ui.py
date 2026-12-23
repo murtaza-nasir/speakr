@@ -276,7 +276,7 @@ def world():
             w.clear_files()
             admin.api("POST", "/save", {"id": w.rid, "notes": NOTES})
             name = f"files{secrets.token_hex(3)}"
-            w.user = {"username": name, "email": f"{name}@example.com", "password": secrets.token_urlsafe(16)}
+            w.user = {"username": name, "email": f"{name}@example.com", "password": secrets.token_urlsafe(16) + "!Aa1"}
             created = admin.api("POST", "/admin/users", w.user)
             w.user["id"] = created.json()["id"]
             admin.api("POST", f"/api/recordings/{w.rid}/share-internal", {"user_id": w.user["id"], "can_edit": False, "can_reshare": False})

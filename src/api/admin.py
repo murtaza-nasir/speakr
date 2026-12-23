@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import httpx
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, current_app
 from flask_login import login_required, current_user, login_user
+from wtforms.validators import ValidationError
 
 from src.database import db
 from src.models import (Group, GroupMembership, InternalShare, PermissionGrant,
@@ -19,6 +20,7 @@ from src.models import (Group, GroupMembership, InternalShare, PermissionGrant,
 from src.models.recording_status import RUNNING_STATUSES, WAITING_STATUSES
 from src.utils.route_errors import internal_error
 from src.utils.localization import translate, api_error
+from src.utils.security import password_check
 from src.utils.request_body import (DB_INT_MAX, bool_field, flag_fields, id_args_error, int_args_error, is_int,
                                     json_object_body)
 from src.utils.search import text_contains, text_equals
@@ -428,6 +430,11 @@ def admin_add_user():
     budgets, bad_budget = _budget_fields(data)
     if bad_budget:
         return bad_budget
+    # The same policy as registration, reset and change, before anything
+    # is stored: an empty or null password has no current one to keep.
+    password_error = _password_policy_error(data['password'])
+    if password_error:
+        return password_error
 
     # Create new user
     hashed_password = bcrypt.generate_password_hash(data['password']).decode('utf-8')
@@ -511,6 +518,13 @@ def admin_update_user(user_id):
         from src.auth.ldap_signin import is_ldap_managed
         if is_ldap_managed(user):
             return jsonify(api_error('password_managed_by_directory')), 400
+    # A supplied replacement password meets the same policy as a
+    # self-service change, checked before any field changes; an absent
+    # or empty one keeps the current password.
+    if data.get('password'):
+        password_error = _password_policy_error(data['password'])
+        if password_error:
+            return password_error
 
     audited_fields = ('username', 'email', 'can_share_publicly', 'can_use_meeting_bot', 'can_use_voice_identify',
                       'monthly_token_budget',
@@ -792,6 +806,20 @@ def _limit_value(value):
 def _quota_mb(value):
     """A storage quota from the admin form: a positive number of MB, or no limit."""
     return _limit_value(value)
+
+
+def _password_policy_error(password):
+    """The 400 for a password the shared policy validator refuses, else None.
+
+    Registration runs password_check as a WTForms validator and the reset
+    and change views call it with a stand-in field; the admin user form is
+    JSON, so do the same here and answer with the validator's message."""
+    try:
+        password_check(None, type('obj', (object,),
+                                  {'data': password if isinstance(password, str) else ''}))
+    except ValidationError as error:
+        return jsonify({'error': str(error)}), 400
+    return None
 
 
 def _account_fields_error(data):

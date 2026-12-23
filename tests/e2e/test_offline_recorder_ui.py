@@ -623,7 +623,7 @@ def second_user(browser, admin_api, admin_cookies):
     page = ctx.new_page()
     page.goto(f"{BASE}/admin")
     token = page.locator("meta[name=csrf-token]").get_attribute("content")
-    user = {"username": f"e2eoffline_{RUN}", "email": f"e2eoffline_{RUN}@example.com", "password": f"Pw-{RUN}-offline-1"}
+    user = {"username": f"e2eoffline_{RUN}", "email": f"e2eoffline_{RUN}@example.com", "password": f"Pw-{RUN}-offline-1!"}
     r = page.request.post(f"{BASE}/admin/users", headers={"X-CSRFToken": token}, data=user)
     assert r.status == 201, f"{r.status} {r.text()}"
     user["id"] = r.json()["id"]
