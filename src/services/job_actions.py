@@ -16,7 +16,9 @@ The actions:
                lists; a failed one first releases its task on the
                transcription service. No recording is deleted.
 
-The rule: the owner of the job, or a full administrator. A retry also needs
+The rule: the user who started the job, or a full administrator (may_act).
+The owner of the recording may cancel, delete and clear a job that someone
+else started on it (may_end), but not retry it. A retry also needs
 the owner of the job to have the right to reprocess the recording still
 (may_run): a job outlives the share it was started through. The owner routes
 of src/api/recordings.py and the admin routes of the Jobs tab
@@ -108,12 +110,33 @@ def _refused(code, status, job_id=None):
 # --- the rule ---------------------------------------------------------------------
 
 def may_act(user, job):
-    """Whether user may retry, cancel, delete or clear job: its owner, or a
+    """Whether user may retry, cancel, delete or clear job: who started it, or a
     full administrator. A group administrator has no right over the jobs of
     the members."""
     if user is None or job is None or not getattr(user, 'is_authenticated', True):
         return False
     return job.user_id == getattr(user, 'id', None) or bool(getattr(user, 'is_admin', False))
+
+
+def may_end(user, job):
+    """Whether user may cancel, delete or clear job: whoever may_act, and the
+    owner of the recording it works on."""
+    if may_act(user, job):
+        return True
+    if user is None or job is None or not getattr(user, 'is_authenticated', True):
+        return False
+    from src.models import Recording
+    from src.services.recording_access import is_owner
+    return is_owner(db.session.get(Recording, job.recording_id), user)
+
+
+def listed_jobs_condition(user):
+    """SQL condition on ProcessingJob for the jobs in the user's list: those the
+    user started, and those of others on the user's recordings."""
+    from src.models import ProcessingJob, Recording
+    from src.services.recording_access import owned_condition
+    return db.or_(ProcessingJob.user_id == user.id, ProcessingJob.recording_id.in_(
+        db.session.query(Recording.id).filter(owned_condition(user))))
 
 
 def may_run(job, recording):
@@ -146,12 +169,13 @@ def _load(job_id):
     return db.session.get(ProcessingJob, job_id)
 
 
-def _checked(job_id, user):
-    """(job, None), or (None, Outcome) for a missing job or a refused user."""
+def _checked(job_id, user, rule=may_act):
+    """(job, None), or (None, Outcome) for a missing job or a user refused by
+    rule (may_act, or may_end)."""
     job = _load(job_id)
     if job is None:
         return None, _refused('job_not_found', 404, job_id)
-    if not may_act(user, job):
+    if not rule(user, job):
         return None, _refused('access_denied', 403, job_id)
     return job, None
 
@@ -284,7 +308,7 @@ def cancel(job_id, user, *, admin=False):
     from src.models import ProcessingJob
     from src.services.job_cancel import NotCancelable, cancel_job
 
-    job, refused = _checked(job_id, user)
+    job, refused = _checked(job_id, user, may_end)
     if refused:
         return refused
     if job.status in ENDED_JOB_STATES:
@@ -336,7 +360,7 @@ def delete(job_id, user, *, admin=False, scope_refusal=None):
     scope, or None (the owner route passes it)."""
     from src.models import ProcessingJob, Recording
 
-    job, refused = _checked(job_id, user)
+    job, refused = _checked(job_id, user, may_end)
     if refused:
         return refused
     if job.status in ACTIVE_JOB_STATES:
@@ -387,7 +411,7 @@ def delete(job_id, user, *, admin=False, scope_refusal=None):
 
 def cancel_or_delete(job_id, user, *, admin=False, scope_refusal=None):
     """DELETE on a job: a waiting or running job is canceled, an ended one deleted."""
-    job, refused = _checked(job_id, user)
+    job, refused = _checked(job_id, user, may_end)
     if refused:
         return refused
     if job.status in ACTIVE_JOB_STATES:
@@ -441,7 +465,7 @@ def clear(user, status, condition=None, *, admin=False, filters=()):
     if condition is not None:
         query = query.filter(condition)
     if not getattr(user, 'is_admin', False):
-        query = query.filter(ProcessingJob.user_id == user.id)
+        query = query.filter(listed_jobs_condition(user))
     if status == 'failed':
         # An ASR service job that could not be removed when its processing
         # job failed gets one more attempt before the row goes.

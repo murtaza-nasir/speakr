@@ -133,7 +133,7 @@ export function queueFieldsFromJob(job) {
         finishedAt: job.finished_at || (['completed', 'failed'].includes(job.job_status) ? job.completed_at : null) || null,
         cancelRequested: !!job.cancel_requested,
         canCancel: job.can_cancel === true && !job.cancel_requested,
-        canRetry: job.job_status === 'failed',
+        canRetry: job.job_status === 'failed' && job.can_retry !== false,
         canRemove: ['completed', 'failed'].includes(job.job_status),
     };
 }

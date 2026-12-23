@@ -62,6 +62,8 @@ The actions of a row depend on its group:
 
 With **Clear finished** and **Clear failed**, all rows of the group are removed in one step. Cleared failed rows are removed from the list only; the recordings stay in the library, where each can be reprocessed or deleted.
 
+Jobs that another user started on your recording, for example a new summary, are listed as well. You can cancel them and remove them from the list. Only the user who started a failed job, or an administrator, can retry it.
+
 After a reload of the page, the rows that failed or finished within the last hour are listed again.
 
 Processing can be canceled while a file waits or is processed, except for jobs that assemble or ingest audio, join merged recordings, or fetch a meeting bot recording: the recording's audio does not exist until those jobs finish, so no Cancel is offered for them.

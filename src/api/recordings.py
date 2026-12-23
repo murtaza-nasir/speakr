@@ -3134,11 +3134,13 @@ def get_batch_recording_status():
 def get_job_queue_status():
     """
     Get detailed job queue status for all jobs (active, completed, and failed).
-    Returns status for the user's jobs within the last hour.
+    Returns status for the user's jobs, and those of others on the user's
+    recordings, within the last hour.
     """
     try:
         from sqlalchemy.orm import load_only
         from src.models import ProcessingJob
+        from src.services import job_actions
         from src.services.job_queue import job_queue, queue_name_for
         from datetime import timedelta
 
@@ -3149,13 +3151,13 @@ def get_job_queue_status():
         # database without expiring the whole session; params and
         # restore_state are large and this answer never reads them.
         all_jobs = ProcessingJob.query.options(load_only(
-            ProcessingJob.id, ProcessingJob.recording_id, ProcessingJob.job_type,
+            ProcessingJob.id, ProcessingJob.user_id, ProcessingJob.recording_id, ProcessingJob.job_type,
             ProcessingJob.status, ProcessingJob.is_new_upload, ProcessingJob.error_message,
             ProcessingJob.progress_done, ProcessingJob.progress_total, ProcessingJob.progress_kind,
             ProcessingJob.stage, ProcessingJob.stage_detail, ProcessingJob.cancel_requested_at,
             ProcessingJob.created_at, ProcessingJob.started_at, ProcessingJob.completed_at,
         )).filter(
-            ProcessingJob.user_id == current_user.id,
+            job_actions.listed_jobs_condition(current_user),
             ProcessingJob.job_type.notin_(job_queue.jobs_for_queue('index')),
             db.or_(
                 ProcessingJob.status.in_(['queued', 'processing']),
@@ -3223,6 +3225,8 @@ def get_job_queue_status():
                 'queue': queue_type if job.status == 'queued' else None,
                 'cancel_requested': job.cancel_requested_at is not None,
                 'can_cancel': job.can_cancel(),
+                # A job someone else started on the user's recording is not retried here
+                'can_retry': job.status == 'failed' and job_actions.may_act(current_user, job),
                 # UTC, with the Z marker.
                 'created_at': utc_iso(job.created_at),
                 'started_at': utc_iso(job.started_at),
@@ -3278,8 +3282,8 @@ def delete_job(job_id):
       refused while users may not delete recordings (403).
 
     A stitch or merge job that waits or runs is not canceled (409,
-    job_not_cancelable). The owner of the job or a full administrator may
-    do all of this (src/services/job_actions.py). The recording after a
+    job_not_cancelable). The user who started the job, the owner of its
+    recording and a full administrator may do all of this (src/services/job_actions.py). The recording after a
     cancel: src/services/job_cancel.py.
     """
     from src.services import job_actions
@@ -3303,11 +3307,10 @@ def delete_job(job_id):
 @recordings_bp.route('/api/recordings/jobs/clear-completed', methods=['POST'])
 @login_required
 def clear_completed_jobs():
-    """Clear all completed jobs for the current user."""
-    from src.models import ProcessingJob
+    """Clear all completed jobs in the current user's list."""
     from src.services import job_actions
     try:
-        deleted = job_actions.clear(current_user, 'completed', ProcessingJob.user_id == current_user.id)
+        deleted = job_actions.clear(current_user, 'completed', job_actions.listed_jobs_condition(current_user))
         return jsonify({'success': True, 'deleted': deleted})
     except Exception as e:
         db.session.rollback()
@@ -3318,16 +3321,15 @@ def clear_completed_jobs():
 @recordings_bp.route('/api/recordings/jobs/clear-failed', methods=['POST'])
 @login_required
 def clear_failed_jobs():
-    """Remove all failed jobs of the current user from the queue list.
+    """Remove all failed jobs from the current user's queue list.
 
     Only the job rows go. The recordings stay in the library as FAILED, where
     each can be reprocessed or deleted; DELETE on one failed job of a new
     upload is the call that deletes its recording as well.
     """
-    from src.models import ProcessingJob
     from src.services import job_actions
     try:
-        deleted = job_actions.clear(current_user, 'failed', ProcessingJob.user_id == current_user.id)
+        deleted = job_actions.clear(current_user, 'failed', job_actions.listed_jobs_condition(current_user))
         return jsonify({'success': True, 'deleted': deleted})
     except Exception as e:
         db.session.rollback()

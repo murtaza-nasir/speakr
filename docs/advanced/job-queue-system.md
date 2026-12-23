@@ -183,7 +183,7 @@ if is_new_upload and recording:
 #### Get Job Queue Status
 `GET /api/recordings/job-queue-status`
 
-The jobs of the current user are returned: every waiting or running job, and the jobs completed or failed within the last hour. Inquire chunk jobs are not listed.
+The jobs that the current user started, and those that other users started on the current user's recordings, are returned: every waiting or running job, and the jobs completed or failed within the last hour. Inquire chunk jobs are not listed.
 
 ```json
 {
@@ -209,6 +209,7 @@ The jobs of the current user are returned: every waiting or running job, and the
       "queue": null,
       "cancel_requested": false,
       "can_cancel": true,
+      "can_retry": false,
       "created_at": "2026-11-15T09:30:00Z",
       "started_at": "2026-11-15T09:30:05Z",
       "completed_at": null,
@@ -229,6 +230,7 @@ The jobs of the current user are returned: every waiting or running job, and the
 | `queue` | For a waiting job: `convert`, `transcription` or `summary`. `queue_type` is set for every job. |
 | `cancel_requested` | `true` for a running job between the cancel request and the stop of its worker. |
 | `can_cancel` | `true` when `DELETE` on the job cancels it. |
+| `can_retry` | `true` for a failed job that the current user may retry. |
 | `created_at`, `started_at`, `completed_at` | UTC, with a trailing `Z`. |
 | `finished_at` | The end time of a completed or failed job; `null` for a waiting or running job. |
 | `server_time` | The time of the server, for an elapsed time that does not depend on the clock of the browser. |
@@ -255,17 +257,17 @@ The result depends on the state of the job:
 | Ended between the request and the cancel | Nothing is canceled; the row stays in the list. | `409`, `job_already_finished` |
 | Unknown id, or a second request for a removed job | | `404`, `job_not_found` |
 
-The request is accepted from the owner of the job and from a full administrator; any other request for a job of another user is answered with `403`. The same rule applies to retry. The rule and the outcomes are defined once, in `src/services/job_actions.py`, for these routes and for the [Jobs tab](../admin-guide/jobs.md) of the admin page.
+The request is accepted from the user who started the job, from the owner of the recording and from a full administrator; any other request is answered with `403`. A retry is accepted only from the user who started the job, while that user may still reprocess the recording, and from a full administrator. The rule and the outcomes are defined once, in `src/services/job_actions.py`, for these routes and for the [Jobs tab](../admin-guide/jobs.md) of the admin page.
 
 #### Clear Completed Jobs
 `POST /api/recordings/jobs/clear-completed`
 
-Removes all completed jobs for the current user.
+Removes all completed jobs from the current user's list.
 
 #### Clear Failed Jobs
 `POST /api/recordings/jobs/clear-failed`
 
-All failed jobs of the current user are removed in one step. The answer is `{"success": true, "deleted": <count>}`. Only the job rows are removed. The recordings stay in the library with the status `FAILED`, where each can be reprocessed or deleted. To delete the recording of a failed new upload together with its job, use `DELETE` on that job.
+All failed jobs in the current user's list are removed in one step. The answer is `{"success": true, "deleted": <count>}`. Only the job rows are removed. The recordings stay in the library with the status `FAILED`, where each can be reprocessed or deleted. To delete the recording of a failed new upload together with its job, use `DELETE` on that job.
 
 #### Cancel an Upload
 `POST /upload/cancel` with `{"client_upload_id": "<id>"}`
@@ -582,7 +584,7 @@ if add_column_if_not_exists(engine, 'processing_job', 'is_new_upload', 'BOOLEAN 
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/recordings/job-queue-status` | GET | Get all jobs for current user |
+| `/api/recordings/job-queue-status` | GET | Get the jobs of the current user and of the current user's recordings |
 | `/api/recordings/jobs/<id>/retry` | POST | Retry a failed job |
 | `/api/recordings/jobs/<id>` | DELETE | Cancel a waiting or running job; remove a finished job (and the recording of a failed new upload) |
 | `/api/recordings/jobs/clear-completed` | POST | Clear all completed jobs |

@@ -7,12 +7,13 @@ keeps what its owner agreed to: how long it is kept, and who sees it.
 The people and the recording are those of tests/test_access_paths.py; the
 extras fixture of tests/test_sharing_boundaries.py removes what a test adds.
 """
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from src.app import app, db
-from src.models import Folder, InternalShare, Recording, RecordingTag, Tag, User
+from src.models import Folder, InternalShare, ProcessingJob, Recording, RecordingTag, Tag, User
 from src.services import retention
 from src.tasks.processing import apply_team_tag_auto_shares
 from tests.test_access_paths import people, rec  # noqa: F401
@@ -514,3 +515,53 @@ def test_the_migration_lets_group_admins_edit_as_before(people, rec):  # noqa: F
     with app.app_context():
         _group_admin_shares_may_edit(db.engine, app)
     assert flags(rec, people["admin"]) == (False, False)
+
+
+# --- the jobs others start on a recording ---------------------------------------------------------
+
+def start_job(people, r, who, **fields):  # noqa: F811
+    with app.app_context():
+        j = ProcessingJob(user_id=people[who], recording_id=r["id"], params="{}",
+                          **{"job_type": "reprocess_summary", "status": "queued", **fields})
+        db.session.add(j)
+        db.session.commit()
+        return j.id
+
+
+def listed_jobs(people, who):  # noqa: F811
+    return {j["id"]: j for j in call(people, who, "get", "/api/recordings/job-queue-status")[1]["jobs"]}
+
+
+def test_the_owner_ends_the_jobs_others_started(people, rec):  # noqa: F811
+    url = "/api/recordings/jobs/{}"
+    waiting = start_job(people, rec, "editor")
+    running = start_job(people, rec, "editor", status="processing", job_type="translate_transcription")
+    failed = start_job(people, rec, "editor", status="failed", job_type="trim", completed_at=datetime.utcnow())
+    listed = listed_jobs(people, "owner")
+    assert set(listed) >= {waiting, running, failed}
+    assert listed[failed]["can_retry"] is False and listed_jobs(people, "editor")[failed]["can_retry"] is True
+    for who in ("viewer", "resharer", "gadmin", "stranger"):
+        assert not {waiting, running, failed} & set(listed_jobs(people, who))
+        assert call(people, who, "delete", url.format(waiting))[0] == 403
+    assert call(people, "owner", "post", url.format(failed) + "/retry")[0] == 403
+    assert call(people, "owner", "delete", url.format(waiting))[0] == 200
+    assert call(people, "owner", "delete", url.format(running))[0] == 202
+    assert call(people, "owner", "delete", url.format(failed))[0] == 200
+    with app.app_context():
+        assert db.session.get(ProcessingJob, waiting) is None and db.session.get(ProcessingJob, failed) is None
+        assert db.session.get(ProcessingJob, running).cancel_requested_at is not None
+        assert db.session.get(Recording, rec["id"]) is not None
+
+
+@pytest.mark.parametrize("prefix", ["/api/recordings/jobs", "/api/v1/jobs"])
+def test_the_owner_clears_them_from_the_list(people, rec, mine, prefix):  # noqa: F811
+    ended = [start_job(people, rec, "editor", status=status, completed_at=datetime.utcnow())
+             for status in ("completed", "failed")]
+    elsewhere = start_job(people, mine, "admin", status="failed", completed_at=datetime.utcnow())
+    for status in ("completed", "failed"):
+        assert call(people, "owner", "post", f"{prefix}/clear-{status}")[0] == 200
+    with app.app_context():
+        assert not ProcessingJob.query.filter(ProcessingJob.id.in_(ended)).count()
+        assert db.session.get(ProcessingJob, elsewhere) is not None
+        ProcessingJob.query.filter_by(id=elsewhere).delete()
+        db.session.commit()

@@ -135,6 +135,9 @@ describe('queueFieldsFromJob', () => {
         const failed = queueFieldsFromJob({
             job_status: 'failed', job_type: 'transcribe', completed_at: '2026-11-15T09:45:00',
         });
+        // A job that someone else started on the user's recording
+        expect(queueFieldsFromJob({ job_status: 'failed', can_retry: false }))
+            .toMatchObject({ canRemove: true, canRetry: false });
         expect(failed).toMatchObject({ canRemove: true, canRetry: true, finishedAt: '2026-11-15T09:45:00' });
     });
     it('offers no cancel on an older server', () => {

@@ -4156,7 +4156,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     error,
                     canOpen: !!item.recordingId,
                     canCancel: fromUpload ? !!item.canCancelUpload : !!item.canCancel,
-                    canRetry: group === 'failed' && !!item.jobId,
+                    canRetry: group === 'failed' && !!item.jobId && item.canRetry !== false,
                     canRemove: group === 'failed' || group === 'done',
                     // Upload again and Save to Downloads (#744)
                     quotaBlocked,
