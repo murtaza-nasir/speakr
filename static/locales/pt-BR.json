@@ -3596,6 +3596,7 @@
     "noAudioTrackSeeHelp": "Nenhum áudio foi recebido. Consulte o guia de ajuda para configurar o seu sistema.",
     "screenShareCancelled": "O compartilhamento de tela foi cancelado",
     "captureFailed": "Não foi possível capturar: {{error}}",
+    "systemAudioRetry": "Não foi possível iniciar o áudio do sistema. Tente novamente. Outro método de gravação será usado.",
     "secondaryInputUnavailable": "Segunda entrada indisponível. Gravando apenas a entrada principal.",
     "recordingAutoStoppedAtSize": "Gravação interrompida em {{size}}"
   },
@@ -3982,7 +3983,8 @@
       "needsNumber": "A senha deve conter pelo menos um número.",
       "needsSpecial": "A senha deve conter pelo menos um caractere especial.",
       "needsUppercase": "A senha deve conter pelo menos uma letra maiúscula.",
-      "tooShort": "A senha deve ter pelo menos 8 caracteres."
+      "tooShort": "A senha deve ter pelo menos 8 caracteres.",
+      "tooLong": "A senha é longa demais. O limite é de {{max}} caracteres, e menos com acentos ou emojis."
     },
     "sso": {
       "accountOfDirectory": "Esta conta faz login pelo diretório da organização e não pode ser vinculada ao SSO.",

@@ -3596,6 +3596,7 @@
     "noAudioTrackSeeHelp": "No audio came through. See the help guide for setup on your system.",
     "screenShareCancelled": "Screen sharing was canceled",
     "captureFailed": "Couldn't capture: {{error}}",
+    "systemAudioRetry": "System audio couldn't be started. Please try again. A different recording method is then used.",
     "secondaryInputUnavailable": "Second input unavailable. Recording the main input only.",
     "recordingAutoStoppedAtSize": "Recording stopped at {{size}}"
   },
@@ -3982,7 +3983,8 @@
       "needsNumber": "Password must contain at least one number.",
       "needsSpecial": "Password must contain at least one special character.",
       "needsUppercase": "Password must contain at least one uppercase letter.",
-      "tooShort": "Password must be at least 8 characters long."
+      "tooShort": "Password must be at least 8 characters long.",
+      "tooLong": "Password is too long. The limit is {{max}} characters, and fewer with accents or emoji."
     },
     "sso": {
       "accountOfDirectory": "The password of this account is managed by your organization's directory, so it cannot be linked to SSO.",

@@ -3596,6 +3596,7 @@
     "noAudioTrackSeeHelp": "Aucun audio n'a été reçu. Consultez le guide d'aide pour la configuration de votre système.",
     "screenShareCancelled": "Le partage d'écran a été annulé",
     "captureFailed": "Impossible de capturer : {{error}}",
+    "systemAudioRetry": "L'audio du système n'a pas pu être démarré. Veuillez réessayer. Une autre méthode d'enregistrement sera alors utilisée.",
     "secondaryInputUnavailable": "Deuxième entrée indisponible. Seule l'entrée principale est enregistrée.",
     "recordingAutoStoppedAtSize": "Enregistrement arrêté à {{size}}"
   },
@@ -3982,7 +3983,8 @@
       "needsNumber": "Le mot de passe doit contenir au moins un chiffre.",
       "needsSpecial": "Le mot de passe doit contenir au moins un caractère spécial.",
       "needsUppercase": "Le mot de passe doit contenir au moins une lettre majuscule.",
-      "tooShort": "Le mot de passe doit comporter au moins 8 caractères."
+      "tooShort": "Le mot de passe doit comporter au moins 8 caractères.",
+      "tooLong": "Le mot de passe est trop long. La limite est de {{max}} caractères, et moins avec des accents ou des emojis."
     },
     "sso": {
       "accountOfDirectory": "Ce compte se connecte via l'annuaire de l'organisation et ne peut pas être associé au SSO.",

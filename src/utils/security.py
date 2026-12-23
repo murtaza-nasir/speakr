@@ -92,12 +92,25 @@ def resolve_secret_key(env_key, db_uri, key_file=None,
         return new_key, 'ephemeral'
 
 
+# bcrypt reads no more than this of a password, and bcrypt 5 raises for a longer one
+MAX_PASSWORD_BYTES = 72
+
+
+def bcrypt_input(password):
+    """The bytes of a password to compare with a stored hash.
+
+    Before bcrypt 5 the rest of a longer password was left out when it was
+    stored, and it is left out here too: such a password still opens its
+    account, and a comparison takes the same time for every length."""
+    return (password or '').encode('utf-8')[:MAX_PASSWORD_BYTES]
+
+
 def password_check(form, field):
     """
     Custom WTForms validator for password strength.
 
     Validates that passwords meet security requirements:
-    - At least 8 characters long
+    - At least 8 characters and at most 72 bytes long
     - Contains at least one uppercase letter
     - Contains at least one lowercase letter
     - Contains at least one number
@@ -113,6 +126,8 @@ def password_check(form, field):
     password = field.data
     if len(password) < 8:
         raise ValidationError(translate('server.password.tooShort'))
+    if len(password.encode('utf-8')) > MAX_PASSWORD_BYTES:
+        raise ValidationError(translate('server.password.tooLong', max=MAX_PASSWORD_BYTES))
     if not re.search(r'[A-Z]', password):
         raise ValidationError(translate('server.password.needsUppercase'))
     if not re.search(r'[a-z]', password):
