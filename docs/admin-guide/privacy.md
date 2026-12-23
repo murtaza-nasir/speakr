@@ -104,6 +104,8 @@ The following remains after the deletion of a recording:
 - Log lines already written, and any copy held by an external service to which the audio or the text was sent.
 - The media file itself, in the case of a storage error during a deletion by a user. The error is logged with the id of the recording and the storage path without the original file name.
 
+When a share of a recording ends, the voice samples that the former recipient saved from it are deleted, and the voice profiles of that user are rebuilt from the remaining samples. A profile average stored before voice samples existed names no recording and is kept.
+
 With the option to delete only the audio, the media file and the waveform data are removed. Transcript, summary, notes, tags and shares remain.
 
 ### Recording sessions

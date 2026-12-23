@@ -184,6 +184,8 @@ def _before_flush(session, flush_context, instances):
                 _add_tombstone(session, obj.recording_id, obj.shared_with_user_id, now, 'access_revoked')
                 from src.services.tag_apply import drop_recipient_tags
                 drop_recipient_tags(session, obj.recording_id, obj.shared_with_user_id)
+                from src.services.voice_profiles import drop_recipient_samples
+                drop_recipient_samples(session, obj.recording_id, obj.shared_with_user_id)
 
 
 def _tombstones_for_deleted_recording(session, recording, now):

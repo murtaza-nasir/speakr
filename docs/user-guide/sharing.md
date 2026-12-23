@@ -51,7 +51,7 @@ To change a person's permissions, click **Change permissions** (the user-gear ic
 
 On your own recordings you can also turn off permissions of a share that someone else made, or that a group tag or group folder gives, and revoke it. You cannot turn a permission on for such a share. When you turn off editing for a group admin, it stays off as long as the tag or folder stays on the recording. To give group members their usual access again, remove the tag and add it again, or put the recording in the folder again.
 
-Revoking access is immediate. When you revoke someone's access, they lose the ability to view the recording. Their personal notes on it are kept, so if you share it with them again they find their notes as they left them.
+Revoking access is immediate. When you revoke someone's access, they lose the ability to view the recording. Their personal notes on it are kept, so if you share it with them again they find their notes as they left them. The voice samples that person saved from the recording by naming its speakers are removed from their voice profiles; the saved speakers and the samples from other recordings are kept.
 
 When you revoke access that a group tag or group folder gave, that person does not get it back while the tag or folder stays on the recording, also when the recording is processed again or the shares of the group are synced. They get it back when you share the recording with them by hand, or when you remove the tag and add it again, or put the recording in the folder again.
 

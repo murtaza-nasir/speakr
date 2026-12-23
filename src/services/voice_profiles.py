@@ -574,7 +574,7 @@ def _trim(speaker, space):
     db.session.flush()
 
 
-def refresh_speaker_summary(speaker):
+def refresh_speaker_summary(speaker, rows=None):
     """Keep the pre-sample columns true to the samples.
 
     average_embedding: weighted mean of the samples in the space of this
@@ -582,10 +582,12 @@ def refresh_speaker_summary(speaker):
     there is none), for API fields and any
     code that still reads it. embedding_count: samples in all spaces.
     embeddings_history: the last ten sample sources, which the orphaned-speaker
-    cleanup reads. Does not commit.
+    cleanup reads. rows: the samples to count, read from the database when
+    not given. Does not commit.
     """
     from src.models import SpeakerVoiceSample
-    rows = SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).all()
+    if rows is None:
+        rows = SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).all()
     if not rows:
         speaker.average_embedding = None
         speaker.embedding_count = 0
@@ -716,6 +718,30 @@ def forget_recording_samples(recording):
             refresh_speaker_summary(sp)
     if touched:
         _calibration_cache.clear()
+
+
+def drop_recipient_samples(session, recording_id, user_id):
+    """Remove the voice samples a former recipient took from a recording (no flush).
+
+    Their voice profiles are rebuilt from the samples that remain. A profile
+    average from before samples were stored names no recording and stays. For
+    the flush listener: session is the session that ends the share.
+    """
+    from src.models import Recording, Speaker, SpeakerVoiceSample
+    from src.services.recording_access import is_owner
+    if is_owner(session.get(Recording, recording_id), user_id):
+        return
+    leaving = session.query(SpeakerVoiceSample).filter_by(recording_id=recording_id, user_id=user_id).all()
+    if not leaving:
+        return
+    for row in leaving:
+        session.delete(row)
+    for speaker_id in {row.speaker_id for row in leaving}:
+        speaker = session.get(Speaker, speaker_id)
+        if speaker is not None:
+            rows = session.query(SpeakerVoiceSample).filter_by(speaker_id=speaker_id).all()
+            refresh_speaker_summary(speaker, [row for row in rows if row not in session.deleted])
+    _calibration_cache.clear()
 
 
 def suggestions_for_recording(recording, user_id, threshold=None):

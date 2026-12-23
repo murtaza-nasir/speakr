@@ -708,3 +708,85 @@ def test_the_admin_card_marks_the_local_space_and_shows_it_as_the_one_in_use(loc
     assert full["supported"] is False and full["local"]["space_id"] == space
     db.session.delete(backend)
     db.session.commit()
+
+
+# ------------------------------------------- samples from a shared recording
+
+def _share(rec, user, can_edit=True):
+    from src.models import InternalShare
+    share = InternalShare(recording_id=rec.id, owner_id=rec.user_id, shared_with_user_id=user.id, can_edit=can_edit)
+    db.session.add(share)
+    db.session.commit()
+    return share.id
+
+
+def _samples(user, rec=None):
+    rows = SpeakerVoiceSample.query.filter_by(user_id=user.id)
+    return (rows.filter_by(recording_id=rec.id) if rec is not None else rows).count()
+
+
+@pytest.fixture
+def sharing(monkeypatch):
+    for module in ("src.app", "src.api.shares"):
+        monkeypatch.setattr(f"{module}.ENABLE_INTERNAL_SHARING", True)
+
+
+def test_the_end_of_a_share_removes_the_samples_taken_from_the_recording(ctx, sharing):
+    owner, editor, other = _user(), _user(), _user()
+    ada = person()
+    shared, own = _recording(owner, {"SPEAKER_00": near(ada)}), _recording(editor, {"SPEAKER_00": near(ada)})
+    share_id = _share(shared, editor)
+    _share(shared, other)
+    for user, rec in ((owner, shared), (editor, shared), (other, shared), (editor, own)):
+        _save_names(user, rec, {next(iter({s["speaker"] for s in json.loads(rec.transcription)})): "Ada Berg"})
+    assert (_samples(owner, shared), _samples(editor, shared), _samples(other, shared), _samples(editor)) == (1, 1, 1, 2)
+
+    r = _client(owner).delete(f"/api/internal-shares/{share_id}")
+    assert r.status_code == 200, r.get_data(as_text=True)
+    db.session.expire_all()
+    assert _samples(editor, shared) == 0
+    # The samples of the editor's own recording and those of other people stay
+    assert (_samples(editor, own), _samples(owner, shared), _samples(other, shared)) == (1, 1, 1)
+    speaker = Speaker.query.filter_by(user_id=editor.id, name="Ada Berg").one()
+    remaining = SpeakerVoiceSample.query.filter_by(speaker_id=speaker.id).one()
+    assert speaker.embedding_count == 1
+    assert [h["recording_id"] for h in speaker.embeddings_history] == [own.id]
+    assert np.allclose(vp.from_bytes(speaker.average_embedding), vp.from_bytes(remaining.embedding), atol=1e-5)
+
+
+def test_a_profile_built_from_a_shared_recording_alone_is_emptied(ctx, sharing):
+    owner, editor = _user(), _user()
+    shared = _recording(owner, {"SPEAKER_00": person()})
+    share_id = _share(shared, editor)
+    _save_names(editor, shared, {"SPEAKER_00": "Ada Berg"})
+    assert _client(owner).delete(f"/api/internal-shares/{share_id}").status_code == 200
+    db.session.expire_all()
+    speaker = Speaker.query.filter_by(user_id=editor.id, name="Ada Berg").one()
+    assert (speaker.average_embedding, speaker.embedding_count, speaker.embeddings_history) == (None, 0, None)
+
+
+def test_a_profile_from_before_samples_keeps_its_average(ctx, sharing):
+    """It names no recording, so nothing of it can be told to come from one."""
+    owner, editor = _user(), _user()
+    ada = person()
+    speaker = _speaker(editor, "Ada Berg", average=ada, count=4)
+    shared = _recording(owner, {"SPEAKER_00": near(ada)})
+    share_id = _share(shared, editor)
+    _save_names(editor, shared, {"SPEAKER_00": "Ada Berg"})
+    assert _samples(editor) == 2  # the earlier average, now a sample, and the new one
+    assert _client(owner).delete(f"/api/internal-shares/{share_id}").status_code == 200
+    db.session.expire_all()
+    kept = SpeakerVoiceSample.query.filter_by(user_id=editor.id).one()
+    assert (kept.source, kept.recording_id) == ("legacy", None)
+    speaker = db.session.get(Speaker, speaker.id)
+    assert np.allclose(vp.from_bytes(speaker.average_embedding), ada, atol=1e-5)
+
+
+def test_a_share_lowered_to_viewing_keeps_the_samples(ctx, sharing):
+    owner, editor = _user(), _user()
+    shared = _recording(owner, {"SPEAKER_00": person()})
+    share_id = _share(shared, editor)
+    _save_names(editor, shared, {"SPEAKER_00": "Ada Berg"})
+    r = _client(owner).patch(f"/api/internal-shares/{share_id}", json={"can_edit": False})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert _samples(editor, shared) == 1
