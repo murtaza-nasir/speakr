@@ -20,13 +20,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc \
 # unnoticed. Regenerate them with scripts/lock-requirements.sh.
 COPY requirements.lock requirements-embeddings.lock ./
 RUN if [ "$LIGHTWEIGHT" = "0" ]; then LOCK=requirements-embeddings.lock; else LOCK=requirements.lock; fi && \
-    pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r "$LOCK"
+    pip install --no-cache-dir --no-compile --prefix=/install --require-hashes --no-deps -r "$LOCK"
 
 # The speaker model package (sherpa-onnx, CPU only) for the local speaker
 # embeddings, in both image variants. The feature is off until an
 # administrator turns on local_speaker_embeddings in System settings.
 COPY requirements-voice.lock ./
-RUN pip install --no-cache-dir --prefix=/install --require-hashes --no-deps -r requirements-voice.lock
+RUN pip install --no-cache-dir --no-compile --prefix=/install --require-hashes --no-deps -r requirements-voice.lock
 
 # Download vendor assets (JS/CSS/fonts)
 RUN mkdir -p /app/static/vendor
@@ -34,6 +34,9 @@ COPY scripts/download_offline_deps.py scripts/
 RUN PRODUCTION=${PRODUCTION} python scripts/download_offline_deps.py && \
     echo "✓ Vendor dependencies downloaded successfully"
 
+# The installs above run with --no-compile, so pip never writes bytecode
+# caches under /install (~67 MB measured on the lite lock); imports
+# recompile the bytecode on first use at runtime.
 ###############################################################################
 # Stage 2: FFmpeg — download static binaries (much smaller than apt ffmpeg)
 #
@@ -188,6 +191,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 
 ###############################################################################
 # Stage 6: Runtime — lean final image with only what's needed
+#
+# Same pinned python base as the other stages. bash, the apt front-end
+# and pip are removed below (dash stays as /bin/sh for the entrypoint;
+# dpkg stays for package inventory), so nothing can be installed from
+# inside the running container.
 ###############################################################################
 FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
@@ -228,8 +236,21 @@ COPY --from=css-stage /build/static/css/tailwind.css /app/static/css/tailwind.cs
 # JavaScript bundle (not in git; see the js-stage above)
 COPY --from=js-stage /build/static/dist /app/static/dist
 
-# Create necessary directories
-RUN mkdir -p /data/uploads /data/instance && chmod 755 /data/uploads /data/instance
+# Create necessary directories, and take bash, the apt front-end and pip
+# out of the runtime filesystem (dash stays as /bin/sh for the
+# entrypoint; the setuptools removal above ran before /install was
+# copied in, so the full image keeps only the setuptools its lock pins).
+# The find removes the bytecode caches the base image ships under
+# /usr/local and any the build context carried into /app despite
+# .dockerignore, so the shipped tree is source-only.
+RUN rm -f /usr/bin/bash /usr/bin/apt /usr/bin/apt-get /usr/bin/apt-cache \
+        /usr/bin/apt-config /usr/bin/apt-mark /usr/bin/apt-key \
+        /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.11 \
+    && rm -rf /usr/lib/apt /var/lib/apt /etc/apt \
+        /usr/local/lib/python3.11/site-packages/pip* \
+        /usr/local/lib/python3.11/ensurepip \
+    && find /usr/local /app -name __pycache__ -type d -prune -exec rm -rf {} + \
+    && mkdir -p /data/uploads /data/instance && chmod 755 /data/uploads /data/instance
 
 # Set environment variables
 ENV FLASK_APP=src/app.py
