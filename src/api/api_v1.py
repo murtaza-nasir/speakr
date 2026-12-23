@@ -23,7 +23,8 @@ from functools import wraps
 
 from src.services import recording_access
 from src.services.recording_access import (
-    API, DELETE, DELETE_AUDIO, EDIT, PUBLIC_LINK, VIEW, authorized, has_recording_access, is_owner, owned_condition)
+    API, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PUBLIC_LINK, VIEW, AccessContext,
+    authorized, can, has_recording_access, is_owner, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2645,14 +2646,14 @@ PER_USER_FLAGS = ('is_inbox', 'is_highlighted', 'is_archived')
 PER_USER_FIELDS = PER_USER_FLAGS + ('notes',)
 
 
-def needs_edit_access(keys, view_keys=()):
-    """Whether a PATCH naming keys needs edit access to the recording.
+def patch_effects(keys, tag_keys=()):
+    """The effects a PATCH naming keys has on the recording.
 
-    The per-user fields need view access only, and so do view_keys (the
-    batch PATCH's tag changes, which follow the rules of the single add and
-    remove); any other key needs edit access.
+    The per-user fields need view access only. tag_keys, the batch PATCH's
+    tag changes, follow the rules of the single add and remove.
     """
-    return any(key not in PER_USER_FIELDS and key not in view_keys for key in keys)
+    return {OWN_STATE if key in PER_USER_FIELDS else MOVE if key == 'folder_id' else EDIT
+            for key in keys if key not in tag_keys}
 
 
 @api_v1_bp.route('/recordings/<int:recording_id>', methods=['PATCH'])
@@ -2675,9 +2676,10 @@ def update_recording(recording_id):
         "folder_id": 5            // or null to remove the recording from its folder
     }
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
+    context, refused = recording_access.resolve(recording_id, current_user, VIEW)
+    if refused:
         return jsonify(api_error('recording_not_found')), 404
+    recording = context.recording
 
     data, body_error = json_body()
     if body_error:
@@ -2687,9 +2689,8 @@ def update_recording(recording_id):
     if not isinstance(data, dict):
         return jsonify(api_error('body_must_be_object')), 400
 
-    # The per-user fields need view access only; any other field needs edit
-    # access (needs_edit_access, the rule of the batch PATCH too)
-    if needs_edit_access(data) and not has_recording_access(recording, current_user, require_edit=True):
+    # The rule of the batch PATCH too
+    if not all(context.may(effect) for effect in patch_effects(data)):
         return jsonify(api_error('permission_denied')), 403
 
     # `keep_audio_only` is set at upload time and dictates whether the
@@ -2852,12 +2853,9 @@ def replace_notes(recording_id):
 @audit.emits('recording.edited')
 def replace_summary(recording_id):
     """Replace summary entirely."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('permission_denied')), 403
+    recording, error = authorized(recording_id, current_user, EDIT)
+    if error:
+        return error
 
     data, body_error = json_object_body()
     if body_error:
@@ -3490,7 +3488,7 @@ def replace_recording_tags(recording_id):
         db.session.rollback()
         return refusal
     rows = RecordingTag.query.filter_by(recording_id=recording_id).order_by(RecordingTag.order).all()
-    if has_recording_access(recording, current_user, require_edit=True):
+    if can(current_user, recording, ORDER_TAGS):
         # The listed tags in their order, then the tags that stay
         by_id = {rt.tag_id: rt for rt in rows}
         ordered = [by_id[t.id] for t in wanted] + [rt for rt in rows if rt.tag_id not in wanted_ids]
@@ -4080,12 +4078,9 @@ def assign_speakers(recording_id):
     """
 
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('permission_denied')), 403
+        recording, error = authorized(recording_id, current_user, NAME_SPEAKERS)
+        if error:
+            return error
 
         from src.services.reprocessing import transcript_edit_error
         edit_error = transcript_edit_error(recording)
@@ -4552,17 +4547,17 @@ def download_audio(recording_id):
 # Batch Operations
 # =============================================================================
 
-def _batch_add_tags(recording_ids, tag_ids, needs_edit):
+def _batch_add_tags(recording_ids, tag_ids, effects):
     """The tags a batch PATCH adds, in order (unknown ids left out), and the
     share-scope refusal when one of them would share a recording the batch
-    may change, as on the single add (src/services/tag_apply.py). needs_edit
-    is True when the batch changes more than tags and per-user fields."""
+    may change, as on the single add (src/services/tag_apply.py). effects: of
+    the batch (patch_effects)."""
     from src.services.tag_apply import share_scope_refusal, tag_apply_error
     tags = [tag for tag in (db.session.get(Tag, tag_id) for tag_id in dict.fromkeys(tag_ids)) if tag is not None]
     for recording_id in dict.fromkeys(recording_ids):
         recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user) \
-                or (needs_edit and not has_recording_access(recording, current_user, require_edit=True)):
+        context = AccessContext(recording, current_user)
+        if not all(context.may(effect) for effect in {VIEW, *effects}):
             continue
         allowed = [tag for tag in tags if not tag_apply_error(current_user, recording, tag)]
         refusal = share_scope_refusal(allowed, recording=recording)
@@ -4604,16 +4599,15 @@ def batch_update_recordings():
     # notes PUT write them.
     if 'notes' in updates:
         return jsonify(api_error('notes_not_batchable')), 400
-    # The per-user fields need view access only, as on the single PATCH
-    # (needs_edit_access). Tags follow the rules of the single add and
+    # As on the single PATCH. Tags follow the rules of the single add and
     # remove, which a view-only recipient may meet (a personal tag of their
-    # own). Any other update needs edit access.
-    needs_edit = needs_edit_access(updates, view_keys=('add_tag_ids', 'remove_tag_ids'))
+    # own).
+    effects = patch_effects(updates, tag_keys=('add_tag_ids', 'remove_tag_ids'))
     # A tag that would share a recording needs the share scope, checked
     # before the first change
     add_tags = []
     if updates.get('add_tag_ids'):
-        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'], needs_edit)
+        tag_refusal, add_tags = _batch_add_tags(recording_ids, updates['add_tag_ids'], effects)
         if tag_refusal is not None:
             return tag_refusal
 
@@ -4651,11 +4645,12 @@ def batch_update_recordings():
     watch = DeleteScopeWatch()
     for recording_id in recording_ids:
         recording = recs_by_id.get(recording_id)
-        if not recording or not has_recording_access(recording, current_user):
+        context = AccessContext(recording, current_user)
+        if not context.may(VIEW):
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
 
-        if needs_edit and not has_recording_access(recording, current_user, require_edit=True):
+        if not all(context.may(effect) for effect in effects):
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 

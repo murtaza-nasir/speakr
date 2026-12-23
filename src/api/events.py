@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, current_app, make_response
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
-from src.services.recording_access import has_recording_access
+from src.services.recording_access import DELETE_EVENT, authorized, has_recording_access
 from src.database import db
 from src.models import Event, Recording
 from src.utils.route_errors import internal_error
@@ -122,12 +122,12 @@ def delete_event(event_id):
     try:
         event = db.session.get(Event, event_id)
         # Check permissions through recording access
-        if not event or not has_recording_access(event.recording, current_user):
-            return jsonify(api_error('event_not_found')), 404
         # Deleting an event changes the recording for everyone who sees it,
         # so it needs edit access, as the recording's other writes do (#598)
-        if not has_recording_access(event.recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_modify_denied')), 403
+        _, error = authorized(event.recording_id if event else None, current_user, DELETE_EVENT,
+                              'recording_modify_denied', missing='event_not_found')
+        if error:
+            return error
 
         db.session.delete(event)
         db.session.commit()

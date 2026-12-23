@@ -10,8 +10,9 @@ import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
-    DELETE, DELETE_AUDIO, INDEX, KEEPING, TRIM, authorized, can, has_recording_access, editable_recording_ids,
-    is_owner, listed_condition, not_owned_condition, owned_condition)
+    DELETE, DELETE_AUDIO, EDIT, INDEX, KEEPING, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, REPROCESS, RESET, SEE_TRIM,
+    TRIM, authorized, can, has_recording_access, editable_recording_ids, is_owner, listed_condition,
+    not_owned_condition, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
@@ -647,11 +648,9 @@ def trim_recording_status(recording_id):
     from src.services.recording_trim import ERROR_CODES, trim_state
 
     # Whoever may edit the recording sees how a trim of it went
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.EDIT)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify(api_error('recording_not_found')), 404
-    if refused:
-        return jsonify(api_error('recording_edit_denied')), 403
+    _, error = authorized(recording_id, current_user, SEE_TRIM, 'recording_edit_denied')
+    if error:
+        return error
     state = trim_state(recording_id)
     if state.get('state') == 'failed':
         code = (state.get('error') or '').strip()
@@ -720,12 +719,9 @@ def generate_summary_endpoint(recording_id):
 def update_speakers(recording_id):
     """Updates speaker labels in a transcription with provided names."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_edit_denied')), 403
+        recording, error = authorized(recording_id, current_user, NAME_SPEAKERS, 'recording_edit_denied')
+        if error:
+            return error
 
         from src.services.reprocessing import transcript_edit_error
         edit_error = transcript_edit_error(recording)
@@ -797,12 +793,9 @@ def _overlong_speaker_name(transcript_data, speaker_map, recording):
 def update_transcript(recording_id):
     """Updates the complete transcript data including text edits and speaker changes."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_edit_denied')), 403
+        recording, error = authorized(recording_id, current_user, EDIT, 'recording_edit_denied')
+        if error:
+            return error
 
         from src.services.reprocessing import transcript_edit_error
         edit_error = transcript_edit_error(recording)
@@ -1044,11 +1037,9 @@ def _summary_prompt_recording(recording_id):
 
     Only editors can regenerate a summary, so both routes need edit access.
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return None, (jsonify(api_error('recording_not_found')), 404)
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return None, (jsonify(api_error('recording_reprocess_denied')), 403)
+    recording, error = authorized(recording_id, current_user, REPROCESS, 'recording_reprocess_denied')
+    if error:
+        return None, error
     return recording, None
 
 
@@ -1098,12 +1089,9 @@ def save_summary_prompt_route(recording_id):
 def regenerate_title(recording_id):
     """Regenerate the AI title for a recording based on its existing transcription."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_edit_denied')), 403
+        recording, error = authorized(recording_id, current_user, REPROCESS, 'recording_edit_denied')
+        if error:
+            return error
 
         from src.services.reprocessing import is_processing
         if is_processing(recording):
@@ -1155,12 +1143,9 @@ def regenerate_title(recording_id):
 def reset_status(recording_id):
     """Resets the status of a stuck or failed recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_modify_denied')), 403
+        recording, error = authorized(recording_id, current_user, RESET, 'recording_modify_denied')
+        if error:
+            return error
 
         # Allow resetting if it's stuck or failed. QUEUED is included for a
         # recording whose job never ran: reprocess refuses it as "already
@@ -1813,10 +1798,11 @@ def save_metadata():
         if not recording_id:
             return jsonify(api_error('no_recording_id')), 400
 
-        recording = db.session.get(Recording, recording_id)
-        # Check if user has at least view access
-        if not recording or not has_recording_access(recording, current_user):
+        # The per-user fields need view access only
+        context, refused = recording_access.resolve(recording_id, current_user, OWN_STATE)
+        if refused:
             return jsonify(api_error('recording_not_found')), 404
+        recording = context.recording
 
         # Wrong types and over-long values are refused before any change (#624)
         error = metadata_error(data, {'title': recording.title, 'participants': recording.participants,
@@ -1859,7 +1845,7 @@ def save_metadata():
         requires_edit = any(field in data for field in edit_fields)
 
         # If edit fields are present, check for edit permission
-        if requires_edit and not has_recording_access(recording, current_user, require_edit=True):
+        if requires_edit and not context.may(EDIT):
             return jsonify(api_error('recording_edit_denied')), 403
 
         # Update fields requiring edit permission
@@ -1921,12 +1907,9 @@ def apply_transcription_update(recording_id, new_transcription=None, new_transla
 
     Returns ``(recording, None)`` on success or ``(None, (response, status))`` on error.
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return None, (jsonify(api_error('recording_not_found')), 404)
-
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return None, (jsonify(api_error('recording_edit_denied')), 403)
+    recording, error = authorized(recording_id, current_user, EDIT, 'recording_edit_denied')
+    if error:
+        return None, error
 
     from src.services.reprocessing import transcript_edit_error
     edit_error = transcript_edit_error(recording)
@@ -1963,11 +1946,9 @@ def update_transcription(recording_id):
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
-        rec = db.session.get(Recording, recording_id)
-        if not rec or not has_recording_access(rec, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-        if not has_recording_access(rec, current_user, require_edit=True):
-            return jsonify(api_error('permission_denied')), 403
+        rec, error = authorized(recording_id, current_user, EDIT)
+        if error:
+            return error
         if (edit_err := transcript_edit_error(rec)):
             return jsonify(api_error(edit_err)), 400
         recording, error = apply_transcription_update(
@@ -1997,12 +1978,9 @@ from src.utils.language import canonical_translation_language as _canonical_tran
 def translate_transcription(recording_id):
     """Queue a translation of a recording's transcription."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_edit_denied')), 403
+        recording, error = authorized(recording_id, current_user, REPROCESS, 'recording_edit_denied')
+        if error:
+            return error
 
         from src.services.reprocessing import is_processing
         if is_processing(recording):
@@ -3759,13 +3737,9 @@ def remove_tag_from_recording(recording_id, tag_id):
 def reorder_recording_tags(recording_id):
     """Reorder tags on a recording. Updates the order field for each RecordingTag."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        # Check if user has edit access to this recording
-        if not has_recording_access(recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_modify_denied')), 403
+        recording, error = authorized(recording_id, current_user, ORDER_TAGS, 'recording_modify_denied')
+        if error:
+            return error
 
         data, body_error = json_object_body()
         if body_error:

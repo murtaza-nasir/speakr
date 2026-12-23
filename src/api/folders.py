@@ -12,7 +12,7 @@ from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 
-from src.services.recording_access import has_recording_access, is_owner
+from src.services.recording_access import MOVE, NOT_FOUND, authorized, find, is_owner
 from src.database import db
 from src.models import (ExportTemplate, Folder, Group, GroupMembership,
                         InternalShare, NamingTemplate, Recording)
@@ -653,16 +653,9 @@ def get_group_folders(group_id):
 @login_required
 def assign_recording_folder(recording_id):
     """Assign a recording to a folder (or move to a different folder)."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording:
-        return jsonify(api_error('recording_not_found')), 404
-
-    # Check access to recording (require edit permission). A recording the
-    # caller cannot see answers like a missing id.
-    if not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('recording_modify_denied')), 403
+    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    if error:
+        return error
 
     data, body_error = json_object_body()
     if body_error:
@@ -706,16 +699,9 @@ def assign_recording_folder(recording_id):
 @login_required
 def remove_recording_folder(recording_id):
     """Remove a recording from its folder, also while folders are off."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording:
-        return jsonify(api_error('recording_not_found')), 404
-
-    # Check access to recording (require edit permission). A recording the
-    # caller cannot see answers like a missing id.
-    if not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('recording_modify_denied')), 403
+    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    if error:
+        return error
     error_key = folder_assign_error(recording, None, current_user, 'folder_access_denied')
     if error_key:
         return jsonify(api_error(error_key)), 403
@@ -768,14 +754,10 @@ def bulk_assign_folder():
     recordings = []
     skipped = []
     for rec_id in recording_ids:
-        recording = db.session.get(Recording, rec_id)
-        if not recording or not has_recording_access(recording, current_user):
-            skipped.append(skipped_entry(rec_id, 'recording_not_found'))
-            continue
-
-        # Check access (require edit permission)
-        if not has_recording_access(recording, current_user, require_edit=True):
-            skipped.append(skipped_entry(rec_id, 'permission_denied'))
+        recording, refused = find(rec_id, current_user, MOVE)
+        if refused:
+            skipped.append(skipped_entry(
+                rec_id, 'recording_not_found' if refused == NOT_FOUND else 'permission_denied'))
             continue
 
         # Another user's recording: refuse the whole move before changing any;

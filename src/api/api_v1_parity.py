@@ -725,11 +725,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         from src.services.reprocessing import transcript_edit_error
         if not is_db_id(recording_id):
             return jsonify(api_error('recording_not_found')), 404
-        rec = db.session.get(Recording, recording_id)
-        if not rec or not recording_access.has_recording_access(rec, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-        if not recording_access.has_recording_access(rec, current_user, require_edit=True):
-            return jsonify(api_error('permission_denied')), 403
+        rec, error = recording_access.authorized(recording_id, current_user, recording_access.EDIT)
+        if error:
+            return error
         if (edit_err := transcript_edit_error(rec)):
             return jsonify(api_error(edit_err)), 400
         data, body_error = json_object_body()
