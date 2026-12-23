@@ -360,16 +360,16 @@ def decide(connection, meeting, series_paused):
     if series_paused:
         return False, 'series_paused'
     mode = connection.mode
-    if mode == 'all' or (mode == 'keyword' and meeting.has_keyword):
-        # Anyone can send an invitation with a link and the keyword; it must
-        # not bring a bot to a meeting the user has not agreed to.
+    if (mode == 'all' or (mode == 'keyword' and meeting.has_keyword)
+            or (mode == 'internal_organizer' and meeting.organizer_internal)):
+        # Anyone can send an invitation with a link and the keyword, and a
+        # mail domain can be shared by strangers; an invitation must not bring
+        # a bot to a meeting the user has not agreed to.
         if not (meeting.accepted or meeting.is_organizer):
             return False, 'not_accepted'
         return True, 'mode'
     if mode == 'organizer':
         return bool(meeting.is_organizer), 'mode'
-    if mode == 'internal_organizer':
-        return bool(meeting.organizer_internal), 'mode'
     return False, 'mode'
 
 

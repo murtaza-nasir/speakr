@@ -71,7 +71,7 @@ When the calendar connection has been set up by your administrator, you can conn
     - **None**: bots are sent only to meetings that you switch on in the list of coming meetings.
     - **All online meetings I accepted or organize**: all accepted or organized meetings with a Teams, Zoom, Google Meet or Webex link. A tentative answer counts as accepted.
     - **Only meetings I organize**.
-    - **Only meetings organized by someone of my organization**: the organizer's address is in your organization's domain. An acceptance is not required, but bots are not sent to declined meetings.
+    - **Only meetings organized by someone of my organization**: the organizer's address is in your organization's domain, and you accepted or organize the meeting. A tentative answer counts as accepted.
     - **Only meetings with a keyword**: the keyword is in the subject or the text, and you accepted or organize the meeting. The default keyword is `#speakr`.
 3. Check the list under **Coming meetings**. The list shows the meetings of the next hours, with the organizer, the attendees and whether a bot will be sent. For a large meeting, click **+N more** to see all attendees. To make an exception for a single meeting, select **Send the bot** or **No bot**.
 

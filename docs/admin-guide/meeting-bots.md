@@ -191,7 +191,7 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 
 ## Outlook calendar
 
-Users with permission to send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. The next hours of the calendar are then read every minute, and a bot is sent about a minute before each chosen meeting. Each user can choose all online meetings that they accepted or organize, only meetings that they organize, only meetings organized inside the organization, or accepted meetings with a keyword. The permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording is added to the account of the calendar's owner.
+Users with permission to send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. The next hours of the calendar are then read every minute, and a bot is sent about a minute before each chosen meeting. Each user can choose all online meetings that they accepted or organize, only meetings that they organize, only accepted meetings organized inside the organization, or accepted meetings with a keyword. In every mode, a bot is sent to a meeting that someone else organizes only after the user has accepted the invitation, or has switched on the bot for that meeting. The permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording is added to the account of the calendar's owner.
 
 ### App registration in Microsoft Entra ID
 

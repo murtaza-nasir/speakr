@@ -524,7 +524,9 @@ def test_settings_choice_and_disconnect(users, configured):
     ('all', {'accepted': False}, False),
     ('all', {'accepted': False, 'is_organizer': True}, True),
     ('keyword', {'accepted': False, 'has_keyword': True}, False),
-    ('internal_organizer', {'accepted': False, 'organizer_internal': True}, True),
+    ('internal_organizer', {'accepted': False, 'organizer_internal': True}, False),
+    ('internal_organizer', {'accepted': False, 'organizer_internal': True, 'is_organizer': True}, True),
+    ('internal_organizer', {'accepted': False, 'organizer_internal': True, 'choice': 'on'}, True),
     ('all', {'accepted': False, 'choice': 'on'}, True),
 ])
 def test_which_meetings_get_a_bot(mode, fields, expected):
@@ -546,6 +548,19 @@ def test_an_invitation_from_outside_gets_a_bot_only_when_accepted(users, configu
         assert len(sent) == (1 if joins else 0)
         row = meeting(uid, 'e1')
         assert row.accepted is joins
+        if not joins:
+            assert service.decide(connection, row, False) == (False, 'not_accepted')
+
+
+@pytest.mark.parametrize('response, joins', [('accepted', True), ('tentativelyAccepted', True), ('none', False)])
+def test_an_invitation_from_inside_gets_a_bot_only_when_accepted(users, configured, sent, response, joins):
+    uid = users()
+    configured.events = [graph_event('e1', NOW, organizer='carla@example.test', response=response)]
+    with app.app_context():
+        connection = connect(uid, mode='internal_organizer')
+        sync(NOW - timedelta(seconds=30))
+        row = meeting(uid, 'e1')
+        assert row.organizer_internal and len(sent) == (1 if joins else 0)
         if not joins:
             assert service.decide(connection, row, False) == (False, 'not_accepted')
 
