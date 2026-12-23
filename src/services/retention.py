@@ -221,9 +221,9 @@ def states_of_others(source, user):
     the change.
     """
     from src.models import Tag
-    from src.services.recording_access import is_owner
+    from src.services.recording_access import KEEPING, can
     held = source_recordings([source], []) if isinstance(source, Tag) else source_recordings([], [source])
-    return {recording: keeping_state(recording) for recording in held if not is_owner(recording, user)}
+    return {recording: keeping_state(recording) for recording in held if not can(user, recording, KEEPING)}
 
 
 class DeleteScopeWatch:
