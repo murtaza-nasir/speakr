@@ -7,6 +7,9 @@
 - The three choices of the system setting sign_out_everywhere are offered to
   the administrator, and with "always" the switch is on, disabled and
   explained.
+- A recording that is sent to the server in parts, while its session is ended
+  from another browser: after a reload and a new sign-in, the parts that were
+  not sent are sent, and the whole recording arrives once.
 
 It runs only with SPEAKR_BROWSER_SMOKE=1 against a running Speakr at
 SPEAKR_BASE_URL, the instance of the browser smoke test. With
@@ -26,7 +29,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("SPEAKR_BROWSER_SMOKE") != "1",
 
 playwright_api = pytest.importorskip("playwright.sync_api") if os.environ.get("SPEAKR_BROWSER_SMOKE") == "1" else None
 
-from browser_checks import en, login  # noqa: E402
+from browser_checks import clear_finished_jobs, en, login  # noqa: E402
 from smoke_env import SMOKE_ADMIN_PASSWORD, read_example  # noqa: E402
 
 BASE = os.environ.get("SPEAKR_BASE_URL", "http://127.0.0.1:8899").rstrip("/")
@@ -37,12 +40,13 @@ SETTING = "sign_out_everywhere"
 MODES = {"default_off": "signOutEverywhereDefaultOff", "default_on": "signOutEverywhereDefaultOn",
          "always": "signOutEverywhereAlways"}
 WAIT = 20000
+FAKE_MEDIA = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
 
 
 @pytest.fixture(scope="module")
 def browser():
     with playwright_api.sync_playwright() as p:
-        instance = p.chromium.launch()
+        instance = p.chromium.launch(args=FAKE_MEDIA)
         yield instance
         instance.close()
 
@@ -153,3 +157,64 @@ def test_the_administrator_has_three_choices_and_can_turn_it_on_for_everyone(pag
             shot(page, "forced")
         else:
             assert switch.is_enabled() and managed.count() == 0
+
+
+def recording_ids(page):
+    return {r["id"] for r in page.context.request.get(BASE + "/api/recordings?per_page=200").json()["recordings"]}
+
+
+def open_app(page):
+    page.goto(BASE + "/")
+    page.wait_for_function("() => !!document.querySelector('[data-v-app]')", timeout=WAIT)
+
+
+def test_a_recording_whose_session_ends_arrives_whole_after_a_reload(browser, page):
+    open_account(page)
+    flip(page)
+    other = signed_in(browser)
+    other.on("dialog", lambda dialog: dialog.accept())  # leave the page while it records
+    before = recording_ids(other)
+    parts = []
+    other.on("response", lambda r: "/chunks/" in r.url and r.status == 204 and parts.append(r.url))
+    open_app(other)
+    # As with ENABLE_SERVER_RECORDING_CHUNKS=true and RECORDING_CHUNK_SECONDS=1
+    other.evaluate("""() => Object.assign(document.getElementById('app').dataset,
+        { serverRecordingChunks: 'True', recordingChunkSeconds: '1' })""")
+    other.locator(f'button.header-action[aria-label="{en("nav.newRecording")}"]:visible').first.click()
+    other.locator("#upload-tab-record").click()
+    other.locator(".modal-footer button", has_text=en("buttons.startRecording")).click()
+    other.locator("button", has_text=en("recording.stopRecording")).first.wait_for(state="visible", timeout=WAIT)
+    other.wait_for_timeout(2500)  # recording duration
+    sign_out(page)
+    on_server = len(parts)
+    assert on_server >= 2
+    other.wait_for_timeout(5500)  # recording duration, the session has ended
+    assert len(parts) <= on_server + 1, "parts were accepted after the sign-out"
+
+    login(other, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
+    open_app(other)
+    other.locator("button", has_text=en("recording.recoveryFinishProcessing")).click(timeout=WAIT)
+    other.wait_for_function("() => !localStorage.getItem('speakr.serverRecordingSession')", timeout=WAIT)
+    assert len(parts) >= on_server + 4
+    new = recording_ids(other) - before
+    assert len(new) == 1, new
+    [recording] = new
+    seconds = other.evaluate("""async (id) => {
+        for (let i = 0; i < 40; i++) {
+            const answer = await fetch(`/audio/${id}`);
+            if (answer.ok) {
+                try { return (await new AudioContext().decodeAudioData(await answer.arrayBuffer())).duration; } catch (e) { /* not assembled yet */ }
+            }
+            await new Promise((done) => setTimeout(done, 500));
+        }
+        return 0;
+    }""", recording)
+    assert abs(seconds - len(parts)) < 1.5, (seconds, len(parts))
+
+    open_app(other)
+    other.wait_for_timeout(2500)  # negative absence: no second offer
+    assert other.get_by_text(en("recording.recoveryTitle"), exact=True).count() == 0
+    token = other.evaluate("() => document.querySelector('meta[name=\"csrf-token\"]').content")
+    other.context.request.delete(f"{BASE}/recording/{recording}", headers={"X-CSRFToken": token})
+    clear_finished_jobs(other.context.request, BASE)
+    other.context.close()

@@ -115,7 +115,7 @@
     "ssoSetPasswordFirst": "Définissez un mot de passe avant de dissocier le SSO.",
     "passwordManagedByDirectory": "Le mot de passe de ce compte est géré dans l'annuaire de votre organisation.",
     "signOutEverywhere": "Me déconnecter de tous les navigateurs à la déconnexion",
-    "signOutEverywhereHelp": "Votre compte est alors aussi déconnecté dans tous les autres navigateurs. Arrêtez et envoyez d'abord tout enregistrement en cours dans ces navigateurs, sinon une partie de l'audio peut être perdue. Les applications connectées avec un jeton API restent connectées.",
+    "signOutEverywhereHelp": "Votre compte est alors aussi déconnecté dans tous les autres navigateurs. Un enregistrement en cours dans un autre navigateur y est conservé, et vous pouvez l'envoyer après vous y être reconnecté. Les applications connectées avec un jeton API restent connectées.",
     "signOutEverywhereManaged": "Activé par votre administrateur pour tous les comptes.",
     "signOutEverywhereFailed": "Impossible d'enregistrer ce paramètre. Rechargez la page et réessayez.",
     "ssoSubject": "Sujet :",

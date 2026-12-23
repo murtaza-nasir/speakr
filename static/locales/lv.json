@@ -115,7 +115,7 @@
     "ssoSetPasswordFirst": "Pirms SSO atsaistīšanas iestatiet paroli.",
     "passwordManagedByDirectory": "Šī konta parole tiek pārvaldīta jūsu organizācijas direktorijā.",
     "signOutEverywhere": "Izrakstoties izrakstīt no visām pārlūkprogrammām",
-    "signOutEverywhereHelp": "Jūsu konts tad tiek izrakstīts arī visās citās pārlūkprogrammās. Vispirms apturiet un augšupielādējiet tajās notiekošos ierakstus, citādi daļa audio var tikt zaudēta. Lietotnes, kas savienotas ar API pilnvaru, paliek pierakstītas.",
+    "signOutEverywhereHelp": "Jūsu konts tad tiek izrakstīts arī visās citās pārlūkprogrammās. Tur notiekošs ieraksts tiek saglabāts attiecīgajā pārlūkprogrammā, un to var augšupielādēt pēc atkārtotas pierakstīšanās tajā. Lietotnes, kas savienotas ar API pilnvaru, paliek pierakstītas.",
     "signOutEverywhereManaged": "Jūsu administrators to ir ieslēdzis visiem kontiem.",
     "signOutEverywhereFailed": "Neizdevās saglabāt šo iestatījumu. Pārlādējiet lapu un mēģiniet vēlreiz.",
     "ssoSubject": "Subjekts:",

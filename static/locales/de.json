@@ -115,7 +115,7 @@
     "ssoSetPasswordFirst": "Legen Sie ein Passwort fest, bevor Sie SSO trennen.",
     "passwordManagedByDirectory": "Das Passwort dieses Kontos wird im Verzeichnis Ihrer Organisation verwaltet.",
     "signOutEverywhere": "Beim Abmelden alle Browser abmelden",
-    "signOutEverywhereHelp": "Ihr Konto wird dann auch in jedem anderen Browser abgemeldet. Beenden Sie eine dort laufende Aufnahme vorher und laden Sie sie hoch, sonst kann ein Teil des Tons verloren gehen. Apps, die mit einem API-Token verbunden sind, bleiben angemeldet.",
+    "signOutEverywhereHelp": "Ihr Konto wird dann auch in jedem anderen Browser abgemeldet. Eine dort laufende Aufnahme bleibt in diesem Browser erhalten, und Sie können sie hochladen, nachdem Sie sich dort wieder angemeldet haben. Apps, die mit einem API-Token verbunden sind, bleiben angemeldet.",
     "signOutEverywhereManaged": "Von Ihrem Administrator für alle Konten aktiviert.",
     "signOutEverywhereFailed": "Diese Einstellung konnte nicht gespeichert werden. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
     "ssoSubject": "Betreff:",

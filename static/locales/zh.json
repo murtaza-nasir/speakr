@@ -115,7 +115,7 @@
     "ssoSetPasswordFirst": "取消 SSO 关联前，请先设置密码。",
     "passwordManagedByDirectory": "此账户的密码由您所在组织的目录管理。",
     "signOutEverywhere": "退出登录时退出所有浏览器",
-    "signOutEverywhereHelp": "您的账户也会在所有其他浏览器中退出登录。请先停止并上传其他浏览器中正在进行的录音，否则部分音频可能会丢失。使用 API 令牌连接的应用会保持登录。",
+    "signOutEverywhereHelp": "您的账户也会在所有其他浏览器中退出登录。其他浏览器中正在进行的录音会保留在该浏览器中，您在那里重新登录后即可上传。使用 API 令牌连接的应用会保持登录。",
     "signOutEverywhereManaged": "已由管理员为所有账户开启。",
     "signOutEverywhereFailed": "无法保存此设置。请重新加载页面后重试。",
     "ssoSubject": "主题：",

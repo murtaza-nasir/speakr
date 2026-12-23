@@ -304,11 +304,11 @@ The following rules apply:
 - The end of a session through the idle timeout is not a sign-out and does not end the sessions in other browsers.
 - A change of the switch is recorded in the [audit log](audit-log.md) as `auth.sign_out_everywhere.changed`.
 
-!!! warning "Recordings that are running in another browser"
-    The session of the other browser ends without a question there. The recording itself continues in the open page, but nothing more is uploaded until the user signs in again in that browser.
+!!! note "Recordings that are running in another browser"
+    The session of the other browser ends without a question there. The recording continues in the open page, and its audio is kept in that browser until the user signs in there again with the same account.
 
-    - **Recording kept in the browser (the default).** The audio is kept in the browser. After a new sign-in with the same account, it is uploaded, or it is offered for recovery when the page was reloaded or closed.
-    - **Recording sent to the server in parts (`ENABLE_SERVER_RECORDING_CHUNKS=true`).** Audio can be lost. A part that could not be sent for about one minute is skipped and is missing from the uploaded recording. When the page is reloaded or closed, only the audio sent before the session ended is offered for recovery.
+    - **The page stayed open.** After **Stop** and **Upload**, the recording is uploaded once the user has signed in again in that browser and has opened Speakr. This also applies when recordings are sent to the server in parts while they run (`ENABLE_SERVER_RECORDING_CHUNKS=true`).
+    - **The page was reloaded or closed during the recording.** The recording is offered for recovery after the sign-in. The audio since the last save is missing. A running recording is saved at the interval set by `RECORDING_CHUNK_SECONDS` (default `5`).
     - **Incognito recording.** The audio is held in the memory of the tab only. It is lost when the page is reloaded or closed.
 
     Recordings that wait for their upload in another browser, such as those made on the offline recorder, are kept there. They are uploaded after the next sign-in with the same account, and deleted when another account signs in on that browser.

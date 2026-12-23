@@ -115,7 +115,7 @@
     "ssoSetPasswordFirst": "Set a password before you unlink SSO.",
     "passwordManagedByDirectory": "The password of this account is managed by the directory of your organization.",
     "signOutEverywhere": "Sign out of all browsers when I sign out",
-    "signOutEverywhereHelp": "Your account is then also signed out in every other browser. Stop and upload a recording that is running there first, or part of its audio can be lost. Apps connected with an API token stay signed in.",
+    "signOutEverywhereHelp": "Your account is then also signed out in every other browser. A recording that is running there is kept in that browser, and you can upload it after you sign in there again. Apps connected with an API token stay signed in.",
     "signOutEverywhereManaged": "Turned on by your administrator for all accounts.",
     "signOutEverywhereFailed": "Couldn't save this setting. Reload the page and try again.",
     "ssoSubject": "Subject:",

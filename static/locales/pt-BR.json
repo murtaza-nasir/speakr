@@ -115,7 +115,7 @@
     "ssoSetPasswordFirst": "Defina uma senha antes de desvincular o SSO.",
     "passwordManagedByDirectory": "A senha desta conta é gerenciada no diretório da sua organização.",
     "signOutEverywhere": "Sair de todos os navegadores quando eu sair",
-    "signOutEverywhereHelp": "Sua conta também é desconectada em todos os outros navegadores. Antes, pare e envie qualquer gravação em andamento neles; caso contrário, parte do áudio pode ser perdida. Os aplicativos conectados com um token de API continuam conectados.",
+    "signOutEverywhereHelp": "Sua conta também é desconectada em todos os outros navegadores. Uma gravação em andamento em outro navegador é mantida nele, e você pode enviá-la depois de entrar novamente ali. Os aplicativos conectados com um token de API continuam conectados.",
     "signOutEverywhereManaged": "Ativado pelo administrador para todas as contas.",
     "signOutEverywhereFailed": "Não foi possível salvar esta configuração. Recarregue a página e tente novamente.",
     "ssoSubject": "Assunto:",

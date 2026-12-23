@@ -51,8 +51,12 @@ The same section has the switch **Sign out of all browsers when I sign out**. Wh
 
 Your administrator sets whether the switch is on or off until you change it. When the administrator has turned it on for all accounts, the switch is shown on and cannot be changed.
 
-!!! warning "Recordings in another browser"
-    Before you sign out with this switch on, stop and upload any recording that is running in another browser. The session there ends without a question, and part of the audio of a running recording can be lost. If a session ended during a recording, leave the page of the recording open and sign in again in a new tab of that browser with the same account. A recording that waits in that browser for its upload is kept, and it is uploaded after you sign in there again with the same account.
+!!! note "Recordings in another browser"
+    When you sign out with this switch on, a recording that is running in another browser continues in its open page, and its audio is kept in that browser. To upload the recording, stop it, select **Upload**, and sign in again in that browser with the same account. If the page was reloaded or closed during the recording, the recording is offered for recovery after you sign in. The last few seconds can then be missing.
+
+    An incognito recording is held in its tab only. It is lost when the page is reloaded or closed. Stop and process it before you sign out in another browser.
+
+    A recording that waits in another browser for its upload is kept there, and it is uploaded after you sign in there again with the same account.
 
 ## Prompt Options Tab
 
