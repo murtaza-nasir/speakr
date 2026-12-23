@@ -205,7 +205,7 @@ def finish_connect(user, args, store, client=None):
     if not available_for(user):
         raise CalendarRefused('calendar_not_available', 404)
     if not isinstance(pending, dict) or pending.get('user_id') != user.id \
-            or not secrets.compare_digest(str(pending.get('state') or ''), str(args.get('state') or '')) \
+            or not secrets.compare_digest(str(pending.get('state') or '').encode(), str(args.get('state') or '').encode()) \
             or time.time() - int(pending.get('at') or 0) > OAUTH_STATE_TTL_SECONDS:
         raise CalendarRefused('calendar_state_invalid')
     if args.get('error'):
@@ -417,9 +417,11 @@ def upcoming_for(user, now=None):
 
 def sync_once(now=None, client=None):
     """One pass over every connected calendar; returns the number of bots sent."""
+    now = now or datetime.utcnow()
+    # Old meetings go even while the feature is off
+    purge(now)
     if not is_enabled():
         return 0
-    now = now or datetime.utcnow()
     client = client or GraphClient()
     sent = 0
     ids = [row.id for row in db.session.query(CalendarConnection.id)
@@ -437,11 +439,13 @@ def sync_once(now=None, client=None):
         except Exception as e:
             db.session.rollback()
             logger.error(f"Calendar sync of connection {connection_id} failed ({type(e).__name__})")
-    purge(now)
     return sent
 
 
 def _record_failure(connection, error):
+    if error.code == 'changed':
+        logger.info(f"Calendar sync ended: {error}")
+        return
     connection = db.session.get(CalendarConnection, connection.id)
     if connection is None:
         return
@@ -466,14 +470,25 @@ def _access_token(connection, client, now, force=False):
     token = None if force else crypto.decrypt(connection.access_token)
     if token and connection.access_token_expires_at and connection.access_token_expires_at - now > TOKEN_MARGIN:
         return token
-    refresh = crypto.decrypt(connection.refresh_token)
+    stored = connection.refresh_token
+    refresh = crypto.decrypt(stored)
     if not refresh:
         raise CalendarProviderError('reauth', 'the stored refresh token cannot be read')
-    tokens = client.refresh(refresh)
-    connection.access_token = crypto.encrypt(tokens.access_token)
-    connection.access_token_expires_at = tokens.expires_at
+    # The calendar can be disconnected or connected again while Microsoft
+    # answers, and SQLite gives the id of a removed row to the next one. The
+    # answer belongs only to the connection the token was read from.
+    same = CalendarConnection.query.filter_by(id=connection.id, user_id=connection.user_id, refresh_token=stored)
+    try:
+        tokens = client.refresh(refresh)
+    except CalendarProviderError:
+        if same.count() == 0:
+            raise CalendarProviderError('changed', 'the connection was changed meanwhile') from None
+        raise
+    values = {'access_token': crypto.encrypt(tokens.access_token), 'access_token_expires_at': tokens.expires_at}
     if tokens.refresh_token:
-        connection.refresh_token = crypto.encrypt(tokens.refresh_token)
+        values['refresh_token'] = crypto.encrypt(tokens.refresh_token)
+    if same.update(values, synchronize_session=False) == 0:
+        raise CalendarProviderError('changed', 'the connection was changed meanwhile')
     # A new refresh token is kept even when the rest of the pass fails.
     db.session.commit()
     return tokens.access_token

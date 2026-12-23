@@ -276,12 +276,26 @@ def _parse_time(value):
 
 
 _URL = re.compile(r'https://[^\s<>"\'()\[\]{}]+', re.IGNORECASE)
+# Anyone can send an invitation, so the text read for links and the links kept are limited
+MAX_LINK_TEXT = 200_000
+MAX_LINKS = 100
 
 
 def _links(text):
     if not isinstance(text, str):
         return []
-    return [m.group(0).rstrip('.,;:!?') for m in _URL.finditer(text)]
+    return [m.group(0).rstrip('.,;:!?') for m in _URL.finditer(text[:MAX_LINK_TEXT])]
+
+
+def _candidates(urls):
+    """The first MAX_LINKS different links, in order."""
+    found = {}
+    for url in urls:
+        if isinstance(url, str) and url.strip():
+            found.setdefault(url.strip())
+            if len(found) == MAX_LINKS:
+                break
+    return list(found)
 
 
 def _person(item):
@@ -324,10 +338,8 @@ def parse_event(item):
     body_text = body.get('content') if isinstance(body.get('content'), str) else ''
     location = item.get('location') if isinstance(item.get('location'), dict) else {}
     location_text = ' '.join(str(location.get(k) or '') for k in ('displayName', 'locationUri'))
-    candidates = []
-    for url in [online.get('joinUrl'), item.get('onlineMeetingUrl')] + _links(location_text) + _links(body_text):
-        if isinstance(url, str) and url.strip() and url.strip() not in candidates:
-            candidates.append(url.strip())
+    candidates = _candidates([online.get('joinUrl'), item.get('onlineMeetingUrl')]
+                             + _links(location_text) + _links(body_text))
     response = item.get('responseStatus') if isinstance(item.get('responseStatus'), dict) else {}
     subject = item.get('subject') if isinstance(item.get('subject'), str) else None
     series = item.get('seriesMasterId') if isinstance(item.get('seriesMasterId'), str) else None

@@ -1,6 +1,6 @@
 """Meeting calendar: the Outlook sign-in, the sync and which meetings get a bot.
 
-Microsoft is a fake (FakeMicrosoft below) behind the real GraphClient, so
+Microsoft is a fake (FakeMicrosoft below) behind the real microsoft.GraphClient, so
 the requests are those Speakr sends and the answers have the shape of the
 token endpoint and of Graph's calendarView. The bot itself is sent through
 a stand-in for meeting_bots.service.create that writes a real MeetingBot
@@ -228,6 +228,17 @@ def test_an_event_is_read_in_utc_with_its_links_in_order():
     assert event.organizer_email == 'bob@example.test'
 
 
+def test_the_links_of_a_long_invitation_are_limited():
+    links = ' '.join(f'https://example.test/{i}' for i in range(80_000))
+    event = microsoft.parse_event(graph_event('e1', NOW, body=links))
+    assert len(event.link_candidates) == microsoft.MAX_LINKS
+    assert event.link_candidates[0] == TEAMS_URL
+    # A repeated link does not use up the limit
+    repeated = 'https://example.test/a ' * 500 + 'https://example.test/b'
+    assert microsoft.parse_event(graph_event('e2', NOW, body=repeated)).link_candidates[1:] == [
+        'https://example.test/a', 'https://example.test/b']
+
+
 def test_an_event_in_another_zone_or_without_a_start_is_skipped():
     item = graph_event('e1', NOW)
     item['start']['timeZone'] = 'W. Europe Standard Time'
@@ -334,6 +345,7 @@ def test_the_callback_stores_the_encrypted_tokens(users, configured):
 
 @pytest.mark.parametrize('query, code', [
     ('code=c&state=wrong', 'calendar_state_invalid'),
+    ('code=c&state=%C3%A9', 'calendar_state_invalid'),
     ('error=access_denied&state={state}', 'calendar_consent_denied'),
 ])
 def test_a_callback_that_does_not_match_is_refused(users, configured, query, code):
@@ -884,6 +896,39 @@ def test_an_expired_access_token_is_renewed_and_rotated(users, configured, sent)
         assert refresh_call and refresh_call[0]['data']['refresh_token'] == 'old-refresh-token'
 
 
+@pytest.mark.parametrize('answer', [None, 'invalid_grant'])
+def test_a_renewal_reaches_only_the_connection_it_was_asked_for(users, configured, sent, monkeypatch, answer):
+    """The calendar is disconnected while Microsoft answers, and another user
+    gets the free row id: neither the tokens nor the refusal reach that row."""
+    first, second = users(), users()
+    configured.token_error = answer
+    with app.app_context():
+        theirs = crypto.encrypt('refresh-of-the-second')
+    refresh = microsoft.GraphClient.refresh
+
+    def slow(self, token):
+        if token != 'refresh-of-the-first':
+            return refresh(self, token)
+        row = db.session.query(CalendarConnection.id).filter_by(user_id=first).scalar()
+        CalendarConnection.query.filter_by(id=row).delete(synchronize_session=False)
+        db.session.execute(CalendarConnection.__table__.insert().values(
+            id=row, user_id=second, provider='microsoft', refresh_token=theirs, mode='all', status='connected',
+            access_token_expires_at=NOW + timedelta(hours=1), created_at=NOW, updated_at=NOW))
+        db.session.commit()
+        return refresh(self, token)
+
+    monkeypatch.setattr(microsoft.GraphClient, 'refresh', slow)
+    with app.app_context():
+        connection = connect(first)
+        connection.access_token_expires_at = NOW
+        connection.refresh_token = crypto.encrypt('refresh-of-the-first')
+        db.session.commit()
+        sync(NOW)
+        db.session.expire_all()
+        row = CalendarConnection.query.filter_by(user_id=second).one()
+        assert (row.refresh_token, row.access_token, row.status) == (theirs, None, 'connected')
+
+
 def test_a_user_without_the_permission_is_not_read(users, configured, sent):
     uid = users(allowed=False)
     configured.events = [graph_event('e1', NOW + timedelta(seconds=30))]
@@ -893,7 +938,9 @@ def test_a_user_without_the_permission_is_not_read(users, configured, sent):
         assert configured.calls == [] and sent == []
 
 
-def test_old_meetings_are_removed(users, configured, sent):
+@pytest.mark.parametrize('enabled', [True, False])
+def test_old_meetings_are_removed(users, configured, sent, monkeypatch, enabled):
+    monkeypatch.setattr(service, 'is_enabled', lambda: enabled)
     uid = users()
     with app.app_context():
         connect(uid, mode='off')
