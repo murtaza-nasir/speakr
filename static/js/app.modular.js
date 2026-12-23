@@ -4888,7 +4888,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const wn = config.whats_new;
                             if (wn && wn.enabled && wn.release && wn.seen !== wn.release && window.i18n?.items) {
                                 const available = window.i18n.keys ? window.i18n.keys('whatsNew.releases') : [wn.release];
-                                const releases = releasesToShow(available, wn.release, wn.seen)
+                                const releases = releasesToShow(available, wn.release, wn.seen, undefined, wn.features)
                                     .map((key) => ({ key, version: releaseVersion(key),
                                                      items: window.i18n.items('whatsNew.releases.' + key) }))
                                     .filter((release) => release.items.length);

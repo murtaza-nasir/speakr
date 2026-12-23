@@ -4817,8 +4817,7 @@
         "7": "Laden Sie eine Zusammenfassung als Markdown herunter, einzelne Antworten oder ganze Unterhaltungen unter „Ambrose fragen“ als Word-Dokument."
       },
       "0_10_21": {
-        "1": "Sie können Speakr über Single Sign-on mit Apps wie Open WebUI verbinden.",
-        "2": "Ambrose hat ein Werkzeug, um Personen nach Namen zu suchen."
+        "1": "Ambrose hat ein Werkzeug, um Personen nach Namen zu suchen."
       },
       "0_10_22": {
         "1": "Benachrichtigungen werden in den Farben Ihres Designs angezeigt. Fehlermeldungen bleiben sichtbar, bis Sie sie schließen, und jede Benachrichtigung hat eine Schaltfläche zum Schließen."
@@ -4842,43 +4841,24 @@
         "2": "Aufnahmelisten, Suche und Sammelaktionen sind in der gesamten App schneller.",
         "3": "Die Aufnahmeliste lädt beim Öffnen von Speakr schneller, und Hintergrundaktualisierungen pausieren, solange der Tab im Hintergrund ist."
       },
-      "0_12_7": {
-        "1": "Die API v1 gibt jetzt die gespeicherten Einstellungen und die vollständigen Tag-Einstellungen zurück, sodass die Android-App das Konto genau lädt.",
-        "2": "Die Funktionserkennung der API v1 meldet jetzt die Einstellungen für automatischen Export und automatische Verarbeitung des Servers."
-      },
       "0_12_8": {
-        "1": "SSO kann Zugriff und Administratorrechte jetzt über die Gruppen des Identitätsanbieters entscheiden.",
-        "2": "Administratoren können begrenzen, welche Dateiendungen an eine Aufnahme angehängt werden dürfen.",
-        "3": "Namen mit Großbuchstaben außerhalb von ASCII, etwa Namen mit Akzenten oder kyrillisch, werden in SQLite wieder gefunden.",
-        "4": "Beim Zusammenführen von Aufnahmen gelten jetzt das Limit von 20, die Löschberechtigung und das Speicherkontingent."
+        "1": "Namen mit akzentuierten oder kyrillischen Großbuchstaben werden in der Suche wieder gefunden."
       },
       "0_12_9": {
-        "1": "Eine Zusammenführung, bei der die Originale gelöscht werden, wird über ein API-Token nur mit dem Bereich delete akzeptiert.",
-        "2": "Sind Benutzernamen verborgen, sieht eine Person, die eine Aufnahme weitergeben darf, die Benutzernamen des Besitzers und der anderen Empfänger nicht mehr.",
-        "3": "Die Aufnahmenseite, die Suche, die Verarbeitungswarteschlange und die Systemstatistiken laden jetzt mit weniger Datenbankabfragen, und ein Auftrag, der einem anderen folgt, startet ohne Wartezeit."
-      },
-      "0_12_10": {
-        "1": "Die Anmeldung mit Benutzername und Passwort eines LDAP- oder Active-Directory-Servers ist möglich, sobald ein Administrator sie eingerichtet hat.",
-        "2": "Ein Token, das mit einem eingeschränkten API-Token erstellt wird, ist auf dessen Bereiche begrenzt."
-      },
-      "0_12_11": {
-        "1": "Playlist-Dateien wie .m3u8 werden beim Hochladen nicht mehr angenommen.",
-        "2": "Webhooks an Tailscale-Adressen werden nur zugestellt, wenn ein Administrator den Host erlaubt hat."
+        "1": "Die Aufnahmenseite, die Suche und die Verarbeitungswarteschlange sind schneller."
       },
       "0_12_12": {
         "1": "Um einer mit Ihnen geteilten Aufnahme ein Gruppen-Tag hinzuzufügen oder sie in einen Gruppenordner zu verschieben, ist jetzt die Berechtigung zum Weiterteilen erforderlich.",
-        "2": "Beim Zurücksetzen des Passworts werden alle API-Token des Kontos widerrufen. Bei einer normalen Passwortänderung ist dies eine Option.",
-        "3": "Sprecher können in der Android-App wieder zusammengeführt werden."
+        "2": "Sprecher können in der Android-App wieder zusammengeführt werden."
       },
       "0_12_13": {
-        "1": "Speakr öffnet sich mit weniger Anfragen, und die Suche sowie die Filter auf der Seite „Ambrose fragen“ sind schneller.",
+        "1": "Speakr öffnet sich schneller, und die Suche sowie die Filter auf der Seite „Ambrose fragen“ sind schneller.",
         "2": "Die geöffnete Aufnahme bleibt geöffnet, wenn die Aufnahmeliste aktualisiert wird, und Ergebnisse einer früheren Suche ersetzen keine neueren mehr.",
         "3": "In der Sprechblasenansicht werden andere Sprecher mit „me“ im Namen, etwa James, nicht mehr als Sie angezeigt.",
         "4": "Bei einer mit Ihnen geteilten Aufnahme werden nur die Tags und Ordner angeboten, die Sie verwenden können."
       },
       "0_12_14": {
-        "1": "Sie können in den Kontoeinstellungen einen Outlook-Kalender verbinden, damit ein Meeting-Bot zu den ausgewählten Besprechungen gesendet wird. Die Kalenderverbindung muss zuerst von einem Administrator eingerichtet werden.",
-        "2": "Meldungen auf der Kontoseite sind wie in der übrigen App gestaltet."
+        "1": "Sie können in den Kontoeinstellungen einen Outlook-Kalender verbinden, damit ein Meeting-Bot zu den ausgewählten Besprechungen gesendet wird."
       }
     }
   },

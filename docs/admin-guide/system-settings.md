@@ -321,7 +321,7 @@ Each incognito request has a folder of its own under `INCOGNITO_TEMP_DIR` (a var
 
 ## What's New After Updates
 
-After an update, each user sees a short list of the release's new features once, the next time they open Speakr. The list is closed with **Got it** and is not shown again on any of the user's devices. Accounts created after the update do not see it for that release.
+After an update, each user sees a short list of the release's new features once, the next time they open Speakr. The list is closed with **Got it** and is not shown again on any of the user's devices. Accounts created after the update do not see it for that release. Changes for administrators and for the API are described only in the [release notes](https://github.com/murtaza-nasir/speakr/releases).
 
 A user who missed several updates sees the lists of all releases since their last visit, newest first, up to five releases.
 

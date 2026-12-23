@@ -4817,8 +4817,7 @@
         "7": "Téléchargez un résumé en Markdown, et une réponse seule ou toute une conversation Demander à Ambrose en document Word."
       },
       "0_10_21": {
-        "1": "Vous pouvez connecter Speakr à des applications comme Open WebUI grâce à l'authentification unique.",
-        "2": "Ambrose dispose d'un outil pour rechercher des personnes par leur nom."
+        "1": "Ambrose dispose d'un outil pour rechercher des personnes par leur nom."
       },
       "0_10_22": {
         "1": "Les notifications sont affichées dans les couleurs de votre thème. Les messages d'erreur restent affichés jusqu'à ce que vous les fermiez, et chaque notification a un bouton de fermeture."
@@ -4842,43 +4841,24 @@
         "2": "Les listes d'enregistrements, la recherche et les actions groupées sont plus rapides dans toute l'application.",
         "3": "La liste des enregistrements se charge plus vite à l'ouverture de Speakr et les actualisations en arrière-plan se mettent en pause lorsque l'onglet est masqué."
       },
-      "0_12_7": {
-        "1": "L'API v1 renvoie désormais les préférences enregistrées et les réglages complets des étiquettes, pour que l'application Android charge le compte avec précision.",
-        "2": "La découverte des capacités de l'API v1 signale désormais l'exportation automatique et le traitement automatique du serveur."
-      },
       "0_12_8": {
-        "1": "Le SSO peut désormais décider de l'accès et des droits d'administrateur à partir des groupes du fournisseur d'identité.",
-        "2": "Les administrateurs peuvent limiter les extensions de fichiers pouvant être jointes à un enregistrement.",
-        "3": "Les noms avec des majuscules hors ASCII, comme les noms accentués ou en cyrillique, sont de nouveau trouvés sous SQLite.",
-        "4": "La fusion d'enregistrements applique désormais la limite de 20, la permission de suppression et le quota de stockage."
+        "1": "Les noms avec des majuscules accentuées ou cyrilliques sont de nouveau trouvés dans la recherche."
       },
       "0_12_9": {
-        "1": "Une fusion qui supprime les originaux n'est acceptée depuis un jeton API qu'avec la portée delete.",
-        "2": "Lorsque les noms d'utilisateur sont masqués, une personne pouvant partager un enregistrement ne voit plus les noms d'utilisateur du propriétaire ni des autres destinataires.",
-        "3": "La page d'enregistrement, la recherche, la file de traitement et les statistiques système se chargent désormais avec moins de requêtes de base de données, et une tâche qui en suit une autre démarre sans attente."
-      },
-      "0_12_10": {
-        "1": "La connexion avec l'identifiant et le mot de passe d'un serveur LDAP ou Active Directory est possible, une fois configurée par un administrateur.",
-        "2": "Un jeton créé avec un jeton API à portée limitée est limité aux portées de ce jeton."
-      },
-      "0_12_11": {
-        "1": "Les fichiers de liste de lecture, comme .m3u8, ne sont plus acceptés à l'import.",
-        "2": "Les webhooks vers des adresses Tailscale ne sont envoyés que si un administrateur a autorisé l'hôte."
+        "1": "La page d'enregistrement, la recherche et la file de traitement sont plus rapides."
       },
       "0_12_12": {
         "1": "La permission de repartage est désormais requise pour ajouter une étiquette de groupe à un enregistrement partagé avec vous ou pour le déplacer dans un dossier de groupe.",
-        "2": "Tous les jetons API d'un compte sont révoqués lorsque son mot de passe est réinitialisé. Pour un changement de mot de passe normal, c'est une option.",
-        "3": "Les intervenants peuvent de nouveau être fusionnés dans l'application Android."
+        "2": "Les intervenants peuvent de nouveau être fusionnés dans l'application Android."
       },
       "0_12_13": {
-        "1": "Speakr s'ouvre avec moins de requêtes, et la recherche ainsi que les filtres de la page d'Ambrose sont plus rapides.",
+        "1": "Speakr s'ouvre plus vite, et la recherche ainsi que les filtres de la page d'Ambrose sont plus rapides.",
         "2": "L'enregistrement ouvert reste ouvert lorsque la liste est mise à jour, et les résultats d'une recherche précédente ne remplacent plus les plus récents.",
         "3": "Dans la vue en bulles, les autres intervenants dont le nom contient « me », comme James, ne sont plus affichés comme étant vous.",
         "4": "Pour un enregistrement partagé avec vous, seuls les étiquettes et dossiers que vous pouvez utiliser sont proposés."
       },
       "0_12_14": {
-        "1": "Vous pouvez connecter un calendrier Outlook dans les paramètres du compte afin qu’un bot soit envoyé aux réunions choisies. Un administrateur doit d’abord configurer la connexion au calendrier.",
-        "2": "Les messages de la page du compte ont la même présentation que dans le reste de l’application."
+        "1": "Vous pouvez connecter un calendrier Outlook dans les paramètres du compte afin qu’un bot soit envoyé aux réunions choisies."
       }
     }
   },

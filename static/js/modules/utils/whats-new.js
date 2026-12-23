@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW_MAX_RELEASES = 5;
 
+/**
+ * Releases whose notes are about a feature that not every user has. The notes
+ * are for users: changes for administrators and API clients belong in the
+ * release notes on GitHub.
+ */
+export const RELEASE_REQUIRES = { '0_12_14': 'meeting_calendar' };
+
 const KEY_RE = /^\d+_\d+_\d+$/;
 const isKey = (key) => KEY_RE.test(String(key || ''));
 const parts = (key) => String(key).split('_').map(Number);
@@ -19,11 +26,12 @@ export function compareReleaseKeys(a, b) {
     return 0;
 }
 
-export function releasesToShow(available, current, seen, max = WHATS_NEW_MAX_RELEASES) {
+export function releasesToShow(available, current, seen, max = WHATS_NEW_MAX_RELEASES, features = {}) {
     if (!isKey(current)) return [];
     return [...new Set(available || [])]
         .filter(isKey)
         .filter((key) => compareReleaseKeys(key, current) <= 0)
+        .filter((key) => !RELEASE_REQUIRES[key] || features?.[RELEASE_REQUIRES[key]] === true)
         .filter((key) => !isKey(seen) || compareReleaseKeys(key, seen) > 0)
         .sort((a, b) => compareReleaseKeys(b, a))
         .slice(0, max);

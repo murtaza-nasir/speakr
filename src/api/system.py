@@ -439,11 +439,14 @@ def get_config():
             from flask_login import current_user
             if current_user and current_user.is_authenticated:
                 from src.config.version import get_version, release_key
+                from src.services.meeting_calendar import service as meeting_calendar
                 payload['whats_new'] = {
                     'enabled': bool(SystemSetting.get_setting('show_whats_new', True)),
                     'release': release_key(),
                     'version': get_version(),
                     'seen': current_user.whats_new_seen,
+                    # Notes about a feature are shown only to users who have it.
+                    'features': {'meeting_calendar': meeting_calendar.available_for(current_user)},
                 }
         except Exception as e:
             current_app.logger.warning(f"Could not read the What's new state: {e}")

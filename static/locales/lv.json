@@ -4817,8 +4817,7 @@
         "7": "Kopsavilkumu var lejupielādēt kā Markdown, bet atsevišķas atbildes vai veselas sarunas ar asistentu Ambrose — kā Word dokumentus."
       },
       "0_10_21": {
-        "1": "Speakr var savienot ar tādām lietotnēm kā Open WebUI, izmantojot vienoto pierakstīšanos (SSO).",
-        "2": "Ambrose ir rīks, ar ko meklēt cilvēkus pēc vārda."
+        "1": "Ambrose ir rīks, ar ko meklēt cilvēkus pēc vārda."
       },
       "0_10_22": {
         "1": "Paziņojumi tiek rādīti dizaina krāsās. Kļūdu paziņojumi paliek ekrānā līdz aizvēršanai, un katram paziņojumam ir aizvēršanas poga."
@@ -4842,43 +4841,24 @@
         "2": "Ierakstu saraksti, meklēšana un masveida darbības visā lietotnē darbojas ātrāk.",
         "3": "Atverot Speakr, ierakstu saraksts ielādējas ātrāk, un fona atjauninājumi tiek apturēti, kamēr cilne ir paslēpta."
       },
-      "0_12_7": {
-        "1": "API v1 tagad atgriež saglabātos iestatījumus un pilnus birku iestatījumus, lai Android lietotne precīzi ielādētu kontu.",
-        "2": "API v1 spēju atklāšana tagad ziņo par servera automātisko eksportu un automātisko apstrādi."
-      },
       "0_12_8": {
-        "1": "SSO tagad var lemt par piekļuvi un administratora tiesībām pēc identitātes nodrošinātāja grupām.",
-        "2": "Administratori var ierobežot, kādu failu paplašinājumus drīkst pievienot ierakstam.",
-        "3": "Vārdi ar lielajiem burtiem ārpus ASCII, piemēram, ar diakritiku vai kirilicā, SQLite atkal tiek atrasti.",
-        "4": "Ierakstu apvienošanā tagad tiek ievērots limits 20, dzēšanas atļauja un glabāšanas kvota."
+        "1": "Meklēšanā atkal tiek atrasti vārdi ar lielajiem burtiem ar diakritiskajām zīmēm vai kirilicā."
       },
       "0_12_9": {
-        "1": "Apvienošana, kas dzēš oriģinālus, no API tokena tiek pieņemta tikai ar tvērumu delete.",
-        "2": "Kamēr lietotājvārdi ir paslēpti, persona, kas drīkst ierakstu kopīgot tālāk, vairs neredz īpašnieka un citu saņēmēju lietotājvārdus.",
-        "3": "Ieraksta lapa, meklēšana, apstrādes rinda un sistēmas statistika tagad ielādējas ar mazāk datubāzes vaicājumiem, un darbs, kas seko citam, sākas bez gaidīšanas."
-      },
-      "0_12_10": {
-        "1": "Var pierakstīties ar LDAP vai Active Directory servera lietotājvārdu un paroli, kad administrators to ir iestatījis.",
-        "2": "Tokenam, kas izveidots ar ierobežotu API tokenu, ir pieejami tikai šī tokena tvērumi."
-      },
-      "0_12_11": {
-        "1": "Atskaņošanas sarakstu faili, piemēram, .m3u8, augšupielādē vairs netiek pieņemti.",
-        "2": "Webhook ziņojumi uz Tailscale adresēm tiek piegādāti tikai tad, ja administrators ir atļāvis resursdatoru."
+        "1": "Ieraksta lapa, meklēšana un apstrādes rinda ir ātrākas."
       },
       "0_12_12": {
         "1": "Lai ar jums kopīgotam ierakstam pievienotu grupas birku vai pārvietotu to uz grupas mapi, tagad ir nepieciešama atļauja kopīgot tālāk.",
-        "2": "Atiestatot konta paroli, visi tā API tokeni tiek atsaukti. Parastā paroles maiņā tā ir izvēles iespēja.",
-        "3": "Android lietotnē runātājus atkal var apvienot."
+        "2": "Android lietotnē runātājus atkal var apvienot."
       },
       "0_12_13": {
-        "1": "Speakr atveras ar mazāk pieprasījumiem, un meklēšana un filtri Ambrose lapā ir ātrāki.",
+        "1": "Speakr atveras ātrāk, un meklēšana un filtri Ambrose lapā ir ātrāki.",
         "2": "Atvērtais ieraksts paliek atvērts, kad ierakstu saraksts tiek atjaunināts, un agrākas meklēšanas rezultāti vairs neaizstāj jaunākos.",
         "3": "Burbuļu skatā citi runātāji, kuru vārdā ir “me”, piemēram, James, vairs netiek rādīti kā jūs.",
         "4": "Ar jums kopīgotam ierakstam tiek piedāvātas tikai tās birkas un mapes, kuras varat izmantot."
       },
       "0_12_14": {
-        "1": "Konta iestatījumos varat savienot Outlook kalendāru, lai uz jūsu izvēlētajām sapulcēm tiktu nosūtīts sapulču bots. Kalendāra savienojums vispirms jāiestata administratoram.",
-        "2": "Paziņojumiem konta lapā ir tāds pats izskats kā pārējā lietotnē."
+        "1": "Konta iestatījumos varat savienot Outlook kalendāru, lai uz jūsu izvēlētajām sapulcēm tiktu nosūtīts sapulču bots."
       }
     }
   },

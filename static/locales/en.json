@@ -4817,8 +4817,7 @@
         "7": "Download a summary as Markdown, and single answers or whole Ask Ambrose conversations as Word documents."
       },
       "0_10_21": {
-        "1": "You can connect Speakr to apps such as Open WebUI through single sign-on.",
-        "2": "Ambrose has a tool to search for people by name."
+        "1": "Ambrose has a tool to search for people by name."
       },
       "0_10_22": {
         "1": "Notifications are shown in the colors of your theme. Error messages are kept on screen until you close them, and every notification has a close button."
@@ -4842,43 +4841,24 @@
         "2": "Recording lists, search and bulk actions are faster across the app.",
         "3": "The recording list loads sooner when you open Speakr, and background refreshes pause while the tab is hidden."
       },
-      "0_12_7": {
-        "1": "API v1 now returns your saved preferences and full tag settings, so the Android app loads your account accurately.",
-        "2": "Capability discovery over API v1 now reports the automatic export and automatic processing flags of your server."
-      },
       "0_12_8": {
-        "1": "SSO can now decide access and administrator rights from the groups of your identity provider.",
-        "2": "Administrators can limit which file extensions may be attached to a recording.",
-        "3": "Names with capital letters outside ASCII, such as accented or Cyrillic names, are found again on SQLite.",
-        "4": "Merging recordings now enforces the limit of 20, your delete permission and your storage quota."
+        "1": "Names with accented or Cyrillic capital letters are found again in search."
       },
       "0_12_9": {
-        "1": "A merge that deletes the originals is accepted from an API token only with the delete scope.",
-        "2": "While usernames are hidden, a recipient who may share a recording onward no longer sees the usernames of the owner or the other recipients.",
-        "3": "The recording page, search, the processing queue and the system statistics now load with fewer database queries, and a job that follows another starts without waiting."
-      },
-      "0_12_10": {
-        "1": "You can sign in with the login and password of an LDAP or Active Directory server, once an administrator has set this up.",
-        "2": "A token that is created with a scoped API token is limited to the scopes of that token."
-      },
-      "0_12_11": {
-        "1": "Playlist files, such as .m3u8, are no longer accepted as uploads.",
-        "2": "Webhooks to Tailscale addresses are delivered only when an administrator has allowed the host."
+        "1": "The recording page, search and the processing queue are faster."
       },
       "0_12_12": {
         "1": "Re-share permission is now required to add a group tag to a recording that was shared with you, or to move the recording into a group folder.",
-        "2": "All API tokens of an account are revoked when its password is reset. For a normal password change, this is an option.",
-        "3": "Speakers can be merged again in the Android app."
+        "2": "Speakers can be merged again in the Android app."
       },
       "0_12_13": {
-        "1": "Speakr is opened with fewer requests, and search and the filters on the Ask Ambrose page are faster.",
+        "1": "Speakr opens faster, and search and the filters on the Ask Ambrose page are faster.",
         "2": "The open recording stays open when the recording list is updated, and newer search results are no longer replaced by those of an earlier search.",
         "3": "In the bubble view, other speakers with \"me\" in their name, such as James, are no longer shown as you.",
         "4": "For a recording that was shared with you, only the tags and folders that you can use are offered."
       },
       "0_12_14": {
-        "1": "You can connect an Outlook calendar in the account settings to have a meeting bot sent to the meetings you choose. An administrator must set up the calendar connection first.",
-        "2": "Messages on the account page have the same design as in the rest of the app."
+        "1": "You can connect an Outlook calendar in the account settings to have a meeting bot sent to the meetings you choose."
       }
     }
   },

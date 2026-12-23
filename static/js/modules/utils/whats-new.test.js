@@ -21,6 +21,13 @@ describe('releasesToShow', () => {
     it('caps the number of releases', () => {
         expect(releasesToShow(ALL, '0_11_0', null, 2)).toEqual(['0_11_0', '0_10_22']);
     });
+    it('shows the notes about the calendar only to users who have it', () => {
+        const all = ['0_12_13', '0_12_14'];
+        expect(releasesToShow(all, '0_12_14', '0_12_12', 5, { meeting_calendar: true })).toEqual(['0_12_14', '0_12_13']);
+        expect(releasesToShow(all, '0_12_14', '0_12_12', 5, { meeting_calendar: false })).toEqual(['0_12_13']);
+        expect(releasesToShow(all, '0_12_14', '0_12_12')).toEqual(['0_12_13']);
+        expect(releasesToShow(all, '0_12_14', '0_12_13')).toEqual([]);
+    });
     it('compares numerically, not as text', () => {
         expect(compareReleaseKeys('0_10_9', '0_10_20')).toBeLessThan(0);
         expect(releasesToShow(['0_10_9', '0_10_20', 'x'], '0_10_20', null)).toEqual(['0_10_20', '0_10_9']);
