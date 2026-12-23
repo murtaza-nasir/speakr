@@ -570,6 +570,43 @@ def test_a_wrong_correction_rule_is_marked_on_its_row_and_nothing_is_sent(browse
         rules.restore()
 
 
+@pytest.mark.parametrize("width,height", [(1400, 900), (390, 844)])
+def test_a_failure_shows_the_toast_of_the_app_clear_of_the_header(browser, width, height):
+    """The account page shows the toasts of the main page (toast.js): at the
+    bottom, never over the buttons of the header, an error until it is closed."""
+    rules = Rules(browser, {"width": width, "height": height})
+    page = rules.page
+    try:
+        rules.clear()
+        rules.add("Acme", "")
+        rules.click_save()
+        toast = page.locator("#toastContainer .toast--error")
+        playwright_api.expect(toast).to_have_count(1)
+        playwright_api.expect(toast.locator(".toast__body")).to_have_text(en("account.correctionsErrorFix"))
+        assert toast.get_attribute("role") == "alert"
+        page.wait_for_timeout(500)  # the entry transition
+        if SHOTS:
+            page.screenshot(path=os.path.join(SHOTS, f"account-toast-{width}.png"))
+        box = toast.bounding_box()
+        # Above the bar with the Save button, which an error would block until it is closed
+        footer = page.locator("#content-prompts .tab-footer").bounding_box()
+        assert box["y"] > height / 2 and box["y"] + box["height"] <= footer["y"]
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width
+
+        # The same failure again is counted, not stacked.
+        rules.click_save()
+        playwright_api.expect(toast).to_have_count(1)
+        playwright_api.expect(toast.locator(".toast__count")).to_be_visible()
+
+        page.wait_for_timeout(3500)
+        playwright_api.expect(toast).to_be_visible()
+        toast.locator(".toast__close").click()
+        playwright_api.expect(toast).to_have_count(0)
+        assert not rules.posts, "a wrong rule was sent"
+    finally:
+        rules.restore()
+
+
 def test_a_correction_rule_the_server_refuses_is_marked_on_its_row(browser):
     """The server repeats the checks. Its answer names the line; the page
     shows the message on that row and keeps the edit."""

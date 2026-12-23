@@ -12,6 +12,7 @@ import {
 import { parseServerInstant } from '../modules/utils/server-instant.js';
 import { initMeetingCalendar } from './meeting-calendar.js';
 import { fetchSystemInfo, updateFooterVersion } from '../modules/utils/system-info.js';
+import { showToast as showAppToast } from '../modules/utils/toast.js';
 
 const pageData = JSON.parse(document.getElementById('account-bootstrap').textContent);
 
@@ -5627,33 +5628,10 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
         });
 
+        // The toasts of the app (static/js/modules/utils/toast.js): an error
+        // stays until it is closed, everything else goes by itself.
         function showToast(message, type = 'info') {
-            // Simple toast notification
-            const toast = document.createElement('div');
-            toast.className = `fixed top-4 right-4 px-4 py-2 rounded-md text-white z-50 ${
-                type === 'success' ? 'bg-green-600' :
-                type === 'error' ? 'bg-red-600' :
-                'bg-blue-600'
-            }`;
-            toast.style.cursor = 'pointer';
-            toast.textContent = message;
-            document.body.appendChild(toast);
-
-            // Function to dismiss the toast
-            const dismissToast = () => {
-                if (toast.parentNode) {
-                    toast.remove();
-                }
-            };
-
-            // Add click handler to dismiss toast
-            toast.addEventListener('click', () => {
-                clearTimeout(timeoutId);
-                dismissToast();
-            });
-
-            // Auto-dismiss after 3 seconds
-            const timeoutId = setTimeout(dismissToast, 3000);
+            showAppToast(message, undefined, undefined, type);
         }
     });
     

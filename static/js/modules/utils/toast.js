@@ -156,10 +156,10 @@ const translate = (key, fallback) => {
 
 const PHONE_QUERY = '(max-width: 767px)';
 // What a toast must not cover at the bottom of a phone screen
-// (and the buttons at the foot of an open dialog)
-const PHONE_BOTTOM = '[data-mobile-player], [data-mobile-bottom-nav], [data-phone-composer], [data-queue-strip], [data-phone-new], [data-bulk-bar], .modal-footer';
+// (and the buttons at the foot of an open dialog or of an account or admin tab)
+const PHONE_BOTTOM = '[data-mobile-player], [data-mobile-bottom-nav], [data-phone-composer], [data-queue-strip], [data-phone-new], [data-bulk-bar], .tab-footer, .modal-footer';
 // The same for the reading area of a desktop page
-const DESKTOP_BOTTOM = '[data-toast-avoid], .assistant-composer, .desk-statusbar, .modal-footer';
+const DESKTOP_BOTTOM = '[data-toast-avoid], .assistant-composer, .desk-statusbar, .tab-footer, .modal-footer';
 const MAX_WIDTH = 420;
 const READING_AREA = '[data-toast-area], main';
 
