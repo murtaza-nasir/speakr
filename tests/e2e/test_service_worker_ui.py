@@ -98,7 +98,7 @@ def browser():
 def session_cookies(browser):
     """One sign-in through the form for each test; every test starts a
     browser profile of its own from its cookies. One sign-in cannot be
-    shared across the file: signing out ends every session of the account,
+    shared across the file: signing out can end every session of the account,
     cookies copied into another profile included."""
     ctx = browser.new_context(locale="en-US")
     page = ctx.new_page()

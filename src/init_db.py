@@ -803,6 +803,10 @@ def _run_migrations(app, engine):
         # Raised when the password is set, to end the account's sign-ins (#437)
         add_column('user', 'session_version', 'INTEGER')
 
+        # Whether a sign-out ends every browser session of the account; NULL
+        # (existing accounts) follows the setting sign_out_everywhere
+        add_column('user', 'sign_out_everywhere', 'BOOLEAN')
+
         # Storage quota in megabytes (#413)
         add_column('user', 'storage_quota_mb', 'INTEGER')
 

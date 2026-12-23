@@ -497,6 +497,39 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                 autoSummarizationToggle.addEventListener('change', updateAutoSummarization);
             }
 
+            // "Sign out of all browsers when I sign out": saved when it is
+            // changed. A refused or failed save puts the switch back.
+            const signOutEverywhereToggle = document.getElementById('signOutEverywhereToggle');
+            if (signOutEverywhereToggle && !signOutEverywhereToggle.disabled) {
+                signOutEverywhereToggle.addEventListener('change', async () => {
+                    const enabled = signOutEverywhereToggle.checked;
+                    const failed = tf('account.signOutEverywhereFailed', 'Couldn\'t save this setting. Reload the page and try again.');
+                    const body = new FormData();
+                    body.append('sign_out_everywhere', enabled ? 'true' : 'false');
+                    signOutEverywhereToggle.disabled = true;
+                    try {
+                        const response = await fetch('/account', {
+                            method: 'POST',
+                            headers: {
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRFToken': document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || ''
+                            },
+                            body,
+                            credentials: 'same-origin'
+                        });
+                        // A session that has ended is answered with the sign-in page, not with JSON.
+                        const data = await response.json().catch(() => null);
+                        if (!response.ok || !data || !data.success) throw new Error((data && data.error) || failed);
+                        showToast(tf('account.preferencesSaved', 'Preferences saved'), 'success');
+                    } catch (error) {
+                        signOutEverywhereToggle.checked = !enabled;
+                        showToast(error instanceof TypeError ? failed : error.message, 'error');
+                    } finally {
+                        signOutEverywhereToggle.disabled = false;
+                    }
+                });
+            }
+
             // Setup merge modal event listeners
             const closeMergeModalBtn = document.getElementById('closeMergeModal');
             const cancelMergeBtn = document.getElementById('cancelMergeBtn');
