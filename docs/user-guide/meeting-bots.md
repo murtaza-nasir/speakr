@@ -18,6 +18,19 @@ Your administrator sets up the meeting-bot service and turns the feature on for 
 
 The meeting view opens, and the bot joins the meeting.
 
+### When a bot is already in the meeting
+
+One bot is sent to a meeting, also when several people in the meeting use Speakr. If another person has already sent a bot, the message "A bot is already in this meeting" is shown after you select **Start**. It does not say who sent the bot. Select **Join the request** to receive the recording as well. The bot keeps the name it joined with, and your title, tags and notes stay your own.
+
+After the meeting, the recording belongs to the organizer of the meeting if the organizer asked for the bot and has connected a calendar. Otherwise it belongs to the first person who asked. It is shared with everybody else who asked:
+
+- You can edit the shared recording. The owner can change or end the share, as for any other share.
+- The title, the folder and the group tags are those of the owner.
+- Your notes become your personal notes on the recording, and your personal tags are added for you alone.
+- The recording is listed when its transcript is ready. Before that, it can be opened from the processing queue.
+
+Depending on the settings of your server, you receive a separate recording of your own instead, with your title, folder, tags and notes.
+
 ## Admitting the bot
 
 Most meetings hold a guest in the lobby or waiting room. While the bot waits, the meeting view shows **Waiting to be admitted** and the bot's name. Someone in the meeting admits it in the same way as any other guest. The recording starts when the bot is in the meeting.
@@ -32,14 +45,14 @@ The meeting view follows the bot while it works:
 - **Recording.** A red dot and the time since the recording started.
 - **Notes.** A notes field in Markdown. The notes are saved while you type and become the notes of the recording. They can be changed until the recording is stored; after that, they are edited in the recording.
 - **Back.** Returns to your library. The bot keeps recording.
-- **Leave meeting.** Makes the bot leave after a confirmation. The audio recorded so far is kept.
+- **Leave meeting.** Makes the bot leave after a confirmation. The audio recorded so far is kept. If other people also asked for the bot, only your own request ends: the bot stays until all of them have left, and you still receive the recording.
 - **Open recording.** Opens the new recording when it is ready.
 
 To return to the meeting view, open the processing queue and select the meeting under **Meetings**.
 
 ## After the meeting
 
-The bot leaves when you select **Leave meeting**, when the meeting ends, or after the time limit your administrator set (three hours by default). When everyone leaves without ending the meeting for all, the call is still open. The bot then usually leaves after about 10 minutes of silence, or after a different time set by your administrator. In a Teams call, the bot can stay until the time limit. To get the recording sooner, end the meeting for everyone or select **Leave meeting**. The meeting then moves from **Meetings** to **Recently finished** in the processing queue, and a message is shown when the recording is in your library.
+The bot leaves when everybody who asked for it has selected **Leave meeting**, when the meeting ends, or after the time limit your administrator set (three hours by default). When everyone leaves without ending the meeting for all, the call is still open. The bot then usually leaves after about 10 minutes of silence, or after a different time set by your administrator. In a Teams call, the bot can stay until the time limit. To get the recording sooner, end the meeting for everyone or select **Leave meeting**. The meeting then moves from **Meetings** to **Recently finished** in the processing queue, and a message is shown when the recording is in your library.
 
 The recording has the title you entered, or "<Platform> meeting <date and time>" until a title is generated from the transcript. The meeting date, the tags, the folder and your notes are set. The transcript and the summary follow as with an upload; while the transcript is made, the Transcript tab shows the progress.
 
@@ -56,7 +69,7 @@ A failed bot is listed under **Failed** in the processing queue, with the reason
 | Could not join the meeting | The platform refused the bot before the lobby. Google Meet often refuses bots in this way. |
 | Error of the meeting bot service | The service failed. Your administrator can check it. |
 
-The form can also refuse to send a bot, for example when you already have a bot in a meeting, when all bots of the server are in use, or when your storage or monthly transcription budget is used up. The message names the reason.
+The form can also refuse to send a bot, for example when you already have a bot in another meeting, when the bot is just leaving this meeting, when all bots of the server are in use, or when your storage or monthly transcription budget is used up. The message names the reason.
 
 ## Your defaults
 
@@ -75,7 +88,7 @@ When the calendar connection has been set up by your administrator, you can conn
     - **Only meetings with a keyword**: the keyword is in the subject or the text, and you accepted or organize the meeting. The default keyword is `#speakr`.
 3. Check the list under **Coming meetings**. The list shows the meetings of the next hours, with the organizer, the attendees and whether a bot will be sent. For a large meeting, click **+N more** to see all attendees. To make an exception for a single meeting, select **Send the bot** or **No bot**.
 
-The meeting link is taken from the online meeting of the event, or else from the location or the text. Bots are not sent to meetings without a link to a supported platform, or to cancelled or declined meetings. For a moved meeting, the bot is sent at the new time. When a colleague has also connected a calendar, a separate bot is sent to the same meeting for the colleague.
+The meeting link is taken from the online meeting of the event, or else from the location or the text. Bots are not sent to meetings without a link to a supported platform, or to cancelled or declined meetings. For a moved meeting, the bot is sent at the new time. When a colleague has also chosen the bot for the same meeting, one bot is sent for both of you, and both of you receive the recording (see [When a bot is already in the meeting](#when-a-bot-is-already-in-the-meeting)).
 
 The limits are the same as for a bot sent by hand: the number of bots at the same time for one user and for the server, your storage and your transcription budget. When your previous meeting is still being recorded, another attempt is made every minute until 15 minutes after the start.
 

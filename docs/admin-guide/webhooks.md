@@ -23,7 +23,7 @@ or programmatically via the `/api/v1/webhooks` API.
 | `recording.deleted` | Recording removed | `recording_id`, `title` |
 | `recording.share.created` | A public share link was created | `recording_id`, `share_id`, `share_summary`, `share_notes`, `share_attachments` |
 | `recording.share.revoked` | A public share link was revoked | `recording_id`, `share_id`, `share_summary`, `share_notes`, `share_attachments` |
-| `meeting_bot.started` | A meeting bot was sent to a meeting | `bot_id`, `platform`, `title`, `state` |
+| `meeting_bot.started` | A meeting bot was sent to a meeting, or the user joined the request for a bot that was already there | `bot_id`, `platform`, `title`, `state` |
 | `meeting_bot.recording` | A meeting bot started recording | `bot_id`, `platform`, `title`, `state`, `recording_started_at` |
 | `meeting_bot.ended` | A meeting bot left its meeting; `recording.created` follows when the audio is stored | `bot_id`, `platform`, `title`, `state`, `recording_started_at`, `ended_at` |
 | `meeting_bot.failed` | A meeting bot ended without a recording | `bot_id`, `platform`, `title`, `state`, `failure_reason`, `ended_at` |

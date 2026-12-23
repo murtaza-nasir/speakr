@@ -74,8 +74,10 @@ With media on S3 storage, a request is answered with a redirect to the storage. 
 | `recording.trimmed` | A trim of the audio and the transcript of a recording was started | `start` and `end` (seconds of the audio before the trim), `removed_segments` |
 | `recording.merged` | Recordings were merged into a new recording | `count`: the number of source recordings |
 | `meeting_bot.created` | A meeting bot was sent to a meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
+| `meeting_bot.joined` | A user joined the request for a bot that was already in the meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
+| `meeting_bot.released` | A user left a meeting whose bot stays for other users who asked for it | `bot_id`, `platform` |
 | `meeting_bot.left` | A user made a meeting bot leave its meeting | `bot_id`, `platform` |
-| `meeting_bot.failed` | A meeting bot ended without a recording, recorded with the actor `system` | `bot_id`, `platform`, `reason` |
+| `meeting_bot.failed` | A meeting bot ended without a recording, recorded once for each user who asked for the bot, with the actor `system` | `bot_id`, `platform`, `reason` |
 | `calendar.connected` | A user connected a calendar for meeting bots | `provider` |
 | `calendar.disconnected` | A user disconnected the calendar, or it was removed when an SSO or LDAP identity was linked to the account for the first time (then with the actor `system`), or when an administrator withdrew the permission to record meetings with the bot | `provider`, `reason` (`user`, `account_linked` or `permission_withdrawn`) |
 | `calendar.reauth_required` | The provider no longer accepted the stored token; the user has to connect again. Recorded with the actor `system` | `provider` |

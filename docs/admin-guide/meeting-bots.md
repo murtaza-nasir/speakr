@@ -1,6 +1,6 @@
 # Meeting bots
 
-A meeting bot joins a Teams, Zoom, Google Meet or Webex meeting under a visible name, records the audio and leaves. The audio is stored as a new recording of the user who sent the bot and goes through the normal transcription and summary steps, with the meeting date and the platform filled in. The user's side is described in [Recording meetings with a bot](../user-guide/meeting-bots.md).
+A meeting bot joins a Teams, Zoom, Google Meet or Webex meeting under a visible name, records the audio and leaves. One bot is sent to a meeting, also when several users ask for it. The audio is stored as a new recording of the user who sent the bot and goes through the normal transcription and summary steps, with the meeting date and the platform filled in. The user's side is described in [Recording meetings with a bot](../user-guide/meeting-bots.md).
 
 Speakr does not run the bot itself. Each bot needs a headless browser or a platform SDK, up to 4 CPU cores and 4 GiB of memory, and the platforms change their web clients often. Speakr therefore connects to a self-hosted meeting-bot service that the administrator runs, in the same way as it connects to a transcription service. Two services are supported:
 
@@ -184,8 +184,29 @@ These apply without a restart. A saved value takes precedence over the environme
 | `meeting_bot_max_per_user` | `MEETING_BOT_MAX_PER_USER` | 1 | Bots in meetings at the same time for one user |
 | `meeting_bot_default_name` | `MEETING_BOT_DEFAULT_NAME` | Speakr recorder | The bot name the form starts with when the user set none |
 | `meeting_bot_image` | `MEETING_BOT_IMAGE` | on | Whether the bot shows the Speakr picture as its camera image (Attendee) |
+| `meeting_bot_shared_recording` | `MEETING_BOT_SHARED_RECORDING` | on | Whether users who ask for a bot in the same meeting get one shared recording, or a separate recording each (see [Several users in one meeting](#several-users-in-one-meeting)) |
 
 Before a bot is sent, the user's storage quota, the monthly transcription budget and the two concurrency limits are checked. A refused request names the reason in the form.
+
+### Several users in one meeting
+
+One bot is in a meeting at a time, whatever the number of users who ask for it. The second user sees that a bot is already in the meeting, but not who sent it, and can join the request. A request from a connected calendar joins by itself. Only users with the permission **Can record meetings with the bot** can join.
+
+| | `meeting_bot_shared_recording` on (default) | off |
+|---|---|---|
+| Recordings | One, shared with everybody who asked | One for each user who asked, from the same audio |
+| Owner | The organizer of the meeting if the organizer asked, otherwise the first user who asked | Each user |
+| Transcription, storage and budget | Once, counted for the owner | For each user separately |
+| Title, folder, tags and notes | Those of the owner. Notes and personal tags of the others stay personal; their folder and group tags are not applied | Those of each user |
+
+- The shares are ordinary internal shares with permission to edit and without permission to share. The owner can change or end them. They are recorded in the audit log as `share.internal.created` with the actor `system`.
+- Internal sharing (`enable_internal_sharing`) must be on for a shared recording. While it is off, each user gets a separate recording.
+- The organizer is known only from the connected calendar of the user. The owner is decided once, when the audio is ready, and does not change afterwards.
+- **Leave meeting** ends the request of one user. The bot leaves when nobody who asked needs it any more, when the meeting ends or at the time limit.
+- A joined request does not count toward `meeting_bot_max_concurrent`. It counts toward `meeting_bot_max_per_user` until the user leaves.
+- The bot has the name that the first user chose, and the chat notice names the first user.
+
+The meeting is recognized from the platform and the meeting ID in the link, so links with a different passcode, host or tenant lead to the same bot. A Teams meeting has two kinds of links, with a thread ID and with a number, and nothing in them shows that they belong together. For two such links, two bots can be sent. If the second bot is refused by the meeting-bot service because the first one is in the meeting, the second user is offered to join the request.
 
 ### Jobs and monitoring
 
@@ -193,7 +214,7 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 
 ## Outlook calendar
 
-Users with permission to send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. The next hours of the calendar are then read every minute, and a bot is sent about a minute before each chosen meeting. Each user can choose all online meetings that they accepted or organize, only meetings that they organize, only accepted meetings organized inside the organization, or accepted meetings with a keyword. In every mode, a bot is sent to a meeting that someone else organizes only after the user has accepted the invitation, or has switched on the bot for that meeting. The permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording is added to the account of the calendar's owner.
+Users with permission to send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. The next hours of the calendar are then read every minute, and a bot is sent about a minute before each chosen meeting. Each user can choose all online meetings that they accepted or organize, only meetings that they organize, only accepted meetings organized inside the organization, or accepted meetings with a keyword. In every mode, a bot is sent to a meeting that someone else organizes only after the user has accepted the invitation, or has switched on the bot for that meeting. The permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording is added to the account of the calendar's owner. When the same meeting is chosen in the calendars of several users, one bot is sent for all of them (see [Several users in one meeting](#several-users-in-one-meeting)).
 
 ### App registration in Microsoft Entra ID
 
@@ -236,12 +257,12 @@ The steps above are for work and school accounts of one organization. For person
 
 - Sign-in is the OAuth 2.0 authorization code flow with PKCE. The refresh token is stored encrypted, with a key derived from `SECRET_KEY`. After a change of `SECRET_KEY`, every user must connect again.
 - When a token is no longer accepted by Microsoft (after revocation, a long pause or a password reset), **Connect again** is shown to the user and `calendar.reauth_required` is recorded in the audit log.
-- The `calendarView` of the user's default calendar is read from Microsoft Graph, for the coming `MEETING_CALENDAR_LOOKAHEAD_HOURS`. The meeting link is taken from the online meeting of the event, or else from the location or the text. Only links to the platform hosts of meeting bots are accepted. Meeting links are not stored or logged.
+- The `calendarView` of the user's default calendar is read from Microsoft Graph, for the coming `MEETING_CALENDAR_LOOKAHEAD_HOURS`. The meeting link is taken from the online meeting of the event, or else from the location or the text. Only links to the platform hosts of meeting bots are accepted. Meeting links are not stored or logged. To recognize the same meeting in several calendars, a keyed hash of the meeting ID is stored, from which the link cannot be read.
 - For the list of coming meetings, the title, the time, the organizer and the attendees of each meeting are stored. Attendees are stored by name, or by address when the name is missing, and rooms are left out. These details are visible only to the owner of the calendar. The details are removed a week after the meeting, and at once when the calendar is disconnected, the permission to record meetings is withdrawn or the account is deleted. They are not written to the log or the audit log.
 - At most 500 events of a calendar are read in one pass, the earliest first. Meetings beyond this limit are not treated as removed, and are read in a later pass.
-- One bot is sent per meeting and calendar. When the same meeting is chosen in the calendars of several users, a separate bot is sent and a separate recording is made for each of them. For a moved meeting, the bot is sent at the new start. Bots are not sent to cancelled, declined or removed meetings. After a temporary refusal, for example because of the bot limits or an unavailable service, another attempt is made on every pass until 15 minutes after the start.
+- One bot is sent per meeting. When the same meeting is chosen in the calendars of several users, the first calendar sends the bot and the others join the request. All of them receive the recording. For a moved meeting, the bot is sent at the new start. Bots are not sent to cancelled, declined or removed meetings. After a temporary refusal, for example because of the bot limits or an unavailable service, another attempt is made on every pass until 15 minutes after the start.
 - When three bots in a row were not admitted to a series, the series is paused (`calendar.series_paused`) until the user resumes the series.
-- Each bot is recorded in the audit log as `meeting_bot.created` with `origin` `calendar`.
+- Each bot is recorded in the audit log as `meeting_bot.created` with `origin` `calendar`, and each joined request as `meeting_bot.joined`.
 
 ## Troubleshooting
 
@@ -250,6 +271,7 @@ The steps above are for work and school accounts of one organization. For person
 | **Test connection** fails | `MEETING_BOT_API_URL` is not reachable from inside the Speakr container, or the key is wrong. Vexa's API documentation at `<MEETING_BOT_API_URL>/docs` loads from inside the container when the address is right: `docker exec <speakr container> python -c "import urllib.request as u; print(u.urlopen('<MEETING_BOT_API_URL>/docs').status)"`. |
 | A user sees no **Record a meeting** tab | `MEETING_BOT_PROVIDER` is empty, or the user does not have **Can record meetings with the bot**, or `MEETING_BOT_API_URL` is empty or was refused. In the last case the log has a line that begins with `MEETING_BOT_API_URL was refused:`. |
 | "All meeting bots of this server are in use" | `meeting_bot_max_concurrent` is reached, or Vexa's `max_concurrent_bots` of the Speakr user is lower. |
+| A meeting is recorded by two bots | The users asked with the two kinds of Teams links (see [Several users in one meeting](#several-users-in-one-meeting)). |
 | The bot stays at **Waiting to be admitted** | The meeting holds the bot in the lobby. Someone in the meeting admits it under its name. |
 | The meeting view still shows **Joining** or **Waiting to be admitted** after the bot was admitted | The state is read from the service every `MEETING_BOT_POLL_INTERVAL_SECONDS` (default 30), so a change is shown up to that many seconds late. The recording is not affected: the audio and the start time are those of the service. For a shorter delay, lower the interval (5 at the least) or set up webhooks. See [Status updates](#status-updates-polling-and-webhooks). |
 | **Not admitted to the meeting** | Nobody admitted the bot before the service gave up. |
@@ -259,8 +281,9 @@ The steps above are for work and school accounts of one organization. For person
 
 ## Privacy
 
-- A meeting link can contain a passcode. Speakr keeps it only while the bot is active and deletes it when the bot ends. It is never written to the log, shown to administrators or sent in a webhook.
+- A meeting link can contain a passcode. Speakr keeps it only while the bot is active and deletes it when the bot ends. A keyed hash of the meeting ID stays for the seven days of the history list. The link is never written to the log, shown to administrators or sent in a webhook.
 - The service's identifier of a bot is never shown or logged.
+- A user who joins the request of another user is not told who that is. The owner of a shared recording sees whom it is shared with, as for any share.
 - An ended bot stays in the user's history list for seven days and is then removed. The recording stays like any other recording.
 - The audio also stays in the meeting-bot service's storage (with Vexa Lite, the volume `vexa-lite-storagedata`) until it is removed there.
-- User webhooks receive `meeting_bot.started`, `meeting_bot.recording`, `meeting_bot.ended` and `meeting_bot.failed` (see [Webhooks](webhooks.md)); the audit log records `meeting_bot.created`, `meeting_bot.left` and `meeting_bot.failed` (see [Audit log](audit-log.md)).
+- User webhooks receive `meeting_bot.started`, `meeting_bot.recording`, `meeting_bot.ended` and `meeting_bot.failed` (see [Webhooks](webhooks.md)); the audit log records `meeting_bot.created`, `meeting_bot.joined`, `meeting_bot.released`, `meeting_bot.left` and `meeting_bot.failed` (see [Audit log](audit-log.md)).

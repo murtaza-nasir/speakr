@@ -402,6 +402,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `meeting_bot_max_concurrent` | `MEETING_BOT_MAX_CONCURRENT` |
 | `meeting_bot_max_minutes` | `MEETING_BOT_MAX_MINUTES` |
 | `meeting_bot_max_per_user` | `MEETING_BOT_MAX_PER_USER` |
+| `meeting_bot_shared_recording` | `MEETING_BOT_SHARED_RECORDING` |
 | `prefix_cache_optimized_prompts` | `PREFIX_CACHE_OPTIMIZED_PROMPTS` |
 | `recording_tombstone_days` | `RECORDING_TOMBSTONE_DAYS` |
 | `registration_allowed_domains` | `REGISTRATION_ALLOWED_DOMAINS` |
