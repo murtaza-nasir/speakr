@@ -10,7 +10,7 @@ never logged or returned, and a refusal names only its reason.
 """
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 PLATFORMS = ('teams', 'zoom', 'google_meet', 'webex')
 
@@ -103,3 +103,89 @@ def _has_meeting_path(platform, parts):
     if platform == 'webex':
         return path.startswith('/meet/') or path.endswith('/j.php') or '/wbxmjs/' in path
     return False
+
+
+# The Teams clouds: a numeric meeting id belongs to one of them. The hosts of
+# the commercial cloud are one; a thread id is unique across all.
+_TEAMS_CLOUDS = {
+    'teams.live.com': 'live',
+    'gov.teams.microsoft.us': 'gov',
+    'dod.teams.microsoft.us': 'dod',
+}
+_TEAMS_THREAD = re.compile(r'/l/meetup-join/([^/?#]{1,300})(?:/([^/?#]{1,40}))?')
+_TEAMS_SHORT = re.compile(r'/meet/([0-9]{1,30})(?![0-9])')
+_ZOOM_NUMBER = re.compile(r'(?<![0-9])[0-9]{9,}(?![0-9])')
+
+
+def _decoded(text):
+    """text without percent-encoding; a link in a mail can be encoded more than once."""
+    for _ in range(3):
+        plain = unquote(text)
+        if plain == text:
+            break
+        text = plain
+    return text
+
+
+def _teams_identity(host, parts):
+    # The id is in the path, behind the # of a web-client link, or in the
+    # url parameter of a launcher link.
+    query = parse_qs(parts.query or '')
+    places = [parts.path or '', parts.fragment or '', *query.get('url', [])]
+    for place in places:
+        text = _decoded(place)
+        thread = _TEAMS_THREAD.search(text)
+        if thread:
+            # The message id parts the meetings of one channel; 0 elsewhere
+            return f"thread:{thread.group(1)}/{thread.group(2) or '0'}"
+        short = _TEAMS_SHORT.search(text)
+        if short:
+            return f"{_TEAMS_CLOUDS.get(host, 'work')}:{short.group(1)}"
+    return None
+
+
+def _webex_identity(host, parts):
+    path = parts.path or ''
+    room = re.match(r'/meet/([^/]+)', path)
+    if room:
+        return f'{host}:room:{_decoded(room.group(1)).lower()}'
+    number = next((values[0] for name, values in parse_qs(parts.query or '').items() if name.upper() == 'MTID'), None)
+    if number:
+        return f'{host}:mtid:{number}'
+    download = re.search(r'/meeting/(?:download|info)/([^/]+)', path)
+    if download:
+        return f'{host}:id:{download.group(1).lower()}'
+    return None
+
+
+def meeting_identity(url):
+    """What names the meeting of an accepted link: "<platform>:<id>".
+
+    Two links to one meeting differ in the host (us02web.zoom.us, a company's
+    own zoom.us address), the passcode, the tenant and user in the query of a
+    Teams link, the percent-encoding or the case, and give one identity.
+    Teams has two kinds of links, with a thread id and with a number; nothing
+    in them says that they name the same meeting, so they give two. A link
+    whose id is not recognized is named by its host, path and query.
+
+    The identity is only hashed (meeting_key.py) or compared, never stored,
+    logged or shown. Raises MeetingUrlError as detect_platform does.
+    """
+    platform = detect_platform(url)
+    parts = urlsplit(url.strip())
+    host = parts.hostname.lower()
+    path = parts.path or ''
+    name = None
+    if platform == 'zoom':
+        number = _ZOOM_NUMBER.search(path)
+        name = number.group(0) if number else None
+    elif platform == 'google_meet':
+        name = path.strip('/')
+        name = name if name.startswith('lookup/') else name.lower().rsplit('/', 1)[-1]
+    elif platform == 'teams':
+        name = _teams_identity(host, parts)
+    elif platform == 'webex':
+        name = _webex_identity(host, parts)
+    if name is None:
+        name = f"link:{host}{path.rstrip('/')}?{parts.query}#{parts.fragment}"
+    return f'{platform}:{name}'
