@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, current_app
 from flask_login import login_required, current_user
 
 from src.database import db
-from src.models import (Group, GroupMembership, InternalShare, Recording,
+from src.models import (Group, GroupMembership, Recording,
                         RecordingTag, Tag, User)
 from src.utils.localization import api_error, translate
 from src.utils.request_body import flag_fields, is_db_id, json_object_body
@@ -27,8 +27,9 @@ def _group_fields_error(data):
         return jsonify(api_error('field_too_long', field='name', max=GROUP_NAME_MAX_LENGTH)), 400
     return None
 from src.services import audit
-from src.services.auto_shares import drop_stale_auto_shares, ensure_recipient_state
+from src.services.auto_shares import drop_stale_auto_shares
 from src.services.retention import keep_as_before, keeping_state, source_recordings
+from src.services.tag_sharing import apply_tag_shares
 from src.auth.permissions import CREATE_GROUPS, group_has_grant, set_group_grant, user_can
 from sqlalchemy.exc import IntegrityError
 
@@ -152,44 +153,9 @@ def sync_team_tag_shares(group_id):
         for recording in recordings:
             recordings_processed += 1
 
-            # Determine who to share with
-            if tag.auto_share_on_apply:
-                group_members = GroupMembership.query.filter_by(group_id=group_id).all()
-            elif tag.share_with_group_lead:
-                group_members = GroupMembership.query.filter_by(group_id=group_id, role='admin').all()
-            else:
-                continue
-
-            for membership_to_share in group_members:
-                # Skip the recording owner
-                if membership_to_share.user_id == recording.user_id:
-                    continue
-
-                # Check if already shared
-                existing_share = InternalShare.query.filter_by(
-                    recording_id=recording.id,
-                    shared_with_user_id=membership_to_share.user_id
-                ).first()
-
-                if not existing_share:
-                    # Create internal share with correct permissions
-                    # Group admins get edit permission, regular members get read-only
-                    share = InternalShare(
-                        recording_id=recording.id,
-                        owner_id=recording.user_id,
-                        shared_with_user_id=membership_to_share.user_id,
-                        can_edit=(membership_to_share.role == 'admin'),
-                        can_reshare=False,
-                        source_type='group_tag',
-                        source_tag_id=tag.id
-                    )
-                    db.session.add(share)
-
-                    # The recipient's state row, reused when an earlier share left one (#571)
-                    ensure_recipient_state(recording.id, membership_to_share.user_id)
-
-                    shares_created += 1
-                    current_app.logger.info(f"Synced share: Recording {recording.id} with user {membership_to_share.user_id} (role={membership_to_share.role}) via group tag {tag.id}")
+            # The rule of applying the tag and of the end of processing: the
+            # current members, by what the tag gives this recording
+            shares_created += apply_tag_shares(recording, tag, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
 
     db.session.commit()
 

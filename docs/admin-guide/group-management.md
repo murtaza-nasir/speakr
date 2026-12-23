@@ -171,7 +171,7 @@ Both options can be enabled simultaneously, though this is redundant - sharing w
 
 ### Managing Group Tags
 
-Existing group tags appear in the group tags modal with their current settings. Click the edit icon to modify a tag's name, color, retention, protection, or sharing settings. A change of the sharing settings also applies to the recordings that already carry the tag: members the new settings include gain access to the completed recordings, and members they leave out lose the access the tag gave them. A share made by hand, and access through another group tag or group folder, stay.
+Existing group tags appear in the group tags modal with their current settings. Click the edit icon to modify a tag's name, color, retention, protection, or sharing settings. When you turn a sharing setting on, your own completed recordings with the tag are shared at once, and so are recordings tagged from then on. A recording of another user that already has the tag keeps the settings that applied when the tag was added; its owner can remove the tag and add it again to share it by the current settings. When you turn a sharing setting off, members it leaves out lose the access the tag gave them, on every recording. When you turn it on again, each recording is shared as before. A share made by hand, and access through another group tag or group folder, stay.
 
 Delete group tags by clicking the trash icon. Deleted tags:
 
@@ -186,14 +186,14 @@ If a tag was widely used, consider the impact before deletion. Users may have or
 
 If your instance enabled group features after recordings were already tagged, or if group membership changed significantly, you might have group-tagged recordings that weren't automatically shared with current group members. The "Sync group shares" feature addresses this.
 
-Click "Sync group shares" in the group management modal to open the sync dialog. Review the information about what the sync will do - it applies automatic sharing retroactively to all existing recordings with this group's tags.
+Click "Sync group shares" in the group management modal to open the sync dialog. Review the information about what the sync will do - it applies automatic sharing to all existing recordings with this group's tags.
 
 The sync operation:
 
 - Identifies all recordings tagged with any of this group's tags
 - Checks each recording for existing shares with current group members
 - Creates missing shares for group members who should have access but don't
-- Respects the tag's sharing settings (all members vs. group admins only)
+- Respects the tag's sharing settings (all members vs. group admins only) as they were when the tag was added to the recording
 - Skips recordings where members already have access
 
 Confirm the sync to execute. Depending on the number of tagged recordings and group size, this might take a few seconds to several minutes. A result modal shows how many shares were created and how many recordings were processed.

@@ -213,6 +213,25 @@ def _settle_group_tag_origin(engine, app):
                         "their retention periods never shorten how long a recording is kept")
 
 
+def _store_share_levels(engine, app):
+    """Store with each recording what its group tags and its group folder share
+    today (0021), so that every share of today stays.
+
+    0 nobody, 1 the group's admins, 2 every member, as share_level in
+    src/services/auto_shares.py. Rows that have a value keep it, and those of
+    personal tags and folders stay NULL. A second run finds nothing to change.
+    """
+    level = ("(SELECT CASE WHEN s.auto_share_on_apply = :yes THEN 2 WHEN s.share_with_group_lead = :yes THEN 1 "
+             "ELSE 0 END FROM {source} s WHERE s.id = {ref})")
+    grouped = "EXISTS (SELECT 1 FROM {source} s WHERE s.id = {ref} AND s.group_id IS NOT NULL)"
+    with engine.begin() as conn:
+        for table, column, source, ref in (('recording_tags', 'share_level', 'tag', 'recording_tags.tag_id'),
+                                           ('recording', 'folder_share_level', 'folder', 'recording.folder_id')):
+            names = {'source': source, 'ref': ref}
+            conn.execute(text(f"UPDATE {table} SET {column} = {level.format(**names)} "
+                              f"WHERE {column} IS NULL AND {grouped.format(**names)}"), {'yes': True})
+
+
 def _clear_ended_session_text(engine, app):
     """Clear the text of the user in recording sessions that have ended.
 
@@ -622,6 +641,11 @@ def _run_migrations(app, engine):
         # Whether the recording's owner put the tag on it; NULL for a group
         # tag from before the column existed (src/services/retention.py)
         add_column('recording_tags', 'applied_by_owner', 'BOOLEAN')
+        # Whom the share settings of the tag or folder included when it was
+        # put on, or the recording put in (src/services/auto_shares.py);
+        # filled for existing rows by 0021
+        add_column('recording_tags', 'share_level', 'INTEGER')
+        add_column('recording', 'folder_share_level', 'INTEGER')
 
         # Add auto-deletion and retention columns
         add_column('recording', 'audio_deleted_at', 'DATETIME')
@@ -1725,6 +1749,14 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Group tag origin skipped, retried next start: {e}")
+
+        # Whom a group tag or group folder shares with is kept per recording.
+        try:
+            run_once(engine, '0021_share_level_per_recording',
+                     lambda eng: _store_share_levels(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Share settings per recording skipped, retried next start: {e}")
 
         # Workers read the oldest queued jobs of a queue in creation order.
         try:

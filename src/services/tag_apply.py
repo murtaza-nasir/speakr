@@ -114,25 +114,29 @@ def tag_remove_error(user, recording, tag):
     return REMOVE_ERRORS.get(error, error)
 
 
-def tags_that_share(tags, *, recording=None, owner_id=None, sharing_enabled=None):
+def tags_that_share(tags, *, recording=None, owner_id=None, user_id=None, sharing_enabled=None):
     """The tags among tags that would share the recording with someone.
 
-    With recording, tags already on it are left out, and a recording still
-    processing counts as completed (its shares come when processing
-    completes). Without recording (an upload not stored yet), owner_id is
+    With recording, tags already on it are left out, except when user_id, who
+    puts them on, owns the recording: a group tag then shares it by the
+    current settings (adopt_tag). A recording still processing counts as
+    completed (its shares come when processing completes). Without recording (an upload not stored yet), owner_id is
     the owner the recording will have.
     """
     from src.models import RecordingTag
-    from src.services.tag_sharing import group_share_members, share_targets
+    from src.services.tag_sharing import group_share_members, readded_targets, share_targets
     present = set()
     if recording is not None and recording.id is not None:
         present = {tag_id for (tag_id,) in db.session.query(RecordingTag.tag_id)
                    .filter(RecordingTag.recording_id == recording.id)}
     sharing = []
     for tag in tags:
-        if tag is None or tag.id in present:
+        if tag is None:
             continue
-        if recording is not None:
+        if tag.id in present:
+            targets = readded_targets(recording, tag, sharing_enabled=sharing_enabled) \
+                if is_owner(recording, user_id) else []
+        elif recording is not None:
             targets = share_targets(recording, tag, require_completed=False, sharing_enabled=sharing_enabled)
         else:
             targets = [m for m in group_share_members(tag, sharing_enabled=sharing_enabled)
@@ -153,23 +157,27 @@ def share_scope_refusal(tags, *, recording=None, owner_id=None, sharing_enabled=
     token = current_api_token()
     if token is None or token.scope_set is None or 'share' in token.scope_set:
         return None
-    if tags_that_share(tags, recording=recording, owner_id=owner_id, sharing_enabled=sharing_enabled):
+    if tags_that_share(tags, recording=recording, owner_id=owner_id, user_id=token.user_id,
+                       sharing_enabled=sharing_enabled):
         return scope_error_response({'share'}, token)
     return None
 
 
-def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
+def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):
     """Put tags on recording in the given order, after its last tag (no commit).
 
     A tag already on the recording, or repeated in tags, is skipped; when the
-    owner puts on a tag that someone else had put there, it becomes the
-    owner's and takes part in the retention (adopt_tag). Each new row gets added_at, and a group tag shares the recording as
-    apply_tag_shares says. Returns the tags added. by_owner: whether the
-    recording's owner puts the tags on; it is stored with each row.
+    owner puts on a tag that is there already, adopt_tag applies. Each new row
+    gets added_at and the tag's share settings of this moment (share_level),
+    and a group tag shares the recording as apply_tag_shares says. Returns the tags added. by_owner: whether the
+    recording's owner puts the tags on; it is stored with each row. level: whom
+    the tag shared the source of a copy with (share_level_on), instead of the
+    settings of this moment.
     sharing_enabled is the caller's ENABLE_INTERNAL_SHARING (None reads
     src.app's).
     """
     from src.models import RecordingTag
+    from src.services.auto_shares import share_level
     from src.services.tag_sharing import apply_tag_shares
     present = {tag_id for (tag_id,) in db.session.query(RecordingTag.tag_id)
                .filter(RecordingTag.recording_id == recording.id)}
@@ -180,26 +188,37 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None):
     for tag in tags:
         if tag is None or tag.id in present:
             if tag is not None and by_owner:
-                adopt_tag(recording, tag)
+                adopt_tag(recording, tag, sharing_enabled=sharing_enabled)
             continue
         present.add(tag.id)
         order += 1
         db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now,
-                                    applied_by_owner=by_owner))
+                                    applied_by_owner=by_owner,
+                                    share_level=share_level(tag) if level is None else level))
         apply_tag_shares(recording, tag, sharing_enabled=sharing_enabled)
         added.append(tag)
     return added
 
 
-def adopt_tag(recording, tag):
-    """Record that the recording's owner put a tag on it that someone else,
-    or nobody knows who, had put there (no commit). Returns whether that is new."""
+def adopt_tag(recording, tag, sharing_enabled=None):
+    """The recording's owner puts a tag on it that it has already (no commit).
+    Returns whether that changed anything.
+
+    The tag is the owner's from now on, whoever had put it there, and takes
+    part in the retention. A group tag shares the recording by its current
+    settings, also when they gave less when the tag was put on.
+    """
     from src.models import RecordingTag
+    from src.services.auto_shares import share_level
+    from src.services.tag_sharing import apply_tag_shares
     row = db.session.get(RecordingTag, (recording.id, tag.id))
-    if row is None or row.applied_by_owner:
+    if row is None:
         return False
+    level = share_level(tag)
+    changed = not row.applied_by_owner or (row.share_level is not None and row.share_level != level)
     row.applied_by_owner = True
-    return True
+    row.share_level = level
+    return apply_tag_shares(recording, tag, sharing_enabled=sharing_enabled) > 0 or changed
 
 
 def detach_tags(recording, tags):

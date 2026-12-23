@@ -7,17 +7,26 @@ keeps what its owner agreed to: how long it is kept, and who sees it.
 The people and the recording are those of tests/test_access_paths.py; the
 extras fixture of tests/test_sharing_boundaries.py removes what a test adds.
 """
+from unittest.mock import MagicMock, patch
+
 import pytest
 
 from src.app import app, db
-from src.models import Recording, RecordingTag
+from src.models import Folder, Recording, RecordingTag, Tag
 from src.services import retention
+from src.tasks.processing import apply_team_tag_auto_shares
 from tests.test_access_paths import people, rec  # noqa: F401
-from tests.test_sharing_boundaries import (call, extras, kept, make_group, put_in, put_on,  # noqa: F401
-                                           tags_on)
+from tests.test_sharing_boundaries import (call, extras, kept, make_group, personal, put_in, put_on,  # noqa: F401
+                                           seen_by, tags_on)
 
 TAG_URLS = ["/api/tags/{}", "/api/v1/tags/{}"]
 FOLDER_URLS = ["/api/folders/{}", "/api/v1/folders/{}"]
+
+
+@pytest.fixture(autouse=True)
+def sharing_on(monkeypatch):
+    for module in ("src.api.folders", "src.tasks.processing", "src.api.shares"):
+        monkeypatch.setattr(f"{module}.ENABLE_INTERNAL_SHARING", True, raising=False)
 
 
 def own_recording(people, who, **fields):  # noqa: F811
@@ -124,3 +133,192 @@ def test_the_owner_ends_the_exemption_and_the_new_period_applies(people, rec, th
     assert kept(rec)[0] is True
     assert call(people, "owner", "post", f"/api/recordings/{rec['id']}/toggle_deletion_exempt")[0] == 200
     assert kept(rec) == (False, 3)
+
+
+# --- who sees a recording ---------------------------------------------------------------------
+
+BOTH_OFF = {"auto_share_on_apply": False, "share_with_group_lead": False}
+
+
+def shares_with_member(people, r):  # noqa: F811
+    return people["stranger"] in seen_by(r)
+
+
+def place(people, r, kind, tag, folder, who="owner"):  # noqa: F811
+    """who puts the recording's tag on, or puts it in the folder, as a request does."""
+    if kind == "tag":
+        assert call(people, who, "post", f"/api/v1/recordings/{r['id']}/tags", {"tag_id": tag})[0] == 200
+    else:
+        assert call(people, who, "put", f"/api/recordings/{r['id']}/folder", {"folder_id": folder})[0] == 200
+
+
+def change(people, kind, tag, folder, body, prefix="/api"):  # noqa: F811
+    url = f"{prefix}/tags/{tag}" if kind == "tag" else f"{prefix}/folders/{folder}"
+    assert call(people, "admin", "put", url, body)[0] == 200
+
+
+SOURCES = pytest.mark.parametrize("kind", ["tag", "folder"])
+PREFIXES = pytest.mark.parametrize("prefix", ["/api", "/api/v1"])
+
+
+@SOURCES
+@PREFIXES
+@pytest.mark.parametrize("setting,sees", [("auto_share_on_apply", "stranger"), ("share_with_group_lead", "admin")])
+def test_sharing_turned_on_later_is_for_the_own_and_for_later_recordings(people, rec, mine, kind, prefix, setting,  # noqa: F811
+                                                                         sees):
+    group, tag, folder = make_group(people, "admin", ["owner", "stranger"], **BOTH_OFF)
+    place(people, rec, kind, tag, folder)
+    place(people, mine, kind, tag, folder, "admin")
+    change(people, kind, tag, folder, {setting: True}, prefix)
+    assert people[sees] not in seen_by(rec)
+    if setting == "auto_share_on_apply":
+        assert shares_with_member(people, mine)
+    # The sync of the group and the end of a later processing agree
+    assert call(people, "admin", "post", f"/api/groups/{group}/sync-shares")[0] == 200
+    with app.app_context():
+        apply_team_tag_auto_shares(rec["id"])
+    assert people[sees] not in seen_by(rec)
+    # The owner puts it on, or puts it in, again
+    place(people, rec, kind, tag, folder)
+    assert people[sees] in seen_by(rec)
+
+
+@SOURCES
+@PREFIXES
+def test_sharing_turned_off_and_on_gives_back_what_the_recording_had(people, rec, mine, kind, prefix):  # noqa: F811
+    _, tag, folder = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=False,
+                                share_with_group_lead=True)
+    place(people, rec, kind, tag, folder)
+    assert people["admin"] in seen_by(rec) and not shares_with_member(people, rec)
+    change(people, kind, tag, folder, {"share_with_group_lead": False}, prefix)
+    assert people["admin"] not in seen_by(rec)
+    change(people, kind, tag, folder, {"share_with_group_lead": True, "auto_share_on_apply": True}, prefix)
+    assert people["admin"] in seen_by(rec) and not shares_with_member(people, rec)
+
+
+@SOURCES
+def test_a_recording_shared_with_everyone_stays_so(people, rec, kind):  # noqa: F811
+    _, tag, folder = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=True)
+    place(people, rec, kind, tag, folder)
+    assert shares_with_member(people, rec)
+    change(people, kind, tag, folder, BOTH_OFF)
+    assert not shares_with_member(people, rec)
+    change(people, kind, tag, folder, {"auto_share_on_apply": True})
+    assert shares_with_member(people, rec)
+
+
+def test_a_recording_that_waits_for_its_transcript_keeps_the_settings_of_its_tagging(people, rec):  # noqa: F811
+    from src.models import GroupMembership
+    group, tag, _ = make_group(people, "admin", ["owner"], auto_share_on_apply=True)
+    _, quiet, _ = make_group(people, "admin", ["owner", "stranger"], **BOTH_OFF)
+    set_status(rec, "PROCESSING")
+    place(people, rec, "tag", tag, None)
+    place(people, rec, "tag", quiet, None)
+    change(people, "tag", quiet, None, {"auto_share_on_apply": True})
+    set_status(rec, "COMPLETED")
+    with app.app_context():
+        apply_team_tag_auto_shares(rec["id"])
+    assert people["admin"] in seen_by(rec) and not shares_with_member(people, rec)
+    # A new member gets what was tagged while sharing was on
+    with app.app_context():
+        db.session.add(GroupMembership(group_id=group, user_id=people["stranger"], role="member"))
+        db.session.commit()
+    assert call(people, "admin", "post", f"/api/groups/{group}/sync-shares")[0] == 200
+    assert shares_with_member(people, rec)
+
+
+def set_status(r, status):
+    with app.app_context():
+        db.session.get(Recording, r["id"]).status = status
+        db.session.commit()
+
+
+def test_a_group_admin_puts_a_recording_in_the_same_folder_again(people, rec):  # noqa: F811
+    """Someone else than the owner does not widen what the folder gives."""
+    _, _, folder = make_group(people, "resharer", ["owner", "stranger"], **BOTH_OFF)
+    place(people, rec, "folder", None, folder)
+    assert call(people, "resharer", "put", f"/api/folders/{folder}", {"auto_share_on_apply": True})[0] == 200
+    place(people, rec, "folder", None, folder, "resharer")
+    assert not shares_with_member(people, rec)
+
+
+def test_a_group_does_not_have_a_recording_through_settings_of_later(people, rec):  # noqa: F811
+    """A second tag of the group needs re-share permission while the first shares with nobody."""
+    group, first, _ = make_group(people, "editor", ["owner", "stranger"], **BOTH_OFF)
+    place(people, rec, "tag", first, None)
+    assert call(people, "editor", "put", f"/api/tags/{first}", {"auto_share_on_apply": True})[0] == 200
+    with app.app_context():
+        second = Tag(name="cb-second", user_id=people["editor"], group_id=group, auto_share_on_apply=True)
+        db.session.add(second)
+        db.session.commit()
+        second = second.id
+    assert call(people, "editor", "post", f"/api/recordings/{rec['id']}/tags", {"tag_id": second})[0] == 403
+    assert not shares_with_member(people, rec)
+
+
+def test_a_merged_recording_is_shared_as_its_sources(people, rec, mine):  # noqa: F811
+    from src.models import User
+    from src.services.recording_merge import create_merge_recording
+    _, tag, folder = make_group(people, "resharer", ["admin", "stranger"], **BOTH_OFF)
+    place(people, mine, "tag", tag, None, "admin")
+    place(people, mine, "folder", None, folder, "admin")
+    for kind in ("tag", "folder"):
+        url = f"/api/tags/{tag}" if kind == "tag" else f"/api/folders/{folder}"
+        assert call(people, "resharer", "put", url, {"auto_share_on_apply": True})[0] == 200
+    other = own_recording(people, "admin", audio_path="local://b.mp3")
+    with app.app_context():
+        db.session.get(Recording, mine["id"]).audio_path = "local://a.mp3"
+        db.session.commit()
+        with patch("src.services.recording_merge.get_storage_service", return_value=MagicMock()), \
+                patch("src.services.recording_merge.job_queue"):
+            merged = create_merge_recording(db.session.get(User, people["admin"]), [mine["id"], other]).id
+        assert db.session.get(Recording, merged).folder_id == folder
+    try:
+        assert seen_by({"id": merged}) == set()
+        with app.app_context():
+            apply_team_tag_auto_shares(merged)
+        assert seen_by({"id": merged}) == set()
+    finally:
+        with app.app_context():
+            for rid in (merged, other):
+                db.session.delete(db.session.get(Recording, rid))
+            db.session.commit()
+
+
+def test_a_token_puts_a_tag_on_again_only_with_the_share_scope(people, rec):  # noqa: F811
+    from tests.test_token_scope_side_effects import _call, _needs
+    _, tag, _ = make_group(people, "admin", ["owner", "stranger"], **BOTH_OFF)
+    place(people, rec, "tag", tag, None)
+    change(people, "tag", tag, None, {"auto_share_on_apply": True})
+    url = f"/recordings/{rec['id']}/tags"
+    _needs(_call(people["owner"], ["read", "write"], "POST", url, json={"tag_id": tag}), "share")
+    assert not shares_with_member(people, rec)
+    # The list that names the tag it has already only keeps it
+    assert _call(people["owner"], ["read", "write"], "PUT", url,
+                 json={"tag_ids": [tag]}).status_code == 200
+    assert not shares_with_member(people, rec)
+
+
+def test_the_migration_stores_the_settings_of_today(people, rec, mine):  # noqa: F811
+    from src.init_db import _store_share_levels
+    expected = {}
+    for settings, level in ((BOTH_OFF, 0), ({"auto_share_on_apply": False, "share_with_group_lead": True}, 1),
+                            ({"auto_share_on_apply": True, "share_with_group_lead": False}, 2)):
+        _, tag, folder = make_group(people, "admin", ["owner"], **settings)
+        put_on(rec, tag)
+        expected[tag] = level
+    own = personal(people, "owner")
+    put_on(rec, own)
+    put_in(rec, folder)
+    put_in(mine, personal(people, "admin", Folder))
+    with app.app_context():
+        for _ in range(2):
+            _store_share_levels(db.engine, app)
+            db.session.expire_all()
+            assert {t: db.session.get(RecordingTag, (rec["id"], t)).share_level for t in expected} == expected
+            assert db.session.get(RecordingTag, (rec["id"], own)).share_level is None
+            assert db.session.get(Recording, rec["id"]).folder_share_level == 2
+            assert db.session.get(Recording, mine["id"]).folder_share_level is None
+            # A second run keeps what is stored
+            db.session.get(Tag, next(iter(expected))).auto_share_on_apply = True
+            db.session.commit()

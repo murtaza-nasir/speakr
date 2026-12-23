@@ -719,5 +719,6 @@ def test_recording_tag_rows_are_removed_in_one_module():
 
 def test_group_tag_shares_are_applied_in_one_module_and_at_completion():
     # tag_apply.attach_tags applies them when a tag is added; the end of
-    # processing applies them to a recording tagged while it was processing.
-    assert _calls(r"\bapply_tag_shares\(") == {"services/tag_apply.py", "tasks/processing.py"}
+    # processing applies them to a recording tagged while it was processing,
+    # and the sync of a group to members who joined later.
+    assert _calls(r"\bapply_tag_shares\(") == {"services/tag_apply.py", "tasks/processing.py", "api/groups.py"}

@@ -188,6 +188,9 @@ class Recording(db.Model):
 
     # Folder relationship (one-to-many: a recording belongs to at most one folder)
     folder_id = db.Column(db.Integer, db.ForeignKey('folder.id', ondelete='SET NULL'), nullable=True, index=True)
+    # Whom the folder's share settings included when the recording was put in
+    # it, as RecordingTag.share_level. NULL: as the folder's settings say.
+    folder_share_level = db.Column(db.Integer, nullable=True)
 
     # The recording list reads one user's recordings newest first, and the
     # count filters them by user alone.

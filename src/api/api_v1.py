@@ -2782,7 +2782,8 @@ def update_recording(recording_id):
         from src.services.retention import DeleteScopeWatch
         watch = DeleteScopeWatch()
         watch.note(recording)
-        refusal = share_refusal(assign_folder(recording, target)) or watch.refusal()
+        refusal = share_refusal(assign_folder(
+            recording, target, by_owner=is_owner(recording, current_user))) or watch.refusal()
         if refusal is not None:
             db.session.rollback()
             return refusal
@@ -3301,7 +3302,7 @@ def update_tag(tag_id):
     try:
         db.session.flush()
         # A new group or new share settings: the shares follow, as in the web app (#586)
-        _removed, created = sync_source_shares(tag, before)
+        _removed, created = sync_source_shares(tag, before, user=current_user)
         refusal = (share_scope_refusal(created) or share_settings_scope_refusal(tag, before)
                    or retention_scope_refusal(tag, retention_before))
         if refusal is not None:
@@ -4693,7 +4694,8 @@ def batch_update_recordings():
                 # folder the caller may put this recording in). The folder's
                 # shares, and the end of the previous folder's (#515, #582).
                 from src.services.folder_assign import assign_folder
-                folder_shares_created += assign_folder(recording, target)
+                folder_shares_created += assign_folder(
+                    recording, target, by_owner=is_owner(recording, current_user))
 
             # Tag additions by the rule of every path that puts a tag on a
             # recording (src/services/tag_apply.py): a tag the caller may not

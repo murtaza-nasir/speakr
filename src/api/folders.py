@@ -12,7 +12,7 @@ from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 
-from src.services.recording_access import has_recording_access
+from src.services.recording_access import has_recording_access, is_owner
 from src.database import db
 from src.models import (ExportTemplate, Folder, Group, GroupMembership,
                         InternalShare, NamingTemplate, Recording)
@@ -451,7 +451,8 @@ def update_folder(folder_id):
         # A name clash surfaces here; the settings lookup below would hide it
         db.session.flush()
         # A new group or new share settings: the shares follow (#582, #586)
-        _removed, created = sync_source_shares(folder, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+        _removed, created = sync_source_shares(folder, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING,
+                                               user=current_user)
         # API v1 delegates here: a token without the share scope may not create shares
         refusal = (share_scope_refusal(created) or share_settings_scope_refusal(folder, before)
                    or retention_scope_refusal(folder, retention_before))
@@ -688,7 +689,7 @@ def assign_recording_folder(recording_id):
         return jsonify(api_error(error_key)), 403
 
     # The folder's shares, and the end of the previous folder's (#515, #582)
-    refusal = share_refusal(assign_folder(recording, folder))
+    refusal = share_refusal(assign_folder(recording, folder, by_owner=is_owner(recording, current_user)))
     if refusal is not None:
         db.session.rollback()
         return refusal
@@ -791,7 +792,7 @@ def bulk_assign_folder():
     created = 0
     for recording in recordings:
         # The folder's shares, and the end of the previous folder's (#515, #582)
-        created += assign_folder(recording, folder)
+        created += assign_folder(recording, folder, by_owner=is_owner(recording, current_user))
         updated_count += 1
 
     refusal = share_refusal(created)

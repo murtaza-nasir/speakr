@@ -11,6 +11,15 @@ tag is removed or deleted, the group is deleted, the share settings narrow),
 the share goes with it (#570, #582). A share the owner created by hand
 ('manual') is never touched here.
 
+Whom a tag or folder shares a recording with is decided when it is put on, or
+the recording is put in: the share settings of that moment are stored with it
+(RecordingTag.share_level, Recording.folder_share_level). Settings that are
+turned on later share the recordings of the person who turns them on, and
+recordings tagged or placed from then on, but no earlier recording of someone
+else. Settings that are turned off end the shares of all; turned on again,
+they give each recording what it had. share_level_on is the one reader. The
+recording's owner who puts the tag on again agrees to the current settings.
+
 A change of a tag's or folder's group or share settings goes through
 sync_source_shares, from the web routes and from API v1 alike.
 
@@ -22,6 +31,49 @@ from src.services.recording_access import EDIT, can, is_owner
 from src.database import db
 
 AUTO_SOURCES = ('group_tag', 'group_folder')
+
+# Whom share settings include (share_level)
+NOBODY, LEADS, EVERYONE = 0, 1, 2
+
+
+def _level(everyone, leads):
+    return EVERYONE if everyone else LEADS if leads else NOBODY
+
+
+def share_level(source):
+    """Whom the current share settings of a tag or folder include: NOBODY,
+    LEADS (the group's admins) or EVERYONE; None for a personal one."""
+    if not source.group_id:
+        return None
+    return _level(source.auto_share_on_apply, source.share_with_group_lead)
+
+
+def _effective(source, stored):
+    current = share_level(source)
+    return NOBODY if current is None else current if stored is None else min(current, stored)
+
+
+def share_level_on(recording, source):
+    """Whom source, a tag or folder, shares recording with: what its settings
+    include now, and no more than they included when it was put on the
+    recording, or the recording was put in it. A tag not on the recording and
+    a folder the recording is not in count by their settings."""
+    from src.models import RecordingTag, Tag
+    if isinstance(source, Tag):
+        row = db.session.get(RecordingTag, (recording.id, source.id)) if recording.id is not None else None
+        stored = row.share_level if row is not None else None
+    else:
+        stored = recording.folder_share_level if recording.folder_id == source.id else None
+    return _effective(source, stored)
+
+
+def members_at(group_id, level):
+    """The memberships of a group that a share level includes."""
+    from src.models import GroupMembership
+    if not group_id or not level:
+        return []
+    members = GroupMembership.query.filter_by(group_id=group_id)
+    return (members if level == EVERYONE else members.filter_by(role='admin')).all()
 
 
 def ensure_recipient_state(recording_id, user_id):
@@ -43,17 +95,16 @@ def ensure_recipient_state(recording_id, user_id):
     return state
 
 
-def _settings_include(source, role):
-    """Whether the share settings of a group tag or folder include a member with this role."""
-    return bool(source.auto_share_on_apply) or (bool(source.share_with_group_lead) and role == 'admin')
+def _includes(level, role):
+    """Whether a share level includes a member with this role."""
+    return level == EVERYONE or (level == LEADS and role == 'admin')
 
 
 def _reasons(recording, user_id):
     """[(source_type, source id, is_admin)] that still justify an auto-share."""
-    from sqlalchemy import and_, or_
     from src.models import Folder, GroupMembership, RecordingTag, Tag
     reasons = []
-    rows = db.session.query(Tag.id, GroupMembership.role).join(
+    rows = db.session.query(Tag, GroupMembership.role, RecordingTag.share_level).join(
         RecordingTag, RecordingTag.tag_id == Tag.id
     ).join(
         GroupMembership, GroupMembership.group_id == Tag.group_id
@@ -61,15 +112,14 @@ def _reasons(recording, user_id):
         RecordingTag.recording_id == recording.id,
         GroupMembership.user_id == user_id,
         Tag.group_id.isnot(None),
-        or_(Tag.auto_share_on_apply.is_(True),
-            and_(Tag.share_with_group_lead.is_(True), GroupMembership.role == 'admin')),
     ).order_by(Tag.id).all()
-    reasons.extend(('group_tag', tag_id, role == 'admin') for tag_id, role in rows)
+    reasons.extend(('group_tag', tag.id, role == 'admin') for tag, role, stored in rows
+                   if _includes(_effective(tag, stored), role))
     if recording.folder_id:
         folder = db.session.get(Folder, recording.folder_id)
         if folder is not None and folder.group_id:
             membership = GroupMembership.query.filter_by(group_id=folder.group_id, user_id=user_id).first()
-            if membership is not None and _settings_include(folder, membership.role):
+            if membership is not None and _includes(share_level_on(recording, folder), membership.role):
                 reasons.append(('group_folder', folder.id, membership.role == 'admin'))
     return reasons
 
@@ -209,23 +259,20 @@ def regroup_error(source, new_group_id, user):
 def apply_folder_shares(recording, folder, sharing_enabled=None):
     """Create the shares for a recording in a group folder (no commit). Returns the count.
 
-    The folder's settings decide: auto-share on apply shares with every
-    member of the group, share with group leads only with its admins. Admins
-    get edit access, other members read access. A folder shares a recording
+    The folder's settings decide (share_level_on): auto-share on apply shares
+    with every member of the group, share with group leads only with its
+    admins. Admins get edit access, other members read access. A folder shares a recording
     whatever its processing status. A user who already has a share of the
     recording gets no second one.
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
     from flask import current_app
-    from src.models import GroupMembership, InternalShare
+    from src.models import InternalShare
     from src.services.tag_sharing import _sharing_enabled
     if folder is None or not folder.group_id or not _sharing_enabled(sharing_enabled):
         return 0
-    if folder.auto_share_on_apply:
-        members = GroupMembership.query.filter_by(group_id=folder.group_id).all()
-    elif folder.share_with_group_lead:
-        members = GroupMembership.query.filter_by(group_id=folder.group_id, role='admin').all()
-    else:
+    members = members_at(folder.group_id, share_level_on(recording, folder))
+    if not members:
         return 0
     already = {uid for (uid,) in db.session.query(InternalShare.shared_with_user_id)
                .filter(InternalShare.recording_id == recording.id)}
@@ -253,7 +300,28 @@ def apply_folder_shares(recording, folder, sharing_enabled=None):
     return created
 
 
-def sync_source_shares(source, previous_state, sharing_enabled=None):
+def _follow_change(source, recordings, previous_state, user):
+    """Store what a change by user of the share settings means for the
+    recordings that carry the tag, or sit in the folder, source; no commit.
+
+    User's own recordings follow the change, and so does every recording when
+    the group changed: regroup_error has asked for each of them, as for a tag
+    newly put on. A recording of someone else keeps what it was given.
+    """
+    from src.models import RecordingTag, Tag
+    regrouped = sharing_state(source)[0] != previous_state[0]
+    before = _level(*previous_state[1:])
+    for recording in recordings:
+        row, column = ((db.session.get(RecordingTag, (recording.id, source.id)), 'share_level')
+                       if isinstance(source, Tag) else (recording, 'folder_share_level'))
+        if regrouped or is_owner(recording, user):
+            setattr(row, column, share_level(source))
+        elif getattr(row, column) is None:
+            setattr(row, column, before)
+    db.session.flush()
+
+
+def sync_source_shares(source, previous_state, sharing_enabled=None, *, user):
     """Bring the shares of a tag or folder in line with its group and share settings.
 
     The one path for a change of a tag's or folder's group or share settings,
@@ -261,7 +329,8 @@ def sync_source_shares(source, previous_state, sharing_enabled=None):
     taken before the change; an unchanged state changes nothing. Shares
     without a reason end: the previous group's, and those of members the
     narrower settings leave out. The recordings that carry the tag, or sit in
-    the folder, are then shared as the current settings say: a tag shares
+    the folder, are then shared as share_level_on says, so settings that user
+    turned on share user's own recordings and none of someone else: a tag shares
     completed recordings only (the others at the end of processing), a
     folder every recording in it. A subfolder has its own group and share
     settings, so only the folder's own recordings count. Manual shares, and
@@ -269,18 +338,21 @@ def sync_source_shares(source, previous_state, sharing_enabled=None):
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads
     src.app's). No commit. Returns (removed, created).
     """
-    from src.models import Tag
+    from src.models import Recording, RecordingTag, Tag
     if sharing_state(source) == previous_state:
         return 0, 0
     if isinstance(source, Tag) and source.group_id is None:
         _leave_other_owners(source)
     if isinstance(source, Tag):
         from src.services.tag_sharing import apply_tag_shares
-        recordings = [association.recording for association in source.recording_associations]
+        # Read anew: a recording may just have lost the tag
+        recordings = Recording.query.join(RecordingTag, RecordingTag.recording_id == Recording.id).filter(
+            RecordingTag.tag_id == source.id).all()
         apply = apply_tag_shares
     else:
-        recordings = list(source.recordings)
+        recordings = Recording.query.filter(Recording.folder_id == source.id).all()
         apply = apply_folder_shares
+    _follow_change(source, recordings, previous_state, user)
     removed = drop_stale_auto_shares(recording_ids=[r.id for r in recordings])
     created = 0
     for recording in recordings:

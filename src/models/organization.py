@@ -85,6 +85,10 @@ class RecordingTag(db.Model):
     # part in the recording's retention (src/services/retention.py). NULL: a
     # group tag from before the column existed.
     applied_by_owner = db.Column(db.Boolean, nullable=True)
+    # Whom the tag's share settings included when the tag was put on: 0 nobody,
+    # 1 the group's admins, 2 every member. NULL: as the tag's settings say.
+    # Kept by src/services/auto_shares.py (share_level_on).
+    share_level = db.Column(db.Integer, nullable=True)
 
     # The primary key starts with recording_id; tag counts read by tag (D#483)
     __table_args__ = (db.Index('ix_recording_tags_tag_id', 'tag_id'),)

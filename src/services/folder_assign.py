@@ -207,7 +207,7 @@ def folder_share_refusal(folder, owner_id, sharing_enabled=None):
     return share_refusal(len(folder_share_targets(folder, owner_id, sharing_enabled=sharing_enabled)))
 
 
-def assign_folder(recording, folder, sharing_enabled=None):
+def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, level=None):
     """Put recording into folder (None: out of any folder); no commit. Returns the shares created.
 
     The recording must be in the session. A new recording gets its folder
@@ -215,11 +215,20 @@ def assign_folder(recording, folder, sharing_enabled=None):
     settings say (apply_folder_shares); then the auto-shares whose reason is
     gone end, so leaving a group folder ends the shares it gave while a
     share the new folder also gives stays, with the new folder as its reason.
+    The settings of this moment are stored with the recording
+    (Recording.folder_share_level). by_owner: whether the recording's owner
+    puts it there; a recording that someone else puts in the folder it is in
+    already keeps what it was given. level: whom the folder shared the source
+    of a copy with (share_level_on), instead of the settings of this moment.
     The caller has checked folder_assign_error and edit access.
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
-    from src.services.auto_shares import apply_folder_shares, drop_stale_auto_shares
+    from src.services.auto_shares import apply_folder_shares, drop_stale_auto_shares, share_level
     is_new = recording.id is None
+    if folder is None:
+        recording.folder_share_level = None
+    elif by_owner or recording.folder_id != folder.id:
+        recording.folder_share_level = share_level(folder) if level is None else level
     recording.folder_id = folder.id if folder is not None else None
     db.session.flush()
     created = 0

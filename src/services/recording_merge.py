@@ -352,6 +352,7 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # The first source's folder is kept while the owner may still put a
     # recording there (a group folder of a group they left is not). Read
     # before the new row is added, so no query flushes it without its folder.
+    from src.services.auto_shares import share_level_on
     from src.services.folder_assign import assign_folder, effective_folder, folder_assign_error
     first_folder = effective_folder(first)
     if first_folder is not None and folder_assign_error(first, first_folder, user, 'folder_access_denied'):
@@ -387,7 +388,7 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     )
     if first_folder is not None:
         # The folder and its shares (#515)
-        assign_folder(recording, first_folder)
+        assign_folder(recording, first_folder, level=share_level_on(first, first_folder))
     db.session.flush()  # assign recording.id
 
     # Tags are additive too: union across all sources so none are lost. The first
@@ -398,14 +399,18 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # source, or a tag of a group the user has left, stays behind.
     # attach_tags keeps each once, in this order. Merging does not make a tag
     # that someone else put on a source the owner's: applied_by_owner is
-    # copied, True when the owner put the tag on any of the sources.
+    # copied, True when the owner put the tag on any of the sources. Nor does
+    # it share with more people than the tag did on one of the sources.
     applied = {}
     for rec in recordings:
         for association in sorted(rec.tag_associations, key=lambda a: a.order):
             if not tag_apply_error(user, recording, association.tag):
-                applied.setdefault(association.tag, []).append(association.applied_by_owner)
-    for tag, origins in applied.items():
-        attach_tags(recording, [tag], by_owner=True if True in origins else None if None in origins else False)
+                applied.setdefault(association.tag, []).append(
+                    (association.applied_by_owner, share_level_on(rec, association.tag)))
+    for tag, given in applied.items():
+        origins, levels = zip(*given)
+        attach_tags(recording, [tag], by_owner=True if True in origins else None if None in origins else False,
+                    level=max(levels))
 
     from src.services import audit
     # A merge started from a recording is created by the stitch worker, with

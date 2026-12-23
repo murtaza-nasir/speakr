@@ -4,7 +4,9 @@ A group tag with auto_share_on_apply shares the recording with every member
 of the group; with share_with_group_lead, with the group's admins. Members
 who are admins get edit access, others read access. Only completed
 recordings are shared this way; recordings still processing get their
-shares when processing completes (apply_team_tag_auto_shares).
+shares when processing completes (apply_team_tag_auto_shares). The settings
+count as they were when the tag was put on (share_level_on in
+src/services/auto_shares.py).
 
 src/services/tag_apply.py (every path that puts a tag on a recording) and
 the end of processing call these functions, so a tag shares the same way
@@ -24,19 +26,16 @@ def _sharing_enabled(enabled):
     return bool(app_module.ENABLE_INTERNAL_SHARING)
 
 
-def group_share_members(tag, sharing_enabled=None):
-    """The group memberships tag shares a recording with, by its settings.
+def group_share_members(tag, sharing_enabled=None, recording=None):
+    """The group memberships tag shares a recording with: by its settings, or
+    with recording by what the tag gives that one (share_level_on).
 
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
-    from src.models import GroupMembership
+    from src.services.auto_shares import members_at, share_level, share_level_on
     if not tag.group_id or not _sharing_enabled(sharing_enabled):
         return []
-    if tag.auto_share_on_apply:
-        return GroupMembership.query.filter_by(group_id=tag.group_id).all()
-    if tag.share_with_group_lead:
-        return GroupMembership.query.filter_by(group_id=tag.group_id, role='admin').all()
-    return []
+    return members_at(tag.group_id, share_level(tag) if recording is None else share_level_on(recording, tag))
 
 
 def share_targets(recording, tag, require_completed=True, sharing_enabled=None):
@@ -44,10 +43,20 @@ def share_targets(recording, tag, require_completed=True, sharing_enabled=None):
 
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
-    from src.models import InternalShare
     if require_completed and recording.status != 'COMPLETED':
         return []
-    members = group_share_members(tag, sharing_enabled=sharing_enabled)
+    return _without_share(recording, group_share_members(tag, sharing_enabled=sharing_enabled, recording=recording))
+
+
+def readded_targets(recording, tag, sharing_enabled=None):
+    """Group memberships the recording would be shared with if its owner put
+    tag, which it has already, on it again: by the tag's current settings."""
+    return _without_share(recording, group_share_members(tag, sharing_enabled=sharing_enabled))
+
+
+def _without_share(recording, members):
+    """The memberships whose user neither owns the recording nor has a share of it."""
+    from src.models import InternalShare
     if not members:
         return []
     already = {uid for (uid,) in db.session.query(InternalShare.shared_with_user_id)
@@ -60,17 +69,12 @@ def shared_with_group(recording, group_id, everyone=True):
     already shares it with group group_id: with every member, or, when
     everyone is False, at least with the group's admins."""
     from src.models import Folder, RecordingTag, Tag
-
-    def reaches(source):
-        return db.or_(source.auto_share_on_apply.is_(True),
-                      db.false() if everyone else source.share_with_group_lead.is_(True))
-
-    tagged = db.session.query(Tag.id).join(RecordingTag, RecordingTag.tag_id == Tag.id).filter(
-        RecordingTag.recording_id == recording.id, Tag.group_id == group_id, reaches(Tag)).first()
-    if tagged is not None:
-        return True
-    return recording.folder_id is not None and db.session.query(Folder.id).filter(
-        Folder.id == recording.folder_id, Folder.group_id == group_id, reaches(Folder)).first() is not None
+    from src.services.auto_shares import EVERYONE, LEADS, share_level_on
+    sources = Tag.query.join(RecordingTag, RecordingTag.tag_id == Tag.id).filter(
+        RecordingTag.recording_id == recording.id, Tag.group_id == group_id).all()
+    if recording.folder_id is not None:
+        sources += Folder.query.filter(Folder.id == recording.folder_id, Folder.group_id == group_id).all()
+    return any(share_level_on(recording, source) >= (EVERYONE if everyone else LEADS) for source in sources)
 
 
 def group_reshare_error(recording, group_id, user, everyone=True):

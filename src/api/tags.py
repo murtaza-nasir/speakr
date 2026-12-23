@@ -465,7 +465,7 @@ def update_tag(tag_id):
         # A name clash surfaces here; the settings lookup below would hide it
         db.session.flush()
         # A new group or new share settings: the shares follow (#570, #586)
-        sync_source_shares(tag, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+        sync_source_shares(tag, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING, user=current_user)
         # The recordings of others are kept as long as before
         keep_as_before(kept_before)
         db.session.commit()
