@@ -94,10 +94,12 @@ def browser():
         instance.close()
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def session_cookies(browser):
-    """One sign-in through the form for the whole file (sign-ins are rate
-    limited); every test starts a browser profile of its own from its cookies."""
+    """One sign-in through the form for each test; every test starts a
+    browser profile of its own from its cookies. One sign-in cannot be
+    shared across the file: signing out ends every session of the account,
+    cookies copied into another profile included."""
     ctx = browser.new_context(locale="en-US")
     page = ctx.new_page()
     login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)

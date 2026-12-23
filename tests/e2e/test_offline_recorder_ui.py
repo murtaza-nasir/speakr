@@ -132,9 +132,11 @@ def browser(pw):
     instance.close()
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def admin_cookies(browser):
-    """One sign-in through the form for the whole file (sign-ins are rate limited)."""
+    """One sign-in through the form for each test. One sign-in cannot be
+    shared across the file: signing out ends every session of the account,
+    cookies copied into another profile included."""
     ctx = browser.new_context(locale="en-US")
     page = ctx.new_page()
     login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
@@ -143,7 +145,7 @@ def admin_cookies(browser):
     return cookies
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def admin_api(pw, admin_cookies):
     """The admin's session outside every browser profile, to ask the server what it holds.
 
@@ -615,7 +617,7 @@ def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(c
         back_online(context, page)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def second_user(browser, admin_api, admin_cookies):
     """Another account, signed in once through the form."""
     ctx = browser.new_context(locale="en-US")

@@ -759,6 +759,30 @@ def signed_out_redirect():
     return response
 
 
+def revoke_sessions_on_logout():
+    """End every session of the signed-in account, as signing out now does.
+
+    Bumping the session version (User.end_all_sessions) signs the account
+    out everywhere: the login id in the session cookie and in the
+    remember-me cookie carries the version (User.get_id), and load_user
+    refuses an older one, so a copied cookie stops authenticating in any
+    browser. The current browser is signed out by the caller as before.
+    With nobody signed in nothing changes; if the bump cannot be committed
+    it is rolled back and logged, and the caller still signs this browser
+    out.
+    """
+    if not current_user.is_authenticated:
+        return
+    user_id = current_user.id
+    try:
+        current_user.end_all_sessions()
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(
+            f"Could not end every session at sign-out for user {user_id}: {e}")
+
+
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
     # POST-only so the global CSRF check applies: a cross-site GET (e.g.
@@ -766,6 +790,7 @@ def logout():
     # "Sign out" controls are CSRF-token-carrying POST forms.
     if current_user.is_authenticated:
         audit.record('auth.logout')
+    revoke_sessions_on_logout()
     logout_user()
     # A pending SSO link or sign-in must not outlive the session that started
     # it (GHSA-w7wf-8p3w-rmj7).
