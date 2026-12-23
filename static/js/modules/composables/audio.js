@@ -1042,6 +1042,9 @@ export function useAudio(state, utils) {
                         serverSessionId = session.session_id;
                         console.log('[Recording] Opened server session', serverSessionId);
                     }
+                    // Which part of the server session each saved chunk is, so
+                    // that parts not sent before a reload can be sent after it.
+                    RecordingDB.updateRecordingMetadata({ serverSessionId, serverStartIndex: startIndex });
                     serverSessionUploader = ServerSessions.createUploader(serverSessionId, {
                         startIndex,
                         onError: (info) => {
@@ -1062,15 +1065,17 @@ export function useAudio(state, utils) {
             recorder.ondataavailable = async (event) => {
                 if (event.data.size > 0) {
                     audioChunks.value.push(event.data);
+                    // Counted for every chunk, saved or not: the number names
+                    // the part on the server (sendWaitingParts).
+                    const chunkIndex = currentChunkIndex++;
 
                     // Save chunk to IndexedDB for crash recovery
                     try {
-                        await RecordingDB.saveChunk(event.data, currentChunkIndex);
+                        await RecordingDB.saveChunk(event.data, chunkIndex);
                         await RecordingDB.updateRecordingMetadata({
                             duration: recordingTime.value,
                             notes: recordingNotes.value || ''
                         });
-                        currentChunkIndex++;
                     } catch (dbError) {
                         // Don't spam console - recording continues in memory regardless
                     }

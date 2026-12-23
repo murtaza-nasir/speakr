@@ -127,6 +127,32 @@ export async function uploadChunk(sessionId, chunkIndex, blob) {
 }
 
 /**
+ * After a reload: send the parts of the recording that are still in this
+ * browser and not on the server. The session had ended, or the server could
+ * not be reached, when they were recorded.
+ *
+ * `local` is the crash-recovery copy (recording-persistence.js). Its chunk
+ * `index` counts from 0; serverStartIndex is the number the first of them has
+ * on the server. Only parts that follow the last one on the server without a
+ * gap are sent. Throws when a part cannot be sent; the copy is not changed.
+ * Returns the number of parts on the server and the bytes added.
+ */
+export async function sendWaitingParts(sessionId, local, chunkCount) {
+    let count = chunkCount || 0;
+    let bytes = 0;
+    if (!local || local.serverSessionId !== sessionId || !Array.isArray(local.chunks)) return { chunkCount: count, bytes };
+    const first = local.serverStartIndex || 1;
+    for (const chunk of [...local.chunks].sort((a, b) => a.index - b.index)) {
+        const number = first + chunk.index;
+        if (number !== count + 1) continue;
+        await uploadChunk(sessionId, number, new Blob([chunk.data], { type: local.mimeType || 'audio/webm' }));
+        count = number;
+        bytes += chunk.size || 0;
+    }
+    return { chunkCount: count, bytes };
+}
+
+/**
  * GET /upload/session/{id}  →  status payload from the server.
  */
 export async function getSessionStatus(sessionId) {

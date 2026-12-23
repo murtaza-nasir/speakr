@@ -13,6 +13,7 @@ import {
     abortSession,
     discardSession,
     createUploader,
+    sendWaitingParts,
     getRememberedSession,
 } from './server-recording-sessions.js';
 
@@ -105,6 +106,47 @@ describe('uploadChunk', () => {
     it('throws on 500', async () => {
         global.fetch = _installFetchMock([{ status: 500, body: { error: 'server boom' } }]);
         await expect(uploadChunk('s-1', 1, new Uint8Array([1]))).rejects.toThrow(/server boom/);
+    });
+});
+
+
+describe('sendWaitingParts', () => {
+    beforeEach(_installDOM);
+    afterEach(() => { vi.restoreAllMocks(); delete global.fetch; });
+
+    const local = (indexes, extra = {}) => ({
+        serverSessionId: 's1', serverStartIndex: 1, mimeType: 'audio/webm',
+        chunks: indexes.map((index) => ({ index, size: 10, data: new Uint8Array([index]).buffer })), ...extra,
+    });
+    const sent = () => global.fetch.mock.calls.map((c) => Number(c[0].split('/').pop()));
+
+    it('sends the parts the server does not have, in order', async () => {
+        global.fetch = _installFetchMock([{ status: 204 }]);
+        // The oldest parts were pruned; 3 and 4 are on the server already.
+        expect(await sendWaitingParts('s1', local([2, 3, 5, 4]), 4)).toEqual({ chunkCount: 6, bytes: 20 });
+        expect(sent()).toEqual([5, 6]);
+    });
+
+    it('counts from the first part of a resumed recording', async () => {
+        global.fetch = _installFetchMock([{ status: 204 }]);
+        expect(await sendWaitingParts('s1', local([0, 1, 2], { serverStartIndex: 7 }), 7)).toEqual({ chunkCount: 9, bytes: 20 });
+        expect(sent()).toEqual([8, 9]);
+    });
+
+    it('sends nothing after a gap, for another session or without a copy', async () => {
+        global.fetch = _installFetchMock([{ status: 204 }]);
+        const nothing = { chunkCount: 2, bytes: 0 };
+        expect(await sendWaitingParts('s1', local([4, 5]), 2)).toEqual(nothing);
+        expect(await sendWaitingParts('s2', local([2]), 2)).toEqual(nothing);
+        expect(await sendWaitingParts('s1', local([2], { serverSessionId: undefined }), 2)).toEqual(nothing);
+        expect(await sendWaitingParts('s1', null, 2)).toEqual(nothing);
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('throws when a part cannot be sent, so that the caller keeps the copy', async () => {
+        global.fetch = _installFetchMock([{ status: 204 }, { status: 500, body: { error: 'boom' } }]);
+        await expect(sendWaitingParts('s1', local([0, 1, 2]), 0)).rejects.toThrow('boom');
+        expect(sent()).toEqual([1, 2]);
     });
 });
 

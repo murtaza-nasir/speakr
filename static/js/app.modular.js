@@ -5134,10 +5134,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const ServerSessions = await import('./modules/db/server-recording-sessions.js');
                     const remembered = ServerSessions.getRememberedSession();
                     let serverSession = null;
+                    let statusUnknown = false;
+                    let localMeta = null;
                     if (remembered && remembered.session_id) {
                         try { serverSession = await ServerSessions.getSessionStatus(remembered.session_id); }
-                        catch (_) { serverSession = null; }
+                        catch (_) { statusUnknown = true; }
+                        // The copy in this browser: mode and notes for display,
+                        // and the parts that did not reach the server.
+                        try { localMeta = await audioComposable.checkForRecoverableRecording(); } catch (_) { /* ignore */ }
                     }
+                    const partsWait = !!(localMeta && localMeta.serverSessionId && localMeta.serverSessionId === (remembered && remembered.session_id));
 
                     // A copy whose recording waits in this browser as a failed
                     // upload is not offered: the upload of that record (below,
@@ -5146,10 +5152,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const serverCovered = !!(serverSession && remembered && await uploadComposable.pendingUploadCovers({ sessionId: remembered.session_id }));
                     if (serverCovered) {
                         console.log('[App] The remembered server session waits as a failed upload; not offered for recovery');
-                    } else if (serverSession && serverSession.status === 'recording' && serverSession.chunk_count > 0) {
-                        // Pull any local metadata (mode/notes) just for display.
-                        let localMeta = null;
-                        try { localMeta = await audioComposable.checkForRecoverableRecording(); } catch (_) { /* ignore */ }
+                    } else if (serverSession && serverSession.status === 'recording' && (serverSession.chunk_count > 0 || partsWait)) {
                         recoverableRecording.value = {
                             source: 'server',
                             sessionId: remembered.session_id,
@@ -5163,6 +5166,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         };
                         showRecoveryModal.value = true;
                         console.log('[App] In-progress server recording detected, offering recovery');
+                    } else if (statusUnknown) {
+                        // The server did not say: nothing is deleted, and the
+                        // recording is offered at the next load.
+                        console.warn('[App] The state of the remembered server session is unknown; asked again at the next load');
                     } else if (remembered && remembered.session_id) {
                         // Remembered session is no longer recoverable → forget
                         // the pointer and clear the redundant local copy.
@@ -5337,6 +5344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!rec || !rec.sessionId) return;
                 try {
                     const ServerSessions = await import('./modules/db/server-recording-sessions.js');
+                    await ServerSessions.sendWaitingParts(rec.sessionId, await audioComposable.checkForRecoverableRecording(), rec.chunkCount);
                     await ServerSessions.finalizeSession(rec.sessionId, {});
                     try { await audioComposable.clearRecordingSession(); } catch (_) { /* ignore */ }
                     showToast(safeT('messages.recordingRecovered') || safeT('toasts.recordingFinalized') || 'Recording uploaded', 'success');
@@ -5372,6 +5380,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (typeof status.chunk_count === 'number') chunkCount = status.chunk_count;
                         if (typeof status.bytes_received === 'number') priorBytes = status.bytes_received;
                     } catch (_) { /* fall back to the modal's count */ }
+                    // Before the new segment replaces the copy in this browser.
+                    const sent = await ServerSessions.sendWaitingParts(rec.sessionId, await audioComposable.checkForRecoverableRecording(), chunkCount);
+                    chunkCount = sent.chunkCount;
+                    priorBytes += sent.bytes;
                     const mode = rec.mode || 'microphone';
                     const priorSeconds = rec.duration || (chunkCount * 5);
                     await audioComposable.startRecording(mode, {
