@@ -15,7 +15,7 @@ wherever it is applied.
 
 from flask import current_app
 
-from src.services.recording_access import EDIT, SHARE_GROUP, can, is_owner
+from src.services.recording_access import GROUP_TAG, SHARE_GROUP, can, is_owner
 from src.database import db
 
 
@@ -123,7 +123,7 @@ def group_tag_manage_error(recording, group_id, user):
         return 'tag_access_denied'
     if not is_owner(recording, user) and membership.role != 'admin':
         return 'group_tag_apply_restricted'
-    if not can(user, recording, EDIT):
+    if not can(user, recording, GROUP_TAG):
         return 'group_tag_apply_denied'
     return None
 

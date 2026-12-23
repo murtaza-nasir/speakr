@@ -10,9 +10,9 @@ import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
-    ASK_MODEL, DELETE, DELETE_AUDIO, EDIT, INDEX, KEEPING, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY, REPROCESS,
-    RESET, SEE_TRIM, TRIM, VIEW, allowed_ids, authorized, can, is_owner, listed_condition, not_owned_condition,
-    owned_condition)
+    ASK_MODEL, DELETE, DELETE_AUDIO, EDIT, INDEX, KEEPING, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY,
+    REPROCESS, RESET, SEE_TRIM, TRIM, VIEW, allowed_ids, authorized, can, is_owner, listed_condition,
+    not_owned_condition, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
@@ -3590,7 +3590,6 @@ def get_recording_options(recording_id):
     """
     from src.models import Folder, GroupMembership
     from src.services.folder_assign import folder_assign_error, folders_enabled
-    from src.services.recording_access import EDIT, can
     from src.services.recording_scope import visible_folder
     from src.services.tag_apply import tag_apply_error, tag_remove_error
     recording, error = authorized(recording_id, current_user, VIEW)
@@ -3605,7 +3604,7 @@ def get_recording_options(recording_id):
 
     tags = {tag.id: tag for tag in usable(Tag)}
     on = {tag.id: tag for tag in recording.get_visible_tags(current_user)}
-    may_move = folders_enabled() and can(current_user, recording, EDIT)
+    may_move = folders_enabled() and can(current_user, recording, MOVE)
     folders = [folder for folder in usable(Folder)] if may_move else []
     denied = 'target_folder_access_denied'
     share = recording_access.shares_of(current_user, [recording.id]).get(recording.id)

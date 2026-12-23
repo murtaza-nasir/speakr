@@ -47,7 +47,7 @@ from datetime import datetime
 
 from sqlalchemy import func
 
-from src.services.recording_access import VIEW, can, is_owner
+from src.services.recording_access import KEEPING, PERSONAL_TAG, UNSHARE_GROUP, can, is_owner
 from src.database import db
 
 
@@ -76,7 +76,7 @@ def tag_apply_error(user, recording, tag):
         return error
     if tag.group_id:
         return group_tag_apply_error(recording, tag.group_id, user, everyone=bool(tag.auto_share_on_apply))
-    if not can(user, recording, VIEW):
+    if not can(user, recording, PERSONAL_TAG):
         return 'recording_not_found'
     return None
 
@@ -101,13 +101,13 @@ def tag_remove_error(user, recording, tag):
     personal_tag_remove_own_only, group_tag_remove_restricted,
     group_tag_remove_denied and recording_not_found.
     """
-    if tag is not None and tag.group_id and is_owner(recording, user):
+    if tag is not None and tag.group_id and can(user, recording, UNSHARE_GROUP):
         return None
     if tag is not None and tag.group_id:
         from src.services.retention import tag_decides_retention
         from src.services.tag_sharing import group_tag_manage_error
         error = tag_use_error(user.id, tag) or group_tag_manage_error(recording, tag.group_id, user)
-        if error is None and tag_decides_retention(recording, tag):
+        if error is None and not can(user, recording, KEEPING) and tag_decides_retention(recording, tag):
             error = 'group_tag_apply_denied'
     else:
         error = tag_apply_error(user, recording, tag)

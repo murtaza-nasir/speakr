@@ -32,7 +32,7 @@ The recipient's SharedRecordingState is kept, as a manual revoke keeps it,
 so personal notes survive; a later share reuses the row (#571).
 """
 
-from src.services.recording_access import EDIT, can, is_owner
+from src.services.recording_access import MOVE, can, is_owner
 from src.database import db
 
 AUTO_SOURCES = ('group_tag', 'group_folder')
@@ -307,9 +307,7 @@ def regroup_error(source, new_group_id, user):
         return None
     from src.services.tag_sharing import group_reshare_error
     for recording in source.recordings:
-        if is_owner(recording, user):
-            continue
-        if not can(user, recording, EDIT):
+        if not can(user, recording, MOVE):
             return 'recording_modify_denied'
         error_key = group_reshare_error(recording, new_group_id, user)
         if error_key:

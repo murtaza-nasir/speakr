@@ -144,14 +144,14 @@ def folder_assign_error(recording, folder, user, denied_key):
     the recording is checked by each path.
     """
     from src.models import GroupMembership
-    from src.services.recording_access import is_owner
+    from src.services.recording_access import KEEPING, SHARE_GROUP, UNSHARE_GROUP, can
     from src.services.retention import folder_change_decides_retention
     from src.services.tag_sharing import group_reshare_error
     if folder is not None:
         error_key = placement_error(recording.user_id, folder, user, denied_key)
         if error_key:
             return error_key
-    if is_owner(recording, user):
+    if all(can(user, recording, effect) for effect in (UNSHARE_GROUP, KEEPING, SHARE_GROUP)):
         return None
     if folder is not None:
         error_key = group_reshare_error(recording, folder.group_id, user, everyone=bool(folder.auto_share_on_apply))
