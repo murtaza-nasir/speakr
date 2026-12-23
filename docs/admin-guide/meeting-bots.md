@@ -218,6 +218,18 @@ The **Calendar** tab appears for a user only when the three `MS_CALENDAR_` value
 | `meeting_calendar_enabled` | `MEETING_CALENDAR_ENABLED` | on | Whether users can connect their calendar. Off: no calendar is read and no bot is sent from one; connections are kept |
 | `meeting_calendar_lead_seconds` | `MEETING_CALENDAR_LEAD_SECONDS` | 60 | Seconds before the start at which the bot is sent |
 
+### Personal Microsoft accounts
+
+The steps above are for work and school accounts of one organization. For personal accounts (outlook.com, hotmail.com, live.com), change the following:
+
+| Who connects a calendar | Supported account types in step 1 | `MS_CALENDAR_TENANT_ID` |
+|---|---|---|
+| Personal accounts only | **Personal Microsoft accounts only** | `consumers` |
+| Work, school and personal accounts | **Accounts in any organizational directory and personal Microsoft accounts** | `common` |
+
+- An app can be registered only in a Microsoft Entra directory. A personal account without a directory gets one by signing up for Azure at no charge.
+- **Grant admin consent** does not apply to personal accounts. Each user is asked for consent when they connect their calendar.
+
 ### How it works
 
 - Sign-in is the OAuth 2.0 authorization code flow with PKCE. Speakr stores the refresh token encrypted with a key derived from `SECRET_KEY`. When `SECRET_KEY` changes, every user has to connect again.
