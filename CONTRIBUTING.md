@@ -221,6 +221,29 @@ Assert on the duplication itself, not on the lock's return value, and keep the w
 alive at the same time. Started one after another, each wins every election and the test
 passes while proving nothing.
 
+### Routes and Their Callers
+
+A route can be called by a browser session, an API token with some scopes, an SSO
+client, a person a recording is shared with, or nobody at all. No request may give its
+caller more than the caller already has, and no caller may change a row that is outside
+the scope of the token or the level of the share.
+
+`tests/test_route_rules.py` asks every registered route as each kind of caller and
+compares the database before and after. A new route is included without any change to the
+test. The test fails with the name of the route until `tests/route_rules_requests.py` has
+a request that succeeds. If a new route has an effect that the tables of the test do not
+permit, decide first whether the caller may have that effect. Extend the table only when
+the answer is yes.
+
+A handler checks what matters for the caller it was written for. A web handler does not
+look at token scopes, because a browser session has all of them. Before you call a
+handler from another module, read what it checks and what it leaves to its caller:
+ownership, share level, scopes, CSRF protection, and the text of error messages. Then add
+the call to the table in `tests/test_reused_handlers.py`, with a test for each point.
+
+A release opens one area of the API at a time. The pull request that opens an area lists
+its routes, the callers of each route, and what each caller may change.
+
 ### Commit Message Guidelines
 
 Follow the format used in the project:
