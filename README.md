@@ -375,7 +375,7 @@ We welcome contributions to Speakr! There are many ways to help:
 
 ### Code Contributions
 
-By submitting a pull request, you agree to our [Contributor License Agreement (CLA)](CLA.md). This ensures we can maintain our dual-license model (AGPLv3 and Commercial). You retain copyright ownership of your contribution — the CLA simply grants us permission to include it in both the open source and commercial versions of Speakr. Our bot will post a reminder when you open a PR.
+By submitting a pull request, you agree to our [Contributor License Agreement (CLA)](CLA.md). This ensures we can maintain our dual-license model (AGPLv3 and Commercial). You retain copyright ownership of your contribution — the CLA simply grants us permission to include it in both the open source and commercial versions of Speakr. A reminder is posted on every open PR.
 
 **See our [Contributing Guide](CONTRIBUTING.md) for complete details on:**
 - How the CLA works and why we need it

@@ -1,40 +1,58 @@
 name: "CLA Reminder"
+
+# Posts the CLA terms once on every open pull request of a contributor. It runs
+# on a schedule: GitHub blocks pull_request_target on public repositories by
+# default, and a pull_request run of a fork may not comment. No code of a pull
+# request is checked out or run.
 on:
-  pull_request_target:
-    types: [opened]
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
 
 permissions:
   pull-requests: write
 
+concurrency:
+  group: cla-reminder
+
 jobs:
   cla-reminder:
-    # Bots (Dependabot) do not sign the CLA
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot'
+    if: github.repository == 'murtaza-nasir/speakr'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: "Post CLA Reminder"
+      - name: "Post the CLA reminder"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const prNumber = context.payload.pull_request?.number;
-            if (!prNumber) {
-              console.log('No PR number found, skipping');
-              return;
+            const { owner, repo } = context.repo;
+            const terms = 'you agree to the terms of our [Contributor License Agreement (CLA)]';
+            const body = [
+              'Thank you for your contribution!',
+              '',
+              `By submitting this pull request, ${terms}(https://github.com/${owner}/${repo}/blob/master/CLA.md).`,
+              '',
+              '**Key points:**',
+              '- You retain copyright ownership of your contribution',
+              '- You grant us permission to use your contribution under our dual-license model (AGPLv3 and Commercial)',
+              '- This allows us to include your contribution in both the open source and commercial versions of Speakr',
+              '',
+              'If you do not agree, please close this pull request. If you have any questions about the CLA, please let us know!',
+            ].join('\n');
+            const pulls = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+            let failed = 0;
+            for (const pull of pulls) {
+              // Bots (Dependabot) and the owner do not need the reminder
+              if (pull.user?.type === 'Bot' || pull.user?.login === owner) continue;
+              try {
+                const comments = await github.paginate(github.rest.issues.listComments,
+                  { owner, repo, issue_number: pull.number, per_page: 100 });
+                if (comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(terms))) continue;
+                await github.rest.issues.createComment({ owner, repo, issue_number: pull.number, body });
+                core.info(`Reminder posted on #${pull.number}`);
+              } catch (error) {
+                failed += 1;
+                core.error(`#${pull.number}: ${error.message}`);
+              }
             }
-            const body = `Thank you for your contribution!
-
-            By submitting this pull request, you agree to the terms of our [Contributor License Agreement (CLA)](https://github.com/${context.repo.owner}/${context.repo.repo}/blob/master/CLA.md).
-
-            **Key points:**
-            - You retain copyright ownership of your contribution
-            - You grant us permission to use your contribution under our dual-license model (AGPLv3 and Commercial)
-            - This allows us to include your contribution in both the open source and commercial versions of Speakr
-
-            If you have any questions about the CLA, please let us know!`.replace(/^ {12}/gm, '');
-
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: prNumber,
-              body: body
-            });
+            if (failed) core.setFailed(`${failed} pull request(s) without a reminder`);

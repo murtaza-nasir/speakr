@@ -34,7 +34,7 @@ The CLA allows us to:
 
 **By submitting a pull request to this repository, you agree to the terms of our [Contributor License Agreement](CLA.md).**
 
-Please review the [CLA document](CLA.md) before submitting your contribution. When you open a PR, our bot will post a reminder about the CLA terms.
+Please review the [CLA document](CLA.md) before submitting your contribution. The statement is also in the template for the description of a pull request, and a reminder about the CLA terms is posted on every open PR within about an hour.
 
 ### Contribution Process
 
@@ -298,7 +298,7 @@ Every Python package, including the dependencies of dependencies, is pinned with
 
 ## What Happens After You Submit a PR?
 
-1. **CLA Reminder**: Our bot posts a reminder about the CLA terms (by submitting, you've accepted them)
+1. **CLA Reminder**: A reminder about the CLA terms is posted on your PR (by submitting, you've accepted them)
 2. **Automated Tests**: CI/CD pipeline runs (if configured)
 3. **Code Review**: Maintainers review your code
 4. **Feedback**: You may be asked to make changes
