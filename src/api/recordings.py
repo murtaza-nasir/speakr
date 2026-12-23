@@ -1730,7 +1730,7 @@ def get_recordings_paginated():
             rec_dict['is_highlighted'] = user_highlighted
             rec_dict['is_archived'] = batch.user_archived(recording)
 
-            # Add edit permission info (has_recording_access rules, group admins included)
+            # Add edit permission info (has_recording_access rules)
             rec_dict['can_edit'] = recording.id in editable_ids
 
             # Whether the delete route would accept it (recording_deletion)
@@ -3006,7 +3006,7 @@ def get_recording_detail(recording_id):
                                   duplicate_info_map=duplicate_info_map)
         owns = context.owner
 
-        # Add edit permission info (the access context caches the group admin check)
+        # Add edit permission info (the access context has the share)
         rec_dict['can_edit'] = context.can_edit
 
         # Whether the delete route would accept it (recording_deletion)

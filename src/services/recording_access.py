@@ -28,10 +28,11 @@ The rules:
 
 - The owner may do everything; DELETE also needs may_delete_recordings.
 - A user with an InternalShare of the recording, while internal sharing is
-  on, may VIEW. EDIT and REPROCESS need the share's can_edit, or the user
-  administers a group whose sharing group tag is on the recording. RESHARE
-  needs the share's can_reshare. Manual, group tag and group folder shares
-  are all InternalShare rows.
+  on, may VIEW. EDIT and REPROCESS need the share's can_edit, RESHARE its
+  can_reshare. Manual, group tag and group folder shares are all
+  InternalShare rows; those a group tag or folder gives the admins of the
+  group are created with can_edit, and nothing else gives a group admin more
+  than the share says.
 - A site admin has no other rights over a recording, with one exception:
   through API v1 an admin may delete any recording (DELETE with via_api),
   also one without an owner (#581).
@@ -125,29 +126,6 @@ def shares_of(user, recording_ids):
         InternalShare.recording_id.in_(ids), InternalShare.shared_with_user_id == uid)}
 
 
-def _group_admin_recording_ids(user_id, recording_ids):
-    """The ids among recording_ids that carry a sharing group tag of a group
-    the user administers: such an admin may edit them."""
-    from src.models import GroupMembership, RecordingTag, Tag
-    if not recording_ids:
-        return set()
-    return {rid for (rid,) in db.session.query(RecordingTag.recording_id).join(
-        Tag, RecordingTag.tag_id == Tag.id
-    ).join(
-        GroupMembership, Tag.group_id == GroupMembership.group_id
-    ).filter(
-        RecordingTag.recording_id.in_(list(recording_ids)),
-        GroupMembership.user_id == user_id,
-        GroupMembership.role == 'admin',
-        Tag.group_id.isnot(None),
-        db.or_(Tag.auto_share_on_apply == True, Tag.share_with_group_lead == True)  # noqa: E712
-    ).distinct()}
-
-
-def _share_may_edit(recording, user_id, share):
-    return bool(share.can_edit) or recording.id in _group_admin_recording_ids(user_id, [recording.id])
-
-
 # --- one recording ------------------------------------------------------------
 
 class AccessContext:
@@ -158,7 +136,7 @@ class AccessContext:
     the InternalShare row only while internal sharing is on, as share_of().
     """
 
-    __slots__ = ('_can_edit', '_share', '_share_resolved', 'owner', 'recording', 'user')
+    __slots__ = ('_share', '_share_resolved', 'owner', 'recording', 'user')
 
     def __init__(self, recording, user):
         self.recording = recording
@@ -166,7 +144,6 @@ class AccessContext:
         self.owner = is_owner(recording, user)
         self._share = None
         self._share_resolved = False
-        self._can_edit = None
 
     @property
     def share(self):
@@ -181,13 +158,7 @@ class AccessContext:
 
     @property
     def can_edit(self):
-        if self.owner:
-            return True
-        if self._can_edit is None:
-            share = self.share
-            self._can_edit = bool(share is not None and _share_may_edit(
-                self.recording, _user_id(self.user), share))
-        return self._can_edit
+        return self.owner or bool(self.share is not None and self.share.can_edit)
 
     @property
     def can_reshare(self):
@@ -320,7 +291,7 @@ def grantable_permissions(recording, user):
     """The most user may grant when sharing recording: {'can_edit', 'can_reshare'}.
 
     The owner may grant both; a recipient who may reshare what their share
-    has (the share's own flags, not the group-admin edit rule); anyone else
+    has; anyone else
     nothing.
     """
     if is_owner(recording, user):
@@ -430,8 +401,7 @@ def viewable_recording_ids(recordings, user, share_map=None):
 
 
 def editable_recording_ids(recordings, user, share_map=None):
-    """The ids among recordings that user may EDIT, with one query in all for
-    the group-admin rule (D#483).
+    """The ids among recordings that user may EDIT, with one query at most (D#483).
 
     share_map: {recording_id: InternalShare} of the user's shares of these
     recordings, when the caller has it (shares_of).
@@ -439,19 +409,10 @@ def editable_recording_ids(recordings, user, share_map=None):
     editable = {r.id for r in recordings if is_owner(r, user)}
     if not sharing_enabled():
         return editable
+    needed = [r.id for r in recordings if r.id not in editable]
     if share_map is None:
-        share_map = shares_of(user, [r.id for r in recordings if r.id not in editable])
-    needs_admin = []
-    for recording in recordings:
-        share = share_map.get(recording.id)
-        if recording.id in editable or not share:
-            continue
-        if share.can_edit:
-            editable.add(recording.id)
-        else:
-            needs_admin.append(recording.id)
-    editable |= _group_admin_recording_ids(user.id, needs_admin)
-    return editable
+        share_map = shares_of(user, needed)
+    return editable | {rid for rid in needed if rid in share_map and share_map[rid].can_edit}
 
 
 def owned_condition(user):

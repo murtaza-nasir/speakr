@@ -442,7 +442,7 @@ def world():
         s2 = _rec(o1, "S2", marker, created_at=next(when))
         _tag(s2, t_admin, 0)
         _tag(s2, t_o1_private, 1)
-        _share(s2, viewer, can_edit=False, source_type="group_tag", source_tag_id=t_admin.id)
+        _share(s2, viewer, can_edit=True, source_type="group_tag", source_tag_id=t_admin.id)
 
         s3 = _rec(o1, "S3", marker, created_at=next(when))
         _tag(s3, t_member, 0)
@@ -538,7 +538,7 @@ def test_fixture_covers_every_kind_of_row(world):
     assert s1["tags"] == [] and s1["folder"] is None
     assert (s1["shared_with_count"], s1["public_share_count"]) == (0, 0)
     assert s1["share_info"]["can_reshare"] is True and s1["owner_username"].startswith(f"{_PREFIX}o1")
-    assert (s2["can_edit"], s2["share_info"]["can_edit"]) == (True, False)   # group admin
+    assert (s2["can_edit"], s2["share_info"]["can_edit"]) == (True, True)   # group admin
     assert [t["name"] for t in s2["tags"]] == ["AdminTag"] and s2["tags"][0]["is_foreign"] is True
     assert (s3["can_edit"], s3["tags"], s3["has_group_tags"]) == (False, [], True)  # member only
     assert s4["can_edit"] is False                                                  # lead flags off
@@ -824,7 +824,9 @@ def _legacy_overview(viewer_id, show_usernames):
                         'can_reshare': bool(held.can_reshare)}
 
             by_recording = {}
-            for share in (InternalShare.query.filter_by(owner_id=current_user.id)
+            for share in (InternalShare.query.join(Recording, InternalShare.recording_id == Recording.id)
+                          .filter(db.or_(InternalShare.owner_id == current_user.id,
+                                         Recording.user_id == current_user.id))
                           .order_by(InternalShare.created_at.desc(), InternalShare.id.desc()).all()):
                 recording = share.recording
                 if recording is None:
@@ -836,6 +838,7 @@ def _legacy_overview(viewer_id, show_usernames):
                     'recipients': [],
                 })
                 source = _source(share)
+                by_hand = source['type'] == 'manual' and share.owner_id == current_user.id
                 entry['recipients'].append({
                     'share_id': share.id,
                     'user_id': share.shared_with_user_id,
@@ -845,8 +848,9 @@ def _legacy_overview(viewer_id, show_usernames):
                     'can_edit': bool(share.can_edit),
                     'can_reshare': bool(share.can_reshare),
                     'source': source,
-                    'revocable': source['type'] == 'manual',
-                    'permissions_editable': (share.source_type or 'manual') == 'manual',
+                    'revocable': True,
+                    'permissions_editable': by_hand or bool(share.can_edit or share.can_reshare),
+                    'permissions_lower_only': not by_hand,
                     'created_at': share.created_at.isoformat() if share.created_at else None,
                 })
             shared_by_me = list(by_recording.values())

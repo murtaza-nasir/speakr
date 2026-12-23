@@ -31,7 +31,7 @@ In your tag management interface, group tags show the group name and cannot be d
 
 Applying a group tag works exactly like applying a personal tag - open a recording, click the tags button, and select from your available tags. The difference happens behind the scenes: the moment you apply a group tag, Speakr automatically creates internal shares for every group member.
 
-This automatic sharing grants group members access according to their role: group admins get view and edit access, other members get view (read) access. Admins can read transcriptions and summaries, listen to audio, modify notes and metadata, and add their own tags. However, even with edit access, only the recording's original owner can delete it. This balance enables collaboration while protecting content ownership.
+This automatic sharing grants group members access according to their role: group admins get view and edit access, other members get view (read) access. A group admin with whom the owner had already shared the recording by hand keeps the permissions of that share. Admins can read transcriptions and summaries, listen to audio, modify notes and metadata, and add their own tags. However, even with edit access, only the recording's original owner can delete it. This balance enables collaboration while protecting content ownership.
 
 The automatic sharing is intelligent. If a group member already has access through a previous share, Speakr doesn't create duplicates. If someone is added to the group later, they don't automatically gain access to old recordings - only recordings tagged after they join. This prevents retroactive access leakage while maintaining security.
 

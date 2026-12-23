@@ -232,6 +232,28 @@ def _store_share_levels(engine, app):
                               f"WHERE {column} IS NULL AND {grouped.format(**names)}"), {'yes': True})
 
 
+def _group_admin_shares_may_edit(engine, app):
+    """Group shares of group admins from before the share alone decided who may
+    edit (0022): they get the edit access that the admin role gave until now.
+
+    A share made by hand stays as it is, and so does one whose editing the
+    recording's owner turned off. A second run finds nothing to change.
+    """
+    with engine.begin() as conn:
+        raised = conn.execute(text(
+            "UPDATE internal_share SET can_edit = :yes "
+            "WHERE source_type IN ('group_tag', 'group_folder') AND (can_edit IS NULL OR can_edit = :no) "
+            "AND EXISTS (SELECT 1 FROM recording_tags rt JOIN tag t ON t.id = rt.tag_id "
+            "JOIN group_membership m ON m.group_id = t.group_id "
+            "WHERE rt.recording_id = internal_share.recording_id AND m.user_id = internal_share.shared_with_user_id "
+            "AND m.role = 'admin' AND (t.auto_share_on_apply = :yes OR t.share_with_group_lead = :yes)) "
+            "AND NOT EXISTS (SELECT 1 FROM shared_recording_state p WHERE p.recording_id = internal_share.recording_id "
+            "AND p.user_id = internal_share.shared_with_user_id AND p.group_share_limit IS NOT NULL)"),
+            {'yes': True, 'no': False}).rowcount
+    if raised:
+        app.logger.info(f"{raised} group share(s) of group admins now say that they may edit")
+
+
 def _clear_ended_session_text(engine, app):
     """Clear the text of the user in recording sessions that have ended.
 
@@ -1759,6 +1781,14 @@ def _run_migrations(app, engine):
         except Exception as e:
             db.session.rollback()
             app.logger.warning(f"Share settings per recording skipped, retried next start: {e}")
+
+        # The share alone says whether a group admin may edit.
+        try:
+            run_once(engine, '0022_group_admin_shares_may_edit',
+                     lambda eng: _group_admin_shares_may_edit(eng, app), logger=app.logger)
+        except Exception as e:
+            db.session.rollback()
+            app.logger.warning(f"Edit access of group admins skipped, retried next start: {e}")
 
         # Workers read the oldest queued jobs of a queue in creation order.
         try:

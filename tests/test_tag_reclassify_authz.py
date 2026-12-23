@@ -139,8 +139,16 @@ def test_owner_applied_group_tag_still_lets_admin_edit(world):
     tag = Tag(name=f"g_{uuid.uuid4().hex[:6]}", user_id=w["recipient"].id, group_id=w["group"].id)
     db.session.add(tag)
     db.session.commit()
-    assert _client(w["owner"]).post(f"/api/recordings/{w['rec'].id}/tags", json={"tag_id": tag.id}).status_code == 200
-    resp = _client(w["recipient"]).post("/save", json={"id": w["rec"].id, "title": "renamed by admin"})
+    save = {"id": w["rec"].id, "title": "renamed by admin"}
+    url = f"/api/recordings/{w['rec'].id}/tags"
+    assert _client(w["owner"]).post(url, json={"tag_id": tag.id}).status_code == 200
+    # The view-only share by hand stays what it is
+    assert _client(w["recipient"]).post("/save", json=save).status_code == 403
+    db.session.delete(w["share"])
+    db.session.commit()
+    assert _client(w["owner"]).delete(f"{url}/{tag.id}").status_code == 200
+    assert _client(w["owner"]).post(url, json={"tag_id": tag.id}).status_code == 200
+    resp = _client(w["recipient"]).post("/save", json=save)
     assert resp.status_code == 200
     assert db.session.get(Recording, w["rec"].id).title == "renamed by admin"
 

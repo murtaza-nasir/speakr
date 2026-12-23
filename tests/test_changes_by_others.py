@@ -454,3 +454,47 @@ def test_a_revoked_person_does_not_get_it_through_a_tag_of_somebody_else(people,
         second = second.id
     place(people, rec, "tag", second, None, "resharer")
     assert second in tags_on(rec) and not shares_with_member(people, rec)
+
+
+# --- the admins of a group ----------------------------------------------------------------------
+
+@SOURCES
+def test_a_group_admin_edits_as_far_as_the_share_says(people, rec, kind):  # noqa: F811
+    """A view-only share by hand stays one when a tag or folder of the person's group is put on."""
+    title = f"/api/v1/recordings/{rec['id']}"
+    _, tag, folder = make_group(people, "viewer", ["owner", "admin"], auto_share_on_apply=True)
+    place(people, rec, kind, tag, folder)
+    assert flags(rec, people["viewer"]) == (False, False)
+    assert call(people, "viewer", "patch", title, {"title": "Changed"})[0] == 403
+    assert call(people, "viewer", "get", title)[1]["title"] == "Budget"
+    _, body = call(people, "viewer", "get", f"/api/recordings/{rec['id']}")
+    assert body["can_edit"] is False
+    # A share the group gives lets its admins edit
+    assert call(people, "owner", "delete", f"/api/internal-shares/{share_id(rec, people['viewer'])}")[0] == 200
+    place(people, rec, kind, tag, folder)
+    assert flags(rec, people["viewer"]) == (True, False)
+    assert call(people, "viewer", "patch", title, {"title": "Changed"})[0] == 200
+
+
+def test_the_migration_lets_group_admins_edit_as_before(people, rec):  # noqa: F811
+    from src.init_db import _group_admin_shares_may_edit
+    _, tag, _ = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=True)
+    _, other, _ = make_group(people, "viewer", ["owner"], auto_share_on_apply=True)
+    for t in (tag, other):
+        place(people, rec, "tag", t, None)
+    with app.app_context():
+        InternalShare.query.filter_by(recording_id=rec["id"], shared_with_user_id=people["admin"]).update(
+            {"can_edit": False})
+        db.session.commit()
+        for _ in range(2):
+            _group_admin_shares_may_edit(db.engine, app)
+        db.session.expire_all()
+    assert flags(rec, people["admin"]) == (True, False)
+    assert flags(rec, people["stranger"]) == (False, False)
+    assert flags(rec, people["viewer"]) == (False, False)   # made by hand
+    # What the owner turned off stays off
+    assert call(people, "owner", "patch", f"/api/internal-shares/{share_id(rec, people['admin'])}",
+                {"can_edit": False})[0] == 200
+    with app.app_context():
+        _group_admin_shares_may_edit(db.engine, app)
+    assert flags(rec, people["admin"]) == (False, False)

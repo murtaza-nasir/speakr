@@ -126,7 +126,7 @@ def restore_group_tag(people, rec):  # noqa: F811
     with app.app_context():
         if db.session.get(RecordingTag, (rec["id"], people["tag"])) is None:
             db.session.add(RecordingTag(recording_id=rec["id"], tag_id=people["tag"], order=0))
-        for who, can_edit in (("member", False), ("gadmin", False)):
+        for who, can_edit in (("member", False), ("gadmin", True)):
             if InternalShare.query.filter_by(recording_id=rec["id"], shared_with_user_id=people[who]).first() is None:
                 db.session.add(InternalShare(
                     recording_id=rec["id"], owner_id=people["owner"], shared_with_user_id=people[who],

@@ -7,7 +7,7 @@ One recording, owned by `owner`, is seen by eight people:
     viewer     manual share, view only
     resharer   manual share with can_reshare, no can_edit
     member     member of a group whose sharing tag is on it (group_tag share, view)
-    gadmin     admin of that group; the share says view, the group-admin rule gives edit
+    gadmin     admin of that group (group_tag share, edit)
     admin      site admin without a share
     stranger   nobody to it
 
@@ -200,7 +200,7 @@ def rec(people):
                                                     ("viewer", "manual", False, False),
                                                     ("resharer", "manual", False, True),
                                                     ("member", "group_tag", False, False),
-                                                    ("gadmin", "group_tag", False, False)):
+                                                    ("gadmin", "group_tag", True, False)):
             db.session.add(InternalShare(recording_id=r.id, owner_id=people["owner"],
                                          shared_with_user_id=people[who], can_edit=can_edit,
                                          can_reshare=can_reshare, source_type=source,
