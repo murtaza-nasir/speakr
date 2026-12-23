@@ -47,6 +47,13 @@ The **Auto-label** toggle sits in the header of the **Speakers** tab. It can aut
 
 The Speakr logo in the header is the link back to your recordings. The **Sign-in & security** section of the Account tab holds the **Change password** (or Set password) button and, when SSO is enabled, the link for your provider account.
 
+The same section has the switch **Sign out of all browsers when I sign out**. While it is off, signing out ends the session of the current browser only. While it is on, your account is signed out in every other browser as well. The switch is saved as soon as you change it. Apps that are connected with an API token, such as the mobile app, stay signed in.
+
+Your administrator sets whether the switch is on or off until you change it. When the administrator has turned it on for all accounts, the switch is shown on and cannot be changed.
+
+!!! warning "Recordings in another browser"
+    Before you sign out with this switch on, stop and upload any recording that is running in another browser. The session there ends without a question, and part of the audio of a running recording can be lost. If a session ended during a recording, leave the page of the recording open and sign in again in a new tab of that browser with the same account. A recording that waits in that browser for its upload is kept, and it is uploaded after you sign in there again with the same account.
+
 ## Prompt Options Tab
 
 ![Custom Prompts](../assets/images/screenshots/custom-summary-prompt.png)

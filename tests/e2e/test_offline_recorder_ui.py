@@ -145,7 +145,7 @@ def fresh_admin_cookies(browser):
 def refresh_admin_api(api, browser):
     """Replace the cookies an API context holds with a fresh sign-in's.
 
-    Signing out ends every session of the account, copied cookies included,
+    Signing out can end every session of the account, copied cookies included,
     so a context minted before a sign-out of the admin is refused until it
     signs in again."""
     api.clear_cookies()
@@ -155,7 +155,7 @@ def refresh_admin_api(api, browser):
 @pytest.fixture
 def admin_cookies(browser):
     """One sign-in through the form for each test. One sign-in cannot be
-    shared across the file: signing out ends every session of the account,
+    shared across the file: signing out can end every session of the account,
     cookies copied into another profile included."""
     return fresh_admin_cookies(browser)
 
@@ -597,7 +597,7 @@ def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(c
     assert page.evaluate("() => localStorage.getItem('speakr.offlineRecorder')") is None
     assert pending(page) == []
     assert page.evaluate(LOCAL_SESSION) is None
-    # Signing out ended every session of the account, the copied one
+    # Signing out may have ended every session of the account, the copied one
     # admin_api holds included; sign in afresh outside this profile to ask
     # the server whether the waiting recording was uploaded.
     refresh_admin_api(admin_api, browser)

@@ -22,7 +22,9 @@ from src.utils import password_check, is_safe_url
 from src.utils.search import text_equals
 from src.services import audit, login_lock
 from src.services.account_access import revoke_api_tokens
-from src.utils.token_auth import browser_session_refusal
+from src.services.session_policy import sign_out_everywhere_forced, signs_out_everywhere
+from src.config.settings_spec import FALSE_WORDS, TRUE_WORDS
+from src.utils.token_auth import browser_session_refusal, signed_in_by_session
 from src.utils.localization import format_file_size, format_number, translate, api_error, request_language, LazyTranslation
 from src.auth import ldap_signin, sso_groups
 from src.auth.sso import (
@@ -782,21 +784,29 @@ def signed_out_redirect():
 
 
 def revoke_sessions_on_logout():
-    """End every session of the signed-in account, as signing out now does.
+    """End every session of the signed-in account, when its sign-out does that.
+
+    session_policy.signs_out_everywhere decides, from the administrator's
+    setting and the choice of the user. When it says no, nothing changes
+    here, and the caller signs out the current browser only.
 
     Bumping the session version (User.end_all_sessions) signs the account
     out everywhere: the login id in the session cookie and in the
     remember-me cookie carries the version (User.get_id), and load_user
     refuses an older one, so a copied cookie stops authenticating in any
     browser. The current browser is signed out by the caller as before.
-    With nobody signed in nothing changes; if the bump cannot be committed
+    With nobody signed in nothing changes, and neither does a request that is
+    authenticated by an API token: a token, limited to some scopes or not,
+    must not end the browser sessions of its account. If the bump cannot be committed
     it is rolled back and logged, and the caller still signs this browser
     out.
     """
-    if not current_user.is_authenticated:
+    if not current_user.is_authenticated or not signed_in_by_session():
         return
     user_id = current_user.id
     try:
+        if not signs_out_everywhere(current_user):
+            return
         current_user.end_all_sessions()
         db.session.commit()
     except Exception as e:
@@ -1122,6 +1132,29 @@ def account_storage():
     return jsonify(usage(current_user))
 
 
+def _save_sign_out_everywhere():
+    """Store the user's choice for the switch "Sign out of all browsers when I sign out".
+
+    It changes how the account is signed in to, so an API token cannot
+    change it. While the administrator has it on for everyone, a choice is
+    refused, and the one stored before is kept.
+    """
+    refusal = browser_session_refusal()
+    if refusal:
+        return refusal
+    if sign_out_everywhere_forced():
+        return jsonify({'success': False, **api_error('sign_out_everywhere_managed')}), 403
+    text = request.form.get('sign_out_everywhere', '').strip().lower()
+    if text not in TRUE_WORDS + FALSE_WORDS:
+        return jsonify({'success': False, **api_error('invalid_boolean_value')}), 400
+    enabled = text in TRUE_WORDS
+    if current_user.sign_out_everywhere is not enabled:
+        current_user.sign_out_everywhere = enabled
+        audit.record_in_tx('auth.sign_out_everywhere.changed', details={'enabled': enabled})
+        db.session.commit()
+    return jsonify({'success': True, 'sign_out_everywhere': enabled})
+
+
 @auth_bp.route('/account', methods=['GET', 'POST'])
 @login_required
 def account():
@@ -1129,6 +1162,10 @@ def account():
     from flask import current_app
 
     if request.method == 'POST':
+        # The switch in "Sign-in & security" is saved by itself when it is changed
+        if 'sign_out_everywhere' in request.form:
+            return _save_sign_out_everywhere()
+
         # Only update fields that are present in the form submission
         # This prevents clearing data when switching between tabs
 
@@ -1503,6 +1540,8 @@ def account():
                            voice_identify_available=_voice_identify_available(current_user),
                            meeting_calendar_available=_meeting_calendar_available(current_user),
                            password_login_disabled=password_login_disabled,
+                           sign_out_everywhere=signs_out_everywhere(current_user),
+                           sign_out_everywhere_forced=sign_out_everywhere_forced(),
                            speaker_embeddings_enabled=connector_supports_speaker_embeddings,
                            local_voice_vectors=local_voice_vectors,
                            email_notifications_available=_email_notifications_available(current_user),

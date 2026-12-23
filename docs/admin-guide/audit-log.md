@@ -37,6 +37,7 @@ A row has no link to the recording, the account or the group it names. The rows 
 | `auth.password.changed` | A user changed the password of the own account | |
 | `auth.password.reset_requested` | A password reset was requested. One row per five minutes for each address and account. | |
 | `auth.password.reset` | A password was set through a reset link | |
+| `auth.sign_out_everywhere.changed` | A user turned **Sign out of all browsers when I sign out** on or off | `enabled` |
 | `auth.sso.linked`, `auth.sso.unlinked` | An account was linked to, or unlinked from, the SSO provider | |
 | `auth.ldap.linked` | An existing account was linked to an entry of the LDAP directory at a sign-in. Its local password and its API tokens were removed. | |
 | `token.created`, `token.changed`, `token.revoked` | An API token was created, renamed or narrowed, or revoked | `token_id`, `scopes`, `expires`, `sso_client_id` |

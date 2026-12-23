@@ -258,6 +258,7 @@ def test_every_route_succeeds_for_somebody(world):
 # Columns of an account that say how it is signed in to: only a browser session
 # changes them, or a secret that the owner of the account was sent
 SIGN_IN_COLUMNS = {"password", "email", "sso_provider", "sso_subject", "sso_object_id", "ldap_id", "session_version",
+                   "sign_out_everywhere",
                    "password_reset_token", "email_verification_token", "email_verified"}
 # What an administrator grants to an account
 GRANTED_COLUMNS = {"is_admin", "can_share_publicly", "can_use_meeting_bot", "can_use_voice_identify",

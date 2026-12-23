@@ -241,7 +241,8 @@ for _endpoint, _parameter in (("tags.update_tag", "tag"), ("tags.delete_tag", "t
                               ("api_v1.delete_folder", "folder")):
     VARIANTS[_endpoint] = [{**REQUESTS.get(_endpoint, {}), "url": {f"{_parameter}_id": f"{{group_{_parameter}}}"}}]
 VARIANTS["auth.account"] = [{"form": {"summary_prompt": "new", "summary_include_timestamps": "on",
-                                      "summary_timestamp_template_id": "{transcript_template}"}}]
+                                      "summary_timestamp_template_id": "{transcript_template}"}},
+                            {"form": {"sign_out_everywhere": "true"}}]
 _PLACED = {**UPLOAD, "form": {"tag_ids[0]": "{tag}", "folder_id": "{folder}"}}
 VARIANTS["recordings.upload_file"] = VARIANTS["api_v1.upload_recording"] = [_PLACED]
 VARIANTS["recordings.save_summary_prompt_route"] = [{"json": {"target": "folder", "id": "{folder}", "prompt": "new"}}]

@@ -1,4 +1,5 @@
-"""Session idle timeout, and the warning about a session cookie without Secure.
+"""Session idle timeout, the reach of a sign-out, and the warning about a
+session cookie without Secure.
 
 **Idle timeout.** With session_idle_timeout_minutes (SESSION_IDLE_TIMEOUT_MINUTES)
 above 0, a browser session ends when no request of the user arrived for that
@@ -15,6 +16,11 @@ the session.
   out.
 * The remember-me cookie is not accepted while a timeout is set. It would sign
   the user in again right after the timeout.
+
+**Reach of a sign-out.** A sign-out ends the session of the current browser.
+Whether it also ends the sessions of the account in every other browser is
+decided by signs_out_everywhere, from the setting sign_out_everywhere
+(SIGN_OUT_EVERYWHERE) and the choice of the user.
 
 **Cookie warning.** SESSION_COOKIE_SECURE defaults to false so that a plain
 http installation works. When Speakr is reached over HTTPS, or APP_BASE_URL is
@@ -47,6 +53,28 @@ def idle_timeout_minutes():
     """session_idle_timeout_minutes; 0 or less means no idle timeout."""
     from src.utils import system_settings
     return max(0, system_settings.get('session_idle_timeout_minutes'))
+
+
+def sign_out_everywhere_forced():
+    """Whether the administrator turned "sign out everywhere" on for every account."""
+    from src.utils import system_settings
+    return system_settings.get('sign_out_everywhere') == 'always'
+
+
+def signs_out_everywhere(user):
+    """Whether a sign-out of this user ends the account's sessions in every browser.
+
+    'always' applies to every account, whatever the user chose before. With
+    'default_on' and 'default_off' the choice of the user applies, and an
+    account without one (NULL) follows the setting, also after it changes.
+    """
+    from src.utils import system_settings
+    mode = system_settings.get('sign_out_everywhere')
+    if mode == 'always':
+        return True
+    if user.sign_out_everywhere is not None:
+        return bool(user.sign_out_everywhere)
+    return mode == 'default_on'
 
 
 def _enforce_idle_timeout():

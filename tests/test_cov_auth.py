@@ -323,11 +323,11 @@ def test_logout_rejects_get(cleanup_users):
 
 
 def test_logout_revokes_copied_session_and_remember_cookies(cleanup_users):
-    # Signing out ends every session of the account: a cookie copied before
-    # the sign-out must stop authenticating in a fresh browser, whether it
+    # With "Sign out of all browsers when I sign out" on, signing out ends
+    # every session of the account: a cookie copied before the sign-out must stop authenticating in a fresh browser, whether it
     # is the session cookie or the remember-me cookie on its own. Both
     # replays are shown to work first, so the refusals are the sign-out.
-    user = _mk_user(cleanup_users)
+    user = _mk_user(cleanup_users, sign_out_everywhere=True)
     client = app.test_client()
     _log_in_with_remember(client, user)
     session_name = app.config.get('SESSION_COOKIE_NAME', 'session')
@@ -361,7 +361,7 @@ def test_logout_revokes_copied_session_and_remember_cookies(cleanup_users):
 
 
 def test_login_after_logout_works_and_old_cookies_stay_revoked(cleanup_users):
-    user = _mk_user(cleanup_users)
+    user = _mk_user(cleanup_users, sign_out_everywhere=True)
     client = app.test_client()
     _log_in_with_remember(client, user)
     session_name = app.config.get('SESSION_COOKIE_NAME', 'session')
@@ -391,7 +391,7 @@ def test_login_after_logout_works_and_old_cookies_stay_revoked(cleanup_users):
 
 
 def test_logout_increments_the_persisted_session_version(cleanup_users):
-    user = _mk_user(cleanup_users)
+    user = _mk_user(cleanup_users, sign_out_everywhere=True)
     before = db.session.get(User, user.id).session_version or 0
     with _client_logged_in_as(user) as client:
         assert client.post('/logout').status_code == 302
@@ -416,7 +416,7 @@ def test_logout_leaves_api_tokens_working(cleanup_users):
     # keep working until they are revoked as before.
     from flask import g
     from src.models import APIToken
-    user = _mk_user(cleanup_users)
+    user = _mk_user(cleanup_users, sign_out_everywhere=True)
     headers, token_id = _bearer_for(user.id)
     with _client_logged_in_as(user) as client:
         assert client.post('/logout').status_code == 302
