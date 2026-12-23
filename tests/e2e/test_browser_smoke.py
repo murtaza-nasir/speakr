@@ -286,7 +286,7 @@ def test_admin_users_table_sorting(browser_page):
             username = f"{letter.upper() if number % 3 == 0 else letter}sort{run}"
             response = api("POST", "/admin/users", {
                 "username": username, "email": f"{number:02d}sort{run}@example.com",
-                "password": f"Sort-{os.urandom(9).hex()}", "is_admin": number % 5 == 0})
+                "password": f"Sort-{os.urandom(9).hex()}!Aa1", "is_admin": number % 5 == 0})
             assert response.status == 201, f"user {username}: {response.status} {response.text()}"
             created.append(response.json()["id"])
 

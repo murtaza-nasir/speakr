@@ -78,7 +78,7 @@ def world():
                       {"key": "enable_internal_sharing", "value": "true", "setting_type": "boolean"})
         assert r.ok, f"sharing setting: {r.status} {r.text()}"
         username = f"e2eout_{RUN}"
-        user = {"username": username, "email": f"{username}@example.com", "password": secrets.token_urlsafe(16)}
+        user = {"username": username, "email": f"{username}@example.com", "password": secrets.token_urlsafe(16) + "!Aa1"}
         r = admin.api("POST", "/admin/users", user)
         assert r.status == 201, f"user: {r.status} {r.text()}"
         user["id"] = r.json()["id"]

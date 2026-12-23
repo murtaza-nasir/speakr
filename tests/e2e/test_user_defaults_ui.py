@@ -106,7 +106,7 @@ class Admin:
     def add_user(self):
         name = f"ud{len(self.users)}_{RUN}"
         r = self.api("POST", "/admin/users", {"username": name, "email": f"{name}@example.com",
-                                             "password": secrets.token_urlsafe(16)})
+                                             "password": secrets.token_urlsafe(16) + "!Aa1"})
         assert r.status == 201, f"user {name}: {r.status} {r.text()}"
         self.users.append(r.json()["id"])
 

@@ -92,7 +92,7 @@ def world():
         setting("enable_internal_sharing", "true")
         setting("enable_folders", "true")
         name = f"e2eopt_{RUN}"
-        user = {"username": name, "email": f"{name}@example.com", "password": secrets.token_urlsafe(16)}
+        user = {"username": name, "email": f"{name}@example.com", "password": secrets.token_urlsafe(16) + "!Aa1"}
         user["id"] = ok(admin.api("POST", "/admin/users", user))["id"]
         w["user"] = user
         group = ok(admin.api("POST", "/api/admin/groups", {"name": f"Options team {RUN}"}))

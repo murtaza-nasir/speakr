@@ -41,7 +41,7 @@ def test_update_accepts_a_whole_number_or_no_limit(admin_client, normal_user, va
 def test_create_refuses_a_text_budget_and_creates_no_account(admin_client, field):
     name = "b_" + uuid.uuid4().hex[:8]
     resp = admin_client.post("/admin/users", json={"username": name, "email": f"{name}@local.test",
-                                                   "password": "secret123", field: "abc"})
+                                                   "password": "Secret123!", field: "abc"})
     assert resp.status_code == 400 and resp.get_json()["code"] == FIELDS[field]
     assert User.query.filter_by(username=name).first() is None
 
@@ -49,7 +49,7 @@ def test_create_refuses_a_text_budget_and_creates_no_account(admin_client, field
 def test_create_stores_a_numeric_budget(admin_client):
     name = "b_" + uuid.uuid4().hex[:8]
     resp = admin_client.post("/admin/users", json={"username": name, "email": f"{name}@local.test",
-                                                   "password": "secret123", "monthly_token_budget": "500"})
+                                                   "password": "Secret123!", "monthly_token_budget": "500"})
     assert resp.status_code == 201, resp.data
     assert resp.get_json()["monthly_token_budget"] == 500
     user = User.query.filter_by(username=name).first()

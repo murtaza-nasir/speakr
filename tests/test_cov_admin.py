@@ -24,11 +24,12 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from src.app import app, db
+from src.app import app, bcrypt, db
 from src.models import (
-    User, SystemSetting, Recording, InternalShare,
+    AuditEvent, User, SystemSetting, Recording, InternalShare,
     Group, GroupMembership, TranscriptChunk,
 )
+from src.utils.localization import translate
 
 from tests.support import login as _login
 
@@ -208,7 +209,7 @@ def test_create_user_persists(admin_client):
     try:
         resp = admin_client.post('/admin/users',
                                  json={'username': uname, 'email': email,
-                                       'password': 'secret123'})
+                                       'password': 'Secret123!'})
         assert resp.status_code == 201, resp.data
         created_id = resp.get_json()['id']
         # DB effect.
@@ -232,8 +233,176 @@ def test_create_user_duplicate_username_400(admin_client, normal_user):
     resp = admin_client.post('/admin/users',
                              json={'username': normal_user.username,
                                    'email': f"{uuid.uuid4().hex}@x.x",
-                                   'password': 'p'})
+                                   'password': 'Secret123!'})
     assert resp.status_code == 400
+
+
+# --- admin password policy ---------------------------------------------------
+# A password set by an administrator meets the same policy as a self-service
+# change; on create there is no current password an empty one could keep.
+
+_POLICY_OLD = 'Correct-Horse-9!'
+_POLICY_NEW = 'Another-Horse-9!'
+
+
+def _signs_in_as(email, password):
+    """The id a fresh sign-in with this password opens, or None.
+
+    A plain test client here would reuse the already-authenticated admin
+    cached in the app context, so sign in through LoginClient, which loads
+    the session user afresh on every request.
+    """
+    from tests.support import LoginClient
+
+    client = LoginClient(app, app.response_class)
+    client.post('/login', data={'email': email, 'password': password})
+    me = client.get('/api/v1/users/me')
+    return me.get_json()['id'] if me.status_code == 200 else None
+
+
+def _policy_target():
+    """A committed account whose password is _POLICY_OLD, hashed."""
+    suffix = uuid.uuid4().hex[:8]
+    user = User(username=f"pwt_{suffix}", email=f"pwt_{suffix}@local.test",
+                password=bcrypt.generate_password_hash(_POLICY_OLD).decode('utf-8'),
+                email_verified=True)
+    db.session.add(user)
+    db.session.commit()
+    return user
+
+
+def _drop_policy_user(user_id):
+    AuditEvent.query.filter((AuditEvent.target_user_id == user_id)
+                            | (AuditEvent.actor_user_id == user_id)).delete()
+    created = db.session.get(User, user_id)
+    if created:
+        db.session.delete(created)
+    db.session.commit()
+
+
+@pytest.mark.parametrize("password,message_key", [
+    ("", 'server.password.tooShort'),
+    ("a", 'server.password.tooShort'),
+    ("password", 'server.password.needsUppercase'),
+    ("   ", 'server.password.tooShort'),
+], ids=['empty', 'one character', 'common word', 'whitespace only'])
+def test_create_refuses_a_password_the_policy_rejects(admin_client, password, message_key):
+    name = f"pwref_{uuid.uuid4().hex[:8]}"
+    email = f"{name}@local.test"
+    resp = admin_client.post('/admin/users',
+                             json={'username': name, 'email': email, 'password': password})
+    assert resp.status_code == 400, resp.data
+    assert resp.get_json()['error'] == translate(message_key)
+    assert User.query.filter_by(username=name).first() is None
+    assert User.query.filter_by(email=email).first() is None
+
+
+def test_create_refuses_a_policy_failing_password_for_a_new_admin(admin_client):
+    name = f"pwadm_{uuid.uuid4().hex[:8]}"
+    email = f"{name}@local.test"
+    resp = admin_client.post('/admin/users',
+                             json={'username': name, 'email': email,
+                                   'password': 'password', 'is_admin': True})
+    assert resp.status_code == 400, resp.data
+    assert resp.get_json()['error'] == translate('server.password.needsUppercase')
+    assert User.query.filter_by(username=name).first() is None
+    assert User.query.filter_by(email=email).first() is None
+
+
+def test_create_with_a_compliant_password_signs_in(admin_client):
+    name = f"pwok_{uuid.uuid4().hex[:8]}"
+    email = f"{name}@local.test"
+    created_id = None
+    try:
+        resp = admin_client.post('/admin/users',
+                                 json={'username': name, 'email': email,
+                                       'password': _POLICY_OLD})
+        assert resp.status_code == 201, resp.data
+        created_id = resp.get_json()['id']
+        created = db.session.get(User, created_id)
+        assert created is not None
+        assert bcrypt.check_password_hash(created.password, _POLICY_OLD)
+        # Verification is off by default; do not let a leaked setting decide.
+        created.email_verified = True
+        db.session.commit()
+        assert _signs_in_as(email, _POLICY_OLD) == created_id
+    finally:
+        if created_id:
+            _drop_policy_user(created_id)
+
+
+def test_update_refuses_a_policy_failing_password_and_keeps_the_old_one(admin_client):
+    target = _policy_target()
+    uid, email = target.id, target.email
+    try:
+        before = target.password
+        resp = admin_client.put(f'/admin/users/{uid}', json={'password': 'password'})
+        assert resp.status_code == 400, resp.data
+        assert resp.get_json()['error'] == translate('server.password.needsUppercase')
+        db.session.expire_all()
+        assert db.session.get(User, uid).password == before
+        assert _signs_in_as(email, 'password') is None
+        assert _signs_in_as(email, _POLICY_OLD) == uid
+    finally:
+        _drop_policy_user(uid)
+
+
+def test_update_refuses_a_whitespace_only_password(admin_client):
+    target = _policy_target()
+    uid, email = target.id, target.email
+    try:
+        before = target.password
+        resp = admin_client.put(f'/admin/users/{uid}', json={'password': '   '})
+        assert resp.status_code == 400, resp.data
+        assert resp.get_json()['error'] == translate('server.password.tooShort')
+        db.session.expire_all()
+        assert db.session.get(User, uid).password == before
+        assert _signs_in_as(email, _POLICY_OLD) == uid
+    finally:
+        _drop_policy_user(uid)
+
+
+def test_update_without_a_password_field_keeps_the_password(admin_client):
+    target = _policy_target()
+    uid, email = target.id, target.email
+    try:
+        before = target.password
+        resp = admin_client.put(f'/admin/users/{uid}', json={'can_share_publicly': True})
+        assert resp.status_code == 200, resp.data
+        db.session.expire_all()
+        assert db.session.get(User, uid).password == before
+        assert _signs_in_as(email, _POLICY_OLD) == uid
+    finally:
+        _drop_policy_user(uid)
+
+
+def test_update_with_an_empty_password_keeps_the_password(admin_client):
+    target = _policy_target()
+    uid, email = target.id, target.email
+    try:
+        before = target.password
+        resp = admin_client.put(f'/admin/users/{uid}', json={'password': ''})
+        assert resp.status_code == 200, resp.data
+        db.session.expire_all()
+        assert db.session.get(User, uid).password == before
+        assert _signs_in_as(email, _POLICY_OLD) == uid
+    finally:
+        _drop_policy_user(uid)
+
+
+def test_update_with_a_compliant_password_replaces_it(admin_client):
+    target = _policy_target()
+    uid, email = target.id, target.email
+    try:
+        before = target.password
+        resp = admin_client.put(f'/admin/users/{uid}', json={'password': _POLICY_NEW})
+        assert resp.status_code == 200, resp.data
+        db.session.expire_all()
+        assert db.session.get(User, uid).password != before
+        assert _signs_in_as(email, _POLICY_OLD) is None
+        assert _signs_in_as(email, _POLICY_NEW) == uid
+    finally:
+        _drop_policy_user(uid)
 
 
 def test_update_user_toggles_can_share(admin_client, normal_user):
