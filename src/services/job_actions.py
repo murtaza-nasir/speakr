@@ -143,9 +143,30 @@ def may_run(job, recording):
     """Whether job may still change recording: its user owns the recording or
     has REPROCESS on it now. A trim needs the owner (OWN). The access a job was started with can end while
     it waits or after it failed, so a retry asks this, and so does the worker
-    at the start of every job (src/services/job_queue.py)."""
+    at the start of every job (src/services/job_queue.py) and before it
+    stores a result (may_save)."""
     from src.services.recording_access import OWN, REPROCESS, can
     return can(job.user_id, recording, OWN if job.job_type == 'trim' else REPROCESS)
+
+
+def may_save(job):
+    """Whether the user of a running job (a ProcessingJob or its user_id,
+    recording_id and job_type) may still change the recording. Asked again
+    right before a result is stored (job_control.check_access), and read
+    anew: a share can end, or lose its edit right, in another session while
+    the job works.
+
+    A stitch, merge, upload or meeting bot job writes only a recording of the
+    user who started it, which its own code checks.
+    """
+    from src.models import InternalShare, Recording
+    recording = db.session.get(Recording, job.recording_id)
+    if recording is None:
+        return True  # nothing to protect: the job finds out itself
+    with db.session.no_autoflush:
+        InternalShare.query.filter_by(recording_id=job.recording_id, shared_with_user_id=job.user_id) \
+            .populate_existing().first()
+        return may_run(job, recording)
 
 
 def _retry_refused(job):

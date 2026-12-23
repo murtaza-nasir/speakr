@@ -300,6 +300,10 @@ def _check_recording_before_commit(recording_id, created_at):
     before the commit (#746, #747, #748). A check before the flush leaves
     that gap open. When the row is gone or reused, the writes are rolled back
     and RecordingDeletedDuringJob is raised.
+
+    Every result a job stores passes here, so the access of the user who
+    started the job is asked again too (job_control.check_access): JobCanceled
+    is raised, with the writes rolled back, when it has ended.
     """
     from sqlalchemy.orm.exc import StaleDataError
     try:
@@ -311,6 +315,11 @@ def _check_recording_before_commit(recording_id, created_at):
     if _recording_deleted(recording_id, created_at):
         db.session.rollback()
         raise RecordingDeletedDuringJob(recording_id)
+    try:
+        job_control.current().check_access()
+    except job_control.JobCanceled:
+        db.session.rollback()
+        raise
 
 
 def _end_transaction_before_external_call(*instances):
@@ -1109,6 +1118,8 @@ def extract_events_from_transcript(recording_id, transcript_text, summary_text):
 
         # Delete existing events for this recording before extracting new ones
         existing_events = Event.query.filter_by(recording_id=recording_id).all()
+        columns = [column.key for column in Event.__table__.columns if column.key != 'id']
+        earlier = [{key: getattr(event, key) for key in columns} for event in existing_events]
         if existing_events:
             current_app.logger.info(f"Clearing {len(existing_events)} existing events for recording {recording_id}")
             for event in existing_events:
@@ -1400,6 +1411,11 @@ You must respond with valid JSON format only."""
             current_app.logger.info(
                 f"Recording {recording_id} was deleted during event extraction; its events are dropped")
             return
+        except job_control.JobCanceled:
+            # The user of the job lost the access: the earlier events come back
+            db.session.add_all(Event(**values) for values in earlier)
+            db.session.commit()
+            raise
         db.session.commit()
 
         # Refresh the recording to ensure events relationship is loaded
@@ -2756,6 +2772,7 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                 current_app.logger.warning(f"Failed to record transcription usage: {usage_err}")
 
             _stop_if_recording_replaced(recording_id, loaded_created_at)
+            job.check_access()
 
             # Names the transcription service gave are participants, as the
             # names of the labelling below are. The labelling writes the

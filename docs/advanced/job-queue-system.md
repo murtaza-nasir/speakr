@@ -397,6 +397,8 @@ The recording after a cancel:
 | A canceled summary reprocess. | The summary, events and status from before the reprocess are restored. |
 | No transcript is stored and nothing was cleared (a first transcription or a conversion). | `FAILED` with the error message `Processing was canceled.` The audio is kept, and the transcription is started again with Reprocess. |
 
+A job of a user who can no longer edit the recording ends in the same way. The access is checked when the job starts and again before each result is stored. If the share ended or lost its edit permission in between, the result is dropped, the recording is restored as after a cancel, and no webhook or email is sent.
+
 A partial transcript is never stored: the transcript is written in one step after the answer of the transcription service has arrived.
 
 The transcript, summary and events are cleared when a reprocess is queued. A copy of the cleared values is kept in `ProcessingJob.restore_state` while the job waits or runs, and is removed when the job is completed or has failed.

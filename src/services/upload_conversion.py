@@ -293,6 +293,7 @@ def convert_uploaded_recording(recording_id, params):
             if converted and os.path.exists(output_path):
                 os.remove(output_path)
 
+    from src.services.job_control import JobCanceled
     from src.tasks.processing import RecordingDeletedDuringJob, _check_recording_before_commit, _recording_deleted
     recording = db.session.get(Recording, recording_id)
     if recording is not None:
@@ -308,6 +309,10 @@ def convert_uploaded_recording(recording_id, params):
             _check_recording_before_commit(recording_id, loaded_created_at)
         except RecordingDeletedDuringJob:
             recording = None
+        except JobCanceled:
+            if new_locator:
+                storage.delete(new_locator)
+            raise
     if recording is None:
         # Deleted while the file was converted, or its id given to a new
         # upload (#747): the new copy goes, and the row with this id is not

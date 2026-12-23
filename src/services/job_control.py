@@ -171,6 +171,32 @@ class JobControl:
             raise JobCanceled(self.job_id)
 
 
+    # --- access -----------------------------------------------------------
+
+    def access_ended(self):
+        """Whether the user of this job may no longer change its recording
+        (job_actions.may_save)."""
+        if self.job_id is None:
+            return False
+        from src.database import db
+        from src.models import ProcessingJob
+        from src.services.job_actions import may_save
+
+        with db.session.no_autoflush:
+            job = db.session.query(ProcessingJob.user_id, ProcessingJob.recording_id, ProcessingJob.job_type).filter(
+                ProcessingJob.id == self.job_id, *self._same_job(ProcessingJob)).first()
+            return job is not None and not may_save(job)
+
+    def check_access(self):
+        """Raise JobCanceled right before a result is stored when the user who
+        started the job may no longer change the recording. The job then ends
+        as a canceled one does, and leaves the recording as it was."""
+        if self.access_ended():
+            logger.info(f"Job {self.job_id}: the user who started it may no longer change the recording; "
+                        f"its result is dropped")
+            raise JobCanceled(self.job_id)
+
+
 class _NoJob(JobControl):
     """The control outside a job: nothing is stored and nothing is canceled."""
 

@@ -881,9 +881,11 @@ class FairJobQueue:
                         db.session.commit()
                     return
 
-                if control.cancel_requested():
+                if control.cancel_requested() or control.access_ended():
                     # The job failed while a cancel was waiting for its next
                     # safe point: the cancel decides, and no failure is reported.
+                    # Nor is it stored on a recording that the user of the job
+                    # may no longer change.
                     self._finish_canceled(job_id, recording_id, loaded_created_at, job_created_at)
                     return
 
