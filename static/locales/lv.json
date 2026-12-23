@@ -3858,6 +3858,7 @@
     "deliveryPending": "gaida",
     "deliveryFailed": "neizdevās",
     "deliveryPermanentFailure": "pastāvīga kļūme",
+    "deliveryRefused": "noraidīts",
     "noEvents": "nav notikumu",
     "lastDelivery": "Pēdējā piegāde: {{time}}",
     "testTitle": "Nosūtīt sintētisku webhook.test notikumu",

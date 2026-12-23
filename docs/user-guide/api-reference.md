@@ -2496,7 +2496,7 @@ GET /api/v1/webhooks/{id}/deliveries
 }
 ```
 
-Delivery `status` is one of `pending`, `success`, `failed` (retryable), or `permanent_failure` (retries exhausted or non-retryable).
+Delivery `status` is one of `pending`, `success`, `failed` (retryable), `permanent_failure` (retries exhausted or non-retryable), or `refused` (not sent, because the recording is no longer shared with you).
 
 ### Get Delivery
 
@@ -2516,7 +2516,7 @@ POST /api/v1/webhooks/{id}/deliveries/{delivery_id}/replay
 
 **Scope:** `webhooks`
 
-Re-enqueues the delivery as a brand-new attempt with the same payload (with a fresh `event_id` and timestamp, plus a `replayed_from` reference to the original). Returns the new delivery object with `202`.
+Re-enqueues the delivery as a brand-new attempt with the same payload (with a fresh `event_id` and timestamp, plus a `replayed_from` reference to the original). Returns the new delivery object with `202`. If the event is about a recording that is no longer shared with you, the new delivery has the status `refused` and is not sent.
 
 ---
 

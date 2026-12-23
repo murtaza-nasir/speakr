@@ -3858,6 +3858,7 @@
     "deliveryPending": "ожидает",
     "deliveryFailed": "ошибка",
     "deliveryPermanentFailure": "постоянная ошибка",
+    "deliveryRefused": "отклонено",
     "noEvents": "нет событий",
     "lastDelivery": "Последняя доставка: {{time}}",
     "testTitle": "Отправить тестовое событие webhook.test",

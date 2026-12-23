@@ -84,13 +84,15 @@
             success: 'bg-emerald-500/15 text-emerald-600',
             pending: 'bg-blue-500/15 text-blue-500',
             failed: 'bg-amber-500/15 text-amber-600',
-            permanent_failure: 'bg-red-500/15 text-red-500'
+            permanent_failure: 'bg-red-500/15 text-red-500',
+            refused: 'bg-gray-500/15 text-gray-500'
         }[d.status] || 'bg-gray-500/15 text-gray-500';
         const label = {
             success: tr('webhooks.deliverySuccess', 'success'),
             pending: tr('webhooks.deliveryPending', 'pending'),
             failed: tr('webhooks.deliveryFailed', 'failed'),
-            permanent_failure: tr('webhooks.deliveryPermanentFailure', 'permanent failure')
+            permanent_failure: tr('webhooks.deliveryPermanentFailure', 'permanent failure'),
+            refused: tr('webhooks.deliveryRefused', 'refused')
         }[d.status] || d.status;
         return safeHtml`<span class="text-xs px-2 py-0.5 rounded ${cls}">${label}</span>`;
     }

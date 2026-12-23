@@ -3858,6 +3858,7 @@
     "deliveryPending": "待处理",
     "deliveryFailed": "失败",
     "deliveryPermanentFailure": "永久失败",
+    "deliveryRefused": "已拒绝",
     "noEvents": "无事件",
     "lastDelivery": "上次投递：{{time}}",
     "testTitle": "发送模拟的 webhook.test 事件",

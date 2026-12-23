@@ -923,6 +923,35 @@ def _post_delivery(delivery: WebhookDelivery, webhook: Webhook) -> tuple:
         return None, None, msg[:500]
 
 
+def refuse_without_access(delivery: WebhookDelivery, webhook: Webhook) -> bool:
+    """End a delivery as refused when it names a recording of someone else
+    that the webhook's user may no longer see. Returns True when it did.
+
+    Asked before every attempt and at a replay: a share can end while a
+    delivery waits or long after it was sent. The events of a recipient have
+    data.owner_user_id; the events of the user's own recordings do not and are
+    always sent, those of a deleted recording included. The caller commits.
+    """
+    from src.models import Recording, User
+    from src.services.recording_access import VIEW, can
+    try:
+        data = json.loads(delivery.payload).get('data') or {}
+        owner_id, recording_id = data.get('owner_user_id'), data.get('recording_id')
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if owner_id is None or recording_id is None:
+        return False
+    recording = db.session.get(Recording, recording_id)
+    user = db.session.get(User, webhook.user_id)
+    # Another owner: the id was given to a later recording
+    if recording is not None and recording.user_id == owner_id and user is not None and can(user, recording, VIEW):
+        return False
+    delivery.status = 'refused'
+    delivery.next_retry_at = None
+    delivery.error_message = 'refused: the recording is no longer shared with the user of this webhook'
+    return True
+
+
 def _is_retryable_status(status_code) -> bool:
     if status_code is None:
         return True  # network error
@@ -1002,6 +1031,8 @@ def run_dispatcher_pass(app=None, limit: int = 100) -> dict:
                 delivery.status = 'permanent_failure'
                 delivery.next_retry_at = None
                 continue
+            if refuse_without_access(delivery, webhook):
+                continue  # neither an attempt nor a failure of the endpoint
             if not webhook.enabled:
                 if not webhook.auto_paused:
                     # User explicitly disabled; abandon queued rows.

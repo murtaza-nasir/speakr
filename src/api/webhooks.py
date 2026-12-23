@@ -355,7 +355,11 @@ def get_delivery(webhook_id, delivery_id):
 @require_scope('webhooks')
 @login_required
 def replay_delivery(webhook_id, delivery_id):
-    """Re-enqueue the delivery as a brand-new attempt with the same payload."""
+    """Re-enqueue the delivery as a brand-new attempt with the same payload.
+
+    A delivery about a recording that is no longer shared with the user is
+    recorded as refused and not sent.
+    """
     wh, err = _load_owned(webhook_id)
     if err:
         return err
@@ -365,7 +369,7 @@ def replay_delivery(webhook_id, delivery_id):
 
     import uuid
     import json as _json
-    from src.services.webhook_dispatch import serialize_envelope
+    from src.services.webhook_dispatch import refuse_without_access, serialize_envelope
     new_event_id = str(uuid.uuid4())
     # Update the envelope's id field so the receiver sees a fresh delivery id.
     try:
@@ -386,6 +390,7 @@ def replay_delivery(webhook_id, delivery_id):
         status='pending',
         next_retry_at=datetime.utcnow(),
     )
+    refuse_without_access(replay, wh)
     db.session.add(replay)
     db.session.commit()
     return jsonify(replay.to_dict()), 202

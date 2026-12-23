@@ -46,6 +46,7 @@ WEBHOOK_DELIVERY_STATUSES = (
     'success',           # 2xx received
     'failed',            # last attempt was a retryable error; may be re-tried
     'permanent_failure', # retries exhausted, or non-retryable status
+    'refused',           # not sent: the user no longer sees the shared recording
 )
 
 

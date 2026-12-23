@@ -20,6 +20,8 @@ from src.app import app, db
 from src.models import (InternalShare, Recording, RecordingExternalRef, User, Webhook, WebhookDelivery)
 from src.services import webhook_dispatch as wd
 
+app.config["WTF_CSRF_ENABLED"] = False
+
 
 @pytest.fixture
 def world():
@@ -152,3 +154,102 @@ def test_recipient_webhooks_keep_the_title_without_omission(world):
                              {"recording_id": world["rec"], "title": "Sync", "original_filename": "s.wav"})
     (guest,) = _payloads(world, "guest_in")
     assert (guest["data"]["title"], guest["data"]["original_filename"]) == ("Sync", "s.wav")
+
+
+# --- the access is asked again before a delivery is sent --------------------------
+
+@pytest.fixture
+def quiet_queue():
+    """Deliveries other test files left due are not part of a pass here."""
+    from datetime import datetime
+    with app.app_context():
+        WebhookDelivery.query.filter(WebhookDelivery.status.in_(("pending", "failed"))).update(
+            {"status": "success", "delivered_at": datetime(2020, 1, 1)}, synchronize_session=False)
+        db.session.commit()
+
+
+def _rows(world, key):
+    db.session.expire_all()
+    return WebhookDelivery.query.filter_by(webhook_id=world["hooks"][key]).order_by(WebhookDelivery.id).all()
+
+
+def _pass(status=200):
+    """One pass of the dispatcher, retries due at once. Returns the URLs that were called."""
+    from datetime import datetime
+    WebhookDelivery.query.filter_by(status="failed").update({"next_retry_at": datetime(2020, 1, 1)})
+    db.session.commit()
+    with patch.object(wd, "_post_delivery", return_value=(status, "", None)) as post:
+        wd.run_dispatcher_pass()
+    return [call.args[1].url for call in post.call_args_list]
+
+
+def _emit(world, event="recording.summary.completed"):
+    wd.emit_webhook_event(user_id=world["owner"], event_type=event,
+                          data={"recording_id": world["rec"], "title": "Sync"})
+
+
+def _end_share(world):
+    db.session.delete(InternalShare.query.filter_by(recording_id=world["rec"]).one())
+    db.session.commit()
+    # The end of the share is an update of the recording of its own
+    WebhookDelivery.query.filter(WebhookDelivery.webhook_id.in_(world["hooks"].values()),
+                                 WebhookDelivery.event_type == "recording.updated").delete()
+    db.session.commit()
+
+
+def test_a_retry_after_the_share_ended_is_refused(world, quiet_queue):
+    with app.app_context():
+        _emit(world)
+        assert sorted(_pass(503)) == ["https://example.com/g", "https://example.com/o"]
+        assert [d.status for d in _rows(world, "guest_in")] == ["failed"]
+        _end_share(world)
+        # The owner's own delivery goes on
+        assert _pass(200) == ["https://example.com/o"]
+        (refused,), (sent,) = _rows(world, "guest_in"), _rows(world, "owner")
+        assert (refused.status, refused.next_retry_at, refused.attempt_count) == ("refused", None, 1)
+        assert "no longer shared" in refused.error_message
+        assert sent.status == "success"
+        hook = db.session.get(Webhook, world["hooks"]["guest_in"])
+        assert (hook.enabled, hook.consecutive_failures or 0) == (True, 0)
+        assert _pass(200) == []
+
+
+def test_a_retry_is_sent_while_the_recording_is_shared(world, quiet_queue):
+    with app.app_context():
+        _emit(world)
+        _pass(503)
+        assert sorted(_pass(200)) == ["https://example.com/g", "https://example.com/o"]
+        assert [d.status for d in _rows(world, "guest_in")] == ["success"]
+
+
+def _replay(world, who, key):
+    from tests.support import login_client
+    row = _rows(world, key)[-1]
+    url = f"/api/v1/webhooks/{row.webhook_id}/deliveries/{row.id}/replay"
+    resp = login_client(app, world[who], clear="pop").post(url)
+    assert resp.status_code == 202, resp.get_data(as_text=True)
+    return resp.get_json()
+
+
+def test_a_replay_after_the_share_ended_is_refused(world, quiet_queue):
+    with app.app_context():
+        _emit(world)
+        _pass(200)
+        assert _replay(world, "guest", "guest_in")["status"] == "pending"
+        assert _pass(200) == ["https://example.com/g"]
+        _end_share(world)
+        body = _replay(world, "guest", "guest_in")
+        assert (body["status"], body["next_retry_at"]) == ("refused", None)
+        assert _replay(world, "owner", "owner")["status"] == "pending"
+        assert _pass(200) == ["https://example.com/o"]
+
+
+def test_the_events_of_an_own_recording_are_sent_after_its_deletion(world, quiet_queue):
+    with app.app_context():
+        _emit(world)
+        InternalShare.query.filter_by(recording_id=world["rec"]).delete()
+        RecordingExternalRef.query.filter_by(recording_id=world["rec"]).delete()
+        Recording.query.filter_by(id=world["rec"]).delete()
+        db.session.commit()
+        assert _pass(200) == ["https://example.com/o"]
+        assert [d.status for d in _rows(world, "guest_in")] == ["refused"]

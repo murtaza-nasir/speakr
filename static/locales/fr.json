@@ -3858,6 +3858,7 @@
     "deliveryPending": "en attente",
     "deliveryFailed": "échoué",
     "deliveryPermanentFailure": "échec définitif",
+    "deliveryRefused": "refusée",
     "noEvents": "aucun événement",
     "lastDelivery": "Dernière livraison : {{time}}",
     "testTitle": "Envoyer un événement synthétique webhook.test",

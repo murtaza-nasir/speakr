@@ -3858,6 +3858,7 @@
     "deliveryPending": "ausstehend",
     "deliveryFailed": "fehlgeschlagen",
     "deliveryPermanentFailure": "dauerhaft fehlgeschlagen",
+    "deliveryRefused": "abgelehnt",
     "noEvents": "keine Ereignisse",
     "lastDelivery": "Letzte Zustellung: {{time}}",
     "testTitle": "Ein synthetisches webhook.test-Ereignis senden",
