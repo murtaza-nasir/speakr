@@ -298,6 +298,7 @@ export function captureMessage(error, t) {
     const reason = error && error.reason;
     if (reason === 'shareCancelled') return t('toasts.screenShareCancelled');
     if (reason === 'noAudioTrack') return t('noAudioTrack');
+    if (reason === 'retrySystemAudio') return t('toasts.systemAudioRetry');
     if (reason === 'captureFailed') {
         const cause = error.cause && error.cause.message ? error.cause.message : String((error.cause && error.cause.name) || '');
         return t('toasts.captureFailed', { error: cause });

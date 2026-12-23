@@ -552,22 +552,50 @@ def test_login_unknown_account_with_multibyte_password_straddling_byte_72_is_ref
     assert User.query.filter_by(email=email).first() is None
 
 
-def test_login_local_account_with_80_byte_password_is_refused_without_calling_bcrypt(cleanup_users):
+def test_login_local_account_with_80_byte_password_is_refused_after_one_check(cleanup_users):
     user = _mk_user(cleanup_users)
     resp, check, signed_in = _post_login(user.email, LONG_ASCII_CANDIDATE)
     assert resp.status_code == 200
     assert not signed_in
     assert LOGIN_FAILED in resp.get_data(as_text=True)
-    assert check.call_count == 0
+    assert check.call_count == 1
+    assert len(check.call_args.args[1]) == 72
 
 
-def test_login_local_account_with_73_byte_password_is_refused_without_calling_bcrypt(cleanup_users):
+def test_login_local_account_with_73_byte_password_is_refused_after_one_check(cleanup_users):
     user = _mk_user(cleanup_users)
     resp, check, signed_in = _post_login(user.email, CANDIDATE_73_BYTES)
     assert resp.status_code == 200
     assert not signed_in
     assert LOGIN_FAILED in resp.get_data(as_text=True)
-    assert check.call_count == 0
+    assert check.call_count == 1
+    assert len(check.call_args.args[1]) == 72
+
+
+@pytest.mark.parametrize("password,ok", [("Aa1!" + "x" * 68, True), ("Aa1!" + "x" * 69, False), ("Aa1!" + "é" * 35, False)])
+def test_a_new_password_has_at_most_72_bytes(password, ok):
+    from types import SimpleNamespace
+    from wtforms.validators import ValidationError
+    from src.utils import password_check
+    with app.test_request_context():
+        if ok:
+            password_check(None, SimpleNamespace(data=password))
+        else:
+            with pytest.raises(ValidationError, match="72"):
+                password_check(None, SimpleNamespace(data=password))
+
+
+def test_a_long_password_stored_before_bcrypt_5_still_signs_in(cleanup_users):
+    """Older bcrypt versions left out what follows byte 72 when the hash was made."""
+    long_password = "Aa1!" + "é" * 40
+    user = _mk_user(cleanup_users)
+    user.password = auth_mod.bcrypt.generate_password_hash(long_password.encode('utf-8')[:72]).decode('utf-8')
+    db.session.commit()
+    resp, _, signed_in = _post_login(user.email, "Bb1!" + "é" * 40)
+    assert resp.status_code == 200 and not signed_in
+    resp, check, signed_in = _post_login(user.email, long_password)
+    assert resp.status_code == 302 and signed_in
+    assert check.call_count == 1
 
 
 def test_login_local_account_with_exactly_72_byte_wrong_password_is_refused(cleanup_users):

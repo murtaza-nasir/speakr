@@ -74,6 +74,7 @@ from werkzeug.datastructures import FileStorage
 from src.database import db
 from src.models import RecordingSession, Recording
 from src.services.job_queue import job_queue, SlicedUploadIngestDeferred
+from src.services.recording_access import is_owner
 from src.services.recording_stitch import byte_join, session_chunk_paths
 from src.utils.localization import api_error
 from src.utils.request_body import is_db_id, is_int, json_object_body
@@ -351,7 +352,7 @@ def _replay_finalize_response(session):
     """
     existing = (db.session.get(Recording, session.finalized_recording_id)
                 if session.finalized_recording_id else None)
-    if existing is None or existing.user_id != current_user.id:
+    if not is_owner(existing, current_user):
         return jsonify(api_error('session_recording_gone')), 409
 
     if existing.status == 'STITCHING':
@@ -1168,7 +1169,7 @@ def _replay_sliced_upload_response(session):
                 return jsonify({'join_pending': True, 'join_group': group, 'join_index': index,
                                 'received': received_count(current_user.id, group),
                                 'total': count, 'idempotent_replay': True}), 202
-    if existing is None or existing.user_id != current_user.id:
+    if not is_owner(existing, current_user):
         return jsonify({
             **api_error('session_recording_gone'),
         }), 409
@@ -1264,8 +1265,7 @@ def _owns_finalized_recording(session):
     into whatever recording later received the same id (#505)."""
     if not session.finalized_recording_id:
         return False
-    recording = db.session.get(Recording, session.finalized_recording_id)
-    return recording is not None and recording.user_id == session.user_id
+    return is_owner(db.session.get(Recording, session.finalized_recording_id), session.user_id)
 
 
 def cleanup_expired_sessions(app=None):

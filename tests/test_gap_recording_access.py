@@ -77,20 +77,20 @@ def _user(cast, who):
 
 # --- no user ------------------------------------------------------------------
 
-@pytest.mark.parametrize("action", access.ACTIONS)
+@pytest.mark.parametrize("action", access.EFFECTS)
 @pytest.mark.parametrize("visitor", ["no user", "anonymous user"])
 def test_a_request_without_a_user_may_do_nothing(cast, visitor, action):
     user = None if visitor == "no user" else AnonymousUserMixin()
     assert access.can(user, _recording(cast), action) is False
-    assert access.refusal(user, _recording(cast), action) == access.NOT_FOUND
+    assert access.decide(user, _recording(cast), action) == access.NOT_FOUND
 
 
-def test_the_older_check_refuses_a_missing_user_and_a_missing_recording(cast):
+def test_a_missing_user_and_a_missing_recording_are_refused(cast):
     recording, owner = _recording(cast), _user(cast, "owner")
-    assert access.has_recording_access(recording, owner) is True
-    assert access.has_recording_access(None, owner) is False
-    assert access.has_recording_access(recording, None) is False
-    assert access.has_recording_access(recording, AnonymousUserMixin()) is False
+    assert access.can(owner, recording, access.VIEW) is True
+    assert access.can(owner, None, access.VIEW) is False
+    assert access.can(None, recording, access.VIEW) is False
+    assert access.can(AnonymousUserMixin(), recording, access.VIEW) is False
 
 
 # --- sharing a recording on ---------------------------------------------------
@@ -137,8 +137,8 @@ def test_a_recording_has_no_recipients_while_sharing_is_off(cast):
 def test_the_bulk_edit_check_reads_the_shares_of_the_user_itself(cast):
     recordings = [_recording(cast, key) for key in ("rec", "other", "mine")]
     # editor: an edit share of rec, a view share of other, the owner of mine
-    assert access.editable_recording_ids(recordings, _user(cast, "editor")) == {cast["rec"], cast["mine"]}
-    assert access.editable_recording_ids(recordings, _user(cast, "viewer")) == set()
+    assert access.allowed_ids(recordings, _user(cast, "editor"), access.EDIT) == {cast["rec"], cast["mine"]}
+    assert access.allowed_ids(recordings, _user(cast, "viewer"), access.EDIT) == set()
 
 
 @pytest.mark.parametrize("status,transcript,listed", [

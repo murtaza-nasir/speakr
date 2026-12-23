@@ -40,6 +40,7 @@ from sqlalchemy.schema import sort_tables
 
 from src import models
 from src.app import app, bcrypt, db
+from src.services import recording_access
 from src.services.storage import AudioDeliveryResult, MaterializedFile, StoredObject
 from src.utils.token_auth import hash_token
 
@@ -158,6 +159,7 @@ class Answer:
     effects: list = field(default_factory=list)
     calls: tuple = ()               # external services that were called
     session: dict = field(default_factory=dict)
+    asked: set = field(default_factory=set)     # {(recording id, effect, allowed)} of src/services/recording_access.py
 
     @property
     def ok(self):
@@ -327,17 +329,19 @@ class World:
         kwargs["headers"].update(body.get("headers", {}))
         savepoint = self.conn.begin_nested()
         client = app.test_client()
+        asked = set()
         try:
             if caller.cookie:
                 client.set_cookie(app.config.get("SESSION_COOKIE_NAME", "session"), caller.cookie)
-            response = client.open(url, method=method, **kwargs)
-            text = response.get_data().decode("utf-8", "replace")
+            with _noting_effects(asked):
+                response = client.open(url, method=method, **kwargs)
+                text = response.get_data().decode("utf-8", "replace")
             session = {}
             if response.headers.get("Set-Cookie"):
                 with client.session_transaction() as sess:
                     session = dict(sess)
             answer = Answer(response.status_code, text, response.headers.get("Location", ""), self._effects(),
-                            tuple(sorted(set(self.calls))), session)
+                            tuple(sorted(set(self.calls))), session, asked)
             response.close()
         finally:
             settings = any(t == "system_setting" for _, t in self.written)
@@ -345,6 +349,22 @@ class World:
             if settings:
                 _forget_settings()
         return answer
+
+
+@contextmanager
+def _noting_effects(asked):
+    """Add every (recording id, effect, whether it is allowed) that recording_access is asked for."""
+    answer = recording_access.AccessContext._refused
+
+    def listen(context, effect, channel, facts):
+        refused = answer(context, effect, channel, facts)
+        row = context.recording or facts.get("job") or facts.get("share")
+        if row is not None:
+            asked.add((getattr(row, "recording_id", None) or row.id, effect, refused is None))
+        return refused
+
+    with patch.object(recording_access.AccessContext, "_refused", listen):
+        yield
 
 
 _serializer = None

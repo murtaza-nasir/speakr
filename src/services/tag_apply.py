@@ -47,7 +47,8 @@ from datetime import datetime
 
 from sqlalchemy import func
 
-from src.services.recording_access import VIEW, can, is_owner
+from src.services.recording_access import (
+    KEEPING, PERSONAL_TAG, SHARE_GROUP, UNSHARE_GROUP, can, is_owner, scope_refusal)
 from src.database import db
 
 
@@ -76,7 +77,7 @@ def tag_apply_error(user, recording, tag):
         return error
     if tag.group_id:
         return group_tag_apply_error(recording, tag.group_id, user, everyone=bool(tag.auto_share_on_apply))
-    if not can(user, recording, VIEW):
+    if not can(user, recording, PERSONAL_TAG):
         return 'recording_not_found'
     return None
 
@@ -101,13 +102,13 @@ def tag_remove_error(user, recording, tag):
     personal_tag_remove_own_only, group_tag_remove_restricted,
     group_tag_remove_denied and recording_not_found.
     """
-    if tag is not None and tag.group_id and is_owner(recording, user):
+    if tag is not None and tag.group_id and can(user, recording, UNSHARE_GROUP):
         return None
     if tag is not None and tag.group_id:
         from src.services.retention import tag_decides_retention
         from src.services.tag_sharing import group_tag_manage_error
         error = tag_use_error(user.id, tag) or group_tag_manage_error(recording, tag.group_id, user)
-        if error is None and tag_decides_retention(recording, tag):
+        if error is None and not can(user, recording, KEEPING) and tag_decides_retention(recording, tag):
             error = 'group_tag_apply_denied'
     else:
         error = tag_apply_error(user, recording, tag)
@@ -150,17 +151,12 @@ def share_scope_refusal(tags, *, recording=None, owner_id=None, sharing_enabled=
     """The 403 insufficient_scope response when the request's API token lacks
     the share scope and one of tags would share the recording, else None.
 
-    Session requests and full-access tokens always pass. Nothing has been
-    changed when the caller returns the refusal.
+    Nothing has been changed when the caller returns the refusal.
     """
-    from src.utils.token_auth import current_api_token, scope_error_response
-    token = current_api_token()
-    if token is None or token.scope_set is None or 'share' in token.scope_set:
-        return None
-    if tags_that_share(tags, recording=recording, owner_id=owner_id, user_id=token.user_id,
-                       sharing_enabled=sharing_enabled):
-        return scope_error_response({'share'}, token)
-    return None
+    from src.utils.token_auth import current_api_token
+    return scope_refusal(SHARE_GROUP, lambda: tags_that_share(
+        tags, recording=recording, owner_id=owner_id, user_id=current_api_token().user_id,
+        sharing_enabled=sharing_enabled))
 
 
 def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):

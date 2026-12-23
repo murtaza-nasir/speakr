@@ -12,18 +12,18 @@ from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 
-from src.services.recording_access import has_recording_access, is_owner
+from src.services.recording_access import MOVE, NOT_FOUND, SHARE_GROUP, authorized, find, is_owner, scope_refusal
 from src.database import db
 from src.models import (ExportTemplate, Folder, Group, GroupMembership,
                         InternalShare, NamingTemplate, Recording)
 from src.utils.localization import api_error, skipped_entry
 from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_error, is_db_id, is_int_list, json_object_body
 from src.services.auto_shares import (drop_stale_auto_shares, regroup_error,
-                                      share_scope_refusal, share_settings_scope_refusal, sharing_state,
+                                      share_settings_scope_refusal, sharing_state,
                                       sync_source_shares)
 from src.services.retention import keep_as_before, retention_scope_refusal, retention_state, states_of_others
 from src.services.folder_assign import (assign_folder, folder_assign_error, folder_use_error,
-                                        folders_disabled_refusal, folders_enabled, share_refusal)
+                                        folders_disabled_refusal, folders_enabled)
 
 # Create blueprint
 folders_bp = Blueprint('folders', __name__)
@@ -454,7 +454,7 @@ def update_folder(folder_id):
         _removed, created = sync_source_shares(folder, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING,
                                                user=current_user)
         # API v1 delegates here: a token without the share scope may not create shares
-        refusal = (share_scope_refusal(created) or share_settings_scope_refusal(folder, before)
+        refusal = (scope_refusal(SHARE_GROUP, created) or share_settings_scope_refusal(folder, before)
                    or retention_scope_refusal(folder, retention_before))
         if refusal is not None:
             db.session.rollback()
@@ -653,16 +653,9 @@ def get_group_folders(group_id):
 @login_required
 def assign_recording_folder(recording_id):
     """Assign a recording to a folder (or move to a different folder)."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording:
-        return jsonify(api_error('recording_not_found')), 404
-
-    # Check access to recording (require edit permission). A recording the
-    # caller cannot see answers like a missing id.
-    if not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('recording_modify_denied')), 403
+    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    if error:
+        return error
 
     data, body_error = json_object_body()
     if body_error:
@@ -689,7 +682,8 @@ def assign_recording_folder(recording_id):
         return jsonify(api_error(error_key)), 403
 
     # The folder's shares, and the end of the previous folder's (#515, #582)
-    refusal = share_refusal(assign_folder(recording, folder, by_owner=is_owner(recording, current_user)))
+    refusal = scope_refusal(
+        SHARE_GROUP, assign_folder(recording, folder, by_owner=is_owner(recording, current_user)))
     if refusal is not None:
         db.session.rollback()
         return refusal
@@ -706,16 +700,9 @@ def assign_recording_folder(recording_id):
 @login_required
 def remove_recording_folder(recording_id):
     """Remove a recording from its folder, also while folders are off."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording:
-        return jsonify(api_error('recording_not_found')), 404
-
-    # Check access to recording (require edit permission). A recording the
-    # caller cannot see answers like a missing id.
-    if not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('recording_modify_denied')), 403
+    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    if error:
+        return error
     error_key = folder_assign_error(recording, None, current_user, 'folder_access_denied')
     if error_key:
         return jsonify(api_error(error_key)), 403
@@ -768,14 +755,10 @@ def bulk_assign_folder():
     recordings = []
     skipped = []
     for rec_id in recording_ids:
-        recording = db.session.get(Recording, rec_id)
-        if not recording or not has_recording_access(recording, current_user):
-            skipped.append(skipped_entry(rec_id, 'recording_not_found'))
-            continue
-
-        # Check access (require edit permission)
-        if not has_recording_access(recording, current_user, require_edit=True):
-            skipped.append(skipped_entry(rec_id, 'permission_denied'))
+        recording, refused = find(rec_id, current_user, MOVE)
+        if refused:
+            skipped.append(skipped_entry(
+                rec_id, 'recording_not_found' if refused == NOT_FOUND else 'permission_denied'))
             continue
 
         # Another user's recording: refuse the whole move before changing any;
@@ -795,7 +778,7 @@ def bulk_assign_folder():
         created += assign_folder(recording, folder, by_owner=is_owner(recording, current_user))
         updated_count += 1
 
-    refusal = share_refusal(created)
+    refusal = scope_refusal(SHARE_GROUP, created)
     if refusal is not None:
         db.session.rollback()
         return refusal

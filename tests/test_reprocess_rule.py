@@ -213,5 +213,5 @@ def test_reprocess_routes_ask_the_rule():
         for func in funcs:
             body = _function_source(source, func)
             assert 'reprocess_error(' in body, f'{path} {func}'
-            for inline in ('has_recording_access(', 'recording.status', 'recording.user_id', '> 50'):
+            for inline in ('authorized(', 'can(', 'recording.status', 'recording.user_id', '> 50'):
                 assert inline not in body, f'{path} {func}: {inline}'

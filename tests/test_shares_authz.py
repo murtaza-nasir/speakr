@@ -20,8 +20,8 @@ Two harness details matter a great deal here:
    ENABLE_INTERNAL_SHARING into module-level booleans AT IMPORT TIME (from the
    project .env via load_dotenv). The exact ambient value differs by machine/CI,
    so the tests force the flags to a known value via context managers that patch
-   the module globals in BOTH modules (has_recording_access in src.app gates on
-   its own copy of ENABLE_INTERNAL_SHARING).
+   the module globals in BOTH modules (src/services/recording_access.py
+   reads ENABLE_INTERNAL_SHARING through src.app).
 
 ``create_share`` requires request.is_secure, so the secure-path tests issue the
 request with wsgi.url_scheme=https via environ_overrides.
@@ -59,6 +59,7 @@ import src.app as app_module
 import src.api.shares as shares_module
 from src.app import app, db
 from src.models import User, Recording, Share, InternalShare, SharedRecordingState
+from src.services import recording_access
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -1344,8 +1345,7 @@ def _remaining_pairs(rec):
 
 def _can_open(rec, user_id):
     with _db(), _internal_enabled():
-        return app_module.has_recording_access(db.session.get(Recording, rec),
-                                               db.session.get(User, user_id))
+        return recording_access.can(db.session.get(User, user_id), db.session.get(Recording, rec), "view")
 
 
 def test_revoking_root_revokes_transitive_reshare_chain():

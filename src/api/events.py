@@ -8,9 +8,9 @@ from flask import Blueprint, jsonify, current_app, make_response
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
-from src.services.recording_access import has_recording_access
+from src.services.recording_access import DELETE_EVENT, VIEW, authorized
 from src.database import db
-from src.models import Event, Recording
+from src.models import Event
 from src.utils.route_errors import internal_error
 from src.services.calendar import generate_ics_content
 from src.services import audit
@@ -39,9 +39,9 @@ def init_events_helpers(**kwargs):
 def get_recording_events(recording_id):
     """Get all events extracted from a recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
+        recording, error = authorized(recording_id, current_user, VIEW)
+        if error:
+            return error
 
         events = Event.query.filter_by(recording_id=recording_id).all()
         return jsonify({'events': [event.to_dict() for event in events]})
@@ -64,9 +64,9 @@ def download_event_ics(event_id):
     """Generate and download an ICS file for a single event."""
     try:
         event = db.session.get(Event, event_id)
-        # Check permissions through recording access
-        if not event or not has_recording_access(event.recording, current_user):
-            return jsonify(api_error('event_not_found')), 404
+        _, error = authorized(event.recording_id if event else None, current_user, VIEW, missing='event_not_found')
+        if error:
+            return error
 
         # Generate ICS content
         ics_content = generate_ics_content(event)
@@ -89,9 +89,9 @@ def download_event_ics(event_id):
 def download_all_events_ics(recording_id):
     """Generate and download an ICS file containing all events from a recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
+        recording, error = authorized(recording_id, current_user, VIEW)
+        if error:
+            return error
 
         # Get all events for this recording
         events = Event.query.filter_by(recording_id=recording_id).all()
@@ -121,13 +121,12 @@ def delete_event(event_id):
     """Delete a single event."""
     try:
         event = db.session.get(Event, event_id)
-        # Check permissions through recording access
-        if not event or not has_recording_access(event.recording, current_user):
-            return jsonify(api_error('event_not_found')), 404
         # Deleting an event changes the recording for everyone who sees it,
         # so it needs edit access, as the recording's other writes do (#598)
-        if not has_recording_access(event.recording, current_user, require_edit=True):
-            return jsonify(api_error('recording_modify_denied')), 403
+        _, error = authorized(event.recording_id if event else None, current_user, DELETE_EVENT,
+                              'recording_modify_denied', missing='event_not_found')
+        if error:
+            return error
 
         db.session.delete(event)
         db.session.commit()

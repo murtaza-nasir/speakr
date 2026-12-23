@@ -249,6 +249,13 @@ VARIANTS["recordings.save_summary_prompt_route"] = [{"json": {"target": "folder"
 for _endpoint in ("recordings.merge_recordings_endpoint", "api_v1.v1_merge_recordings"):
     VARIANTS[_endpoint] = [{"json": {"recording_ids": ["{recording2}", "{recording3}"]}}]
 VARIANTS["api_v1.v1_create_token"] = [{"json": {"name": "n", "scopes": ["account"]}}]
+# A tag that shares: put on a recording that is not shared by it yet, and taken off
+for _endpoint, _body in (("recordings.add_tag_to_recording", {"tag_id": "{group_tag}"}),
+                         ("api_v1.add_tags_to_recording", {"tag_ids": ["{group_tag}"]})):
+    VARIANTS[_endpoint] = [{"json": _body, "url": {"recording_id": "{recording2}"}}]
+for _endpoint in ("recordings.remove_tag_from_recording", "api_v1.remove_tag_from_recording"):
+    VARIANTS[_endpoint] = [{"url": {"tag_id": "{group_tag}"}}]
+VARIANTS["recordings.reorder_recording_tags"] = [{"json": {"tag_ids": ["{group_tag}", "{tag2}"]}}]
 # One wish at a time: a body with several is refused for the first
 for _endpoint in ("tags.create_tag", "api_v1.create_tag", "folders.create_folder", "api_v1.create_folder"):
     VARIANTS[_endpoint] = [{"json": {"name": "shared", "group_id": "{group}"}},

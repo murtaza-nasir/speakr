@@ -3604,6 +3604,7 @@
     "noAudioTrackSeeHelp": "未收到音频。请查看帮助指南中适用于您系统的设置说明。",
     "screenShareCancelled": "屏幕共享已取消",
     "captureFailed": "无法捕获：{{error}}",
+    "systemAudioRetry": "无法启动系统音频。请重试，以使用另一种录制方式。",
     "secondaryInputUnavailable": "第二输入不可用。仅录制主输入。",
     "recordingAutoStoppedAtSize": "录音在 {{size}} 时已停止"
   },
@@ -3990,7 +3991,8 @@
       "needsNumber": "密码必须至少包含一个数字。",
       "needsSpecial": "密码必须至少包含一个特殊字符。",
       "needsUppercase": "密码必须至少包含一个大写字母。",
-      "tooShort": "密码长度必须至少为 8 个字符。"
+      "tooShort": "密码长度必须至少为 8 个字符。",
+      "tooLong": "密码过长。上限为 {{max}} 个字符，包含中文或表情符号时更少。"
     },
     "sso": {
       "accountOfDirectory": "此账户通过组织目录登录，不能关联 SSO。",

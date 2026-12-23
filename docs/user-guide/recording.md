@@ -515,6 +515,8 @@ If your microphone isn't detected, first check that your browser has permission 
 
 When system audio recording isn't working, the most common issue is forgetting to check the "Also share system audio" checkbox when selecting what to share. This checkbox appears at the bottom of the screen/tab selection dialog and must be enabled. Make sure you're selecting either the entire screen or a browser tab. On Windows and ChromeOS (in Chrome or Edge) an individual application window can be selected instead, as application-window audio sharing is supported there.
 
+On Windows, system audio cannot be recorded with the usual method while some headsets are in surround mode. The message "System audio couldn't be started" is then shown. Start the recording again. In Chrome and Edge, a different recording method is then used until the page is reloaded. Calls in the Microsoft Teams desktop app are not recorded with this method. To record such a call, turn off the surround mode of the headset.
+
 If you're on a locally hosted instance and can't record audio, check whether you're accessing Speakr via HTTP. Browsers block audio recording on insecure connections for security reasons. Either set up HTTPS with a reverse proxy or configure your browser using the instructions above to allow audio recording on your specific HTTP URL.
 
 If a recording stops unexpectedly, check your available disk space as browsers have limits on local storage. Ensure your internet connection is stable, especially if you have auto-save features enabled. Check the browser's developer console (F12) for any error messages that might indicate the problem.

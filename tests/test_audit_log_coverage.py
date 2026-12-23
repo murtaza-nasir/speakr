@@ -241,7 +241,7 @@ _RECORDING_DATA = re.compile(r'\bRecording\b|TranscriptChunk|ProcessingJob|\.rec
 # through API v1, and is not bound by users_can_delete).
 # The rule of job_actions lets a full administrator act on the job of any
 # account, so a route that calls it is entered with more rights as well.
-_ADMIN_GATE = re.compile(r'is_admin|admin_required|delete_refusal|deletable_recording|may_delete_recordings|'
+_ADMIN_GATE = re.compile(r'is_admin|admin_required|DELETE, API|may_delete_recordings|'
                          r'\bjob_actions\b')
 # A title, a file name or text of a recording, read from a row.
 _RECORDING_CONTENT = re.compile(

@@ -13,6 +13,8 @@ compared before and after every request. The rules:
 - shares: a recipient causes the effects of the share level, and a stranger
   none on the rows of others. The id of a foreign row is answered as a
   missing id is;
+- effects: a route that acts on a recording asks src/services/recording_access.py
+  for the effect, and changes nothing that the effect does not include;
 - administration and CSRF: only an administrator gets an answer from the
   administration routes, and a session changes nothing without a CSRF token.
 
@@ -30,6 +32,9 @@ import pytest
 
 from src.app import app
 from src.database import db
+from src.services import recording_access as access
+from src.services.job_actions import JOB_EFFECTS
+from src.services.job_queue import JOB_RUNNERS
 from src.utils.token_auth import hash_token
 from tests.route_rules_requests import PARAMETERS, REQUESTS, VARIANTS
 from tests.route_rules_support import FIRST_ID, MISSING, MISSING_TEXT, RECIPIENTS, SCOPES, open_people
@@ -592,7 +597,7 @@ SHARE_EFFECTS = {
         "+group_membership", "-group_membership", "group_membership.role",
         "+tag (mine)", "+folder (mine)", "-tag", "-folder",
         "-recording_tags (group)", "+internal_share", "-internal_share", "+shared_recording_state",
-        "+recording_tombstone",
+        "+recording_tombstone", "recording_tags.order", "recording_tags.order (group)",
     },
 }
 # Values that are no row of anybody
@@ -798,6 +803,172 @@ def test_no_row_names_a_deleted_row(world):
             for pointer in pointers_left(world, answer):
                 left[pointer].add(operation.name)
     assert not left, dict(left)
+
+
+# --- effects -------------------------------------------------------------------------------------------
+
+# What each effect may change on the recording and on the rows attached to it.
+# A read changes nothing. A change is allowed when the route asked for one of
+# the effects that include it and got a yes.
+_NEW_TEXT = {"recording.title", "recording.title_source", "recording.transcription", "recording.summary",
+             "recording.export_filename", "recording.status", "+processing_job"}
+_SHARED = {"+internal_share", "+shared_recording_state"}
+_UNSHARED = {"-internal_share", "+recording_tombstone"}
+MAY_CHANGE = {
+    "own_state": {f"{table}.{column}" for table in ("recording", "shared_recording_state")
+                  for column in ("is_inbox", "is_highlighted", "is_archived")}
+    | {"recording.notes", "shared_recording_state.personal_notes", "recording.export_filename"},
+    "personal_tag": {"+recording_tags", "-recording_tags"},
+    "group_tag": {"+recording_tags", "-recording_tags"} | _UNSHARED,
+    "unshare_group": {"-recording_tags"} | _UNSHARED,
+    "order_tags": {"recording_tags.order"},
+    "edit": _NEW_TEXT | {"recording.participants", "+recording_external_ref", "-recording_external_ref"},
+    "name_speakers": {"recording.transcription", "recording.participants", "recording.export_filename",
+                      "recording.status", "+processing_job", "+speaker_snippet", "-speaker_snippet"},
+    "delete_event": {"-event"},
+    "reprocess": _NEW_TEXT | {"-event"},
+    "reset": {"recording.status", "recording.error_message"},
+    "trim": {"+processing_job"},
+    "index": {"+transcript_chunk", "-transcript_chunk"},
+    "own_job": {"-processing_job", "recording.status"} | {
+        f"processing_job.{column}" for column in ("status", "completed_at", "retry_after_at")},
+    "share_user": _SHARED,
+    "share_group": _SHARED,
+    "change_share": {"internal_share.can_edit", "internal_share.can_reshare"},
+    "lower_share": {"internal_share.can_edit", "internal_share.can_reshare"} | _UNSHARED,
+    "public_link": {"+share"},
+    "change_link": {"share.share_summary", "-share"},
+    "move": {"recording.folder_id", "recording.folder_share_level"},
+    "keeping": {"recording.deletion_exempt"},
+    "add_file": {"+recording_attachment"},
+    "remove_file": {"-recording_attachment"},
+    "delete_audio": {"recording.audio_deleted_at"},
+    "delete": {"+recording_tombstone", "speaker_voice_sample.recording_id"} | {f"-{table}" for table in (
+        "recording", "event", "processing_job", "recording_attachment", "recording_external_ref", "recording_tags",
+        "share", "internal_share", "shared_recording_state", "speaker_snippet", "transcript_chunk")},
+}
+# Effects that no request here causes, with the test that shows them
+NOT_CAUSED = {"end_job": "tests/test_changes_by_others.py"}
+
+# Routes that name a recording, or a row attached to it, and ask for no effect
+ASKS_NOTHING = {
+    "recordings.index": "the page of the interface, without anything of the recording",
+    "inquire.create_inquire_session": "stores ids; a question is answered from the listed recordings only",
+    "api_v1.v1_create_inquire_session": "as inquire.create_inquire_session",
+    "speakers.delete_voice_sample": "a sample belongs to the voice profile of the user",
+    "attachments.download_shared_attachment": "the secret of the public link",
+    "admin.admin_job_details": "a job, for the administrator",
+}
+# Routes that change recordings through something else they name
+THROUGH = {
+    "tags.delete_tag": "asks for keeping", "api_v1.delete_tag": "asks for keeping",
+    "folders.delete_folder": "asks for keeping", "api_v1.delete_folder": "asks for keeping",
+    "groups.delete_team": "the tags and folders of the group go; every recording is kept as before",
+    "groups.sync_team_tag_shares": "shares as the tags on the recordings say already",
+    "admin.admin_delete_user": "the account goes with its recordings",
+    "speakers.delete_speaker": "the voice profile of the user", "api_v1.delete_speaker": "the voice profile of the user",
+    "speakers.delete_all_speakers": "the voice profiles of the user",
+    "speakers.clear_speaker_embeddings": "the voice profile of the user",
+    "api_v1.v1_clear_speaker_embeddings": "the voice profile of the user",
+    "speakers.delete_voice_sample": "the voice profile of the user",
+    "admin.admin_process_recordings_for_inquire": "the search index, for the administrator",
+    "admin.migrate_existing_recordings_api": "the search index, for the administrator",
+    "admin.admin_jobs_clear": "the jobs that job_actions lists",
+    "recordings.clear_completed_jobs": "the jobs that job_actions lists",
+    "recordings.clear_failed_jobs": "the jobs that job_actions lists",
+    "api_v1.v1_clear_completed_jobs": "the jobs that job_actions lists",
+    "api_v1.v1_clear_failed_jobs": "the jobs that job_actions lists",
+    "recordings.export_existing_recordings": "the export files of the user's own recordings",
+}
+
+
+def recording_of(world, table, row):
+    """The id of the recording that a row is, or is attached to, when it was there before the request."""
+    found = row["id"] if table == "recording" else row.get("recording_id")
+    return found if (found,) in world.rows["recording"] else None
+
+
+def named_recordings(world, operation, ids):
+    """The ids of the recordings that a request names, or names a row of."""
+    named = {ids[name] for name in operation.names(ids) if name in ids}
+    return {recording_of(world, table, row) for table, rows in world.rows.items() for row in rows.values()
+            if row.get("id") in named} - {None}
+
+
+@pytest.fixture(scope="module")
+def on_recordings(world):
+    """[(caller, operation, answer, ids)] of everybody who may do something with a recording of the owner."""
+    found = [(world.callers[name], operation, answer, owner_ids(world, world.callers[name]))
+             for name, asked in owner_side(world) for operation, _greedy, answer in asked]
+    for name in RECIPIENTS:
+        caller = world.callers[name]
+        for operation in OPERATIONS:
+            if has_rows(operation, world) and operation.endpoint not in SIGN_IN:
+                ids = mixed(world, name, operation.names(world.estates["owner"]) - NOT_ROWS)
+                found.append((caller, operation, ask(world, caller, operation, ids), ids))
+    return found
+
+
+def allowed_on(caller, answer, recording):
+    """The effects a request asked for and got, within the scopes of its token."""
+    return {effect for asked, effect, yes in answer.asked if yes and asked == recording
+            and (caller.scopes is None or access.EFFECTS[effect].scope in caller.scopes)}
+
+
+def test_a_route_that_names_a_recording_asks_for_an_effect(world, on_recordings):
+    silent, checked = defaultdict(set), set()
+    for caller, operation, answer, ids in on_recordings:
+        if not succeeded(operation, answer):
+            continue
+        for recording in named_recordings(world, operation, ids):
+            checked.add(operation.endpoint)
+            answers = {yes for on, _effect, yes in answer.asked if on == recording}
+            # A bulk route succeeds and names what it left out
+            left_out = answers == {False} and not operation.reads
+            if not left_out and not allowed_on(caller, answer, recording):
+                silent[operation.endpoint].add(caller.name)
+    assert set(silent) == set(ASKS_NOTHING), (
+        f"ask src/services/recording_access.py for the effect, with its token scope: "
+        f"{({k: sorted(v) for k, v in silent.items() if k not in ASKS_NOTHING})}; "
+        f"no longer needed in ASKS_NOTHING: {sorted(set(ASKS_NOTHING) - set(silent))}")
+    assert len(checked) > 100, len(checked)
+
+
+def test_a_route_changes_on_a_recording_what_its_effects_include(world, on_recordings):
+    wrong, through, seen = defaultdict(set), set(), defaultdict(set)
+    for caller, operation, answer, _ids in on_recordings:
+        for effect in answer.effects:
+            recording = recording_of(world, effect.table, effect.before or effect.after)
+            if recording is None:
+                continue
+            allowed = allowed_on(caller, answer, recording)
+            for key in effect.keys():
+                reasons = {name for name in allowed if key in MAY_CHANGE.get(name, ())}
+                for name in reasons:
+                    seen[name].add(key)
+                if not reasons and operation.endpoint in THROUGH:
+                    through.add(operation.endpoint)
+                    if "keeping" in THROUGH[operation.endpoint] and (recording, "keeping") not in {
+                            asked[:2] for asked in answer.asked}:
+                        wrong[operation.name].add((key, "keeping was not asked"))
+                elif not reasons:
+                    wrong[operation.name].add((key, tuple(sorted(allowed))))
+    assert not wrong, f"changes that no effect the route asked for includes: {dict(wrong)}"
+    assert through == set(THROUGH), f"no longer needed in THROUGH: {sorted(set(THROUGH) - through)}"
+    unseen = {name: sorted(keys - seen[name] - ON_POSTGRESQL) for name, keys in MAY_CHANGE.items()
+              if keys - seen[name] - ON_POSTGRESQL}
+    assert not unseen, f"never seen in MAY_CHANGE: {unseen}"
+
+
+def test_every_effect_of_the_table_is_asked_for(on_recordings):
+    caused = {effect for _caller, _operation, answer, _ids in on_recordings
+              for _on, effect, yes in answer.asked if yes}
+    assert caused == set(access.EFFECTS) - set(NOT_CAUSED)
+
+
+def test_every_job_type_names_its_effect():
+    assert set(JOB_EFFECTS) == set(JOB_RUNNERS)
+    assert set(JOB_EFFECTS.values()) <= set(access.EFFECTS)
 
 
 # --- nobody, ended credentials ------------------------------------------------------------------------

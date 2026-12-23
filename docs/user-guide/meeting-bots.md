@@ -39,7 +39,7 @@ To return to the meeting view, open the processing queue and select the meeting 
 
 ## After the meeting
 
-The bot leaves when you select **Leave meeting**, when the meeting ends, or after the time limit your administrator set (three hours by default). When everyone leaves without ending the meeting for all, the bot stays in the open call until about 10 minutes of silence have passed; your administrator can change this time. To get the recording sooner, end the meeting for everyone or select **Leave meeting**. The meeting then moves from **Meetings** to **Recently finished** in the processing queue, and a message is shown when the recording is in your library.
+The bot leaves when you select **Leave meeting**, when the meeting ends, or after the time limit your administrator set (three hours by default). When everyone leaves without ending the meeting for all, the call is still open. The bot then usually leaves after about 10 minutes of silence, or after a different time set by your administrator. In a Teams call, the bot can stay until the time limit. To get the recording sooner, end the meeting for everyone or select **Leave meeting**. The meeting then moves from **Meetings** to **Recently finished** in the processing queue, and a message is shown when the recording is in your library.
 
 The recording has the title you entered, or "<Platform> meeting <date and time>" until a title is generated from the transcript. The meeting date, the tags, the folder and your notes are set. The transcript and the summary follow as with an upload; while the transcript is made, the Transcript tab shows the progress.
 

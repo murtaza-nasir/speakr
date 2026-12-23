@@ -12,7 +12,7 @@ from sqlalchemy import and_, case, func
 # Who sees which recordings is decided by src/services/recording_access.py;
 # the list helpers below and these names stay importable from here.
 from src.services.recording_access import (  # noqa: F401
-    SCOPES, get_accessible_recording_ids, is_owner, scope_condition, shares_of, sharing_enabled)
+    SCOPES, get_accessible_recording_ids, is_owner, owned_condition, scope_condition, shares_of, sharing_enabled)
 
 
 def _show_usernames():
@@ -25,7 +25,7 @@ def personal_flag(user_id, column_name, default):
     recording's own for the owner, SharedRecordingState for a recipient.
     Use with an outer join on SharedRecordingState for this user."""
     from src.models import Recording, SharedRecordingState
-    return case((Recording.user_id == user_id, func.coalesce(getattr(Recording, column_name), default)),
+    return case((owned_condition(user_id), func.coalesce(getattr(Recording, column_name), default)),
                 else_=func.coalesce(getattr(SharedRecordingState, column_name), default))
 
 

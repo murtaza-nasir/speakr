@@ -235,6 +235,13 @@ a request that succeeds. If a new route has an effect that the tables of the tes
 permit, decide first whether the caller may have that effect. Extend the table only when
 the answer is yes.
 
+Each thing a request can do to a recording is an effect in the table of
+`src/services/recording_access.py`, for example `EDIT` or `SHARE_GROUP`. The table states
+who may cause the effect and which token scope it needs. A route names its effect when it
+asks for access with `authorized()`, `can()` or `decide()`, and every job type has its
+effect in `JOB_EFFECTS` in `src/services/job_actions.py`. The tests fail when a route
+changes a recording without the effect that includes the change.
+
 A handler checks what matters for the caller it was written for. A web handler does not
 look at token scopes, because a browser session has all of them. Before you call a
 handler from another module, read what it checks and what it leaves to its caller:

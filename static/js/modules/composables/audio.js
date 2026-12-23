@@ -12,7 +12,7 @@ import {
     shouldAutoOfferExternalAudioInput,
     microphoneDisabled
 } from '../utils/platform.js';
-import { DISPLAY_MEDIA_CONSTRAINTS, closeAudioContext, stopStreams } from '../utils/audio-capture.js';
+import { closeAudioContext, displayMediaConstraints, retryDisplayDifferently, stopStreams } from '../utils/audio-capture.js';
 import { createSilenceMonitor, rmsLevel, silenceDelayMs } from '../utils/silence-monitor.js';
 import { incognitoRecordingFromResponse, readIncognitoUploadResponse } from '../utils/incognito-upload.js';
 
@@ -507,7 +507,7 @@ export function useAudio(state, utils) {
             if (needsDisplayMedia) {
                 try {
                     // The constraints the offline recorder asks with as well (utils/audio-capture.js).
-                    const displayStream = await navigator.mediaDevices.getDisplayMedia({ ...DISPLAY_MEDIA_CONSTRAINTS });
+                    const displayStream = await navigator.mediaDevices.getDisplayMedia(displayMediaConstraints());
 
                     // Check if we got an audio track
                     const audioTrack = displayStream.getAudioTracks()[0];
@@ -526,6 +526,8 @@ export function useAudio(state, utils) {
                     console.error('[Recording] Failed to get display media:', error);
                     if (error.name === 'NotAllowedError') {
                         showToast((utils.t && utils.t('toasts.screenShareCancelled')) || 'Screen sharing was canceled', 'error');
+                    } else if (retryDisplayDifferently(error, navigator.mediaDevices)) {
+                        showToast((utils.t && utils.t('toasts.systemAudioRetry')) || "System audio couldn't be started. Try again to use a different recording method.", 'error');
                     } else {
                         showToast((utils.t && utils.t('toasts.captureFailed', { error: error.message })) || `Failed to capture: ${error.message}`, 'error');
                     }

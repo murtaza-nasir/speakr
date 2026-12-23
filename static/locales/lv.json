@@ -3604,6 +3604,7 @@
     "noAudioTrackSeeHelp": "Audio signāls netika saņemts. Iestatīšanai savā sistēmā skatiet palīdzības rokasgrāmatu.",
     "screenShareCancelled": "Ekrāna kopīgošana tika atcelta",
     "captureFailed": "Neizdevās ierakstīt: {{error}}",
+    "systemAudioRetry": "Neizdevās palaist sistēmas audio. Mēģiniet vēlreiz, lai izmantotu citu ierakstīšanas metodi.",
     "secondaryInputUnavailable": "Otrā ievade nav pieejama. Tiek ierakstīta tikai galvenā ievade.",
     "recordingAutoStoppedAtSize": "Ierakstīšana apturēta, sasniedzot izmēru: {{size}}"
   },
@@ -3990,7 +3991,8 @@
       "needsNumber": "Parolē jāietver vismaz viens cipars.",
       "needsSpecial": "Parolē jāietver vismaz viena speciālā rakstzīme.",
       "needsUppercase": "Parolē jāietver vismaz viens lielais burts.",
-      "tooShort": "Parolei jābūt vismaz 8 rakstzīmes garai."
+      "tooShort": "Parolei jābūt vismaz 8 rakstzīmes garai.",
+      "tooLong": "Parole ir pārāk gara. Atļautas {{max}} rakstzīmes, bet mazāk, ja ir garumzīmes vai emocijzīmes."
     },
     "sso": {
       "accountOfDirectory": "Šis konts pierakstās, izmantojot organizācijas direktoriju, un to nevar saistīt ar SSO.",

@@ -37,7 +37,7 @@ from datetime import datetime
 
 from flask import current_app
 
-from src.services.recording_access import OWN, can, may_delete_recordings
+from src.services.recording_access import MERGE, can, may_delete_recordings
 from src.database import db
 from src.services.recording_deletion import delete_recording_completely
 from src.models import Recording
@@ -190,8 +190,8 @@ def _validate_sources(user, recording_ids, storage, require_settled=True, settle
     recordings = []
     for rid in ordered_ids:
         rec = db.session.get(Recording, rid)
-        # Merging is an OWN action: only the owner of each source may merge it.
-        if not rec or not can(user, rec, OWN):
+        # Only the owner of each source may merge it.
+        if not rec or not can(user, rec, MERGE):
             raise MergeError("One or more recordings were not found.")
         if require_settled and rec.id not in exempt_ids and rec.status not in _STABLE_STATUSES:
             raise MergeError(
@@ -479,7 +479,7 @@ def run_merge_job(recording, params):
     else:
         for rid in source_ids:
             rec = db.session.get(Recording, rid)
-            if not rec or not can(recording.user_id, rec, OWN):
+            if not rec or not can(recording.user_id, rec, MERGE):
                 raise MergeError("A source recording is no longer available.")
             if not rec.audio_path or not storage.exists(rec.audio_path):
                 raise MergeError("Audio for a source recording is unavailable.")

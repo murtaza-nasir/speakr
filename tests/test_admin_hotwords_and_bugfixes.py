@@ -173,8 +173,7 @@ def test_chat_api_fix():
                 mock_completion.choices[0].message.content = "This is the AI response"
 
                 with patch('src.services.llm.call_chat_completion', return_value=mock_completion), \
-                     patch('src.services.llm.chat_client', new=MagicMock()), \
-                     patch('src.api.api_v1.has_recording_access', return_value=True):
+                     patch('src.services.llm.chat_client', new=MagicMock()):
                     client = app.test_client()
                     response = client.post(
                         f"/api/v1/recordings/{recording.id}/chat",
