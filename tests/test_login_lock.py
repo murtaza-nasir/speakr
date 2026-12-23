@@ -21,6 +21,7 @@ from src.services import login_lock  # noqa: E402
 from src.services.email import generate_password_reset_token  # noqa: E402
 
 PW = "Sup3rSecret!"
+OVERLONG_PW = "x" * 80
 ADDR = "203.0.113.7"
 OTHER = "198.51.100.9"
 
@@ -111,6 +112,17 @@ def test_fifth_failure_locks_and_correct_password_is_refused(_ctx):
     db.session.expire_all()
     (row,) = _rows(user)
     assert row.locked_until == until and row.failed_count == 0
+
+
+def test_over_72_byte_candidate_counts_as_a_failed_password(_ctx):
+    user = _user(_ctx)
+    assert len(OVERLONG_PW.encode('utf-8')) == 80
+    resp, signed_in = _login(user, OVERLONG_PW)
+    assert resp.status_code == 200 and not signed_in
+    db.session.expire_all()
+    (row,) = _rows(user)
+    assert row.failed_count == 1
+    assert row.locked_until is None
 
 
 def test_locked_page_matches_wrong_password_page(_ctx):
