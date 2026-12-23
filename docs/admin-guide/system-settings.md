@@ -257,6 +257,7 @@ The settings in this section were added for deployments with regulated data. The
 | Setting | Variable in `.env` | Default | Effect |
 |---|---|---|---|
 | `session_idle_timeout_minutes` | `SESSION_IDLE_TIMEOUT_MINUTES` | `0` | Minutes without a request after which the user of a browser session must sign in again. `0`: no idle timeout. |
+| `sign_out_everywhere` | `SIGN_OUT_EVERYWHERE` | `default_off` | Whether signing out ends the sessions of the account in every browser. `default_off`: each user chooses, off until turned on. `default_on`: each user chooses, on until turned off. `always`: on for every account. See [Signing out of all browsers](#signing-out-of-all-browsers). |
 | `api_query_tokens_enabled` | `API_QUERY_TOKENS_ENABLED` | `false` | `false`: an API token in the `?token=` query parameter is refused on every method. `true`: it is accepted on `GET` and `HEAD` requests. |
 | `webhook_delivery_retention_days` | `WEBHOOK_DELIVERY_RETENTION_DAYS` | `30` | Days after which a webhook delivery record is removed. `0`: the records are kept without limit. |
 | `webhook_omit_titles` | `WEBHOOK_OMIT_TITLES` | `false` | `true`: the recording title and the original file name are left out of webhook payloads. |
@@ -283,6 +284,34 @@ With `session_idle_timeout_minutes` above `0`, the time of the last request is k
 - The requests sent in the background of an open page (the notification count, the job queue status and the refresh of the CSRF token) are not counted as activity. A tab left open is therefore signed out as well.
 - The "Remember me" cookie is not accepted while a timeout is set, and it is removed at the next request.
 - No request is sent during a recording that is held in the browser (an incognito recording, or any recording with server-side chunks turned off). The value must be longer than the longest expected recording. Otherwise the upload at the end is answered with `401`, and an incognito recording, which is held in the memory of that tab only, is lost when the user signs in again in the same tab.
+
+### Signing out of all browsers
+
+By default, signing out ends the session of the current browser only, and its "Remember me" cookie is removed. The setting `sign_out_everywhere` determines whether the sessions of the account in every other browser end at the same time:
+
+| Value | Shown in System settings as | Effect |
+|---|---|---|
+| `default_off` (default) | Users choose, off by default | Each user can turn on **Sign out of all browsers when I sign out** in the account settings. |
+| `default_on` | Users choose, on by default | The switch is on until the user turns it off. |
+| `always` | Always on for everyone | The switch is shown on and cannot be changed. A choice saved earlier is kept, and it applies again when the setting is changed back. |
+
+The following rules apply:
+
+- A user who has never changed the switch follows the setting, also after the setting is changed.
+- Accounts that sign in with a password, through SSO or through LDAP are treated in the same way. The session at the SSO provider is not ended.
+- When all sessions end, a copy of a session cookie or of a "Remember me" cookie is no longer accepted either.
+- API tokens are not affected, and neither are the mobile app and other clients that use one. A sign-out request with an API token does not end any browser session.
+- The end of a session through the idle timeout is not a sign-out and does not end the sessions in other browsers.
+- A change of the switch is recorded in the [audit log](audit-log.md) as `auth.sign_out_everywhere.changed`.
+
+!!! note "Recordings that are running in another browser"
+    The session of the other browser ends without a question there. The recording continues in the open page, and its audio is kept in that browser until the user signs in there again with the same account.
+
+    - **The page stayed open.** After **Stop** and **Upload**, the recording is uploaded once the user has signed in again in that browser and has opened Speakr. This also applies when recordings are sent to the server in parts while they run (`ENABLE_SERVER_RECORDING_CHUNKS=true`).
+    - **The page was reloaded or closed during the recording.** The recording is offered for recovery after the sign-in. The audio since the last save is missing. A running recording is saved at the interval set by `RECORDING_CHUNK_SECONDS` (default `5`).
+    - **Incognito recording.** The audio is held in the memory of the tab only. It is lost when the page is reloaded or closed.
+
+    Recordings that wait for their upload in another browser, such as those made on the offline recorder, are kept there. They are uploaded after the next sign-in with the same account, and deleted when another account signs in on that browser.
 
 ### Tokens in the query parameter
 
@@ -410,6 +439,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `require_email_verification` | `REQUIRE_EMAIL_VERIFICATION` |
 | `session_idle_timeout_minutes` | `SESSION_IDLE_TIMEOUT_MINUTES` |
 | `show_usernames_in_ui` | `SHOW_USERNAMES_IN_UI` |
+| `sign_out_everywhere` | `SIGN_OUT_EVERYWHERE` |
 | `sso_api_allowed_clients` | `SSO_API_ALLOWED_CLIENTS` |
 | `sso_api_client_names` | `SSO_API_CLIENT_NAMES` |
 | `sso_api_client_scopes` | `SSO_API_CLIENT_SCOPES` |

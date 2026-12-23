@@ -80,6 +80,8 @@ EVENTS = {
     'auth.password.changed': ('auth', _NONE),
     'auth.password.reset_requested': ('auth', _NONE),
     'auth.password.reset': ('auth', _NONE),
+    # The user turned "Sign out of all browsers when I sign out" on or off
+    'auth.sign_out_everywhere.changed': ('auth', frozenset({'enabled'})),
     'auth.sso.linked': ('auth', _NONE),
     'auth.sso.unlinked': ('auth', _NONE),
     # An existing account was linked to an entry of the LDAP directory at a

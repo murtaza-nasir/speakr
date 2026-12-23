@@ -174,6 +174,14 @@ REUSED = {
         "src.app:handle_csrf_error",
         ("does not end a session itself; the caller answers so only for a sign-out",
          "test_service_worker.py::test_a_refused_sign_out_leaves_no_mark")),
+    "auth.revoke_sessions_on_logout": through(
+        "src.app:handle_csrf_error",
+        ("does not ask where the request came from; the caller answers so only for a request from Speakr's own pages",
+         "test_sign_out_everywhere.py::test_another_site_cannot_end_the_sessions"),
+        ("ends the sessions of current_user only",
+         "test_sign_out_everywhere.py::test_a_sign_out_with_an_expired_token_ends_the_sessions_of_its_own_account_only"),
+        ("ends nothing for a request with an API token",
+         "test_sign_out_everywhere.py::test_a_request_with_an_api_token_ends_no_browser_session")),
     "api_v1.get_current_user": through(PARITY + "v1_update_current_user", OWN_WRITES, ONE_SCOPE),
     "api_v1_parity.register_parity_routes": through(
         "src.api.api_v1",

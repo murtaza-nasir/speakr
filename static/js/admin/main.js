@@ -2150,6 +2150,15 @@ window.AsrModels = AsrModels;
                 };
                 const userSearchScopeLabel = (scope) => userSearchScopeKeys[scope] ? t(userSearchScopeKeys[scope]) : (scope || '');
 
+                // Modes of sign_out_everywhere: whether a sign-out ends every browser session
+                const signOutModes = ['default_off', 'default_on', 'always'];
+                const signOutModeKeys = {
+                    default_off: 'adminDashboard.signOutEverywhereDefaultOff',
+                    default_on: 'adminDashboard.signOutEverywhereDefaultOn',
+                    always: 'adminDashboard.signOutEverywhereAlways'
+                };
+                const signOutModeLabel = (mode) => signOutModeKeys[mode] ? t(signOutModeKeys[mode]) : (mode || '');
+
                 const getSettingDescription = (setting) => {
                     // Map setting keys to translation keys
                     const descriptionKeys = {
@@ -2181,6 +2190,7 @@ window.AsrModels = AsrModels;
                         'sso_api_subject_claim': 'adminDashboard.settings.ssoApiSubjectClaimDesc',
                         'permission_create_groups': 'adminDashboard.settings.permissionCreateGroupsDesc',
                         'user_search_scope': 'adminDashboard.settings.userSearchScopeDesc',
+                        'sign_out_everywhere': 'adminDashboard.settings.signOutEverywhereDesc',
                         'meeting_bot_max_minutes': 'adminDashboard.settings.meetingBotMaxMinutesDesc',
                         'meeting_bot_max_concurrent': 'adminDashboard.settings.meetingBotMaxConcurrentDesc',
                         'meeting_bot_default_name': 'adminDashboard.settings.meetingBotDefaultNameDesc',
@@ -3736,6 +3746,8 @@ window.AsrModels = AsrModels;
                     permissionModeLabel,
                     userSearchScopes,
                     userSearchScopeLabel,
+                    signOutModes,
+                    signOutModeLabel,
                     addUser,
                     editUser,
                     updateUser,

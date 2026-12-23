@@ -203,6 +203,11 @@ class User(db.Model, UserMixin):
     # column existed stay valid until the password is next set. A new account
     # starts at a random version (_first_session_version).
     session_version = db.Column(db.Integer, nullable=True, default=lambda: _first_session_version())
+    # Whether a sign-out ends the sessions of every browser of the account.
+    # NULL: never chosen, the default of the administrator applies. Read
+    # through session_policy.signs_out_everywhere, which also knows the
+    # administrator's "always".
+    sign_out_everywhere = db.Column(db.Boolean, nullable=True)
 
     # Time of the last use of the account (browser session or API token), for
     # the "Last active" column of the admin user list. NULL means never. Only

@@ -282,6 +282,12 @@ SETTINGS = (
     HotSetting('session_idle_timeout_minutes', 'SESSION_IDLE_TIMEOUT_MINUTES', INTEGER, 0,
                'Minutes without a request after which a browser session must sign in again. 0 means no idle timeout. API tokens are not affected.',
                consumers=('src.services.session_policy',)),
+    HotSetting('sign_out_everywhere', 'SIGN_OUT_EVERYWHERE', STRING, 'default_off',
+               choices=('default_off', 'default_on', 'always'),
+               choice_error=('invalid_sign_out_everywhere', 'modes'),
+               description=(
+               'Whether signing out ends the sessions of the account in every browser: default_off (each user chooses, off until turned on), default_on (each user chooses, on until turned off) or always (on for every account). API tokens are not affected.'),
+               consumers=('src.api.auth', 'src.services.session_policy')),
     HotSetting('api_query_tokens_enabled', 'API_QUERY_TOKENS_ENABLED', BOOLEAN, False,
                'Whether an API token is accepted in the deprecated ?token= query parameter (GET and HEAD only). Off (the default): a token is accepted in a header only.',
                consumers=('src.utils.token_auth',)),

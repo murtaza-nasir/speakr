@@ -476,6 +476,26 @@
                                     {% endif %}
                                 </div>
                                 {% endif %}
+                                {# Shown to every account, SSO and LDAP accounts included. Saved when it
+                                   is changed (static/js/account/main.js). #}
+                                {% if sso_enabled or not password_login_disabled or current_user.is_admin %}
+                                <div class="border-t border-[var(--border-primary)] pt-3"></div>
+                                {% endif %}
+                                <div>
+                                    <div class="flex items-center justify-between gap-3">
+                                        <span id="signOutEverywhereLabel" class="text-sm font-medium text-[var(--text-primary)]" data-i18n="account.signOutEverywhere">Sign out of all browsers when I sign out</span>
+                                        <label class="relative inline-flex items-center flex-shrink-0 {% if sign_out_everywhere_forced %}cursor-not-allowed opacity-60{% else %}cursor-pointer{% endif %}">
+                                            <input type="checkbox" id="signOutEverywhereToggle" aria-labelledby="signOutEverywhereLabel" aria-describedby="signOutEverywhereHelp{% if sign_out_everywhere_forced %} signOutEverywhereManaged{% endif %}" class="sr-only peer" {% if sign_out_everywhere %}checked{% endif %} {% if sign_out_everywhere_forced %}disabled{% endif %}>
+                                            <div class="w-11 h-6 bg-[var(--bg-secondary)] peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[var(--border-focus)] rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-[var(--text-muted)] after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--bg-accent)] peer-checked:after:bg-white"></div>
+                                        </label>
+                                    </div>
+                                    <p id="signOutEverywhereHelp" class="t-meta mt-1" data-i18n="account.signOutEverywhereHelp">Your account is then also signed out in every other browser. A recording that is running there is kept in that browser, and you can upload it after you sign in there again. Apps connected with an API token stay signed in.</p>
+                                    {% if sign_out_everywhere_forced %}
+                                    <p id="signOutEverywhereManaged" class="t-meta mt-2">
+                                        <i class="fas fa-lock mr-1"></i> <span data-i18n="account.signOutEverywhereManaged">Turned on by your administrator for all accounts.</span>
+                                    </p>
+                                    {% endif %}
+                                </div>
                             </div>
                         </div>
                     </div>
