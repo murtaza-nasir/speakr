@@ -463,6 +463,25 @@ def test_deleting_a_failed_new_upload_deletes_its_recording():
     assert db.session.get(Recording, rec.id) is None
 
 
+@pytest.mark.parametrize('later', ['completed', 'transcript', 'running'])
+def test_deleting_an_old_failed_upload_keeps_a_recording_that_went_on(later):
+    """The failed job of the upload stays in the list after a later attempt."""
+    from unittest.mock import MagicMock, patch
+    owner = user()
+    status = {'completed': 'COMPLETED', 'transcript': 'FAILED', 'running': 'PROCESSING'}[later]
+    rec = recording(owner, status=status, transcription='The budget.' if later == 'transcript' else None)
+    failed = job(rec, status='failed', is_new_upload=True, error_message='bad file')
+    if later == 'running':
+        job(rec, job_type='reprocess_transcription', status='processing')
+    storage = MagicMock()
+    with patch('src.services.job_actions.get_storage_service', return_value=storage):
+        answer = _rows(client(user(admin=True)).delete(f'/admin/jobs/{failed}'))
+    assert answer['recording_deleted'] is False
+    assert not storage.delete.called
+    db.session.expire_all()
+    assert db.session.get(Recording, rec.id) is not None and fresh(failed) is None
+
+
 def test_bulk_reports_what_it_did_and_skipped():
     admin = user(admin=True)
     owner = user()

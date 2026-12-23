@@ -313,8 +313,20 @@ def cancel(job_id, user, *, admin=False):
 
 
 def deletes_recording(job):
-    """Whether deleting this ended job deletes its recording: a failed new upload."""
-    return job.status == 'failed' and bool(job.is_new_upload)
+    """Whether deleting this ended job deletes its recording: a failed new
+    upload. A recording that a later attempt completed, that has a transcript
+    or that another job works on now is kept, and only the job goes."""
+    if job.status != 'failed' or not job.is_new_upload:
+        return False
+    from src.models import ProcessingJob, Recording
+    from src.tasks.processing import transcript_is_stored
+    recording = db.session.get(Recording, job.recording_id)
+    if recording is None:
+        return True
+    if recording.status == 'COMPLETED' or transcript_is_stored(recording):
+        return False
+    return ProcessingJob.query.filter(ProcessingJob.recording_id == recording.id, ProcessingJob.id != job.id,
+                                      ProcessingJob.status.in_(ACTIVE_JOB_STATES)).first() is None
 
 
 def delete(job_id, user, *, admin=False, scope_refusal=None):
