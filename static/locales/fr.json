@@ -4875,6 +4875,10 @@
         "2": "L'enregistrement ouvert reste ouvert lorsque la liste est mise à jour, et les résultats d'une recherche précédente ne remplacent plus les plus récents.",
         "3": "Dans la vue en bulles, les autres intervenants dont le nom contient « me », comme James, ne sont plus affichés comme étant vous.",
         "4": "Pour un enregistrement partagé avec vous, seuls les étiquettes et dossiers que vous pouvez utiliser sont proposés."
+      },
+      "0_12_14": {
+        "1": "Vous pouvez connecter un calendrier Outlook dans les paramètres du compte afin qu’un bot soit envoyé aux réunions choisies. Un administrateur doit d’abord configurer la connexion au calendrier.",
+        "2": "Les messages de la page du compte ont la même présentation que dans le reste de l’application."
       }
     }
   },

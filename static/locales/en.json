@@ -4875,6 +4875,10 @@
         "2": "The open recording stays open when the recording list is updated, and newer search results are no longer replaced by those of an earlier search.",
         "3": "In the bubble view, other speakers with \"me\" in their name, such as James, are no longer shown as you.",
         "4": "For a recording that was shared with you, only the tags and folders that you can use are offered."
+      },
+      "0_12_14": {
+        "1": "You can connect an Outlook calendar in the account settings to have a meeting bot sent to the meetings you choose. An administrator must set up the calendar connection first.",
+        "2": "Messages on the account page have the same design as in the rest of the app."
       }
     }
   },

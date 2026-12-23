@@ -4875,6 +4875,10 @@
         "2": "Atvērtais ieraksts paliek atvērts, kad ierakstu saraksts tiek atjaunināts, un agrākas meklēšanas rezultāti vairs neaizstāj jaunākos.",
         "3": "Burbuļu skatā citi runātāji, kuru vārdā ir “me”, piemēram, James, vairs netiek rādīti kā jūs.",
         "4": "Ar jums kopīgotam ierakstam tiek piedāvātas tikai tās birkas un mapes, kuras varat izmantot."
+      },
+      "0_12_14": {
+        "1": "Konta iestatījumos varat savienot Outlook kalendāru, lai uz jūsu izvēlētajām sapulcēm tiktu nosūtīts sapulču bots. Kalendāra savienojums vispirms jāiestata administratoram.",
+        "2": "Paziņojumiem konta lapā ir tāds pats izskats kā pārējā lietotnē."
       }
     }
   },

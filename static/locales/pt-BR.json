@@ -4875,6 +4875,10 @@
         "2": "A gravação aberta continua aberta quando a lista é atualizada, e os resultados de uma busca anterior não substituem mais os mais recentes.",
         "3": "Na visualização em bolhas, outros falantes com \"me\" no nome, como James, não aparecem mais como você.",
         "4": "Em uma gravação compartilhada com você, são oferecidas apenas as etiquetas e pastas que você pode usar."
+      },
+      "0_12_14": {
+        "1": "Você pode conectar um calendário do Outlook nas configurações da conta para que um bot seja enviado às reuniões escolhidas. Um administrador precisa configurar a conexão do calendário primeiro.",
+        "2": "As mensagens na página da conta têm o mesmo visual do restante do aplicativo."
       }
     }
   },

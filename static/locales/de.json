@@ -4875,6 +4875,10 @@
         "2": "Die geöffnete Aufnahme bleibt geöffnet, wenn die Aufnahmeliste aktualisiert wird, und Ergebnisse einer früheren Suche ersetzen keine neueren mehr.",
         "3": "In der Sprechblasenansicht werden andere Sprecher mit „me“ im Namen, etwa James, nicht mehr als Sie angezeigt.",
         "4": "Bei einer mit Ihnen geteilten Aufnahme werden nur die Tags und Ordner angeboten, die Sie verwenden können."
+      },
+      "0_12_14": {
+        "1": "Sie können in den Kontoeinstellungen einen Outlook-Kalender verbinden, damit ein Meeting-Bot zu den ausgewählten Besprechungen gesendet wird. Die Kalenderverbindung muss zuerst von einem Administrator eingerichtet werden.",
+        "2": "Meldungen auf der Kontoseite sind wie in der übrigen App gestaltet."
       }
     }
   },

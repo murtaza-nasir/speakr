@@ -4875,6 +4875,10 @@
         "2": "La grabación abierta permanece abierta cuando se actualiza la lista, y los resultados de una búsqueda anterior ya no sustituyen a los más recientes.",
         "3": "En la vista de burbujas, otros hablantes con «me» en el nombre, como James, ya no se muestran como tú.",
         "4": "En una grabación compartida contigo solo se ofrecen las etiquetas y carpetas que puedes usar."
+      },
+      "0_12_14": {
+        "1": "Puedes conectar un calendario de Outlook en la configuración de la cuenta para que se envíe un bot a las reuniones que elijas. Un administrador debe configurar primero la conexión del calendario.",
+        "2": "Los mensajes de la página de la cuenta tienen el mismo diseño que en el resto de la aplicación."
       }
     }
   },
