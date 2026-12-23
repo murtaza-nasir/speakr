@@ -391,24 +391,6 @@ def authorized(recording_id, user, effect, denied='permission_denied', *, missin
     return None, (jsonify(api_error(key)), status)
 
 
-def has_recording_access(recording, user, require_edit=False, require_reshare=False):
-    """The older form of can(): VIEW, and EDIT with require_edit, RESHARE
-    with require_reshare."""
-    if recording is None or user is None or _user_id(user) is None:
-        return False
-    context = AccessContext(recording, user)
-    if context.owner:
-        return True
-    share = context.share
-    if share is None:
-        return False
-    if require_edit and not context.can_edit:
-        return False
-    if require_reshare and not share.can_reshare:
-        return False
-    return True
-
-
 def grantable_from_share(share):
     """What the holder of share may grant on its recording: their own flags
     while the share lets them reshare, else nothing."""
@@ -448,43 +430,21 @@ def reshare_refusal(recording, user, requested):
 
 # --- many recordings ----------------------------------------------------------
 
-def viewable_recording_ids(recordings, user, share_map=None):
-    """The ids among recordings that user may VIEW: owned or shared.
-
-    One query at most for the shares of the recordings not owned (none when
-    all are owned, or while internal sharing is off). share_map:
-    {recording_id: InternalShare} of the user's shares, when the caller
-    already has them (shares_of).
-    """
-    if _user_id(user) is None:
-        return set()
-    items = [r for r in recordings if r is not None]
-    if not items:
-        return set()
-    viewable = {r.id for r in items if is_owner(r, user)}
-    if not sharing_enabled():
-        return viewable
-    needed = [r.id for r in items if r.id not in viewable]
-    if not needed:
-        return viewable
-    if share_map is None:
-        share_map = shares_of(user, needed)
-    return viewable | {rid for rid in needed if rid in share_map}
-
-
-def editable_recording_ids(recordings, user, share_map=None):
-    """The ids among recordings that user may EDIT, with one query at most (D#483).
+def allowed_ids(recordings, user, effect, share_map=None):
+    """The ids among recordings on which can() allows effect, with one query at
+    most, for the shares of the recordings not owned (D#483).
 
     share_map: {recording_id: InternalShare} of the user's shares of these
-    recordings, when the caller has it (shares_of).
+    recordings, when the caller already has it (shares_of).
     """
-    editable = {r.id for r in recordings if is_owner(r, user)}
-    if not sharing_enabled():
-        return editable
-    needed = [r.id for r in recordings if r.id not in editable]
-    if share_map is None:
-        share_map = shares_of(user, needed)
-    return editable | {rid for rid in needed if rid in share_map and share_map[rid].can_edit}
+    contexts = [AccessContext(r, user, share=None) for r in recordings if r is not None]
+    others = [context for context in contexts if not context.owner]
+    if others and sharing_enabled():
+        if share_map is None:
+            share_map = shares_of(user, [context.recording.id for context in others])
+        for context in others:
+            context._share = share_map.get(context.recording.id)
+    return {context.recording.id for context in contexts if context.may(effect)}
 
 
 def owned_condition(user):

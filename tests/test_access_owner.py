@@ -26,14 +26,16 @@ USER_ID_NAMES = {"user_id", "uid", "viewer_id", "shared_with_user_id"}
 
 # The access functions; only the owner defines them.
 ACCESS_FUNCTIONS = {
-    "has_recording_access", "editable_recording_ids", "get_accessible_recording_ids", "scope_condition",
+    "get_accessible_recording_ids", "scope_condition",
     "listed_condition", "get_user_max_permissions", "validate_reshare_permissions",
     "may_delete_recordings", "grantable_permissions", "reshare_refusal",
     "authorized", "allowed_ids", "scope_refusal",
 }
+# The forms of the one question
+RULES = {"decide", "can"}
 # Calls that decide access; a function that calls one may not also let
 # admins through on its own.
-ACCESS_CALLS = {"has_recording_access", "can", "may", "decide", "find", "resolve", "authorized", "is_owner",
+ACCESS_CALLS = {"can", "may", "decide", "find", "resolve", "authorized", "is_owner",
                 "allowed_ids", "reprocess_error"}
 
 # Modules that write the share table and look up a user's share to do so,
@@ -133,23 +135,20 @@ def test_only_the_owner_defines_the_access_functions():
 
 def test_no_module_is_handed_the_access_rule():
     """The rule was handed to blueprints and services at start-up
-    (init_*_helpers(has_recording_access=...), audit.init_access_check)
+    (init_*_helpers(...), audit.init_access_check)
     and passed down as a parameter (tag_apply_error(..., has_access)), so a
     caller could pass another. Every module imports the owner's."""
     offenders = []
     for rel, tree in _modules():
         for n in ast.walk(tree):
-            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "has_recording_access"
-                                                 for t in n.targets):
-                offenders.append(f"{rel}:{n.lineno} assigns has_recording_access")
-            if isinstance(n, ast.keyword) and n.arg == "has_recording_access":
-                offenders.append(f"{rel}:{n.value.lineno} passes has_recording_access=")
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in RULES for t in n.targets):
+                offenders.append(f"{rel}:{n.lineno} assigns {ast.unparse(n.targets[0])}")
+            if isinstance(n, ast.keyword) and n.arg in RULES:
+                offenders.append(f"{rel}:{n.value.lineno} passes {n.arg}=")
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for arg in n.args.args + n.args.kwonlyargs:
-                    if arg.arg in ("has_recording_access", "has_access", "_has_recording_access"):
+                    if arg.arg in RULES | {"has_access"}:
                         offenders.append(f"{rel}:{n.lineno} {n.name} takes {arg.arg}")
-            if isinstance(n, ast.Constant) and n.value == "has_recording_access":
-                offenders.append(f"{rel}:{n.lineno} names 'has_recording_access'")
     assert not offenders, "Import the rule from src/services/recording_access.py:\n" + "\n".join(offenders)
 
 
@@ -191,8 +190,8 @@ def test_the_owner_is_called_by_every_kind_of_entry_point():
     """The web routes, API v1, the share, folder, tag, speaker and event
     routes, Inquire, Ambrose, the audit log, the reprocess, trim, merge and
     upload services and the webhook and change-feed workers ask the owner."""
-    owner_names = {"has_recording_access", "can", "decide", "find", "resolve", "authorized", "allowed_ids", "is_owner", "share_of", "shares_of",
-                   "editable_recording_ids", "get_accessible_recording_ids", "scope_condition", "recipient_ids",
+    owner_names = {"can", "decide", "find", "resolve", "authorized", "allowed_ids", "is_owner", "share_of", "shares_of",
+                   "get_accessible_recording_ids", "scope_condition", "recipient_ids",
                    "still_shared_ids", "received_shares_query", "reshare_refusal", "owned_condition",
                    "shared_recording_listed"}
     callers = {rel for rel, tree in _others()

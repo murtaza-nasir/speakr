@@ -186,7 +186,7 @@ limiter = Limiter(
 # to src/utils/ and imported at the top of this file
 
 # Who may do what with a recording: src/services/recording_access.py
-from src.services.recording_access import editable_recording_ids, has_recording_access, is_owner  # noqa: E402,F401
+from src.services.recording_access import is_owner  # noqa: E402,F401
 from src.services.recording_state import enrich_recording_dict_with_user_status, get_user_recording_status, set_user_recording_status  # noqa: E402,F401
 
 

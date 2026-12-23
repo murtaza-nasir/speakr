@@ -19,7 +19,7 @@ from flask import current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
-from src.models import Recording, User
+from src.models import User
 from src.services import audit, recording_access
 from src.services.storage import get_storage_service
 from src.utils import system_settings

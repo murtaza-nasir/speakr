@@ -23,8 +23,8 @@ from functools import wraps
 
 from src.services import recording_access
 from src.services.recording_access import (
-    API, CHANGE_LINK, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PUBLIC_LINK, VIEW,
-    AccessContext, authorized, can, has_recording_access, is_owner, owned_condition)
+    API, ASK_MODEL, CHANGE_LINK, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY,
+    PUBLIC_LINK, VIEW, AccessContext, authorized, can, is_owner, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2399,9 +2399,9 @@ def get_recording(recording_id):
                  when translation is named.
         format: 'full' (default) or 'minimal' (excludes large text fields)
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     from src.services.recording_changes import effective_updated_at, iso_z
     from src.services.recording_scope import visible_folder
@@ -2491,9 +2491,9 @@ def get_transcript(recording_id):
     arg_error = id_args_error(('template_id',))
     if arg_error:
         return arg_error
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     if not recording.transcription:
         return jsonify(api_error('no_transcription')), 404
@@ -2605,9 +2605,9 @@ def get_transcript(recording_id):
 @_conditional('s')
 def get_summary(recording_id):
     """Get summary markdown."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     return jsonify({
         'summary': recording.summary,
@@ -2622,9 +2622,9 @@ def get_summary(recording_id):
 @_conditional('n')
 def get_notes(recording_id):
     """Get notes markdown."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     # The owner's notes for the owner; a recipient's own personal notes otherwise.
     notes = recording.get_user_notes(current_user)
@@ -2823,11 +2823,11 @@ def update_recording(recording_id):
 @audit.emits('recording.edited')
 def replace_notes(recording_id):
     """Replace notes entirely."""
-    recording = db.session.get(Recording, recording_id)
     # Notes are per user, as in the web app: a recipient with view access
     # writes their personal notes, never the owner's.
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, OWN_STATE)
+    if error:
+        return error
 
     data, body_error = json_object_body()
     if body_error:
@@ -2933,9 +2933,9 @@ def delete_recording_audio(recording_id):
 @login_required
 def get_recording_status(recording_id):
     """Get processing status of a recording."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     # The recording's waiting and running jobs, read in one query (#728):
     # its place in the queue while it waits (1 = next), which step it is, a
@@ -3358,9 +3358,9 @@ def add_tags_to_recording(recording_id):
     the caller's own needs view access, a group tag the group rule (edit
     access); a group tag that shares the recording also needs the share
     scope on a scoped token."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     data, body_error = json_object_body(optional=True)
     if body_error:
@@ -3437,9 +3437,9 @@ def replace_recording_tags(recording_id):
     the order of the tags already on the recording stays, as on the web
     reorder route, and new tags go after them.
     """
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
+    recording, error = _v1_recording(recording_id, VIEW)
+    if error:
+        return error
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
@@ -3511,9 +3511,9 @@ def remove_tag_from_recording(recording_id, tag_id):
     """Remove a tag from a recording, by the rule of the web app: a personal
     tag by its owner with view access, a group tag by the group rule or by
     the recording's owner."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     from src.services.tag_apply import detach_tags, tag_remove_error
     tag = db.session.get(Tag, tag_id)
@@ -3988,9 +3988,9 @@ def get_recording_speakers(recording_id):
     """Get speakers in a recording with suggestions."""
     from src.services.speaker_embedding_matcher import find_matching_speakers
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     # One entry per person in the transcript: the diarization label (when
     # known), the name it was given and the linked saved speaker. Email only
@@ -4259,9 +4259,9 @@ def chat_with_recording(recording_id):
     from src.services.citations import parse_sources
     from src.services.recording_chat import build_chat_messages
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, ASK_MODEL)
+    if error:
+        return error
 
     if not recording.transcription:
         return jsonify(api_error('no_transcription')), 400
@@ -4445,9 +4445,9 @@ def inquire_v1():
 @_conditional('e')
 def get_recording_events(recording_id):
     """Get calendar events extracted from a recording."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     events = Event.query.filter_by(recording_id=recording_id).all()
 
@@ -4461,9 +4461,9 @@ def get_recording_events(recording_id):
 def download_events_ics(recording_id):
     """Download all events as ICS file."""
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, VIEW)
+    if error:
+        return error
 
     events = Event.query.filter_by(recording_id=recording_id).all()
     if not events:
@@ -4491,9 +4491,9 @@ def download_events_ics(recording_id):
 @audit.access(audit.media_event, also=audit.MEDIA_EVENTS)
 def download_audio(recording_id):
     """Download or stream audio file."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
+    recording, error = authorized(recording_id, current_user, PLAY)
+    if error:
+        return error
 
     if recording.audio_deleted_at:
         return jsonify(api_error('audio_deleted')), 404
