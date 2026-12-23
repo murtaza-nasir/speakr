@@ -47,7 +47,8 @@ from datetime import datetime
 
 from sqlalchemy import func
 
-from src.services.recording_access import KEEPING, PERSONAL_TAG, UNSHARE_GROUP, can, is_owner
+from src.services.recording_access import (
+    KEEPING, PERSONAL_TAG, SHARE_GROUP, UNSHARE_GROUP, can, is_owner, scope_refusal)
 from src.database import db
 
 
@@ -150,17 +151,12 @@ def share_scope_refusal(tags, *, recording=None, owner_id=None, sharing_enabled=
     """The 403 insufficient_scope response when the request's API token lacks
     the share scope and one of tags would share the recording, else None.
 
-    Session requests and full-access tokens always pass. Nothing has been
-    changed when the caller returns the refusal.
+    Nothing has been changed when the caller returns the refusal.
     """
-    from src.utils.token_auth import current_api_token, scope_error_response
-    token = current_api_token()
-    if token is None or token.scope_set is None or 'share' in token.scope_set:
-        return None
-    if tags_that_share(tags, recording=recording, owner_id=owner_id, user_id=token.user_id,
-                       sharing_enabled=sharing_enabled):
-        return scope_error_response({'share'}, token)
-    return None
+    from src.utils.token_auth import current_api_token
+    return scope_refusal(SHARE_GROUP, lambda: tags_that_share(
+        tags, recording=recording, owner_id=owner_id, user_id=current_api_token().user_id,
+        sharing_enabled=sharing_enabled))
 
 
 def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):

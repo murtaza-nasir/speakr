@@ -79,7 +79,6 @@ from src.utils.localization import api_error, format_file_size, format_number, s
 from src.utils.speaker_labels import MAX_SPEAKER_NAME_LENGTH
 from src.utils.incognito_logging import incognito_route, incognito_log, describe_error, short_code
 from src.utils.error_text import log_failure, user_error_text
-from src.utils.token_auth import missing_scope_refusal
 from src.utils.metadata_limits import metadata_error
 
 # Status polling reads only the columns its answer and access check need;
@@ -525,10 +524,9 @@ def merge_recordings_endpoint():
     # and the normal delete routes refuse it while users_can_delete is off, so
     # a merge with either flag must refuse it too, before any merge is created.
     if delete_originals or remove_original_audio:
-        from src.utils.token_auth import current_api_token, scope_error_response
-        api_token = current_api_token()
-        if api_token is not None and api_token.scope_set is not None and 'delete' not in api_token.scope_set:
-            return scope_error_response({'delete'}, api_token)
+        refusal = recording_access.scope_refusal(DELETE)
+        if refusal is not None:
+            return refusal
         from src.services.recording_deletion import may_delete_recordings
         if not may_delete_recordings(current_user):
             return jsonify(api_error('recording_delete_admin_only')), 403
@@ -3254,7 +3252,7 @@ def delete_job(job_id):
     """
     from src.services import job_actions
     try:
-        outcome = job_actions.cancel_or_delete(job_id, current_user, scope_refusal=missing_scope_refusal)
+        outcome = job_actions.cancel_or_delete(job_id, current_user, scope_refusal=recording_access.scope_refusal)
         if outcome.response is not None:
             return outcome.response
     except Exception as e:

@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Names that stand for the request, for who sent it, or for the answer
 PERSON = {"user", "owner", "user_id", "owner_id"}
 OF_THE_CALLER = {"jsonify", "request", "session", "current_user", "current_api_token", "resolve_request_token",
-                 "signed_in_by_session", "browser_session_refusal", "missing_scope_refusal", "json_object_body"}
+                 "signed_in_by_session", "browser_session_refusal", "missing_scope_refusal", "scope_refusal",
+                 "authorized", "json_object_body"}
 
 
 class Module:

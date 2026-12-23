@@ -106,8 +106,8 @@ def retention_scope_refusal(source, previous_state=(False, None)):
     ended = days is None and old_days is not None and 0 < _self.GLOBAL_RETENTION_DAYS < old_days
     if not (was_protected or shorter or ended):
         return None
-    from src.utils.token_auth import missing_scope_refusal
-    return missing_scope_refusal('delete')
+    from src.services.recording_access import KEEPING, scope_refusal
+    return scope_refusal(KEEPING)
 
 
 def is_recording_exempt_from_deletion(recording):
@@ -236,8 +236,8 @@ class DeleteScopeWatch:
     """
 
     def __init__(self):
-        from src.utils.token_auth import missing_scope_refusal
-        self._answer = missing_scope_refusal('delete')
+        from src.services.recording_access import KEEPING, scope_refusal
+        self._answer = scope_refusal(KEEPING)
         self._states = {}
 
     def note(self, recording):

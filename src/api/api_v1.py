@@ -24,7 +24,8 @@ from functools import wraps
 from src.services import recording_access
 from src.services.recording_access import (
     API, ASK_MODEL, CHANGE_LINK, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY,
-    PUBLIC_LINK, VIEW, AccessContext, authorized, can, is_owner, owned_condition)
+    PUBLIC_LINK, REPROCESS, SHARE_GROUP, VIEW, AccessContext, authorized, can, is_owner, owned_condition,
+    scope_refusal)
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2757,7 +2758,7 @@ def update_recording(recording_id):
         set_user_archived(recording, current_user, flags['is_archived'], commit=False)
     if 'folder_id' in data:
         from src.services.folder_assign import (assign_folder, folder_assign_error,
-                                                folders_disabled_refusal, share_refusal)
+                                                folders_disabled_refusal)
         # A move into a folder needs folders on, as on the web; taking the
         # recording out of its folder does not
         new_folder_id = data['folder_id']
@@ -2781,7 +2782,7 @@ def update_recording(recording_id):
         from src.services.retention import DeleteScopeWatch
         watch = DeleteScopeWatch()
         watch.note(recording)
-        refusal = share_refusal(assign_folder(
+        refusal = scope_refusal(SHARE_GROUP, assign_folder(
             recording, target, by_owner=is_owner(recording, current_user))) or watch.refusal()
         if refusal is not None:
             db.session.rollback()
@@ -3210,7 +3211,7 @@ def update_tag(tag_id):
     color_ok, color = tags_mod._validate_tag_color(data.get('color'))
     if not color_ok:
         return jsonify(api_error('invalid_tag_color')), 400
-    from src.services.auto_shares import (regroup_error, regroup_name_error, share_scope_refusal,
+    from src.services.auto_shares import (regroup_error, regroup_name_error,
                                           share_settings_scope_refusal, sharing_state, sync_source_shares)
     from src.services.retention import keep_as_before, retention_scope_refusal, retention_state, states_of_others
     before = sharing_state(tag)
@@ -3290,7 +3291,7 @@ def update_tag(tag_id):
         db.session.flush()
         # A new group or new share settings: the shares follow, as in the web app (#586)
         _removed, created = sync_source_shares(tag, before, user=current_user)
-        refusal = (share_scope_refusal(created) or share_settings_scope_refusal(tag, before)
+        refusal = (scope_refusal(SHARE_GROUP, created) or share_settings_scope_refusal(tag, before)
                    or retention_scope_refusal(tag, retention_before))
         if refusal is not None:
             db.session.rollback()
@@ -4118,10 +4119,9 @@ def assign_speakers(recording_id):
         # A new summary uses model time, which needs the process scope, as on
         # POST /recordings/<id>/summarize. Nothing has been changed yet.
         if regenerate_summary:
-            from src.utils.token_auth import current_api_token, scope_error_response
-            token = current_api_token()
-            if token is not None and token.scope_set is not None and 'process' not in token.scope_set:
-                return scope_error_response({'process'}, token)
+            refusal = scope_refusal(REPROCESS)
+            if refusal is not None:
+                return refusal
 
         # Same rename and follow-up steps as the web update_speakers (#412).
         from src.services.speaker_assignment import apply_speaker_names
@@ -4715,8 +4715,7 @@ def batch_update_recordings():
     # A move that shares a recording needs the share scope on a scoped token,
     # and a tag or move that lets one be deleted earlier the delete scope; a
     # refusal changes none of the recordings.
-    from src.services.folder_assign import share_refusal
-    refusal = share_refusal(folder_shares_created) or watch.refusal()
+    refusal = scope_refusal(SHARE_GROUP, folder_shares_created) or watch.refusal()
     if refusal is not None:
         db.session.rollback()
         return refusal

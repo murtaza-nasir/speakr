@@ -377,8 +377,8 @@ def deletes_recording(job):
 def delete(job_id, user, *, admin=False, scope_refusal=None):
     """Remove an ended job from the lists. A failed new upload takes its
     recording and audio with it, when user may delete recordings.
-    scope_refusal(scope) gives the 403 answer for an API token without that
-    scope, or None (the owner route passes it)."""
+    scope_refusal: the function of recording_access, which the owner route
+    passes, for an API token without the delete scope."""
     from src.models import ProcessingJob, Recording
 
     job, refused = _checked(job_id, user, may_end)
@@ -388,10 +388,10 @@ def delete(job_id, user, *, admin=False, scope_refusal=None):
         return _refuse(job, user, admin, 'admin.job.deleted', 'job_still_active', 409)
 
     if deletes_recording(job):
-        from src.services.recording_access import may_delete_recordings
+        from src.services.recording_access import DELETE, may_delete_recordings
         if not may_delete_recordings(user):
             return _refused('recording_delete_admin_only', 403, job_id)
-        response = scope_refusal('delete') if scope_refusal else None
+        response = scope_refusal(DELETE) if scope_refusal else None
         if response is not None:
             return Outcome(error='insufficient_scope', status=403, job_id=job_id, response=response)
 
