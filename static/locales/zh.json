@@ -4485,6 +4485,7 @@
       "trim_busy": "录音正在处理中。处理完成后请重试。",
       "trim_failed": "无法裁剪录音。",
       "trim_store_failed": "无法保存裁剪后的音频。",
+      "trim_owner_only": "只有录音的所有者才能裁剪它。",
       "job_not_retrying": "此任务未在等待下一次尝试",
       "job_still_active": "请先取消任务，再删除",
       "job_bulk_action_invalid": "未知操作。请使用 retry、retry_now、cancel 或 delete。",

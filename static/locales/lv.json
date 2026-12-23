@@ -4485,6 +4485,7 @@
       "trim_busy": "Ieraksts tiek apstrādāts. Mēģiniet vēlreiz, kad apstrāde būs pabeigta.",
       "trim_failed": "Ierakstu neizdevās apgriezt.",
       "trim_store_failed": "Apgriezto audio neizdevās saglabāt.",
+      "trim_owner_only": "Tikai ieraksta īpašnieks var to apgriezt.",
       "job_not_retrying": "Šis uzdevums negaida nākamo mēģinājumu",
       "job_still_active": "Pirms dzēšanas atceliet uzdevumu",
       "job_bulk_action_invalid": "Nezināma darbība. Izmantojiet retry, retry_now, cancel vai delete.",

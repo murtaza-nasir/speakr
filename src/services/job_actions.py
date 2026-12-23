@@ -118,11 +118,11 @@ def may_act(user, job):
 
 def may_run(job, recording):
     """Whether job may still change recording: its user owns the recording or
-    has REPROCESS on it now. The access a job was started with can end while
+    has REPROCESS on it now. A trim needs the owner (OWN). The access a job was started with can end while
     it waits or after it failed, so a retry asks this, and so does the worker
     at the start of every job (src/services/job_queue.py)."""
-    from src.services.recording_access import REPROCESS, can
-    return can(job.user_id, recording, REPROCESS)
+    from src.services.recording_access import OWN, REPROCESS, can
+    return can(job.user_id, recording, OWN if job.job_type == 'trim' else REPROCESS)
 
 
 def _retry_refused(job):

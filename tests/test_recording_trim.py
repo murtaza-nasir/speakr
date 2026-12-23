@@ -351,7 +351,7 @@ def test_the_owner_queues_a_trim_and_it_is_audited(world):
 
 
 @needs_ffmpeg
-def test_only_the_owner_and_users_with_edit_permission_may_trim(world):
+def test_only_the_owner_may_trim(world):
     rec = world['recording']('wav')
     db.session.add_all([
         InternalShare(recording_id=rec.id, owner_id=world['owner'].id, shared_with_user_id=world['editor'].id,
@@ -361,11 +361,16 @@ def test_only_the_owner_and_users_with_edit_permission_may_trim(world):
     ])
     db.session.commit()
     body = {'start': START, 'end': END}
-    with _internal_sharing(), patch.object(job_queue, 'enqueue', return_value=5):
+    with _internal_sharing(), patch.object(job_queue, 'enqueue', return_value=5) as enqueue:
         assert _post(client_for(world['stranger']), rec.id, body).status_code == 404
         assert _post(client_for(world['viewer']), rec.id, body).status_code == 403
         assert client_for(world['viewer']).get(f'/api/recordings/{rec.id}/trim').status_code == 403   # sees it, may not edit it (recording_access)
-        assert _post(client_for(world['editor']), rec.id, body).status_code == 202
+        refused = _post(client_for(world['editor']), rec.id, body)
+        assert (refused.status_code, refused.get_json()['code']) == (403, 'trim_owner_only')
+        # How a trim went is still told to whoever may edit
+        assert client_for(world['editor']).get(f'/api/recordings/{rec.id}/trim').status_code == 200
+        assert not enqueue.called
+        assert _post(client_for(world['owner']), rec.id, body).status_code == 202
 
 
 @needs_ffmpeg
@@ -447,18 +452,22 @@ def test_an_end_a_little_past_the_stored_length_is_the_end_of_the_audio(world):
 
 # ---- the permission of the user who asked (#751) -------------------------------------
 
-def _queue_as_editor(world, rec, **body):
-    share = InternalShare(recording_id=rec.id, owner_id=world['owner'].id,
-                          shared_with_user_id=world['editor'].id, can_edit=True)
-    db.session.add(share)
-    db.session.commit()
+def _queue_as_owner(world, rec, **body):
     queued = []
-    with _internal_sharing(), patch.object(job_queue, 'enqueue', side_effect=lambda **kw: queued.append(kw) or 9):
-        resp = _post(client_for(world['editor']), rec.id, {'start': START, 'end': END, **body})
+    with patch.object(job_queue, 'enqueue', side_effect=lambda **kw: queued.append(kw) or 9):
+        resp = _post(client_for(world['owner']), rec.id, {'start': START, 'end': END, **body})
     assert resp.status_code == 202, resp.get_json()
     [job] = queued
-    assert job['params']['user_id'] == world['editor'].id
-    return share, job['params']
+    assert job['params']['user_id'] == world['owner'].id
+    return job['params']
+
+
+def _give_to_editor(world, rec):
+    """The recording gets another owner; its former owner keeps an edit share."""
+    db.session.add(InternalShare(recording_id=rec.id, owner_id=world['editor'].id,
+                                 shared_with_user_id=world['owner'].id, can_edit=True))
+    db.session.get(Recording, rec.id).user_id = world['editor'].id
+    db.session.commit()
 
 
 def _state(rec):
@@ -467,11 +476,10 @@ def _state(rec):
 
 
 @needs_ffmpeg
-def test_a_queued_trim_does_nothing_once_the_edit_share_is_revoked(world):
+def test_a_queued_trim_does_nothing_once_the_user_is_no_longer_the_owner(world):
     rec = world['recording']('wav')
-    share, params = _queue_as_editor(world, rec, regenerate_summary=True)
-    db.session.delete(share)
-    db.session.commit()
+    params = _queue_as_owner(world, rec, regenerate_summary=True)
+    _give_to_editor(world, rec)
     before = _state(rec)
     with _internal_sharing(), \
             patch.object(job_queue, 'enqueue') as enqueue, \
@@ -484,9 +492,9 @@ def test_a_queued_trim_does_nothing_once_the_edit_share_is_revoked(world):
 
 
 @needs_ffmpeg
-def test_a_trim_whose_edit_permission_ends_during_the_cut_changes_nothing(world):
+def test_a_trim_whose_permission_ends_during_the_cut_changes_nothing(world):
     rec = world['recording']('wav')
-    share, params = _queue_as_editor(world, rec)
+    params = _queue_as_owner(world, rec)
     before = _state(rec)
     storage = get_storage_service()
     original_upload = type(storage).upload_local_file
@@ -495,8 +503,7 @@ def test_a_trim_whose_edit_permission_ends_during_the_cut_changes_nothing(world)
     def upload_then_revoke(self, *args, **kwargs):
         stored = original_upload(self, *args, **kwargs)
         uploaded.append(stored.locator)
-        db.session.get(InternalShare, share.id).can_edit = False
-        db.session.commit()
+        _give_to_editor(world, rec)
         return stored
 
     with _internal_sharing(), \
@@ -513,10 +520,14 @@ def test_a_trim_whose_edit_permission_ends_during_the_cut_changes_nothing(world)
 
 
 @needs_ffmpeg
-def test_a_queued_trim_of_a_current_editor_is_done(world):
+def test_a_trim_queued_by_an_editor_does_nothing(world):
+    """Queued before only the owner could trim, or by a user with an edit share."""
     rec = world['recording']('wav')
-    _, params = _queue_as_editor(world, rec)
+    params = dict(_queue_as_owner(world, rec), user_id=world['editor'].id)
+    db.session.add(InternalShare(recording_id=rec.id, owner_id=world['owner'].id,
+                                 shared_with_user_id=world['editor'].id, can_edit=True))
+    db.session.commit()
+    before = _state(rec)
     with _internal_sharing():
-        assert trim.run_trim_job(rec, params) == {'summary_queued': False}
-    db.session.refresh(rec)
-    assert rec.audio_duration_seconds == pytest.approx(END - START, abs=0.1)
+        assert trim.run_trim_job(rec, params) == {'skipped': True}
+    assert _state(rec) == before

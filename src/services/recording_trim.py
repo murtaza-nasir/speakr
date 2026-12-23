@@ -373,14 +373,14 @@ def _trim_translation(recording, index_map, old_count, kept):
 
 # ---- the job -----------------------------------------------------------------------
 
-def _requester_may_edit(recording, params):
-    """Whether the user who asked for the trim may still edit the recording
-    (#751). An edit share can be revoked while the trim waits in the queue or
-    runs; the job then changes nothing. A job without the user is the owner's."""
-    from src.services.recording_access import EDIT, can
+def _requester_may_trim(recording, params):
+    """Whether the user who asked for the trim may do it now: only the
+    recording's owner (#751). Otherwise the job changes nothing. A job
+    without the user is the owner's."""
+    from src.services.recording_access import OWN, can
     from src.models import User
     user = db.session.get(User, params.get('user_id') or recording.user_id)
-    return user is not None and can(user, recording, EDIT)
+    return user is not None and can(user, recording, OWN)
 
 
 def run_trim_job(recording, params):
@@ -394,8 +394,8 @@ def run_trim_job(recording, params):
         # crash), or the audio was replaced: nothing is cut twice
         current_app.logger.info(f"Trim of recording {recording.id}: the audio is no longer the one asked for; nothing to do")
         return {'skipped': True}
-    if not _requester_may_edit(recording, params):
-        current_app.logger.info(f"Trim of recording {recording.id}: the user who asked may no longer edit it; nothing to do")
+    if not _requester_may_trim(recording, params):
+        current_app.logger.info(f"Trim of recording {recording.id}: the user who asked may not trim it; nothing to do")
         return {'skipped': True}
 
     start, end, segments = check_range(recording, start, end)
@@ -440,8 +440,8 @@ def run_trim_job(recording, params):
 
     # The permission again, read anew: it can have ended during the cut
     db.session.expire_all()
-    if not _requester_may_edit(recording, params):
-        current_app.logger.info(f"Trim of recording {recording.id}: the user who asked may no longer edit it; "
+    if not _requester_may_trim(recording, params):
+        current_app.logger.info(f"Trim of recording {recording.id}: the user who asked may not trim it; "
                                 f"the cut is discarded")
         try:
             storage.delete(stored.locator, missing_ok=True)

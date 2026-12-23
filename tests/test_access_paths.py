@@ -117,6 +117,7 @@ ROUTES = {
         ("v1_public_shares", "get", "/api/v1/recordings/{id}/shares", None),
         ("web_deletion_exempt", "post", "/api/recordings/{id}/toggle_deletion_exempt", None),
         ("web_process_chunks", "post", "/api/recording/{id}/process_chunks", None),
+        ("web_trim", "post", "/api/recordings/{id}/trim", {"start": 0, "end": 1}),
         ("web_delete_audio", "post", "/recording/{id}/delete_audio", None),
         ("v1_delete_audio", "post", "/api/v1/recordings/{id}/delete-audio", None),
     ],
@@ -383,11 +384,11 @@ def test_webhooks_and_the_change_feed_reach_the_recipients(people, rec):
 # --- queued jobs -------------------------------------------------------------------
 
 @pytest.mark.parametrize("who", PEOPLE)
-def test_a_queued_trim_runs_for_the_people_who_may_edit(people, rec, who):
-    from src.services.recording_trim import _requester_may_edit
+def test_a_queued_trim_runs_for_the_owner_only(people, rec, who):
+    from src.services.recording_trim import _requester_may_trim
     with app.app_context():
         recording = db.session.get(Recording, rec["id"])
-        assert _requester_may_edit(recording, {"user_id": people[who]}) == (EXPECTED["edit"][who] == OK)
+        assert _requester_may_trim(recording, {"user_id": people[who]}) == (EXPECTED["own"][who] == OK)
 
 
 @pytest.mark.parametrize("who", PEOPLE)

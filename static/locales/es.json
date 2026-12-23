@@ -4485,6 +4485,7 @@
       "trim_busy": "La grabación se está procesando. Inténtalo de nuevo cuando termine.",
       "trim_failed": "No se pudo recortar la grabación.",
       "trim_store_failed": "No se pudo guardar el audio recortado.",
+      "trim_owner_only": "Solo el propietario de la grabación puede recortarla.",
       "job_not_retrying": "Esta tarea no está esperando su próximo intento",
       "job_still_active": "Cancele la tarea antes de eliminarla",
       "job_bulk_action_invalid": "Acción desconocida. Use retry, retry_now, cancel o delete.",

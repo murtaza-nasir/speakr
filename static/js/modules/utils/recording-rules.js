@@ -47,6 +47,10 @@ export const canDeleteRecording = (recording, { canDeleteRecordings = true } = {
 export const canShareRecording = (recording) =>
     !!recording && (!recording.is_shared || !!(recording.share_info && recording.share_info.can_reshare));
 
+// The viewer may trim it: the owner, on a finished recording that has its audio.
+export const canTrimRecording = (recording) =>
+    isCompleted(recording) && !recording.is_shared && !recording.incognito && !recording.audio_deleted_at;
+
 // The folder picker: folders are on and the viewer may change the recording.
 // An incognito recording has no folder.
 export const canAssignFolder = (recording, { foldersEnabled = false } = {}) =>

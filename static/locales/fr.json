@@ -4485,6 +4485,7 @@
       "trim_busy": "L'enregistrement est en cours de traitement. Réessayez une fois terminé.",
       "trim_failed": "L'enregistrement n'a pas pu être rogné.",
       "trim_store_failed": "L'audio rogné n'a pas pu être enregistré.",
+      "trim_owner_only": "Seul le propriétaire de l'enregistrement peut le rogner.",
       "job_not_retrying": "Cette tâche n’attend pas sa prochaine tentative",
       "job_still_active": "Annulez la tâche avant de la supprimer",
       "job_bulk_action_invalid": "Action inconnue. Utilisez retry, retry_now, cancel ou delete.",

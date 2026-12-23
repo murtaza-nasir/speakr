@@ -25,7 +25,7 @@ describe('status', () => {
 
     it('answers no for a missing recording', () => {
         for (const name of ['isCompleted', 'isFailed', 'isProcessing', 'isTranscriptNotReady', 'canEditRecording',
-            'canDeleteRecording', 'canShareRecording', 'canAssignFolder', 'canReprocessTranscription',
+            'canDeleteRecording', 'canShareRecording', 'canTrimRecording', 'canAssignFolder', 'canReprocessTranscription',
             'canReprocessSummary', 'canTranslate', 'canResetRecording', 'hasReprocessActions', 'canRegenerateTitle',
             'canDeleteAudio', 'isVideoRecording', 'showsVideoMark', 'hasForeignFolder', 'showsFolderChip',
             'showsListFolderChip', 'showsListForeignFolder', 'hasListChips', 'hasDetailChips', 'hasSharingBadge',
@@ -49,6 +49,14 @@ describe('permissions', () => {
         expect(rules.canShareRecording(rec())).toBe(true);
         expect(rules.canShareRecording(rec({ is_shared: true }))).toBe(false);
         expect(rules.canShareRecording(rec({ is_shared: true, share_info: { can_reshare: true } }))).toBe(true);
+    });
+
+    it('offers a trim to the owner of a finished recording with audio', () => {
+        expect(rules.canTrimRecording(rec({ status: 'COMPLETED' }))).toBe(true);
+        for (const other of [{ is_shared: true }, { is_shared: true, can_edit: true }, { incognito: true },
+            { audio_deleted_at: '2026-01-01' }, { status: 'PROCESSING' }]) {
+            expect(rules.canTrimRecording(rec({ status: 'COMPLETED', ...other }))).toBe(false);
+        }
     });
 
     it('offers the folder picker to an editor while folders are on', () => {

@@ -4485,6 +4485,7 @@
       "trim_busy": "The recording is being processed. Try again when it is done.",
       "trim_failed": "The recording could not be trimmed.",
       "trim_store_failed": "The trimmed audio could not be stored.",
+      "trim_owner_only": "Only the recording's owner can trim it.",
       "job_not_retrying": "This job is not waiting for its next attempt",
       "job_still_active": "Cancel the job before deleting it",
       "job_bulk_action_invalid": "Unknown action. Use retry, retry_now, cancel or delete.",

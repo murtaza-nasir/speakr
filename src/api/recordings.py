@@ -607,18 +607,17 @@ def trim_recording_endpoint(recording_id):
     """Keep the audio between two times and the transcript with it (#660).
 
     Body (JSON): start, end (seconds of the stored audio), regenerate_summary
-    (bool, optional). The owner and users with edit permission may trim, as
-    in the segment editor. The cut runs on a worker (job_type 'trim'); the
-    answer is 202 with the job id, and GET on this route tells how it went.
+    (bool, optional). Only the owner may trim: the audio outside the range is
+    gone. The cut runs on a worker (job_type 'trim'); the answer is 202 with the job id, and GET on this route tells how it went.
     See src/services/recording_trim.py.
     """
     from src.services.recording_trim import TrimError, request_trim
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
+    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
+    if refused == recording_access.NOT_FOUND:
         return jsonify(api_error('recording_not_found')), 404
-    if not has_recording_access(recording, current_user, require_edit=True):
-        return jsonify(api_error('recording_edit_denied')), 403
+    if refused:
+        return jsonify(api_error('trim_owner_only')), 403
     data, body_error = json_object_body()
     if body_error:
         return body_error
@@ -647,7 +646,7 @@ def trim_recording_status(recording_id):
     """How the newest trim of a recording went: queued, processing, completed or failed."""
     from src.services.recording_trim import ERROR_CODES, trim_state
 
-    # A recording the user sees but may not edit answers 403, as the trim itself does
+    # Whoever may edit the recording sees how a trim of it went
     recording, refused = recording_access.find(recording_id, current_user, recording_access.EDIT)
     if refused == recording_access.NOT_FOUND:
         return jsonify(api_error('recording_not_found')), 404

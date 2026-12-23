@@ -15,12 +15,12 @@ Actions:
                speakers, status); set one's own inbox, star and archive
                flags and one's own notes.
     EDIT       change the recording (metadata, transcript, speaker names,
-               summary, events, tag order, folder, trim, translation).
+               summary, events, tag order, folder, translation).
     REPROCESS  queue a new transcription, summary or title. The same people
                as EDIT.
     RESHARE    share the recording with other users and see its shares.
-    OWN        what only the owner does: public links, removing the audio,
-               the deletion exemption, managing attachments, chunk processing, merging.
+    OWN        what only the owner does: public links, removing the audio, a
+               trim, the deletion exemption, managing attachments, chunk processing, merging.
     DELETE     delete the recording (see delete_refusal).
 
 The rules:

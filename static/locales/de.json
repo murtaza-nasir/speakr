@@ -4485,6 +4485,7 @@
       "trim_busy": "Die Aufnahme wird gerade verarbeitet. Versuchen Sie es danach erneut.",
       "trim_failed": "Die Aufnahme konnte nicht gekürzt werden.",
       "trim_store_failed": "Der gekürzte Ton konnte nicht gespeichert werden.",
+      "trim_owner_only": "Nur der Eigentümer der Aufnahme kann sie kürzen.",
       "job_not_retrying": "Dieser Auftrag wartet nicht auf seinen nächsten Versuch",
       "job_still_active": "Brechen Sie den Auftrag ab, bevor Sie ihn löschen",
       "job_bulk_action_invalid": "Unbekannte Aktion. Verwenden Sie retry, retry_now, cancel oder delete.",
