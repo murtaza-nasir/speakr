@@ -1352,28 +1352,23 @@ def index(recording_id=None, label_name=None):
 
 @recordings_bp.route('/recordings', methods=['GET'])
 def get_recordings():
-    """Get all recordings for the current user (simple list)."""
-    try:
-        # Check if user is logged in
-        if not current_user.is_authenticated:
-            return jsonify([])  # Return empty array if not logged in
+    """Legacy list route: redirect to the paginated list, logging each hit.
 
-        # Filter recordings by the current user
-        from src.services.recording_list import RecordingListBatch, full_load_options
-        stmt = select(Recording).where(owned_condition(current_user)).order_by(Recording.created_at.desc())
-        recordings = db.session.execute(stmt.options(*full_load_options())).scalars().all()
-        # Pre-batch the duplicate-info groupings so we don't run a
-        # per-row query inside each recording's to_dict() call.
-        dup_map = Recording.get_duplicate_info_map(current_user.id)
-        batch = RecordingListBatch(recordings, current_user, duplicates=False)
-        return jsonify([
-            recording.to_dict(include_html=False, viewer_user=current_user,
-                              duplicate_info_map=dup_map, batch=batch)
-            for recording in recordings
-        ])
-    except Exception as e:
-        current_app.logger.error(f"Error fetching recordings: {e}")
-        return internal_error(e)
+    The previous handler materialised every owned recording into one
+    unbounded JSON array. The paginated endpoint below is what the web
+    app uses; this redirect keeps any remaining callers working through
+    it while the warning line shows whether the legacy route still sees
+    use, ahead of a later removal decision. The query string is
+    forwarded verbatim and is never written to the log.
+    """
+    current_app.logger.warning("Legacy GET /recordings redirected to /api/recordings")
+    target = url_for('recordings.get_recordings_paginated')
+    if request.query_string:
+        # Raw bytes forwarded unchanged: latin-1 round-trips any byte, so
+        # odd input cannot fail here, and percent-encoded (ASCII) query
+        # strings pass through exactly as sent.
+        target = f"{target}?{request.query_string.decode('latin-1')}"
+    return redirect(target, code=302)
 
 
 @recordings_bp.route('/api/recordings', methods=['GET'])

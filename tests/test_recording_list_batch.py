@@ -15,10 +15,9 @@ The statement tests count every SQL statement of one request and require
 the same count for 25 and for 100 rows, under STATEMENT_BOUND; the v1 list
 and shared-with-me are held to the same rule.
 
-GET /recordings (the full to_dict of every owned recording), the tag and
-folder lists, the Shared Transcripts overview and a single recording's
-detail page are compared with frozen copies of their per-row code in the
-same way, and held to the same rule.
+The tag and folder lists, the Shared Transcripts overview and a single
+recording's detail page are compared with frozen copies of their per-row
+code in the same way, and held to the same rule.
 
 SHARED-DB: everything is created under fresh users and removed afterwards;
 assertions are scoped to this module's viewers.
@@ -34,7 +33,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -728,25 +727,8 @@ def test_v1_and_shared_with_me_statements_do_not_grow_with_rows(kind):
 
 
 # --------------------------------------------------------------------------- #
-# GET /recordings, tag and folder lists, Shared Transcripts overview
+# Tag and folder lists, Shared Transcripts overview
 # --------------------------------------------------------------------------- #
-
-def _legacy_get_recordings(viewer_id):
-    """GET /recordings before the batching, verbatim.
-
-    The simple list now answers without rendered Markdown, so the reference
-    rows use the same contract: the HTML keys stay present but empty.
-    """
-    with app.app_context():
-        current_user = db.session.get(User, viewer_id)
-        stmt = select(Recording).where(Recording.user_id == current_user.id).order_by(Recording.created_at.desc())
-        recordings = db.session.execute(stmt).scalars().all()
-        dup_map = Recording.get_duplicate_info_map(current_user.id)
-        return json.loads(json.dumps([
-            recording.to_dict(include_html=False, viewer_user=current_user, duplicate_info_map=dup_map)
-            for recording in recordings
-        ]))
-
 
 def _legacy_tags(viewer_id):
     """GET /api/tags before the batching, verbatim."""
@@ -901,20 +883,6 @@ def _legacy_overview(viewer_id, show_usernames):
         }))
 
 
-def test_get_recordings_matches_the_per_row_path(world):
-    w = world
-    with folders_on():
-        rows = _get(w["viewer"], "/recordings")
-        assert [r["id"] for r in rows] == [w[k] for k in ("v2", "v1", "e", "d", "c", "b", "a")]
-        assert rows == _legacy_get_recordings(w["viewer"])
-    a = rows[-1]
-    assert a["events"][0]["title"] == "Kickoff" and a["notes"] == "owner notes" and a["transcription"] == "hello"
-    assert [t["name"] for t in a["tags"]] == ["Personal", "TeamTag", "Outsiders"] \
-        and a["tags"][0]["recording_count"] == 4
-    assert (a["shared_with_count"], a["public_share_count"]) == (2, 1)
-    assert a["duplicate_info"]["total_copies"] == 2 and a["folder"]["recording_count"] == 4
-
-
 def test_tag_and_folder_lists_match_the_per_row_path(world):
     w = world
     tags = _get(w["viewer"], "/api/tags")
@@ -968,8 +936,6 @@ def test_full_list_tag_folder_and_overview_statements_do_not_grow_with_rows(kind
     small_viewer, small_users, small_groups = _build_scenario(kind, 25)
     large_viewer, large_users, large_groups = _build_scenario(kind, 100)
     paths = ["/api/tags", "/api/folders", "/api/shares/overview"]
-    if kind.startswith("owned"):
-        paths.append("/recordings")
     try:
         counts = {}
         with sharing_on(), folders_on():
@@ -1018,11 +984,10 @@ def span_copies():
 
 
 def _copies_by_path(owner_id, row_id):
-    """duplicate_info of one row from the page (batch), GET /recordings (map) and the per-row path."""
+    """duplicate_info of one row from the page (batch) and the per-row path."""
     page = next(r for r in _page(owner_id)["recordings"] if r["id"] == row_id)
-    full = next(r for r in _get(owner_id, "/recordings") if r["id"] == row_id)
     per_row = _legacy_plain_rows(owner_id, [row_id])[0]
-    return {"page": page["duplicate_info"], "map": full["duplicate_info"], "per_row": per_row["duplicate_info"]}
+    return {"page": page["duplicate_info"], "per_row": per_row["duplicate_info"]}
 
 
 def test_duplicate_entries_carry_the_kept_span_and_length(span_copies):
