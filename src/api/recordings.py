@@ -10,7 +10,8 @@ import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
-    has_recording_access, editable_recording_ids, is_owner, listed_condition, not_owned_condition, owned_condition)
+    INDEX, KEEPING, TRIM, authorized, has_recording_access, editable_recording_ids, is_owner, listed_condition,
+    not_owned_condition, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
@@ -614,11 +615,9 @@ def trim_recording_endpoint(recording_id):
     """
     from src.services.recording_trim import TrimError, request_trim
 
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify(api_error('recording_not_found')), 404
-    if refused:
-        return jsonify(api_error('trim_owner_only')), 403
+    recording, error = authorized(recording_id, current_user, TRIM, 'trim_owner_only')
+    if error:
+        return error
     data, body_error = json_object_body()
     if body_error:
         return body_error
@@ -4177,11 +4176,9 @@ def toggle_deletion_exempt(recording_id):
     """Toggle the deletion_exempt flag for a recording."""
     try:
         # The owner's alone; a site admin has no bypass (recording_access)
-        recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-        if refused == recording_access.NOT_FOUND:
-            return jsonify(api_error('recording_not_found')), 404
-        if refused:
-            return jsonify(api_error('permission_denied')), 403
+        recording, error = authorized(recording_id, current_user, KEEPING)
+        if error:
+            return error
 
         # Toggle the flag
         recording.deletion_exempt = not recording.deletion_exempt
@@ -4203,12 +4200,9 @@ def toggle_deletion_exempt(recording_id):
 def process_recording_chunks_endpoint(recording_id):
     """Process chunks for a specific recording."""
     try:
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not is_owner(recording, current_user):
-            return jsonify(api_error('permission_denied')), 403
+        _, error = authorized(recording_id, current_user, INDEX)
+        if error:
+            return error
 
         success = process_recording_chunks(recording_id)
         if success:

@@ -146,7 +146,6 @@ DELETE_AUDIO = 'delete_audio'
 DELETE = 'delete'
 # Not yet split into the effects above
 RESHARE = 'reshare'
-OWN = 'own'
 
 EFFECTS = {
     # Read
@@ -188,7 +187,6 @@ EFFECTS = {
     DELETE_AUDIO: Rule(owner, 'delete', may_delete_recordings),
     DELETE: Rule(owner_or_api_admin, 'delete', may_delete_recordings),
     RESHARE: Rule(resharer, 'share'),
-    OWN: Rule(owner, None),
 }
 
 

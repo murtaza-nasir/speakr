@@ -22,7 +22,7 @@ from datetime import datetime, date, timedelta, timezone
 from functools import wraps
 
 from src.services import recording_access
-from src.services.recording_access import has_recording_access, is_owner, owned_condition
+from src.services.recording_access import EDIT, PUBLIC_LINK, VIEW, has_recording_access, is_owner, owned_condition
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2174,11 +2174,12 @@ def search_recordings_v1():
     return jsonify(body)
 
 
-def _ref_recording(recording_id, require_edit):
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
+def _v1_recording(recording_id, effect):
+    """authorized(), with the code not_found for a missing recording."""
+    recording, refused = recording_access.find(recording_id, current_user, effect)
+    if refused == recording_access.NOT_FOUND:
         return None, (jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404)
-    if not has_recording_access(recording, current_user, require_edit=require_edit):
+    if refused:
         return None, (jsonify(api_error('permission_denied')), 403)
     return recording, None
 
@@ -2189,7 +2190,7 @@ def _ref_recording(recording_id, require_edit):
 def list_external_refs(recording_id):
     """Your external references on a recording (mailr spec G8)."""
     from src.services.external_refs import refs_for
-    recording, err = _ref_recording(recording_id, require_edit=False)
+    recording, err = _v1_recording(recording_id, VIEW)
     if err:
         return err
     return jsonify({'external_refs': [r.to_dict() for r in refs_for(recording.id, current_user.id)]})
@@ -2201,7 +2202,7 @@ def list_external_refs(recording_id):
 def add_external_ref(recording_id):
     """Add one reference; an existing (system, kind, ref) answers 200 with it."""
     from src.services import external_refs as xr
-    recording, err = _ref_recording(recording_id, require_edit=True)
+    recording, err = _v1_recording(recording_id, EDIT)
     if err:
         return err
     try:
@@ -2218,7 +2219,7 @@ def add_external_ref(recording_id):
 def replace_external_refs(recording_id):
     """Replace your references of one system (?system=) with the given list."""
     from src.services import external_refs as xr
-    recording, err = _ref_recording(recording_id, require_edit=True)
+    recording, err = _v1_recording(recording_id, EDIT)
     if err:
         return err
     system = request.args.get('system', '')
@@ -2241,7 +2242,7 @@ def replace_external_refs(recording_id):
 @login_required
 def delete_external_ref(recording_id, ref_id):
     from src.models import RecordingExternalRef
-    recording, err = _ref_recording(recording_id, require_edit=True)
+    recording, err = _v1_recording(recording_id, EDIT)
     if err:
         return err
     row = db.session.get(RecordingExternalRef, ref_id)
@@ -2269,11 +2270,9 @@ def create_public_share(recording_id):
         return jsonify({'error': translate('server.apiError.public_link_https_required'), 'code': 'https_required'}), 403
     # Public links are the owner's: 404 for a recording the caller cannot
     # see, 403 for one shared with the caller (recording_access)
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
-    if refused:
-        return jsonify(api_error('permission_denied')), 403
+    recording, error = _v1_recording(recording_id, PUBLIC_LINK)
+    if error:
+        return error
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
@@ -2310,11 +2309,9 @@ def list_public_shares(recording_id):
     from src.services.public_shares import public_url, share_dict
     # Public links are the owner's: 404 for a recording the caller cannot
     # see, 403 for one shared with the caller (recording_access)
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404
-    if refused:
-        return jsonify(api_error('permission_denied')), 403
+    recording, error = _v1_recording(recording_id, PUBLIC_LINK)
+    if error:
+        return error
     shares = (Share.query.filter_by(recording_id=recording.id, user_id=current_user.id)
               .order_by(Share.created_at.desc()).all())
     return jsonify({'shares': [dict(share_dict(s), share_url=public_url(s.public_id)) for s in shares]})

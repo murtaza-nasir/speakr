@@ -273,6 +273,8 @@ def test_the_owner_answers_what_the_routes_answer(people, rec):
     with app.app_context():
         recording = db.session.get(Recording, rec["id"])
         for action, table in EXPECTED.items():
+            if action == "own":
+                continue  # every effect of WHO["owner"] below
             for who, expected in table.items():
                 user = db.session.get(User, people[who])
                 assert access.decide(user, recording, action) == want[expected], (action, who)
@@ -288,7 +290,7 @@ WHO = {
                         "group_tag", "move"}),
     "resharer": ("reshare", {"see_shares", "share_user", "share_group", "reshare"}),
     "owner": ("own", {"trim", "end_job", "unshare_group", "public_link", "keeping", "add_file", "remove_file",
-                      "merge", "index", "delete_audio", "own"}),
+                      "merge", "index", "delete_audio"}),
     "owner_or_api_admin": ("delete", {"delete"}),
 }
 # Asked with a share or a job; shown by the tests that follow

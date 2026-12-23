@@ -17,7 +17,7 @@ from werkzeug.exceptions import HTTPException
 from src.services import recording_access
 from src.services.auto_shares import VIEW_ONLY, limit_member, note_revoked
 from src.services.recording_access import (
-    CHANGE, LOWER, has_recording_access, is_owner, owned_condition, share_control)
+    CHANGE, LOWER, PUBLIC_LINK, authorized, has_recording_access, is_owner, owned_condition, share_control)
 from src.database import db
 from src.models import Recording, Share, InternalShare, SharedRecordingState, User, Folder
 from src.services import audit
@@ -246,11 +246,10 @@ def get_existing_share(recording_id):
     """Check if a share already exists for this recording."""
     # Public links are the owner's: a recording the user cannot see answers
     # 404, one the user sees through a share 403 (recording_access)
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify(api_error('recording_not_found_or_no_view')), 404
-    if refused:
-        return jsonify(api_error('recording_share_denied')), 403
+    recording, error = authorized(recording_id, current_user, PUBLIC_LINK, 'recording_share_denied',
+                                  missing='recording_not_found_or_no_view')
+    if error:
+        return error
 
     existing_share = Share.query.filter_by(
         recording_id=recording.id,
@@ -288,11 +287,10 @@ def create_share(recording_id):
     if not link_is_https():
         return jsonify(api_error('sharing_https_required')), 403
 
-    recording, refused = recording_access.find(recording_id, current_user, recording_access.OWN)
-    if refused == recording_access.NOT_FOUND:
-        return jsonify(api_error('recording_not_found_or_no_share')), 404
-    if refused:
-        return jsonify(api_error('recording_share_denied')), 403
+    recording, error = authorized(recording_id, current_user, PUBLIC_LINK, 'recording_share_denied',
+                                  missing='recording_not_found_or_no_share')
+    if error:
+        return error
 
     data, body_error = json_object_body(optional=True)
     if body_error:

@@ -11,7 +11,8 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from src.database import db
 from src.models import Recording, RecordingAttachment
-from src.services import audit, recording_access, storage_quota
+from src.services import audit, storage_quota
+from src.services.recording_access import ADD_FILE, REMOVE_FILE, VIEW, authorized, can
 from src.services.public_shares import active_share_or_404, link_includes_attachments
 from src.services.storage import get_storage_service
 from src.utils import system_settings
@@ -77,24 +78,19 @@ def _too_many():
     return jsonify(**api_error('too_many_attachments', max=format_number(limit)), max_files=limit), 409
 
 
-def _authorized(recording_id, action, feature=True):
+def _authorized(recording_id, effect, feature=True):
     """The recording, or the refusal. With feature=False the route also
     answers while attachments are turned off (removing a stored file)."""
     if (feature and not system_settings.get('enable_attachments')) or not is_db_id(recording_id):
         return None, (jsonify(api_error('not_found')), 404)
-    recording, refused = recording_access.find(recording_id, current_user, action)
-    if refused == recording_access.NOT_FOUND:
-        return None, (jsonify(api_error('recording_not_found')), 404)
-    if refused:
-        return None, (jsonify(api_error('permission_denied')), 403)
-    return recording, None
+    return authorized(recording_id, current_user, effect)
 
 
 @attachments_bp.post(FILES)
 @login_required
 @audit.emits('recording.edited')
 def upload_attachment(recording_id):
-    recording, error = _authorized(recording_id, recording_access.OWN)
+    recording, error = _authorized(recording_id, ADD_FILE)
     if error:
         return error
     upload = request.files.get('file')
@@ -151,7 +147,7 @@ def upload_attachment(recording_id):
             db.session.refresh(recording, ['id', 'user_id', 'created_at'])
             if (recording.id != recording_pk or recording.user_id != owner_id
                     or recording.created_at != created_at
-                    or not recording_access.is_owner(recording, current_user)):
+                    or not can(current_user, recording, ADD_FILE)):
                 raise StaleDataError('Recording changed during attachment upload')
             # Counted again under the write lock: two uploads that both passed
             # the first check cannot both be stored past the limit.
@@ -236,7 +232,7 @@ def download_shared_attachment(public_id, attachment_id):
 @login_required
 @audit.access('recording.downloaded', details={'part': 'attachment'})
 def download_attachment(recording_id, attachment_id):
-    _, error = _authorized(recording_id, recording_access.VIEW)
+    _, error = _authorized(recording_id, VIEW)
     return error or _download(recording_id, attachment_id, authorized=True)
 
 
@@ -246,7 +242,7 @@ def download_attachment(recording_id, attachment_id):
 def delete_attachment(recording_id, attachment_id):
     # Also while attachments are turned off: a stored file still counts
     # toward the owner's quota, so the owner can remove it through the API.
-    recording, error = _authorized(recording_id, recording_access.OWN, feature=False)
+    recording, error = _authorized(recording_id, REMOVE_FILE, feature=False)
     if error:
         return error
     item = RecordingAttachment.query.filter_by(recording_id=recording_id, id=attachment_id).first()
