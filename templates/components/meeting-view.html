@@ -23,6 +23,8 @@
                     </div>
                     <div class="mt-1 text-xl md:text-2xl font-mono text-[var(--text-accent)]" data-meeting-view-elapsed
                          :title="t('meetingBot.elapsed')" v-text="meetingViewElapsed"></div>
+                    <p v-if="meetingViewHint" class="mt-1 text-xs md:text-sm text-[var(--text-muted)]" data-meeting-view-hint dir="auto"
+                       v-text="meetingViewHint"></p>
                 </template>
                 <template v-else>
                     <div class="flex items-center justify-center gap-2" role="status">

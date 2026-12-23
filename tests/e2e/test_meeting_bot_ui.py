@@ -86,6 +86,7 @@ class FakeService:
         self.notes = {}
         self.lists = 0
         self.refuse = None  # (status, code) for the next POST /api/meeting-bots
+        self.taken = False  # another user's bot is in the meeting
         page.route(re.compile(r"/api/meeting-bots/config$"), lambda route: route.fulfill(
             status=200, content_type="application/json", body=json.dumps(self.config)))
         page.route(re.compile(r"/api/meeting-bots/detect$"), self._detect)
@@ -116,16 +117,21 @@ class FakeService:
             status, code = self.refuse
             self.refuse = None
             return self._json(route, status, {"error": f"Refused: {code}", "code": code})
-        bot = self.bot(len(self.posts) + 40, "joining", title=body.get("title") or None,
+        if self.taken and not body.get("join"):
+            return self._json(route, 409, {"error": "Taken", "code": "bot_in_meeting"})
+        bot = self.bot(len(self.posts) + 40, "joining", title=body.get("title") or None, held_by_others=self.taken,
                        platform="zoom" if "zoom" in body["url"] else "teams")
         self.bots.insert(0, bot)
-        return self._json(route, 201, {"bot": bot})
+        return self._json(route, 201, {"bot": bot, "joined": self.taken})
 
     def _leave(self, route):
         bot_id = int(route.request.url.rstrip("/").split("/")[-2])
         self.leaves.append(bot_id)
         bot = self.find(bot_id)
-        bot["state"] = "leaving"
+        if bot["held_by_others"]:
+            bot["released"] = True
+        else:
+            bot["state"] = "leaving"
         return self._json(route, 200, {"bot": bot})
 
     def _notes(self, route):
@@ -139,7 +145,7 @@ class FakeService:
     def bot(self, bot_id, state, **extra):
         bot = {"id": bot_id, "platform": "zoom", "title": None, "bot_name": "Speakr recorder", "state": state,
                "failure_reason": None, "created_at": _iso(120), "recording_started_at": None, "ended_at": None,
-               "recording_id": None, "notes": ""}
+               "recording_id": None, "notes": "", "released": False, "held_by_others": False, "shared": False}
         bot.update(extra)
         return bot
 
@@ -404,6 +410,51 @@ def test_refusals_are_shown_in_words(session):
     assert page.locator(f"{FORM} [data-meeting-url]").input_value() == ZOOM_LINK
     assert session.problems.unseen() == []
     session.check("refusals")
+
+
+def test_a_second_user_joins_the_request_and_leaves_alone(session):
+    page = session.page
+    service = session.service
+    service.taken = True
+    session.open()
+    session.open_meeting_tab()
+    session.type_link(ZOOM_LINK)
+    start = page.locator("[data-meeting-start]")
+    session.problems.expect(409, "/api/meeting-bots")
+    start.click()
+    offer = page.locator(f"{FORM} [data-meeting-join-offer]")
+    offer.wait_for(state="visible", timeout=WAIT)
+    assert en("meetingBot.errors.bot_in_meeting") in offer.inner_text() and en("meetingBot.joinHelp") in offer.inner_text()
+    assert start.inner_text().strip() == en("meetingBot.join")
+    session.shot("06-join-offer")
+    # Another link takes the offer back
+    session.type_link(ZOOM_LINK + "9")
+    offer.wait_for(state="detached", timeout=WAIT)
+    assert start.inner_text().strip() == en("meetingBot.start")
+    session.problems.expect(409, "/api/meeting-bots")
+    start.click()
+    offer.wait_for(state="visible", timeout=WAIT)
+    start.click()
+    page.locator(".upload-dialog").wait_for(state="detached", timeout=WAIT)
+    assert [bool(post.get("join")) for post in service.posts] == [False, False, True]
+
+    view = page.locator("[data-meeting-view]")
+    view.wait_for(state="visible", timeout=WAIT)
+    service.bots[0].update(state="recording", recording_started_at=_iso(30))
+    view.locator("[data-meeting-view-elapsed]").wait_for(state="visible", timeout=WAIT)
+    view.locator("[data-meeting-view-leave]").click()
+    dialog = page.locator("[data-app-dialog]")
+    dialog.wait_for(state="visible", timeout=WAIT)
+    title = view.locator("[data-meeting-view-title]").inner_text().strip()
+    assert en("meetingBot.leaveConfirm.messageShared").replace("{{title}}", title) in dialog.inner_text()
+    dialog.locator("[data-app-dialog-confirm]").click()
+    page.wait_for_function("(text) => (document.querySelector('[data-meeting-view-hint]') || {}).textContent === text",
+                           arg=en("meetingBot.view.releasedHint"), timeout=WAIT)
+    # The bot still records; this user has nothing left to leave
+    assert view.get_attribute("data-meeting-state") == "recording"
+    assert view.locator("[data-meeting-view-leave]").count() == 0
+    session.shot("07-left-alone")
+    session.check("join")
 
 
 def test_leave_is_confirmed_and_the_ended_card_opens_the_recording(session):

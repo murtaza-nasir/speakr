@@ -7,10 +7,13 @@
  *                                   exist only when `enabled` is true
  *   POST /api/meeting-bots/detect   the platform of the typed link, after a
  *                                   pause in typing
- *   POST /api/meeting-bots          start a bot
+ *   POST /api/meeting-bots          start a bot; when one is in the meeting
+ *                                   already (409 bot_in_meeting), the form
+ *                                   offers to join the request (join: true)
  *   GET  /api/meeting-bots          once at start, then every 5 s while a
  *                                   bot is active and the tab is in front
- *   POST /api/meeting-bots/<id>/leave
+ *   POST /api/meeting-bots/<id>/leave   for this user; the bot stays while
+ *                                   others who asked for it need it
  *   PUT  /api/meeting-bots/<id>/notes   the notes of the meeting view, saved
  *                                   after a pause in typing; they become
  *                                   the notes of the recording
@@ -78,6 +81,8 @@ export function useMeetingBot({
         attempted: false,
         nameEdited: false,
         error: '',
+        // A bot is in this meeting already: Start becomes Join the request
+        joinOffered: false,
     });
 
     const resetName = () => {
@@ -124,6 +129,7 @@ export function useMeetingBot({
     };
     const onUrlInput = () => {
         form.error = '';
+        form.joinOffered = false;
         form.platform = null;
         form.detectError = '';
         clearTimeout(detectTimer);
@@ -164,11 +170,13 @@ export function useMeetingBot({
     const start = async () => {
         form.attempted = true;
         form.error = '';
+        const join = form.joinOffered;
         if (form.detecting || !form.platform) {
             if (!form.url.trim()) form.detectError = t('meetingBot.urlRequired');
             return;
         }
-        if (nameProblemCode.value) return;
+        // The name does not matter for a bot that is in the meeting already
+        if (nameProblemCode.value && !join) return;
         form.submitting = true;
         try {
             const body = {
@@ -178,15 +186,18 @@ export function useMeetingBot({
                 title: form.title.trim(),
                 tag_ids: Array.isArray(selectedTagIds.value) ? [...selectedTagIds.value] : [],
                 folder_id: selectedFolderId.value == null || selectedFolderId.value === '' ? null : selectedFolderId.value,
+                ...(join ? { join: true } : {}),
             };
             const response = await fetch('/api/meeting-bots', {
                 method: 'POST', headers: headers(), body: JSON.stringify(body),
             });
             const data = await readJson(response);
             if (!response.ok || !data.bot) {
-                form.error = refusal(data);
+                form.joinOffered = data.code === 'bot_in_meeting';
+                if (!form.joinOffered) form.error = refusal(data);
                 return;
             }
+            form.joinOffered = false;
             seen.add(data.bot.id);
             bots.value = [data.bot, ...bots.value.filter(b => b.id !== data.bot.id)];
             form.url = '';
@@ -194,7 +205,7 @@ export function useMeetingBot({
             form.title = '';
             form.attempted = false;
             closeUploadView();
-            showToast(t('meetingBot.started'), 'fa-robot', undefined, 'success');
+            showToast(t(data.joined ? 'meetingBot.joined' : 'meetingBot.started'), 'fa-robot', undefined, 'success');
             openView(data.bot);
             schedulePoll();
         } catch (_) {
@@ -217,7 +228,7 @@ export function useMeetingBot({
         if (ended.some(b => b.recording_id)) onRecordingCreated();
         for (const b of ended) {
             if (b.state === 'done' && b.recording_id) {
-                showToast(t('meetingBot.doneToast', { title: b.title || platformLabel(b.platform) }), 'fa-check-circle', undefined, 'success');
+                showToast(t(b.shared ? 'meetingBot.sharedToast' : 'meetingBot.doneToast', { title: b.title || platformLabel(b.platform) }), 'fa-check-circle', undefined, 'success');
             } else if (b.state === 'failed') {
                 showToast(t('meetingBot.failedToast', { title: b.title || platformLabel(b.platform) }), 'fa-exclamation-circle', undefined, 'error');
             }
@@ -274,6 +285,7 @@ export function useMeetingBot({
                 reason: b.state === 'failed' ? t(failureKey(b.failure_reason)) : '',
                 canLeave: canLeave(b),
                 leaving: leavingIds.value.has(b.id),
+                released: !ended && !!b.released,
                 canOpen: b.state === 'done' && !!b.recording_id,
                 ended,
             },
@@ -296,7 +308,7 @@ export function useMeetingBot({
         if (!card || !canLeave(card) || leavingIds.value.has(card.id)) return;
         const agreed = await window.confirmDialog({
             title: t('meetingBot.leaveConfirm.title'),
-            message: t('meetingBot.leaveConfirm.message', { title: card.view ? card.view.title : card.title }),
+            message: t(card.held_by_others ? 'meetingBot.leaveConfirm.messageShared' : 'meetingBot.leaveConfirm.message', { title: card.view ? card.view.title : card.title }),
             confirmLabel: t('meetingBot.leave'),
             cancelLabel: t('meetingBot.leaveConfirm.stay'),
             danger: true,
@@ -370,12 +382,13 @@ export function useMeetingBot({
     const viewHint = computed(() => {
         const card = viewCard.value;
         if (!card) return '';
+        if (card.view.released && card.state !== 'processing') return t('meetingBot.view.releasedHint');
         switch (card.state) {
         case 'joining': return t('meetingBot.view.joiningHint');
         case 'waiting_room': return t('meetingBot.view.waitingHint', { name: card.bot_name });
         case 'leaving': return t('meetingBot.view.leavingHint');
         case 'processing': return t('meetingBot.view.processingHint');
-        case 'done': return t('meetingBot.view.doneHint');
+        case 'done': return t(card.shared ? 'meetingBot.view.sharedHint' : 'meetingBot.view.doneHint');
         case 'failed': return card.view.reason;
         default: return '';
         }

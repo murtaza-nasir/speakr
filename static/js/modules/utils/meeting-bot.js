@@ -66,9 +66,9 @@ export function isActive(bot) {
     return !!bot && ACTIVE_STATES.includes(bot.state);
 }
 
-/** A bot that can be told to leave: it is in the meeting or waits to be let in. */
+/** A bot that can be told to leave: it is in the meeting or waits to be let in, and the user has not left it. */
 export function canLeave(bot) {
-    return !!bot && ['joining', 'waiting_room', 'recording'].includes(bot.state);
+    return !!bot && !bot.released && ['joining', 'waiting_room', 'recording'].includes(bot.state);
 }
 
 /** The translation key of a state: meetingBot.state.<state>. */
@@ -113,7 +113,8 @@ export function failureKey(reason) {
 }
 
 // The codes of a refused POST /api/meeting-bots or /detect.
-const ERROR_CODES = ['not_allowed', 'not_configured', 'limit_user', 'limit_instance', 'quota', 'budget',
+const ERROR_CODES = ['not_allowed', 'not_configured', 'limit_user', 'limit_instance',
+    'bot_in_meeting', 'bot_already_sent', 'bot_leaving', 'quota', 'budget',
     'invalid_name', 'invalid_url', 'unsupported_host', 'provider_error'];
 
 /** The translation key of a refusal code, or null for a code not known here. */

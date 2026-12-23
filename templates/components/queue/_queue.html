@@ -58,6 +58,9 @@
                 <span v-if="card.view.since" class="queue-row__num" data-queue-elapsed data-meeting-elapsed
                       :data-queue-since="card.view.since" :title="t('meetingBot.elapsed')"></span>
             </div>
+            <div v-if="card.view.released" class="queue-row__line">
+                <span class="queue-row__detail" data-meeting-released v-text="t('meetingBot.released')"></span>
+            </div>
             <div v-if="card.view.reason" class="queue-row__line">
                 <span class="queue-row__reason meeting-card__reason" dir="auto" data-meeting-reason v-text="card.view.reason"></span>
             </div>

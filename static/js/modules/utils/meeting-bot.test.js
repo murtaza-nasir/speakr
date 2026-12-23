@@ -54,6 +54,7 @@ describe('states', () => {
     it('lets a bot leave while it joins, waits or records', () => {
         expect(['joining', 'waiting_room', 'recording'].every(s => canLeave(bot(1, s)))).toBe(true);
         expect(['leaving', 'processing', 'done', 'failed'].some(s => canLeave(bot(1, s)))).toBe(false);
+        expect(canLeave({ ...bot(1, 'recording'), released: true })).toBe(false);
     });
 
     it('has a key per state and one for a state not known here', () => {
@@ -84,7 +85,8 @@ describe('states', () => {
 
     it('words the refusals of the contract and nothing else', () => {
         for (const code of ['not_allowed', 'not_configured', 'limit_user', 'limit_instance', 'quota', 'budget',
-            'invalid_name', 'invalid_url', 'unsupported_host', 'provider_error']) {
+            'invalid_name', 'invalid_url', 'unsupported_host', 'provider_error',
+            'bot_in_meeting', 'bot_already_sent', 'bot_leaving']) {
             expect(errorKey(code)).toBe(`meetingBot.errors.${code}`);
         }
         expect(errorKey('recording_not_found')).toBeNull();
