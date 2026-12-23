@@ -273,8 +273,8 @@ def test_the_owner_answers_what_the_routes_answer(people, rec):
     with app.app_context():
         recording = db.session.get(Recording, rec["id"])
         for action, table in EXPECTED.items():
-            if action == "own":
-                continue  # every effect of WHO["owner"] below
+            if action in ("own", "reshare"):
+                continue  # every effect of WHO["owner"] and WHO["resharer"] below
             for who, expected in table.items():
                 user = db.session.get(User, people[who])
                 assert access.decide(user, recording, action) == want[expected], (action, who)
@@ -288,13 +288,14 @@ WHO = {
     "viewer": ("view", {"view", "play", "ask_model", "own_state", "personal_tag"}),
     "editor": ("edit", {"edit", "name_speakers", "order_tags", "delete_event", "reprocess", "reset", "see_trim",
                         "group_tag", "move"}),
-    "resharer": ("reshare", {"see_shares", "share_user", "share_group", "reshare"}),
+    "resharer": ("reshare", {"see_shares", "share_user", "share_group"}),
     "owner": ("own", {"trim", "end_job", "unshare_group", "public_link", "keeping", "add_file", "remove_file",
                       "merge", "index", "delete_audio"}),
     "owner_or_api_admin": ("delete", {"delete"}),
 }
 # Asked with a share or a job; shown by the tests that follow
-WITH_FACTS = {"share_maker": {"change_share"}, "share_maker_or_owner": {"lower_share"}, "job_starter": {"own_job"}}
+WITH_FACTS = {"share_maker": {"change_share"}, "share_maker_or_owner": {"lower_share"}, "link_maker": {"change_link"},
+              "job_starter": {"own_job"}}
 
 
 def test_every_effect_is_for_the_people_named_here(people, rec):
@@ -335,6 +336,8 @@ def test_the_maker_of_a_share_and_the_owner_control_it(people, rec):
         for share, change, lower in ((by_hand, {"resharer"}, {"resharer", "owner"}), (by_group, set(), {"owner"})):
             assert {w for w, u in users.items() if access.can(u, recording, "change_share", share=share)} == change
             assert {w for w, u in users.items() if access.can(u, recording, "lower_share", share=share)} == lower
+        link = Share(recording_id=rec["id"], user_id=people["owner"])
+        assert {w for w, u in users.items() if access.can(u, None, "change_link", share=link)} == {"owner"}
         job = ProcessingJob(recording_id=rec["id"], user_id=people["editor"])
         assert {w for w, u in users.items() if access.can(u, None, "own_job", job=job)} == {"editor", "admin"}
 

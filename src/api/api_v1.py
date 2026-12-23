@@ -23,8 +23,8 @@ from functools import wraps
 
 from src.services import recording_access
 from src.services.recording_access import (
-    API, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PUBLIC_LINK, VIEW, AccessContext,
-    authorized, can, has_recording_access, is_owner, owned_condition)
+    API, CHANGE_LINK, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PUBLIC_LINK, VIEW,
+    AccessContext, authorized, can, has_recording_access, is_owner, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2326,7 +2326,7 @@ def revoke_public_share(share_id):
     from src.models import Share
     from src.services.public_shares import revoke
     share = db.session.get(Share, share_id)
-    if share is None or share.user_id != current_user.id:
+    if share is None or not can(current_user, None, CHANGE_LINK, share=share):
         return jsonify({'error': translate('server.apiError.share_not_found'), 'code': 'not_found'}), 404
     revoke(share)
     return '', 204

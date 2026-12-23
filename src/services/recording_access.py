@@ -92,6 +92,11 @@ def share_maker_or_owner(access, facts):
     return share_maker(access, facts) or access.owner
 
 
+def link_maker(access, facts):
+    """The person who made the public link facts['share']."""
+    return facts['share'].user_id == _user_id(access.user)
+
+
 def job_starter(access, facts):
     """The person who started facts['job'], or a full administrator."""
     return facts['job'].user_id == _user_id(access.user) or bool(getattr(access.user, 'is_admin', False))
@@ -135,6 +140,7 @@ GROUP_TAG = 'group_tag'
 SHARE_GROUP = 'share_group'
 UNSHARE_GROUP = 'unshare_group'
 PUBLIC_LINK = 'public_link'
+CHANGE_LINK = 'change_link'
 MOVE = 'move'
 KEEPING = 'keeping'
 ADD_FILE = 'add_file'
@@ -143,8 +149,6 @@ MERGE = 'merge'
 INDEX = 'index'
 DELETE_AUDIO = 'delete_audio'
 DELETE = 'delete'
-# Not yet split into the effects above
-RESHARE = 'reshare'
 
 EFFECTS = {
     # Read
@@ -169,12 +173,13 @@ EFFECTS = {
     # Share
     SEE_SHARES: Rule(resharer, 'share'),
     SHARE_USER: Rule(resharer, 'share'),    # within grantable_permissions
-    CHANGE_SHARE: Rule(share_maker, 'share'),
-    LOWER_SHARE: Rule(share_maker_or_owner, 'share'),   # turn a flag off, or end the share
+    CHANGE_SHARE: Rule(share_maker, 'share'),           # turn a flag on, within grantable_permissions
+    LOWER_SHARE: Rule(share_maker_or_owner, 'share'),   # turn a flag off, or end the share, whoever made it
     GROUP_TAG: Rule(editor, 'write'),       # put on or take off (src/services/tag_sharing.py)
     SHARE_GROUP: Rule(resharer, 'share'),   # by a group tag or folder
     UNSHARE_GROUP: Rule(owner, 'write'),    # take off any group tag, leave any group folder
-    PUBLIC_LINK: Rule(owner, 'share'),
+    PUBLIC_LINK: Rule(owner, 'share'),      # make one, and see them
+    CHANGE_LINK: Rule(link_maker, 'share'),
     # Place and keep
     MOVE: Rule(editor, 'write'),            # into or out of a folder (src/services/folder_assign.py)
     KEEPING: Rule(owner, 'delete'),         # how long it is kept; the scope when it is kept less
@@ -185,7 +190,6 @@ EFFECTS = {
     INDEX: Rule(owner, None),               # process its chunks for the search
     DELETE_AUDIO: Rule(owner, 'delete', may_delete_recordings),
     DELETE: Rule(owner_or_api_admin, 'delete', may_delete_recordings),
-    RESHARE: Rule(resharer, 'share'),
 }
 
 
@@ -331,7 +335,7 @@ def decide(user, recording, effect, channel=WEB, **facts):
     route answers 404); DENIED for one the user may view but not act on
     (403); NOT_ALLOWED when the setting of the effect is off (403).
     channel: API for a request through API v1 (only DELETE reads it).
-    facts: share for CHANGE_SHARE and LOWER_SHARE, job for OWN_JOB, and
+    facts: share for CHANGE_SHARE, LOWER_SHARE and CHANGE_LINK, job for OWN_JOB, and
     may_delete, may_delete_recordings(user), when the caller has it already.
     """
     return AccessContext(recording, user).decide(effect, channel, **facts)
@@ -440,27 +444,6 @@ def reshare_refusal(recording, user, requested):
     if requested.get('can_reshare', False) and not most['can_reshare']:
         return 'reshare_reshare_not_permitted'
     return None
-
-
-# What someone may do to an existing share (share_control)
-CHANGE = 'change'
-LOWER = 'lower'
-
-
-def share_control(user, recording, share):
-    """What user may do to an internal share of recording, or None: nothing.
-
-    CHANGE for the person who made the share by hand: turn its flags on, as far
-    as reshare_refusal allows, and off, and end it. LOWER for the recording's
-    owner, on every share, also one made by someone else or by a group tag or
-    group folder: turn its flags off and end it.
-    """
-    uid = _user_id(user)
-    if uid is None or share is None:
-        return None
-    if share.owner_id == uid and (share.source_type or 'manual') == 'manual':
-        return CHANGE
-    return LOWER if is_owner(recording, uid) else None
 
 
 # --- many recordings ----------------------------------------------------------

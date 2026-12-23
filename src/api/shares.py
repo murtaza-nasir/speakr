@@ -9,7 +9,7 @@ This blueprint handles:
 
 import os
 import json
-from flask import Blueprint, render_template, request, redirect, jsonify, current_app
+from flask import Blueprint, abort, render_template, request, redirect, jsonify, current_app
 from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
@@ -17,7 +17,8 @@ from werkzeug.exceptions import HTTPException
 from src.services import recording_access
 from src.services.auto_shares import VIEW_ONLY, limit_member, note_revoked
 from src.services.recording_access import (
-    CHANGE, LOWER, PUBLIC_LINK, authorized, has_recording_access, is_owner, owned_condition, share_control)
+    CHANGE_LINK, CHANGE_SHARE, LOWER_SHARE, PUBLIC_LINK, SEE_SHARES, SHARE_USER, authorized, can, is_owner,
+    owned_condition)
 from src.database import db
 from src.models import Recording, Share, InternalShare, SharedRecordingState, User, Folder
 from src.services import audit
@@ -419,7 +420,7 @@ def get_shares_overview():
                 'can_edit': bool(share.can_edit),
                 'can_reshare': bool(share.can_reshare),
                 'source': source,
-                'revocable': share_control(current_user, recording, share) is not None,
+                'revocable': can(current_user, recording, LOWER_SHARE, share=share),
                 **_change_options(recording, share),
                 'created_at': share.created_at.isoformat() if share.created_at else None,
             })
@@ -452,11 +453,19 @@ def get_shares_overview():
     })
 
 
+def _own_link(share_id):
+    """The public link when the current user made it, else 404."""
+    share = db.session.get(Share, share_id)
+    if share is None or not can(current_user, None, CHANGE_LINK, share=share):
+        abort(404)
+    return share
+
+
 @shares_bp.route('/api/share/<int:share_id>', methods=['PUT'])
 @login_required
 def update_share(share_id):
     """Update a public share's settings."""
-    share = Share.query.filter_by(id=share_id, user_id=current_user.id).first_or_404()
+    share = _own_link(share_id)
     data, body_error = json_object_body()
     if body_error:
         return body_error
@@ -484,7 +493,7 @@ def update_share(share_id):
 @login_required
 def delete_share(share_id):
     """Delete a public share."""
-    share = Share.query.filter_by(id=share_id, user_id=current_user.id).first_or_404()
+    share = _own_link(share_id)
     from src.services.public_shares import revoke
     revoke(share)
     return jsonify({'success': True})
@@ -614,11 +623,9 @@ def _share_with_many(recording_id, data):
             return jsonify(api_error('share_permissions_invalid')), 400
         flags[key] = value
 
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not has_recording_access(recording, current_user, require_reshare=True):
-        return jsonify(api_error('recording_share_denied')), 403
+    recording, error = authorized(recording_id, current_user, SHARE_USER, 'recording_share_denied')
+    if error:
+        return error
 
     error_code = recording_access.reshare_refusal(recording, current_user, flags)
     if error_code:
@@ -735,12 +742,9 @@ def share_recording_internal(recording_id):
             return jsonify(api_error('user_id_required')), 400
 
         # Check recording exists and user has permission to share it
-        recording = db.session.get(Recording, recording_id)
-        if not recording or not has_recording_access(recording, current_user):
-            return jsonify(api_error('recording_not_found')), 404
-
-        if not has_recording_access(recording, current_user, require_reshare=True):
-            return jsonify(api_error('recording_share_denied')), 403
+        recording, error = authorized(recording_id, current_user, SHARE_USER, 'recording_share_denied')
+        if error:
+            return error
 
         # The target exists and the requester may name it: by the
         # identifier, or by an id the user search would also show. Both
@@ -801,12 +805,9 @@ def get_internal_shares(recording_id):
         return jsonify(api_error('internal_sharing_disabled')), 403
 
     # Check recording exists and user has permission to view shares
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-
-    if not has_recording_access(recording, current_user, require_reshare=True):
-        return jsonify(api_error('shares_view_denied')), 403
+    recording, error = authorized(recording_id, current_user, SEE_SHARES, 'shares_view_denied')
+    if error:
+        return error
 
     from src.services import user_lookup
 
@@ -858,12 +859,12 @@ def _recipient_named(recording, share):
 
 
 def _change_options(recording, share):
-    """What the share windows offer the current user on this share (share_control):
+    """What the share windows offer the current user on this share:
     permissions_editable, and permissions_lower_only when a flag can be turned
     off but not on (D#517)."""
-    control = share_control(current_user, recording, share)
-    lower_only = control == LOWER
-    return {'permissions_editable': control == CHANGE or (lower_only and bool(share.can_edit or share.can_reshare)),
+    change = can(current_user, recording, CHANGE_SHARE, share=share)
+    lower_only = not change and can(current_user, recording, LOWER_SHARE, share=share)
+    return {'permissions_editable': change or (lower_only and bool(share.can_edit or share.can_reshare)),
             'permissions_lower_only': lower_only}
 
 
@@ -875,7 +876,7 @@ def update_internal_share(share_id):
     The person who made the share by hand may turn a flag on within their own
     permissions on the recording, and off. The recording's owner may turn a
     flag off on every share of it, also one that someone else, a group tag or
-    a group folder gave (recording_access.share_control). Turning a
+    a group folder gave (CHANGE_SHARE and LOWER_SHARE). Turning a
     flag off leaves the shares the recipient has granted in place; revoking is
     what removes those. The share id, the recipient's inbox state and notes
     stay as they are.
@@ -887,8 +888,7 @@ def update_internal_share(share_id):
     if not share:
         return jsonify(api_error('share_not_found')), 404
     recording = db.session.get(Recording, share.recording_id)
-    control = share_control(current_user, recording, share)
-    if control is None:
+    if not can(current_user, recording, LOWER_SHARE, share=share):
         return jsonify(api_error('share_update_denied')), 403
 
     data = request.get_json(silent=True)
@@ -904,7 +904,8 @@ def update_internal_share(share_id):
             new[key] = data[key]
 
     from_group = (share.source_type or 'manual') != 'manual'
-    if control == LOWER and any(new[key] and (from_group or not old[key]) for key in _SHARE_FLAGS if key in data):
+    if (not can(current_user, recording, CHANGE_SHARE, share=share)
+            and any(new[key] and (from_group or not old[key]) for key in _SHARE_FLAGS if key in data)):
         # A group share follows its tag or folder; the owner only lowers it
         return ((jsonify(api_error('share_source_locked')), 409) if from_group
                 else (jsonify(api_error('share_update_denied')), 403))
@@ -917,7 +918,7 @@ def update_internal_share(share_id):
         # grantor can always narrow a share they made.
         raised = {key: True for key in _SHARE_FLAGS if new[key] and not old[key]}
         if raised:
-            if not has_recording_access(recording, current_user, require_reshare=True):
+            if not can(current_user, recording, SHARE_USER):
                 return jsonify(api_error('recording_share_denied')), 403
             error_code = recording_access.reshare_refusal(recording, current_user, raised)
             if error_code:
@@ -940,7 +941,7 @@ def update_internal_share(share_id):
 @login_required
 def revoke_internal_share(share_id):
     """Revoke an internal share with cascade revocation. The person who made
-    the share may, and the recording's owner (recording_access.share_control)."""
+    the share may, and the recording's owner (LOWER_SHARE)."""
     if not _self.ENABLE_INTERNAL_SHARING:
         return jsonify(api_error('internal_sharing_disabled')), 403
 
@@ -949,7 +950,7 @@ def revoke_internal_share(share_id):
         return jsonify(api_error('share_not_found')), 404
 
     recording = db.session.get(Recording, share.recording_id)
-    if share_control(current_user, recording, share) is None:
+    if not can(current_user, recording, LOWER_SHARE, share=share):
         return jsonify(api_error('share_revoke_denied')), 403
 
     try:

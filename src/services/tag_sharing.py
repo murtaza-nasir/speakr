@@ -15,7 +15,7 @@ wherever it is applied.
 
 from flask import current_app
 
-from src.services.recording_access import EDIT, RESHARE, can, is_owner
+from src.services.recording_access import EDIT, SHARE_GROUP, can, is_owner
 from src.database import db
 
 
@@ -90,12 +90,12 @@ def group_reshare_error(recording, group_id, user, everyone=True):
 
     A group tag or group folder shares the recording with people the owner
     did not choose, now or when the group or its settings change, so on
-    another user's recording it needs RESHARE, as sharing by hand does. The
+    another user's recording it needs SHARE_GROUP, as sharing by hand does. The
     one exception shares with nobody new: the group already has the
     recording (shared_with_group). everyone: whether the tag or folder
     shares with every member, not only with the group's admins.
     """
-    if can(user, recording, RESHARE) or shared_with_group(recording, group_id, everyone):
+    if can(user, recording, SHARE_GROUP) or shared_with_group(recording, group_id, everyone):
         return None
     return 'recording_share_denied'
 
