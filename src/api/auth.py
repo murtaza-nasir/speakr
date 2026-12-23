@@ -329,9 +329,25 @@ def register():
     return render_template('register.html', title='Register', form=form)
 
 
+_BCRYPT_MAX_PASSWORD_BYTES = 72
+
+
+def _password_bytes(password):
+    """The UTF-8 bytes of a candidate password, for the bcrypt length check."""
+    if isinstance(password, bytes):
+        return password
+    return (password or '').encode('utf-8')
+
+
 def _password_result(user, password):
     """(accepted, reason): reason is the audit code of a refusal, else None."""
-    matches = bcrypt.check_password_hash(user.password, password)
+    # bcrypt rejects inputs over 72 bytes, and no stored hash can match one,
+    # so an over-long candidate is a bad password without a bcrypt call.
+    candidate = _password_bytes(password)
+    matches = (
+        len(candidate) <= _BCRYPT_MAX_PASSWORD_BYTES
+        and bcrypt.check_password_hash(user.password, candidate)
+    )
     max_attempts, minutes = login_lock.lock_settings()
     if max_attempts == 0:
         return matches, (None if matches else 'bad_password')
@@ -363,7 +379,11 @@ def _dummy_password_check(password):
     global _dummy_password_hash
     if _dummy_password_hash is None:
         _dummy_password_hash = bcrypt.generate_password_hash(os.urandom(16).hex()).decode('utf-8')
-    bcrypt.check_password_hash(_dummy_password_hash, password or '')
+    # Timing only: pass the first 72 bytes to bcrypt, which rejects longer
+    # inputs. ``password`` itself is untouched, so an LDAP sign-in below
+    # still receives the full candidate.
+    timing_candidate = _password_bytes(password)[:_BCRYPT_MAX_PASSWORD_BYTES]
+    bcrypt.check_password_hash(_dummy_password_hash, timing_candidate)
     return False
 
 
@@ -408,8 +428,10 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
     if user is None and allow_username and lookup:
         user = User.query.filter(text_equals(User.username, lookup)).first()
 
-    # Every attempt pays for one bcrypt check and gets the same message,
-    # whether or not the account exists or has a local password (#534).
+    # Attempts with no local password to compare against pay for one dummy
+    # bcrypt check and get the same message as a wrong password (#534); an
+    # over-long local candidate is refused without a bcrypt call, in
+    # _password_result.
     # The local password of an account that is linked to the directory is
     # not accepted while LDAP is on: its password is that of the directory.
     counted_user_id = None

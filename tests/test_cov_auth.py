@@ -351,6 +351,100 @@ def test_login_wrong_password_checks_the_stored_hash(cleanup_users):
     assert check.call_args.args[0] == user.password
 
 
+LONG_ASCII_CANDIDATE = "x" * 80
+CANDIDATE_73_BYTES = "x" * 73
+EMOJI_CANDIDATE = "🙂" * 20
+STRADDLING_CANDIDATE = "x" * 71 + "🙂"
+
+
+def test_login_unknown_account_with_80_byte_password_is_refused_without_a_500(cleanup_users):
+    email = uuid.uuid4().hex[:8] + '@nobody.com'
+    assert len(LONG_ASCII_CANDIDATE.encode('utf-8')) == 80
+    resp, check, signed_in = _post_login(email, LONG_ASCII_CANDIDATE)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 1
+    assert check.call_args.args[1] == LONG_ASCII_CANDIDATE.encode('utf-8')[:72]
+    assert User.query.filter_by(email=email).first() is None
+
+
+def test_login_unknown_account_with_20_emoji_password_is_refused_without_a_500(cleanup_users):
+    email = uuid.uuid4().hex[:8] + '@nobody.com'
+    assert len(EMOJI_CANDIDATE.encode('utf-8')) == 80
+    resp, check, signed_in = _post_login(email, EMOJI_CANDIDATE)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 1
+    assert len(check.call_args.args[1]) == 72
+    assert User.query.filter_by(email=email).first() is None
+
+
+def test_login_unknown_account_with_73_byte_password_is_refused_without_a_500(cleanup_users):
+    email = uuid.uuid4().hex[:8] + '@nobody.com'
+    assert len(CANDIDATE_73_BYTES.encode('utf-8')) == 73
+    resp, check, signed_in = _post_login(email, CANDIDATE_73_BYTES)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 1
+    assert len(check.call_args.args[1]) == 72
+    assert User.query.filter_by(email=email).first() is None
+
+
+def test_login_unknown_account_with_multibyte_password_straddling_byte_72_is_refused_without_a_500(cleanup_users):
+    email = uuid.uuid4().hex[:8] + '@nobody.com'
+    assert len(STRADDLING_CANDIDATE.encode('utf-8')) == 75
+    resp, check, signed_in = _post_login(email, STRADDLING_CANDIDATE)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 1
+    assert check.call_args.args[1] == STRADDLING_CANDIDATE.encode('utf-8')[:72]
+    assert User.query.filter_by(email=email).first() is None
+
+
+def test_login_local_account_with_80_byte_password_is_refused_without_calling_bcrypt(cleanup_users):
+    user = _mk_user(cleanup_users)
+    resp, check, signed_in = _post_login(user.email, LONG_ASCII_CANDIDATE)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 0
+
+
+def test_login_local_account_with_73_byte_password_is_refused_without_calling_bcrypt(cleanup_users):
+    user = _mk_user(cleanup_users)
+    resp, check, signed_in = _post_login(user.email, CANDIDATE_73_BYTES)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 0
+
+
+def test_login_local_account_with_exactly_72_byte_wrong_password_is_refused(cleanup_users):
+    user = _mk_user(cleanup_users)
+    candidate = "x" * 72
+    assert len(candidate.encode('utf-8')) == 72
+    resp, check, signed_in = _post_login(user.email, candidate)
+    assert resp.status_code == 200
+    assert not signed_in
+    assert LOGIN_FAILED in resp.get_data(as_text=True)
+    assert check.call_count == 1
+    assert check.call_args.args[0] == user.password
+
+
+def test_login_local_account_with_exactly_72_byte_correct_password_succeeds(cleanup_users):
+    candidate = "Aa1!" + "x" * 68
+    assert len(candidate.encode('utf-8')) == 72
+    user = _mk_user(cleanup_users, password=candidate)
+    resp, check, signed_in = _post_login(user.email, candidate)
+    assert resp.status_code == 302
+    assert signed_in
+    assert check.call_count == 1
+
+
 @contextlib.contextmanager
 def _password_login_disabled():
     with mock.patch.object(auth_mod, 'is_sso_enabled', return_value=True), \

@@ -438,6 +438,26 @@ def test_sign_in_by_email_and_a_second_sign_in_use_the_same_account(directory):
         assert User.query.filter_by(ldap_id=ldap_id).count() == 1
 
 
+def test_a_correct_password_over_72_bytes_reaches_the_directory_bind_untruncated(directory, monkeypatch):
+    long_directory_password = "Directory-" + "P" * 70
+    assert len(long_directory_password.encode("utf-8")) == 80
+    uid_attr, _email, ldap_id = directory.add(password=long_directory_password)
+    seen_at_bind = []
+    real_connection = directory.connection
+
+    def recording_connection(cfg, server, user, bind_password):
+        if user != cfg["bind_dn"]:
+            seen_at_bind.append(bind_password)
+        return real_connection(cfg, server, user, bind_password)
+
+    monkeypatch.setattr(ldap_signin, "_connection", recording_connection)
+    uid, refusal, method = _auth(uid_attr, long_directory_password)
+    assert refusal is None and method == "ldap" and uid is not None
+    assert seen_at_bind == [long_directory_password]
+    assert directory.user_binds == [f"uid={uid_attr},{PEOPLE}"]
+    assert _by_ldap_id(ldap_id).id == uid
+
+
 def test_an_empty_password_is_refused_before_any_connection(directory):
     uid_attr, _email, ldap_id = directory.add()
     with app.test_request_context(environ_base={"REMOTE_ADDR": ADDRESS}):
