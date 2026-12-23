@@ -50,7 +50,6 @@ from src.database import db
 NOT_FOUND = 'not_found'
 DENIED = 'denied'
 NOT_ALLOWED = 'not_allowed'
-NOT_OWNER = 'not_owner'     # delete_refusal()
 
 # Where a request comes from (the channel of decide())
 WEB = 'web'
@@ -343,7 +342,7 @@ def can(user, recording, effect, channel=WEB, **facts):
     return AccessContext(recording, user).may(effect, channel, **facts)
 
 
-def resolve(recording_id, user, effect=VIEW, channel=WEB, *, load_options=None):
+def resolve(recording_id, user, effect=VIEW, channel=WEB, *, load_options=None, **facts):
     """(AccessContext, decide()) for a recording id.
 
     The recording is read once, with load_options when given (the detail
@@ -359,16 +358,16 @@ def resolve(recording_id, user, effect=VIEW, channel=WEB, *, load_options=None):
     else:
         recording = db.session.get(Recording, recording_id)
     context = AccessContext(recording, user)
-    return context, context.decide(effect, channel)
+    return context, context.decide(effect, channel, **facts)
 
 
-def find(recording_id, user, effect=VIEW, channel=WEB):
+def find(recording_id, user, effect=VIEW, channel=WEB, **facts):
     """(recording, decide()) for a recording id.
 
     The recording is returned with DENIED too, so a route can name it;
     with NOT_FOUND it is None.
     """
-    context, why = resolve(recording_id, user, effect, channel)
+    context, why = resolve(recording_id, user, effect, channel, **facts)
     return (None if why == NOT_FOUND else context.recording), why
 
 
@@ -462,25 +461,6 @@ def share_control(user, recording, share):
     if share.owner_id == uid and (share.source_type or 'manual') == 'manual':
         return CHANGE
     return LOWER if is_owner(recording, uid) else None
-
-
-# --- deleting -----------------------------------------------------------------
-
-def delete_refusal(user, recording, *, via_api, allowed=None):
-    """None when user may delete recording, else NOT_OWNER or NOT_ALLOWED.
-
-    allowed: may_delete_recordings(user), when the caller has it already.
-    """
-    facts = {} if allowed is None else {'may_delete': allowed}
-    context = AccessContext(recording, user)
-    if context.may(DELETE, API if via_api else WEB, **facts):
-        return None
-    return NOT_ALLOWED if context.may(DELETE, API if via_api else WEB, may_delete=True) else NOT_OWNER
-
-
-def deletable_recording(recording_id, user, *, via_api):
-    """The recording a delete route may look at, or None (the route's 404)."""
-    return find(recording_id, user, DELETE, API if via_api else WEB)[0]
 
 
 # --- many recordings ----------------------------------------------------------

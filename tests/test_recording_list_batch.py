@@ -311,7 +311,6 @@ def _legacy_detail(viewer_id, recording_id):
     """GET /api/recordings/<id> payload before PERF-5, per row."""
     from src.app import get_user_recording_status
     from src.services import recording_access
-    from src.services.recording_deletion import delete_refusal
     from src.services.recording_state import get_user_archived
 
     with app.app_context():
@@ -328,7 +327,7 @@ def _legacy_detail(viewer_id, recording_id):
         owns = rec_dict['is_owner']
         rec_dict['can_edit'] = recording_access.has_recording_access(
             recording, current_user, require_edit=True)
-        rec_dict['can_delete'] = delete_refusal(current_user, recording, via_api=False) is None
+        rec_dict['can_delete'] = recording_access.can(current_user, recording, recording_access.DELETE)
         if not owns:
             owner = db.session.get(User, recording.user_id)
             rec_dict['owner_username'] = _legacy_owner_username(owner)

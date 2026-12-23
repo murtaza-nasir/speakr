@@ -22,7 +22,8 @@ from datetime import datetime, date, timedelta, timezone
 from functools import wraps
 
 from src.services import recording_access
-from src.services.recording_access import EDIT, PUBLIC_LINK, VIEW, has_recording_access, is_owner, owned_condition
+from src.services.recording_access import (
+    API, DELETE, DELETE_AUDIO, EDIT, PUBLIC_LINK, VIEW, authorized, has_recording_access, is_owner, owned_condition)
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -2886,15 +2887,10 @@ def replace_summary(recording_id):
 @audit.emits('recording.deleted')
 def delete_recording(recording_id):
     """Delete a recording: the owner's own, or any recording for an admin."""
-    from src.services.recording_deletion import NOT_OWNER, deletable_recording, delete_refusal
-    recording = deletable_recording(recording_id, current_user, via_api=True)
-    if recording is None:
-        return jsonify(api_error('recording_not_found')), 404
-    refusal = delete_refusal(current_user, recording, via_api=True)
-    if refusal == NOT_OWNER:
-        return jsonify(api_error('delete_owner_only')), 403
-    if refusal:
-        return jsonify(api_error('deletion_not_allowed')), 403
+    recording, error = authorized(recording_id, current_user, DELETE, 'delete_owner_only',
+                                  not_allowed='deletion_not_allowed', channel=API)
+    if error:
+        return error
 
     # Same deletion as the web app: storage-aware media removal, snippets and
     # jobs first (NOT NULL recording_id), webhook, export and speaker cleanup.
@@ -2916,14 +2912,10 @@ def delete_recording(recording_id):
 @audit.emits('recording.audio.deleted')
 def delete_recording_audio(recording_id):
     """Delete a recording's media file and keep its transcript, summary and notes."""
-    recording = db.session.get(Recording, recording_id)
-    if not recording or not has_recording_access(recording, current_user):
-        return jsonify(api_error('recording_not_found')), 404
-    if not is_owner(recording, current_user):
-        return jsonify(api_error('delete_owner_only')), 403
-    from src.services.recording_deletion import may_delete_recordings
-    if not may_delete_recordings(current_user):
-        return jsonify(api_error('deletion_not_allowed')), 403
+    recording, error = authorized(recording_id, current_user, DELETE_AUDIO, 'delete_owner_only',
+                                  not_allowed='deletion_not_allowed')
+    if error:
+        return error
     if recording.audio_deleted_at:
         return jsonify(api_error('audio_already_removed')), 409
     if recording.status not in SETTLED_STATUSES:
@@ -4763,8 +4755,7 @@ def batch_delete_recordings():
     if not is_int_list(recording_ids):
         return jsonify(api_error('invalid_recording_ids_list')), 400
 
-    from src.services.recording_deletion import (
-        MAX_BATCH_DELETE, deletable_recording, delete_refusal, may_delete_recordings)
+    from src.services.recording_deletion import MAX_BATCH_DELETE, may_delete_recordings
     if len(recording_ids) > MAX_BATCH_DELETE:
         return jsonify(api_error('bulk_delete_limit', max=MAX_BATCH_DELETE)), 400
     allowed = may_delete_recordings(current_user)
@@ -4773,12 +4764,12 @@ def batch_delete_recordings():
 
     results = []
     for recording_id in recording_ids:
-        recording = deletable_recording(recording_id, current_user, via_api=True)
-        if recording is None:
+        recording, refused = recording_access.find(recording_id, current_user, DELETE, API, may_delete=allowed)
+        if refused == recording_access.NOT_FOUND:
             results.append({'id': recording_id, 'success': False, **api_error('not_found')})
             continue
 
-        if delete_refusal(current_user, recording, via_api=True, allowed=allowed):
+        if refused:
             results.append({'id': recording_id, 'success': False, **api_error('permission_denied')})
             continue
 

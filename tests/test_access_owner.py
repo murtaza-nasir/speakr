@@ -27,14 +27,14 @@ USER_ID_NAMES = {"user_id", "uid", "viewer_id", "shared_with_user_id"}
 # The access functions; only the owner defines them.
 ACCESS_FUNCTIONS = {
     "has_recording_access", "editable_recording_ids", "get_accessible_recording_ids", "scope_condition",
-    "listed_condition", "get_user_max_permissions", "validate_reshare_permissions", "delete_refusal",
-    "deletable_recording", "may_delete_recordings", "grantable_permissions", "reshare_refusal",
+    "listed_condition", "get_user_max_permissions", "validate_reshare_permissions",
+    "may_delete_recordings", "grantable_permissions", "reshare_refusal",
     "authorized", "allowed_ids", "scope_refusal",
 }
 # Calls that decide access; a function that calls one may not also let
 # admins through on its own.
 ACCESS_CALLS = {"has_recording_access", "can", "may", "decide", "find", "resolve", "authorized", "is_owner",
-                "allowed_ids", "deletable_recording", "delete_refusal", "reprocess_error"}
+                "allowed_ids", "reprocess_error"}
 
 # Modules that write the share table and look up a user's share to do so,
 # not to decide access.
@@ -155,7 +155,7 @@ def test_no_module_is_handed_the_access_rule():
 
 def test_no_function_lets_admins_past_a_recording_check():
     """A site admin has no rights over another user's recording, except the
-    API v1 delete the owner grants (delete_refusal with via_api). A function
+    API v1 delete the table grants (DELETE). A function
     that checks recording access may not read is_admin to widen it."""
     offenders = []
     for rel, tree in _others():
@@ -194,7 +194,7 @@ def test_the_owner_is_called_by_every_kind_of_entry_point():
     owner_names = {"has_recording_access", "can", "decide", "find", "resolve", "authorized", "allowed_ids", "is_owner", "share_of", "shares_of",
                    "editable_recording_ids", "get_accessible_recording_ids", "scope_condition", "recipient_ids",
                    "still_shared_ids", "received_shares_query", "reshare_refusal", "owned_condition",
-                   "deletable_recording", "delete_refusal", "shared_recording_listed"}
+                   "shared_recording_listed"}
     callers = {rel for rel, tree in _others()
                if any(isinstance(c, ast.Call) and _name(c.func) in owner_names for c in ast.walk(tree))}
     expected = {os.path.join(*p.split("/")) for p in (

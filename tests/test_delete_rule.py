@@ -1,6 +1,6 @@
 """Who may delete a recording, through every route that deletes one.
 
-The rule lives in src/services/recording_deletion.py (delete_refusal):
+The rule lives in src/services/recording_access.py (DELETE):
 the owner may delete their own recording while users_can_delete is on, and
 admins are not bound by the setting; through API v1 an admin may delete any
 recording; the web interface stays owner-only. Each case below runs through
@@ -139,17 +139,17 @@ def test_one_batch_cap_for_both_batch_routes(people):
 
 def test_the_list_flag_says_what_the_delete_route_would_do(people):
     """can_delete in the recording list follows the same rule (web: owner only)."""
-    from src.services.recording_deletion import delete_refusal
+    from src.services.recording_access import API, DELETE, can
     rec_id = _recording(people['owner'], shared_with=people['peer'])
     with app.app_context():
         rec = db.session.get(Recording, rec_id)
         owner, peer, admin = (db.session.get(User, people[k]) for k in ('owner', 'peer', 'admin'))
-        assert delete_refusal(owner, rec, via_api=False) is None
-        assert delete_refusal(peer, rec, via_api=False) == 'not_owner'
-        assert delete_refusal(admin, rec, via_api=False) == 'not_owner'
-        assert delete_refusal(admin, rec, via_api=True) is None
+        assert can(owner, rec, DELETE)
+        assert not can(peer, rec, DELETE)
+        assert not can(admin, rec, DELETE)
+        assert can(admin, rec, DELETE, API)
         rec.user_id = None  # a recording without an owner is nobody's (#581)
-        assert delete_refusal(owner, rec, via_api=False) == 'not_owner'
+        assert not can(owner, rec, DELETE)
         db.session.rollback()
 
 
@@ -167,11 +167,11 @@ def test_users_can_delete_is_read_in_one_place():
 
 
 def test_ownership_checks_of_deletes_are_not_written_inline():
-    """The delete routes ask delete_refusal; none compares owners itself."""
+    """The delete routes ask for DELETE; none compares owners itself."""
     for path, funcs in (('src/api/api_v1.py', ('delete_recording', 'batch_delete_recordings')),
                         ('src/api/recordings.py', ('delete_recording', 'bulk_delete_recordings'))):
         source = pathlib.Path(path).read_text(encoding='utf-8')
         for func in funcs:
             body = source.split(f'def {func}(', 1)[1].split('\n@', 1)[0]
-            assert 'delete_refusal(' in body, f'{path} {func}'
+            assert 'current_user, DELETE' in body, f'{path} {func}'
             assert 'recording.user_id != current_user.id' not in body, f'{path} {func}'

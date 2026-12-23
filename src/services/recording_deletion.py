@@ -13,9 +13,8 @@ from src.database import db
 from src.utils.log_filters import loggable_error, loggable_locator
 
 # Who may delete a recording is decided by src/services/recording_access.py
-# (delete_refusal, deletable_recording); the names stay importable from here.
-from src.services.recording_access import (  # noqa: E402,F401
-    NOT_ALLOWED, NOT_OWNER, deletable_recording, delete_refusal, may_delete_recordings)
+# (DELETE); this name stays importable from here.
+from src.services.recording_access import may_delete_recordings  # noqa: E402,F401
 
 
 
