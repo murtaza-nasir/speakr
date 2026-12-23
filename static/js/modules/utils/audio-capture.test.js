@@ -47,7 +47,7 @@ class FakeAudioContext {
     }
 }
 
-const mediaError = (name) => Object.assign(new Error(name), { name });
+const mediaError = (name, message = name) => Object.assign(new Error(message), { name });
 
 function devices({ display = true, displayAudio = true, displayError = null, micError = null } = {}) {
     const calls = [];
@@ -261,5 +261,38 @@ describe('onShareEnded', () => {
         const mic = await acquireCapture('microphone', { mediaDevices: devices().md });
         expect(() => onShareEnded(mic, onEnd)()).not.toThrow();
         expect(() => onShareEnded(null, onEnd)()).not.toThrow();
+    });
+});
+
+describe('system audio that Windows refuses (#182)', () => {
+    const refused = () => mediaError('NotReadableError', 'Could not start audio source');
+    const load = async () => { vi.resetModules(); return import('./audio-capture.js'); };
+    const supported = { getSupportedConstraints: () => ({ restrictOwnAudio: true }) };
+
+    it('is asked for in another way at the second try', async () => {
+        const m = await load();
+        const first = devices({ displayError: refused() });
+        Object.assign(first.md, supported);
+        const failure = await m.acquireCapture('system', { mediaDevices: first.md }).catch((e) => e);
+        expect(failure.reason).toBe('retrySystemAudio');
+        expect(first.calls).toEqual(['getDisplayMedia']);
+        const second = devices();
+        const capture = await m.acquireCapture('system', { mediaDevices: second.md });
+        expect(second.made.displayConstraints).toEqual({ video: true, audio: { restrictOwnAudio: true }, audioSelection: 'preferred' });
+        capture.release();
+        // A failure of the second way is reported as it is
+        const third = devices({ displayError: refused() });
+        Object.assign(third.md, supported);
+        expect((await m.acquireCapture('system', { mediaDevices: third.md }).catch((e) => e)).reason).toBe('captureFailed');
+    });
+
+    it('is asked for as before after any other error, and in a browser without the option', async () => {
+        const m = await load();
+        expect(m.retryDisplayDifferently(mediaError('NotReadableError', 'Could not start video source'), supported)).toBe(false);
+        expect(m.retryDisplayDifferently(mediaError('NotAllowedError', 'audio'), supported)).toBe(false);
+        expect(m.retryDisplayDifferently(null, supported)).toBe(false);
+        expect(m.retryDisplayDifferently(refused(), { getSupportedConstraints: () => ({}) })).toBe(false);
+        expect(m.retryDisplayDifferently(refused(), {})).toBe(false);
+        expect(m.displayMediaConstraints()).toEqual(m.DISPLAY_MEDIA_CONSTRAINTS);
     });
 });

@@ -25,6 +25,29 @@ export const RECORDING_MODES = ['microphone', 'system', 'both'];
 /** What the in-app recorder asks of getDisplayMedia() at the click (composables/audio.js). */
 export const DISPLAY_MEDIA_CONSTRAINTS = Object.freeze({ video: true, audio: true, audioSelection: 'preferred' });
 
+/**
+ * Windows refuses to record the system audio of a headset in surround mode
+ * the way Chromium asks for it: NotReadableError, "Could not start audio
+ * source" (#182). With restrictOwnAudio, which leaves out only the sound of
+ * this page, Chromium records it another way. It is not asked for from the
+ * start, since the calls of the Teams desktop app are missing with it: only
+ * after this error, until the page is loaded again.
+ */
+let restrictOwnAudio = false;
+
+/** The constraints of the next getDisplayMedia() call. */
+export function displayMediaConstraints() {
+    return restrictOwnAudio ? { ...DISPLAY_MEDIA_CONSTRAINTS, audio: { restrictOwnAudio: true } } : { ...DISPLAY_MEDIA_CONSTRAINTS };
+}
+
+/** After a failed getDisplayMedia(): whether the next call asks in another way, so that a second try can succeed. */
+export function retryDisplayDifferently(error, mediaDevices) {
+    if (restrictOwnAudio || !error || error.name !== 'NotReadableError' || !/audio/i.test(error.message || '')) return false;
+    const known = mediaDevices && typeof mediaDevices.getSupportedConstraints === 'function' ? mediaDevices.getSupportedConstraints() : {};
+    restrictOwnAudio = known.restrictOwnAudio === true;
+    return restrictOwnAudio;
+}
+
 /** Whether a source needs the screen share. */
 export const needsDisplay = (mode) => mode === 'system' || mode === 'both';
 
@@ -68,6 +91,7 @@ export function closeAudioContext(context) {
  * Why a capture failed:
  *   shareCancelled   the screen share was refused or canceled;
  *   noAudioTrack     the share has no audio (no "Share system audio" or "Share tab audio");
+ *   retrySystemAudio the system audio could not be started, and a second try asks in another way;
  *   captureFailed    the share failed otherwise (error.cause.message says why);
  *   microphoneDenied the microphone was refused;
  *   noMicrophone     no microphone, or no way to record;
@@ -116,9 +140,10 @@ export async function acquireCapture(mode, { mediaDevices, AudioContext = null, 
     let systemTrack = null;
     if (needsDisplay(mode)) {
         try {
-            displayStream = await mediaDevices.getDisplayMedia({ ...DISPLAY_MEDIA_CONSTRAINTS });
+            displayStream = await mediaDevices.getDisplayMedia(displayMediaConstraints());
         } catch (error) {
-            throw new CaptureError(error && error.name === 'NotAllowedError' ? 'shareCancelled' : 'captureFailed', error);
+            if (error && error.name === 'NotAllowedError') throw new CaptureError('shareCancelled', error);
+            throw new CaptureError(retryDisplayDifferently(error, mediaDevices) ? 'retrySystemAudio' : 'captureFailed', error);
         }
         systemTrack = displayStream.getAudioTracks()[0] || null;
         if (!systemTrack) {

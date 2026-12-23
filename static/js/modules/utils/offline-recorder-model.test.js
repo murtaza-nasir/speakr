@@ -250,6 +250,7 @@ describe('the source of a recording (#697)', () => {
         expect(captureMessage(new CaptureError('shareCancelled'), t)).toBe(EN.toasts.screenShareCancelled);
         expect(captureMessage(new CaptureError('captureFailed', nameError('NotReadableError', 'Could not start video source')), t))
             .toBe(EN.toasts.captureFailed.replace('{{error}}', 'Could not start video source'));
+        expect(captureMessage(new CaptureError('retrySystemAudio'), t)).toBe(EN.toasts.systemAudioRetry);
         expect(captureMessage(new CaptureError('microphoneDenied'), t)).toBe(EN.offlineRecorder.microphoneDenied);
         expect(captureMessage(new CaptureError('noMicrophone'), t)).toBe(EN.offlineRecorder.noMicrophone);
         expect(captureMessage(new CaptureError('unavailable'), t)).toBe(EN.recording.systemAudioNotSupported);
