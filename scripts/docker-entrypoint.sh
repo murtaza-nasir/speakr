@@ -1,4 +1,6 @@
-#!/bin/bash
+#!/bin/sh
+# POSIX sh (dash in the runtime image, which has no bash): everything
+# below is plain POSIX, including the brace-grouped env tests.
 set -e
 
 # Create necessary directories

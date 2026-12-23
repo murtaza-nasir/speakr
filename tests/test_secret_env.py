@@ -413,7 +413,7 @@ def test_the_bootstrap_admin_password_comes_from_its_file(env, tmp_path, capsys)
     assert 'file-password-123' not in capsys.readouterr().out
 
 
-@pytest.mark.skipif(shutil.which('bash') is None, reason='the entrypoint is a bash script')
+@pytest.mark.skipif(shutil.which('sh') is None, reason='the entrypoint is a sh script')
 @pytest.mark.parametrize('extra, creates', [
     ({'ADMIN_PASSWORD': 'p'}, True), ({'ADMIN_PASSWORD_FILE': '/run/secrets/p'}, True), ({}, False),
 ])
@@ -421,7 +421,7 @@ def test_the_entrypoint_creates_the_admin_with_a_password_file_too(extra, create
     with open(os.path.join(ROOT, 'scripts', 'docker-entrypoint.sh'), encoding='utf-8') as f:
         condition = next(line for line in f if line.startswith('if ') and 'ADMIN_USERNAME' in line)
     child = {'PATH': os.environ['PATH'], 'ADMIN_USERNAME': 'admin', 'ADMIN_EMAIL': 'a@local.test', **extra}
-    result = subprocess.run(['bash', '-c', condition + ' echo create; fi'], env=child,
+    result = subprocess.run(['sh', '-c', condition + ' echo create; fi'], env=child,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert (result.stdout.strip() == 'create') is creates
