@@ -228,8 +228,9 @@ ADMIN_NOT_AUDITED = {
     'api_v1.get_stats': 'counts; with scope=all the totals of the instance, no id or title',
     'groups.delete_team': 'the recordings leave the folders and tags of the group, no id or title (group.deleted is recorded)',
     'recordings.get_recordings_paginated': 'the own list; the admin right only sets can_delete on own recordings',
-    'recordings.clear_completed_jobs': 'removes the completed jobs of the signed-in account only',
-    'recordings.clear_failed_jobs': 'removes the failed jobs of the signed-in account only',
+    'recordings.get_job_queue_status': 'the jobs of the signed-in account and those on its own recordings',
+    'recordings.clear_completed_jobs': 'removes the completed jobs of the signed-in account and of its own recordings only',
+    'recordings.clear_failed_jobs': 'removes the failed jobs of the signed-in account and of its own recordings only',
 }
 
 _RECORDING_DATA = re.compile(r'\bRecording\b|TranscriptChunk|ProcessingJob|\.recordings\b|process_recording_chunks|'
