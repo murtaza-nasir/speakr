@@ -21,7 +21,7 @@ from src.utils.request_body import PROCESSING_FIELDS, clean_fields, id_fields_er
 from src.services.auto_shares import (drop_stale_auto_shares, regroup_error,
                                       share_scope_refusal, share_settings_scope_refusal, sharing_state,
                                       sync_source_shares)
-from src.services.retention import retention_scope_refusal, retention_state
+from src.services.retention import keep_as_before, retention_scope_refusal, retention_state, states_of_others
 from src.services.folder_assign import (assign_folder, folder_assign_error, folder_use_error,
                                         folders_disabled_refusal, folders_enabled, share_refusal)
 
@@ -323,6 +323,7 @@ def update_folder(folder_id):
         return fields_error
     before = sharing_state(folder)
     retention_before = retention_state(folder)
+    kept_before = states_of_others(folder, current_user)
 
     if 'name' in data:
         # A stored name from before the length check (#512) can be sent back
@@ -457,6 +458,8 @@ def update_folder(folder_id):
         if refusal is not None:
             db.session.rollback()
             return refusal
+        # The recordings of others are kept as long as before
+        keep_as_before(kept_before)
         db.session.commit()
     except IntegrityError:
         # A duplicate name is a refused request, not an application error (#511).
@@ -499,9 +502,12 @@ def delete_folder(folder_id):
     recording_ids = [rid for (rid,) in db.session.query(Recording.id).filter(Recording.folder_id == folder.id)]
     recording_ids += [rid for (rid,) in db.session.query(InternalShare.recording_id).filter(
         InternalShare.source_folder_id == folder.id)]
+    kept_before = states_of_others(folder, current_user)
     db.session.delete(folder)
     # The folder no longer shares what it held (#582)
     drop_stale_auto_shares(recording_ids=recording_ids)
+    # The recordings of others are kept as long as before
+    keep_as_before(kept_before)
     db.session.commit()
     return jsonify({'success': True})
 

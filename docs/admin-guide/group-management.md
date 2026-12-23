@@ -157,6 +157,8 @@ Use protection for recordings that must be permanently preserved:
 
 Protection can be removed by editing the tag later if preservation requirements change. Removing protection doesn't immediately delete recordings - they'll be evaluated for deletion on the next retention check based on their age and other applicable retention policies.
 
+Removing protection, setting a shorter period or deleting the tag affects your own recordings and recordings tagged later. Recordings of other users that already have the tag are kept at least as long as before: where the change would shorten the period, they are excluded from automatic deletion, and their owner can turn the exclusion off.
+
 ### Auto-Share Settings
 
 Group tags support two levels of automatic sharing that trigger when any group member applies the tag to a recording:

@@ -211,6 +211,21 @@ def source_recordings(tags, folders):
     return recordings
 
 
+def states_of_others(source, user):
+    """{recording: keeping_state} of the recordings of others than user that
+    carry the tag, or sit in the folder, source.
+
+    Taken before user changes or deletes source, and given to keep_as_before
+    after it: the owners of these recordings did not make the change, so none
+    of them is deleted earlier because of it. User's own recordings follow
+    the change.
+    """
+    from src.models import Tag
+    from src.services.recording_access import is_owner
+    held = source_recordings([source], []) if isinstance(source, Tag) else source_recordings([], [source])
+    return {recording: keeping_state(recording) for recording in held if not is_owner(recording, user)}
+
+
 class DeleteScopeWatch:
     """Whether a request of an API token without the delete scope makes a
     recording be deleted earlier, by a tag or a folder.

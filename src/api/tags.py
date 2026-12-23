@@ -355,6 +355,8 @@ def update_tag(tag_id):
     if fields_error:
         return fields_error
     before = sharing_state(tag)
+    from src.services.retention import keep_as_before, states_of_others
+    kept_before = states_of_others(tag, current_user)
 
     if 'name' in data:
         # Check if new name conflicts with another tag
@@ -464,6 +466,8 @@ def update_tag(tag_id):
         db.session.flush()
         # A new group or new share settings: the shares follow (#570, #586)
         sync_source_shares(tag, before, sharing_enabled=_self.ENABLE_INTERNAL_SHARING)
+        # The recordings of others are kept as long as before
+        keep_as_before(kept_before)
         db.session.commit()
     except IntegrityError as e:
         db.session.rollback()
@@ -516,11 +520,15 @@ def delete_tag(tag_id):
         if user:
             _remove_auto_process_folder(tag, user)
 
+    from src.services.auto_shares import drop_stale_auto_shares
+    from src.services.retention import keep_as_before, states_of_others
     recording_ids = [rt.recording_id for rt in tag.recording_associations]
+    kept_before = states_of_others(tag, current_user)
     db.session.delete(tag)
     # Shares the tag made end with it (#570, #582)
-    from src.services.auto_shares import drop_stale_auto_shares
     drop_stale_auto_shares(recording_ids=recording_ids)
+    # The recordings of others are kept as long as before
+    keep_as_before(kept_before)
     db.session.commit()
     return jsonify({'success': True})
 

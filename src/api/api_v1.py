@@ -3224,9 +3224,10 @@ def update_tag(tag_id):
         return jsonify(api_error('invalid_tag_color')), 400
     from src.services.auto_shares import (regroup_error, regroup_name_error, share_scope_refusal,
                                           share_settings_scope_refusal, sharing_state, sync_source_shares)
-    from src.services.retention import retention_scope_refusal, retention_state
+    from src.services.retention import keep_as_before, retention_scope_refusal, retention_state, states_of_others
     before = sharing_state(tag)
     retention_before = retention_state(tag)
+    kept_before = states_of_others(tag, current_user)
 
     if 'group_id' in data:
         # The rule of the web app: an admin of the new group, and each
@@ -3306,6 +3307,8 @@ def update_tag(tag_id):
         if refusal is not None:
             db.session.rollback()
             return refusal
+        # The recordings of others are kept as long as before
+        keep_as_before(kept_before)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -3344,11 +3347,15 @@ def delete_tag(tag_id):
             return jsonify(api_error('permission_denied')), 403
 
     # The tag's rows on recordings go with it (cascade), as on the web route
+    from src.services.auto_shares import drop_stale_auto_shares
+    from src.services.retention import keep_as_before, states_of_others
     recording_ids = [rt.recording_id for rt in tag.recording_associations]
+    kept_before = states_of_others(tag, current_user)
     db.session.delete(tag)
     # Shares the tag made end with it (#570, #582)
-    from src.services.auto_shares import drop_stale_auto_shares
     drop_stale_auto_shares(recording_ids=recording_ids)
+    # The recordings of others are kept as long as before
+    keep_as_before(kept_before)
     db.session.commit()
 
     return jsonify({'success': True, 'message': translate('server.apiMessage.tagDeleted')})

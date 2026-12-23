@@ -74,6 +74,8 @@ Untagged recordings: Uses global (90 days)
 
 When a recording has multiple tags with different retention periods, the **shortest** period applies.
 
+A change of a group tag never shortens how long an existing recording of another user is kept. When a group admin sets a shorter period, turns protection off or deletes the tag, recordings owned by other users that would now be deleted earlier are excluded from automatic deletion. The owner of a recording can turn the exclusion off; the current settings then apply. The admin's own recordings follow the change at once, and so do recordings tagged after it. A longer period applies to every recording with the tag.
+
 ### 3. Tag-Based Protection
 Individual tags can protect recordings from auto-deletion entirely.
 
@@ -86,6 +88,8 @@ Individual tags can protect recordings from auto-deletion entirely.
 
 ### 4. Folder Protection
 A folder can protect its recordings from auto-deletion (**Protection** in the folder settings, or `retention_days: -1` through the API). A recording in such a folder is never deleted by retention, whatever its age, tags or the global period. The protection also holds while the administrator has turned folders off (`enable_folders`), because a deletion cannot be undone.
+
+When a group admin turns the protection of a group folder off, makes the folder personal or deletes it, the recordings of other users that it protected are excluded from automatic deletion. The owner of a recording can turn the exclusion off.
 
 A folder's retention period in days is stored but not applied yet: auto-deletion uses the global period and tag periods only.
 
