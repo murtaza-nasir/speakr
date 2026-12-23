@@ -396,6 +396,64 @@ def test_a_first_link_to_an_external_identity_removes_the_calendar(users, config
         assert event.actor_kind == 'system' and event.details['reason'] == 'account_linked'
 
 
+def _admin_saves(users, uid, body):
+    admin_id = users()
+    with app.app_context():
+        db.session.get(User, admin_id).is_admin = True
+        db.session.commit()
+    response = login_client(app, admin_id).put(f'/admin/users/{uid}', json=body)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    return admin_id
+
+
+def _stored(uid):
+    db.session.expire_all()
+    return [model.query.filter_by(user_id=uid).count() for model in (CalendarConnection, CalendarMeeting, CalendarSeries)]
+
+
+def test_the_calendar_goes_with_the_permission_for_meeting_bots(users, configured, sent):
+    uid, other = users(), users()
+    configured.events = [graph_event('e1', NOW + timedelta(minutes=30), series='s1')]
+    with app.app_context():
+        for user_id in (uid, other):
+            connect(user_id)
+            db.session.add(CalendarSeries(user_id=user_id, series_key='s1', not_admitted_count=1))
+        sync(NOW)
+        assert _stored(uid) == _stored(other) == [1, 1, 1]
+    # A save that leaves the permission as it is keeps the connection
+    _admin_saves(users, uid, {'can_use_meeting_bot': True})
+    _admin_saves(users, uid, {'can_use_voice_identify': False})
+    with app.app_context():
+        assert _stored(uid) == [1, 1, 1]
+    admin_id = _admin_saves(users, uid, {'can_use_meeting_bot': False})
+    with app.app_context():
+        assert _stored(uid) == [0, 0, 0]
+        assert _stored(other) == [1, 1, 1]
+        event = AuditEvent.query.filter_by(target_user_id=uid, event='calendar.disconnected').one()
+        assert (event.actor_user_id, event.details['reason']) == (admin_id, 'permission_withdrawn')
+    # Without a connection there is nothing to record
+    _admin_saves(users, uid, {'can_use_meeting_bot': False})
+    with app.app_context():
+        assert AuditEvent.query.filter_by(target_user_id=uid, event='calendar.disconnected').count() == 1
+
+
+def test_a_sign_in_that_ends_after_the_permission_stores_nothing(users, configured, monkeypatch):
+    uid = users()
+    client = login_client(app, uid)
+    state = parse_qs(urlsplit(client.get('/calendar/microsoft/connect').headers['Location']).query)['state'][0]
+    real = configured.request
+
+    def withdrawn_meanwhile(method, url, **kwargs):
+        with db.engine.begin() as conn:
+            conn.execute(User.__table__.update().where(User.__table__.c.id == uid).values(can_use_meeting_bot=False))
+        return real(method, url, **kwargs)
+
+    monkeypatch.setattr(configured, 'request', withdrawn_meanwhile)
+    client.get(f'/calendar/microsoft/callback?code=c&state={state}')
+    with app.app_context():
+        assert _stored(uid) == [0, 0, 0]
+
+
 def test_deleting_the_account_removes_its_calendar(users, configured, sent):
     uid = users()
     configured.events = [graph_event('e1', NOW + timedelta(minutes=30), series='s1')]

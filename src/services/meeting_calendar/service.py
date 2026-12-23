@@ -224,6 +224,10 @@ def finish_connect(user, args, store, client=None):
     except CalendarProviderError as e:
         logger.warning(f"Calendar of user {user.id} could not be connected: {e}")
         raise CalendarRefused('calendar_provider_error', 502)
+    db.session.refresh(user)
+    if not available_for(user):
+        # The permission was withdrawn while the provider was asked
+        raise CalendarRefused('calendar_not_available', 404)
     now = datetime.utcnow()
     connection = _connection(user)
     if connection is None:
@@ -255,6 +259,19 @@ def remove_connection(user, reason, **actor):
     audit.record_in_tx('calendar.disconnected', target_user_id=user.id,
                        details={'provider': connection.provider, 'reason': reason}, **actor)
     return True
+
+
+def follow_permission(user):
+    """Remove the connection of a user who may no longer send meeting bots.
+
+    Without the permission no bot is sent, and the user no longer sees the
+    settings to remove the connection there. The caller commits. True when a
+    connection was removed.
+    """
+    from src.services.meeting_bots import service as bots
+    if bots.user_allowed(user):
+        return False
+    return remove_connection(user, 'permission_withdrawn')
 
 
 def disconnect(user):

@@ -113,7 +113,7 @@ Open **Admin → System Settings**. The **Meeting bot** panel names the service;
 
 ### 7. Allow users to send bots
 
-The permission is per user and off by default, because each bot uses server resources and records other people. In **Admin → User management**, edit a user and turn on **Can record meetings with the bot**. Users without the permission do not see the **Record a meeting** tab.
+The permission is per user and off by default, because each bot uses server resources and records other people. In **Admin → User management**, edit a user and turn on **Can record meetings with the bot**. Users without the permission do not see the **Record a meeting** tab. When you turn the permission off, the calendar connection of the user is removed with its tokens and the stored meetings. Turning the permission on again does not restore the connection; the user connects the calendar again.
 
 ## Setup with Attendee
 
@@ -235,7 +235,7 @@ The steps above are for work and school accounts of one organization. For person
 - Sign-in is the OAuth 2.0 authorization code flow with PKCE. The refresh token is stored encrypted, with a key derived from `SECRET_KEY`. After a change of `SECRET_KEY`, every user must connect again.
 - When a token is no longer accepted by Microsoft (after revocation, a long pause or a password reset), **Connect again** is shown to the user and `calendar.reauth_required` is recorded in the audit log.
 - The `calendarView` of the user's default calendar is read from Microsoft Graph, for the coming `MEETING_CALENDAR_LOOKAHEAD_HOURS`. The meeting link is taken from the online meeting of the event, or else from the location or the text. Only links to the platform hosts of meeting bots are accepted. Meeting links are not stored or logged.
-- For the list of coming meetings, the title, the time, the organizer and the attendees of each meeting are stored. Attendees are stored by name, or by address when the name is missing, and rooms are left out. These details are visible only to the owner of the calendar. The details are removed a week after the meeting, and at once when the calendar is disconnected or the account is deleted. They are not written to the log or the audit log.
+- For the list of coming meetings, the title, the time, the organizer and the attendees of each meeting are stored. Attendees are stored by name, or by address when the name is missing, and rooms are left out. These details are visible only to the owner of the calendar. The details are removed a week after the meeting, and at once when the calendar is disconnected, the permission to record meetings is withdrawn or the account is deleted. They are not written to the log or the audit log.
 - At most 500 events of a calendar are read in one pass, the earliest first. Meetings beyond this limit are not treated as removed, and are read in a later pass.
 - One bot is sent per meeting and calendar. When the same meeting is chosen in the calendars of several users, a separate bot is sent and a separate recording is made for each of them. For a moved meeting, the bot is sent at the new start. Bots are not sent to cancelled, declined or removed meetings. After a temporary refusal, for example because of the bot limits or an unavailable service, another attempt is made on every pass until 15 minutes after the start.
 - When three bots in a row were not admitted to a series, the series is paused (`calendar.series_paused`) until the user resumes the series.

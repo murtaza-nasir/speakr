@@ -603,6 +603,9 @@ def admin_update_user(user_id):
                            details={'self': user.id == current_user.id})
     if data.get('unlock_login') is True:
         audit.record_in_tx('admin.user.unlocked', target_user_id=user.id)
+    if 'can_use_meeting_bot' in data:
+        from src.services.meeting_calendar import service as meeting_calendar
+        meeting_calendar.follow_permission(user)
     if bool(user.is_admin) != was_admin:
         audit.record_in_tx('admin.user.role_changed', target_user_id=user.id,
                            details={'old': was_admin, 'new': bool(user.is_admin)})

@@ -81,7 +81,7 @@ The limits are the same as for a bot sent by hand: the number of bots at the sam
 
 When the bot is **not admitted** to a recurring meeting three times in a row, the series is paused and marked as paused in the list. To send bots again, select **Resume series**, or **Send the bot** for one of the meetings.
 
-To remove the connection and all stored calendar data, select **Disconnect**. To also withdraw the access in your Microsoft account, remove the app under *My Apps* (`myapps.microsoft.com`) or ask your administrator.
+To remove the connection and all stored calendar data, select **Disconnect**. The connection is also removed when your administrator withdraws your permission to record meetings. To also withdraw the access in your Microsoft account, remove the app under *My Apps* (`myapps.microsoft.com`) or ask your administrator.
 
 Please tell the other participants that the meeting is recorded.
 
