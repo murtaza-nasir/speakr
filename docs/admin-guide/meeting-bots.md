@@ -157,9 +157,9 @@ With webhooks, a state change arrives at once. The webhook address is `<APP_BASE
 - **Attendee:** the address is sent with each bot when `APP_BASE_URL` and the webhook secret are both set.
 - **Vexa:** Vexa refuses webhook addresses on private networks for its users. On a private network, set Vexa's system webhook (`VEXA_SYSTEM_WEBHOOK_URL`, `VEXA_SYSTEM_WEBHOOK_SECRET`, `VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP=true`) to the Speakr address, or rely on polling alone.
 
-### When the bot leaves an open call (Vexa)
+### Silence limit in an open call (Vexa)
 
-When a meeting is ended for everyone, the bot leaves at once. When the last participant only leaves the call, the call stays open. The bot then leaves after 10 minutes of silence, which is Vexa's default, and the recording is added to Speakr after that.
+When a meeting is ended for everyone, the bot leaves at once. When the last participant leaves without ending the meeting, the call is still open. The bot then leaves after 10 minutes of silence (Vexa's default), and the recording is added to Speakr afterwards.
 
 To change the time, set `BOT_ALONE_SILENCE_WINDOW_MS` in Vexa's `.env` (not in Speakr's). The value is in milliseconds, for example 3 minutes:
 
@@ -167,9 +167,9 @@ To change the time, set `BOT_ALONE_SILENCE_WINDOW_MS` in Vexa's `.env` (not in S
 BOT_ALONE_SILENCE_WINDOW_MS=180000
 ```
 
-Then recreate the Vexa container with the start command from step 3 while no bot is in a meeting. The new time applies to every bot sent after that.
+Then recreate the Vexa container with the start command from step 3 while no bot is in a meeting. The new time applies to bots sent after the change.
 
-The time counts silence, not the number of participants. With a short time, the bot can leave a meeting during a long pause.
+Only silence is measured, regardless of the number of participants. With a short time, the bot can leave a meeting during a long pause.
 
 ### Settings in Admin → System Settings
 
@@ -191,14 +191,14 @@ When the service has the audio ready, Speakr downloads it with a **Meeting audio
 
 ## Outlook calendar
 
-Users who may send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. Speakr then reads the next hours of their calendar every minute and sends the bot about a minute before each meeting they chose (all online meetings they accepted or organize, those they organize, those organized inside the organization, or accepted ones with a keyword), in their name: the permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording belongs to the user whose calendar it is.
+Users with permission to send meeting bots can connect their Outlook calendar in **Account settings → Calendar**. The next hours of the calendar are then read every minute, and a bot is sent about a minute before each chosen meeting. Each user can choose all online meetings that they accepted or organize, only meetings that they organize, only meetings organized inside the organization, or accepted meetings with a keyword. The permission, the storage quota, the transcription budget and the two concurrency limits are checked as for a bot sent by hand. The recording is added to the account of the calendar's owner.
 
 ### App registration in Microsoft Entra ID
 
-1. In the Entra admin center, **App registrations → New registration**. Name it, for example *Speakr calendar*; supported account types: **Accounts in this organizational directory only**.
+1. In the Entra admin center, open **App registrations → New registration**. Enter a name, for example *Speakr calendar*. Under supported account types, select **Accounts in this organizational directory only**.
 2. Under **Redirect URI**, choose the platform **Web** and enter `<APP_BASE_URL>/calendar/microsoft/callback`, for example `https://speakr.example.com/calendar/microsoft/callback`.
-3. **API permissions → Add a permission → Microsoft Graph → Delegated permissions**: `Calendars.Read` and `offline_access`. Remove `User.Read` if it was added by default; Speakr does not need it. Then **Grant admin consent** for the tenant, so users are not asked to consent one by one.
-4. **Certificates & secrets → New client secret**. Note its value and when it expires: when it has expired, no calendar is read until a new secret is set.
+3. Under **API permissions → Add a permission → Microsoft Graph → Delegated permissions**, add `Calendars.Read` and `offline_access`. If `User.Read` was added by default, remove this permission, which is not required. Then select **Grant admin consent** for the tenant. Without admin consent, each user is asked for consent.
+4. Under **Certificates & secrets**, create a **New client secret**. Note the value and the expiry date of the secret. After the expiry, calendars are not read until a new secret is set.
 5. Set the variables below and recreate the Speakr container.
 
 | Variable | Value |
@@ -206,40 +206,40 @@ Users who may send meeting bots can connect their Outlook calendar in **Account 
 | `MS_CALENDAR_TENANT_ID` | Directory (tenant) ID, from the overview of the app |
 | `MS_CALENDAR_CLIENT_ID` | Application (client) ID |
 | `MS_CALENDAR_CLIENT_SECRET` | The client secret (or `MS_CALENDAR_CLIENT_SECRET_FILE`) |
-| `MS_CALENDAR_REDIRECT_URI` | Only when the registered address is not `<APP_BASE_URL>/calendar/microsoft/callback` |
+| `MS_CALENDAR_REDIRECT_URI` | Required only when the registered address is not `<APP_BASE_URL>/calendar/microsoft/callback` |
 | `MEETING_CALENDAR_SYNC_INTERVAL_SECONDS` | Seconds between two reads of the calendars, default 60 |
 | `MEETING_CALENDAR_LOOKAHEAD_HOURS` | Hours read ahead and listed, default 12, at most 168 (a week); a higher value counts as 168. Every calendar is read for the whole time on each pass |
 | `MEETING_CALENDAR_INTERNAL_DOMAINS` | Domains whose organizers count as internal, comma-separated; default the domain of each connected mailbox. A mailbox at a public mail service such as outlook.com or gmail.com has no internal domain by default |
 
-The **Calendar** tab appears for a user only when the three `MS_CALENDAR_` values are set, meeting bots work, the user has **Can record meetings with the bot**, and `meeting_calendar_enabled` is on.
+The **Calendar** tab is shown to a user only when the tenant ID, client ID and client secret are set, meeting bots are set up, the user has the permission **Can record meetings with the bot**, and `meeting_calendar_enabled` is on.
 
 | Setting | Variable | Default | Meaning |
 |---|---|---|---|
-| `meeting_calendar_enabled` | `MEETING_CALENDAR_ENABLED` | on | Whether users can connect their calendar. Off: no calendar is read and no bot is sent from one; connections are kept |
+| `meeting_calendar_enabled` | `MEETING_CALENDAR_ENABLED` | on | Whether users can connect their calendar. When the setting is off, calendars are not read and bots are not sent from them, but the connections are kept |
 | `meeting_calendar_lead_seconds` | `MEETING_CALENDAR_LEAD_SECONDS` | 60 | Seconds before the start at which the bot is sent |
 
 ### Personal Microsoft accounts
 
 The steps above are for work and school accounts of one organization. For personal accounts (outlook.com, hotmail.com, live.com), change the following:
 
-| Who connects a calendar | Supported account types in step 1 | `MS_CALENDAR_TENANT_ID` |
+| Accounts | Supported account types in step 1 | `MS_CALENDAR_TENANT_ID` |
 |---|---|---|
 | Personal accounts only | **Personal Microsoft accounts only** | `consumers` |
 | Work, school and personal accounts | **Accounts in any organizational directory and personal Microsoft accounts** | `common` |
 
-- An app can be registered only in a Microsoft Entra directory. A personal account without a directory gets one by signing up for Azure at no charge.
-- **Grant admin consent** does not apply to personal accounts. Each user is asked for consent when they connect their calendar.
+- An app can be registered only in a Microsoft Entra directory. For a personal account without a directory, a directory is created at the free sign-up for Azure.
+- **Grant admin consent** does not apply to personal accounts. Each user is asked for consent when connecting a calendar.
 
-### How it works
+### Sign-in, calendar reads and stored data
 
-- Sign-in is the OAuth 2.0 authorization code flow with PKCE. Speakr stores the refresh token encrypted with a key derived from `SECRET_KEY`. When `SECRET_KEY` changes, every user has to connect again.
-- When Microsoft no longer accepts a token (revoked, expired after a long pause, password reset), the connection shows **Connect again** and the audit log has `calendar.reauth_required`.
-- Speakr reads `calendarView` of the user's default calendar from Microsoft Graph, for the coming `MEETING_CALENDAR_LOOKAHEAD_HOURS`. The meeting link is the event's online meeting link, else a link of the location or the text; it is accepted only for the platform hosts of meeting bots, and it is never stored or logged.
-- For the list of coming meetings, Speakr stores the title, the time, the organizer and the attendees (names, else addresses; no rooms) of each meeting it reads. Only the user whose calendar it is sees them. They are removed a week after the meeting, and at once when the user disconnects the calendar or the account is deleted; they are not logged and not in the audit log.
-- One pass reads at most 500 events of a calendar, the earliest first. Meetings beyond that are not taken for removed; they are read when they come closer.
-- One meeting of a calendar gets one bot. When several users connect their calendars and the same meeting is chosen in each, every one of them gets a bot and a recording of their own. A moved meeting gets one at its new start; a cancelled, declined or removed meeting gets none. A refusal that can pass (the bot limits, the service) is tried again on every pass until 15 minutes after the start.
-- After three bots of a series in a row were not admitted, the series is paused (`calendar.series_paused`) until the user resumes it.
-- Each bot is recorded as `meeting_bot.created` with `origin` `calendar`.
+- Sign-in is the OAuth 2.0 authorization code flow with PKCE. The refresh token is stored encrypted, with a key derived from `SECRET_KEY`. After a change of `SECRET_KEY`, every user must connect again.
+- When a token is no longer accepted by Microsoft (after revocation, a long pause or a password reset), **Connect again** is shown to the user and `calendar.reauth_required` is recorded in the audit log.
+- The `calendarView` of the user's default calendar is read from Microsoft Graph, for the coming `MEETING_CALENDAR_LOOKAHEAD_HOURS`. The meeting link is taken from the online meeting of the event, or else from the location or the text. Only links to the platform hosts of meeting bots are accepted. Meeting links are not stored or logged.
+- For the list of coming meetings, the title, the time, the organizer and the attendees of each meeting are stored. Attendees are stored by name, or by address when the name is missing, and rooms are left out. These details are visible only to the owner of the calendar. The details are removed a week after the meeting, and at once when the calendar is disconnected or the account is deleted. They are not written to the log or the audit log.
+- At most 500 events of a calendar are read in one pass, the earliest first. Meetings beyond this limit are not treated as removed, and are read in a later pass.
+- One bot is sent per meeting and calendar. When the same meeting is chosen in the calendars of several users, a separate bot is sent and a separate recording is made for each of them. For a moved meeting, the bot is sent at the new start. Bots are not sent to cancelled, declined or removed meetings. After a temporary refusal, for example because of the bot limits or an unavailable service, another attempt is made on every pass until 15 minutes after the start.
+- When three bots in a row were not admitted to a series, the series is paused (`calendar.series_paused`) until the user resumes the series.
+- Each bot is recorded in the audit log as `meeting_bot.created` with `origin` `calendar`.
 
 ## Troubleshooting
 
