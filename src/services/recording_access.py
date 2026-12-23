@@ -7,8 +7,8 @@ API token with limited scopes needs, and the setting that applies. decide()
 reads it; can(), find(), resolve(), authorized() and allowed_ids() are its
 short forms. An effect that is not in the table raises RuntimeError.
 tests/test_access_owner.py keeps other modules from growing checks of their
-own, and tests/test_effect_coverage.py runs every route and fails when one
-changes or reads a recording without asking for the effect.
+own, and tests/test_route_rules.py runs every route and fails when one acts
+on a recording without asking for the effect.
 
 The rules:
 

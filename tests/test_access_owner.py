@@ -8,7 +8,8 @@ and the copies disagreed (an admin could change the deletion exemption of
 any recording, a viewer was told a visible recording did not exist, the
 legacy Inquire refused the transcript of a shared recording its own search
 had found). This test reads every module under src/ and fails when another
-module decides recording access itself. Migrations are not scanned.
+module decides recording access itself. That a route asks for the right effect
+is tested by running it (tests/test_route_rules.py). Migrations are not scanned.
 """
 import ast
 import os
@@ -74,32 +75,80 @@ def _is_user(node):
     return False
 
 
+def _recording_names(function, rel):
+    """The names that hold a recording in a function: the usual ones, and those
+    assigned from an expression with the Recording model."""
+    names = RECORDING_NAMES | ({"self"} if rel == RECORDING_MODEL else set())
+    for n in ast.walk(function):
+        bound = [(t, n.value) for t in n.targets] if isinstance(n, ast.Assign) else \
+            [(n.target, n.iter)] if isinstance(n, (ast.For, ast.comprehension)) else []
+        names |= {t.id for t, value in bound if isinstance(t, ast.Name) and _mentions_model(value)}
+    return names
+
+
+def _mentions_model(node):
+    return any(isinstance(n, ast.Name) and n.id == "Recording" for n in ast.walk(node))
+
+
 def _owner_comparisons(rel, tree):
+    """[(function, line, code)] of every comparison of the owner of a recording:
+    recording.user_id == x, Recording.user_id == x, Recording.query.filter_by(user_id=x)."""
     found = []
-    for n in ast.walk(tree):
-        if not (isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], (ast.Eq, ast.NotEq))):
-            continue
-        sides = [n.left, n.comparators[0]]
-        for a, b in (sides, sides[::-1]):
-            if not (isinstance(a, ast.Attribute) and a.attr == "user_id" and isinstance(a.value, ast.Name)):
+
+    def visit(node, function, names):
+        for n in ast.iter_child_nodes(node):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                visit(n, n.name, _recording_names(n, rel))
                 continue
-            name = a.value.id
-            instance = name in RECORDING_NAMES or (name == "self" and rel == RECORDING_MODEL)
-            column = name == "Recording" and ast.unparse(b) == "current_user.id"
-            if (instance and _is_user(b)) or column:
-                found.append(f"{rel}:{n.lineno}: {ast.unparse(n)}")
-                break
+            if isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], (ast.Eq, ast.NotEq)):
+                if any(isinstance(a, ast.Attribute) and a.attr == "user_id" and isinstance(a.value, ast.Name)
+                       and a.value.id in names | {"Recording"} for a in (n.left, n.comparators[0])):
+                    found.append((function, n.lineno, ast.unparse(n)))
+            elif isinstance(n, ast.Call) and _name(n.func) == "filter_by" and _mentions_model(n.func) \
+                    and any(k.arg == "user_id" for k in n.keywords):
+                found.append((function, n.lineno, ast.unparse(n)))
+            visit(n, function, names)
+
+    visit(tree, None, _recording_names(tree, rel))
     return found
+
+
+# Comparisons with the owner that decide no access, by module and function
+NOT_ACCESS = {
+    ("src/models/recording.py", "get_duplicate_info"): "copies among the recordings of the same owner",
+    ("src/services/recording_ingestion.py", "lookup_duplicate"): "an upload is compared with the uploader's own files",
+    ("src/services/recording_ingestion.py", "find_replayable_duplicate"): "as lookup_duplicate",
+    ("src/file_exporter.py", "render_export_filename"): "two recordings of one owner may not share a file name",
+    ("src/file_exporter.py", "apply_filename_template_for_user"): "renames the export files of one owner",
+    ("src/services/storage_quota.py", "storage_used"): "the storage of one owner",
+    ("src/services/speaker_snippets.py", "_generate_dynamic_snippets"): "a voice profile and the recordings of its owner",
+    ("src/services/speaker_merge.py", "rename_speaker_in_recordings"): "as _generate_dynamic_snippets",
+    ("src/services/tag_sharing.py", "_without_share"): "the owner gets no share",
+    ("src/services/auto_shares.py", "apply_folder_shares"): "the owner gets no share",
+    ("src/services/retention.py", "_applied_by_owner"): "who made a tag",
+    ("src/services/recording_merge.py", "run_merge_job"): "an upload part goes into a recording of its uploader",
+    ("src/services/job_queue.py", "_run_stitch"): "a session goes into a recording of its user (#505)",
+    ("src/services/job_queue.py", "_run_ingest_upload"): "as _run_stitch",
+    ("src/api/recording_sessions.py", "run_sliced_upload_ingest"): "as _run_stitch",
+    ("src/services/meeting_bots/service.py", "run_fetch"): "a bot goes into a recording of its user",
+    ("src/services/webhook_dispatch.py", "refuse_without_access"): "the id was given to a later recording",
+    ("src/api/attachments.py", "upload_attachment"): "the recording changed hands during the upload",
+    ("src/api/api_v1.py", "list_recordings"): "the owner_id filter, within the listed recordings",
+    ("src/api/admin.py", "admin_get_stats"): "the recordings of each account, counted",
+}
 
 
 def test_no_other_module_compares_a_recordings_owner_with_a_user():
     """recording.user_id == current_user.id and its forms are
     recording_access.is_owner; Recording.user_id == current_user.id in a
     query is owned_condition (not_owned_condition)."""
-    offenders = []
+    found = {}
     for rel, tree in _others():
-        offenders += _owner_comparisons(rel, tree)
+        for function, line, code in _owner_comparisons(rel, tree):
+            found.setdefault((rel.replace(os.sep, "/"), function), []).append(f"{rel}:{line}: {code}")
+    offenders = [line for where, lines in found.items() if where not in NOT_ACCESS for line in lines]
     assert not offenders, "Ask src/services/recording_access.py (is_owner, owned_condition):\n" + "\n".join(offenders)
+    assert set(NOT_ACCESS) <= set(found), f"no longer needed in NOT_ACCESS: {sorted(set(NOT_ACCESS) - set(found))}"
 
 
 def test_no_other_module_looks_up_a_users_share():
@@ -177,8 +226,12 @@ def test_the_rules_catch_the_old_forms():
         "x = r.user_id != viewer.id": 1,
         "x = recording.user_id == user_id": 1,
         "q = Recording.query.filter(Recording.user_id == current_user.id)": 1,
+        "def f():\n existing = db.session.get(Recording, i)\n return existing.user_id != current_user.id": 1,
+        "def f():\n for row in Recording.query.all():\n  x = row.user_id == uid": 1,
+        "q = Recording.query.filter_by(user_id=uid).filter(Recording.id == 1)": 1,
+        "q = Tag.query.filter_by(user_id=uid)": 0,
         "x = tag.user_id == current_user.id": 0,
-        "x = membership.user_id == recording.user_id": 0,
+        "x = membership.user_id == recording.user_id": 1,
         "x = recording.user_id is None": 0,
     }
     for code, expected in samples.items():

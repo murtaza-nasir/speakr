@@ -445,6 +445,28 @@ def test_every_list_path_hides_a_shared_recording_only_before_its_first_transcri
     assert status_code == 200
 
 
+def test_the_lists_agree_with_the_table(people, rec):
+    from src.services.job_actions import listed_jobs_condition, may_end
+    with app.app_context():
+        recording = db.session.get(Recording, rec["id"])
+        db.session.add_all([ProcessingJob(recording_id=rec["id"], user_id=people[who], job_type=kind, status="failed")
+                            for who, kind in (("owner", "transcribe"), ("editor", "summarize"))])
+        db.session.commit()
+        jobs = ProcessingJob.query.filter_by(recording_id=rec["id"]).all()
+        for who in PEOPLE:
+            user = db.session.get(User, people[who])
+
+            def found(condition):
+                return Recording.query.filter(Recording.id == rec["id"], condition).count() == 1
+            assert found(access.listed_condition(user, "all")) == access.can(user, recording, "view"), who
+            assert found(access.owned_condition(user)) == access.can(user, recording, "trim"), who
+            assert (access.allowed_ids([recording], user, "edit") == {rec["id"]}) == access.can(user, recording, "edit")
+            if who != "admin":  # an administrator lists the jobs of others in the administration
+                listed = ProcessingJob.query.filter(ProcessingJob.recording_id == rec["id"],
+                                                    listed_jobs_condition(user)).all()
+                assert {j.id for j in listed} == {j.id for j in jobs if may_end(user, j)}, who
+
+
 def test_webhooks_and_the_change_feed_reach_the_recipients(people, rec):
     with app.app_context():
         recipients = set(access.recipient_ids(rec["id"]))
