@@ -1,12 +1,19 @@
-"""A meeting bot sent to record a meeting for a user (src/services/meeting_bots/).
+"""A meeting bot and the users who asked for it (src/services/meeting_bots/).
 
-One row per bot. The row exists before any recording: the recording is
-created when the provider has the audio ready, and its id is stored here.
-The meeting URL can hold a passcode, so it is kept only while the bot is
-active and cleared when the bot ends. The provider handle (the provider's id
-of the bot) is never shown to a user or an administrator and never logged.
-Ended rows are removed after RETENTION_DAYS. Migration 0013 adds the table
-and its indexes to existing databases.
+One MeetingBot row per bot, and one bot per meeting: meeting_key is unique
+and set while the bot is on its way to the meeting or in it. The row is
+stored before the provider is called, so a bot without a provider_handle is
+one whose call has not been answered yet. One MeetingBotRequest row per user
+who asked for the bot, with the title, tags, folder and notes of that user.
+
+The recordings are created when the provider has the audio ready
+(audio_ready_at); recording_id is the recording of the user who owns it, and
+each request names the recording its user gets. The meeting URL can hold a
+passcode, so it is kept only while the bot is active and cleared when the bot
+ends; meeting_hash, a keyed hash (meeting_key.py), stays. The provider handle
+(the provider's id of the bot) is never shown to a user or an administrator
+and never logged. Ended rows are removed after RETENTION_DAYS. Migration 0013
+adds the table to existing databases, 0024 the requests and the key.
 """
 
 import json
@@ -36,19 +43,23 @@ class MeetingBot(db.Model):
     __table_args__ = (
         db.Index('ix_meeting_bot_state', 'state'),
         db.Index('ix_meeting_bot_user_created', 'user_id', 'created_at'),
+        db.Index('uq_meeting_bot_meeting_key', 'meeting_key', unique=True),
+        db.Index('ix_meeting_bot_meeting_hash', 'meeting_hash'),
     )
 
     id = db.Column(db.Integer, primary_key=True)
+    # The first user who asked: the bot has the name that user chose.
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     provider = db.Column(db.String(20), nullable=False)
     provider_handle = db.Column(db.String(500), nullable=True)
     platform = db.Column(db.String(20), nullable=False)
     meeting_url = db.Column(db.Text, nullable=True)
+    # The meeting (meeting_key.py) while the bot is in ACTIVE_STATES, else
+    # NULL: unique, so a meeting has at most one bot at a time.
+    meeting_key = db.Column(db.String(64), nullable=True)
+    # The same value, kept after the bot has ended.
+    meeting_hash = db.Column(db.String(64), nullable=True)
     bot_name = db.Column(db.String(100), nullable=False)
-    title = db.Column(db.String(200), nullable=True)
-    # JSON list of tag ids, applied to the recording.
-    tag_ids = db.Column(db.Text, nullable=True)
-    folder_id = db.Column(db.Integer, db.ForeignKey('folder.id', ondelete='SET NULL'), nullable=True)
     # Whether a chat notice is to be posted where the provider posts it after
     # the bot joined (Vexa on Meet). Cleared once it is posted.
     notice_pending = db.Column(db.Boolean, nullable=False, default=False)
@@ -57,15 +68,59 @@ class MeetingBot(db.Model):
     started_at = db.Column(db.DateTime, nullable=True)
     recording_started_at = db.Column(db.DateTime, nullable=True)
     ended_at = db.Column(db.DateTime, nullable=True)
+    # When the owner of the recording was decided and the recordings were
+    # created; set once, also when a recording is deleted later.
+    audio_ready_at = db.Column(db.DateTime, nullable=True)
     recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='SET NULL'), nullable=True)
-    # The user's notes, written while the bot is in the meeting; they become
-    # the notes of the recording (0014).
-    notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     # Deleting a user deletes the user's bots (the database cascade covers
     # PostgreSQL; SQLite runs without foreign keys).
     user = db.relationship('User', backref=db.backref('meeting_bots', lazy='dynamic',
+                                                      cascade='all, delete-orphan'))
+
+    def __repr__(self):
+        return f'<MeetingBot {self.id} {self.platform} {self.state}>'
+
+
+# How a user gets the recording: as its owner, as a share of the owner's
+# recording, or as a recording of their own made from the same audio.
+DELIVERIES = ('owner', 'share', 'separate')
+ORIGINS = ('web', 'calendar')
+
+
+class MeetingBotRequest(db.Model):
+    __tablename__ = 'meeting_bot_request'
+    __table_args__ = (
+        db.UniqueConstraint('bot_id', 'user_id', name='uq_meeting_bot_request_bot_user'),
+        db.Index('ix_meeting_bot_request_user_id', 'user_id'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    bot_id = db.Column(db.Integer, db.ForeignKey('meeting_bot.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
+    title = db.Column(db.String(200), nullable=True)
+    # JSON list of tag ids
+    tag_ids = db.Column(db.Text, nullable=True)
+    folder_id = db.Column(db.Integer, db.ForeignKey('folder.id', ondelete='SET NULL'), nullable=True)
+    # The user's notes, written while the bot is in the meeting
+    notes = db.Column(db.Text, nullable=True)
+    origin = db.Column(db.String(20), nullable=False, default='web')
+    # The user's calendar named the user as the organizer of the meeting
+    is_organizer = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    # When the user left the meeting; the bot leaves when every user has.
+    released_at = db.Column(db.DateTime, nullable=True)
+    # One of DELIVERIES, once the recordings are created
+    delivery = db.Column(db.String(20), nullable=True)
+    recording_id = db.Column(db.Integer, db.ForeignKey('recording.id', ondelete='SET NULL'), nullable=True)
+    # done or failed, once the recording of this user is stored or given up
+    outcome = db.Column(db.String(20), nullable=True)
+
+    # SQLite runs without foreign keys: deleting a bot or a user in the
+    # session deletes the requests.
+    bot = db.relationship('MeetingBot', backref=db.backref('requests', lazy='dynamic', cascade='all, delete-orphan'))
+    user = db.relationship('User', backref=db.backref('meeting_bot_requests', lazy='dynamic',
                                                       cascade='all, delete-orphan'))
 
     def tag_id_list(self):
@@ -75,21 +130,39 @@ class MeetingBot(db.Model):
             return []
         return [v for v in value if isinstance(v, int)] if isinstance(value, list) else []
 
-    def to_dict(self):
-        """The bot as users see it: never the meeting URL or the provider handle."""
+    @property
+    def state(self):
+        """The state of the bot for this user, one of STATES."""
+        return self.outcome or self.bot.state
+
+    @property
+    def failure_reason(self):
+        if self.state != 'failed':
+            return None
+        return self.bot.failure_reason or 'provider_error'
+
+    def to_dict(self, *, recording_id=None, held_by_others=False):
+        """The bot as this user sees it: never the meeting URL, the provider
+        handle or who else asked."""
+        bot = self.bot
         return {
-            'id': self.id,
-            'platform': self.platform,
+            'id': bot.id,
+            'platform': bot.platform,
             'title': self.title,
-            'bot_name': self.bot_name,
+            'bot_name': bot.bot_name,
             'state': self.state,
             'failure_reason': self.failure_reason,
             'created_at': utc_iso(self.created_at),
-            'recording_started_at': utc_iso(self.recording_started_at),
-            'ended_at': utc_iso(self.ended_at),
-            'recording_id': self.recording_id,
+            'recording_started_at': utc_iso(bot.recording_started_at),
+            'ended_at': utc_iso(bot.ended_at),
+            'recording_id': recording_id,
             'notes': self.notes or '',
+            # The user has left; the bot stays while others need it
+            'released': self.released_at is not None,
+            'held_by_others': held_by_others,
+            # The recording belongs to someone else and is shared with the user
+            'shared': self.delivery == 'share',
         }
 
     def __repr__(self):
-        return f'<MeetingBot {self.id} {self.platform} {self.state}>'
+        return f'<MeetingBotRequest bot={self.bot_id} user={self.user_id}>'

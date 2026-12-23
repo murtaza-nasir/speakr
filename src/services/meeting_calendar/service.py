@@ -26,6 +26,9 @@ The rules held here:
   the limits per user and per instance apply as for a bot sent by hand. A
   refusal that can pass (a limit, the provider) is tried again on the next
   pass until JOIN_LATE_MINUTES after the start; any other ends as missed.
+- One bot per meeting: when a bot is in the meeting already, for this user
+  or another one, the user joins that request, and the row follows the
+  user's own request.
 - Once: one row per event and user, so a meeting gets one bot. A meeting
   moved after its bot was sent (or after it was missed) gets one again at
   its new start; a cancelled or removed meeting gets none.
@@ -45,7 +48,7 @@ import time
 from datetime import datetime, timedelta
 
 from src.database import db
-from src.models import MeetingBot, User
+from src.models import User
 from src.models.meeting_calendar import (
     CHOICES, DEFAULT_KEYWORD, KEYWORD_MAX_LENGTH, MODES, SERIES_PAUSE_AFTER,
     CalendarConnection, CalendarMeeting, CalendarSeries,
@@ -76,7 +79,7 @@ SESSION_KEY = 'meeting_calendar_oauth'
 UPCOMING_LIMIT = microsoft.PAGE_SIZE * microsoft.MAX_PAGES
 
 # Refusals of meeting_bots.service.create that can pass by the next pass.
-_RETRY_CODES = frozenset({'limit_user', 'limit_instance', 'provider_error', 'not_configured'})
+_RETRY_CODES = frozenset({'limit_user', 'limit_instance', 'provider_error', 'not_configured', 'bot_leaving'})
 # States in which the meeting was handled: a bot was sent or it was given up.
 _HANDLED_STATES = ('sent', 'recorded', 'not_admitted', 'failed', 'missed')
 
@@ -563,6 +566,7 @@ def sync_connection(connection, client, now):
             known[event.event_id] = meeting
         url, platform = _meeting_link(event)
         _update_meeting(meeting, event, platform, keyword, domains, now)
+        meeting.meeting_key = bots.meeting_key(url) if url else None
         if event.is_cancelled or declined:
             if meeting.state == 'scheduled':
                 meeting.state = 'cancelled'
@@ -679,16 +683,24 @@ def settle_sent(user_id):
     """The outcome of the bots sent from the calendar: recorded, not admitted
     (counted per series) or failed."""
     from src.models.meeting_bot import ENDED_STATES
+    from src.services.meeting_bots import service as bots
     rows = CalendarMeeting.query.filter_by(user_id=user_id, state='sent').all()
     for meeting in rows:
-        bot = db.session.get(MeetingBot, meeting.bot_id) if meeting.bot_id else None
-        if bot is None:
+        request = bots.request_of(user_id, meeting.bot_id)
+        if request is None:
             meeting.state, meeting.reason = 'failed', 'bot_removed'
             continue
-        if bot.state not in ENDED_STATES and bot.state != 'processing':
+        if request.bot.state == 'failed' and request.bot.provider_handle is None:
+            # The bot was never sent (the user had joined the request of
+            # someone else): tried again, as after a refusal of the provider
+            meeting.state, meeting.reason = 'scheduled', 'provider_error'
+            meeting.bot_id = meeting.handled_for_start = None
+            continue
+        state = request.state
+        if state not in ENDED_STATES and state != 'processing':
             continue
         series = _series(user_id, meeting.series_key)
-        if bot.state == 'failed' and bot.failure_reason == 'not_admitted':
+        if state == 'failed' and request.failure_reason == 'not_admitted':
             meeting.state, meeting.reason = 'not_admitted', 'not_admitted'
             series.not_admitted_count = (series.not_admitted_count or 0) + 1
             if series.not_admitted_count >= SERIES_PAUSE_AFTER and series.paused_at is None:
@@ -699,8 +711,8 @@ def settle_sent(user_id):
                                    details={'series_id': series.id, 'count': series.not_admitted_count})
                 logger.info(f"Calendar series {series.id} of user {user_id} paused after "
                             f"{series.not_admitted_count} bots were not admitted")
-        elif bot.state == 'failed':
-            meeting.state, meeting.reason = 'failed', bot.failure_reason or 'provider_error'
+        elif state == 'failed':
+            meeting.state, meeting.reason = 'failed', request.failure_reason
         else:
             meeting.state, meeting.reason = 'recorded', None
             series.not_admitted_count = 0

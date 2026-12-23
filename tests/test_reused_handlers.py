@@ -276,6 +276,12 @@ REUSED = {
         **through("src.services.meeting_bots.service:run_fetch",
                   (NO_REQUEST + "the owner is that of the bot, whose recording is filled",
                    "test_meeting_bot_service.py::test_ready_audio_creates_one_recording_and_the_fetch_fills_it"))},
+    "shares.share_as_owner": through(
+        "src.services.meeting_bots.delivery:_share",
+        (NO_REQUEST + "the share is made in the name of the recording's owner, for a user who asked for the same bot",
+         "test_meeting_bot_shared.py::test_everybody_who_asked_gets_the_one_recording"),
+        ("does not look at the setting of internal sharing; the caller does",
+         "test_meeting_bot_shared.py::test_without_internal_sharing_everybody_gets_an_own_recording")),
     "shares.get_internal_shares": through(PARITY + "v1_list_internal_shares", SHARED_ROWS, ONE_SCOPE),
     "shares.share_recording_internal": through(PARITY + "v1_create_internal_share", SHARED_ROWS, ONE_SCOPE),
     "shares.update_internal_share": through(PARITY + "v1_update_internal_share", OWN_ROWS, ONE_SCOPE),

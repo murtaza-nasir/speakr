@@ -632,6 +632,7 @@ def estate(user_id, prefix, target):
                               dedupe_key=f"{prefix}-{n}").id
     ids["bot"] = add(models.MeetingBot, user_id=user_id, provider="vexa", platform="zoom", bot_name="b",
                      provider_handle=json.dumps({"id": user_id, "platform": "zoom", "native": "123456789"}), state="in_meeting", meeting_url="https://zoom.us/j/123456789").id
+    add(models.MeetingBotRequest, bot_id=ids["bot"], user_id=user_id)
     add(models.CalendarConnection, user_id=user_id, account_email=f"{prefix}@local.test", refresh_token="x",
         access_token="x")
     ids["meeting"] = add(models.CalendarMeeting, user_id=user_id, event_id=f"{prefix}e", series_key=f"{prefix}s",

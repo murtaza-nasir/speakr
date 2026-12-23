@@ -96,6 +96,11 @@ def delete_recording_completely(recording, storage=None, strict_media=False, rea
     from src.models import SpeakerVoiceSample
     SpeakerVoiceSample.query.filter_by(recording_id=recording_id).update({'recording_id': None})
 
+    # The same for the bot that recorded the meeting and its requests
+    from src.models import MeetingBot, MeetingBotRequest
+    for model in (MeetingBot, MeetingBotRequest):
+        model.query.filter_by(recording_id=recording_id).update({'recording_id': None})
+
     forget_recording_sessions(recording_id)
 
     # A transcription still running on the WhisperX ASR service is cancelled

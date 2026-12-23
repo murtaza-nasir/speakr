@@ -2,9 +2,11 @@
 
 - GET  /api/meeting-bots/config        what the form needs
 - POST /api/meeting-bots/detect        {url} -> {platform}
-- POST /api/meeting-bots               send a bot -> 201 {bot}
+- POST /api/meeting-bots               send a bot -> 201 {bot, joined}; 409
+  bot_in_meeting when one is there already, and with {join: true} the user
+  joins the request for it
 - GET  /api/meeting-bots               {bots}: active and ended in the last 7 days
-- POST /api/meeting-bots/<id>/leave    {bot}
+- POST /api/meeting-bots/<id>/leave    {bot}: the bot leaves when nobody else holds it
 - PUT  /api/meeting-bots/preferences   the user's default bot name and notice
 - POST /admin/meeting-bots/test        site admin: a read-only call to the provider
 - POST /api/meeting-bots/webhook/<provider>   the provider's signed webhooks
@@ -53,26 +55,27 @@ def send_meeting_bot():
     if body_error:
         return body_error
     try:
-        bot = service.create(current_user, data)
+        bot, joined = service.ask(current_user, data)
+        answer = {'bot': service.view_of(current_user, bot.id), 'joined': joined}
     except MeetingBotRefused as e:
         return _refused(e)
-    return jsonify({'bot': bot.to_dict()}), 201
+    return jsonify(answer), 201
 
 
 @meeting_bots_bp.route('/api/meeting-bots', methods=['GET'])
 @login_required
 def list_meeting_bots():
-    return jsonify({'bots': [bot.to_dict() for bot in service.bots_for(current_user)]})
+    return jsonify({'bots': [service.view(asked, current_user) for asked in service.bots_for(current_user)]})
 
 
 @meeting_bots_bp.route('/api/meeting-bots/<int:bot_id>/leave', methods=['POST'])
 @login_required
 def leave_meeting(bot_id):
     try:
-        bot = service.leave(current_user, bot_id)
+        bot_request = service.leave(current_user, bot_id)
     except MeetingBotRefused as e:
         return _refused(e)
-    return jsonify({'bot': bot.to_dict()})
+    return jsonify({'bot': service.view(bot_request, current_user)})
 
 
 @meeting_bots_bp.route('/api/meeting-bots/<int:bot_id>/notes', methods=['PUT'])
@@ -82,10 +85,10 @@ def save_meeting_notes(bot_id):
     if body_error:
         return body_error
     try:
-        bot = service.save_notes(current_user, bot_id, data.get('notes'))
+        bot_request = service.save_notes(current_user, bot_id, data.get('notes'))
     except MeetingBotRefused as e:
         return _refused(e)
-    return jsonify({'bot': bot.to_dict()})
+    return jsonify({'bot': service.view(bot_request, current_user)})
 
 
 @meeting_bots_bp.route('/api/meeting-bots/preferences', methods=['PUT'])

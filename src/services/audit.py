@@ -111,6 +111,10 @@ EVENTS = {
     # Never the meeting URL or the provider's handle of the bot.
     # origin: web (sent by hand) or calendar.
     'meeting_bot.created': ('change', frozenset({'bot_id', 'platform', 'provider', 'origin'})),
+    # A user joins the request for a bot that is in the meeting already;
+    # a user leaves while the bot stays for others.
+    'meeting_bot.joined': ('change', frozenset({'bot_id', 'platform', 'provider', 'origin'})),
+    'meeting_bot.released': ('change', frozenset({'bot_id', 'platform'})),
     'meeting_bot.left': ('change', frozenset({'bot_id', 'platform'})),
     'meeting_bot.failed': ('change', frozenset({'bot_id', 'platform', 'reason'})),
     # A calendar connected for meeting bots (src/services/meeting_calendar/):
