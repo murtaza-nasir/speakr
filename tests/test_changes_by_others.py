@@ -126,6 +126,22 @@ def test_the_end_of_a_folder_protection_is_for_the_own_recordings(people, rec, m
     assert kept(mine)[0] is False
 
 
+@pytest.mark.parametrize("url", FOLDER_URLS)
+@pytest.mark.parametrize("protects", [True, False])
+def test_a_group_folder_made_personal_holds_only_the_recordings_of_its_owner(people, rec, mine, url, protects):  # noqa: F811
+    _, _, folder = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=True,
+                              protect_from_deletion=protects)
+    place(people, rec, "folder", None, folder)
+    place(people, mine, "folder", None, folder, "admin")
+    assert shares_with_member(people, rec)
+    assert call(people, "admin", "put", url.format(folder), {"group_id": None})[0] == 200
+    with app.app_context():
+        folders = [db.session.get(Recording, r["id"]).folder_id for r in (rec, mine)]
+    assert folders == [None, folder]
+    assert not shares_with_member(people, rec)
+    assert (exempt(rec), exempt(mine)) == (protects, False)
+
+
 def test_the_owner_ends_the_exemption_and_the_new_period_applies(people, rec, thirty_days):  # noqa: F811
     _, tag, _ = make_group(people, "admin", ["owner"], auto_share_on_apply=False, share_with_group_lead=False)
     put_on(rec, tag, True)

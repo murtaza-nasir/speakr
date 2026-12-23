@@ -289,7 +289,7 @@ def regroup_error(source, new_group_id, user):
     (#515). The check comes
     before the change: after it, the group tag or folder itself would grant
     edit access. Making a tag or folder personal (new_group_id empty) needs
-    no check here.
+    no check here: it leaves the recordings of others (_leave_other_owners).
     """
     from src.models import GroupMembership, Tag
     if not new_group_id:
@@ -404,7 +404,7 @@ def sync_source_shares(source, previous_state, sharing_enabled=None, *, user):
     from src.models import Recording, RecordingTag, Tag
     if sharing_state(source) == previous_state:
         return 0, 0
-    if isinstance(source, Tag) and source.group_id is None:
+    if source.group_id is None:
         _leave_other_owners(source)
     if isinstance(source, Tag):
         from src.services.tag_sharing import apply_tag_shares
@@ -423,23 +423,31 @@ def sync_source_shares(source, previous_state, sharing_enabled=None, *, user):
     return removed, created
 
 
-def _leave_other_owners(tag):
-    """Take a group tag that became personal off the recordings of others than
-    its owner, who could neither see nor remove it; no commit. A recording
-    that the tag protected, or kept for longer, is exempt from now on."""
-    from src.services.retention import keep_as_before
+def _leave_other_owners(source):
+    """Take a group tag or folder that became personal off the recordings of
+    others than its owner, who could neither see nor remove it; no commit. A
+    recording that it protected, or kept for longer, is exempt from now on."""
+    from src.models import Recording, Tag
+    from src.services.folder_assign import assign_folder
+    from src.services.retention import keep_as_before, retention_state
     from src.services.tag_apply import detach_tags
-    days = tag.retention_days or 0
-    protects = bool(tag.protect_from_deletion or days == -1)
+    protects, days = retention_state(source)
+    is_tag = isinstance(source, Tag)
+    # (recording, whether source counted for how long it is kept): only a tag
+    # the owner put on, or may have, did (retention.py)
+    held = [(association.recording, association.applied_by_owner is not False)
+            for association in source.recording_associations] if is_tag \
+        else [(recording, True) for recording in Recording.query.filter_by(folder_id=source.id)]
     states = {}
-    for association in list(tag.recording_associations):
-        recording = association.recording
-        if recording is None or is_owner(recording, tag.user_id):
+    for recording, counted in held:
+        if recording is None or is_owner(recording, source.user_id):
             continue
-        # Only a tag the owner put on, or may have, counted (retention.py)
-        if association.applied_by_owner is not False and (protects or days > 0):
-            states[recording] = (protects, days if days > 0 else None)
-        detach_tags(recording, [tag])
+        if counted and (protects or days):
+            states[recording] = (protects, days)
+        if is_tag:
+            detach_tags(recording, [source])
+        else:
+            assign_folder(recording, None)
     keep_as_before(states)
 
 
