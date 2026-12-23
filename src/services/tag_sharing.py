@@ -124,7 +124,8 @@ def group_tag_manage_error(recording, group_id, user):
 def apply_tag_shares(recording, tag, require_completed=True, sharing_enabled=None):
     """Create the shares for one applied tag (no commit). Returns the count."""
     from src.models import InternalShare
-    from src.services.auto_shares import ensure_recipient_state
+    from src.services.auto_shares import ensure_recipient_state, member_limits
+    limits = member_limits(recording.id)
     created = 0
     for membership in share_targets(recording, tag, require_completed=require_completed,
                                     sharing_enabled=sharing_enabled):
@@ -132,7 +133,7 @@ def apply_tag_shares(recording, tag, require_completed=True, sharing_enabled=Non
             recording_id=recording.id,
             owner_id=recording.user_id,
             shared_with_user_id=membership.user_id,
-            can_edit=(membership.role == 'admin'),
+            can_edit=membership.role == 'admin' and membership.user_id not in limits,
             can_reshare=False,
             source_type='group_tag',
             source_tag_id=tag.id,

@@ -223,7 +223,8 @@ def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, lev
     The caller has checked folder_assign_error and edit access.
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
-    from src.services.auto_shares import apply_folder_shares, drop_stale_auto_shares, share_level
+    from src.services.auto_shares import (apply_folder_shares, drop_stale_auto_shares, lift_limits,
+                                          share_level)
     is_new = recording.id is None
     if folder is None:
         recording.folder_share_level = None
@@ -233,6 +234,8 @@ def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, lev
     db.session.flush()
     created = 0
     if folder is not None and folder.group_id:
+        if by_owner:
+            lift_limits(recording, folder)
         created = apply_folder_shares(recording, folder, sharing_enabled=sharing_enabled)
         if created:
             current_app.logger.info(f"Created {created} auto-shares for recording {recording.id} "

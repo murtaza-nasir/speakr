@@ -853,6 +853,8 @@ def _run_migrations(app, engine):
         # anything. Per user, like inbox and star (#394).
         add_column('recording', 'is_archived', 'BOOLEAN DEFAULT 0')
         add_column('shared_recording_state', 'is_archived', 'BOOLEAN DEFAULT 0')
+        # What the owner of a recording left a user of its group shares
+        add_column('shared_recording_state', 'group_share_limit', 'INTEGER')
 
         # Configurable AI title instructions at every level (#400)
         for table in ('user', 'tag', 'folder'):

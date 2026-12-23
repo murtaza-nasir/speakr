@@ -81,7 +81,7 @@ def test_the_list_has_public_links_internal_shares_and_shared_with_me(world):
     assert entry["recording_title"] == "Budget review"
     people = {p["user_id"]: p for p in entry["recipients"]}
     assert people[world["ana"]]["can_edit"] is True and people[world["ana"]]["revocable"] is True
-    assert people[world["bo"]]["source"]["type"] == "group_tag" and people[world["bo"]]["revocable"] is False
+    assert people[world["bo"]]["source"]["type"] == "group_tag" and people[world["bo"]]["revocable"] is True
     assert people[world["bo"]]["source"]["name"].startswith("team_")
     [received] = body["shared_with_me"]
     assert received["recording_id"] == world["theirs"] and received["owner_username"].startswith("ana_")

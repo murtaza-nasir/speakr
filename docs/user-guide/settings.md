@@ -248,7 +248,7 @@ The checkbox only appears when your administrator has enabled automatic translat
 The Shared recordings tab, also opened from **Shared recordings** in the user menu, lists everything you have shared and everything shared with you, in three sections:
 
 - **Public links**: each recording with a public link, when you created it, whether it includes the summary, notes and attachments, and the link itself.
-- **People and groups**: each recording you have shared with other users, with each person's permissions (view, edit, share). A share made through a group tag or group folder is marked as such. It lasts until the tag or folder is removed from the recording, so it has no revoke button here.
+- **People and groups**: each recording you have shared with other users, with each person's permissions (view, edit, share). For your own recordings, shares that other people made are listed as well. A share made through a group tag or group folder is marked as such. It lasts until the tag or folder is removed from the recording, or until you revoke it.
 - **Shared with me**: recordings other users have shared with you, with your permissions and a link to open each one. The owner is named only while usernames are visible; with usernames hidden, no owner name is shown.
 
 The last two sections appear when internal sharing is enabled. In the user menu dialog they are split into two tabs, **Shared by me** and **Shared with me**.

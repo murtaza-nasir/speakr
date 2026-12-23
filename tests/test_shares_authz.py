@@ -870,7 +870,7 @@ def test_update_internal_share_unchanged_is_noop():
 
 
 def test_update_internal_share_third_party_recipient_and_recording_owner_denied():
-    """Only the person who granted the share may change it, not the recipient,
+    """Only the person who granted the share may turn a flag on, not the recipient,
     an outsider, or the recording owner when someone else granted it."""
     with _db():
         owner = _setup_user("upd_owner")
@@ -1045,7 +1045,7 @@ def test_share_lists_mark_which_shares_can_be_changed():
             entry = next(e for e in overview["shared_by_me"] if e["recording_id"] == rec)
             assert entry["grantable"] == {"can_edit": True, "can_reshare": True}
             assert {p["share_id"]: p["permissions_editable"] for p in entry["recipients"]} == {
-                mine: True, by_group: False}
+                mine: True, theirs: False, by_group: False}
     finally:
         _cleanup_ids([owner, delegate, recip, group], [rec])
 

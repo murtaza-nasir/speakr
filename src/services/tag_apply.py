@@ -177,7 +177,7 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):
     src.app's).
     """
     from src.models import RecordingTag
-    from src.services.auto_shares import share_level
+    from src.services.auto_shares import lift_limits, share_level
     from src.services.tag_sharing import apply_tag_shares
     present = {tag_id for (tag_id,) in db.session.query(RecordingTag.tag_id)
                .filter(RecordingTag.recording_id == recording.id)}
@@ -192,6 +192,8 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):
             continue
         present.add(tag.id)
         order += 1
+        if by_owner:
+            lift_limits(recording, tag)
         db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now,
                                     applied_by_owner=by_owner,
                                     share_level=share_level(tag) if level is None else level))
@@ -206,10 +208,11 @@ def adopt_tag(recording, tag, sharing_enabled=None):
 
     The tag is the owner's from now on, whoever had put it there, and takes
     part in the retention. A group tag shares the recording by its current
-    settings, also when they gave less when the tag was put on.
+    settings, also when they gave less when the tag was put on, and with the
+    members whose access the owner had lowered.
     """
     from src.models import RecordingTag
-    from src.services.auto_shares import share_level
+    from src.services.auto_shares import drop_stale_auto_shares, lift_limits, share_level
     from src.services.tag_sharing import apply_tag_shares
     row = db.session.get(RecordingTag, (recording.id, tag.id))
     if row is None:
@@ -218,6 +221,9 @@ def adopt_tag(recording, tag, sharing_enabled=None):
     changed = not row.applied_by_owner or (row.share_level is not None and row.share_level != level)
     row.applied_by_owner = True
     row.share_level = level
+    if lift_limits(recording, tag):
+        drop_stale_auto_shares(recording_ids=[recording.id])  # gives editing back to the group's admins
+        changed = True
     return apply_tag_shares(recording, tag, sharing_enabled=sharing_enabled) > 0 or changed
 
 

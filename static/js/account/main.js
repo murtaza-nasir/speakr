@@ -2022,12 +2022,13 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
 
             // First click asks, second revokes (#416).
             // Change permissions of a manual share in place (D#517). A flag can be
-            // switched on only when it is already on or the grantor holds it.
+            // switched on only when it is already on or the grantor holds it. The
+            // owner of the recording only turns off what someone else granted.
             function openPermissionEditor(card, person, grantable) {
                 const row = card.querySelector(`[data-share-row="${CSS.escape(String(person.share_id))}"]`);
                 if (!row || row.querySelector('.permission-editor')) return;
                 const box = (flag, label) => {
-                    const disabled = !person[flag] && !grantable[flag];
+                    const disabled = !person[flag] && (person.permissions_lower_only || !grantable[flag]);
                     return safeHtml`<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-flag="${flag}" class="h-4 w-4 rounded" ${person[flag] ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${label}</span></label>`;
                 };
                 const editor = document.createElement('div');

@@ -118,10 +118,12 @@ export async function fetchPublicSharing(fetchFn) {
 
 /**
  * Whether a permission can be switched on for an existing share: it is already
- * on, or the person changing it holds that permission.
+ * on, or the person changing it holds that permission. The owner of the
+ * recording only turns off what someone else granted (permissions_lower_only).
  */
 export function canGrantPermission(current, ceiling, flag) {
-    return Boolean((current && current[flag]) || (ceiling && ceiling[flag]));
+    if (current && current[flag]) return true;
+    return Boolean(ceiling && ceiling[flag]) && !(current && current.permissions_lower_only);
 }
 
 /** The flags that differ between a share and its edited copy, or null. */

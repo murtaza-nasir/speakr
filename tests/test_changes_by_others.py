@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.app import app, db
-from src.models import Folder, Recording, RecordingTag, Tag
+from src.models import Folder, InternalShare, Recording, RecordingTag, Tag
 from src.services import retention
 from src.tasks.processing import apply_team_tag_auto_shares
 from tests.test_access_paths import people, rec  # noqa: F401
@@ -322,3 +322,83 @@ def test_the_migration_stores_the_settings_of_today(people, rec, mine):  # noqa:
             # A second run keeps what is stored
             db.session.get(Tag, next(iter(expected))).auto_share_on_apply = True
             db.session.commit()
+
+
+# --- the shares of a recording belong to its owner ----------------------------------------------
+
+def share_id(r, user_id):
+    with app.app_context():
+        return InternalShare.query.filter_by(recording_id=r["id"], shared_with_user_id=user_id).one().id
+
+
+def flags(r, user_id):
+    with app.app_context():
+        s = InternalShare.query.filter_by(recording_id=r["id"], shared_with_user_id=user_id).first()
+        return None if s is None else (bool(s.can_edit), bool(s.can_reshare))
+
+
+def reshare(people, r, who, target, **fields):  # noqa: F811
+    """A share made by who, a recipient, with target."""
+    with app.app_context():
+        s = InternalShare(recording_id=r["id"], owner_id=people[who], shared_with_user_id=people[target], **fields)
+        db.session.add(s)
+        db.session.commit()
+        return s.id
+
+
+SHARE_URLS = pytest.mark.parametrize("url", ["/api/internal-shares/{}", "/api/v1/internal-shares/{}"])
+
+
+@SHARE_URLS
+def test_the_owner_lowers_and_ends_a_share_someone_else_made(people, rec, url):  # noqa: F811
+    sid = reshare(people, rec, "resharer", "target", can_edit=True, can_reshare=True)
+    below = reshare(people, rec, "target", "stranger", can_edit=False)
+    for other in ("editor", "viewer", "admin", "stranger"):
+        assert call(people, other, "patch", url.format(sid), {"can_edit": False})[0] == 403
+        assert call(people, other, "delete", url.format(sid))[0] == 403
+    status, body = call(people, "owner", "patch", url.format(sid), {"can_edit": False})
+    assert (status, body["share"]["permissions_editable"], body["share"]["permissions_lower_only"]) == (200, True, True)
+    assert flags(rec, people["target"]) == (False, True)
+    # Only the person who made the share gives more
+    assert call(people, "owner", "patch", url.format(sid), {"can_edit": True})[0] == 403
+    assert call(people, "resharer", "patch", url.format(sid), {"can_edit": True})[0] == 200
+    status, body = call(people, "owner", "delete", url.format(sid))
+    assert (status, body["cascaded"]) == (200, 1)
+    assert flags(rec, people["target"]) is None and flags(rec, people["stranger"]) is None
+    assert below
+
+
+def test_the_owner_finds_the_shares_others_made_in_the_lists(people, rec):  # noqa: F811
+    sid = reshare(people, rec, "resharer", "target", can_edit=True)
+    _, listing = call(people, "owner", "get", f"/api/recordings/{rec['id']}/shares-internal")
+    [entry] = [s for s in listing["shares"] if s["id"] == sid]
+    assert entry["permissions_editable"] and entry["permissions_lower_only"]
+    _, overview = call(people, "owner", "get", "/api/shares/overview")
+    [card] = [e for e in overview["shared_by_me"] if e["recording_id"] == rec["id"]]
+    [person] = [p for p in card["recipients"] if p["share_id"] == sid]
+    assert person["revocable"] and person["permissions_lower_only"]
+    # Someone who only received the recording sees the shares of others nowhere
+    _, overview = call(people, "editor", "get", "/api/shares/overview")
+    assert not [p for e in overview["shared_by_me"] for p in e["recipients"] if p["share_id"] == sid]
+
+
+@SHARE_URLS
+@SOURCES
+def test_the_owner_lowers_what_a_group_gives_an_admin(people, rec, kind, url):  # noqa: F811
+    group, tag, folder = make_group(people, "admin", ["owner", "stranger"], auto_share_on_apply=True)
+    place(people, rec, kind, tag, folder)
+    assert flags(rec, people["admin"]) == (True, False)
+    sid = share_id(rec, people["admin"])
+    assert call(people, "owner", "patch", url.format(sid), {"can_reshare": True})[0] == 409
+    assert call(people, "owner", "patch", url.format(sid), {"can_edit": False})[0] == 200
+    assert flags(rec, people["admin"]) == (False, False)
+    # It stays so when the group's shares are worked out again
+    member = f"/api/admin/groups/{group}/members/{people['admin']}"
+    for role in ("member", "admin"):
+        assert call(people, "admin", "put", member, {"role": role})[0] == 200
+    for settings in (BOTH_OFF, {"auto_share_on_apply": True}):
+        change(people, kind, tag, folder, settings)
+    assert flags(rec, people["admin"]) == (False, False)
+    # The owner puts it on again
+    place(people, rec, kind, tag, folder)
+    assert flags(rec, people["admin"]) == (True, False)

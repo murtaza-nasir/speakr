@@ -571,6 +571,7 @@ export function useSharing(state, utils) {
             }
             item.can_edit = Boolean(data.share.can_edit);
             item.can_reshare = Boolean(data.share.can_reshare);
+            item.permissions_editable = Boolean(data.share.permissions_editable);
             cancelPermissionEdit(item);
             showToast(t('sharing.permissionsChanged'), 'fa-check-circle');
         } catch (error) {

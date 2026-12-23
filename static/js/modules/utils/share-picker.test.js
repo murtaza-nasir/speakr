@@ -110,6 +110,9 @@ describe('canGrantPermission', () => {
         expect(canGrantPermission({ can_edit: true }, { can_edit: false }, 'can_edit')).toBe(true);
         expect(canGrantPermission({ can_edit: false }, { can_edit: true }, 'can_edit')).toBe(true);
         expect(canGrantPermission({ can_edit: false }, { can_edit: false }, 'can_edit')).toBe(false);
+        const others = { can_edit: true, can_reshare: false, permissions_lower_only: true };
+        expect(canGrantPermission(others, { can_edit: true, can_reshare: true }, 'can_edit')).toBe(true);
+        expect(canGrantPermission(others, { can_edit: true, can_reshare: true }, 'can_reshare')).toBe(false);
     });
 });
 

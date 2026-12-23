@@ -18,7 +18,8 @@ Actions:
                summary, events, tag order, folder, translation).
     REPROCESS  queue a new transcription, summary or title. The same people
                as EDIT.
-    RESHARE    share the recording with other users and see its shares.
+    RESHARE    share the recording with other users and see its shares. An
+               existing share is changed by share_control.
     OWN        what only the owner does: public links, removing the audio, a
                trim, the deletion exemption, managing attachments, chunk processing, merging.
     DELETE     delete the recording (see delete_refusal).
@@ -342,6 +343,27 @@ def reshare_refusal(recording, user, requested):
     if requested.get('can_reshare', False) and not most['can_reshare']:
         return 'reshare_reshare_not_permitted'
     return None
+
+
+# What someone may do to an existing share (share_control)
+CHANGE = 'change'
+LOWER = 'lower'
+
+
+def share_control(user, recording, share):
+    """What user may do to an internal share of recording, or None: nothing.
+
+    CHANGE for the person who made the share by hand: turn its flags on, as far
+    as reshare_refusal allows, and off, and end it. LOWER for the recording's
+    owner, on every share, also one made by someone else or by a group tag or
+    group folder: turn its flags off and end it.
+    """
+    uid = _user_id(user)
+    if uid is None or share is None:
+        return None
+    if share.owner_id == uid and (share.source_type or 'manual') == 'manual':
+        return CHANGE
+    return LOWER if is_owner(recording, uid) else None
 
 
 # --- deleting -----------------------------------------------------------------

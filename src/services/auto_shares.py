@@ -20,6 +20,11 @@ else. Settings that are turned off end the shares of all; turned on again,
 they give each recording what it had. share_level_on is the one reader. The
 recording's owner who puts the tag on again agrees to the current settings.
 
+The recording's owner may take editing away from a member the group gives it to
+(limit_member). That stays while the tag or folder does; the owner who puts
+the tag on, or puts the recording in the folder, again gives the members what
+the group gives (lift_limits), and so does a share the owner makes by hand.
+
 A change of a tag's or folder's group or share settings goes through
 sync_source_shares, from the web routes and from API v1 alike.
 
@@ -74,6 +79,46 @@ def members_at(group_id, level):
         return []
     members = GroupMembership.query.filter_by(group_id=group_id)
     return (members if level == EVERYONE else members.filter_by(role='admin')).all()
+
+
+# What the owner left a member of the group shares (SharedRecordingState.group_share_limit)
+VIEW_ONLY = 1
+
+
+def member_limits(recording_id):
+    """{user id: limit} of the members whose group shares of a recording its owner limited."""
+    from src.models import SharedRecordingState
+    return dict(db.session.query(SharedRecordingState.user_id, SharedRecordingState.group_share_limit).filter(
+        SharedRecordingState.recording_id == recording_id, SharedRecordingState.group_share_limit.isnot(None)))
+
+
+def limit_member(recording_id, user_id, limit):
+    """Store what the recording's owner leaves user_id of the shares that group
+    tags and folders give (None: all of it); no commit."""
+    from src.models import SharedRecordingState
+    state = SharedRecordingState.query.filter_by(recording_id=recording_id, user_id=user_id).first()
+    if state is None:
+        if limit is None:
+            return
+        state = SharedRecordingState(recording_id=recording_id, user_id=user_id,
+                                     is_inbox=True, is_highlighted=False)
+        db.session.add(state)
+    state.group_share_limit = limit
+
+
+def lift_limits(recording, source):
+    """The recording's owner puts source, a group tag or folder, on it: the
+    members of the group get what it gives, whatever the owner had taken away
+    before; no commit."""
+    from src.models import GroupMembership
+    if not source.group_id or recording.id is None:
+        return False
+    limits = member_limits(recording.id)
+    lifted = [uid for (uid,) in db.session.query(GroupMembership.user_id).filter_by(group_id=source.group_id)
+              if uid in limits]
+    for uid in lifted:
+        limit_member(recording.id, uid, None)
+    return bool(lifted)
 
 
 def ensure_recipient_state(recording_id, user_id):
@@ -150,6 +195,7 @@ def drop_stale_auto_shares(recording_ids=None, user_ids=None):
         query = query.filter(InternalShare.shared_with_user_id.in_(user_ids))
 
     removed = 0
+    limits = {}
     for share in query.all():
         recording = db.session.get(Recording, share.recording_id)
         reasons = _reasons(recording, share.shared_with_user_id) if recording is not None else []
@@ -164,7 +210,10 @@ def drop_stale_auto_shares(recording_ids=None, user_ids=None):
             share.source_type = kind
             share.source_tag_id = source_id if kind == 'group_tag' else None
             share.source_folder_id = source_id if kind == 'group_folder' else None
-        can_edit = any(is_admin for _, _, is_admin in reasons)
+        if share.recording_id not in limits:
+            limits[share.recording_id] = member_limits(share.recording_id)
+        can_edit = any(is_admin for _, _, is_admin in reasons) \
+            and share.shared_with_user_id not in limits[share.recording_id]
         if bool(share.can_edit) != can_edit:
             share.can_edit = can_edit
     if removed:
@@ -276,6 +325,7 @@ def apply_folder_shares(recording, folder, sharing_enabled=None):
         return 0
     already = {uid for (uid,) in db.session.query(InternalShare.shared_with_user_id)
                .filter(InternalShare.recording_id == recording.id)}
+    limits = member_limits(recording.id)
     created = 0
     for membership in members:
         if membership.user_id == recording.user_id or membership.user_id in already:
@@ -284,7 +334,7 @@ def apply_folder_shares(recording, folder, sharing_enabled=None):
             recording_id=recording.id,
             owner_id=recording.user_id,
             shared_with_user_id=membership.user_id,
-            can_edit=(membership.role == 'admin'),
+            can_edit=membership.role == 'admin' and membership.user_id not in limits,
             can_reshare=False,
             source_type='group_folder',
             source_tag_id=None,
