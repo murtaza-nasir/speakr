@@ -10,6 +10,7 @@ job instead of submitting the audio again.
 The service is a fake behind httpx.MockTransport; nothing leaves the process.
 """
 
+import gzip
 import io
 import json
 import os
@@ -29,6 +30,7 @@ from src.app import app, db
 from src.models import ProcessingJob, Recording, SystemSetting, User
 import src.services.transcription.connectors.asr_endpoint as asr
 from src.services.error_classification import is_permanent_error
+from src.services.job_control import JobCanceled
 from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors.asr_endpoint import ASREndpointConnector, RemoteJobFailed
 from src.services.transcription.exceptions import ProviderError, TranscriptionError
@@ -39,7 +41,7 @@ import src.tasks.processing as proc
 app.config['WTF_CSRF_ENABLED'] = False
 app.config['TESTING'] = True
 
-from tests.asr_jobs_support import REAL_CLIENT, BASE, CAPABILITIES, FakeWhisperX, _connector
+from tests.asr_jobs_support import REAL_CLIENT, BASE, CAPABILITIES, RESULT, FakeWhisperX, _connector
 
 
 
@@ -448,6 +450,336 @@ def test_a_job_still_running_at_the_timeout_is_kept_for_the_retry(clock):
     assert store == [{'job_id': 'job0001', 'base_url': BASE}]
     assert fake.deleted == []
     assert sum(clock.sleeps) <= 600
+
+
+# --- slow-drip result download -----------------------------------------------------
+
+def _wrap_result(fake, respond):
+    """Answer GET .../result with respond() instead of the fake's own answer."""
+    handle = fake.handle
+
+    def handler(request):
+        if request.method == 'GET' and request.url.path.endswith('/result'):
+            fake.requests.append(request)
+            return respond()
+        return handle(request)
+
+    fake.handle = handler
+    return handle
+
+
+def _drip(clock, sent, step=100):
+    """A body that trickles on far past any deadline: the clock jumps per chunk."""
+    for _ in range(100000):
+        clock.t += step
+        sent.append(1)
+        yield b'x'
+
+
+def test_a_slow_drip_result_aborts_at_the_deadline_and_resumes_on_retry(clock):
+    fake = FakeWhisperX(script=[('done', None, 1.0)])
+    sent = []
+    handle = _wrap_result(fake, lambda: httpx.Response(200, content=_drip(clock, sent)))
+    store = []
+    with pytest.raises(TranscriptionError) as exc:
+        _connector(fake).transcribe(_request(store=store))
+    # The attempt deadline is 1000 + 600: the fetch stops there, it does not
+    # drink the whole drip.
+    assert '(status done)' in str(exc.value) and 'a retry resumes the same job' in str(exc.value)
+    assert not getattr(exc.value, 'permanent', False) and not is_permanent_error(str(exc.value))
+    assert len(sent) == 6 and clock.t == 1600
+    assert store == [{'job_id': 'job0001', 'base_url': BASE}]
+    assert fake.deleted == [] and 'job0001' in fake.jobs
+
+    # The retry resumes the saved remote job instead of submitting the audio again.
+    fake.handle = handle
+    response = _connector(fake).transcribe(_request({'job_id': 'job0001', 'base_url': BASE}, store))
+    assert response.segments
+    assert len(fake.calls('POST', '/jobs')) == 1
+    assert fake.deleted == ['job0001'] and store[-1] is None
+
+
+def test_a_slow_drip_result_without_a_saved_task_is_deleted_at_the_deadline(clock):
+    fake = FakeWhisperX(script=[('done', None, 1.0)])
+    sent = []
+    _wrap_result(fake, lambda: httpx.Response(200, content=_drip(clock, sent)))
+    with pytest.raises(TranscriptionError) as exc:
+        _connector(fake).transcribe(_request())
+    assert '(status done)' in str(exc.value) and 'the job is deleted on the service' in str(exc.value)
+    assert len(sent) == 6
+    assert fake.deleted == ['job0001'] and fake.jobs == {}
+
+
+def test_cancel_during_a_slow_drip_result_download(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    state = {'cancel': False, 'sent': 0}
+
+    def drip():
+        for i in range(100000):
+            if i == 2:
+                state['cancel'] = True
+            clock.t += 1
+            state['sent'] += 1
+            yield b'x'
+
+    _wrap_result(fake, lambda: httpx.Response(200, content=drip()))
+    store = []
+    with pytest.raises(JobCanceled) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}, store,
+                                              should_cancel=lambda: state['cancel']))
+    assert exc.value.job_id == job_id
+    assert state['sent'] == 3
+    # A canceled job is removed from the service and forgotten, as between polls.
+    assert fake.deleted == [job_id] and store == [None]
+
+
+def test_a_result_download_dropped_mid_body_keeps_the_job(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+
+    def broken():
+        yield b'{"text": "'
+        yield b'partial'
+        raise httpx.RemoteProtocolError("connection dropped mid-body")
+
+    _wrap_result(fake, lambda: httpx.Response(200, content=broken()))
+    store = []
+    with pytest.raises(TranscriptionError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}, store))
+    assert 'ASR transcription failed' in str(exc.value)
+    assert not getattr(exc.value, 'permanent', False) and not is_permanent_error(str(exc.value))
+    assert store == [] and fake.deleted == [] and job_id in fake.jobs
+    assert len(fake.calls(path=f'/jobs/{job_id}/result')) == 1
+    assert len(fake.calls('GET', f'/jobs/{job_id}')) == 1
+
+
+def test_a_result_error_status_keeps_its_body_excerpt(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    _wrap_result(fake, lambda: httpx.Response(500, content=iter([b'{"detail": "boom ', b'broken"}'])))
+    store = []
+    with pytest.raises(ProviderError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}, store))
+    assert exc.value.status_code == 500 and 'boom' in str(exc.value)
+    assert not getattr(exc.value, 'permanent', False) and not is_permanent_error(str(exc.value))
+    assert fake.deleted == [] and job_id in fake.jobs
+
+
+def test_a_slow_drip_error_body_aborts_at_the_deadline(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    sent = []
+    _wrap_result(fake, lambda: httpx.Response(500, content=_drip(clock, sent)))
+    with pytest.raises(TranscriptionError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}, []))
+    assert '(status done)' in str(exc.value) and 'timed out' in str(exc.value)
+    assert not is_permanent_error(str(exc.value))
+    assert len(sent) == 6
+
+
+def test_a_large_result_in_tiny_chunks_is_reassembled_exactly(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    payload = {'text': 'Grüße — Привет, café', 'language': 'en', 'pad': 'x' * 200000,
+               'segments': [{'start': 0.0, 'end': 1.0, 'text': 'Grüße — Привет, café',
+                             'speaker': 'SPEAKER_00'}]}
+    body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+
+    def chunks():
+        for i in range(0, len(body), 997):
+            yield body[i:i + 997]
+
+    _wrap_result(fake, lambda: httpx.Response(200, content=chunks(),
+                                               headers={'Content-Type': 'application/json'}))
+    response = _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}))
+    assert response.raw_response == payload
+    assert response.text == payload['text']
+
+
+def test_a_result_answered_404_is_submitted_again_once(clock):
+    fake = FakeWhisperX()
+    left = {'n': 1}
+    handle = fake.handle
+
+    def gone_once(request):
+        if request.method == 'GET' and request.url.path.endswith('/result') and left['n']:
+            left['n'] -= 1
+            fake.requests.append(request)
+            fake.jobs.pop(request.url.path.split('/')[2], None)
+            return httpx.Response(404, json={'error': 'not_found'})
+        return handle(request)
+
+    fake.handle = gone_once
+    store = []
+    response = _connector(fake).transcribe(_request(store=store))
+    assert response.segments
+    assert len(fake.calls('POST', '/jobs')) == 2
+    assert fake.deleted == ['job0002']
+    assert store == [{'job_id': 'job0001', 'base_url': BASE}, None,
+                     {'job_id': 'job0002', 'base_url': BASE}, None]
+
+
+def test_an_unreadable_streamed_result_is_an_invalid_result(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    _wrap_result(fake, lambda: httpx.Response(200, content=iter([b'not ', b'json'])))
+    with pytest.raises(ProviderError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}))
+    assert 'returned an invalid result' in str(exc.value)
+    assert exc.value.status_code == 200
+
+
+def test_fetch_result_checks_cancel_and_deadline_before_the_request(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    connector = _connector(fake)
+    store = []
+    request = _request({'job_id': job_id, 'base_url': BASE}, store, should_cancel=lambda: True)
+    with connector._http_client() as client, pytest.raises(JobCanceled):
+        connector._fetch_result(client, job_id, request, clock.now() + 600)
+    assert fake.calls(path=f'/jobs/{job_id}/result') == []
+
+    request = _request({'job_id': job_id, 'base_url': BASE}, store, should_cancel=lambda: False)
+    with connector._http_client() as client, pytest.raises(TranscriptionError) as exc:
+        connector._fetch_result(client, job_id, request, clock.now() - 1)
+    assert '(status done)' in str(exc.value)
+    assert fake.calls(path=f'/jobs/{job_id}/result') == []
+
+
+def test_a_gzipped_result_is_decoded_and_parsed(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    body = json.dumps(RESULT).encode('utf-8')
+    _wrap_result(fake, lambda: httpx.Response(200, content=gzip.compress(body),
+                                               headers={'Content-Encoding': 'gzip',
+                                                        'Content-Type': 'application/json'}))
+    response = _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}))
+    assert [s.text for s in response.segments] == ['Hello there.', 'Good morning.']
+
+
+def test_a_gzipped_error_body_keeps_its_excerpt(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    body = gzip.compress(b'{"detail": "boom gzipped"}')
+    _wrap_result(fake, lambda: httpx.Response(500, content=body,
+                                               headers={'Content-Encoding': 'gzip'}))
+    with pytest.raises(ProviderError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}))
+    assert exc.value.status_code == 500 and 'boom gzipped' in str(exc.value)
+    assert not is_permanent_error(str(exc.value))
+
+
+def test_a_result_download_stalled_mid_body_times_out_as_a_transport_error(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+
+    def stalled():
+        yield b'x'
+        raise httpx.ReadTimeout("timed out")
+
+    _wrap_result(fake, lambda: httpx.Response(200, content=stalled()))
+    store = []
+    with pytest.raises(TranscriptionError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}, store))
+    assert 'ASR job request timed out after' in str(exc.value)
+    assert not is_permanent_error(str(exc.value))
+    assert store == [] and fake.deleted == [] and job_id in fake.jobs
+
+
+def test_a_result_download_dropped_mid_body_without_a_saved_task_deletes_the_job(clock):
+    fake = FakeWhisperX(script=[('done', None, 1.0)])
+
+    def broken():
+        yield b'{"text": "'
+        raise httpx.RemoteProtocolError("connection dropped mid-body")
+
+    _wrap_result(fake, lambda: httpx.Response(200, content=broken()))
+    with pytest.raises(TranscriptionError):
+        _connector(fake).transcribe(_request())
+    assert fake.deleted == ['job0001'] and fake.jobs == {}
+
+
+def test_cancel_during_an_error_body_read(clock):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    state = {'cancel': False}
+
+    def body():
+        yield b'{"detail": "boom '
+        state['cancel'] = True
+        yield b'broken"}'
+
+    _wrap_result(fake, lambda: httpx.Response(500, content=body()))
+    store = []
+    with pytest.raises(JobCanceled):
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}, store,
+                                              should_cancel=lambda: state['cancel']))
+    assert fake.deleted == [job_id] and store == [None]
+
+
+@pytest.mark.parametrize('body', [b'', b'[1, 2]', b'\xff\xfe'], ids=['empty', 'list', 'bad-utf8'])
+def test_an_invalid_streamed_result_body_is_an_invalid_result(clock, body):
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    _wrap_result(fake, lambda: httpx.Response(200, content=iter([body]) if body else iter([])))
+    with pytest.raises(ProviderError) as exc:
+        _connector(fake).transcribe(_request({'job_id': job_id, 'base_url': BASE}))
+    assert 'returned an invalid result' in str(exc.value) and exc.value.status_code == 200
+
+
+def test_a_202_result_body_is_not_read(clock):
+    fake = FakeWhisperX(script=[('done', None, 1.0)])
+    left = {'n': 1}
+    handle = fake.handle
+
+    def unread():
+        raise AssertionError('the 202 body was read')
+        yield b''
+
+    def pending_once(request):
+        if request.method == 'GET' and request.url.path.endswith('/result') and left['n']:
+            left['n'] -= 1
+            fake.requests.append(request)
+            return httpx.Response(202, content=unread())
+        return handle(request)
+
+    fake.handle = pending_once
+    response = _connector(fake).transcribe(_request())
+    assert response.segments
+    assert len(fake.calls(path='/jobs/job0001/result')) == 2
+
+
+def test_fetch_result_checks_cancel_and_deadline_after_the_headers(clock):
+    # The cancel lands while the headers are in flight.
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+    state = {'cancel': False}
+
+    def respond_cancel():
+        state['cancel'] = True
+        return httpx.Response(200, content=iter([b'{}']))
+
+    _wrap_result(fake, respond_cancel)
+    connector = _connector(fake)
+    request = _request({'job_id': job_id, 'base_url': BASE}, [], should_cancel=lambda: state['cancel'])
+    with connector._http_client() as client, pytest.raises(JobCanceled):
+        connector._fetch_result(client, job_id, request, clock.now() + 600)
+
+    # The deadline passes while the headers are in flight.
+    fake = FakeWhisperX()
+    job_id = fake.add_job(script=[('done', None, 1.0)])
+
+    def respond_late():
+        clock.t += 10000
+        return httpx.Response(200, content=iter([b'{}']))
+
+    _wrap_result(fake, respond_late)
+    connector = _connector(fake)
+    request = _request({'job_id': job_id, 'base_url': BASE}, [])
+    with connector._http_client() as client, pytest.raises(TranscriptionError) as exc:
+        connector._fetch_result(client, job_id, request, clock.now() + 600)
+    assert '(status done)' in str(exc.value)
 
 
 # --- cancel ------------------------------------------------------------------------
