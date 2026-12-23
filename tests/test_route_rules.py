@@ -32,7 +32,7 @@ from src.app import app
 from src.database import db
 from src.utils.token_auth import hash_token
 from tests.route_rules_requests import PARAMETERS, REQUESTS, VARIANTS
-from tests.route_rules_support import MISSING, MISSING_TEXT, RECIPIENTS, SCOPES, open_people
+from tests.route_rules_support import FIRST_ID, MISSING, MISSING_TEXT, RECIPIENTS, SCOPES, open_people
 
 # --- the requests -----------------------------------------------------------------------------
 
@@ -727,21 +727,32 @@ def test_a_stranger_changes_nothing_of_others_and_learns_nothing_from_an_id(worl
     assert asked > 250, asked
 
 
+def rows_of(world, name):
+    """The ids that only rows of this person have: ids are unique over all tables of the estates."""
+    person, asking = world.users[name], world.users["stranger"]
+    return {str(row["id"]) for table, rows in world.rows.items() for row in rows.values()
+            if isinstance(row.get("id"), int) and row["id"] >= FIRST_ID
+            and world.parties(table, row) & {person, asking} == {person}}
+
+
 def test_no_list_names_a_row_of_somebody_else(world):
-    """Every reading route with the caller's own ids; ids are unique over all tables."""
-    asked = 0
+    """Every reading route with the ids of the caller."""
+    asked, theirs, own = 0, rows_of(world, "owner"), 0
+    texts = [world.estates["owner"][k] for k in ("session", "attachment", "public_id", "push_endpoint")]
+    assert len(theirs) > 40, len(theirs)
     for name in ("stranger", "stranger session"):
         caller = world.callers[name]
-        theirs = {str(v) for k, v in world.estates["owner"].items() if isinstance(v, int) and k != "target"}
-        theirs |= {world.estates["owner"][k] for k in ("session", "attachment", "public_id", "push_endpoint")}
+        mine = {str(v) for v in world.estates["stranger"].values() if isinstance(v, int)}
         for operation in OPERATIONS:
             if not operation.reads or operation.endpoint in SIGN_IN:
                 continue
             answer = ask(world, caller, operation, mixed(world, "stranger", ()))
             asked += succeeded(operation, answer)
-            named = set(re.findall(r"[\w:/.]+", answer.text)) & theirs
-            assert not named and "owner budget" not in answer.text, (operation.name, named)
-    assert asked > 180, asked
+            numbers = set(re.findall(r"\b\d+\b", answer.text))
+            own += bool(numbers & mine)
+            found = numbers & theirs | {text for text in texts if text in answer.text}
+            assert not found, (operation.name, found)
+    assert asked > 180 and own > 60, (asked, own)
 
 
 def test_a_stranger_cannot_bring_own_rows_to_others(world):

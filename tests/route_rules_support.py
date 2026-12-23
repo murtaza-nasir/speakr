@@ -540,7 +540,8 @@ def _no_services(world):
 
 # --- the rows of one user -------------------------------------------------------------------------
 
-_next_id = itertools.count(70_001)
+FIRST_ID = 70_001
+_next_id = itertools.count(FIRST_ID)
 
 
 def new_row(model, **fields):
