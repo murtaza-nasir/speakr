@@ -80,4 +80,4 @@ TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT WILL YOU BE LIABL
 
 ---
 
-**By signing this agreement, you grant the Speakr project maintainers the rights described above, which allows us to maintain dual licensing (AGPLv3 and Commercial) while ensuring your valuable contributions remain part of the project.**
+**By signing this agreement, or by submitting a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md), you grant the Speakr project maintainers the rights described above, which allows us to maintain dual licensing (AGPLv3 and Commercial) while ensuring your valuable contributions remain part of the project.**
