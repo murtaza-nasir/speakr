@@ -9,7 +9,6 @@ and otherwise generates+persists a strong per-deployment key.
 
 import os
 import re
-import secrets
 import subprocess
 import sys
 import tempfile
@@ -54,7 +53,7 @@ def test_the_placeholders_of_the_example_files_are_refused():
 
 
 @pytest.mark.parametrize('value, warned', [
-    ('qwxz', True), ('a' * 31, True), ('a' * 32, False), (secrets.token_hex(32), False),
+    ('qwxz', True), ('a' * 31, True), ('a' * 32, False), ('0123456789abcdef' * 4, False),
     # 'é' is 2 bytes in UTF-8: the bytes are counted, not the characters.
     ('é' * 16, False), ('é' * 15 + 'a', True),
     ('  ' + 'a' * 31 + '  ', True),
