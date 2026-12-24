@@ -52,7 +52,7 @@ pytestmark = pytest.mark.skipif(not LDAP_TEST_URL, reason="LDAP_TEST_URL is not 
 
 from src.app import app, db  # noqa: E402
 from src.auth import ldap_signin  # noqa: E402
-from src.models import User  # noqa: E402
+from src.models import PendingLoginFailure, User  # noqa: E402
 from tests.ldap_support import clear_ldap_env, get_user, remove_accounts, sign_in
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -138,11 +138,13 @@ def _settings(monkeypatch, seed):
     monkeypatch.setenv("LDAP_BIND_PASSWORD", BIND_PASSWORD)
     monkeypatch.setenv("LDAP_USER_BASE", seed.people)
     monkeypatch.setenv("LDAP_TIMEOUT", "5")
-    ldap_signin._pending_failures.clear()
+    with app.app_context():
+        PendingLoginFailure.query.delete()
+        db.session.commit()
     yield
-    ldap_signin._pending_failures.clear()
     with app.app_context():
         db.session.rollback()
+        PendingLoginFailure.query.delete()
         remove_accounts("%@ldapreal.test")
         db.session.commit()
 

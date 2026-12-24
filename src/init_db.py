@@ -472,6 +472,17 @@ def _add_meeting_calendar_schema(engine, app):
     add_column_if_not_exists(engine, 'calendar_meeting', 'accepted', 'BOOLEAN DEFAULT 0', logger=app.logger)
 
 
+def _add_ldap_pending_login_failure_schema(engine, app):
+    """The pending_login_failure table (0026).
+
+    create_all() builds the table on every start; it is created here too so
+    the migration stands on its own. A table that exists already is left as
+    it is.
+    """
+    from src.models.pending_login_failure import PendingLoginFailure
+    PendingLoginFailure.__table__.create(engine, checkfirst=True)
+
+
 def initialize_database(app):
     """
     Initialize database schema and run migrations.
@@ -981,6 +992,12 @@ def _run_migrations(app, engine):
                  lambda eng: add_column_if_not_exists(eng, 'user', 'can_use_voice_identify', 'BOOLEAN DEFAULT 0',
                                                       logger=app.logger),
                  logger=app.logger)
+
+    with _migration_section(app, failures, "ldap pending login failures"):
+        # Failures of directory entries that have no account yet, counted in
+        # the database so that every worker sees the same count.
+        run_once(engine, '0026_ldap_pending_login_failure',
+                 lambda eng: _add_ldap_pending_login_failure_schema(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

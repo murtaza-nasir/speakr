@@ -18,6 +18,7 @@ from .user import User, Speaker
 from .voice import VoiceEmbeddingSpace, SpeakerVoiceSample
 from .api_token import APIToken
 from .login_failure import LoginFailure
+from .pending_login_failure import PendingLoginFailure
 from .speaker_snippet import SpeakerSnippet
 from .recording import Recording, RecordingTombstone, TranscriptChunk
 from .attachment import RecordingAttachment
@@ -66,6 +67,7 @@ __all__ = [
     'SpeakerVoiceSample',
     'APIToken',
     'LoginFailure',
+    'PendingLoginFailure',
     'SpeakerSnippet',
     # Recording models
     'Recording',

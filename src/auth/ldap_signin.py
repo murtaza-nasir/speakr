@@ -30,10 +30,9 @@ import hashlib
 import logging
 import os
 import re
-import threading
-import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -576,13 +575,16 @@ def sync_admin(cfg: dict, user, entry: DirectoryEntry) -> bool:
 
 # --- Lock for entries that have no account yet --------------------------------
 # The sign-in lock of Speakr counts per account. A directory entry with no
-# Speakr account has no row to count on, so its failures are counted here, in
-# the memory of the process, with the same limits. With several workers each
-# one counts for itself.
+# Speakr account has no row to count on, so its failures are counted in the
+# database, keyed by the hash of _pending_key, with the same limits. Every
+# worker sees the same rows, so the attempt budget is not multiplied by the
+# number of workers. locked_until is wall-clock time, so that it can be
+# compared across processes that share the database.
 
-_pending_lock = threading.Lock()
-_pending_failures = {}
 _PENDING_MAX_KEYS = 10000
+# A row that is not locked and has seen no failure for this long can be
+# evicted when the store is full.
+_PENDING_STALE_AFTER = timedelta(hours=1)
 
 
 def _pending_key(ldap_id: str, address: str) -> str:
@@ -590,29 +592,89 @@ def _pending_key(ldap_id: str, address: str) -> str:
 
 
 def _pending_is_locked(key: str) -> bool:
-    with _pending_lock:
-        row = _pending_failures.get(key)
-        return bool(row and row[1] > time.monotonic())
+    from src.database import db
+    from src.models import PendingLoginFailure
+
+    now = datetime.utcnow()
+    return db.session.query(PendingLoginFailure.id).filter(
+        PendingLoginFailure.pending_key == key,
+        PendingLoginFailure.locked_until.isnot(None),
+        PendingLoginFailure.locked_until > now,
+    ).first() is not None
+
+
+def _pending_increment(key: str, now) -> int:
+    from src.database import db
+    from src.models import PendingLoginFailure
+
+    return db.session.query(PendingLoginFailure).filter_by(pending_key=key).update(
+        {PendingLoginFailure.failed_count: PendingLoginFailure.failed_count + 1,
+         PendingLoginFailure.updated_at: now},
+        synchronize_session=False)
+
+
+def _pending_make_room(now) -> bool:
+    """Make room for one new row. True when a new row fits under the cap.
+
+    Only rows that are not locked and have been idle past
+    _PENDING_STALE_AFTER are evicted, oldest first, and only as many as the
+    new row needs. A locked row is never evicted, and the store is never
+    cleared. When no such row exists the new failure is not stored rather
+    than evicting a locked or recent row."""
+    from src.database import db
+    from src.models import PendingLoginFailure
+
+    total = db.session.query(PendingLoginFailure).count()
+    if total < _PENDING_MAX_KEYS:
+        return True
+    excess = total - _PENDING_MAX_KEYS + 1
+    stale = db.session.query(PendingLoginFailure.id).filter(
+        db.or_(PendingLoginFailure.locked_until.is_(None),
+               PendingLoginFailure.locked_until <= now),
+        PendingLoginFailure.updated_at < now - _PENDING_STALE_AFTER,
+    ).order_by(PendingLoginFailure.updated_at.asc(), PendingLoginFailure.id.asc()).limit(excess).all()
+    if stale:
+        db.session.query(PendingLoginFailure).filter(
+            PendingLoginFailure.id.in_([row[0] for row in stale])).delete(synchronize_session=False)
+        db.session.commit()
+    return total - len(stale) < _PENDING_MAX_KEYS
 
 
 def _pending_record(key: str, max_attempts: int, minutes: int) -> None:
-    now = time.monotonic()
-    with _pending_lock:
-        if len(_pending_failures) >= _PENDING_MAX_KEYS:
-            for stale in [k for k, row in _pending_failures.items() if row[1] <= now and row[2] < now - 3600]:
-                del _pending_failures[stale]
-            if len(_pending_failures) >= _PENDING_MAX_KEYS:
-                _pending_failures.clear()
-        count, locked_until, _seen = _pending_failures.get(key, (0, 0.0, now))
-        count += 1
-        if count >= max_attempts:
-            count, locked_until = 0, now + minutes * 60
-        _pending_failures[key] = (count, locked_until, now)
+    from sqlalchemy.exc import IntegrityError
+
+    from src.database import db
+    from src.models import PendingLoginFailure
+
+    now = datetime.utcnow()
+    if not _pending_increment(key, now):
+        if not _pending_make_room(now):
+            return
+        db.session.add(PendingLoginFailure(pending_key=key, failed_count=1,
+                                           locked_until=None, updated_at=now))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # Another worker inserted the row first; count on that row, as
+            # src.services.login_lock does for an account.
+            db.session.rollback()
+            _pending_increment(key, now)
+    db.session.commit()
+
+    db.session.query(PendingLoginFailure).filter(
+        PendingLoginFailure.pending_key == key,
+        PendingLoginFailure.failed_count >= max_attempts,
+    ).update({PendingLoginFailure.locked_until: now + timedelta(minutes=minutes),
+              PendingLoginFailure.failed_count: 0}, synchronize_session=False)
+    db.session.commit()
 
 
 def _pending_clear(key: str) -> None:
-    with _pending_lock:
-        _pending_failures.pop(key, None)
+    from src.database import db
+    from src.models import PendingLoginFailure
+
+    db.session.query(PendingLoginFailure).filter_by(pending_key=key).delete(synchronize_session=False)
+    db.session.commit()
 
 
 # --- Accounts -----------------------------------------------------------------
