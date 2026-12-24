@@ -56,8 +56,10 @@ describe('meetingStatus', () => {
     });
 
     it('says a refusal that can pass is tried again', () => {
-        expect(meetingStatus(meeting({ gets_bot: true, reason: 'limit_user' })))
-            .toEqual({ key: 'meetingCalendar.status.retrying', tone: 'warn' });
+        for (const reason of ['limit_user', 'bot_leaving']) {
+            expect(meetingStatus(meeting({ gets_bot: true, reason })))
+                .toEqual({ key: 'meetingCalendar.status.retrying', tone: 'warn' });
+        }
     });
 
     it('names what happened to a handled meeting', () => {
@@ -72,6 +74,13 @@ describe('reasonKey', () => {
     it('explains a missed meeting by the refusal of the meeting bot', () => {
         expect(reasonKey(meeting({ state: 'missed', reason: 'quota' }))).toBe('meetingBot.errors.quota');
         expect(reasonKey(meeting({ state: 'missed', reason: 'late' }))).toBe('meetingCalendar.reason.late');
+        for (const reason of ['request_waiting', 'request_declined', 'request_unanswered']) {
+            expect(reasonKey(meeting({ state: 'missed', reason }))).toBe(`meetingCalendar.reason.${reason}`);
+        }
+        expect(meetingStatus(meeting({ state: 'sent', reason: 'request_waiting' })).key).toBe('meetingCalendar.status.waiting');
+        expect(meetingStatus(meeting({ gets_bot: true, may_lack_bot: true })))
+            .toEqual({ key: 'meetingCalendar.status.mayLackBot', tone: 'warn' });
+        expect(reasonKey(meeting({ state: 'missed', reason: 'bot_leaving' }))).toBe('meetingCalendar.reason.bot_leaving');
     });
 
     it('explains a failed bot by its failure', () => {

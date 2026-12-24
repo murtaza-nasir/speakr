@@ -6,6 +6,8 @@
   meeting's captions on), bot_chat_message {"to", "message"}, bot_image
   {"type", "data" (base64)}, automatic_leave_settings.max_uptime_seconds,
   and per-bot webhooks when Speakr knows its own address.
+  deduplication_key names the request, so that a bot whose answer was lost is
+  found again: GET /api/v1/bots?deduplication_key=.
 - GET /api/v1/bots/{id}: state and events; POST /api/v1/bots/{id}/leave.
 - GET /api/v1/bots/{id}/recording: {"url", "start_timestamp_ms"}; the URL
   expires soon, so the audio is downloaded at once.
@@ -27,6 +29,7 @@ from urllib.parse import quote
 from src.services.meeting_bots.base import (
     BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time,
 )
+from src.services.meeting_bots.platforms import MeetingUrlError, meeting_identity
 
 _PLATFORM_STATES = {
     'ready': 'joining',
@@ -73,6 +76,13 @@ _FAILURE_SUB_TYPES = {
 }
 
 
+def _same_meeting(answered, url):
+    try:
+        return meeting_identity(answered) == meeting_identity(url)
+    except MeetingUrlError:
+        return False
+
+
 class AttendeeAdapter(MeetingBotAdapter):
     name = 'Attendee'
     platforms = ('teams', 'zoom', 'google_meet', 'webex')
@@ -83,7 +93,7 @@ class AttendeeAdapter(MeetingBotAdapter):
     def _headers(self):
         return {'Authorization': f'Token {self.api_key}', 'Content-Type': 'application/json'}
 
-    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None):
+    def create_bot(self, url, platform, name, notice, *, image=None, max_seconds=None, request_id=None):
         body = {
             'meeting_url': url,
             'bot_name': name,
@@ -96,6 +106,8 @@ class AttendeeAdapter(MeetingBotAdapter):
             body['bot_image'] = {'type': 'image/png', 'data': base64.b64encode(image).decode('ascii')}
         if max_seconds:
             body['automatic_leave_settings'] = {'max_uptime_seconds': int(max_seconds)}
+        if request_id:
+            body['deduplication_key'] = request_id
         if self.callback_url:
             body['webhooks'] = [{'url': self.callback_url, 'triggers': ['bot.state_change']}]
         answer = self._call('POST', '/api/v1/bots', json=body, expect=(200, 201))
@@ -103,6 +115,22 @@ class AttendeeAdapter(MeetingBotAdapter):
         if not isinstance(handle, str) or _HANDLE.fullmatch(handle) is None:
             raise ProviderError('Attendee answered without a bot id')
         return CreatedBot(handle, self._status_of_bot(answer))
+
+    def find_bot(self, url, platform, *, request_id=None, known=frozenset()):
+        if not request_id:
+            return None
+        answer = self._call('GET', '/api/v1/bots', params={'deduplication_key': request_id})
+        rows = answer.get('results') if isinstance(answer, dict) else None
+        for row in rows or []:
+            handle = row.get('id') if isinstance(row, dict) else None
+            # The meeting is compared too, for a version without the filter
+            if not isinstance(handle, str) or _HANDLE.fullmatch(handle) is None or handle in known \
+                    or not _same_meeting(row.get('meeting_url'), url):
+                continue
+            status = self._status_of_bot(row)
+            if status.state in ('joining', 'waiting_room', 'recording'):
+                return CreatedBot(handle, status)
+        return None
 
     def bot_state(self, handle):
         answer = self._call('GET', f"/api/v1/bots/{quote(str(handle), safe='')}")

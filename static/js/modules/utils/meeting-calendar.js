@@ -15,7 +15,7 @@ export const CALENDAR_MODES = ['off', 'all', 'organizer', 'internal_organizer', 
 /** The choice for one meeting: follow the mode, always, never. */
 export const CHOICES = ['auto', 'on', 'off'];
 /** Refusals the server tries again on its next pass, until shortly after the start. */
-const RETRY_REASONS = new Set(['limit_user', 'limit_instance', 'provider_error', 'not_configured']);
+const RETRY_REASONS = new Set(['limit_user', 'limit_instance', 'provider_error', 'not_configured', 'bot_leaving']);
 /** States after which nothing more happens to a meeting. */
 const HANDLED_STATES = new Set(['sent', 'recorded', 'not_admitted', 'failed', 'missed']);
 
@@ -71,6 +71,9 @@ export function resultMessage(code) {
  */
 export function meetingStatus(meeting) {
     if (!meeting) return { key: 'meetingCalendar.status.noBot', tone: 'muted' };
+    if (meeting.state === 'sent' && meeting.reason === 'request_waiting') {
+        return { key: 'meetingCalendar.status.waiting', tone: 'muted' };
+    }
     if (HANDLED_STATES.has(meeting.state)) {
         const tone = { sent: 'bot', recorded: 'ok', not_admitted: 'warn', failed: 'error', missed: 'error' }[meeting.state];
         return { key: `meetingCalendar.state.${meeting.state}`, tone };
@@ -80,6 +83,7 @@ export function meetingStatus(meeting) {
     if (meeting.gets_bot && RETRY_REASONS.has(meeting.reason)) {
         return { key: 'meetingCalendar.status.retrying', tone: 'warn' };
     }
+    if (meeting.gets_bot && meeting.may_lack_bot) return { key: 'meetingCalendar.status.mayLackBot', tone: 'warn' };
     if (meeting.gets_bot) return { key: 'meetingCalendar.status.botJoins', tone: 'bot' };
     if (meeting.decided_by === 'not_accepted') return { key: 'meetingCalendar.status.notAccepted', tone: 'muted' };
     return { key: 'meetingCalendar.status.noBot', tone: 'muted' };
@@ -88,7 +92,7 @@ export function meetingStatus(meeting) {
 /** The reason under the status, as a locale key, or null when there is none to show. */
 export function reasonKey(meeting) {
     if (!meeting || !meeting.reason) return null;
-    if (meeting.reason === 'late' || meeting.reason === 'bot_removed') return `meetingCalendar.reason.${meeting.reason}`;
+    if (['late', 'bot_removed', 'bot_leaving', 'request_waiting', 'request_declined', 'request_unanswered'].includes(meeting.reason)) return `meetingCalendar.reason.${meeting.reason}`;
     if (meeting.reason === 'series_paused' || meeting.reason === 'cancelled' || meeting.reason === 'removed'
         || meeting.reason === 'declined') return null;
     if (meeting.state === 'not_admitted') return null;

@@ -24,7 +24,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import APIToken, AuditEvent, MeetingBot, User
+from src.models import APIToken, AuditEvent, MeetingBot, MeetingBotRequest, User
 from src.models.meeting_calendar import CalendarConnection, CalendarMeeting, CalendarSeries
 from src.services.meeting_bots import service as bots
 from src.services.meeting_calendar import crypto, microsoft, service
@@ -141,13 +141,14 @@ def sent(monkeypatch):
     calls = Calls()
     state = {'refuse': None}
 
-    def create(user, data, origin='web'):
+    def create(user, data, origin='web', occurrence=None):
         calls.append({'user_id': user.id, 'url': data['url'], 'title': data.get('title'), 'origin': origin})
         if state['refuse']:
             raise bots.MeetingBotRefused(state['refuse'], 429)
         bot = MeetingBot(user_id=user.id, provider='attendee', provider_handle='h', platform=bots.detect(data['url']),
-                         meeting_url=data['url'], bot_name='Speakr recorder', title=data.get('title'),
+                         meeting_url=data['url'], bot_name='Speakr recorder',
                          state='joining', started_at=datetime.utcnow(), created_at=datetime.utcnow())
+        bot.requests.append(MeetingBotRequest(user_id=user.id, title=data.get('title'), origin=origin))
         db.session.add(bot)
         db.session.commit()
         return bot
@@ -177,7 +178,8 @@ def users():
             CalendarMeeting.query.filter_by(user_id=uid).delete()
             CalendarSeries.query.filter_by(user_id=uid).delete()
             CalendarConnection.query.filter_by(user_id=uid).delete()
-            MeetingBot.query.filter_by(user_id=uid).delete()
+            for bot in MeetingBot.query.filter_by(user_id=uid):
+                db.session.delete(bot)
             APIToken.query.filter_by(user_id=uid).delete()
             AuditEvent.query.filter((AuditEvent.target_user_id == uid) | (AuditEvent.actor_user_id == uid)).delete()
             user = db.session.get(User, uid)
@@ -661,7 +663,7 @@ def test_the_outcome_of_one_meeting_is_kept_when_the_bot_of_the_next_is_refused(
     uid = users()
     seen = []
 
-    def refuse(user, data, origin='web'):
+    def refuse(user, data, origin='web', occurrence=None):
         seen.append(db.engine.dialect.name == 'sqlite'
                     and db.session.connection().connection.dbapi_connection.in_transaction)
         raise bots.MeetingBotRefused('provider_error', 502)

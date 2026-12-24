@@ -110,7 +110,8 @@ def users():
     yield make
     with app.app_context():
         for uid in made:
-            MeetingBot.query.filter_by(user_id=uid).delete()
+            for bot in MeetingBot.query.filter_by(user_id=uid):
+                db.session.delete(bot)
             for rec in Recording.query.filter_by(user_id=uid).all():
                 ProcessingJob.query.filter_by(recording_id=rec.id).delete()
                 db.session.delete(rec)
@@ -205,11 +206,12 @@ def test_not_configured(users, monkeypatch):
 def test_limits_per_user_and_per_instance(users, provider):
     uid = users()
     assert _send(uid).status_code == 201
-    second = _send(uid)
+    second = _send(uid, url=MEET_URL)
     assert second.status_code == 429 and second.get_json()['code'] == 'limit_user'
     other = users()
-    assert _send(other).status_code == 201
-    third = _send(users())
+    provider.routes[('POST', '/api/v1/bots')] = FakeResponse(201, dict(ATT['create'], id='bot_other'))
+    assert _send(other, url=MEET_URL).status_code == 201
+    third = _send(users(), url='https://zoom.us/j/81234567890')
     assert third.status_code == 429 and third.get_json()['code'] == 'limit_instance'
 
 
@@ -228,7 +230,10 @@ def test_send_list_and_leave(users, provider):
     assert created.status_code == 201
     bot = created.get_json()['bot']
     assert set(bot) == {'id', 'platform', 'title', 'bot_name', 'state', 'failure_reason', 'created_at',
-                        'recording_started_at', 'ended_at', 'recording_id', 'notes'}
+                        'recording_started_at', 'ended_at', 'recording_id', 'notes', 'released', 'held_by_others',
+                        'shared', 'people', 'can_answer'}
+    assert (bot['people'], bot['can_answer']) == ([], True)
+    assert (bot['released'], bot['held_by_others'], bot['shared']) == (False, False, False)
     assert (bot['platform'], bot['state'], bot['title'], bot['bot_name']) == \
         ('teams', 'joining', 'Weekly sync', 'Speakr recorder')
     body = provider.calls[0]['json']
@@ -236,7 +241,7 @@ def test_send_list_and_leave(users, provider):
     assert body['bot_chat_message']['message'] == 'Speakr is recording this meeting for Ana Lima.'
     assert body['bot_image']['type'] == 'image/png'
     with app.app_context():
-        row = _bot(bot['id'])
+        row = _bot(bot['id']).requests.one()
         assert row.tag_id_list() == [] and row.folder_id is None  # not the user's: dropped
 
     listed = _client(uid).get('/api/meeting-bots').get_json()['bots']
@@ -254,7 +259,7 @@ def test_webhooks_and_polling_reach_the_same_states(users, provider):
     first = _send(hooked).get_json()['bot']['id']
     # The second bot has another handle; the poll reads it under that handle.
     provider.routes[('POST', '/api/v1/bots')] = FakeResponse(201, dict(ATT['create'], id='bot_polled'))
-    second = _send(polled).get_json()['bot']['id']
+    second = _send(polled, url=MEET_URL).get_json()['bot']['id']
 
     assert _post_attendee_webhook(ATT['webhook_recording']).status_code == 200
     provider.routes[('GET', '/api/v1/bots/bot_polled')] = ATT['recording']

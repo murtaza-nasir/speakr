@@ -62,9 +62,15 @@ function makeServer() {
             if (url === '/api/meeting-bots' && method === 'GET') return json(200, { bots: this.bots });
             if (url === '/api/meeting-bots' && method === 'POST') {
                 if (this.refuse) return json(409, { error: 'Server words', code: this.refuse });
-                const created = bot(5, 'joining', { title: body.title || null });
+                if (this.taken && !body.join) return json(409, { error: 'Taken', code: this.stranger ? 'bot_ask_first' : 'bot_in_meeting' });
+                if (this.stranger) {
+                    const asked = bot(5, 'asked', { title: body.title || null, bot_name: null });
+                    this.bots = [asked, ...this.bots];
+                    return json(201, { bot: asked, joined: false });
+                }
+                const created = bot(5, 'joining', { title: body.title || null, held_by_others: !!this.taken });
                 this.bots = [created, ...this.bots];
-                return json(201, { bot: created });
+                return json(201, { bot: created, joined: !!this.taken });
             }
             const notes = url.match(/^\/api\/meeting-bots\/(\d+)\/notes$/);
             if (notes && method === 'PUT') {
@@ -76,7 +82,20 @@ function makeServer() {
             const leave = url.match(/^\/api\/meeting-bots\/(\d+)\/leave$/);
             if (leave && method === 'POST') {
                 const found = this.bots.find(b => b.id === Number(leave[1]));
-                found.state = 'leaving';
+                if (found.state === 'asked') {
+                    this.bots = this.bots.filter(b => b !== found);
+                    return json(200, { bot: null });
+                }
+                if (found.held_by_others) found.released = true;
+                else found.state = 'leaving';
+                return json(200, { bot: { ...found } });
+            }
+            const answered = url.match(/^\/api\/meeting-bots\/(\d+)\/answer$/);
+            if (answered && method === 'POST') {
+                const found = this.bots.find(b => b.id === Number(answered[1]));
+                const person = found.people.find(p => p.request_id === body.request_id);
+                if (person.status !== 'asked') return json(409, { error: 'Late', code: 'bot_request_answered' });
+                found.people = found.people.map(p => (p === person ? { ...p, status: body.accept ? 'accepted' : 'declined' } : p));
                 return json(200, { bot: { ...found } });
             }
             return json(404, {});
@@ -235,6 +254,34 @@ describe('the form', () => {
         await mb.startMeetingBot();
         expect(mb.meetingForm.error).toBe('Server words');
     });
+
+    it('offers to join when a bot is in the meeting, and joins only after that choice', async () => {
+        server.taken = true;
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        const paste = async (url) => {
+            mb.meetingForm.url = url;
+            mb.onMeetingUrlPaste();
+            mb.onMeetingUrlInput();
+            await vi.advanceTimersByTimeAsync(400);
+            await flush();
+        };
+        const posts = () => server.calls.filter(c => c.url === '/api/meeting-bots' && c.method === 'POST');
+        await paste('https://us02web.zoom.us/j/1');
+        await mb.startMeetingBot();
+        expect(mb.meetingForm.joinOffered).toBe('join');
+        expect(mb.meetingForm.error).toBe('');
+        expect(posts().map(c => c.body.join)).toEqual([undefined]);
+        // Another link is another meeting
+        await paste('https://us02web.zoom.us/j/2');
+        expect(mb.meetingForm.joinOffered).toBe('');
+        await mb.startMeetingBot();
+        await mb.startMeetingBot();
+        expect(posts().map(c => c.body.join)).toEqual([undefined, undefined, true]);
+        expect(mb.meetingForm.joinOffered).toBe('');
+        expect(deps.showToast.mock.calls[0][0]).toBe('meetingBot.joined');
+        expect(mb.meetingViewCard.value.id).toBe(5);
+    });
 });
 
 describe('the cards and the polling', () => {
@@ -317,6 +364,32 @@ describe('the cards and the polling', () => {
         expect(mb.meetingCards.value[0].view.canLeave).toBe(false);
     });
 
+    it('says that the bot stays for the others, and keeps the card of a user who left', async () => {
+        server.bots = [bot(4, 'recording', { title: 'Weekly sync', held_by_others: true })];
+        const { bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        await mb.leaveMeetingBot(mb.meetingCards.value[0]);
+        expect(window.confirmDialog.mock.calls[0][0].message).toContain('meetingBot.leaveConfirm.messageShared');
+        const card = mb.liveMeetingCards.value[0];
+        expect(card.state).toBe('recording');
+        expect(card.view).toMatchObject({ released: true, canLeave: false });
+        mb.openMeetingView(card);
+        expect(mb.meetingViewHint.value).toBe('meetingBot.view.releasedHint');
+        mb.closeMeetingView();
+    });
+
+    it('says that a recording of someone else is shared', async () => {
+        server.bots = [bot(6, 'processing', { title: 'Weekly sync' })];
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        server.bots = [bot(6, 'done', { title: 'Weekly sync', recording_id: 9, shared: true })];
+        await mb.loadMeetingBots();
+        expect(deps.showToast.mock.calls[0][0]).toContain('meetingBot.sharedToast');
+        mb.openMeetingView(mb.meetingCards.value[0]);
+        expect(mb.meetingViewHint.value).toBe('meetingBot.view.sharedHint');
+        mb.closeMeetingView();
+    });
+
     it('says why a bot failed', async () => {
         server.bots = [bot(3, 'failed', { failure_reason: 'removed', ended_at: new Date().toISOString() })];
         const { bot: mb } = setup();
@@ -376,5 +449,71 @@ describe('the meeting view', () => {
         expect(mb.meetingViewHint.value).toBe('meetingBot.view.doneHint');
         await mb.openMeetingViewRecording();
         expect(deps.openRecording).toHaveBeenCalledWith(44);
+    });
+});
+
+describe('requests for a recording', () => {
+    const question = (id, name, status = 'asked') => ({ request_id: id, name, status });
+
+    it('asks after that choice, shows the wait, and can be withdrawn', async () => {
+        server.taken = server.stranger = true;
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        mb.meetingForm.url = 'https://us02web.zoom.us/j/1';
+        mb.onMeetingUrlPaste();
+        mb.onMeetingUrlInput();
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        await mb.startMeetingBot();
+        expect(mb.meetingForm.joinOffered).toBe('ask');
+        await mb.startMeetingBot();
+        expect(deps.showToast.mock.calls[0][0]).toBe('meetingBot.asked');
+        expect(mb.meetingViewHint.value).toBe('meetingBot.view.askedHint');
+        const card = mb.liveMeetingCards.value[0];
+        expect(card.view).toMatchObject({ canWithdraw: true, canLeave: false, ended: false, request: true });
+        expect(mb.meetingQueuePart.value).toBeNull();
+        expect(mb.meetingRequestPart.value.text).toBe('meetingBot.state.asked');
+        await mb.withdrawMeetingRequest(card);
+        expect(mb.liveMeetingCards.value).toEqual([]);
+        expect(deps.hideMeetingView).toHaveBeenCalled();
+    });
+
+    it('tells the user the answer, once', async () => {
+        server.bots = [bot(1, 'asked'), bot(2, 'asked')];
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        server.bots = [bot(1, 'done', { recording_id: 9, shared: true }), bot(2, 'declined')];
+        await vi.advanceTimersByTimeAsync(60000);
+        await flush();
+        expect(deps.showToast.mock.calls.map(c => c[0].split(' ')[0]))
+            .toEqual(['notifications.meetingBotAccepted', 'notifications.meetingBotDeclined']);
+        expect(deps.onRecordingCreated).toHaveBeenCalledTimes(1);
+        // The declined request stays in the group of the meetings until it is removed
+        expect(mb.liveMeetingCards.value.map(c => [c.id, c.view.ended])).toEqual([[2, true]]);
+        mb.dismissMeetingCard(mb.liveMeetingCards.value[0]);
+        expect(mb.liveMeetingCards.value).toEqual([]);
+    });
+
+    it('announces a new question and sends the answer', async () => {
+        const recording = bot(1, 'recording', { can_answer: true, people: [question(7, 'Ben')] });
+        server.bots = [recording];
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        expect(deps.showToast).not.toHaveBeenCalled();
+        server.bots = [{ ...recording, people: [question(7, 'Ben'), question(8, 'Cleo')] }];
+        await vi.advanceTimersByTimeAsync(5000);
+        await flush();
+        expect(deps.showToast).toHaveBeenCalledTimes(1);
+        expect(deps.showToast.mock.calls[0][0]).toContain('Cleo');
+        expect(mb.meetingRequestPart.value).toMatchObject({ count: 2, text: 'meetingBot.question.count {"count":2}' });
+        const [first, second] = mb.meetingQuestions.value;
+        await mb.answerMeetingRequest(first.bot, first, true);
+        await mb.answerMeetingRequest(second.bot, second, false);
+        expect(server.calls.filter(c => c.url.endsWith('/answer')).map(c => c.body))
+            .toEqual([{ request_id: 7, accept: true }, { request_id: 8, accept: false }]);
+        expect(mb.meetingQuestions.value).toEqual([]);
+        // Somebody else was first
+        await mb.answerMeetingRequest(first.bot, first, true);
+        expect(deps.showToast.mock.calls.at(-1)[0]).toBe('meetingBot.errors.bot_request_answered');
     });
 });

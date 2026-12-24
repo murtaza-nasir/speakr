@@ -23,10 +23,13 @@
                     </div>
                     <div class="mt-1 text-xl md:text-2xl font-mono text-[var(--text-accent)]" data-meeting-view-elapsed
                          :title="t('meetingBot.elapsed')" v-text="meetingViewElapsed"></div>
+                    <p v-if="meetingViewHint" class="mt-1 text-xs md:text-sm text-[var(--text-muted)]" data-meeting-view-hint dir="auto"
+                       v-text="meetingViewHint"></p>
                 </template>
                 <template v-else>
                     <div class="flex items-center justify-center gap-2" role="status">
-                        <i v-if="!meetingViewCard.view.ended" class="fas fa-spinner fa-spin text-[var(--text-muted)]" aria-hidden="true"></i>
+                        <i v-if="meetingViewCard.view.canWithdraw" class="fas fa-hourglass-half text-[var(--text-muted)]" aria-hidden="true"></i>
+                        <i v-else-if="!meetingViewCard.view.ended" class="fas fa-spinner fa-spin text-[var(--text-muted)]" aria-hidden="true"></i>
                         <i v-else-if="meetingViewCard.state === 'done'" class="fas fa-circle-check text-[var(--type-success-fg)]" aria-hidden="true"></i>
                         <i v-else class="fas fa-circle-xmark text-[var(--text-danger)]" aria-hidden="true"></i>
                         <span class="text-sm font-medium text-[var(--text-primary)]" data-meeting-view-state v-text="meetingViewCard.view.stateLabel"></span>
@@ -37,8 +40,33 @@
             </div>
         </div>
 
-        <!-- Middle: the notes -->
-        <div class="flex-1 min-h-0 flex flex-col p-2 md:p-3">
+        <!-- The others: for the person who sent the bot and the owner of the
+             recording, with the answer to those who ask for the recording -->
+        <section v-if="meetingViewCard.people && meetingViewCard.people.length" data-meeting-people
+                 class="flex-shrink-0 max-h-48 overflow-y-auto px-3 md:px-6 py-3 border-b border-[var(--border-primary)]">
+            <h3 class="text-xs font-medium text-[var(--text-muted)]" v-text="t('meetingBot.people.title')"></h3>
+            <ul class="mt-1">
+                <li v-for="person in meetingViewCard.people" :key="person.request_id" :data-meeting-person="person.status"
+                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 text-sm">
+                    <span class="min-w-0 break-words">
+                        <span class="text-[var(--text-primary)]" dir="auto" v-text="person.name"></span>
+                        <span class="block sm:inline sm:ml-2 text-xs text-[var(--text-muted)]" v-text="t('meetingBot.people.' + person.status)"></span>
+                    </span>
+                    <span v-if="person.status === 'asked' && meetingViewCard.can_answer" class="flex gap-2">
+                        <button type="button" class="btn btn--sm btn--primary" data-meeting-view-accept :disabled="answeringMeetingRequests.has(person.request_id)"
+                                @click="answerMeetingRequest(meetingViewCard, person, true)"
+                                :aria-label="t('meetingBot.question.accept') + ': ' + person.name" v-text="t('meetingBot.question.accept')"></button>
+                        <button type="button" class="btn btn--sm btn--ghost" data-meeting-view-decline :disabled="answeringMeetingRequests.has(person.request_id)"
+                                @click="answerMeetingRequest(meetingViewCard, person, false)"
+                                :aria-label="t('meetingBot.question.decline') + ': ' + person.name" v-text="t('meetingBot.question.decline')"></button>
+                    </span>
+                </li>
+            </ul>
+        </section>
+
+        <!-- Middle: the notes; none while the user has no part in the bot -->
+        <div v-if="meetingViewCard.view.request" class="flex-1"></div>
+        <div v-else class="flex-1 min-h-0 flex flex-col p-2 md:p-3">
             <div class="flex items-center justify-between mb-1.5 flex-shrink-0">
                 <label for="meetingNotes" class="block text-sm font-medium text-[var(--text-secondary)]">
                     <i class="fas fa-pencil-alt mr-1" aria-hidden="true"></i><span v-text="t('recording.notesMarkdownLabel')"></span>
@@ -70,6 +98,11 @@
                         :disabled="meetingViewCard.view.leaving"
                         class="px-6 md:px-8 py-2.5 md:py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm md:text-base flex items-center disabled:opacity-60">
                     <i class="fas fa-right-from-bracket mr-2" aria-hidden="true"></i><span v-text="t('meetingBot.leave')"></span>
+                </button>
+                <button v-if="meetingViewCard.view.canWithdraw" type="button" @click="withdrawMeetingRequest(meetingViewCard)" data-meeting-view-withdraw
+                        :disabled="meetingViewCard.view.leaving"
+                        class="px-6 md:px-8 py-2.5 md:py-3 border border-[var(--border-secondary)] text-[var(--text-primary)] rounded-lg hover:bg-[var(--bg-secondary)] transition-colors text-sm md:text-base flex items-center disabled:opacity-60">
+                    <i class="fas fa-rotate-left mr-2" aria-hidden="true"></i><span v-text="t('meetingBot.withdraw')"></span>
                 </button>
                 <button v-if="meetingViewCard.view.canOpen" type="button" @click="openMeetingViewRecording" data-meeting-view-open
                         class="px-6 md:px-8 py-2.5 md:py-3 bg-[var(--bg-accent)] text-white rounded-lg hover:opacity-90 transition-colors text-sm md:text-base flex items-center">

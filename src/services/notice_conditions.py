@@ -4,7 +4,10 @@ Two kinds are raised here, next to the instance notices of the admins:
 
 - a monthly token or transcription budget over 80% or used up (budget.*);
 - recordings another user shared with you, one notice per person
-  (share.received).
+  (share.received);
+- a user who asks for the recording of a meeting bot, for the user who answers
+  (meeting_bot.question), and the answer, for the user who asked
+  (meeting_bot.answer).
 
 A failed transcription or summary has no notice: the processing queue
 shows it.
@@ -13,8 +16,11 @@ Each kind has one producer and one place that ends it:
 
 - A share is raised by a session hook on every InternalShare written, in the
   transaction of the share, whichever code path adds it.
+- A question is raised when it is asked and when another user has to answer it
+  (raise_questions), and ends with the answer, which raises a notice of its own.
 - refresh_for(), called by the notification endpoints before they answer,
-  raises and ends the budget notices (usage is recorded in many places) and
+  raises and ends the budget notices (usage is recorded in many places), ends
+  the questions that cannot be answered any more, and
   ends the share notices whose recordings were unshared. No code path that
   deletes or unshares has to know about notices.
 
@@ -36,7 +42,9 @@ KIND_SHARE_RECEIVED = 'share.received'
 KIND_TOKEN_BUDGET = 'budget.token'
 KIND_TRANSCRIPTION_BUDGET = 'budget.transcription'
 BUDGET_KINDS = (KIND_TOKEN_BUDGET, KIND_TRANSCRIPTION_BUDGET)
-CHECKED_KINDS = (KIND_SHARE_RECEIVED,) + BUDGET_KINDS
+KIND_QUESTION = 'meeting_bot.question'
+KIND_ANSWER = 'meeting_bot.answer'
+CHECKED_KINDS = (KIND_SHARE_RECEIVED, KIND_QUESTION) + BUDGET_KINDS
 
 # The recordings one share notice keeps, to count and check them
 MAX_SHARE_IDS = 200
@@ -47,7 +55,8 @@ def _title(recording):
             or f'#{recording.id}')
 
 
-def _person(user):
+def person_name(user):
+    """The name the application shows for a user, never the address."""
     return (getattr(user, 'name', None) or '').strip() or user.username
 
 
@@ -84,7 +93,7 @@ def _note_shares(session, owner_id, recipient_id, recording_ids):
     if not new:
         return
     recording = session.get(Recording, new[-1])
-    params.update(name=_person(owner), title=_title(recording) if recording else '',
+    params.update(name=person_name(owner), title=_title(recording) if recording else '',
                   count=params.get('count', 0) + len(new),
                   recording_ids=(ids + new)[-MAX_SHARE_IDS:])
     message_key, link = _share_message(params)
@@ -114,6 +123,60 @@ def _shares_raise_notices(session, _flush_context, _instances):
                 _note_shares(session, owner_id, recipient_id, recording_ids)
             except Exception as e:  # a notice never fails a share
                 logger.warning('Could not write the share notice for user %s: %s', recipient_id, e)
+
+
+# --- questions for the recording of a meeting bot ------------------------
+
+def _question_key(request_id):
+    return f'{KIND_QUESTION}:{request_id}'
+
+
+def _platform(bot):
+    from src.services.meeting_bots.delivery import PLATFORM_LABELS
+    return PLATFORM_LABELS.get(bot.platform, '')
+
+
+def raise_questions(bot, asked_id=None):
+    """Raise a notice of every open question of bot for each user who answers
+    it: called when somebody asks (asked_id), and when others answer than before.
+    A notice that is there stays as it is. No commit."""
+    from src.services.meeting_bots import service as bots
+    questions = bots.open_questions(bot)
+    if not questions:
+        return
+    for user in bots.answerers(bot):
+        for request, person in questions:
+            key = _question_key(request.id)
+            notice = Notification.query.filter_by(user_id=user.id, dedupe_key=key).first()
+            if notice is None or notice.resolved_at is not None or request.id == asked_id:
+                notification_service.upsert(
+                    user.id, KIND_QUESTION, 'notifications.meetingBotAsked', dedupe_key=key, existing=notice,
+                    params={'name': person_name(person), 'platform': _platform(bot)}, reopen=request.id == asked_id)
+
+
+def question_ended(request_id):
+    """End the notices of a question that was answered or withdrawn. No commit."""
+    for notice in Notification.query.filter_by(dedupe_key=_question_key(request_id), resolved_at=None):
+        notification_service.end(notice)
+
+
+def question_answered(bot, request, accepted):
+    """Tell the user who asked what the answer is. No commit."""
+    question_ended(request.id)
+    notification_service.upsert(
+        request.user_id, KIND_ANSWER,
+        'notifications.meetingBotAccepted' if accepted else 'notifications.meetingBotDeclined',
+        params={'platform': _platform(bot)}, dedupe_key=f'{KIND_ANSWER}:{request.id}', reopen=True)
+
+
+def _ended_questions(user, notices):
+    """The notices whose question the user can no longer answer: the bot has no
+    recording to give, its row is gone, or somebody else answers now."""
+    from src.services.meeting_bots import service as bots
+    if not notices:
+        return []
+    still = {_question_key(request.id) for request, _ in bots.questions_for(user)}
+    return [notice for notice in notices if notice.dedupe_key not in still]
 
 
 # --- what still applies --------------------------------------------------
@@ -172,10 +235,11 @@ def refresh_for(user):
                 .all())
         ended = []
         for notice in rows:
-            if notice.dismissed_at is not None or notice.kind in BUDGET_KINDS:
+            if notice.dismissed_at is not None or notice.kind in BUDGET_KINDS or notice.kind == KIND_QUESTION:
                 continue
             if notice.kind == KIND_SHARE_RECEIVED and _share_ended(notice):
                 ended.append(notice)
+        ended += _ended_questions(user, [n for n in rows if n.kind == KIND_QUESTION])
         budgets = {n.kind: n for n in rows if n.kind in BUDGET_KINDS}
         for kind in BUDGET_KINDS:
             state = _budget_message(user, kind)

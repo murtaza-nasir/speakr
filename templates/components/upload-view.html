@@ -656,6 +656,15 @@
             <p class="record-hint" data-meeting-consent>
                 <i class="fas fa-circle-info" aria-hidden="true"></i><span v-text="t('meetingBot.consent')"></span>
             </p>
+            <!-- A bot is in this meeting already: the button below joins the request,
+                 or asks the person who sent the bot for the recording -->
+            <div v-if="meetingForm.joinOffered" class="banner banner--info" role="status" data-meeting-join-offer>
+                <i class="fas fa-robot" aria-hidden="true"></i>
+                <span>
+                    <strong class="block" v-text="t('meetingBot.errors.bot_in_meeting')"></strong>
+                    <span v-text="t(meetingForm.joinOffered === 'ask' ? 'meetingBot.askHelp' : 'meetingBot.joinHelp')"></span>
+                </span>
+            </div>
             <div v-if="meetingForm.error" class="banner banner--danger" role="alert" data-meeting-error>
                 <i class="fas fa-exclamation-triangle" aria-hidden="true"></i><span v-text="meetingForm.error"></span>
             </div>
@@ -694,7 +703,7 @@
                     :disabled="meetingForm.submitting"
                     :class="['btn btn--primary', { 'cursor-wait': meetingForm.submitting }]">
                 <i :class="meetingForm.submitting ? 'fas fa-spinner fa-spin' : 'fas fa-right-to-bracket'" aria-hidden="true"></i>
-                <span v-text="t('meetingBot.start')"></span>
+                <span v-text="t(meetingForm.joinOffered === 'ask' ? 'meetingBot.ask' : (meetingForm.joinOffered ? 'meetingBot.join' : 'meetingBot.start'))"></span>
             </button>
 
             <!-- Normal Upload Buttons (when not in incognito mode or feature disabled) -->

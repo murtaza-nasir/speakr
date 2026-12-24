@@ -40,7 +40,7 @@ from .notification import (
     KIND_VOICE_EMBEDDING_CHANGED,
 )
 from .processing_job import ProcessingJob
-from .meeting_bot import MeetingBot
+from .meeting_bot import MeetingBot, MeetingBotRequest
 from .meeting_calendar import CalendarConnection, CalendarMeeting, CalendarSeries
 from .recording_session import RecordingSession, RECORDING_SESSION_KINDS, RECORDING_SESSION_STATUSES
 from .upload_join import UploadJoinPart
@@ -98,6 +98,7 @@ __all__ = [
     'KIND_VOICE_EMBEDDING_CHANGED',
     'ProcessingJob',
     'MeetingBot',
+    'MeetingBotRequest',
     'CalendarConnection',
     'CalendarMeeting',
     'CalendarSeries',

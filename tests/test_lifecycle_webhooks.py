@@ -104,7 +104,7 @@ def test_every_creation_path_emits_recording_created():
     assert len(creators) >= 4
     # A meeting bot's placeholder is filled through the upload pipeline
     # (ingest with existing_recording), which announces it.
-    filled_by_ingest = {"src/services/upload_join.py", "src/services/meeting_bots/service.py"}
+    filled_by_ingest = {"src/services/upload_join.py", "src/services/meeting_bots/delivery.py"}
     missing = [rel for rel, src in creators
                if rel not in filled_by_ingest and "announce_created(" not in src]
     assert not missing, f"Recording created without recording.created: {missing}"

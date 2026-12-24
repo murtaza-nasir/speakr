@@ -5,8 +5,8 @@ user: the provider's refresh token, encrypted (crypto.py), and the user's
 choice of which meetings get a bot. One CalendarMeeting per calendar event
 seen in the look-ahead window: its time, title, platform, organizer and
 attendees, the user's choice for this one event and what happened to it. The
-meeting link is not stored: it is read from the calendar in the same pass
-that sends the bot. One CalendarSeries per recurring meeting (or single
+meeting link is not stored, only a keyed hash that names the meeting: the
+link is read from the calendar in the same pass that sends the bot. One CalendarSeries per recurring meeting (or single
 meeting) whose bot was not admitted: after SERIES_PAUSE_AFTER refusals in a
 row the series is paused. Migration 0020 adds the three tables to existing
 databases.
@@ -113,6 +113,17 @@ class CalendarMeeting(db.Model):
     end_at = db.Column(db.DateTime, nullable=True)
     # teams, zoom, google_meet, webex; None when the event has no usable link.
     platform = db.Column(db.String(20), nullable=True)
+    # A keyed hash of the meeting (src/services/meeting_bots/meeting_key.py):
+    # what a bot asked for by hand has in common with this row (0024).
+    meeting_key = db.Column(db.String(64), nullable=True)
+    # Keyed hashes (src/services/meeting_bots/invitation.py) of the invitation,
+    # the same in the calendars of everyone invited, and of the address of
+    # the organizer.
+    invitation_hash = db.Column(db.String(64), nullable=True)
+    organizer_hash = db.Column(db.String(64), nullable=True)
+    # The user organizes the event, and the online meeting of the event itself
+    # is this meeting: never a link from the location or the text.
+    hosts_meeting = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     is_organizer = db.Column(db.Boolean, nullable=False, default=False)
     organizer_internal = db.Column(db.Boolean, nullable=False, default=False)
     has_keyword = db.Column(db.Boolean, nullable=False, default=False)

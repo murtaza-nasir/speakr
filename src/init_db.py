@@ -403,6 +403,60 @@ def _add_meeting_bot_schema(engine, app):
             app.logger.info(f"Created index {name} on meeting_bot")
 
 
+def _add_meeting_bot_requests(engine, app):
+    """One bot per meeting, and a request per user who asked for it (0024).
+
+    The title, tags, folder and notes of a bot move to the request of the user
+    who sent it. The former columns of meeting_bot stay in an existing
+    database and are no longer read. A bot that is in a meeting gets the
+    key of its meeting; of two bots in one meeting, the first.
+    """
+    from src.models.meeting_bot import ACTIVE_STATES, MeetingBotRequest
+    from src.services.meeting_bots.meeting_key import meeting_key
+    from src.services.meeting_bots.platforms import MeetingUrlError
+    for name, column_type in (('meeting_key', 'VARCHAR(64)'), ('meeting_hash', 'VARCHAR(64)'),
+                              ('audio_ready_at', 'DATETIME')):
+        add_column_if_not_exists(engine, 'meeting_bot', name, column_type, logger=app.logger)
+    for name, column_type in (('meeting_key', 'VARCHAR(64)'), ('invitation_hash', 'VARCHAR(64)'),
+                              ('organizer_hash', 'VARCHAR(64)'), ('hosts_meeting', 'BOOLEAN DEFAULT 0')):
+        add_column_if_not_exists(engine, 'calendar_meeting', name, column_type, logger=app.logger)
+    create_index_if_not_exists(engine, 'uq_meeting_bot_meeting_key', 'meeting_bot', 'meeting_key', unique=True)
+    create_index_if_not_exists(engine, 'ix_meeting_bot_meeting_hash', 'meeting_bot', 'meeting_hash')
+    MeetingBotRequest.__table__.create(engine, checkfirst=True)
+
+    columns = {column['name'] for column in inspect(engine).get_columns('meeting_bot')}
+    own = {name: f'b.{name}' if name in columns else 'NULL' for name in ('title', 'tag_ids', 'folder_id', 'notes')}
+    from_calendar = 'SELECT 1 FROM calendar_meeting m WHERE m.bot_id = b.id AND m.user_id = b.user_id'
+    with engine.begin() as conn:
+        conn.execute(text(f"""
+            INSERT INTO meeting_bot_request (bot_id, user_id, title, tag_ids, folder_id, notes, origin,
+                                             is_organizer, created_at, delivery, recording_id, outcome, status)
+            SELECT b.id, b.user_id, {own['title']}, {own['tag_ids']}, {own['folder_id']}, {own['notes']},
+                   CASE WHEN EXISTS ({from_calendar}) THEN 'calendar' ELSE 'web' END,
+                   FALSE, b.created_at,
+                   CASE WHEN b.recording_id IS NOT NULL THEN 'owner' END, b.recording_id,
+                   CASE WHEN b.state IN ('done', 'failed') THEN b.state END, 'accepted'
+            FROM meeting_bot b
+            WHERE NOT EXISTS (SELECT 1 FROM meeting_bot_request r WHERE r.bot_id = b.id)"""))
+        conn.execute(text('UPDATE meeting_bot SET audio_ready_at = COALESCE(ended_at, created_at) '
+                          'WHERE recording_id IS NOT NULL AND audio_ready_at IS NULL'))
+        taken = {key for (key,) in conn.execute(text(
+            'SELECT meeting_key FROM meeting_bot WHERE meeting_key IS NOT NULL'))}
+        active = ', '.join(f"'{state}'" for state in ACTIVE_STATES)
+        for bot_id, url in conn.execute(text(
+                f'SELECT id, meeting_url FROM meeting_bot WHERE state IN ({active}) '
+                'AND meeting_url IS NOT NULL AND meeting_key IS NULL ORDER BY id')).fetchall():
+            try:
+                key = meeting_key(url, app.config.get('SECRET_KEY'))
+            except MeetingUrlError:
+                continue
+            if key in taken:
+                continue
+            taken.add(key)
+            conn.execute(text('UPDATE meeting_bot SET meeting_key = :key, meeting_hash = :key WHERE id = :id'),
+                         {'key': key, 'id': bot_id})
+
+
 def _add_meeting_calendar_schema(engine, app):
     """The tables of the meeting calendar (0020).
 
@@ -911,6 +965,9 @@ def _run_migrations(app, engine):
         # The connected calendars, their meetings and the paused series
         run_once(engine, '0020_meeting_calendar',
                  lambda eng: _add_meeting_calendar_schema(eng, app), logger=app.logger)
+        # One bot per meeting, with a request per user
+        run_once(engine, '0024_meeting_bot_requests',
+                 lambda eng: _add_meeting_bot_requests(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "voice identification"):
         # Before anything reads a user: the permission to identify voices

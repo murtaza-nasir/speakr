@@ -577,6 +577,7 @@
       "meetingBotDefaultNameDesc": "Robota nosaukums, ar kuru sākas veidlapa. Tajā jābūt vārdam, piemēram, „ieraksts”.",
       "enableVoiceIdentifyDesc": "Ja ieslēgts, API klienti var sūtīt balss iegulumus un saņemt atbilstošā saglabātā runātāja vārdu. Katram kontam vajadzīga arī atļauja lietotāja dialogā, un katram tokenam tvērums voice. Balss profili nekad netiek atgriezti.",
       "meetingBotImageDesc": "Rādīt Speakr attēlu kā robota kameras attēlu, kur pakalpojums to atbalsta.",
+      "meetingBotSharedRecordingDesc": "Ja iestatījums ir ieslēgts, lietotāji, kuri pieprasa robotu vienai un tai pašai sapulcei, saņem vienu kopīgotu ierakstu. Tas pieder sapulces organizatoram, ja viņš robotu pieprasīja, citādi pirmajam lietotājam, kurš to pieprasīja. Ja iestatījums ir izslēgts vai ja ir izslēgta iekšējā kopīgošana, katrs no šiem lietotājiem saņem atsevišķu ierakstu, kas tiek transkribēts atsevišķi. Abos gadījumos tiek nosūtīts viens robots.",
       "firefoxDirectPagesDesc": "Ja ieslēgts, Firefox pats ielādē Speakr lapas, kamēr ir tiešsaistē. Paredzēts Speakr ar privātu adresi, kura lapas pārlūkā Firefox pēc publiskas lapas apmeklējuma ielādējas nepilnīgi, piemēram, pēc SSO pierakstīšanās. Bezsaistes ierakstītājs pārlūkā Firefox tad netiek rādīts, ja nav sasniedzams tikai serveris.",
       "matchSpeakersAcrossChunksDesc": "Ja ieslēgts, pa daļām transkribēta ieraksta runātājs saglabā iepriekšējās daļas apzīmējumu, ja transkripcijas pakalpojuma atgrieztie balss iegulumi sakrīt. Izslēdziet, lai katras daļas runātājus numurētu atsevišķi.",
       "transcriptCorrectionsDesc": "Ja ieslēgts, konta automātiskie transkripta labojumi tiek piemēroti tā jaunajiem un atkārtoti transkribētajiem ierakstiem, un katrs lietotājs var rediģēt kārtulas konta lapā. Ja izslēgts, saglabātās kārtulas tiek paturētas, bet netiek piemērotas.",
@@ -1018,7 +1019,9 @@
       "testOk": "Savienojums ar sapulču robotu pakalpojumu izveidots.",
       "testFailed": "Sapulču robotu pakalpojums neatbildēja.",
       "canUse": "Var ierakstīt sapulces ar robotu",
-      "canUseHelp": "Pēc noklusējuma izslēgts. Katrs robots izmanto servera resursus un ieraksta citus cilvēkus."
+      "canUseHelp": "Pēc noklusējuma izslēgts. Katrs robots izmanto servera resursus un ieraksta citus cilvēkus.",
+      "forecastInstance": "{{time}}: robots vienlaikus vajadzīgs {{needed}} sapulcēm, un ierobežojums ir {{allowed}}.",
+      "forecastUser": "{{time}}: vienam lietotājam ir {{needed}} sapulces, kurām vienlaikus vajadzīgs robots, un ierobežojums vienam lietotājam ir {{allowed}}."
     }
   },
   "adminJobs": {
@@ -1386,6 +1389,25 @@
       "public_link": "Publiska saite",
       "system": "Sistēma",
       "anonymous": "Nepierakstījies lietotājs"
+    },
+    "names": {
+      "meeting_bot_created": "Sapulču robots nosūtīts",
+      "meeting_bot_joined": "Pievienošanās sapulču robota pieprasījumam",
+      "meeting_bot_asked": "Palūgts sapulču robota ieraksts",
+      "meeting_bot_accepted": "Lūgums pēc sapulces ieraksta pieņemts",
+      "meeting_bot_declined": "Lūgums pēc sapulces ieraksta noraidīts",
+      "meeting_bot_withdrawn": "Lūgums pēc sapulces ieraksta atsaukts",
+      "meeting_bot_refused": "Sapulču robots netika nosūtīts: {{reason}}",
+      "meeting_bot_released": "Pamesta sapulce, kurā robots paliek",
+      "meeting_bot_left": "Sapulču robotam likts pamest sapulci",
+      "meeting_bot_failed": "Sapulču robots beidza darbu bez ieraksta"
+    },
+    "reasons": {
+      "limit_user": "sasniegts lietotāja ierobežojums",
+      "limit_instance": "sasniegts servera ierobežojums",
+      "quota": "krātuves kvota izsmelta",
+      "budget": "transkripcijas budžets izsmelts",
+      "provider_error": "robotu pakalpojums neatbildēja vai atteica"
     }
   },
   "asrEditor": {
@@ -2981,7 +3003,10 @@
     "transcriptionBudgetWarning": "Izlietoti vairāk nekā 80 % no jūsu mēneša transkripcijas budžeta. Kad tas būs izlietots, jaunie ieraksti līdz nākamā mēneša sākumam netiks transkribēti.",
     "transcriptionBudgetReached": "Jūsu mēneša transkripcijas budžets ir izlietots. Jaunie ieraksti līdz nākamā mēneša sākumam netiek transkribēti. Lai saņemtu vairāk, sazinieties ar administratoru.",
     "recordingShared": "{{name}} kopīgoja ar jums ierakstu „{{title}}”.",
-    "recordingsShared": "{{name}} kopīgoja ar jums ierakstus ({{count}})."
+    "recordingsShared": "{{name}} kopīgoja ar jums ierakstus ({{count}}).",
+    "meetingBotAsked": "{{name}} lūdz jūsu {{platform}} sapulces ierakstu. Atbildēt varat apstrādes rindā.",
+    "meetingBotAccepted": "Jūsu lūgums pēc {{platform}} sapulces ieraksta tika pieņemts.",
+    "meetingBotDeclined": "Jūsu lūgums pēc {{platform}} sapulces ieraksta tika noraidīts."
   },
   "preferences": {
     "keyboard": "Tastatūra",
@@ -4514,6 +4539,9 @@
       "not_configured": "Sapulču roboti šajā serverī nav iestatīti.",
       "limit_user": "Jums jau ir sapulču robots kādā sapulcē. Pagaidiet, līdz tas to pamet.",
       "limit_instance": "Visi šī servera sapulču roboti ir sapulcēs. Mēģiniet vēlāk.",
+      "bot_in_meeting": "Šajā sapulcē jau ir robots.",
+      "bot_already_sent": "Jūs jau esat pieprasījis robotu šai sapulcei.",
+      "bot_leaving": "Robots pašlaik pamet šo sapulci. Mēģiniet vēlreiz pēc minūtes.",
       "quota": "Jūsu krātuve ir pilna. Atbrīvojiet vietu, pirms ierakstāt sapulci.",
       "budget": "Jūsu šī mēneša transkripcijas budžets ir izlietots.",
       "invalid_name": "Robota nosaukumā jābūt vārdam, piemēram, \"ieraksts\". Teams tajā drīkst būt tikai burti, cipari, atstarpes un - ' . _ @.",
@@ -4533,7 +4561,12 @@
       "calendar_meeting_not_found": "Šīs sapulces nav jūsu kalendāra sarakstā.",
       "invalid_calendar_mode": "Nezināma sapulču izvēle.",
       "invalid_calendar_keyword": "Atslēgvārdā var būt ne vairāk kā 50 rakstzīmes.",
-      "invalid_calendar_choice": "Sapulces izvēlei jābūt auto, on vai off."
+      "invalid_calendar_choice": "Sapulces izvēlei jābūt auto, on vai off.",
+      "bot_ask_first": "Šajā sapulcē jau ir robots.",
+      "bot_request_waiting": "Jūs jau palūdzāt šīs sapulces ierakstu.",
+      "bot_request_declined": "Jūsu lūgums pēc šīs sapulces ieraksta tika noraidīts.",
+      "bot_request_answered": "Uz šo lūgumu jau ir atbildēts, vai tas ir atsaukts.",
+      "invalid_answer": "Atbildei jābūt pieņemt vai noraidīt."
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",
@@ -5087,13 +5120,18 @@
     "consent": "Ir spēkā likumi par ierakstīšanu un sapulces noteikumi. Sapulce var paturēt robotu uzgaidāmajā telpā vai to noraidīt.",
     "start": "Sākt",
     "started": "Robots pievienojas sapulcei.",
+    "join": "Pievienoties pieprasījumam",
+    "joinHelp": "Varat pievienoties pieprasījumam. Sapulce tiek ierakstīta vienu reizi, un arī jūs saņemsiet ierakstu.",
+    "joined": "Jūs pievienojāties pieprasījumam. Ierakstu saņemsiet pēc sapulces.",
     "doneToast": "{{title}} ir jūsu ierakstos.",
+    "sharedToast": "{{title}} ir ierakstīta. Ieraksts ir kopīgots ar jums.",
     "failedToast": "Robots nevarēja ierakstīt {{title}}.",
     "groupTitle": "Sapulces",
     "queueCount": "{{count}} sapulce",
     "queueCountPlural": "{{count}} sapulces",
     "elapsed": "Ieraksta ilgums",
     "leave": "Pamest sapulci",
+    "released": "Jūs pametāt sapulci",
     "openRecording": "Atvērt ierakstu",
     "view": {
       "open": "Atvērt sapulces skatu",
@@ -5102,17 +5140,23 @@
       "joiningHint": "Robots pievienojas sapulcei.",
       "waitingHint": "Ielaidiet „{{name}}” sapulcē, lai sāktu ierakstu.",
       "leavingHint": "Robots atstāj sapulci.",
+      "releasedHint": "Jūs pametāt sapulci. Robots paliek pārējiem, kas to pieprasīja. Ierakstu saņemsiet pēc sapulces.",
       "processingHint": "Sapulce ir beigusies. Ieraksts tiek apstrādāts.",
       "doneHint": "Ieraksts ir gatavs.",
+      "sharedHint": "Ieraksts ir gatavs un kopīgots ar jums.",
       "notesSaving": "Saglabā…",
       "notesSaved": "Saglabāts",
       "notesError": "Piezīmes neizdevās saglabāt. Tās tiks saglabātas ar nākamo izmaiņu.",
-      "notesClosed": "Piezīmes ir ierakstā."
+      "notesClosed": "Piezīmes ir ierakstā.",
+      "askedHint": "Tiek gaidīta tās personas atbilde, kas nosūtīja robotu.",
+      "declinedHint": "Jūsu lūgums tika noraidīts. Ierakstu jūs nesaņemsiet.",
+      "unansweredHint": "Jūsu lūgums beidzās bez atbildes."
     },
     "untitled": "{{platform}} sapulce",
     "leaveConfirm": {
       "title": "Pamest sapulci?",
       "message": "Robots pamet {{title}}. Līdz šim ierakstītais audio tiek saglabāts.",
+      "messageShared": "Jūs atsakāties no pieprasījuma sapulcei {{title}}. Robots paliek pārējiem, kas to pieprasīja, un ierakstu jūs tik un tā saņemsiet.",
       "stay": "Palikt"
     },
     "state": {
@@ -5123,7 +5167,10 @@
       "processing": "Apstrādā",
       "done": "Gatavs",
       "failed": "Neizdevās",
-      "unknown": "Nezināms stāvoklis"
+      "unknown": "Nezināms stāvoklis",
+      "asked": "Gaida atbildi",
+      "declined": "Noraidīts",
+      "unanswered": "Nav atbildēts"
     },
     "failure": {
       "notAdmitted": "Netika uzņemts sapulcē",
@@ -5139,6 +5186,9 @@
       "not_configured": "Nav iestatīts neviens sapulču robotu pakalpojums.",
       "limit_user": "Jums jau ir robots sapulcē. Pagaidiet, līdz tas to pamet.",
       "limit_instance": "Visi šī servera sapulču roboti ir aizņemti. Mēģiniet vēlāk.",
+      "bot_in_meeting": "Šajā sapulcē jau ir robots.",
+      "bot_already_sent": "Jūs jau esat pieprasījis robotu šai sapulcei.",
+      "bot_leaving": "Robots pašlaik pamet šo sapulci. Mēģiniet vēlreiz pēc minūtes.",
       "quota": "Jūsu krātuve ir pilna. Izdzēsiet ierakstus, lai atbrīvotu vietu.",
       "budget": "Jūsu ikmēneša transkripcijas budžets ir izlietots.",
       "invalid_name": "Serveris nepieņēma robota nosaukumu.",
@@ -5146,7 +5196,31 @@
       "unsupported_host": "Šī pakalpojuma saites netiek atbalstītas.",
       "provider_error": "Sapulču robotu pakalpojums neatbildēja. Mēģiniet vēlāk.",
       "generic": "Robotu neizdevās palaist.",
-      "network": "Nav savienojuma ar serveri."
+      "network": "Nav savienojuma ar serveri.",
+      "bot_ask_first": "Šajā sapulcē jau ir robots.",
+      "bot_request_waiting": "Jūs jau palūdzāt šīs sapulces ierakstu.",
+      "bot_request_declined": "Jūsu lūgums pēc šīs sapulces ieraksta tika noraidīts.",
+      "bot_request_answered": "Uz šo lūgumu jau ir atbildēts, vai tas ir atsaukts."
+    },
+    "ask": "Lūgt ierakstu",
+    "askHelp": "Varat lūgt ierakstu. Persona, kas nosūtīja robotu, izlemj, vai jūs to saņemsiet.",
+    "asked": "Jūs palūdzāt ierakstu.",
+    "withdraw": "Atsaukt",
+    "question": {
+      "text": "{{name}} lūdz ierakstu",
+      "group": "Ierakstu pieprasījumi",
+      "accept": "Pieņemt",
+      "decline": "Noraidīt",
+      "accepted": "{{name}} saņem ierakstu.",
+      "declined": "{{name}} nesaņem ierakstu.",
+      "count": "Pieprasījumi: {{count}}"
+    },
+    "people": {
+      "title": "Citas personas",
+      "accepted": "Saņem ierakstu",
+      "asked": "Lūdz ierakstu",
+      "declined": "Noraidīts",
+      "unanswered": "Nav atbildēts"
     }
   },
   "meetingCalendar": {
@@ -5198,7 +5272,9 @@
       "notAccepted": "Bez robota: uzaicinājums nav pieņemts",
       "noLink": "Nav sapulces saites",
       "seriesPaused": "Apturēts: robots trīs reizes pēc kārtas netika ielaists",
-      "retrying": "Robots vēl nevarēja pievienoties; Speakr mēģina vēlreiz"
+      "retrying": "Robots vēl nevarēja pievienoties; Speakr mēģina vēlreiz",
+      "waiting": "Gaida atbildi",
+      "mayLackBot": "Robots var nebūt pieejams: citas sapulces tajā pašā laikā"
     },
     "state": {
       "sent": "Robots nosūtīts",
@@ -5209,7 +5285,11 @@
     },
     "reason": {
       "late": "sākums jau bija pagājis",
-      "bot_removed": "robots vairs nav zināms"
+      "bot_removed": "robots vairs nav zināms",
+      "bot_leaving": "robots tobrīd pameta sapulci",
+      "request_waiting": "robotu nosūtīja cita persona",
+      "request_declined": "jūsu lūgums pēc ieraksta tika noraidīts",
+      "request_unanswered": "uz jūsu lūgumu pēc ieraksta netika atbildēts"
     },
     "resume": "Atsākt sēriju",
     "loadError": "Kalendāru nevarēja ielādēt.",

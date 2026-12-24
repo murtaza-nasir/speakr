@@ -14,6 +14,8 @@ import { formatElapsed } from './queue-view.js';
 
 /** The list of bots is asked for every 5 s while a bot is active. */
 export const POLL_MS = 5000;
+/** The wait while somebody may ask for a recording or answer a request. */
+export const SLOW_POLL_MS = 60000;
 /** The platform of a typed link is asked for after a pause in typing. */
 export const DETECT_DELAY_MS = 400;
 /** The longest bot name the form accepts. */
@@ -60,20 +62,34 @@ export function platformList(platforms) {
 
 export const ACTIVE_STATES = ['joining', 'waiting_room', 'recording', 'leaving', 'processing'];
 export const ENDED_STATES = ['done', 'failed'];
+/** The states of a request for the recording of a bot another person sent. */
+export const REQUEST_STATES = ['asked', 'declined', 'unanswered'];
 
 /** A bot that is still in the meeting or whose audio is still on its way. */
 export function isActive(bot) {
     return !!bot && ACTIVE_STATES.includes(bot.state);
 }
 
-/** A bot that can be told to leave: it is in the meeting or waits to be let in. */
+/** A bot that can be told to leave: it is in the meeting or waits to be let in, and the user has not left it. */
 export function canLeave(bot) {
-    return !!bot && ['joining', 'waiting_room', 'recording'].includes(bot.state);
+    return !!bot && !bot.released && ['joining', 'waiting_room', 'recording'].includes(bot.state);
+}
+
+/** Another person sent the bot, and the user has not been accepted. */
+export function isRequest(bot) {
+    return !!bot && REQUEST_STATES.includes(bot.state);
+}
+
+/** The open questions of the bots this user answers: { bot, request_id, name } each. */
+export function openQuestions(bots) {
+    return (Array.isArray(bots) ? bots : []).filter(bot => bot && bot.can_answer)
+        .flatMap(bot => (bot.people || []).filter(person => person.status === 'asked')
+            .map(person => ({ bot, request_id: person.request_id, name: person.name })));
 }
 
 /** The translation key of a state: meetingBot.state.<state>. */
 export function stateKey(state) {
-    return [...ACTIVE_STATES, ...ENDED_STATES].includes(state)
+    return [...ACTIVE_STATES, ...ENDED_STATES, ...REQUEST_STATES].includes(state)
         ? `meetingBot.state.${state}` : 'meetingBot.state.unknown';
 }
 
@@ -81,7 +97,7 @@ export function stateKey(state) {
 export function stateTone(state) {
     if (state === 'recording') return 'proc';
     if (state === 'done') return 'ok';
-    if (state === 'failed') return 'error';
+    if (state === 'failed' || state === 'declined') return 'error';
     return 'info';
 }
 
@@ -113,7 +129,9 @@ export function failureKey(reason) {
 }
 
 // The codes of a refused POST /api/meeting-bots or /detect.
-const ERROR_CODES = ['not_allowed', 'not_configured', 'limit_user', 'limit_instance', 'quota', 'budget',
+const ERROR_CODES = ['not_allowed', 'not_configured', 'limit_user', 'limit_instance',
+    'bot_in_meeting', 'bot_already_sent', 'bot_leaving',
+    'bot_ask_first', 'bot_request_waiting', 'bot_request_declined', 'bot_request_answered', 'quota', 'budget',
     'invalid_name', 'invalid_url', 'unsupported_host', 'provider_error'];
 
 /** The translation key of a refusal code, or null for a code not known here. */
@@ -209,22 +227,32 @@ export { formatElapsed };
  * The bots shown as cards on the queue panel, newest first as the server
  * lists them: every active bot, and an ended one that was seen active in
  * this page or ended less than RECENT_END_MS ago, until it is removed.
+ * A request that waits for its answer is shown; one that was declined or
+ * ended without an answer is treated like an ended bot.
  * The rest of the 7-day history is not shown on the panel.
  */
 export function cardsToShow(bots, { nowMs = Date.now(), seen = new Set(), dismissed = new Set(),
     parseInstant = Date.parse, recentMs = RECENT_END_MS } = {}) {
     return (Array.isArray(bots) ? bots : []).filter((bot) => {
         if (!bot || dismissed.has(bot.id)) return false;
-        if (isActive(bot)) return true;
+        if (isActive(bot) || bot.state === 'asked') return true;
         if (seen.has(bot.id)) return true;
-        const ended = bot.ended_at ? parseInstant(bot.ended_at) : NaN;
+        const at = isRequest(bot) ? bot.created_at : bot.ended_at;
+        const ended = at ? parseInstant(at) : NaN;
         return Number.isFinite(ended) && nowMs - ended < recentMs;
     });
 }
 
-/** The list is polled while the feature is on, the tab is in front, and a bot is active. */
-export function shouldPoll({ enabled, visible, bots }) {
-    return !!enabled && !!visible && (Array.isArray(bots) ? bots : []).some(isActive);
+/**
+ * The wait before the list is asked for again, or null: the feature is off,
+ * the tab is in the background, or nothing can change. Slow while no bot is
+ * active but a request may be answered, or somebody may ask for a recording.
+ */
+export function pollDelay({ enabled, visible, bots }) {
+    const list = Array.isArray(bots) ? bots : [];
+    if (!enabled || !visible) return null;
+    if (list.some(isActive)) return POLL_MS;
+    return list.some(bot => bot && (bot.state === 'asked' || bot.can_answer)) ? SLOW_POLL_MS : null;
 }
 
 /** The bots that ended since the previous list: ids active before and ended now. */

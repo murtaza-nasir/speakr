@@ -134,9 +134,9 @@ def _audit_public_link(event, share):
                  dedup=audit.DEDUP_VIEW, dedup_extra=f's{share.id}{audit.stamp(share.created_at)}')
 
 
-def _audit_internal_share(action, share, old=None, cascade=False):
+def _audit_internal_share(action, share, old=None, cascade=False, **actor):
     """share.internal.created, .changed or .revoked, in the transaction of the
-    share. The caller commits."""
+    share. The caller commits. actor: actor_kind, where it is not the caller."""
     recording = db.session.get(Recording, share.recording_id)
     details = {'share_id': share.id}
     if action != 'revoked':
@@ -147,7 +147,18 @@ def _audit_internal_share(action, share, old=None, cascade=False):
         details['cascade'] = True
     audit.record_in_tx(f'share.internal.{action}', recording_id=share.recording_id,
                        recording_owner_id=recording.user_id if recording is not None else None,
-                       target_user_id=share.shared_with_user_id, details=details)
+                       target_user_id=share.shared_with_user_id, details=details, **actor)
+
+
+def share_as_owner(recording, user_id, can_edit=False, can_reshare=False):
+    """Share recording with user_id in the name of its owner, for a share that
+    Speakr makes by itself (the recording of a meeting bot). The owner changes
+    and ends it like one made by hand. The caller has checked that sharing is
+    on. No commit."""
+    share = _add_manual_share(recording.id, user_id, can_edit, can_reshare, granted_by=recording.user_id)
+    db.session.flush()
+    _audit_internal_share('created', share, actor_kind='system')
+    return share
 
 
 def revoke_share(share):
@@ -546,22 +557,24 @@ def _valid_identifier(value):
     return isinstance(value, str) and 0 < len(value.strip()) <= MAX_IDENTIFIER_LENGTH
 
 
-def _add_manual_share(recording_id, user_id, can_edit, can_reshare):
+def _add_manual_share(recording_id, user_id, can_edit, can_reshare, granted_by=None):
     """Add a manual share and put the recording in the recipient's inbox. A
     share by the owner ends the limit the owner had set on group shares.
+    granted_by: the id of the user who shares, the current user by default.
 
     The caller has already checked access and the permission ceiling. Does not
     commit.
     """
+    granted_by = current_user.id if granted_by is None else granted_by
     share = InternalShare(
         recording_id=recording_id,
-        owner_id=current_user.id,
+        owner_id=granted_by,
         shared_with_user_id=user_id,
         can_edit=can_edit,
         can_reshare=can_reshare
     )
     db.session.add(share)
-    if is_owner(db.session.get(Recording, recording_id), current_user):
+    if is_owner(db.session.get(Recording, recording_id), granted_by):
         limit_member(recording_id, user_id, None)
 
     state = SharedRecordingState.query.filter_by(

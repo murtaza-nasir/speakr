@@ -146,6 +146,7 @@ REQUESTS = {
     "inquire.download_inquire_conversation": {"json": {"messages": [{"role": "user", "content": "What?"}]}},
     "inquire.inquire_chat": {"json": {"message": "What?", "filter_tags": ["{tag}"]}},
     "inquire.inquire_search": {"json": {"query": "budget", "filter_tags": ["{tag}"]}},
+    "meeting_bots.answer_meeting_question": {"json": {"request_id": "{bot_question}", "accept": True}},
     "meeting_bots.detect_meeting_platform": {"json": {"url": "https://zoom.us/j/123456789"}},
     "meeting_bots.save_meeting_bot_preferences": {"json": {"bot_name": "New recorder", "notice": False}},
     "meeting_bots.save_meeting_notes": {"json": {"notes": "new"}},
