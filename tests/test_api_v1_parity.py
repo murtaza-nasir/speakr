@@ -12,7 +12,7 @@ from src.models import Recording, User
 @pytest.fixture(autouse=True)
 def _restore_parity_system_settings():
     from src.models import SystemSetting
-    keys = ('enable_attachments', 'enable_internal_sharing')
+    keys = ('enable_attachments', 'enable_internal_sharing', 'registration_requires_approval')
     with flask_app.app_context():
         prev = {k: SystemSetting.get_setting(k) for k in keys}
     try:
@@ -58,6 +58,7 @@ def test_native_password_login_mints_bearer_token(client):
             email='androidtester@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()
@@ -84,13 +85,14 @@ def test_native_password_login_mints_bearer_token(client):
     assert caps.get_json()['features']['native_auth'] is True
 
 
-def _native_login_user(username):
+def _native_login_user(username, approved=True):
     with flask_app.app_context():
         u = User(
             username=username,
             email=f'{username}@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=approved,
         )
         db.session.add(u)
         db.session.commit()
@@ -118,6 +120,66 @@ def test_native_login_defaults_are_unchanged(client):
         assert minted['expires_at'] is None and minted['scopes'] == ['full']
         headers = {'Authorization': f"Bearer {answer['token']}"}
         assert client.get('/api/v1/users/me', headers=headers).status_code == 200
+
+
+def test_native_login_refuses_a_pending_approval_account(client, monkeypatch):
+    """With REGISTRATION_REQUIRES_APPROVAL on, an unapproved account gets
+    403 pending_approval and no token is minted; an approved one signs in."""
+    from src.models import APIToken
+    from src.utils import system_settings
+    monkeypatch.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
+    with flask_app.app_context():
+        # No saved value, so the .env value applies; the autouse fixture
+        # above puts the saved row back afterwards.
+        system_settings.save('registration_requires_approval', None)
+        pending_id = _native_login_user('natpending1', approved=False)
+        approved_id = _native_login_user('natapproved1', approved=True)
+        assert APIToken.query.filter_by(user_id=pending_id).count() == 0
+
+    resp = client.post('/api/v1/auth/login', json={
+        'username': 'natpending1', 'password': 'fixture-value-not-a-credential',
+    })
+    assert resp.status_code == 403, resp.get_json()
+    assert resp.get_json()['code'] == 'pending_approval'
+    assert 'token' not in resp.get_json()
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=pending_id).count() == 0
+
+    ok = client.post('/api/v1/auth/login', json={
+        'username': 'natapproved1', 'password': 'fixture-value-not-a-credential',
+    })
+    assert ok.status_code == 201, ok.get_json()
+    assert ok.get_json()['token']
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=approved_id).count() == 1
+
+
+def test_native_sso_exchange_refuses_a_pending_approval_account(client, monkeypatch):
+    """A native SSO code issued for an account that is pending approval is
+    refused at exchange (403 pending_approval) and mints no token."""
+    import base64
+    import hashlib
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+    from src.utils import system_settings
+    monkeypatch.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
+    verifier = 'f' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+    redirect_uri = 'io.github.murtazanasir.speakr:/oauth2redirect'
+    with flask_app.app_context():
+        system_settings.save('registration_requires_approval', None)
+        user_id = _native_login_user('natssopend1', approved=False)
+        code = issue_native_sso_code(user_id, challenge, redirect_uri)
+        assert APIToken.query.filter_by(user_id=user_id).count() == 0
+
+    resp = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': redirect_uri,
+    })
+    assert resp.status_code == 403, resp.get_json()
+    assert resp.get_json()['code'] == 'pending_approval'
+    assert 'token' not in resp.get_json()
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=user_id).count() == 0
 
 
 def test_native_login_honors_requested_scopes(client):
@@ -349,6 +411,7 @@ def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client)
             email='parityuser@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()
@@ -417,6 +480,7 @@ def test_native_sso_pkce_exchange_security(client, monkeypatch):
             email='ssopkce@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()
@@ -520,12 +584,14 @@ def test_v1_internal_shares_canonical_lifecycle(client):
             email='shareowner@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         guest = User(
             username='shareguest',
             email='shareguest@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add_all([owner, guest])
         db.session.commit()
@@ -580,6 +646,7 @@ def test_v1_templates_all_kinds_and_openapi_lockstep(client):
             email='specuser@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()
@@ -616,6 +683,7 @@ def test_v1_templates_refuse_a_kind_of_only_spaces(client):
             email='blankkinduser@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()
@@ -653,6 +721,7 @@ def test_v1_delete_template_ignores_json_body_kind(client):
             email='delkinduser@example.com',
             password=bcrypt.generate_password_hash('fixture-value-not-a-credential').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()
@@ -680,6 +749,7 @@ def test_v1_sprints_2_to_4_canonical_delegates(client):
             email='s24user@example.com',
             password=bcrypt.generate_password_hash('Pass1234!').decode('utf-8'),
             email_verified=True,
+            approved=True,
         )
         db.session.add(u)
         db.session.commit()

@@ -203,6 +203,14 @@ def registration_allowed_domains() -> list:
     return [d.strip().lower() for d in domains.split(',') if d.strip()]
 
 
+def registration_requires_approval() -> bool:
+    """Whether new accounts need administrator approval before they can sign in
+    (REGISTRATION_REQUIRES_APPROVAL). Read per request, like registration_enabled().
+    """
+    from src.utils import system_settings
+    return bool(system_settings.get('registration_requires_approval'))
+
+
 def is_registration_domain_allowed(email: str) -> bool:
     """Check if email domain is allowed for registration.
 
@@ -306,7 +314,8 @@ def register():
             username=form.username.data,
             email=form.email.data,
             password=hashed_password,
-            email_verified=email_verified
+            email_verified=email_verified,
+            approved=not registration_requires_approval()
         )
         from src.services.storage_quota import default_quota_mb
         user.storage_quota_mb = default_quota_mb()
@@ -329,7 +338,10 @@ def register():
                 flash(translate('server.flash.accountCreatedVerificationFailed'), 'warning')
                 return redirect(url_for('auth.login'))
 
-        flash(translate('server.flash.accountCreated'), 'success')
+        if not user.approved:
+            flash(translate('server.flash.accountCreatedPendingApproval'), 'warning')
+        else:
+            flash(translate('server.flash.accountCreated'), 'success')
         return redirect(url_for('auth.login'))
 
     return render_template('register.html', title='Register', form=form)
@@ -380,6 +392,8 @@ def ldap_refusal_message(refusal):
     gets the general message."""
     if refusal == ldap_signin.REFUSAL_GROUP:
         return translate('server.flash.ldapGroupNotAllowed')
+    if refusal == ldap_signin.REFUSAL_PENDING:
+        return translate('server.flash.loginPendingApproval')
     if refusal == ldap_signin.REFUSAL_ACCOUNT:
         return translate('server.flash.ldapSignInRefused')
     return None
@@ -459,6 +473,9 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
     if is_email_verification_required() and not user.email_verified:
         _audit_login_failed(user, 'unverified_email')
         return user, 'unverified_email'
+    if registration_requires_approval() and not user.approved:
+        _audit_login_failed(user, 'pending_approval')
+        return user, 'pending_approval'
     return user, None
 
 
@@ -488,6 +505,8 @@ def login():
                                  email=user.email,
                                  action='verification_required',
                                  show_resend=True)
+        elif refusal == 'pending_approval':
+            flash(translate('server.flash.loginPendingApproval'), 'warning')
         elif ldap_refusal_message(refusal):
             flash(ldap_refusal_message(refusal), 'danger')
         elif refusal is not None:
@@ -668,6 +687,11 @@ def sso_callback():
         current_app.logger.warning(f"SSO login error: {e}")
         _audit_login_failed(None, 'sso_error', method='sso')
         flash(translate('server.flash.ssoLoginIncomplete'), 'danger')
+        return redirect(url_for('auth.login'))
+
+    if registration_requires_approval() and not user.approved:
+        _audit_login_failed(user, 'pending_approval', method='sso')
+        flash(translate('server.flash.loginPendingApproval'), 'warning')
         return redirect(url_for('auth.login'))
 
     # SSO_ADMIN_GROUPS (#839): the admin right follows the group claim of

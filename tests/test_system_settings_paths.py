@@ -35,6 +35,7 @@ app.config['TESTING'] = True
 TOUCHED = ('enable_attachments', 'max_attachment_size_mb', 'max_attachments_per_recording',
            'allowed_attachment_extensions',
            'enable_internal_sharing', 'enable_public_sharing', 'allow_registration',
+           'registration_requires_approval',
            'session_idle_timeout_minutes', 'max_concurrent_uploads', 'user_search_scope',
            'asr_timeout_seconds', 'default_auto_summarization', 'llm_config_json', 'asr_config_json')
 
@@ -313,6 +314,42 @@ def test_registration_reads_a_saved_switch_like_every_other_reader(admin, clean_
     assert _read(registration_enabled) is True
     assert _read(lambda: system_settings.get('allow_registration')) is True
     assert _listed(admin, 'allow_registration')['value'] == '1'
+
+
+def test_registration_requires_approval_reads_env_default_and_a_saved_one(clean_env):
+    """Unset, the declared default (off) applies; .env true turns it on, and a
+    saved '1' reads as on like every other switch."""
+    from src.api.auth import registration_requires_approval
+    assert _read(registration_requires_approval) is False
+    assert _read(lambda: system_settings.get('registration_requires_approval')) is False
+    clean_env.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
+    assert _read(registration_requires_approval) is True
+    assert _read(lambda: system_settings.get('registration_requires_approval')) is True
+    clean_env.setenv('REGISTRATION_REQUIRES_APPROVAL', 'false')
+    with app.app_context():
+        # A row saved by an earlier version, which stored the text as sent.
+        SystemSetting.set_setting('registration_requires_approval', '1', None, 'boolean')
+    assert _read(registration_requires_approval) is True
+    assert _read(lambda: system_settings.get('registration_requires_approval')) is True
+
+
+def test_registration_requires_approval_admin_save_and_list_round_trip(admin, clean_env):
+    from src.api.auth import registration_requires_approval
+    clean_env.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
+    assert _save(admin, 'registration_requires_approval', False).status_code == 200
+    assert _listed(admin, 'registration_requires_approval')['value'] == 'false'
+    assert _read(registration_requires_approval) is False
+    assert _save(admin, 'registration_requires_approval', True).status_code == 200
+    assert _listed(admin, 'registration_requires_approval')['value'] == 'true'
+    assert _read(registration_requires_approval) is True
+    assert _read(lambda: system_settings.get('registration_requires_approval')) is True
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key='registration_requires_approval').first()
+        assert (row.value, row.setting_type) == ('true', 'boolean')
+    assert _save(admin, 'registration_requires_approval', '').status_code == 200
+    assert _listed(admin, 'registration_requires_approval')['value'] == 'true'
+    assert _listed(admin, 'registration_requires_approval')['source'] == 'env'
+    assert _read(registration_requires_approval) is True
 
 
 @pytest.mark.parametrize('env, expected', [('', False), ('  ', False), ('true', True), (' TRUE ', True),

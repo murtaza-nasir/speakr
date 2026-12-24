@@ -30,8 +30,9 @@ from ldap3.core.exceptions import LDAPSocketOpenError
 
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin
-from src.models import APIToken, LoginFailure, PendingLoginFailure, User
+from src.models import APIToken, LoginFailure, PendingLoginFailure, SystemSetting, User
 from src.services import audit
+from src.utils import system_settings
 from tests.audit_log_support import max_id as _max_id, reset_audit_settings, rows_after
 from tests.ldap_support import LDAP_NAMES, clear_ldap_env, get_user, remove_accounts, sign_in
 
@@ -95,6 +96,22 @@ def directory(monkeypatch):
     return mock
 
 
+@pytest.fixture
+def approval_required(monkeypatch):
+    """REGISTRATION_REQUIRES_APPROVAL on through .env, with no saved value.
+    The saved row is put back afterwards."""
+    monkeypatch.setenv("REGISTRATION_REQUIRES_APPROVAL", "true")
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key="registration_requires_approval").first()
+        saved = row.value if row else None
+        system_settings.save("registration_requires_approval", None)
+    try:
+        yield
+    finally:
+        with app.app_context():
+            system_settings.save("registration_requires_approval", saved)
+
+
 @pytest.fixture(autouse=True)
 def _clean():
     """The audit log is on; accounts at ldap.test are removed afterwards."""
@@ -123,6 +140,7 @@ def _no_ldap_settings_of_the_host(monkeypatch):
 
 def _local(email=None, password=LOCAL_PASSWORD, **extra):
     """A Speakr account; returns its id."""
+    extra.setdefault("approved", True)
     s = uuid.uuid4().hex[:8]
     with app.app_context():
         user = User(username=f"ld_{s}", email=email or f"ld_{s}@ldap.test",
@@ -913,6 +931,55 @@ def test_an_account_is_refused_after_removal_from_the_groups(directory, monkeypa
     assert _auth(uid_attr, PASSWORD) == (uid, ldap_signin.REFUSAL_GROUP, "ldap")
 
 
+# --- Accounts pending administrator approval ------------------------------------
+
+def test_first_sign_in_creates_a_pending_account_and_refuses_it(directory, monkeypatch, approval_required):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", f"cn=speakr-admins,{GROUPS}")
+    uid_attr, _email, ldap_id = directory.add(groups=[f"cn=speakr-admins,{GROUPS}"])
+    uid, refusal, method = _auth(uid_attr, PASSWORD)
+    assert (refusal, method) == (ldap_signin.REFUSAL_PENDING, "ldap")
+    assert refusal == "pending_approval"
+    user = _by_ldap_id(ldap_id)
+    assert user is not None and user.id == uid
+    assert user.approved is False and user.password is None
+    # The admin mapping did not run for the refused sign-in.
+    assert user.is_admin is False
+    # A second sign-in meets the same account, still pending.
+    assert _auth(uid_attr, PASSWORD) == (uid, ldap_signin.REFUSAL_PENDING, "ldap")
+
+
+def test_pending_linked_account_is_refused_without_a_profile_or_admin_change(directory, monkeypatch, approval_required):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", f"cn=speakr-admins,{GROUPS}")
+    uid_attr, entry_email, ldap_id = directory.add(cn="New Name", groups=[f"cn=speakr-admins,{GROUPS}"])
+    uid = _local(name="Old Name", ldap_id=ldap_id, approved=False, password=None)
+    old_email = _get(uid).email
+    assert _auth(uid_attr, PASSWORD) == (uid, ldap_signin.REFUSAL_PENDING, "ldap")
+    user = _get(uid)
+    assert user.name == "Old Name" and user.email == old_email and user.email != entry_email
+    assert user.ldap_id == ldap_id and user.is_admin is False and user.approved is False
+
+
+def test_pending_email_account_is_refused_without_being_linked(directory, monkeypatch, approval_required):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", f"cn=speakr-admins,{GROUPS}")
+    uid = _local(name="Old Name", approved=False)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.session_version = 3
+        db.session.add(APIToken(user_id=uid, token_hash=uuid.uuid4().hex * 2, name="before"))
+        db.session.commit()
+    old_email = _get(uid).email
+    old_password = _get(uid).password
+    uid_attr, _email, ldap_id = directory.add(mail=old_email, cn="New Name",
+                                              groups=[f"cn=speakr-admins,{GROUPS}"])
+    assert _auth(uid_attr, PASSWORD) == (uid, ldap_signin.REFUSAL_PENDING, "ldap")
+    user = _get(uid)
+    assert user.ldap_id is None and _by_ldap_id(ldap_id) is None
+    assert user.password == old_password and user.name == "Old Name"
+    assert user.session_version == 3 and user.is_admin is False and user.approved is False
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 1
+
+
 def test_a_wrong_password_does_not_tell_the_group_result(directory, monkeypatch):
     monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "staff")
     outside, _e, _id = directory.add(groups=[f"cn=guests,{GROUPS}"])
@@ -1182,6 +1249,27 @@ def test_web_sign_in_messages(directory, monkeypatch):
     # A wrong password with the group rule on gets the general message.
     resp = client.post("/login", data={"email": uid_attr, "password": "wrong-guess"})
     assert failed in resp.get_data(as_text=True) and not_allowed not in resp.get_data(as_text=True)
+
+
+def test_pending_approval_web_and_api_sign_in(directory, approval_required):
+    uid_attr, _email, ldap_id = directory.add()
+    from src.utils.localization import translate
+    with app.test_request_context():
+        pending = translate("server.flash.loginPendingApproval")
+    client = app.test_client()
+    resp = client.post("/login", data={"email": uid_attr, "password": PASSWORD})
+    assert resp.status_code == 200
+    assert pending in resp.get_data(as_text=True)
+    assert _signed_in_as(client) is None
+    user = _by_ldap_id(ldap_id)
+    assert user is not None and user.approved is False
+    user_id = user.id
+    resp = client.post("/api/v1/auth/login", json={"username": uid_attr, "password": PASSWORD})
+    assert resp.status_code == 403, resp.get_data(as_text=True)
+    assert resp.get_json()["code"] == "pending_approval"
+    assert "token" not in resp.get_json()
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=user_id).count() == 0
 
 
 def test_the_login_page_is_unchanged_with_ldap_off():

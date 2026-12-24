@@ -259,13 +259,13 @@ def test_an_account_of_the_directory_is_not_linked_to_sso(monkeypatch):
 def _state(uid):
     with app.app_context():
         u = _get(uid)
-        return u.password, u.email, bool(u.is_admin), u.sso_subject
+        return u.password, u.email, bool(u.is_admin), u.sso_subject, bool(u.approved)
 
 
 @pytest.mark.parametrize('stale_cookie', [False, True])
 def test_a_token_changes_no_sign_in(stale_cookie):
-    uid, email = _account(is_admin=True, sso_subject=f's-{uuid.uuid4().hex}')
-    other, _ = _account()
+    uid, email = _account(is_admin=True, sso_subject=f's-{uuid.uuid4().hex}', approved=False)
+    other, _ = _account(approved=False)
     token = _token(uid)
     client = app.test_client()
     if stale_cookie:
@@ -286,6 +286,8 @@ def test_a_token_changes_no_sign_in(stale_cookie):
         client.put(f'/admin/users/{other}', headers=token, json={'password': OTHER}),
         client.put(f'/admin/users/{uid}', headers=token, json={'email': 'x@evil.test'}),
         client.put(f'/admin/users/{other}', headers=token, json={'is_admin': True}),
+        client.put(f'/admin/users/{uid}', headers=token, json={'approved': True}),
+        client.put(f'/admin/users/{other}', headers=token, json={'approved': True}),
         client.post(f'/admin/users/{other}/toggle-admin', headers=token),
         client.post('/admin/users', headers=token, json={
             'username': name, 'email': f'{name}@local.test', 'password': OTHER, 'is_admin': True}),

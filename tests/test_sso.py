@@ -298,6 +298,20 @@ def _track(cleanup, user):
         cleanup["subjects"].add(user.sso_subject)
 
 
+@contextlib.contextmanager
+def _registration_requires_approval(on):
+    """Save the hot setting for the block, then put the row back."""
+    from src.models import SystemSetting
+    from src.utils import system_settings
+    row = SystemSetting.query.filter_by(key='registration_requires_approval').first()
+    saved = row.value if row else None
+    system_settings.save('registration_requires_approval', 'true' if on else 'false')
+    try:
+        yield
+    finally:
+        system_settings.save('registration_requires_approval', saved)
+
+
 def test_create_requires_sub(cleanup_users):
     with env(SSO_ALLOWED_DOMAINS=None):
         with pytest.raises(ValueError):
@@ -324,6 +338,27 @@ def test_create_new_user_from_claims(cleanup_users):
         assert user.username == preferred[:20]
         # SSO users have no local password.
         assert user.password is None
+
+
+@pytest.mark.parametrize("on, expected", [(True, False), (False, True)],
+                         ids=["approval required", "no approval required"])
+def test_new_sso_user_is_stamped_approved_by_the_setting(cleanup_users, on, expected):
+    """REGISTRATION_REQUIRES_APPROVAL on: a newly provisioned SSO account is
+    pending (approved False); off: it is approved at once."""
+    sub = "sub-" + uuid.uuid4().hex
+    email = "stamp" + uuid.uuid4().hex[:8] + "@example.com"
+    preferred = "stamp" + uuid.uuid4().hex[:6]
+    with _registration_requires_approval(on), env(
+            SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Keycloak",
+            SSO_DEFAULT_USERNAME_CLAIM="preferred_username",
+            SSO_DEFAULT_NAME_CLAIM="name", SSO_AUTO_REGISTER="true"):
+        user = sso.create_or_update_sso_user({
+            "sub": sub, "email": email, "email_verified": True,
+            "preferred_username": preferred, "name": "Stamp Test",
+        })
+        _track(cleanup_users, user)
+        db.session.refresh(user)
+        assert user.approved is expected
 
 
 def test_second_call_same_subject_updates_not_duplicates(cleanup_users):

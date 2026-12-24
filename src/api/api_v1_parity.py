@@ -644,6 +644,9 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         user = db.session.get(User, user_id)
         if not user:
             return jsonify({'error': translate('server.flash.userNotFound'), 'code': 'invalid_sso_code'}), 401
+        from src.utils import system_settings
+        if system_settings.get('registration_requires_approval') and not user.approved:
+            return jsonify({'error': translate('server.flash.loginPendingApproval'), 'code': 'pending_approval'}), 403
         return _issue_native_token_response(user, token_name, method='sso',
                                             expires_in_days=expires_in_days, scopes_value=scopes_value)
 
@@ -675,6 +678,8 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
             return jsonify({'error': translate('server.flash.passwordLoginDisabled'), 'code': 'password_login_disabled'}), 403
         if refusal == 'unverified_email':
             return jsonify({'error': translate('server.flash.verificationLinkInvalid'), 'code': 'email_not_verified'}), 403
+        if refusal == 'pending_approval':
+            return jsonify({'error': translate('server.flash.loginPendingApproval'), 'code': 'pending_approval'}), 403
         if ldap_refusal_message(refusal):
             return jsonify({'error': ldap_refusal_message(refusal), 'code': refusal}), 403
         if refusal is not None:

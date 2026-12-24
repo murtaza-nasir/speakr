@@ -288,7 +288,7 @@ The budget checks of an ordinary request apply. For a user over the monthly toke
 9. Place the data volume (`/data/uploads`, `/data/instance`), the database and the backups on encrypted disks or volumes. No data is encrypted by the application.
 10. Keep `LOG_LEVEL` at `INFO` or higher, and set a size limit and a retention period for the container logs. At `INFO`, a file is named without its original file name; the remaining case, the text of a system error, is described under [Logs](#logs).
 11. Set `ENABLE_PUBLIC_SHARING=false`. Existing public links are then answered with `404`.
-12. Set `ALLOW_REGISTRATION=false`. Use `ENABLE_SSO=true` with `SSO_DISABLE_PASSWORD_LOGIN=true` when the institution has an identity provider.
+12. Set `ALLOW_REGISTRATION=false`, or, when self-registration has to stay open, `REGISTRATION_REQUIRES_APPROVAL=true` so that an administrator approves each new account. Use `ENABLE_SSO=true` with `SSO_DISABLE_PASSWORD_LOGIN=true` when the institution has an identity provider.
 13. Define retention with `ENABLE_AUTO_DELETION`, `GLOBAL_RETENTION_DAYS` and `DELETION_MODE`, in line with the records policy of the institution.
 14. Leave `ENABLE_AUTO_EXPORT`, `ENABLE_AUTO_PROCESSING` and `PRESERVE_TEMP_AUDIO` unset unless their folders are covered by the same protection. With automatic export in use, set `auto_export_delete_with_recording=true`.
 15. Apply the retention and the encryption of the live system to its backups. Recordings deleted later are still present in an older backup.

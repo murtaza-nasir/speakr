@@ -83,6 +83,21 @@ def test_user_lifecycle(created):
     assert [name in json.dumps(r.to_dict()) for r in rows] == [True, False, False, False, False, False, True]
 
 
+def test_user_approval_change_is_recorded(created):
+    admin = make_user(created, prefix='adm', is_admin=True)
+    target = make_user(created, prefix='app', approved=False)
+    client = client_for(admin)
+    start = max_id()
+    resp = client.put(f'/admin/users/{target.id}', json={'approved': True})
+    assert resp.status_code == 200, resp.data[:300]
+    rows = rows_after(start, 'admin.user.approval_changed')
+    assert names(rows) == ['admin.user.approval_changed']
+    assert rows[0].details == {'old': False, 'new': True}
+    assert rows[0].target_user_id == target.id
+    assert rows[0].actor_user_id == admin.id
+    assert rows[0].event_group == 'admin' and rows[0].actor_kind == 'session'
+
+
 def test_an_admin_who_sets_the_own_password_is_marked(created):
     admin = make_user(created, prefix='adm', is_admin=True)
     client = client_for(admin)

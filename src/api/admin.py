@@ -278,6 +278,12 @@ def admin_get_users():
             text_contains(User.email, search),
         ))
 
+    approved_param = request.args.get('approved')
+    if approved_param == 'false':
+        base_query = base_query.filter(User.approved.is_(False))
+    elif approved_param == 'true':
+        base_query = base_query.filter(User.approved.is_(True))
+
     total = base_query.count()
 
     total_pages = (total + per_page - 1) // per_page if total > 0 else 1
@@ -357,6 +363,7 @@ def admin_get_users():
             # when there was none. For site admins only. Stored as naive UTC
             # like every other timestamp; the designator makes it an
             # unambiguous instant for the <time datetime> attribute.
+            user_data[-1]['approved'] = bool(user.approved)
             user_data[-1]['last_seen_at'] = (
                 user.last_seen_at.isoformat() + 'Z' if user.last_seen_at else None)
 
@@ -446,6 +453,7 @@ def admin_add_user():
         email=email,
         password=hashed_password,
         is_admin=flags.get('is_admin', False),
+        approved=True,
         monthly_token_budget=budgets.get('monthly_token_budget'),
         monthly_transcription_budget=budgets.get('monthly_transcription_budget'),
         storage_quota_mb=storage_quota,
@@ -466,6 +474,7 @@ def admin_add_user():
         'username': new_user.username,
         'email': new_user.email,
         'is_admin': new_user.is_admin,
+        'approved': bool(new_user.approved),
         'recordings_count': 0,
         'storage_used': 0,
         'storage_quota_mb': new_user.storage_quota_mb,
@@ -496,7 +505,7 @@ def admin_update_user(user_id):
     if account_error:
         return account_error
     flags, flag_error = flag_fields(data, ('is_admin', 'can_share_publicly', 'create_groups_granted',
-                                           'can_use_meeting_bot', 'can_use_voice_identify'))
+                                           'can_use_meeting_bot', 'can_use_voice_identify', 'approved'))
     if flag_error:
         return flag_error
     budgets, bad_budget = _budget_fields(data)
@@ -529,12 +538,23 @@ def admin_update_user(user_id):
         if password_error:
             return password_error
 
+    if 'approved' in data and flags['approved'] != bool(user.approved):
+        # Approval is one-way through this endpoint: a pending account can
+        # be approved here, but an approved account is removed by deleting
+        # it, not by unapproving it.
+        if not flags['approved']:
+            return jsonify(api_error('cannot_unapprove_user')), 400
+        refusal = browser_session_refusal()
+        if refusal:
+            return refusal
+
     audited_fields = ('username', 'email', 'can_share_publicly', 'can_use_meeting_bot', 'can_use_voice_identify',
-                      'monthly_token_budget',
+                      'approved', 'monthly_token_budget',
                       'monthly_transcription_budget', 'storage_quota_mb')
     before = {name: getattr(user, name) for name in audited_fields}
     before['create_groups_granted'] = user_has_grant(CREATE_GROUPS, user.id)
     was_admin = bool(user.is_admin)
+    was_approved = bool(user.approved)
 
     # Update user fields
     if 'username' in data and data['username'] != user.username:
@@ -595,6 +615,9 @@ def admin_update_user(user_id):
     if 'can_use_voice_identify' in data:
         user.can_use_voice_identify = flags['can_use_voice_identify']
 
+    if 'approved' in data:
+        user.approved = flags['approved']
+
     if 'create_groups_granted' in data:
         set_user_grant(CREATE_GROUPS, user.id, flags['create_groups_granted'])
 
@@ -629,6 +652,9 @@ def admin_update_user(user_id):
     if bool(user.is_admin) != was_admin:
         audit.record_in_tx('admin.user.role_changed', target_user_id=user.id,
                            details={'old': was_admin, 'new': bool(user.is_admin)})
+    if bool(user.approved) != was_approved:
+        audit.record_in_tx('admin.user.approval_changed', target_user_id=user.id,
+                           details={'old': was_approved, 'new': bool(user.approved)})
     db.session.commit()
     if user.id == current_user.id and data.get('password'):
         # An administrator who sets their own password stays signed in here
@@ -648,6 +674,7 @@ def admin_update_user(user_id):
         'can_use_meeting_bot': bool(user.can_use_meeting_bot),
         'can_use_voice_identify': bool(user.can_use_voice_identify),
         'create_groups_granted': user_has_grant(CREATE_GROUPS, user.id),
+        'approved': bool(user.approved),
         'recordings_count': recordings_count,
         'storage_used': storage_used,
         'storage_quota_mb': user.storage_quota_mb,

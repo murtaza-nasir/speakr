@@ -97,6 +97,14 @@ The delete button requires careful consideration. Removing a user is permanent a
 
 On instances that ran an earlier release, the recordings of a deleted user could remain in the database without an owner. These recordings are removed by a daily cleanup; see [Recordings Without an Owner](retention.md#recordings-without-an-owner).
 
+### Approving New Accounts
+
+With `REGISTRATION_REQUIRES_APPROVAL=true` (default `false`), a new account cannot sign in until an administrator approves it. The setting can be set in `.env` or in System Settings (see [Settings That Fall Back to .env](system-settings.md#settings-that-fall-back-to-env)); a value saved in System Settings takes effect at once, without a restart, and the setting is read again for every sign-in. It applies to accounts created through the registration page and to accounts provisioned at the first SSO sign-in (`SSO_AUTO_REGISTER`) or the first LDAP sign-in (`LDAP_AUTO_REGISTER`). Accounts created by an administrator and the first administrator account from `ADMIN_USERNAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` are approved at once. Accounts that existed before an upgrade are approved as well, so nobody is locked out by upgrading.
+
+A pending account is shown in the user list with a **Pending approval** badge. The filter above the list can show pending or approved accounts only. To approve an account, use its **Approve** action in the list. To reject an application, delete the account; the person can register again afterwards, and the new account is pending again while the setting is on. While the account is pending and the setting is on, sign-in is refused on the web, by the native API (`POST /api/v1/auth/login` answers `403` with the code `pending_approval`), through SSO and its token exchange, and through LDAP. No session and no API token are issued. A refused sign-in is answered with a notice that the account is awaiting administrator approval. An SSO or LDAP sign-in that is refused this way does not sync the admin-group rights of the account; after approval, the next sign-in syncs them as usual.
+
+Turning `REGISTRATION_REQUIRES_APPROVAL` off again lifts the block for pending accounts without approving them: they can sign in, but they keep the **Pending approval** badge until an administrator approves them. Turning it back on blocks every account that is still unapproved again. Approving an account through the admin API is recorded as `admin.user.approval_changed`. An approved account cannot be unapproved through the admin API: a request to set `approved` to `false` is answered with `400` and the code `cannot_unapprove_user`. Delete the account to remove its access.
+
 ## Monitoring Usage Patterns
 
 The recording count and storage columns reveal how users interact with your Speakr instance. High recording counts might indicate power users who rely heavily on the system, while low counts could suggest users who need training or might not need accounts at all.

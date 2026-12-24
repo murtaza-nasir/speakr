@@ -601,6 +601,9 @@ def validate(value):
             raise _no_account_refusal(claims, client_id, matched_clients)
         if not getattr(user, "is_active", True):
             raise SSOTokenError(f"user {user.id} is not active")
+        from src.utils import system_settings
+        if system_settings.get('registration_requires_approval') and not getattr(user, "approved", False):
+            raise SSOTokenError(f"user {user.id} is not approved")
         _check_groups(claims, client_id, matched_clients, user)
         return SSOAccessToken(user, client_id, scopes, claims, matched_clients)
     except SSOTokenError as exc:

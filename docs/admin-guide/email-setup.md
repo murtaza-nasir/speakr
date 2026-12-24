@@ -133,6 +133,8 @@ ALLOW_REGISTRATION=false
 # Email verification not applicable - admin creates verified accounts
 ```
 
+Approval is a separate gate from email verification. With `REGISTRATION_REQUIRES_APPROVAL=true`, a new account also waits for an administrator to approve it in **Admin > Users** before it can sign in, and turning email verification on or off does not change that. See [Approving New Accounts](user-management.md#approving-new-accounts).
+
 ## Provider-Specific Setup
 
 ### Gmail

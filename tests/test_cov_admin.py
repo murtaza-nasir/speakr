@@ -211,9 +211,12 @@ def test_create_user_persists(admin_client):
                                  json={'username': uname, 'email': email,
                                        'password': 'Secret123!'})
         assert resp.status_code == 201, resp.data
+        assert resp.get_json()['approved'] is True
         created_id = resp.get_json()['id']
         # DB effect.
-        assert db.session.get(User, created_id) is not None
+        created = db.session.get(User, created_id)
+        assert created is not None
+        assert created.approved is True
         assert User.query.filter_by(username=uname).first() is not None
     finally:
         if created_id:
@@ -464,6 +467,90 @@ def _restore_admins(ids):
         if u:
             u.is_admin = True
     db.session.commit()
+
+
+# --- administrator approval of an account -----------------------------------
+# Factory users (tests/admin_support.py) default to approved=False, so the
+# approved state is always set explicitly here.
+
+def _mk_approved_user(approved, is_admin=False):
+    u = _mk_user(is_admin=is_admin)
+    u.approved = approved
+    db.session.commit()
+    return u
+
+
+def _snapshot_admin_flags():
+    return [(u.id, bool(u.is_admin), bool(u.approved))
+            for u in User.query.filter(User.is_admin.is_(True)).all()]
+
+
+def _restore_admin_flags(snapshot):
+    for uid, is_admin, approved in snapshot:
+        u = db.session.get(User, uid)
+        if u:
+            u.is_admin = is_admin
+            u.approved = approved
+    db.session.commit()
+
+
+def test_list_users_includes_approved_and_filters_pending(admin_client):
+    pending = _mk_approved_user(approved=False)
+    approved = _mk_approved_user(approved=True)
+    pending_id, approved_id = pending.id, approved.id
+    try:
+        for user, expected in ((pending, False), (approved, True)):
+            resp = admin_client.get('/admin/users', query_string={'search': user.username})
+            assert resp.status_code == 200, resp.data
+            rows = {row['id']: row for row in resp.get_json()['users']}
+            assert rows[user.id]['approved'] is expected
+
+        resp = admin_client.get('/admin/users', query_string={'approved': 'false', 'per_page': 100})
+        assert resp.status_code == 200, resp.data
+        users = resp.get_json()['users']
+        assert users and all(row['approved'] is False for row in users)
+
+        # Deterministic on a shared database: search narrows to one account.
+        def ids(**params):
+            resp = admin_client.get('/admin/users', query_string=params)
+            assert resp.status_code == 200, resp.data
+            return {row['id'] for row in resp.get_json()['users']}
+
+        assert ids(approved='false', search=pending.username) == {pending_id}
+        assert ids(approved='false', search=approved.username) == set()
+        assert ids(approved='true', search=approved.username) == {approved_id}
+        assert ids(approved='true', search=pending.username) == set()
+    finally:
+        _drop_policy_user(pending_id)
+        _drop_policy_user(approved_id)
+
+
+def test_update_user_approves_pending_user(admin_client, normal_user):
+    normal_user.approved = False
+    db.session.commit()
+    resp = admin_client.put(f'/admin/users/{normal_user.id}', json={'approved': True})
+    assert resp.status_code == 200, resp.data
+    assert resp.get_json()['approved'] is True
+    db.session.refresh(normal_user)
+    assert normal_user.approved is True
+
+
+def test_update_user_cannot_unapprove_approved_user(admin_client, normal_user):
+    # Approval is one-way through this endpoint: an approved account is
+    # removed by deleting it, never by unapproving it.
+    normal_user.approved = True
+    db.session.commit()
+    try:
+        resp = admin_client.put(f'/admin/users/{normal_user.id}', json={'approved': False})
+        assert resp.status_code == 400, resp.data
+        assert resp.get_json()['code'] == 'cannot_unapprove_user'
+        db.session.refresh(normal_user)
+        assert normal_user.approved is True
+    finally:
+        user = db.session.get(User, normal_user.id)
+        if user:
+            user.approved = False
+            db.session.commit()
 
 
 def test_update_user_promote_to_admin(admin_client, normal_user):

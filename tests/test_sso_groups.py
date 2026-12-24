@@ -22,8 +22,9 @@ from flask import redirect
 
 from src.app import app, bcrypt, db
 from src.auth import sso, sso_groups
-from src.models import APIToken, User
+from src.models import APIToken, SystemSetting, User
 from src.services import audit
+from src.utils import system_settings
 from tests.audit_log_support import max_id, reset_audit_settings, rows_after
 
 PASSWORD = "Passw0rd!groups"
@@ -211,12 +212,13 @@ def made():
         db.session.commit()
 
 
-def _user(made, admin=False, subject=None, password=PASSWORD):
+def _user(made, admin=False, subject=None, password=PASSWORD, approved=True):
     s = uuid.uuid4().hex[:8]
     with app.app_context():
         u = User(username=f"ssog_{s}", email=f"ssog_{s}@local.test", is_admin=admin,
                  password=bcrypt.generate_password_hash(password).decode() if password else None,
-                 sso_provider="Test" if subject else None, sso_subject=subject, email_verified=True)
+                 sso_provider="Test" if subject else None, sso_subject=subject, email_verified=True,
+                 approved=approved)
         db.session.add(u)
         db.session.commit()
         made.append(u.id)
@@ -346,6 +348,22 @@ def _address():
     return {"REMOTE_ADDR": f"2001:db8:{h[:4]}:{h[4:8]}::1"}
 
 
+@contextmanager
+def _approval_required(monkeypatch):
+    """REGISTRATION_REQUIRES_APPROVAL on through .env, with no saved value;
+    the saved row is put back afterwards."""
+    monkeypatch.setenv("REGISTRATION_REQUIRES_APPROVAL", "true")
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key="registration_requires_approval").first()
+        saved = row.value if row else None
+        system_settings.save("registration_requires_approval", None)
+    try:
+        yield
+    finally:
+        with app.app_context():
+            system_settings.save("registration_requires_approval", saved)
+
+
 def _session_client(uid=None, **values):
     client = app.test_client()
     with client.session_transaction() as sess:
@@ -456,6 +474,36 @@ def test_existing_account_is_refused_after_removal_from_the_groups(made, monkeyp
     assert _signed_in_as(client) is None
 
 
+@pytest.mark.parametrize("was_admin, groups", [
+    (False, ["staff", "speakr-admins"]),
+    (True, ["staff"]),
+], ids=["no grant", "no revoke"])
+def test_pending_approval_sign_in_is_refused_before_the_admin_mapping(made, monkeypatch, was_admin, groups):
+    """A known account that is pending approval is refused at the callback
+    (302 to /login, no session), and the admin-group mapping does not run:
+    neither a grant nor a revoke happens."""
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    claims = _claims(groups=groups)
+    uid = _user(made, admin=was_admin, subject=claims["sub"], password=None, approved=False)
+    _user(made, admin=True)  # another administrator stays
+    with app.app_context():
+        start = max_id()
+    client = _session_client()
+    with _approval_required(monkeypatch), _provider_answers(claims):
+        resp = client.get("/auth/sso/callback", environ_base=_address())
+    assert resp.status_code == 302 and "/login" in resp.headers["Location"]
+    assert _signed_in_as(client) is None
+    assert _flashes(client) == ["Your account is awaiting administrator approval."]
+    user = _get(uid)
+    assert user.sso_subject == claims["sub"]
+    assert bool(user.is_admin) is was_admin
+    with app.app_context():
+        rows = rows_after(start, event="auth.login.failed")
+        assert [(r.target_user_id, r.details) for r in rows] == [
+            (uid, {"reason": "pending_approval", "method": "sso"})]
+
+
 def _challenge(verifier):
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
 
@@ -470,6 +518,36 @@ def test_native_server_flow_issues_no_code_outside_the_groups(made, monkeypatch)
     assert not resp.headers["Location"].startswith(NATIVE_REDIRECT)
     assert "code=" not in resp.headers["Location"]
     assert _by_subject(claims["sub"]) is None
+
+
+def test_pending_approval_native_flow_issues_no_code_and_exchange_mints_no_token(made, monkeypatch):
+    """The native variant of the callback refusal issues no code, and a code
+    issued for the pending account is refused at exchange (403
+    pending_approval) without minting a token."""
+    from src.api.api_v1_parity import issue_native_sso_code
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    verifier = "v" * 64
+    claims = _claims(groups=["staff", "speakr-admins"])
+    uid = _user(made, subject=claims["sub"], password=None, approved=False)
+    client = _session_client(sso_native_challenge=_challenge(verifier), sso_native_redirect=NATIVE_REDIRECT)
+    with _approval_required(monkeypatch), _provider_answers(claims):
+        resp = client.get("/auth/sso/callback", environ_base=_address())
+        assert resp.status_code == 302 and "/login" in resp.headers["Location"]
+        assert not resp.headers["Location"].startswith(NATIVE_REDIRECT)
+        assert "code=" not in resp.headers["Location"]
+        assert _signed_in_as(client) is None
+        assert _get(uid).is_admin is False
+        with app.app_context():
+            before = APIToken.query.filter_by(user_id=uid).count()
+            code = issue_native_sso_code(uid, _challenge(verifier), NATIVE_REDIRECT)
+        exchange = app.test_client().post("/api/v1/auth/sso/exchange-code", json={
+            "code": code, "code_verifier": verifier, "redirect_uri": NATIVE_REDIRECT})
+        assert exchange.status_code == 403, exchange.get_json()
+        assert exchange.get_json()["code"] == "pending_approval"
+        assert "token" not in exchange.get_json()
+        with app.app_context():
+            assert APIToken.query.filter_by(user_id=uid).count() == before
 
 
 def test_native_server_flow_signs_in_inside_the_groups_and_maps_the_admin_right(made, monkeypatch):
