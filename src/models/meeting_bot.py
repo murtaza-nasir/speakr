@@ -55,9 +55,11 @@ class MeetingBot(db.Model):
     platform = db.Column(db.String(20), nullable=False)
     meeting_url = db.Column(db.Text, nullable=True)
     # The meeting (meeting_key.py) while the bot is in ACTIVE_STATES, else
-    # NULL: unique, so a meeting has at most one bot at a time.
+    # NULL: unique, so a meeting has at most one bot at a time. A separate bot,
+    # sent by a user who was not accepted for the first one, has a key of the
+    # meeting and that user.
     meeting_key = db.Column(db.String(64), nullable=True)
-    # The same value, kept after the bot has ended.
+    # The meeting, kept after the bot has ended.
     meeting_hash = db.Column(db.String(64), nullable=True)
     bot_name = db.Column(db.String(100), nullable=False)
     # Whether a chat notice is to be posted where the provider posts it after
@@ -89,8 +91,9 @@ DELIVERIES = ('owner', 'share', 'separate')
 ORIGINS = ('web', 'calendar')
 # accepted: the user sent the bot, has the same invitation, or was accepted,
 # and gets the recording. asked: the user waits for an answer and gets
-# nothing. declined: the answer was no.
-REQUEST_STATUSES = ('accepted', 'asked', 'declined')
+# nothing. declined: the answer was no. withdrawn: the user took the question
+# back; the row stays to count the questions, and is shown to nobody.
+REQUEST_STATUSES = ('accepted', 'asked', 'declined', 'withdrawn')
 
 
 class MeetingBotRequest(db.Model):
@@ -113,6 +116,8 @@ class MeetingBotRequest(db.Model):
     # One of REQUEST_STATUSES. Only an accepted request counts as asked for
     # the bot anywhere: for the limits, the notices and the recording.
     status = db.Column(db.String(20), nullable=False, default='accepted', server_default='accepted')
+    # How often the user asked for the recording
+    questions = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     # The calendar invitation the user has for this meeting, as a keyed hash
     # (src/services/meeting_bots/invitation.py), or None
     invitation_hash = db.Column(db.String(64), nullable=True)
@@ -156,7 +161,7 @@ class MeetingBotRequest(db.Model):
             return None
         return self.bot.failure_reason or 'provider_error'
 
-    def waiting_dict(self, state):
+    def waiting_dict(self, state, can_send_separate=False):
         """The request of a user who was not accepted: what the user typed and
         the state of the question, nothing of the bot or the recording."""
         return {
@@ -176,6 +181,8 @@ class MeetingBotRequest(db.Model):
             'shared': False,
             'people': [],
             'can_answer': False,
+            # The user may send a bot of their own to this meeting
+            'can_send_separate': can_send_separate,
         }
 
     def to_dict(self, *, recording_id=None, held_by_others=False, people=(), can_answer=False):
@@ -203,6 +210,7 @@ class MeetingBotRequest(db.Model):
             # the bot and the owner of the recording: {request_id, name, status}
             'people': list(people),
             'can_answer': can_answer,
+            'can_send_separate': False,
         }
 
     def __repr__(self):

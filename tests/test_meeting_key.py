@@ -94,6 +94,28 @@ def test_the_key_tells_nothing_and_depends_on_the_secret():
     assert '81234567890' not in key and meeting_key(link, 'other secret') != key
 
 
+@pytest.mark.parametrize('link', [
+    # Opened, these lead to another meeting than the first number in them
+    'https://zoom.us/j/123456789/../987654321', 'https://zoom.us/wc/123456789/..%2f987654321/join',
+    'https://zoom.us/j/123456789/%2e%2e/987654321', 'https://zoom.us/j/123456789%5c..%5c987654321',
+    'https://zoom.us/wc/123456789/..%252f987654321/join', 'https://zoom.us/j/%3987654321',
+    # More than one meeting, or a number the services cut
+    'https://zoom.us/j/123456789/987654321', 'https://zoom.us/j/12345/123456789', 'https://zoom.us/j/812345678901234',
+    'https://zoom.us/j/123456789?confno=987654321',
+    'https://meet.google.com/abc-defg-hij/../xyz-defg-hij', 'https://meet.google.com/abc-defg-hij%2fxyz-defg-hij',
+    'https://teams.microsoft.com/meet/123/../456', 'https://teams.microsoft.com/v2/#/meet/123/../456',
+    'https://teams.microsoft.com/l/meetup-join/a%2f..%2fb/0', f'https://teams.microsoft.com/meet/123?x={THREAD}',
+    f'https://teams.microsoft.com/meet/123?u=https://teams.microsoft.com/l/meetup-join/{THREAD}/0',
+    'https://teams.microsoft.com/dl/launcher/launcher.html?url=%2Fmeet%2F1&url=%2Fmeet%2F2',
+    'https://acme.webex.com/meet/ana/../bob', 'https://acme.webex.com/meet/ana%2f..%2fbob',
+    'https://acme.webex.com/meet/ana?MTID=m1', 'https://acme.webex.com/acme/j.php?MTID=a&mtid=b',
+])
+def test_a_link_that_can_lead_to_two_meetings_is_refused(link):
+    from src.services.meeting_bots.platforms import MeetingUrlError, detect_platform
+    with pytest.raises(MeetingUrlError):
+        detect_platform(link)
+
+
 @pytest.mark.parametrize('link', ['', None, 'http://zoom.us/j/81234567890', 'https://evil.test/j/81234567890',
                                   'https://zoom.us/my/ana'])
 def test_a_link_that_is_not_accepted_has_no_key(link):

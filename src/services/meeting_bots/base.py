@@ -433,6 +433,12 @@ class MeetingBotAdapter:
         raise ProviderError(f"{self.name} recording download redirected too many times", permanent=True)
 
 
+def rows_of(answer, key):
+    """The objects in the list key of a provider's answer; none for an answer of another shape."""
+    rows = answer.get(key) if isinstance(answer, dict) else None
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
 def parse_time(value):
     """A provider's timestamp (ISO text, or milliseconds since the epoch) as naive UTC, or None."""
     from datetime import timezone

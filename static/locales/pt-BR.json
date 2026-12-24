@@ -1407,7 +1407,8 @@
       "limit_instance": "limite do servidor atingido",
       "quota": "cota de armazenamento esgotada",
       "budget": "orçamento de transcrição esgotado",
-      "provider_error": "o serviço de bots não respondeu ou recusou"
+      "provider_error": "o serviço de bots não respondeu ou recusou",
+      "provider_one_bot": "o serviço de bots permite um só bot na reunião"
     }
   },
   "asrEditor": {
@@ -4566,7 +4567,10 @@
       "bot_request_waiting": "Você já pediu a gravação desta reunião.",
       "bot_request_declined": "Seu pedido da gravação desta reunião foi recusado.",
       "bot_request_answered": "Este pedido já foi respondido ou retirado.",
-      "invalid_answer": "A resposta deve ser aceitar ou recusar."
+      "invalid_answer": "A resposta deve ser aceitar ou recusar.",
+      "provider_one_bot": "O serviço de bots de reunião permite apenas um bot nesta reunião.",
+      "bot_request_limit": "Você já pediu duas vezes a gravação desta reunião.",
+      "bot_recording_gone": "A reunião terminou, e a gravação não está disponível."
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",
@@ -5148,7 +5152,7 @@
       "notesSaved": "Salvo",
       "notesError": "Não foi possível salvar as notas. Elas serão salvas na sua próxima alteração.",
       "notesClosed": "As notas estão na gravação.",
-      "askedHint": "Aguardando a resposta da pessoa que enviou o bot.",
+      "askedHint": "Outra pessoa enviou o bot para esta reunião. Você só receberá a gravação se essa pessoa aceitar.",
       "declinedHint": "Seu pedido foi recusado. Você não receberá a gravação.",
       "unansweredHint": "Seu pedido terminou sem resposta."
     },
@@ -5200,7 +5204,10 @@
       "bot_ask_first": "Já há um bot nesta reunião.",
       "bot_request_waiting": "Você já pediu a gravação desta reunião.",
       "bot_request_declined": "Seu pedido da gravação desta reunião foi recusado.",
-      "bot_request_answered": "Este pedido já foi respondido ou retirado."
+      "bot_request_answered": "Este pedido já foi respondido ou retirado.",
+      "provider_one_bot": "O serviço de bots de reunião permite apenas um bot nesta reunião.",
+      "bot_request_limit": "Você já pediu duas vezes a gravação desta reunião.",
+      "bot_recording_gone": "A reunião terminou, e a gravação não está disponível."
     },
     "ask": "Pedir a gravação",
     "askHelp": "Você pode pedir a gravação. A pessoa que enviou o bot decide se você a recebe.",
@@ -5221,7 +5228,9 @@
       "asked": "Pede a gravação",
       "declined": "Recusado",
       "unanswered": "Sem resposta"
-    }
+    },
+    "separate": "Enviar um bot separado",
+    "separateHelp": "Você pode gravar a reunião com um bot próprio. O anfitrião também precisa admiti-lo."
   },
   "meetingCalendar": {
     "title": "Calendário do Outlook",
@@ -5289,7 +5298,8 @@
       "bot_leaving": "um bot estava saindo da reunião",
       "request_waiting": "outra pessoa enviou o bot",
       "request_declined": "seu pedido da gravação foi recusado",
-      "request_unanswered": "seu pedido da gravação não teve resposta"
+      "request_unanswered": "seu pedido da gravação não teve resposta",
+      "request_withdrawn": "você retirou seu pedido da gravação"
     },
     "resume": "Retomar a série",
     "loadError": "Não foi possível carregar o calendário.",

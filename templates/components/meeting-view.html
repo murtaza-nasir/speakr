@@ -65,7 +65,14 @@
         </section>
 
         <!-- Middle: the notes; none while the user has no part in the bot -->
-        <div v-if="meetingViewCard.view.request" class="flex-1"></div>
+        <div v-if="meetingViewCard.view.request" class="flex-1 p-3 md:p-6 text-center">
+            <template v-if="meetingViewCard.can_send_separate">
+                <p class="text-sm text-[var(--text-secondary)] max-w-md mx-auto" v-text="t('meetingBot.separateHelp')"></p>
+                <button type="button" class="btn btn--ghost mt-3" data-meeting-view-separate @click="openSeparateMeetingBot(meetingViewCard)">
+                    <i class="fas fa-robot mr-2" aria-hidden="true"></i><span v-text="t('meetingBot.separate')"></span>
+                </button>
+            </template>
+        </div>
         <div v-else class="flex-1 min-h-0 flex flex-col p-2 md:p-3">
             <div class="flex items-center justify-between mb-1.5 flex-shrink-0">
                 <label for="meetingNotes" class="block text-sm font-medium text-[var(--text-secondary)]">

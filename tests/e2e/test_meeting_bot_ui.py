@@ -93,6 +93,7 @@ class FakeService:
         self.taken = False  # another user's bot is in the meeting
         self.stranger = False  # and this user has no invitation in common with that one
         self.answers = []
+        self.one_bot = False  # the provider refuses a second bot in the meeting
         page.route(re.compile(r"/api/meeting-bots/config$"), lambda route: route.fulfill(
             status=200, content_type="application/json", body=json.dumps(self.config)))
         page.route(re.compile(r"/api/meeting-bots/detect$"), self._detect)
@@ -124,14 +125,19 @@ class FakeService:
             status, code = self.refuse
             self.refuse = None
             return self._json(route, status, {"error": f"Refused: {code}", "code": code})
-        if self.taken and not body.get("join"):
+        if self.taken and not body.get("join") and not body.get("separate"):
             return self._json(route, 409, {"error": "Taken",
                                            "code": "bot_ask_first" if self.stranger else "bot_in_meeting"})
-        if self.stranger:
-            bot = self.bot(len(self.posts) + 40, "asked", title=body.get("title") or None, bot_name=None)
+        if self.stranger and body.get("separate"):
+            if self.one_bot:
+                return self._json(route, 409, {"error": "One", "code": "provider_one_bot"})
+        elif self.stranger:
+            bot = self.bot(len(self.posts) + 40, "asked", title=body.get("title") or None, bot_name=None,
+                           can_send_separate=True)
             self.bots.insert(0, bot)
             return self._json(route, 201, {"bot": bot, "joined": False})
-        bot = self.bot(len(self.posts) + 40, "joining", title=body.get("title") or None, held_by_others=self.taken,
+        bot = self.bot(len(self.posts) + 40, "joining", title=body.get("title") or None,
+                       held_by_others=self.taken and not self.stranger,
                        platform="zoom" if "zoom" in body["url"] else "teams")
         self.bots.insert(0, bot)
         return self._json(route, 201, {"bot": bot, "joined": self.taken})
@@ -170,7 +176,7 @@ class FakeService:
         bot = {"id": bot_id, "platform": "zoom", "title": None, "bot_name": "Speakr recorder", "state": state,
                "failure_reason": None, "created_at": _iso(120), "recording_started_at": None, "ended_at": None,
                "recording_id": None, "notes": "", "released": False, "held_by_others": False, "shared": False,
-               "people": [], "can_answer": False}
+               "people": [], "can_answer": False, "can_send_separate": False}
         bot.update(extra)
         return bot
 
@@ -503,9 +509,36 @@ def test_a_user_with_only_the_link_asks_and_waits(session):
     # Nothing to write or to leave while there is no answer
     assert view.locator("[data-meeting-notes]").count() == 0 and view.locator("[data-meeting-view-leave]").count() == 0
     session.check("asked")
+
+    # A bot of one's own instead, with the link typed before
+    view.locator("[data-meeting-view-separate]").click()
+    offer.wait_for(state="visible", timeout=WAIT)
+    assert start.inner_text().strip() == en("meetingBot.separate") and en("meetingBot.separateHelp") in offer.inner_text()
+    assert page.locator(f"{FORM} [data-meeting-url]").input_value() == ZOOM_LINK
+    page.locator(f"{FORM} [data-meeting-platform]").wait_for(state="visible", timeout=WAIT)
+    service.one_bot = True
+    session.problems.expect(409, "/api/meeting-bots")
+    start.click()
+    error = page.locator(f"{FORM} [data-meeting-error]")
+    error.wait_for(state="visible", timeout=WAIT)
+    assert error.inner_text().strip() == en("meetingBot.errors.provider_one_bot")
+    service.one_bot = False
+    start.click()
+    page.locator(".upload-dialog").wait_for(state="detached", timeout=WAIT)
+    assert service.posts[-1]["separate"] is True and view.get_attribute("data-meeting-state") == "joining"
+    session.check("separate bot")
+    # Back to the request, in the queue panel
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]:visible").first.click()
+    asked = page.locator(f"{CARD}[data-meeting-state=asked]")
+    asked.wait_for(state="visible", timeout=WAIT)
+    assert asked.locator("[data-meeting-separate]").count() == 1
+    asked.locator(".queue-row__title").click()
+    view.locator("[data-meeting-view-withdraw]").wait_for(state="visible", timeout=WAIT)
     view.locator("[data-meeting-view-withdraw]").click()
     view.wait_for(state="detached", timeout=WAIT)
-    assert service.bots == [] and page.locator(CARD).count() == 0
+    assert [bot["state"] for bot in service.bots] == ["joining"]
+    assert page.locator(f"{CARD}[data-meeting-state=asked]").count() == 0
     session.check("withdrawn")
 
 

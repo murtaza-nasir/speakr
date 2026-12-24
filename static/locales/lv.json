@@ -1407,7 +1407,8 @@
       "limit_instance": "sasniegts servera ierobežojums",
       "quota": "krātuves kvota izsmelta",
       "budget": "transkripcijas budžets izsmelts",
-      "provider_error": "robotu pakalpojums neatbildēja vai atteica"
+      "provider_error": "robotu pakalpojums neatbildēja vai atteica",
+      "provider_one_bot": "robotu pakalpojums sapulcē atļauj vienu robotu"
     }
   },
   "asrEditor": {
@@ -4566,7 +4567,10 @@
       "bot_request_waiting": "Jūs jau palūdzāt šīs sapulces ierakstu.",
       "bot_request_declined": "Jūsu lūgums pēc šīs sapulces ieraksta tika noraidīts.",
       "bot_request_answered": "Uz šo lūgumu jau ir atbildēts, vai tas ir atsaukts.",
-      "invalid_answer": "Atbildei jābūt pieņemt vai noraidīt."
+      "invalid_answer": "Atbildei jābūt pieņemt vai noraidīt.",
+      "provider_one_bot": "Sapulču robotu pakalpojums šajā sapulcē atļauj vienu robotu.",
+      "bot_request_limit": "Jūs jau divreiz lūdzāt šīs sapulces ierakstu.",
+      "bot_recording_gone": "Sapulce ir beigusies, un tās ieraksts nav pieejams."
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",
@@ -5148,7 +5152,7 @@
       "notesSaved": "Saglabāts",
       "notesError": "Piezīmes neizdevās saglabāt. Tās tiks saglabātas ar nākamo izmaiņu.",
       "notesClosed": "Piezīmes ir ierakstā.",
-      "askedHint": "Tiek gaidīta tās personas atbilde, kas nosūtīja robotu.",
+      "askedHint": "Robotu uz šo sapulci nosūtīja cita persona. Ierakstu saņemsiet tikai tad, ja šī persona piekritīs.",
       "declinedHint": "Jūsu lūgums tika noraidīts. Ierakstu jūs nesaņemsiet.",
       "unansweredHint": "Jūsu lūgums beidzās bez atbildes."
     },
@@ -5200,7 +5204,10 @@
       "bot_ask_first": "Šajā sapulcē jau ir robots.",
       "bot_request_waiting": "Jūs jau palūdzāt šīs sapulces ierakstu.",
       "bot_request_declined": "Jūsu lūgums pēc šīs sapulces ieraksta tika noraidīts.",
-      "bot_request_answered": "Uz šo lūgumu jau ir atbildēts, vai tas ir atsaukts."
+      "bot_request_answered": "Uz šo lūgumu jau ir atbildēts, vai tas ir atsaukts.",
+      "provider_one_bot": "Sapulču robotu pakalpojums šajā sapulcē atļauj vienu robotu.",
+      "bot_request_limit": "Jūs jau divreiz lūdzāt šīs sapulces ierakstu.",
+      "bot_recording_gone": "Sapulce ir beigusies, un tās ieraksts nav pieejams."
     },
     "ask": "Lūgt ierakstu",
     "askHelp": "Varat lūgt ierakstu. Persona, kas nosūtīja robotu, izlemj, vai jūs to saņemsiet.",
@@ -5221,7 +5228,9 @@
       "asked": "Lūdz ierakstu",
       "declined": "Noraidīts",
       "unanswered": "Nav atbildēts"
-    }
+    },
+    "separate": "Nosūtīt atsevišķu robotu",
+    "separateHelp": "Varat ierakstīt sapulci ar savu robotu. Arī tas rīkotājam ir jāuzņem."
   },
   "meetingCalendar": {
     "title": "Outlook kalendārs",
@@ -5289,7 +5298,8 @@
       "bot_leaving": "robots tobrīd pameta sapulci",
       "request_waiting": "robotu nosūtīja cita persona",
       "request_declined": "jūsu lūgums pēc ieraksta tika noraidīts",
-      "request_unanswered": "uz jūsu lūgumu pēc ieraksta netika atbildēts"
+      "request_unanswered": "uz jūsu lūgumu pēc ieraksta netika atbildēts",
+      "request_withdrawn": "jūs atsaucāt lūgumu pēc ieraksta"
     },
     "resume": "Atsākt sēriju",
     "loadError": "Kalendāru nevarēja ielādēt.",

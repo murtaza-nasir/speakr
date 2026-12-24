@@ -78,6 +78,9 @@ describe('reasonKey', () => {
             expect(reasonKey(meeting({ state: 'missed', reason }))).toBe(`meetingCalendar.reason.${reason}`);
         }
         expect(meetingStatus(meeting({ state: 'sent', reason: 'request_waiting' })).key).toBe('meetingCalendar.status.waiting');
+        // Declined while the bot of the other person is there; then tried again
+        expect(meetingStatus(meeting({ state: 'sent', reason: 'request_declined' })).key).toBe('meetingCalendar.state.missed');
+        expect(meetingStatus(meeting({ gets_bot: true, reason: 'request_declined' })).key).toBe('meetingCalendar.status.retrying');
         expect(meetingStatus(meeting({ gets_bot: true, may_lack_bot: true })))
             .toEqual({ key: 'meetingCalendar.status.mayLackBot', tone: 'warn' });
         expect(reasonKey(meeting({ state: 'missed', reason: 'bot_leaving' }))).toBe('meetingCalendar.reason.bot_leaving');

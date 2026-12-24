@@ -94,6 +94,10 @@
             <div v-if="card.view.reason" class="queue-row__line">
                 <span class="queue-row__reason meeting-card__reason" dir="auto" data-meeting-reason v-text="card.view.reason"></span>
             </div>
+            <div v-if="card.can_send_separate" class="meeting-question__actions">
+                <button type="button" class="queue-tbtn" data-meeting-separate @click.stop="openSeparateMeetingBot(card)"
+                        :aria-label="t('meetingBot.separate') + ': ' + card.view.title" v-text="t('meetingBot.separate')"></button>
+            </div>
         </div>
         <div class="queue-row__actions">
             <button v-if="card.view.canLeave" type="button" class="queue-tbtn" data-meeting-leave

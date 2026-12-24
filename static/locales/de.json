@@ -1407,7 +1407,8 @@
       "limit_instance": "Limit des Servers erreicht",
       "quota": "Speicherkontingent aufgebraucht",
       "budget": "Transkriptionsbudget aufgebraucht",
-      "provider_error": "Meeting-Bot-Dienst hat nicht geantwortet oder abgelehnt"
+      "provider_error": "Meeting-Bot-Dienst hat nicht geantwortet oder abgelehnt",
+      "provider_one_bot": "Meeting-Bot-Dienst lässt nur einen Bot im Meeting zu"
     }
   },
   "asrEditor": {
@@ -4566,7 +4567,10 @@
       "bot_request_waiting": "Sie haben bereits um die Aufnahme dieses Meetings gebeten.",
       "bot_request_declined": "Ihre Anfrage nach der Aufnahme dieses Meetings wurde abgelehnt.",
       "bot_request_answered": "Diese Anfrage wurde bereits beantwortet oder zurückgezogen.",
-      "invalid_answer": "Die Antwort muss annehmen oder ablehnen lauten."
+      "invalid_answer": "Die Antwort muss annehmen oder ablehnen lauten.",
+      "provider_one_bot": "Der Meeting-Bot-Dienst lässt in diesem Meeting nur einen Bot zu.",
+      "bot_request_limit": "Sie haben bereits zweimal um die Aufnahme dieses Meetings gebeten.",
+      "bot_recording_gone": "Das Meeting ist beendet, und die Aufnahme ist nicht verfügbar."
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -5148,7 +5152,7 @@
       "notesSaved": "Gespeichert",
       "notesError": "Die Notizen konnten nicht gespeichert werden. Sie werden mit Ihrer nächsten Änderung gespeichert.",
       "notesClosed": "Die Notizen sind in der Aufnahme.",
-      "askedHint": "Die Antwort der Person, die den Bot gesendet hat, steht noch aus.",
+      "askedHint": "Eine andere Person hat den Bot in dieses Meeting gesendet. Sie erhalten die Aufnahme nur, wenn diese Person annimmt.",
       "declinedHint": "Ihre Anfrage wurde abgelehnt. Sie erhalten die Aufnahme nicht.",
       "unansweredHint": "Ihre Anfrage endete ohne Antwort."
     },
@@ -5200,7 +5204,10 @@
       "bot_ask_first": "In diesem Meeting ist bereits ein Bot.",
       "bot_request_waiting": "Sie haben bereits um die Aufnahme dieses Meetings gebeten.",
       "bot_request_declined": "Ihre Anfrage nach der Aufnahme dieses Meetings wurde abgelehnt.",
-      "bot_request_answered": "Diese Anfrage wurde bereits beantwortet oder zurückgezogen."
+      "bot_request_answered": "Diese Anfrage wurde bereits beantwortet oder zurückgezogen.",
+      "provider_one_bot": "Der Meeting-Bot-Dienst lässt in diesem Meeting nur einen Bot zu.",
+      "bot_request_limit": "Sie haben bereits zweimal um die Aufnahme dieses Meetings gebeten.",
+      "bot_recording_gone": "Das Meeting ist beendet, und die Aufnahme ist nicht verfügbar."
     },
     "ask": "Um die Aufnahme bitten",
     "askHelp": "Sie können um die Aufnahme bitten. Die Person, die den Bot gesendet hat, entscheidet, ob Sie sie erhalten.",
@@ -5221,7 +5228,9 @@
       "asked": "Bittet um die Aufnahme",
       "declined": "Abgelehnt",
       "unanswered": "Nicht beantwortet"
-    }
+    },
+    "separate": "Eigenen Bot senden",
+    "separateHelp": "Sie können das Meeting mit einem eigenen Bot aufnehmen. Auch dieser muss vom Host eingelassen werden."
   },
   "meetingCalendar": {
     "title": "Outlook-Kalender",
@@ -5289,7 +5298,8 @@
       "bot_leaving": "ein Bot verließ das Meeting gerade",
       "request_waiting": "eine andere Person hat den Bot gesendet",
       "request_declined": "Ihre Anfrage nach der Aufnahme wurde abgelehnt",
-      "request_unanswered": "Ihre Anfrage nach der Aufnahme wurde nicht beantwortet"
+      "request_unanswered": "Ihre Anfrage nach der Aufnahme wurde nicht beantwortet",
+      "request_withdrawn": "Sie haben Ihre Anfrage nach der Aufnahme zurückgezogen"
     },
     "resume": "Serie fortsetzen",
     "loadError": "Der Kalender konnte nicht geladen werden.",

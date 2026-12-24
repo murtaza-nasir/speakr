@@ -22,8 +22,9 @@ The meeting view opens, and the bot joins the meeting.
 
 One bot is sent to a meeting, also when several people in the meeting use Speakr. If another person has already sent a bot, the message "A bot is already in this meeting" is shown after you select **Start**. It does not say who sent the bot. What happens next depends on your calendar:
 
-- **Join the request** is offered when you and the person who sent the bot have both connected your Outlook calendars, and the same invitation is in both. You then also receive the recording.
-- **Ask for the recording** is offered otherwise. The person who sent the bot sees your name and accepts or declines. Until then, **Waiting for an answer** is shown in the processing queue, and you receive no information about the recording. To take the request back, select **Withdraw**. If your request is declined, you cannot ask again for this meeting.
+- **Join the request** is offered when you and the person who sent the bot have both connected your Outlook calendars, and both of you accepted the same invitation. You then also receive the recording.
+- **Ask for the recording** is offered otherwise. The person who sent the bot sees your name and accepts or declines. Until then, **Waiting for an answer** is shown in the processing queue, and you receive no information about the recording. To take the request back, select **Withdraw**. If your request is declined, you cannot ask again for this bot.
+- **Send a separate bot** is offered while you wait for the answer, and after your request was declined. You then receive a recording of your own. The host must admit this bot as well. Some servers allow only one bot in a meeting; a message then says so.
 
 The bot keeps the name it joined with, and your title, tags and notes stay your own.
 

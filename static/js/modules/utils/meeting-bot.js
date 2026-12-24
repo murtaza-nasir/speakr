@@ -131,12 +131,24 @@ export function failureKey(reason) {
 // The codes of a refused POST /api/meeting-bots or /detect.
 const ERROR_CODES = ['not_allowed', 'not_configured', 'limit_user', 'limit_instance',
     'bot_in_meeting', 'bot_already_sent', 'bot_leaving',
-    'bot_ask_first', 'bot_request_waiting', 'bot_request_declined', 'bot_request_answered', 'quota', 'budget',
+    'bot_ask_first', 'bot_request_waiting', 'bot_request_declined', 'bot_request_answered',
+    'bot_request_limit', 'bot_recording_gone', 'provider_one_bot', 'quota', 'budget',
     'invalid_name', 'invalid_url', 'unsupported_host', 'provider_error'];
 
 /** The translation key of a refusal code, or null for a code not known here. */
 export function errorKey(code) {
     return ERROR_CODES.includes(code) ? `meetingBot.errors.${code}` : null;
+}
+
+/**
+ * What the form offers after a refusal because a bot is in the meeting: join
+ * it, ask for its recording, send a separate one, or '' for another refusal.
+ */
+export function offerFor(code) {
+    return {
+        bot_in_meeting: 'join', bot_ask_first: 'ask',
+        bot_request_waiting: 'separate', bot_request_declined: 'separate', bot_request_limit: 'separate',
+    }[code] || '';
 }
 
 // ---- the bot name -------------------------------------------------------------

@@ -31,7 +31,7 @@ import time
 from urllib.parse import quote
 
 from src.services.meeting_bots.base import (
-    BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time,
+    BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time, rows_of,
 )
 from src.services.meeting_bots.platforms import meeting_identity
 
@@ -130,12 +130,12 @@ class VexaAdapter(MeetingBotAdapter):
         # Vexa keeps no text of the caller: the bot is found by its meeting,
         # among the running bots of the account that no row of Speakr has.
         answer = self._call('GET', '/bots/status')
-        rows = answer.get('running_bots') if isinstance(answer, dict) else None
         native_ids = self._native_ids(url)
-        for row in rows or []:
-            if not isinstance(row, dict) or not isinstance(row.get('id'), int) or str(row['id']) in known \
+        for row in rows_of(answer, 'running_bots'):
+            native = row.get('native_meeting_id')
+            if not isinstance(row.get('id'), int) or str(row['id']) in known \
                     or row.get('platform') != _VEXA_PLATFORMS[platform] \
-                    or row.get('native_meeting_id') not in native_ids:
+                    or not isinstance(native, str) or native not in native_ids:
                 continue
             if self._status_of_meeting(row).state in ('joining', 'waiting_room', 'recording'):
                 return self._created(row, platform)
@@ -146,7 +146,9 @@ class VexaAdapter(MeetingBotAdapter):
             info = self._handle(handle)
         except ProviderError:
             return False
-        return info.get('platform') == _VEXA_PLATFORMS[platform] and info.get('native') in self._native_ids(url)
+        native = info.get('native')
+        return (info.get('platform') == _VEXA_PLATFORMS[platform] and isinstance(native, str)
+                and native in self._native_ids(url))
 
     def bot_state(self, handle):
         info = self._handle(handle)
@@ -178,9 +180,8 @@ class VexaAdapter(MeetingBotAdapter):
     def _recording(self, meeting_id):
         """The newest recording of the meeting that has media, or None."""
         answer = self._call('GET', '/recordings', params={'meeting_id': meeting_id, 'limit': 10})
-        rows = answer.get('recordings') if isinstance(answer, dict) else None
-        for row in rows or []:
-            if isinstance(row, dict) and row.get('media_files') and row.get('status') in (None, 'completed'):
+        for row in rows_of(answer, 'recordings'):
+            if rows_of(row, 'media_files') and row.get('status') in (None, 'completed'):
                 return row
         return None
 
@@ -195,8 +196,8 @@ class VexaAdapter(MeetingBotAdapter):
         if media_id is None:
             raise NotReady('Vexa has no audio file for the recording yet')
         fmt = 'wav'
-        for media in recording.get('media_files') or []:
-            if isinstance(media, dict) and str(media.get('id')) == str(media_id) and media.get('format'):
+        for media in rows_of(recording, 'media_files'):
+            if str(media.get('id')) == str(media_id) and media.get('format'):
                 fmt = str(media['format']).lower()
         url = self._url(f"/recordings/{quote(str(rid), safe='')}/media/{quote(str(media_id), safe='')}/raw"
                         f"?type=audio&download=1")
@@ -248,7 +249,7 @@ class VexaAdapter(MeetingBotAdapter):
             status.recording_started_at = parse_time(meeting.get('start_time'))
         reason = meeting.get('completion_reason')
         if state == 'failed':
-            status.failure_reason = _REASONS.get(reason, 'provider_error')
+            status.failure_reason = _REASONS.get(reason if isinstance(reason, str) else None, 'provider_error')
         elif isinstance(reason, str) and reason in _REASONS:
             status.failure_reason = _REASONS[reason]
         return status

@@ -1407,7 +1407,8 @@
       "limit_instance": "limit of the server reached",
       "quota": "storage quota used up",
       "budget": "transcription budget used up",
-      "provider_error": "meeting bot service did not answer or refused"
+      "provider_error": "meeting bot service did not answer or refused",
+      "provider_one_bot": "the meeting bot service allows one bot in the meeting"
     }
   },
   "asrEditor": {
@@ -4566,7 +4567,10 @@
       "bot_request_waiting": "You have already asked for the recording of this meeting.",
       "bot_request_declined": "Your request for the recording of this meeting was declined.",
       "bot_request_answered": "This request was already answered or withdrawn.",
-      "invalid_answer": "The answer must be to accept or to decline."
+      "invalid_answer": "The answer must be to accept or to decline.",
+      "provider_one_bot": "The meeting-bot service allows one bot in this meeting.",
+      "bot_request_limit": "You have already asked for the recording of this meeting twice.",
+      "bot_recording_gone": "The meeting has ended, and its recording is not available."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
@@ -5148,7 +5152,7 @@
       "notesSaved": "Saved",
       "notesError": "The notes could not be saved. They are saved with your next change.",
       "notesClosed": "The notes are in the recording.",
-      "askedHint": "Waiting for the answer of the person who sent the bot.",
+      "askedHint": "Another person sent the bot in this meeting. You receive the recording only if this person accepts.",
       "declinedHint": "Your request was declined. You do not receive the recording.",
       "unansweredHint": "Your request ended without an answer."
     },
@@ -5200,7 +5204,10 @@
       "bot_ask_first": "A bot is already in this meeting.",
       "bot_request_waiting": "You have already asked for the recording of this meeting.",
       "bot_request_declined": "Your request for the recording of this meeting was declined.",
-      "bot_request_answered": "This request was already answered or withdrawn."
+      "bot_request_answered": "This request was already answered or withdrawn.",
+      "provider_one_bot": "The meeting-bot service allows one bot in this meeting.",
+      "bot_request_limit": "You have already asked for the recording of this meeting twice.",
+      "bot_recording_gone": "The meeting has ended, and its recording is not available."
     },
     "ask": "Ask for the recording",
     "askHelp": "You can ask for the recording. The person who sent the bot decides whether you receive it.",
@@ -5221,7 +5228,9 @@
       "asked": "Asks for the recording",
       "declined": "Declined",
       "unanswered": "Not answered"
-    }
+    },
+    "separate": "Send a separate bot",
+    "separateHelp": "You can record the meeting with a bot of your own. The host must admit it as well."
   },
   "meetingCalendar": {
     "title": "Outlook calendar",
@@ -5289,7 +5298,8 @@
       "bot_leaving": "a bot was just leaving the meeting",
       "request_waiting": "another person sent the bot",
       "request_declined": "your request for the recording was declined",
-      "request_unanswered": "your request for the recording was not answered"
+      "request_unanswered": "your request for the recording was not answered",
+      "request_withdrawn": "you withdrew your request for the recording"
     },
     "resume": "Resume series",
     "loadError": "The calendar could not be loaded.",

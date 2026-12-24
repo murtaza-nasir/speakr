@@ -231,7 +231,7 @@ def test_send_list_and_leave(users, provider):
     bot = created.get_json()['bot']
     assert set(bot) == {'id', 'platform', 'title', 'bot_name', 'state', 'failure_reason', 'created_at',
                         'recording_started_at', 'ended_at', 'recording_id', 'notes', 'released', 'held_by_others',
-                        'shared', 'people', 'can_answer'}
+                        'shared', 'people', 'can_answer', 'can_send_separate'}
     assert (bot['people'], bot['can_answer']) == ([], True)
     assert (bot['released'], bot['held_by_others'], bot['shared']) == (False, False, False)
     assert (bot['platform'], bot['state'], bot['title'], bot['bot_name']) == \

@@ -27,7 +27,7 @@ import re
 from urllib.parse import quote
 
 from src.services.meeting_bots.base import (
-    BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time,
+    BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError, parse_time, rows_of,
 )
 from src.services.meeting_bots.platforms import MeetingUrlError, meeting_identity
 
@@ -120,9 +120,8 @@ class AttendeeAdapter(MeetingBotAdapter):
         if not request_id:
             return None
         answer = self._call('GET', '/api/v1/bots', params={'deduplication_key': request_id})
-        rows = answer.get('results') if isinstance(answer, dict) else None
-        for row in rows or []:
-            handle = row.get('id') if isinstance(row, dict) else None
+        for row in rows_of(answer, 'results'):
+            handle = row.get('id')
             # The meeting is compared too, for a version without the filter
             if not isinstance(handle, str) or _HANDLE.fullmatch(handle) is None or handle in known \
                     or not _same_meeting(row.get('meeting_url'), url):
@@ -224,7 +223,8 @@ class AttendeeAdapter(MeetingBotAdapter):
                     status.recording_started_at = parse_time(event.get('created_at'))
         if provider_state == 'ended' and 'post_processing_completed' in types:
             status.recording_ready = True
-        status.failure_reason = next((_FAILURE_SUB_TYPES[s] for s in sub_types if s in _FAILURE_SUB_TYPES), None)
+        status.failure_reason = next((_FAILURE_SUB_TYPES[s] for s in sub_types
+                                      if isinstance(s, str) and s in _FAILURE_SUB_TYPES), None)
         if state == 'failed':
             if status.failure_reason is None:
                 if provider_state == 'joined_recording_permission_denied':
