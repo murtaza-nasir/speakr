@@ -197,7 +197,7 @@ Replace `GPU_MACHINE_IP` with actual IP address.
 
 ### API Key
 
-From version 0.5.3, the WhisperX ASR service can require an API key. The key is optional. It is recommended when port 9000 can be reached from other machines.
+From version 0.5.3, the WhisperX ASR service can require an API key. The key is optional, and recommended when port 9000 can be reached from other machines.
 
 1. Set `API_KEY` in the `.env` file of the WhisperX service and recreate its container. A long random value can be created with `openssl rand -hex 32`.
 2. Enter the same key in Speakr, in one of two places:
@@ -212,12 +212,12 @@ ASR_API_KEY=the_key_of_the_service
 
 The key is sent as `Authorization: Bearer <key>` with every request to the service. The same setting is used for a compatible service behind a reverse proxy that checks a bearer token. Without a key, no such header is sent.
 
-- **The key belongs to one address.** A stored key is removed when the base URL of the model is changed. `ASR_API_KEY` is sent only to the address in `ASR_BASE_URL`.
+- **The key is stored for one address.** A stored key is removed when the base URL of the model is changed. `ASR_API_KEY` is sent only to the address in `ASR_BASE_URL`.
 - **Redirects are not followed.** Enter the final address as the base URL, for example the `https://` address of a proxy that redirects from `http://`.
 - **The key is not encrypted over `http://`.** On a network that is not trusted, place the service behind a proxy with HTTPS.
-- **A missing or wrong key is not retried.** The recording is marked failed, and it can be reprocessed after the key is corrected.
+- **A missing or wrong key is not retried.** The recording is marked failed and can be reprocessed after the key is corrected.
 
-If `ASR_API_KEY` is already set in `.env` and was ignored in earlier releases, it is now sent to the service. Remove it when the service requires no key.
+If `ASR_API_KEY` is already set in `.env` and was ignored in earlier releases, the key is now sent to the service. Remove the variable when a key is not required.
 
 ### Asynchronous Jobs
 

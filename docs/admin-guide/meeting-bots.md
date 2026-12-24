@@ -191,14 +191,14 @@ Before a bot is sent, the user's storage quota, the monthly transcription budget
 
 ### Several users in one meeting
 
-One bot is in a meeting at a time, whatever the number of users who ask for it. The second user sees that a bot is already in the meeting, but not who sent it. The host admitted the bot for the first user, so the meeting link alone does not give the recording:
+One bot is in a meeting at a time, whatever the number of users who ask. The second user sees that a bot is already in the meeting, but not the name of the sender. The host admitted the bot for the first user, so the meeting link alone does not give the recording:
 
 - **Same calendar invitation.** A user joins the request without a question when both users have connected their calendars and the same invitation is in both. Both users must have accepted the invitation, or organize the meeting. A request from a connected calendar then joins by itself.
 - **All other users** can ask for the recording. The person who sent the bot sees the name of the user who asks, in the processing queue and in the meeting view, and selects **Accept** or **Decline**. When that person has left the meeting, the others who still hold the bot can answer as well. When the recording exists, its owner answers. Before the answer, the user who asks is told nothing about the meeting or the recording, and the bot does not stay for that user.
 - A request can be answered until the bot is removed from the history, seven days after the end. A user can ask twice for the same bot, and not again after an answer.
-- **Separate bot.** A user who waits for an answer or was declined can select **Send a separate bot**. This bot joins the meeting in addition to the first one, and the host must admit it as well. It counts toward the limits like any other bot. Other users do not find it by the meeting link; users with the same calendar invitation as its sender join its request. Vexa allows one bot in a meeting at a time. With Vexa, a separate bot is therefore refused while the first bot is in the meeting, with the message "The meeting-bot service allows one bot in this meeting." The host can remove the first bot from the meeting or not admit it; another bot can be sent afterwards.
+- **Separate bot.** A user who waits for an answer or was declined can select **Send a separate bot**. This bot joins the meeting in addition to the first one, and the host must admit this bot as well. A separate bot counts toward the limits like any other bot. Other users do not find a separate bot by the meeting link; users with the same calendar invitation as the sender join the request. Vexa allows one bot in a meeting at a time. With Vexa, a separate bot is therefore refused while the first bot is in the meeting, with the message "The meeting-bot service allows one bot in this meeting." The host can decline or remove the first bot. Another bot can be sent afterwards.
 - **Calendars.** A connected calendar whose user was not accepted sends a bot of its own as soon as the first bot has left the meeting or could not join, until 15 minutes after the start.
-- When the owner deletes the recording, nobody can join or ask for it afterwards.
+- After the owner has deleted the recording, joining the request or asking for the recording is no longer possible.
 
 The user who sent the bot, and the owner of the recording, see the names of all users who receive the recording or asked for it. The others do not see each other. Only users with the permission **Can record meetings with the bot** can join or ask.
 
@@ -213,11 +213,11 @@ The user who sent the bot, and the owner of the recording, see the names of all 
 - Internal sharing (`enable_internal_sharing`) must be on for a shared recording. While it is off, each user gets a separate recording.
 - The organizer is known only from connected calendars. The event of the organizer must have this meeting as its own online meeting; a link in the location or the text does not count. The calendar of the user who sent the bot must name the same organizer. The owner is decided once, when the audio is ready, and does not change afterwards.
 - The invitations are compared by the ID that Outlook gives to an event (`iCalUId`). The ID is not part of the meeting link. A user who has a copy of the invitation, for example as a forwarded calendar file, can import an event with the same ID and then joins without a question.
-- **Leave meeting** ends the request of one user. The bot leaves when nobody who asked needs it any more, when the meeting ends or at the time limit.
-- A joined request does not count toward `meeting_bot_max_concurrent`. It counts toward `meeting_bot_max_per_user` until the user leaves.
+- **Leave meeting** ends the request of one user. The bot leaves when all users who asked have left, when the meeting ends or at the time limit.
+- A joined request counts toward `meeting_bot_max_per_user` until the user leaves, but not toward `meeting_bot_max_concurrent`.
 - The bot has the name that the first user chose, and the chat notice names the first user.
 
-The meeting is recognized from the platform and the meeting ID in the link, so links with a different passcode, host or tenant lead to the same bot. A Teams meeting has two kinds of links, with a thread ID and with a number, and nothing in them shows that they belong together. For two such links, two bots can be sent. If the second bot is refused by the meeting-bot service because the first one is in the meeting, the second user is offered to join the request or to ask for the recording.
+The meeting is recognized from the platform and the meeting ID in the link, so links with a different passcode, host or tenant lead to the same bot. A Teams meeting has two kinds of links, with a thread ID and with a number, and the two links cannot be recognized as the same meeting. For two such links, two bots can be sent. If the second bot is refused by the meeting-bot service because the first one is in the meeting, the second user is offered to join the request or to ask for the recording.
 
 ### Number of bots
 
@@ -243,13 +243,13 @@ The limit in Vexa must be at least as high as `meeting_bot_max_concurrent`. Othe
 | 100 | 18 | 30 | 41 |
 | 250 | 37 | 65 | 92 |
 
-**Advance warning.** When the coming meetings in the connected calendars need more bots at the same time than a limit in Speakr allows, administrators see a line with the time and the numbers. It is shown in **Admin → System Settings**, next to the meeting bot, and in **System Statistics**. The line contains no names and no titles. Bots that are sent by hand cannot be foreseen and are not included. A user whose own meetings overlap sees in the list of coming meetings that a bot may not be available.
+**Advance warning.** When the coming meetings in the connected calendars need more bots at the same time than a limit in Speakr allows, administrators see a line with the time and the numbers. The line is shown in **Admin → System Settings**, next to the meeting bot, and in **System Statistics**. The line contains no names and no titles. Bots that are sent by hand cannot be foreseen and are not included. A user whose own meetings overlap sees in the list of coming meetings that a bot may not be available.
 
 **Resources with Vexa.** Vexa's [guide for Kubernetes](https://docs.vexa.ai/deployment-kubernetes) reserves 1 CPU core and about 1.1 GiB of memory for each bot, with a limit of 1.5 cores and 2.5 GiB. A Teams meeting can need more than 2 GiB for a short time. Each bot also needs 2 GiB of shared memory (`/dev/shm`).
 
 | Bots at the same time | Suitable deployment of Vexa |
 |---|---|
-| 1, at most 2 | Vexa Lite. All bots share one display, and Vexa recommends it for one browser session at a time. |
+| 1, at most 2 | Vexa Lite. All bots share one display, and one browser session at a time is recommended by Vexa. |
 | More, on one server | Docker Compose, with a container for each bot |
 | Many | Kubernetes, with a pod for each bot |
 

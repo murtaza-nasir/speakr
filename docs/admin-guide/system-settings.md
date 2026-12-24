@@ -293,7 +293,7 @@ By default, signing out ends the session of the current browser only, and its "R
 |---|---|---|
 | `default_off` (default) | Users choose, off by default | Each user can turn on **Sign out of all browsers when I sign out** in the account settings. |
 | `default_on` | Users choose, on by default | The switch is on until the user turns it off. |
-| `always` | Always on for everyone | The switch is shown on and cannot be changed. A choice saved earlier is kept, and it applies again when the setting is changed back. |
+| `always` | Always on for everyone | The switch is shown on and cannot be changed. A choice saved earlier is kept and applies again when the setting is changed back. |
 
 The following rules apply:
 
@@ -309,7 +309,7 @@ The following rules apply:
 
     - **The page stayed open.** After **Stop** and **Upload**, the recording is uploaded once the user has signed in again in that browser and has opened Speakr. This also applies when recordings are sent to the server in parts while they run (`ENABLE_SERVER_RECORDING_CHUNKS=true`).
     - **The page was reloaded or closed during the recording.** The recording is offered for recovery after the sign-in. The audio since the last save is missing. A running recording is saved at the interval set by `RECORDING_CHUNK_SECONDS` (default `5`).
-    - **Incognito recording.** The audio is held in the memory of the tab only. It is lost when the page is reloaded or closed.
+    - **Incognito recording.** The audio is held in the memory of the tab only and is lost when the page is reloaded or closed.
 
     Recordings that wait for their upload in another browser, such as those made on the offline recorder, are kept there. They are uploaded after the next sign-in with the same account, and deleted when another account signs in on that browser.
 

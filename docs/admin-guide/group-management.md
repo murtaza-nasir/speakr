@@ -171,7 +171,7 @@ Both options can be enabled simultaneously, though this is redundant - sharing w
 
 ### Managing Group Tags
 
-Existing group tags appear in the group tags modal with their current settings. Click the edit icon to modify a tag's name, color, retention, protection, or sharing settings. When you turn a sharing setting on, your own completed recordings with the tag are shared at once, and so are recordings tagged from then on. A recording of another user that already has the tag keeps the settings that applied when the tag was added; its owner can remove the tag and add it again to share it by the current settings. When you turn a sharing setting off, members it leaves out lose the access the tag gave them, on every recording. When you turn it on again, each recording is shared as before. A share made by hand, and access through another group tag or group folder, stay.
+Existing group tags appear in the group tags modal with their current settings. Click the edit icon to modify a tag's name, color, retention, protection, or sharing settings. When you turn a sharing setting on, your own completed recordings with the tag are shared at once, and so are recordings tagged from then on. A recording of another user that already has the tag keeps the settings that applied when the tag was added; for the current settings to apply, the owner removes the tag and adds the tag again. When you turn a sharing setting off, members it leaves out lose the access the tag gave them, on every recording. When you turn the setting on again, each recording is shared as before. A share made by hand, and access through another group tag or group folder, stay.
 
 Delete group tags by clicking the trash icon. Deleted tags:
 

@@ -577,7 +577,7 @@
       "meetingBotDefaultNameDesc": "The bot name the form starts with. It must include a word such as \"recorder\".",
       "enableVoiceIdentifyDesc": "When enabled, API clients can send voice embeddings and get the name of the matching saved speaker. Each account also needs the permission in its user dialog, and each token the voice scope. Voice profiles are never returned.",
       "meetingBotImageDesc": "Show the Speakr picture as the camera image of the bot, where the service supports it.",
-      "meetingBotSharedRecordingDesc": "When on, users who ask for a bot in the same meeting receive one shared recording. It belongs to the organizer of the meeting if the organizer asked for the bot, otherwise to the first user who asked. When off, or when internal sharing is off, each of these users receives a separate recording, which is transcribed separately. In both cases, one bot is sent.",
+      "meetingBotSharedRecordingDesc": "When on, users who ask for a bot in the same meeting receive one shared recording. The owner is the organizer of the meeting if the organizer asked for the bot, and otherwise the first user who asked. When off, or when internal sharing is off, each of these users receives a separate recording, which is transcribed separately. In both cases, one bot is sent.",
       "firefoxDirectPagesDesc": "When enabled, Firefox loads the pages of Speakr itself while it is online. Use this when Speakr runs on a private address and its pages load incompletely in Firefox after a visit to a public page, for example after SSO sign-in. The offline recorder is then not shown in Firefox when only the server cannot be reached.",
       "matchSpeakersAcrossChunksDesc": "When enabled, a speaker of a recording that is transcribed in chunks keeps the label of an earlier chunk when the voice embeddings returned by the transcription service match. Turn this off to number the speakers of each chunk separately.",
       "transcriptCorrectionsDesc": "When enabled, the automatic transcript corrections of an account are applied to its new and retranscribed recordings, and each user can edit the rules on the account page. When disabled, the saved rules are kept and not applied.",
@@ -957,7 +957,7 @@
     "testFailed": "The connection test failed.",
     "testUnsupported": "This connector has no connection test.",
     "asrKeyRequired": "The service requires an API key. Enter the key in the API key field of the model, or set ASR_API_KEY for the environment row.",
-    "asrKeyRejected": "The API key was not accepted by the service. Check that it matches the key set on the service.",
+    "asrKeyRejected": "The API key was not accepted by the service. Check that the same key is set on the service.",
     "asrRedirect": "The address redirects to another address, and the API key is not sent there. Enter the final address as the base URL.",
     "deleteConfirm": "Delete the transcription model \"{{label}}\"? Where this model is set on a tag, a folder or a queued recording, the default model is used instead.",
     "saved": "Model \"{{label}}\" saved.",
@@ -5147,7 +5147,7 @@
       "joiningHint": "The bot is joining the meeting.",
       "waitingHint": "Admit “{{name}}” in the meeting to start the recording.",
       "leavingHint": "The bot is leaving the meeting.",
-      "releasedHint": "You have left. The bot stays for the others who asked for it. You receive the recording after the meeting.",
+      "releasedHint": "You have left. The bot stays for the others who asked. You receive the recording after the meeting.",
       "processingHint": "The meeting has ended. The recording is being processed.",
       "doneHint": "The recording is ready.",
       "sharedHint": "The recording is ready and is shared with you.",
@@ -5163,7 +5163,7 @@
     "leaveConfirm": {
       "title": "Leave the meeting?",
       "message": "The bot leaves {{title}}. The audio recorded so far is kept.",
-      "messageShared": "You leave the request for {{title}}. The bot stays for the others who asked for it, and you still receive the recording.",
+      "messageShared": "You leave the request for {{title}}. The bot stays for the others who asked, and you still receive the recording.",
       "stay": "Stay"
     },
     "state": {
@@ -5233,7 +5233,7 @@
       "unanswered": "Not answered"
     },
     "separate": "Send a separate bot",
-    "separateHelp": "You can record the meeting with a bot of your own. The host must admit it as well."
+    "separateHelp": "You can record the meeting with a bot of your own. The host must admit this bot as well."
   },
   "meetingCalendar": {
     "title": "Outlook calendar",

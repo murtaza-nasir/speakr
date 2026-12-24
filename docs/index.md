@@ -131,7 +131,7 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 !!! info "Version 0.12.15"
     - Meeting bots: when several users ask for a bot in the same meeting, one bot is sent. The recording can be shared with these users, or each user receives a separate recording.
     - Administrators see a warning when more bots are needed for the coming calendar meetings than the limits allow.
-    - Sharing: owners can turn off editing and re-sharing for every share of their recordings, or revoke the share. Only the owner of a recording can trim it.
+    - Sharing: owners can turn off editing and re-sharing for every share of their recordings, or revoke the share. Only the owner can trim a recording.
     - New option in the account settings to sign out of all browsers. Administrators can set the default or turn the option on for all accounts.
     - An API key can be entered for a WhisperX service (0.5.3 or later).
     - The Docker image is smaller. `bash`, `apt` and `pip` are no longer included.

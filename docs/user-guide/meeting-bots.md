@@ -20,19 +20,19 @@ The meeting view opens, and the bot joins the meeting.
 
 ### When a bot is already in the meeting
 
-One bot is sent to a meeting, also when several people in the meeting use Speakr. If another person has already sent a bot, the message "A bot is already in this meeting" is shown after you select **Start**. It does not say who sent the bot. What happens next depends on your calendar:
+One bot is sent to a meeting, also when several people in the meeting use Speakr. If another person has already sent a bot, the message "A bot is already in this meeting" is shown after you select **Start**. The name of the sender is not shown. What happens next depends on your calendar:
 
 - **Join the request** is offered when you and the person who sent the bot have both connected your Outlook calendars, and both of you accepted the same invitation. You then also receive the recording.
 - **Ask for the recording** is offered otherwise. The person who sent the bot sees your name and accepts or declines. Until then, **Waiting for an answer** is shown in the processing queue, and you receive no information about the recording. To take the request back, select **Withdraw**. If your request is declined, you cannot ask again for this bot.
-- **Send a separate bot** is offered while you wait for the answer, and after your request was declined. You then receive a recording of your own. The host must admit this bot as well. Some servers allow only one bot in a meeting; a message then says so.
+- **Send a separate bot** is offered while you wait for the answer, and after your request was declined. You then receive a recording of your own. The host must admit this bot as well. On some servers, only one bot is allowed in a meeting, and a message is then shown.
 
-The bot keeps the name it joined with, and your title, tags and notes stay your own.
+The name of the bot in the meeting does not change, and your title, tags and notes stay your own.
 
 ### When somebody asks for your recording
 
 If you sent the bot, the message "<name> asks for the recording" is shown under **Requests for recordings** in the processing queue, in the meeting view and in your notifications. Select **Accept** to give this person the recording, or **Decline**. You can also answer after the meeting, for seven days. When the recording exists, its owner answers. The meeting view also lists everybody else who receives the recording.
 
-After the meeting, the recording belongs to the organizer of the meeting if the organizer has joined the request and has connected a calendar. Otherwise it belongs to the first person who asked. It is shared with everybody else who joined or was accepted:
+After the meeting, the organizer of the meeting is the owner of the recording if the organizer has joined the request and has connected a calendar. Otherwise the owner is the first person who asked. The recording is shared with everybody else who joined or was accepted:
 
 - You can edit the shared recording. The owner can change or end the share, as for any other share.
 - The title, the folder and the group tags are those of the owner.
@@ -62,7 +62,7 @@ To return to the meeting view, open the processing queue and select the meeting 
 
 ## After the meeting
 
-The bot leaves when everybody who asked for it has selected **Leave meeting**, when the meeting ends, or after the time limit your administrator set (three hours by default). When everyone leaves without ending the meeting for all, the call is still open. The bot then usually leaves after about 10 minutes of silence, or after a different time set by your administrator. In a Teams call, the bot can stay until the time limit. To get the recording sooner, end the meeting for everyone or select **Leave meeting**. The meeting then moves from **Meetings** to **Recently finished** in the processing queue, and a message is shown when the recording is in your library.
+The bot leaves when everybody who asked has selected **Leave meeting**, when the meeting ends, or after the time limit your administrator set (three hours by default). When everyone leaves without ending the meeting for all, the call is still open. The bot then usually leaves after about 10 minutes of silence, or after a different time set by your administrator. In a Teams call, the bot can stay until the time limit. To get the recording sooner, end the meeting for everyone or select **Leave meeting**. The meeting then moves from **Meetings** to **Recently finished** in the processing queue, and a message is shown when the recording is in your library.
 
 The recording has the title you entered, or "<Platform> meeting <date and time>" until a title is generated from the transcript. The meeting date, the tags, the folder and your notes are set. The transcript and the summary follow as with an upload; while the transcript is made, the Transcript tab shows the progress.
 
