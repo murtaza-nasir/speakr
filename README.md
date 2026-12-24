@@ -258,8 +258,8 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 
 ## Latest Release (v0.12.16)
 
-- Security: a person could register with the email address of another person as username. Recordings and group memberships meant for that email address could then be given to the wrong account. An email address now finds only the account with that address. Versions 0.10.23 to 0.12.15 are affected.
-- A new username with an `@` is accepted only if it is the email address of the same account.
+- Security: a person could register with the email address of another person as username. When a recording was then shared with that email address, or a group member was added by that email address, access was given to the wrong account. An email address is now matched only with the account that has this address. Versions 0.10.23 to 0.12.15 are affected.
+- A new username can contain an `@` only if the username is the email address of the same account.
 
 ### v0.12.15
 
