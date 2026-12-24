@@ -31,8 +31,9 @@ from src.services.token_tracking import token_tracker
 from src.services.transcription_tracking import transcription_tracker
 from src.services import budget as budget_owner
 from src.services.storage_quota import default_quota_mb, storage_total, storage_used as user_storage_used
-from src.services import audit, llm_config, login_lock
+from src.services import account_approval, audit, llm_config, login_lock
 from src.services.account_access import revoke_api_tokens
+from src.services.account_approval import other_admins
 from src.services.user_lookup import username_imitates_email
 from src.utils.token_auth import browser_session_refusal
 from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
@@ -278,7 +279,8 @@ def admin_get_users():
             text_contains(User.email, search),
         ))
 
-    approved_param = request.args.get('approved')
+    # For site admins only, like the approved field of the answer
+    approved_param = request.args.get('approved') if current_user.is_admin else None
     if approved_param == 'false':
         base_query = base_query.filter(User.approved.is_(False))
     elif approved_param == 'true':
@@ -601,8 +603,7 @@ def admin_update_user(user_id):
         # Guard against demoting the last remaining admin, which would lock
         # everyone out of the admin panel with no in-app recovery.
         if user.is_admin and not new_is_admin:
-            other_admins = User.query.filter(User.is_admin.is_(True), User.id != user.id).count()
-            if other_admins == 0:
+            if other_admins(user) == 0:
                 return jsonify(api_error('last_admin_demotion')), 400
         user.is_admin = new_is_admin
 
@@ -804,8 +805,7 @@ def admin_toggle_admin(user_id):
     # Guard against demoting the last remaining admin (defence in depth; the
     # self-status check above already prevents the acting admin demoting itself).
     if user.is_admin:
-        other_admins = User.query.filter(User.is_admin.is_(True), User.id != user.id).count()
-        if other_admins == 0:
+        if other_admins(user) == 0:
             return jsonify(api_error('last_admin_demotion')), 400
 
     # Toggle admin status
@@ -1781,6 +1781,9 @@ def admin_update_setting():
     # An empty value for a hot setting clears the saved value, so the .env
     # value applies again (#567).
     if hot and (value is None or (isinstance(value, str) and not value.strip())):
+        refusal = account_approval.before_setting_change(key, None)
+        if refusal:
+            return refusal
         try:
             if user_default:
                 users_updated = _save_user_default(user_default.fallback())
@@ -1808,6 +1811,9 @@ def admin_update_setting():
             value = system_settings.clean(key, value)
         except system_settings.SettingValueError as error:
             return jsonify(api_error(error.code, **error.params)), 400
+        refusal = account_approval.before_setting_change(key, value)
+        if refusal:
+            return refusal
     if hot:
         setting_type = system_settings.setting(key).type
 

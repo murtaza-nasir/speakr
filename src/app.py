@@ -1053,6 +1053,10 @@ def load_user(user_id):
         return None
     if user is None or (user.session_version or 0) != version:
         return None
+    # A session from before the approval was turned on ends with it (#912)
+    from src.services.account_approval import approval_pending
+    if approval_pending(user):
+        return None
     return user
 
 

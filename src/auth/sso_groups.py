@@ -163,16 +163,15 @@ def set_admin_from_membership(user, wanted, *, source, label, setting):
     ``source`` is written to the audit event, ``label`` and ``setting`` to
     the log. Returns True when the right changed."""
     from src.database import db
-    from src.models import User
     from src.services import audit
+    from src.services.account_approval import other_admins
 
     wanted = bool(wanted)
     current = bool(user.is_admin)
     if wanted == current:
         return False
     if current and not wanted:
-        others = User.query.filter(User.is_admin.is_(True), User.id != user.id).count()
-        if others == 0:
+        if other_admins(user) == 0:
             logger.warning("%s admin mapping: user %s is outside %s but is the last "
                            "administrator; the admin right was kept", label, user.id, setting)
             return False

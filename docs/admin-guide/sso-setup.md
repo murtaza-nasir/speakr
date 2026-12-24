@@ -91,7 +91,7 @@ The claims may live in the ID token or at the UserInfo endpoint; both work. When
 - If `SSO_AUTO_REGISTER=true`, new users are created on first sign-in when their email domain is allowed (or when allowlist is empty).
 - If `SSO_AUTO_REGISTER=false`, only existing users with a linked SSO subject can sign in.
 - Email domain allowlist is enforced only when an email is present.
-- With `REGISTRATION_REQUIRES_APPROVAL=true`, a new account is created pending approval: the sign-in is refused, no session or native sign-in code is issued, and the admin right from `SSO_ADMIN_GROUPS` is not synced on that sign-in. After an administrator approves the account in **Admin > Users**, the next SSO sign-in syncs the groups as usual. See [Approving New Accounts](user-management.md#approving-new-accounts).
+- With `REGISTRATION_REQUIRES_APPROVAL=true`, a new account is created pending approval: the sign-in is refused, no session or native sign-in code is issued, and the admin right from `SSO_ADMIN_GROUPS` is not synced on that sign-in. For an existing account that is pending approval, the sign-in is refused before the account is linked or changed. After an administrator approves the account in **Admin > Users**, the next SSO sign-in syncs the groups as usual. See [Approving New Accounts](user-management.md#approving-new-accounts).
 
 ## Staying signed in
 

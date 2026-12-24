@@ -89,11 +89,17 @@ def hash_token(token):
 
 
 def find_api_token(token):
-    """The valid APIToken row for a plaintext token, or None."""
+    """The valid APIToken row for a plaintext token, or None.
+
+    A token of an account that is pending administrator approval is not valid
+    while approval is required (#912)."""
     if not token:
         return None
     api_token = APIToken.query.filter_by(token_hash=hash_token(token)).first()
     if not api_token or not api_token.is_valid():
+        return None
+    from src.services.account_approval import approval_pending
+    if api_token.user is not None and approval_pending(api_token.user):
         return None
     return api_token
 

@@ -237,8 +237,8 @@ def new_external_user(*, preferred_username: Optional[str], email: str, name: Op
         name=name,
         **identity,
     )
-    from src.utils import system_settings
-    user.approved = not system_settings.get('registration_requires_approval')
+    from src.services.account_approval import approval_required
+    user.approved = not approval_required()
     from src.services.storage_quota import default_quota_mb
     user.storage_quota_mb = default_quota_mb()
     from src.services.user_defaults import apply_new_user_defaults
@@ -304,7 +304,13 @@ def _link_by_email(user: User, subject: str, claims: Dict, cfg: Dict) -> None:
 
 
 def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
-    """Create or update a user from SSO (OIDC) claims."""
+    """Create or update a user from SSO (OIDC) claims.
+
+    Raises ApprovalPending for a known account that is pending administrator
+    approval, before the account is linked or changed. A new account is
+    created and returned; the caller refuses the sign-in.
+    """
+    from src.services.account_approval import ApprovalPending, approval_pending
     cfg = get_sso_config()
     subject = userinfo.get("sub")
     email = User.normalize_email(userinfo.get("email"))
@@ -325,6 +331,8 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     # keeps logging in even if the IdP omits email_verified).
     user = User.query.filter_by(sso_subject=subject).first()
     if user:
+        if approval_pending(user):
+            raise ApprovalPending(user)
         _update_profile_fields(user, userinfo, name_claim)
         record_object_id(user, userinfo)
         db.session.commit()
@@ -341,6 +349,8 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     if email:
         existing_email_user = User.find_by_email(email)
         if existing_email_user:
+            if approval_pending(existing_email_user):
+                raise ApprovalPending(existing_email_user)
             _link_by_email(existing_email_user, subject, userinfo, cfg)
             _update_profile_fields(existing_email_user, userinfo, name_claim)
             record_object_id(existing_email_user, userinfo)

@@ -21,6 +21,7 @@ from flask_login import current_user, login_required
 from src.database import db
 from src.models import User
 from src.services import audit, recording_access
+from src.services.account_approval import approval_pending
 from src.services.storage import get_storage_service
 from src.utils import system_settings
 from src.utils.localization import api_error, translate
@@ -644,8 +645,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         user = db.session.get(User, user_id)
         if not user:
             return jsonify({'error': translate('server.flash.userNotFound'), 'code': 'invalid_sso_code'}), 401
-        from src.utils import system_settings
-        if system_settings.get('registration_requires_approval') and not user.approved:
+        if approval_pending(user):
             return jsonify({'error': translate('server.flash.loginPendingApproval'), 'code': 'pending_approval'}), 403
         return _issue_native_token_response(user, token_name, method='sso',
                                             expires_in_days=expires_in_days, scopes_value=scopes_value)

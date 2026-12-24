@@ -79,7 +79,8 @@ def clean_env(monkeypatch):
 def _client(is_admin):
     with app.app_context():
         suffix = uuid.uuid4().hex[:8]
-        user = User(username=f'hs_{suffix}', email=f'hs_{suffix}@local.test', password='x', is_admin=is_admin)
+        user = User(username=f'hs_{suffix}', email=f'hs_{suffix}@local.test', password='x', is_admin=is_admin,
+                    approved=True)
         db.session.add(user)
         db.session.commit()
         user_id = user.id
@@ -319,29 +320,29 @@ def test_registration_reads_a_saved_switch_like_every_other_reader(admin, clean_
 def test_registration_requires_approval_reads_env_default_and_a_saved_one(clean_env):
     """Unset, the declared default (off) applies; .env true turns it on, and a
     saved '1' reads as on like every other switch."""
-    from src.api.auth import registration_requires_approval
-    assert _read(registration_requires_approval) is False
+    from src.services.account_approval import approval_required
+    assert _read(approval_required) is False
     assert _read(lambda: system_settings.get('registration_requires_approval')) is False
     clean_env.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
-    assert _read(registration_requires_approval) is True
+    assert _read(approval_required) is True
     assert _read(lambda: system_settings.get('registration_requires_approval')) is True
     clean_env.setenv('REGISTRATION_REQUIRES_APPROVAL', 'false')
     with app.app_context():
         # A row saved by an earlier version, which stored the text as sent.
         SystemSetting.set_setting('registration_requires_approval', '1', None, 'boolean')
-    assert _read(registration_requires_approval) is True
+    assert _read(approval_required) is True
     assert _read(lambda: system_settings.get('registration_requires_approval')) is True
 
 
 def test_registration_requires_approval_admin_save_and_list_round_trip(admin, clean_env):
-    from src.api.auth import registration_requires_approval
+    from src.services.account_approval import approval_required
     clean_env.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
     assert _save(admin, 'registration_requires_approval', False).status_code == 200
     assert _listed(admin, 'registration_requires_approval')['value'] == 'false'
-    assert _read(registration_requires_approval) is False
+    assert _read(approval_required) is False
     assert _save(admin, 'registration_requires_approval', True).status_code == 200
     assert _listed(admin, 'registration_requires_approval')['value'] == 'true'
-    assert _read(registration_requires_approval) is True
+    assert _read(approval_required) is True
     assert _read(lambda: system_settings.get('registration_requires_approval')) is True
     with app.app_context():
         row = SystemSetting.query.filter_by(key='registration_requires_approval').first()
@@ -349,7 +350,7 @@ def test_registration_requires_approval_admin_save_and_list_round_trip(admin, cl
     assert _save(admin, 'registration_requires_approval', '').status_code == 200
     assert _listed(admin, 'registration_requires_approval')['value'] == 'true'
     assert _listed(admin, 'registration_requires_approval')['source'] == 'env'
-    assert _read(registration_requires_approval) is True
+    assert _read(approval_required) is True
 
 
 @pytest.mark.parametrize('env, expected', [('', False), ('  ', False), ('true', True), (' TRUE ', True),
