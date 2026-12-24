@@ -255,9 +255,11 @@ def test_a_user_who_waits_opens_the_door_to_nobody(fake, people):
     invite(app, url, other, friend, invitation='of the other user')
     _asks(other, url)
     assert _try(friend, url).get_json()['code'] == 'bot_ask_first'
-    # Once accepted, the user holds the request, and the same invitation joins
+    # Also once accepted: the sender accepted that user, not the user's invitation
     assert _answer(sender, bot_id, _question(sender, bot_id, other)).status_code == 200
-    assert _try(friend, url, join=True).get_json()['joined'] is True
+    assert _try(friend, url).get_json()['code'] == 'bot_ask_first'
+    asked = _try(friend, url, join=True).get_json()
+    assert asked['joined'] is False and asked['bot']['state'] == 'asked'
 
 
 def test_a_question_becomes_a_join_when_the_invitation_arrives(fake, people):

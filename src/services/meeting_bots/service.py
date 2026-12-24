@@ -940,9 +940,9 @@ def answer(user, bot_id, request_id, accept):
                        details={'bot_id': bot.id, 'platform': bot.platform})
     late = False
     if accept:
-        # Compared with the invitations of others from here on. The user is not taken for
-        # the organizer: the recording stays with those who had the bot.
-        request.invitation_hash = invitation.own(asked_id, bot.meeting_hash, bot.created_at)[0]
+        # The user is not taken for the organizer: the recording stays with those
+        # who had the bot. The invitation of the user admits nobody else: it was
+        # not compared with that of the user who sent the bot.
         late = _give_late(bot, request)
     notice_conditions.question_answered(bot, request, accept)
     db.session.commit()
