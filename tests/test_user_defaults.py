@@ -290,7 +290,7 @@ def _script_env(work, empty_database=None, **extra):
     env_vars = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
     env_vars.update({
         "SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db", "UPLOAD_FOLDER": f"{work}/uploads",
-        "SECRET_KEY": "admin-test", "TEXT_MODEL_API_KEY": "test-key", "TRANSCRIPTION_API_KEY": "test-key",
+        "SECRET_KEY": "admin-test-secret-key-for-tests-0123", "TEXT_MODEL_API_KEY": "test-key", "TRANSCRIPTION_API_KEY": "test-key",
         "TRANSCRIPTION_BASE_URL": "https://api.openai.com/v1", "DISABLE_VOICE_EMBEDDING_CHECK": "true",
         "ENABLE_AUTO_PROCESSING": "false", "SKIP_EMAIL_DOMAIN_CHECK": "true",
         "DEFAULT_UI_THEME": "desk", "DEFAULT_UI_LANGUAGE": "de", "DEFAULT_TRANSCRIPTION_LANGUAGE": "fr",

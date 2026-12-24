@@ -568,7 +568,8 @@ network should confirm the following.
 leave it unset, Speakr now generates a strong random key on first start and
 persists it to `instance/secret_key` inside your data volume, so a deployment
 is never silently exploitable. The old built-in default key is refused at
-startup.
+startup. A `SECRET_KEY` you set yourself must be at least 32 bytes long; a
+shorter one is refused at startup too.
 
 For most single-host installs the auto-generated key is fine and is captured
 by any normal backup of the data volume. Set `SECRET_KEY` explicitly when you

@@ -51,7 +51,7 @@ if "SQLALCHEMY_DATABASE_URI" not in os.environ:
         f"sqlite:///{os.path.join(_STANDALONE_DIR, 'test.db')}"
     )
     os.environ.setdefault("UPLOAD_FOLDER", os.path.join(_STANDALONE_DIR, "uploads"))
-    os.environ.setdefault("SECRET_KEY", "pytest-secret-key")
+    os.environ.setdefault("SECRET_KEY", "pytest-secret-key-for-tests-only-0123456789")
     os.environ.setdefault("ENABLE_AUTO_PROCESSING", "false")
     os.environ.setdefault("TEXT_MODEL_API_KEY", "test-key")
 

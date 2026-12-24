@@ -26,8 +26,12 @@ def resolve_secret_key(env_key, db_uri, key_file=None,
     This key signs the session cookie and the itsdangerous email/password-reset
     tokens, so a known value allows session and reset-token forgery. Resolution:
 
-    1. A real ``env_key`` (not the insecure default) is used as-is.
-    2. The insecure built-in default is refused (raises ``ValueError``).
+    1. The insecure built-in default is refused (raises ``ValueError``), as is
+       an ``env_key`` shorter than 32 bytes (UTF-8, after stripping): a short
+       value can be guessed offline.
+    2. A real ``env_key`` of at least 32 bytes is used as-is. The minimum
+       applies only to this operator-supplied key; a previously persisted
+       key is reused as-is, without the length check.
     3. Otherwise a strong key is generated once and persisted next to the
        instance data (``key_file``, or ``<instance_dir>/secret_key``) so it is
        stable across restarts and captured by a normal data-volume backup.
@@ -40,8 +44,6 @@ def resolve_secret_key(env_key, db_uri, key_file=None,
         token_factory = lambda: secrets.token_hex(32)
 
     env_key = (env_key or '').strip()
-    if env_key and env_key != INSECURE_SECRET_KEY:
-        return env_key, 'env'
     if env_key == INSECURE_SECRET_KEY:
         raise ValueError(
             "SECRET_KEY is set to the insecure built-in default "
@@ -50,6 +52,17 @@ def resolve_secret_key(env_key, db_uri, key_file=None,
             "session. Set SECRET_KEY to a strong random value, e.g. "
             "`python -c \"import secrets; print(secrets.token_hex(32))\"`."
         )
+    if env_key:
+        env_key_bytes = len(env_key.encode('utf-8'))
+        if env_key_bytes < 32:
+            raise ValueError(
+                f"SECRET_KEY is too short ({env_key_bytes} bytes); it must be "
+                "at least 32 bytes. This key signs session cookies and "
+                "password-reset tokens, and short values can be guessed "
+                "offline. Set SECRET_KEY to a strong random value, e.g. "
+                "`python -c \"import secrets; print(secrets.token_hex(32))\"`."
+            )
+        return env_key, 'env'
 
     if not key_file:
         if db_uri and db_uri.startswith('sqlite'):

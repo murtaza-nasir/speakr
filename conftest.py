@@ -117,7 +117,7 @@ os.environ["TRANSCRIPTION_BASE_URL"] = "https://api.openai.com/v1"
 
 # --- Quiet, deterministic defaults for tests --------------------------------
 # Only set if the caller hasn't already chosen a value.
-os.environ.setdefault("SECRET_KEY", "pytest-secret-key")
+os.environ.setdefault("SECRET_KEY", "pytest-secret-key-for-tests-only-0123456789")
 os.environ.setdefault("ENABLE_AUTO_PROCESSING", "false")   # no black-hole file monitor
 
 # Run ZERO background job-queue workers during tests. These counts are read at

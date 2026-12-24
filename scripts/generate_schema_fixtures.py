@@ -79,7 +79,7 @@ def generate(tag, deps_dir):
         os.environ,
         SQLALCHEMY_DATABASE_URI='sqlite:///' + db_path,
         UPLOAD_FOLDER=os.path.join(data_dir, 'uploads'),
-        SECRET_KEY='x', TEXT_MODEL_API_KEY='x', TRANSCRIPTION_API_KEY='x', OPENAI_API_KEY='x',
+        SECRET_KEY='schema-fixtures-generation-secret-key', TEXT_MODEL_API_KEY='x', TRANSCRIPTION_API_KEY='x', OPENAI_API_KEY='x',
         TRANSCRIPTION_BASE_URL='https://api.openai.com/v1',
         TEXT_MODEL_BASE_URL='https://api.openai.com/v1',
         USE_ASR_ENDPOINT='false', ENABLE_INQUIRE_MODE='false',

@@ -22,7 +22,7 @@ def _env(work, email):
     env.update({
         "SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db",
         "UPLOAD_FOLDER": f"{work}/uploads",
-        "SECRET_KEY": "admin-test",
+        "SECRET_KEY": "admin-test-secret-key-for-tests-0123",
         "TEXT_MODEL_API_KEY": "test-key",
         "TRANSCRIPTION_API_KEY": "test-key",
         "TRANSCRIPTION_BASE_URL": "https://api.openai.com/v1",

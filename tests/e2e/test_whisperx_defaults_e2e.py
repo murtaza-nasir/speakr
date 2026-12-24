@@ -324,7 +324,7 @@ def test_the_example_admin_account_is_created():
         env.update(read_example())
         env.update({"SQLALCHEMY_DATABASE_URI": f"sqlite:///{work}/t.db", "UPLOAD_FOLDER": f"{work}/uploads",
                     "AUTO_EXPORT_DIR": f"{work}/exports", "AUTO_PROCESS_WATCH_DIR": f"{work}/auto",
-                    "SECRET_KEY": "e2e", "DISABLE_VOICE_EMBEDDING_CHECK": "true",
+                    "SECRET_KEY": "e2e-test-secret-key-for-tests-0123", "DISABLE_VOICE_EMBEDDING_CHECK": "true",
                     "ASR_BASE_URL": WHISPERX_URL, "ADMIN_PASSWORD": "a-password-of-their-own"})
         subprocess.run([sys.executable, "-c", "from src.app import app, db; app.app_context().push(); db.create_all()"],
                        cwd=ROOT, env=env, check=True, capture_output=True, timeout=300)

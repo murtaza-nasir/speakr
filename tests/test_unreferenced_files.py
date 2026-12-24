@@ -426,7 +426,7 @@ def test_command_import_takes_no_lock_and_starts_no_thread():
     env.pop('SPEAKR_SKIP_BACKGROUND_TASKS', None)
     # Other tests change these in os.environ; the app refuses to start without them.
     env.update(TRANSCRIPTION_API_KEY='test-key', TRANSCRIPTION_BASE_URL='https://api.openai.com/v1',
-               USE_ASR_ENDPOINT='false', SECRET_KEY='pytest-secret-key')
+               USE_ASR_ENDPOINT='false', SECRET_KEY='pytest-secret-key-for-tests-only-0123456789')
     with tempfile.TemporaryDirectory() as tmp:
         env.update(SQLALCHEMY_DATABASE_URI=f"sqlite:///{os.path.join(tmp, 'cli.db')}",
                    UPLOAD_FOLDER=os.path.join(tmp, 'uploads'))
