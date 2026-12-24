@@ -20,9 +20,18 @@ The meeting view opens, and the bot joins the meeting.
 
 ### When a bot is already in the meeting
 
-One bot is sent to a meeting, also when several people in the meeting use Speakr. If another person has already sent a bot, the message "A bot is already in this meeting" is shown after you select **Start**. It does not say who sent the bot. Select **Join the request** to receive the recording as well. The bot keeps the name it joined with, and your title, tags and notes stay your own.
+One bot is sent to a meeting, also when several people in the meeting use Speakr. If another person has already sent a bot, the message "A bot is already in this meeting" is shown after you select **Start**. It does not say who sent the bot. What happens next depends on your calendar:
 
-After the meeting, the recording belongs to the organizer of the meeting if the organizer asked for the bot and has connected a calendar. Otherwise it belongs to the first person who asked. It is shared with everybody else who asked:
+- **Join the request** is offered when you and the person who sent the bot have both connected your Outlook calendars, and the same invitation is in both. You then also receive the recording.
+- **Ask for the recording** is offered otherwise. The person who sent the bot sees your name and accepts or declines. Until then, **Waiting for an answer** is shown in the processing queue, and you receive no information about the recording. To take the request back, select **Withdraw**. If your request is declined, you cannot ask again for this meeting.
+
+The bot keeps the name it joined with, and your title, tags and notes stay your own.
+
+### When somebody asks for your recording
+
+If you sent the bot, the message "<name> asks for the recording" is shown under **Requests for recordings** in the processing queue, in the meeting view and in your notifications. Select **Accept** to give this person the recording, or **Decline**. You can also answer after the meeting, for seven days. When the recording exists, its owner answers. The meeting view also lists everybody else who receives the recording.
+
+After the meeting, the recording belongs to the organizer of the meeting if the organizer has joined the request and has connected a calendar. Otherwise it belongs to the first person who asked. It is shared with everybody else who joined or was accepted:
 
 - You can edit the shared recording. The owner can change or end the share, as for any other share.
 - The title, the folder and the group tags are those of the owner.
@@ -88,7 +97,7 @@ When the calendar connection has been set up by your administrator, you can conn
     - **Only meetings with a keyword**: the keyword is in the subject or the text, and you accepted or organize the meeting. The default keyword is `#speakr`.
 3. Check the list under **Coming meetings**. The list shows the meetings of the next hours, with the organizer, the attendees and whether a bot will be sent. For a large meeting, click **+N more** to see all attendees. To make an exception for a single meeting, select **Send the bot** or **No bot**.
 
-The meeting link is taken from the online meeting of the event, or else from the location or the text. Bots are not sent to meetings without a link to a supported platform, or to cancelled or declined meetings. For a moved meeting, the bot is sent at the new time. When a colleague has also chosen the bot for the same meeting, one bot is sent for both of you, and both of you receive the recording (see [When a bot is already in the meeting](#when-a-bot-is-already-in-the-meeting)).
+The meeting link is taken from the online meeting of the event, or else from the location or the text. Bots are not sent to meetings without a link to a supported platform, or to cancelled or declined meetings. For a moved meeting, the bot is sent at the new time. When a colleague has also chosen the bot for the same meeting, one bot is sent. Both of you receive the recording when the same invitation is in both calendars. Otherwise the second person asks for the recording, and the list shows **Waiting for an answer** (see [When a bot is already in the meeting](#when-a-bot-is-already-in-the-meeting)).
 
 The limits are the same as for a bot sent by hand: the number of bots at the same time for one user and for the server, your storage and your transcription budget. When your previous meeting is still being recorded, another attempt is made every minute until 15 minutes after the start.
 
