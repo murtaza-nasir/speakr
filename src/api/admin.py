@@ -539,15 +539,11 @@ def admin_update_user(user_id):
             return password_error
 
     if 'approved' in data and flags['approved'] != bool(user.approved):
-        # Nobody unapproves their own account, and the instance keeps at
-        # least one approved administrator who can approve others.
-        if not flags['approved'] and user.id == current_user.id:
-            return jsonify(api_error('cannot_unapprove_self')), 400
-        if not flags['approved'] and user.is_admin:
-            other_approved_admins = User.query.filter(
-                User.is_admin.is_(True), User.approved.is_(True), User.id != user.id).count()
-            if other_approved_admins == 0:
-                return jsonify(api_error('last_approved_admin')), 400
+        # Approval is one-way through this endpoint: a pending account can
+        # be approved here, but an approved account is removed by deleting
+        # it, not by unapproving it.
+        if not flags['approved']:
+            return jsonify(api_error('cannot_unapprove_user')), 400
         refusal = browser_session_refusal()
         if refusal:
             return refusal
@@ -620,11 +616,6 @@ def admin_update_user(user_id):
         user.can_use_voice_identify = flags['can_use_voice_identify']
 
     if 'approved' in data:
-        if flags['approved'] != bool(user.approved) and not flags['approved']:
-            # Unapproving ends every session and token of the account, as
-            # an administrator password reset does above.
-            user.end_all_sessions()
-            revoke_api_tokens(user)
         user.approved = flags['approved']
 
     if 'create_groups_granted' in data:

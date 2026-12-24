@@ -113,7 +113,7 @@ Rows with `imported` in the details were copied from the table `share_audit_log`
 | `admin.user.password_set` | An administrator set the password of an account | `self` |
 | `admin.user.unlocked` | An administrator ended the sign-in lock of an account | |
 | `admin.user.role_changed` | The administrator role was given or taken away | `old`, `new`, and `source`: `sso_groups` when the role was changed at an SSO sign-in through `SSO_ADMIN_GROUPS`, `ldap_groups` when it was changed at an LDAP sign-in through `LDAP_ADMIN_GROUPS` |
-| `admin.user.approval_changed` | The approval of an account was given or taken away | `old`, `new` |
+| `admin.user.approval_changed` | The approval of an account was given | `old`, `new` |
 | `admin.setting.changed` | A system setting was saved or cleared | `key`. For settings that hold a switch, a number or a fixed choice: `old` and `new`. For every other setting, only the key. A key that is not a setting of the application is stored as `other`. For a [user default](system-settings.md#user-defaults): `old`, `new` and `users_updated`, the number of existing accounts that got the new default. |
 | `admin.llm_model.created` | An administrator added a configured language model | `model`, the id of the model, and `fields`, the names of the fields that were set. Labels, API keys and field values are never stored. |
 | `admin.llm_model.changed` | An administrator changed a configured language model | `model` and `fields`, the names of the fields that changed. Labels, API keys and field values are never stored. |

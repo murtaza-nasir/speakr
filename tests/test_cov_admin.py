@@ -26,11 +26,10 @@ import pytest
 
 from src.app import app, bcrypt, db
 from src.models import (
-    APIToken, AuditEvent, User, SystemSetting, Recording, InternalShare,
+    AuditEvent, User, SystemSetting, Recording, InternalShare,
     Group, GroupMembership, TranscriptChunk,
 )
 from src.utils.localization import translate
-from src.utils.token_auth import hash_token
 
 from tests.support import login as _login
 
@@ -536,91 +535,22 @@ def test_update_user_approves_pending_user(admin_client, normal_user):
     assert normal_user.approved is True
 
 
-def test_update_user_unapprove_revokes_sessions_and_tokens(admin_user):
-    from tests.support import LoginClient
-
-    victim = _mk_approved_user(approved=True)
-    # Session version 0 is the plain-id sign-in the suite writes into a
-    # session (repo-root conftest), as in _signs_in_as above.
-    victim.session_version = 0
-    db.session.commit()
-    victim_id = victim.id
-    plain = 'tok-' + uuid.uuid4().hex
-    db.session.add(APIToken(user_id=victim_id, token_hash=hash_token(plain), name='approval test'))
-    db.session.commit()
-
-    # LoginClient loads its session user afresh on every request; a plain
-    # client would reuse the user cached in g by the previous client (see
-    # _signs_in_as above) and the admin call below would act as the victim.
-    victim_client = LoginClient(app, app.response_class)
-    _login(victim_client, victim)
-    token_client = LoginClient(app, app.response_class)
-    admin_fresh = LoginClient(app, app.response_class)
-    _login(admin_fresh, admin_user)
-
-    def token_me():
-        return token_client.get('/api/v1/users/me',
-                                headers={'Authorization': f'Bearer {plain}'})
-
-    try:
-        me = victim_client.get('/api/v1/users/me')
-        assert me.status_code == 200 and me.get_json()['id'] == victim_id
-        assert token_me().get_json()['id'] == victim_id
-
-        resp = admin_fresh.put(f'/admin/users/{victim_id}', json={'approved': False})
-        assert resp.status_code == 200, resp.data
-        assert resp.get_json()['approved'] is False
-
-        db.session.refresh(victim)
-        assert victim.approved is False
-        assert victim.session_version == 1
-        assert victim_client.get('/api/v1/users/me').status_code != 200
-        assert token_me().status_code != 200
-        assert APIToken.query.filter_by(user_id=victim_id).count() == 0
-    finally:
-        APIToken.query.filter_by(user_id=victim_id).delete()
-        db.session.commit()
-        _drop_policy_user(victim_id)
-
-
-def test_update_user_cannot_unapprove_self(admin_client, admin_user):
-    db.session.refresh(admin_user)
-    admin_user.approved = True
+def test_update_user_cannot_unapprove_approved_user(admin_client, normal_user):
+    # Approval is one-way through this endpoint: an approved account is
+    # removed by deleting it, never by unapproving it.
+    normal_user.approved = True
     db.session.commit()
     try:
-        resp = admin_client.put(f'/admin/users/{admin_user.id}', json={'approved': False})
+        resp = admin_client.put(f'/admin/users/{normal_user.id}', json={'approved': False})
         assert resp.status_code == 400, resp.data
-        assert resp.get_json()['code'] == 'cannot_unapprove_self'
-        db.session.refresh(admin_user)
-        assert admin_user.approved is True
+        assert resp.get_json()['code'] == 'cannot_unapprove_user'
+        db.session.refresh(normal_user)
+        assert normal_user.approved is True
     finally:
-        user = db.session.get(User, admin_user.id)
+        user = db.session.get(User, normal_user.id)
         if user:
             user.approved = False
             db.session.commit()
-
-
-def test_update_user_cannot_unapprove_last_approved_admin(admin_client, admin_user):
-    other = _mk_approved_user(approved=True, is_admin=True)
-    other_id = other.id
-    snapshot = _snapshot_admin_flags()
-    try:
-        _demote_other_admins(other_id)
-        # The caller must stay an admin to make the call, but as an
-        # unapproved admin it is not another approved admin.
-        caller = db.session.get(User, admin_user.id)
-        caller.is_admin = True
-        caller.approved = False
-        db.session.commit()
-
-        resp = admin_client.put(f'/admin/users/{other_id}', json={'approved': False})
-        assert resp.status_code == 400, resp.data
-        assert resp.get_json()['code'] == 'last_approved_admin'
-        db.session.refresh(other)
-        assert other.approved is True
-    finally:
-        _restore_admin_flags(snapshot)
-        _drop_policy_user(other_id)
 
 
 def test_update_user_promote_to_admin(admin_client, normal_user):
