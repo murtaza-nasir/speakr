@@ -75,7 +75,8 @@ def forecast(now=None):
     by_user = {}
     for meeting in meetings:
         by_user.setdefault(meeting[0], []).append(meeting)
-    busiest = max((_most(own) for own in by_user.values()), key=lambda most: most[0], default=(0, None))
+    # Of several users with the same number, the one whose meetings are first
+    busiest = min((_most(own) for own in by_user.values()), key=lambda most: (-most[0], most[1]), default=(0, None))
     return {'instance': _warning(_most(meetings), _limit('meeting_bot_max_concurrent', 2)),
             'user': _warning(busiest, _limit('meeting_bot_max_per_user', 1))}
 

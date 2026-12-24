@@ -67,6 +67,16 @@ def test_the_forecast_counts_meetings_that_need_a_bot_at_the_same_time(people, p
         assert capacity.forecast() == {'instance': None, 'user': None}
 
 
+@pytest.mark.parametrize('later_first', [True, False])
+def test_of_users_with_the_same_number_the_first_meetings_are_named(people, planned, later_first):
+    users = [people(), people()]
+    for uid, start in zip(users, (5, 3) if later_first else (3, 5)):
+        planned(uid, meet_url(), start, start + 1)
+        planned(uid, meet_url(), start, start + 1)
+    with app.app_context():
+        assert capacity.forecast()['user']['at'] == utc_iso(planned.base + timedelta(hours=3))
+
+
 def test_only_administrators_get_the_forecast_and_it_names_nobody(fake, people, planned, monkeypatch):
     monkeypatch.setenv('MEETING_BOT_MAX_CONCURRENT', '1')
     uid = people()
