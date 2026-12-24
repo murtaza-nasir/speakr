@@ -435,6 +435,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `prefix_cache_optimized_prompts` | `PREFIX_CACHE_OPTIMIZED_PROMPTS` |
 | `recording_tombstone_days` | `RECORDING_TOMBSTONE_DAYS` |
 | `registration_allowed_domains` | `REGISTRATION_ALLOWED_DOMAINS` |
+| `registration_requires_approval` | `REGISTRATION_REQUIRES_APPROVAL` |
 | `replay_duplicate_uploads` | `REPLAY_DUPLICATE_UPLOADS` |
 | `require_email_verification` | `REQUIRE_EMAIL_VERIFICATION` |
 | `session_idle_timeout_minutes` | `SESSION_IDLE_TIMEOUT_MINUTES` |

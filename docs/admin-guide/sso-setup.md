@@ -91,6 +91,7 @@ The claims may live in the ID token or at the UserInfo endpoint; both work. When
 - If `SSO_AUTO_REGISTER=true`, new users are created on first sign-in when their email domain is allowed (or when allowlist is empty).
 - If `SSO_AUTO_REGISTER=false`, only existing users with a linked SSO subject can sign in.
 - Email domain allowlist is enforced only when an email is present.
+- With `REGISTRATION_REQUIRES_APPROVAL=true`, a new account is created pending approval: the sign-in is refused, no session or native sign-in code is issued, and the admin right from `SSO_ADMIN_GROUPS` is not synced on that sign-in. After an administrator approves the account in **Admin > Users**, the next SSO sign-in syncs the groups as usual. See [Approving New Accounts](user-management.md#approving-new-accounts).
 
 ## Staying signed in
 
@@ -315,6 +316,8 @@ Every check must pass:
 5. `sub` equals the SSO subject of an existing, active Speakr account. The subject is stored when the user first signs in to Speakr with SSO or links SSO under **Account > Sign-in & security**. The email address is never used to find an account. When no account has that subject, the token is refused, as described in [Accounts that do not exist yet](#accounts-that-do-not-exist-yet).
 
     With `sso_api_subject_claim` set to `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Both claims must equal the tenant ID and object ID that were stored at the last SSO sign-in to Speakr. They are stored only when the ID token of the sign-in has both claims, as with Microsoft Entra ID.
+
+While `REGISTRATION_REQUIRES_APPROVAL` is on, the access token of an account that is pending administrator approval is refused like an invalid token (`401`), and no token can be exchanged for it.
 
 With `SSO_ALLOWED_GROUPS` set, the token must also hold the group claim with at least one allowed group, as described in [What is refused](#what-is-refused).
 

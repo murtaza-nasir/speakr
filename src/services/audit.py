@@ -153,6 +153,7 @@ EVENTS = {
     # source: 'sso_groups' or 'ldap_groups' when SSO_ADMIN_GROUPS or
     # LDAP_ADMIN_GROUPS changed the role at a sign-in.
     'admin.user.role_changed': ('admin', frozenset({'old', 'new', 'source'})),
+    'admin.user.approval_changed': ('admin', frozenset({'old', 'new'})),
     'admin.user.deleted': ('admin', frozenset({'username', 'recordings_deleted'})),
     'admin.setting.changed': ('admin', frozenset({'key', 'old', 'new', 'users_updated'})),
     'admin.llm_model.created': ('admin', frozenset({'model', 'fields'})),

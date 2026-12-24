@@ -131,6 +131,8 @@ def test_registration_is_closed_and_no_admin_password_ships():
         assert active["ALLOW_REGISTRATION"] == "false", path
         assert active["ADMIN_PASSWORD"] == "", path
         assert active["ADMIN_USERNAME"] and active["ADMIN_EMAIL"], path
+    for path in ("config/env.example", "config/env.transcription.example"):
+        assert _active(_read(path))["REGISTRATION_REQUIRES_APPROVAL"] == "false", path
 
 
 def test_no_file_shows_a_shared_admin_password():
@@ -152,6 +154,7 @@ def test_documented_defaults_match_the_code():
     text = _read("config/env.example")
     expected = {
         "ALLOW_REGISTRATION": "true",
+        "REGISTRATION_REQUIRES_APPROVAL": "false",
         "SUMMARY_MAX_TOKENS": "3000",
         "CHAT_MAX_TOKENS": "2000",
         "GLOBAL_RETENTION_DAYS": "0",

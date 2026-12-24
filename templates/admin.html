@@ -194,6 +194,11 @@
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
+                        <select v-model="userApprovalFilter" class="ml-2 px-4 py-2 border border-[var(--border-secondary)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] bg-[var(--bg-input)] text-[var(--text-primary)]" :aria-label="t('adminDashboard.pendingApproval')" :title="t('adminDashboard.pendingApproval')">
+                            <option value="">${t('adminDashboard.approvalFilterAll')}</option>
+                            <option value="false">${t('adminDashboard.approvalFilterPending')}</option>
+                            <option value="true">${t('adminDashboard.approvalFilterApproved')}</option>
+                        </select>
                     </div>
                     
                     <!-- Sort control for narrow widths, where the table is scrolled
@@ -229,7 +234,7 @@
                             <tbody class="bg-[var(--bg-secondary)] divide-y divide-[var(--border-primary)]">
                                 <tr v-for="user in users" :key="user.id" class="user-row hover:bg-[var(--bg-tertiary)]">
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">${ user.id }</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-[var(--text-primary)]">${ user.username }<i v-if="user.login_locked" class="fas fa-lock ml-2 text-[var(--text-warning-strong)]" :title="t('adminDashboard.loginLocked')" :aria-label="t('adminDashboard.loginLocked')"></i></td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-[var(--text-primary)]">${ user.username }<i v-if="user.login_locked" class="fas fa-lock ml-2 text-[var(--text-warning-strong)]" :title="t('adminDashboard.loginLocked')" :aria-label="t('adminDashboard.loginLocked')"></i><span v-if="user.approved === false" class="ml-2 px-2 inline-flex items-center text-xs leading-5 font-semibold rounded-full bg-[var(--bg-pending-light)] text-[var(--text-pending-strong)]">${ t('adminDashboard.pendingApproval') }</span></td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">${ user.email }</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">
                                         <span v-if="user.is_admin" class="px-2 inline-flex items-center text-xs leading-5 font-semibold rounded-full bg-[var(--bg-success-light)] text-[var(--text-success-strong)]">${ t('common.yes') }</span>
@@ -262,6 +267,9 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-[var(--text-secondary)]">
                                         <div class="flex space-x-2">
+                                            <button v-if="user.approved === false" @click="approveUser(user)" class="text-[var(--text-success-strong)] hover:text-[var(--text-success)]" :title="t('adminDashboard.approveUser')" :aria-label="t('adminDashboard.approveUser')">
+                                                <i class="fas fa-user-check"></i>
+                                            </button>
                                             <button @click="editUser(user)" class="text-[var(--text-accent)] hover:text-[var(--text-accent-hover)]" :title="t('buttons.editUser')">
                                                 <i class="fas fa-edit"></i>
                                             </button>

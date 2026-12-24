@@ -179,6 +179,7 @@ def _envset(**overrides):
     _ENV_TO_SETTING = {
         'ALLOW_REGISTRATION': 'allow_registration',
         'REGISTRATION_ALLOWED_DOMAINS': 'registration_allowed_domains',
+        'REGISTRATION_REQUIRES_APPROVAL': 'registration_requires_approval',
     }
     try:
         for k, v in overrides.items():
@@ -447,6 +448,29 @@ def test_login_succeeds_when_email_verified(cleanup_users):
     # verified user would be wrongly blocked).
     user = _mk_user(cleanup_users, email_verified=True)
     with mock.patch.object(auth_mod, 'is_email_verification_required', return_value=True):
+        client = app.test_client()
+        resp = client.post('/login', data={'email': user.email, 'password': GOOD_PW})
+        assert resp.status_code == 302
+        with client.session_transaction() as s:
+            assert s.get('_user_id') == str(user.id)
+
+
+def test_login_blocked_when_approval_is_pending(cleanup_users):
+    # With approval required, an unapproved account gets the login form again
+    # and no session, even with the right password.
+    user = _mk_user(cleanup_users, approved=False)
+    with _envset(REGISTRATION_REQUIRES_APPROVAL='true'):
+        client = app.test_client()
+        resp = client.post('/login', data={'email': user.email, 'password': GOOD_PW})
+        assert resp.status_code == 200
+        assert 'Your account is awaiting administrator approval.' in resp.get_data(as_text=True)
+        with client.session_transaction() as s:
+            assert '_user_id' not in s
+
+
+def test_login_succeeds_for_an_approved_user_when_approval_is_required(cleanup_users):
+    user = _mk_user(cleanup_users, approved=True)
+    with _envset(REGISTRATION_REQUIRES_APPROVAL='true'):
         client = app.test_client()
         resp = client.post('/login', data={'email': user.email, 'password': GOOD_PW})
         assert resp.status_code == 302
@@ -1255,6 +1279,30 @@ def test_register_allowed_creates_user(cleanup_users):
     created = User.query.filter_by(email=email).first()
     assert created is not None
     assert created.email_verified is True  # verification disabled → verified
+
+
+@pytest.mark.parametrize('value,approved', [('true', False), ('false', True), (None, True)])
+def test_register_stamps_approval_from_the_setting(cleanup_users, value, approved):
+    # Approval required at registration: the new account starts pending.
+    # Otherwise (off, or unset and so the default off) it starts approved.
+    username = "reg_" + uuid.uuid4().hex[:10]
+    email = uuid.uuid4().hex[:10] + "@example.com"
+    cleanup_users["usernames"].add(username)
+    cleanup_users["emails"].add(email)
+    pw = "Reg1ster-Pw!"
+    with _envset(ALLOW_REGISTRATION='true', REGISTRATION_REQUIRES_APPROVAL=value), \
+            mock.patch.object(auth_mod, 'is_email_verification_enabled', return_value=False):
+        client = app.test_client()
+        resp = client.post('/register', data={
+            'username': username,
+            'email': email,
+            'password': pw,
+            'confirm_password': pw,
+        })
+        assert resp.status_code == 302
+    created = User.query.filter_by(email=email).first()
+    assert created is not None
+    assert created.approved is approved
 
 
 def test_register_blocked_by_disallowed_domain(cleanup_users):

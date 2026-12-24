@@ -98,6 +98,12 @@ class User(db.Model, UserMixin):
     # Email verification fields. The two token columns hold the SHA-256 hash
     # of the token in the emailed link, never the token itself (#693).
     email_verified = db.Column(db.Boolean, default=False)
+    # Administrator approval of the account. False means pending: while
+    # REGISTRATION_REQUIRES_APPROVAL is on, the holder cannot sign in. The
+    # default is False (fail-closed); creation sites set it approved unless
+    # approval is required, and the migration adds the column with
+    # DEFAULT 1 so accounts that predate it stay approved.
+    approved = db.Column(db.Boolean, nullable=False, default=False)
     email_verification_token = db.Column(db.String(200), nullable=True, index=True)
     email_verification_sent_at = db.Column(db.DateTime, nullable=True)
 

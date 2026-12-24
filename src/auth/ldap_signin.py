@@ -54,6 +54,13 @@ _ATTRIBUTE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9.;-]*$")
 # Refusals that are reported to a person who gave the right password.
 REFUSAL_GROUP = "ldap_group_not_allowed"
 REFUSAL_ACCOUNT = "ldap_account_refused"
+REFUSAL_PENDING = "pending_approval"
+
+
+def _approval_pending(user) -> bool:
+    """Whether the account is waiting for administrator approval."""
+    from src.utils import system_settings
+    return bool(system_settings.get('registration_requires_approval')) and not user.approved
 
 
 class LdapUnavailable(Exception):
@@ -835,6 +842,10 @@ def sign_in(login: str, password: str, *, counted_user_id=None):
         logger.warning("LDAP sign-in refused for %s: none of its %d groups is in LDAP_ALLOWED_GROUPS",
                        entry.dn, len(entry.groups))
         return user, REFUSAL_GROUP
+    if user is not None and _approval_pending(user):
+        logger.warning("LDAP sign-in refused for %s: account %s is pending administrator approval",
+                       entry.dn, user.id)
+        return user, REFUSAL_PENDING
 
     try:
         if how == "linked":
@@ -849,6 +860,8 @@ def sign_in(login: str, password: str, *, counted_user_id=None):
         else:
             user = _create(entry)
         db.session.commit()
+        if _approval_pending(user):
+            return user, REFUSAL_PENDING
         sync_admin(cfg, user, entry)
     except Exception as e:
         # For example a second sign-in of the same new entry at the same

@@ -643,6 +643,11 @@ def _run_migrations(app, engine):
         add_column('user', 'sso_object_id', 'VARCHAR(255)')
         # Stable ID of the linked entry of the LDAP directory (src/auth/ldap_signin.py)
         add_column('user', 'ldap_id', 'VARCHAR(255)')
+        # Administrator approval of accounts. DEFAULT 1 approves every
+        # account that predates the column; new accounts are stamped at
+        # creation (register in src/api/auth.py, new_external_user in
+        # src/auth/sso.py).
+        add_column('user', 'approved', 'BOOLEAN NOT NULL DEFAULT 1')
         # Time of the last use of the account, for the admin "Last active"
         # column (src/services/last_active.py). NULL for an account that was
         # not used since the upgrade; there is nothing to backfill it from.

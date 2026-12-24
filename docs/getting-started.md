@@ -220,6 +220,14 @@ REGISTRATION_ALLOWED_DOMAINS=company.com,subsidiary.org
 
 Leave empty to allow all domains.
 
+To require administrator approval for new accounts, set:
+
+```bash
+REGISTRATION_REQUIRES_APPROVAL=true
+```
+
+`ALLOW_REGISTRATION=false` closes local registration either way. With `ALLOW_REGISTRATION=true` and approval off (the default), a new account can sign in at once. With both values `true`, a registration creates the account but the person cannot sign in until an administrator approves it in **Admin > Users**. Accounts created by an administrator are approved at once. See [Approving New Accounts](admin-guide/user-management.md#approving-new-accounts).
+
 ### Enable Email Verification & Password Reset
 
 Speakr supports email verification for new registrations and password reset functionality. This works with both open registration and domain-restricted registration. Configure SMTP settings to enable:

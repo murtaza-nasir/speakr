@@ -237,6 +237,8 @@ def new_external_user(*, preferred_username: Optional[str], email: str, name: Op
         name=name,
         **identity,
     )
+    from src.utils import system_settings
+    user.approved = not system_settings.get('registration_requires_approval')
     from src.services.storage_quota import default_quota_mb
     user.storage_quota_mb = default_quota_mb()
     from src.services.user_defaults import apply_new_user_defaults

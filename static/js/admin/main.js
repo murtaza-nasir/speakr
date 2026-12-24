@@ -1292,6 +1292,7 @@ window.AsrModels = AsrModels;
                 const isLoadingUsers = ref(true);
                 const isLoadingSettings = ref(false);
                 const userSearchQuery = ref('');
+                const userApprovalFilter = ref('');
                 const userPage = ref(1);
                 const userPerPage = ref(15);
                 const userTotal = ref(0);
@@ -1499,6 +1500,7 @@ window.AsrModels = AsrModels;
                         params.set('page', targetPage);
                         params.set('per_page', userPerPage.value);
                         if (userSearchQuery.value) params.set('search', userSearchQuery.value);
+                        if (userApprovalFilter.value) params.set('approved', userApprovalFilter.value);
                         params.set('sort', userSort.value.key);
                         params.set('order', userSort.value.order);
                         const response = await fetch('/admin/users?' + params.toString(),
@@ -1544,6 +1546,8 @@ window.AsrModels = AsrModels;
                     if (userSearchTimer) clearTimeout(userSearchTimer);
                     userSearchTimer = setTimeout(() => { loadUsers(1); }, 300);
                 });
+
+                watch(userApprovalFilter, () => { loadUsers(1); });
 
                 const changeUserPerPage = (val) => {
                     userPerPage.value = parseInt(val, 10) || 15;
@@ -2470,6 +2474,37 @@ window.AsrModels = AsrModels;
 
                     } catch (error) {
                         console.error('Error toggling public sharing permission:', error);
+                        alertDialog(error.message);
+                    }
+                };
+
+                const approveUser = async (user) => {
+                    try {
+                        const csrfToken = document.querySelector('meta[name=csrf-token]')?.getAttribute('content');
+                        const headers = { 'Content-Type': 'application/json' };
+
+                        if (csrfToken) {
+                            headers['X-CSRFToken'] = csrfToken;
+                        }
+
+                        const response = await fetch(`/admin/users/${user.id}`, {
+                            method: 'PUT',
+                            headers: headers,
+                            body: JSON.stringify({
+                                approved: true
+                            })
+                        });
+
+                        if (!response.ok) {
+                            const errorData = await response.json();
+                            throw new Error(errorData.error || 'Failed to approve user');
+                        }
+
+                        // Reload users
+                        await loadUsers();
+
+                    } catch (error) {
+                        console.error('Error approving user:', error);
                         alertDialog(error.message);
                     }
                 };
@@ -3656,6 +3691,7 @@ window.AsrModels = AsrModels;
                     auditExportUrl, loadAuditLog, clearAuditFilters, toggleAuditRow, auditUserName,
                     auditActor, auditEventText, auditOutcomeClass, auditDetailValue, dismissAuditNotice, viewUserActivity,
                     userSearchQuery,
+                    userApprovalFilter,
                     userPage,
                     userPerPage,
                     userTotal,
@@ -3775,6 +3811,7 @@ window.AsrModels = AsrModels;
                     deleteUser,
                     toggleAdminStatus,
                     togglePublicSharingPermission,
+                    approveUser,
                     formatFileSize,
                     formatPercent,
                     formatNumber,
