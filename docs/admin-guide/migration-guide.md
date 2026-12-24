@@ -57,6 +57,7 @@ ASR_RETURN_SPEAKER_EMBEDDINGS=true
 **After (New - Minimal):**
 ```bash
 ASR_BASE_URL=http://whisperx-asr:9000
+# ASR_API_KEY=the_key_of_the_service  # only when the service requires a key
 ASR_RETURN_SPEAKER_EMBEDDINGS=true
 ```
 
@@ -198,6 +199,7 @@ Using WhisperX ASR Service for superior transcription and diarization:
 ```bash
 # Transcription
 ASR_BASE_URL=http://whisperx-asr:9000
+# ASR_API_KEY=the_key_of_the_service  # only when the service requires a key
 ASR_RETURN_SPEAKER_EMBEDDINGS=true
 
 # Text generation

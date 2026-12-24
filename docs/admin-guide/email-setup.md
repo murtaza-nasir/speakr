@@ -21,7 +21,7 @@ Both features work independently of domain restrictions—you can use email veri
 
 ### Required Environment Variables
 
-Set these variables in your `.env` file (see `config/env.email.example` for a complete template):
+Set these variables in your `.env` file (see section 16 of the reference, `config/env.example`; `config/env.email.example` is a merge-only supplement with the same settings):
 
 ```bash
 # Enable email features

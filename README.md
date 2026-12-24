@@ -163,10 +163,10 @@ docker compose up -d
 > **Lightweight image:** Use `learnedmachine/speakr:lite` for a smaller image (~725MB vs ~4.4GB) that skips PyTorch. All features work normally. Ask Ambrose uses basic text search unless you set `EMBEDDING_BASE_URL` to an OpenAI-compatible embedding provider.
 
 **Required API Keys:**
-- `TRANSCRIPTION_API_KEY` - For speech-to-text (OpenAI) or `ASR_BASE_URL` for self-hosted
+- `TRANSCRIPTION_API_KEY` - For speech-to-text (OpenAI) or `ASR_BASE_URL` for self-hosted, plus `ASR_API_KEY` only when the ASR service requires a key
 - `TEXT_MODEL_API_KEY` - For summaries, titles, and chat (OpenRouter or OpenAI; not needed for a local server without authentication)
 
-A self-hosted ASR endpoint needs no transcription API key, and a transcription service can also be configured later in Admin > System settings > Transcription models; until a default model exists, recordings fail with a configuration message.
+A self-hosted ASR endpoint needs no transcription API key unless the service itself requires one, in which case set `ASR_API_KEY` to the same key. A transcription service can also be configured later in Admin > System settings > Transcription models; until a default model exists, recordings fail with a configuration message.
 
 ### Transcription Options
 
@@ -176,7 +176,7 @@ Speakr uses a **connector-based architecture** that auto-detects your transcript
 |--------|-------|---------------------|----------------|
 | **OpenAI Transcribe** | API key | Yes (`gpt-4o-transcribe-diarize`) | No |
 | **Azure OpenAI Transcribe** | API key + endpoint/deployment | Yes, with a diarizing deployment | No |
-| **WhisperX ASR** | GPU container | Yes (best quality) | Yes |
+| **WhisperX ASR** | GPU container (+ API key if the service requires one) | Yes (best quality) | Yes |
 | **Mistral Voxtral** | API key | Yes (built-in) | No |
 | **VibeVoice ASR** | Self-hosted (vLLM) | Yes (built-in) | No |
 | **audio.cpp** | Self-hosted server | Depends on the model | No |
@@ -200,6 +200,7 @@ TRANSCRIPTION_MODEL=gpt-4o-transcribe-diarize
 **Best quality (Self-hosted WhisperX):**
 ```bash
 ASR_BASE_URL=http://whisperx-asr:9000
+# ASR_API_KEY=the_key_of_the_service  # only when the service requires a key
 ASR_RETURN_SPEAKER_EMBEDDINGS=true  # Enable voice profiles
 ```
 Requires [WhisperX ASR Service](https://github.com/murtaza-nasir/whisperx-asr-service) container with GPU.

@@ -22,22 +22,22 @@ The `uploads` and `instance` directories hold your recordings and database and a
 
 ## Step 2: Download Configuration Files
 
-Download the Docker Compose configuration and the unified environment template:
+Download the Docker Compose configuration and the environment reference:
 
 ```bash
 # Download docker compose example
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/docker-compose.example.yml -O docker-compose.yml
 
-# Download the unified configuration template (supports all providers)
+# Download the environment reference (supports all providers)
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 If `wget` is not installed (for example on a stock macOS install), download the same URLs with `curl -o <file> <url>` instead.
 
-The unified configuration auto-detects your transcription provider based on your settings:
+This configuration auto-detects your transcription provider based on your settings:
 
 - **OpenAI**: Set `TRANSCRIPTION_MODEL=gpt-transcribe`. Use `gpt-4o-transcribe-diarize` instead if you need OpenAI to identify speakers, keeping in mind that OpenAI shuts it down on 26 February 2027.
-- **Self-hosted ASR/WhisperX**: Set `ASR_BASE_URL=http://your-asr:9000`
+- **Self-hosted ASR/WhisperX**: Set `ASR_BASE_URL=http://your-asr:9000`, and `ASR_API_KEY` only when the service requires a key
 - **Legacy Whisper**: Set `TRANSCRIPTION_MODEL=whisper-1`
 
 > **Note:** For self-hosted ASR with speaker diarization, you'll need an additional Docker container. See [Running ASR Service for Speaker Diarization](getting-started/installation.md#running-asr-service-for-speaker-diarization) for complete setup instructions.
@@ -84,6 +84,7 @@ This needs no GPU and no self-hosted service. Whether speakers are identified de
 **Option B: Self-hosted ASR/WhisperX (Best for privacy)**
 ```bash
 ASR_BASE_URL=http://whisper-asr:9000
+# ASR_API_KEY=the_key_of_the_service  # only when the service requires a key
 ASR_DIARIZE=true
 # Optional: Enable voice profiles (WhisperX, or OpenASR from openasr#379 onward)
 ASR_RETURN_SPEAKER_EMBEDDINGS=true
