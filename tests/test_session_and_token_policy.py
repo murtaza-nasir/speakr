@@ -15,15 +15,18 @@
 SHARED-DB: the user, the token and the settings are restored.
 """
 
+import json
 import logging
 import os
 import secrets
+import subprocess
 import sys
 import time
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from src.app import app, db
 from src.models import APIToken, SystemSetting, User
@@ -291,6 +294,64 @@ def test_no_https_warning_with_a_secure_cookie(world, caplog, monkeypatch):
     with app.test_client() as c:
         c.get('/login', base_url='https://localhost')
     assert not [r for r in caplog.records if 'SESSION_COOKIE_SECURE' in r.getMessage()]
+
+
+# --- the Secure default, read at import ----------------------------------------
+
+_SECURE_COOKIE_SCRIPT = """
+import json
+from src.app import app
+from src.services.email import get_app_base_url
+from src.services.session_policy import secure_cookie_startup_warning
+warning = secure_cookie_startup_warning(app.config, get_app_base_url())
+print('SECURE_COOKIE_RESULT=' + json.dumps({
+    'session': bool(app.config['SESSION_COOKIE_SECURE']),
+    'remember': bool(app.config['REMEMBER_COOKIE_SECURE']),
+    'warning': warning is not None,
+}))
+"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('base_url, explicit, secure', [
+    ('https://speakr.example.com', None, True),
+    ('http://speakr.lan', None, False),
+    (None, None, False),
+    ('https://speakr.example.com', 'false', False),
+    ('https://speakr.example.com', '', False),
+], ids=['https-base-unset', 'http-base-unset', 'no-base-unset',
+        'https-base-explicit-false', 'https-base-explicit-empty'])
+def test_the_secure_cookie_default_at_import(tmp_path, base_url, explicit, secure):
+    """Unset SESSION_COOKIE_SECURE defaults to Secure only for an https APP_BASE_URL.
+
+    The config is set once when src.app is imported, so each case imports it
+    in a subprocess with a controlled environment and reads both cookies.
+    """
+    child = dict(os.environ)
+    child.pop('SESSION_COOKIE_SECURE', None)
+    child.pop('APP_BASE_URL', None)
+    if base_url is not None:
+        child['APP_BASE_URL'] = base_url
+    if explicit is not None:
+        child['SESSION_COOKIE_SECURE'] = explicit
+    child.update({
+        'SQLALCHEMY_DATABASE_URI': f"sqlite:///{tmp_path / 'cookies.db'}",
+        'UPLOAD_FOLDER': str(tmp_path / 'uploads'),
+        'CONFIG_DIR': str(tmp_path / 'config'),
+        'SPEAKR_SKIP_BACKGROUND_TASKS': 'true',
+    })
+    result = subprocess.run([sys.executable, '-c', _SECURE_COOKIE_SCRIPT], cwd=ROOT, env=child,
+                            capture_output=True, text=True, timeout=120, check=False)
+    assert result.returncode == 0, result.stderr[-2000:]
+    lines = [line for line in result.stdout.splitlines() if line.startswith('SECURE_COOKIE_RESULT=')]
+    assert len(lines) == 1, result.stdout[-2000:]
+    values = json.loads(lines[0].split('=', 1)[1])
+    assert values['session'] is secure
+    assert values['remember'] is secure
+    # The startup warning fires exactly for an https base without Secure:
+    # an explicit false keeps it, the new default on silences it.
+    expect_warning = bool(base_url and base_url.startswith('https://') and not secure)
+    assert values['warning'] is expect_warning
 
 
 # --- plain http to another machine ---------------------------------------------
