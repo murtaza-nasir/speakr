@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.16: security fix for sharing by email address"
-    An email address is now matched only with the account that has this address. The update is recommended for every server with open registration.
+!!! success "Latest Release: v0.12.17: security improvements and fixes for audio processing"
+    Before the update, please check the settings `SESSION_COOKIE_SECURE` and `SECRET_KEY`. The steps are in the upgrade notes.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.16) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.17) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.17"
+    - Security: session cookies are now sent only over HTTPS when `APP_BASE_URL` is an https address. If users also sign in over plain HTTP, set `SESSION_COOKIE_SECURE=false` before the update.
+    - Security: Speakr can no longer be started with a placeholder from the example files as `SECRET_KEY`. For a key shorter than 32 bytes, a warning is logged at startup.
+    - Security: for LDAP users without a Speakr account, the limit for wrong passwords is now shared by all worker processes.
+    - Fixed: processing could be blocked by a damaged audio file without a duration.
+
 !!! info "Version 0.12.16"
     - Security: a person could register with the email address of another person as username. When a recording was then shared with that email address, or a group member was added by that email address, access was given to the wrong account. An email address is now matched only with the account that has this address. Versions 0.10.23 to 0.12.15 are affected.
     - A new username can contain an `@` only if the username is the email address of the same account.
@@ -148,15 +154,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - New system setting `firefox_direct_pages`, off by default, for servers on a private address when pages are loaded incompletely in Firefox.
     - Fixed: the download of a transcript from the WhisperX service could continue after the time limit or after a cancellation.
     - For scripts: the old address `/recordings` is redirected to `/api/recordings`. The recordings are returned in pages of 25, and sign-in is required.
-
-!!! info "Version 0.12.13 - faster lists and searches"
-    - Faster: the recording list is loaded first when Speakr is opened, with fewer requests. Text search, semantic search, bulk actions and the filters on the Ask Ambrose page are faster, with lower memory use.
-    - The lite image is about 20% smaller.
-    - Fixed: newer search results could be replaced by those of an earlier search, and another recording could be opened or the upload dialog closed when the recording list was updated.
-    - Fixed: in the bubble view, other speakers with "me" in their name, such as James, were shown as the current user.
-    - Shared recordings: only the tags and folders that can be used are offered in the menus.
-    - Automatic deletion: for some group tags added before v0.12.12, there is no record of who added the tag. Recordings are no longer deleted earlier because of such a tag. To apply the full retention period, the owner can remove the tag and add the tag again.
-    - The installation guide and other pages of the documentation are corrected.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

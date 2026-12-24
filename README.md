@@ -3,7 +3,7 @@
   <h1>Speakr</h1>
   <p><strong>Self-hosted transcription, summaries and search for recordings</strong></p>
   <p>
-    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.16-brightgreen.svg"></a>
+    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.17-brightgreen.svg"></a>
     <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
     <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
     <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
@@ -89,7 +89,7 @@ Docker 20.10 and Docker Compose 2.0 or later are required, on a 64-bit Intel, AM
    | Variable | Value |
    |---|---|
    | `ADMIN_PASSWORD` | Password of the first administrator account. Registration is turned off in the template, so nobody can sign in without this account. |
-   | `TRANSCRIPTION_API_KEY` or `ASR_BASE_URL` | API key of a cloud transcription service, or the address of a self-hosted service. `ASR_API_KEY` is also set if the self-hosted service requires a key. |
+   | `TRANSCRIPTION_API_KEY` or `ASR_BASE_URL` | API key of a cloud transcription service, or the address of a self-hosted service. If the self-hosted service requires a key, also set `ASR_API_KEY`. |
    | `TEXT_MODEL_API_KEY` | API key for summaries, titles and chat, for example from OpenRouter or OpenAI. A key is not required for a local model server without authentication. |
 
 3. Start Speakr and open `http://localhost:8899`:
@@ -146,12 +146,14 @@ The following apps are developed and maintained by members of the community. I h
 | [Mimio](https://github.com/i-iooi-i/Mimio) | Windows | Desktop client with a floating recorder, in English and Simplified Chinese |
 | [speakr-mcp](https://github.com/jjsmackay/speakr-mcp) | MCP server | Access to recordings for AI assistants such as Claude Code |
 
-## Latest Release (v0.12.16)
+## Latest Release (v0.12.17)
 
-- Security: a person could register with the email address of another person as username. When a recording was then shared with that email address, or a group member was added by that email address, access was given to the wrong account. An email address is now matched only with the account that has this address. Versions 0.10.23 to 0.12.15 are affected.
-- A new username can contain an `@` only if the username is the email address of the same account.
+- Security: session cookies are now sent only over HTTPS when `APP_BASE_URL` is an https address. If users also sign in over plain HTTP, set `SESSION_COOKIE_SECURE=false` before the update.
+- Security: Speakr can no longer be started with a placeholder from the example files as `SECRET_KEY`. For a key shorter than 32 bytes, a warning is logged at startup.
+- Security: for LDAP users without a Speakr account, the limit for wrong passwords is now shared by all worker processes.
+- Fixed: processing could be blocked by a damaged audio file without a duration.
 
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.16) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.17) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Help and contributions
 
