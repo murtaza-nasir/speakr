@@ -280,3 +280,83 @@ def test_webm_without_container_duration_measures_packets(tmp_path, caplog):
     duration = AudioChunkingService().get_audio_duration(str(out))
     assert duration == pytest.approx(2.0, abs=0.1)
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
+def test_packet_scan_without_timeout_uses_the_probe_default_bound(monkeypatch):
+    """No timeout (or an explicit None) falls back to the format probe bound."""
+    import io
+
+    from src.utils import ffprobe
+
+    timeouts = []
+
+    class _FakeProcess:
+        def __init__(self):
+            self.stdout = io.BytesIO(b"1.0\n2.5\nN/A\nnot-a-time\n")
+            self.returncode = None
+
+        def wait(self, timeout=None):
+            timeouts.append(timeout)
+            self.returncode = 0
+            return 0
+
+        def kill(self):
+            pass
+
+        def poll(self):
+            return self.returncode
+
+    monkeypatch.setattr(ffprobe.subprocess, "Popen", lambda *args, **kwargs: _FakeProcess())
+    monkeypatch.setenv("FFPROBE_TIMEOUT_SECONDS", "15")
+    assert ffprobe._get_duration_from_packets("clip.webm") == 2.5
+    assert ffprobe._get_duration_from_packets("clip.webm", timeout=None) == 2.5
+    assert ffprobe._get_duration_from_packets("clip.webm", timeout=3) == 2.5
+    monkeypatch.setenv("FFPROBE_TIMEOUT_SECONDS", "not-a-number")
+    assert ffprobe._get_duration_from_packets("clip.webm") == 2.5
+    assert timeouts == [15, 15, 3, 60]
+
+
+def test_packet_scan_timeout_kills_hanging_ffprobe(tmp_path, monkeypatch):
+    """A stub ffprobe that never exits is killed and reaped at the bound."""
+    import signal
+    import time
+
+    from src.utils.ffprobe import _get_duration_from_packets
+
+    pid_file = tmp_path / "ffprobe.pid"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "ffprobe"
+    stub.write_text(f"#!/bin/sh\necho $$ > '{pid_file}'\nexec sleep 30\n")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+    def pid_alive(pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    pids = []
+    alive_after = []
+    try:
+        for _ in range(3):
+            started = time.monotonic()
+            result = _get_duration_from_packets(str(tmp_path / "clip.webm"), timeout=1)
+            elapsed = time.monotonic() - started
+            assert result is None
+            assert elapsed < 10
+            pid = int(pid_file.read_text().strip())
+            pids.append(pid)
+            alive_after.append(pid_alive(pid))
+    finally:
+        for pid in pids:
+            if pid_alive(pid):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+    assert alive_after == [False, False, False]
