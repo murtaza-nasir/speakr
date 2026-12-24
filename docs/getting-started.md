@@ -34,7 +34,7 @@ wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.ex
 
 If `wget` is not installed (for example on a stock macOS install), download the same URLs with `curl -o <file> <url>` instead.
 
-This configuration auto-detects your transcription provider based on your settings:
+The transcription provider is detected from these settings:
 
 - **OpenAI**: Set `TRANSCRIPTION_MODEL=gpt-transcribe`. Use `gpt-4o-transcribe-diarize` instead if you need OpenAI to identify speakers, keeping in mind that OpenAI shuts it down on 26 February 2027.
 - **Self-hosted ASR/WhisperX**: Set `ASR_BASE_URL=http://your-asr:9000`, and `ASR_API_KEY` only when the service requires a key

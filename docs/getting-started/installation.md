@@ -105,7 +105,7 @@ The restart policy `unless-stopped` ensures Speakr automatically starts after sy
 
 ### Step 3: Environment Configuration
 
-The environment configuration is where you tell Speakr which AI services to use and how to connect to them. Whatever transcription service you choose, start from `config/env.example`: it is the reference and contains all the configuration variables with helpful comments explaining each setting. The provider presets are the recipes in its section 9; the other `config/env.*.example` files are supplements only and are never a starting `.env`.
+The AI services and their addresses are set in the environment configuration. For every transcription service, start from `config/env.example`, the reference with all configuration variables and a comment on each setting. Section 9 of the reference contains a recipe for each provider. The other `config/env.*.example` files are supplements and should not be used as a `.env` on their own.
 
 #### For OpenAI with Speaker Diarization (Cloud-Based)
 
@@ -597,18 +597,19 @@ network should confirm the following.
 `SECRET_KEY` signs session cookies and email / password-reset tokens. If you
 leave it unset, Speakr now generates a strong random key on first start and
 persists it to `instance/secret_key` inside your data volume, so a deployment
-is never silently exploitable. The old built-in default key is refused at
-startup, and so are the placeholder values of the example files. If you set
+is never silently exploitable. Speakr cannot be started with
+the old built-in default key or a placeholder from the example files. If you set
 `SECRET_KEY` yourself, use a random value of at least 32 bytes. A warning is
 logged at startup for a shorter key.
 
 For most single-host installs the auto-generated key is fine and is captured
 by any normal backup of the data volume. Set `SECRET_KEY` explicitly when you
 run multiple app hosts that must share sessions, or when you want to control
-key rotation:
+key rotation. Create a random value with this command and enter the result as
+`SECRET_KEY` in `.env`:
 
 ```bash
-SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 Recordings and transcripts are **not** encrypted with this key. After a change
@@ -625,10 +626,9 @@ HTTPS. When you do, set:
 SESSION_COOKIE_SECURE=true
 ```
 
-so the session cookie is only ever sent over TLS. It defaults to `false` so
-plain-HTTP LAN installs keep working out of the box, unless `APP_BASE_URL` is
-an https address and the variable is unset, in which case it defaults to
-`true`.
+so the session cookie is only ever sent over TLS. The default is `true` when
+`APP_BASE_URL` is an https address and `false` otherwise, so that sign-in over
+plain HTTP is possible in a LAN.
 
 ### Security headers
 

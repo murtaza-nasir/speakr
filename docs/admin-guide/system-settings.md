@@ -540,7 +540,7 @@ If the process that owns the background work is recycled or killed, the replacem
 
 ### Security & Session Cookies
 
-**SESSION_COOKIE_SECURE**: When `true`, the session cookie is sent only over HTTPS. Set this to `true` for any production deployment behind TLS (Nginx Proxy Manager, Caddy, Traefik with a real certificate). Default: `false`, so http://localhost and bare-LAN deployments keep working out of the box, unless `APP_BASE_URL` is an https address and the variable is unset, in which case it defaults to `true`. If you turn this on and reach the instance over plain HTTP, the browser will silently drop the cookie and you'll be unable to log in.
+**SESSION_COOKIE_SECURE**: When `true`, the session cookie is sent only over HTTPS. Set this to `true` for any production deployment behind TLS (Nginx Proxy Manager, Caddy, Traefik with a real certificate). Default: `true` when `APP_BASE_URL` is an https address, otherwise `false`, so that sign-in is possible on http://localhost and in a LAN without TLS. With `true`, sign-in over plain HTTP is not possible.
 
 **REMEMBER_COOKIE_DAYS**: How long a sign-in with "Remember me" lasts, in days from the sign-in. The option is on the sign-in page for password and SSO sign-ins; without it, the sign-in ends when the browser is closed. The cookie follows `SESSION_COOKIE_SECURE` and is `SameSite=Lax`. Default: `30`.
 
