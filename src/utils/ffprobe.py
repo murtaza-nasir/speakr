@@ -10,6 +10,7 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 from datetime import datetime
 from typing import Optional, Dict, Any
 
@@ -502,6 +503,15 @@ def _get_duration_from_packets(filename: str, timeout: Optional[int] = None) -> 
     Returns:
         Duration in seconds, or None if unable to determine
     """
+    # Same always-bounded default as the format probe: a caller that passes
+    # no explicit timeout still must not hang a worker forever.
+    if timeout is None:
+        try:
+            timeout = max(10, int(os.getenv('FFPROBE_TIMEOUT_SECONDS', '60')))
+        except (TypeError, ValueError):
+            timeout = 60
+
+    p = None
     try:
         args = [
             'ffprobe', '-v', 'error',
@@ -511,37 +521,51 @@ def _get_duration_from_packets(filename: str, timeout: Optional[int] = None) -> 
             *MEDIA_INPUT, filename
         ]
 
-        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        communicate_kwargs = {}
-        if timeout is not None:
-            communicate_kwargs['timeout'] = timeout
-        out, err = p.communicate(**communicate_kwargs)
+        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+        # Stream the packet timestamps, retaining only the last valid one
+        # instead of buffering the whole scan in memory.
+        last_valid_time = None
+
+        def _scan_packets():
+            nonlocal last_valid_time
+            for raw_line in p.stdout:
+                line = decode_ffmpeg_output(raw_line).strip()
+                if line and line != 'N/A':
+                    try:
+                        last_valid_time = float(line)
+                    except ValueError:
+                        continue
+
+        reader = threading.Thread(target=_scan_packets, daemon=True)
+        reader.start()
+        try:
+            p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            logger.warning(f"Packet scan timed out for {loggable_path(filename)}")
+            p.kill()
+            p.wait()
+            reader.join(timeout=5)
+            return None
+        reader.join()
 
         if p.returncode != 0:
             logger.debug(f"Packet scan failed for {filename}")
             return None
-
-        # Parse the output to find the last timestamp
-        lines = decode_ffmpeg_output(out).strip().split('\n')
-        last_valid_time = None
-        for line in reversed(lines):
-            line = line.strip()
-            if line and line != 'N/A':
-                try:
-                    last_valid_time = float(line)
-                    break
-                except ValueError:
-                    continue
 
         if last_valid_time is not None:
             logger.debug(f"Got duration from packets for {filename}: {last_valid_time}")
             return last_valid_time
 
         return None
-    except subprocess.TimeoutExpired:
-        logger.warning(f"Packet scan timed out for {loggable_path(filename)}")
-        return None
     except Exception as e:
+        if p is not None:
+            try:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+            except Exception:
+                pass
         logger.warning(f"Error scanning packets for {loggable_path(filename)}: {loggable_error(e, filename)}")
         return None
 
