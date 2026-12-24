@@ -598,8 +598,9 @@ network should confirm the following.
 leave it unset, Speakr now generates a strong random key on first start and
 persists it to `instance/secret_key` inside your data volume, so a deployment
 is never silently exploitable. The old built-in default key is refused at
-startup. A `SECRET_KEY` you set yourself must be at least 32 bytes long; a
-shorter one is refused at startup too.
+startup, and so are the placeholder values of the example files. If you set
+`SECRET_KEY` yourself, use a random value of at least 32 bytes. A warning is
+logged at startup for a shorter key.
 
 For most single-host installs the auto-generated key is fine and is captured
 by any normal backup of the data volume. Set `SECRET_KEY` explicitly when you
@@ -610,9 +611,10 @@ key rotation:
 SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
 ```
 
-The key does **not** encrypt stored data — losing it only forces users to log
-in again and invalidates outstanding reset links, never any recordings or
-transcripts. You do not need to archive it separately to restore your data.
+Recordings and transcripts are **not** encrypted with this key. After a change
+or loss of the key, users must sign in again, outstanding reset links are
+invalid, and Outlook calendars must be connected again. You do not need to
+archive the key separately to restore your data.
 
 ### HTTPS and the session cookie
 

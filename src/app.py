@@ -244,10 +244,12 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS'] = _engine_options
 # user_id (instant admin takeover) and mint valid reset tokens. resolve_secret_key
 # refuses the known-bad default and, when nothing is configured, auto-generates
 # a strong per-deployment key and persists it — so a self-hoster who never sets
-# the env var is secure by default instead of silently exploitable. (The key
-# only signs sessions/tokens; it does not encrypt stored data, so a lost key
-# means a one-time re-login, never data loss.)
-from src.utils.security import resolve_secret_key as _resolve_secret_key
+# the env var is secure by default instead of silently exploitable. (The only
+# stored data encrypted with a key derived from it is the calendar connection,
+# so a lost key means signing in and connecting the calendar again, never the
+# loss of a recording.)
+from src.utils.security import (resolve_secret_key as _resolve_secret_key,
+                                secret_key_length_warning as _secret_key_length_warning)
 
 try:
     _secret_key, _secret_key_action = _resolve_secret_key(
@@ -258,6 +260,9 @@ try:
 except ValueError as _sk_exc:
     raise RuntimeError(str(_sk_exc))
 app.config['SECRET_KEY'] = _secret_key
+_secret_key_warning = _secret_key_length_warning(_secret_key, _secret_key_action)
+if _secret_key_warning:
+    app.logger.warning(_secret_key_warning)
 # The file digests of the log are keyed by a value derived from the secret, so
 # that a guessed file name cannot be confirmed from a log line (#620).
 from src.utils.log_filters import configure as _configure_log_labels
