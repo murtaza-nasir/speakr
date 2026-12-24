@@ -316,6 +316,9 @@
 .queue-row.is-failed .queue-row__line--failed { grid-column: 2 / -1; grid-row: 2; }
 /* A meeting card (meeting_rows in _queue.html): the reason of a failed bot in the error color */
 .meeting-card__reason { color: var(--type-error-fg); }
+/* A person who asks for a recording: the whole name, and the answers under it */
+.meeting-question .queue-row__title { white-space: normal; overflow-wrap: anywhere; }
+.meeting-question__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* A recording refused for a full storage: the whole message, with its numbers (#744) */
 .queue-row__reason.is-full { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
 

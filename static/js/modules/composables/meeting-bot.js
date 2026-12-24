@@ -8,12 +8,18 @@
  *   POST /api/meeting-bots/detect   the platform of the typed link, after a
  *                                   pause in typing
  *   POST /api/meeting-bots          start a bot; when one is in the meeting
- *                                   already (409 bot_in_meeting), the form
- *                                   offers to join the request (join: true)
+ *                                   already, the form offers to join the
+ *                                   request (409 bot_in_meeting) or to ask for
+ *                                   the recording (409 bot_ask_first), both
+ *                                   with join: true
  *   GET  /api/meeting-bots          once at start, then every 5 s while a
- *                                   bot is active and the tab is in front
+ *                                   bot is active and the tab is in front,
+ *                                   and every minute while a request may come
+ *                                   or be answered
  *   POST /api/meeting-bots/<id>/leave   for this user; the bot stays while
- *                                   others who asked for it need it
+ *                                   others who asked for it need it; a user
+ *                                   who asked for the recording withdraws
+ *   POST /api/meeting-bots/<id>/answer  the answer to a user who asked
  *   PUT  /api/meeting-bots/<id>/notes   the notes of the meeting view, saved
  *                                   after a pause in typing; they become
  *                                   the notes of the recording
@@ -29,9 +35,9 @@
  */
 
 import {
-    DETECT_DELAY_MS, NAME_MAX_LENGTH, POLL_MS, canLeave, cardsToShow, elapsedSeconds, errorKey, failureKey, formatElapsed, isActive,
-    nameProblem, nameProblemKey, newlyEnded, noticeSupported, platformIcon, platformKey, platformLabel,
-    platformList, recordingSince, shouldPoll, stateKey, stateTone,
+    DETECT_DELAY_MS, NAME_MAX_LENGTH, canLeave, cardsToShow, elapsedSeconds, errorKey, failureKey, formatElapsed, isActive,
+    isRequest, nameProblem, nameProblemKey, newlyEnded, noticeSupported, openQuestions, platformIcon, platformKey,
+    platformLabel, platformList, pollDelay, recordingSince, stateKey, stateTone,
 } from '../utils/meeting-bot.js';
 
 const DISMISSED_KEY = 'speakr.meetingBotDismissed';
@@ -82,7 +88,8 @@ export function useMeetingBot({
         nameEdited: false,
         error: '',
         // A bot is in this meeting already: Start becomes Join the request
-        joinOffered: false,
+        // ('join') or Ask for the recording ('ask')
+        joinOffered: '',
     });
 
     const resetName = () => {
@@ -129,7 +136,7 @@ export function useMeetingBot({
     };
     const onUrlInput = () => {
         form.error = '';
-        form.joinOffered = false;
+        form.joinOffered = '';
         form.platform = null;
         form.detectError = '';
         clearTimeout(detectTimer);
@@ -170,7 +177,7 @@ export function useMeetingBot({
     const start = async () => {
         form.attempted = true;
         form.error = '';
-        const join = form.joinOffered;
+        const join = !!form.joinOffered;
         if (form.detecting || !form.platform) {
             if (!form.url.trim()) form.detectError = t('meetingBot.urlRequired');
             return;
@@ -193,11 +200,11 @@ export function useMeetingBot({
             });
             const data = await readJson(response);
             if (!response.ok || !data.bot) {
-                form.joinOffered = data.code === 'bot_in_meeting';
+                form.joinOffered = { bot_in_meeting: 'join', bot_ask_first: 'ask' }[data.code] || '';
                 if (!form.joinOffered) form.error = refusal(data);
                 return;
             }
-            form.joinOffered = false;
+            form.joinOffered = '';
             seen.add(data.bot.id);
             bots.value = [data.bot, ...bots.value.filter(b => b.id !== data.bot.id)];
             form.url = '';
@@ -205,7 +212,7 @@ export function useMeetingBot({
             form.title = '';
             form.attempted = false;
             closeUploadView();
-            showToast(t(data.joined ? 'meetingBot.joined' : 'meetingBot.started'), 'fa-robot', undefined, 'success');
+            showToast(t(isRequest(data.bot) ? 'meetingBot.asked' : (data.joined ? 'meetingBot.joined' : 'meetingBot.started')), 'fa-robot', undefined, 'success');
             openView(data.bot);
             schedulePoll();
         } catch (_) {
@@ -219,11 +226,38 @@ export function useMeetingBot({
 
     let pollTimer = null;
     let loading = false;
+    // The questions of the first list are on the panel; a later one is announced
+    let knownQuestions = null;
+
+    const announceQuestions = (list) => {
+        const questions = openQuestions(list);
+        if (knownQuestions) {
+            for (const question of questions) {
+                if (!knownQuestions.has(question.request_id)) showToast(t('meetingBot.question.text', { name: question.name }), 'fa-user-plus', undefined, 'info');
+            }
+        }
+        knownQuestions = new Set(questions.map(question => question.request_id));
+    };
+
+    // The answer to a request of this user, when it came since the last list
+    const announceAnswers = (previous, list) => {
+        for (const b of list) {
+            if (!previous.some(old => old.id === b.id && old.state === 'asked') || b.state === 'asked') continue;
+            const platform = platformLabel(b.platform);
+            if (b.state === 'declined') showToast(t('notifications.meetingBotDeclined', { platform }), 'fa-circle-xmark', undefined, 'info');
+            else if (!isRequest(b)) {
+                showToast(t('notifications.meetingBotAccepted', { platform }), 'fa-check-circle', undefined, 'success');
+                if (b.recording_id) onRecordingCreated();
+            }
+        }
+    };
 
     const applyList = (list) => {
         const previous = bots.value;
-        for (const b of list) if (isActive(b)) seen.add(b.id);
+        for (const b of list) if (isActive(b) || b.state === 'asked') seen.add(b.id);
         bots.value = list;
+        announceQuestions(list);
+        announceAnswers(previous, list);
         const ended = newlyEnded(previous, list);
         if (ended.some(b => b.recording_id)) onRecordingCreated();
         for (const b of ended) {
@@ -256,8 +290,8 @@ export function useMeetingBot({
         clearTimeout(pollTimer);
         pollTimer = null;
         const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
-        if (!shouldPoll({ enabled: enabled.value, visible, bots: bots.value })) return;
-        pollTimer = setTimeout(loadBots, POLL_MS);
+        const delay = pollDelay({ enabled: enabled.value, visible, bots: bots.value });
+        if (delay !== null) pollTimer = setTimeout(loadBots, delay);
     }
 
     // Paused while the tab is hidden; a tab back in front asks at once.
@@ -265,13 +299,13 @@ export function useMeetingBot({
         if (document.visibilityState === 'hidden') {
             clearTimeout(pollTimer);
             pollTimer = null;
-        } else if (enabled.value && bots.value.some(isActive)) {
+        } else if (pollDelay({ enabled: enabled.value, visible: true, bots: bots.value }) !== null) {
             loadBots();
         }
     });
 
     const toCard = (b) => {
-        const ended = !isActive(b);
+        const ended = !isActive(b) && b.state !== 'asked';
         const platform = platformLabel(b.platform);
         return {
             ...b,
@@ -284,6 +318,8 @@ export function useMeetingBot({
                 since: recordingSince(b, parseServerInstant),
                 reason: b.state === 'failed' ? t(failureKey(b.failure_reason)) : '',
                 canLeave: canLeave(b),
+                canWithdraw: b.state === 'asked',
+                request: isRequest(b),
                 leaving: leavingIds.value.has(b.id),
                 released: !ended && !!b.released,
                 canOpen: b.state === 'done' && !!b.recording_id,
@@ -295,14 +331,88 @@ export function useMeetingBot({
         nowMs: now.value, seen, dismissed: dismissed.value, parseInstant: parseServerInstant,
     }).map(toCard));
     // A bot in a meeting has its card in the group "Meetings"; an ended bot is
-    // a row of the queue (Recently finished or Failed, app.modular.js).
-    const liveCards = computed(() => cards.value.filter(card => !card.view.ended));
-    const endedCards = computed(() => cards.value.filter(card => card.view.ended));
+    // a row of the queue (Recently finished or Failed, app.modular.js). A
+    // request of this user stays in the group, also once it was declined.
+    const liveCards = computed(() => cards.value.filter(card => !card.view.ended || card.view.request));
+    const endedCards = computed(() => cards.value.filter(card => card.view.ended && !card.view.request));
+    const questions = computed(() => openQuestions(bots.value).map(question => ({ ...question, card: toCard(question.bot) })));
     const activeCount = computed(() => bots.value.filter(isActive).length);
     const queuePart = computed(() => (activeCount.value
         ? { key: 'meetings', count: activeCount.value, tone: 'plain',
             text: tc('meetingBot.queueCount', activeCount.value, { count: activeCount.value }) }
         : null));
+
+    // The words of the queue button for them: the questions to answer, else
+    // the state of a request of this user
+    const requestPart = computed(() => {
+        const count = questions.value.length;
+        if (count) return { key: 'requests', count, tone: 'plain', text: t('meetingBot.question.count', { count }) };
+        const own = liveCards.value.find(card => card.view.request);
+        return own ? { key: 'requests', count: 1, tone: 'plain', text: own.view.stateLabel } : null;
+    });
+
+    const withBusy = async (id, call) => {
+        leavingIds.value = new Set([...leavingIds.value, id]);
+        try {
+            await call();
+        } catch (_) {
+            showToast(t('meetingBot.errors.network'), 'fa-exclamation-circle', undefined, 'error');
+        } finally {
+            const next = new Set(leavingIds.value);
+            next.delete(id);
+            leavingIds.value = next;
+        }
+    };
+
+    // Take back the request for the recording
+    const withdraw = async (card) => {
+        if (!card || card.state !== 'asked' || leavingIds.value.has(card.id)) return;
+        await withBusy(card.id, async () => {
+            const response = await fetch(`/api/meeting-bots/${card.id}/leave`, { method: 'POST', headers: headers() });
+            const data = await readJson(response);
+            if (!response.ok) {
+                showToast(refusal(data), 'fa-exclamation-circle', undefined, 'error');
+                return;
+            }
+            if (data.bot) {
+                // Answered meanwhile
+                applyList(bots.value.map(b => (b.id === data.bot.id ? data.bot : b)));
+            } else {
+                if (viewId.value === card.id) closeView();
+                bots.value = bots.value.filter(b => b.id !== card.id);
+            }
+            schedulePoll();
+        });
+    };
+
+    // The answer to a user who asked for the recording
+    const answeringIds = ref(new Set());
+    const answer = async (bot, person, accept) => {
+        const id = person.request_id;
+        if (answeringIds.value.has(id)) return;
+        answeringIds.value = new Set([...answeringIds.value, id]);
+        try {
+            const response = await fetch(`/api/meeting-bots/${bot.id}/answer`, {
+                method: 'POST', headers: headers(), body: JSON.stringify({ request_id: id, accept }),
+            });
+            const data = await readJson(response);
+            if (!response.ok || !data.bot) {
+                showToast(refusal(data), 'fa-exclamation-circle', undefined, 'error');
+                await loadBots();
+                return;
+            }
+            bots.value = bots.value.map(b => (b.id === data.bot.id ? data.bot : b));
+            showToast(t(accept ? 'meetingBot.question.accepted' : 'meetingBot.question.declined', { name: person.name }),
+                accept ? 'fa-check-circle' : 'fa-circle-info', undefined, accept ? 'success' : 'info');
+            schedulePoll();
+        } catch (_) {
+            showToast(t('meetingBot.errors.network'), 'fa-exclamation-circle', undefined, 'error');
+        } finally {
+            const next = new Set(answeringIds.value);
+            next.delete(id);
+            answeringIds.value = next;
+        }
+    };
 
     const leave = async (card) => {
         if (!card || !canLeave(card) || leavingIds.value.has(card.id)) return;
@@ -314,8 +424,7 @@ export function useMeetingBot({
             danger: true,
         });
         if (!agreed) return;
-        leavingIds.value = new Set([...leavingIds.value, card.id]);
-        try {
+        await withBusy(card.id, async () => {
             const response = await fetch(`/api/meeting-bots/${card.id}/leave`, { method: 'POST', headers: headers() });
             const data = await readJson(response);
             if (!response.ok || !data.bot) {
@@ -324,13 +433,7 @@ export function useMeetingBot({
             }
             bots.value = bots.value.map(b => (b.id === data.bot.id ? data.bot : b));
             schedulePoll();
-        } catch (_) {
-            showToast(t('meetingBot.errors.network'), 'fa-exclamation-circle', undefined, 'error');
-        } finally {
-            const next = new Set(leavingIds.value);
-            next.delete(card.id);
-            leavingIds.value = next;
-        }
+        });
     };
 
     const dismissIds = (ids) => {
@@ -384,6 +487,9 @@ export function useMeetingBot({
         if (!card) return '';
         if (card.view.released && card.state !== 'processing') return t('meetingBot.view.releasedHint');
         switch (card.state) {
+        case 'asked': return t('meetingBot.view.askedHint');
+        case 'declined': return t('meetingBot.view.declinedHint');
+        case 'unanswered': return t('meetingBot.view.unansweredHint');
         case 'joining': return t('meetingBot.view.joiningHint');
         case 'waiting_room': return t('meetingBot.view.waitingHint', { name: card.bot_name });
         case 'leaving': return t('meetingBot.view.leavingHint');
@@ -402,7 +508,7 @@ export function useMeetingBot({
         notesTimer = null;
         const id = viewId.value;
         const text = notes.value;
-        if (id == null || text === savedNotes || notesClosed.value) return;
+        if (id == null || text === savedNotes || notesClosed.value || (viewCard.value && viewCard.value.view.request)) return;
         notesState.value = 'saving';
         try {
             const response = await fetch(`/api/meeting-bots/${id}/notes`, {
@@ -504,6 +610,7 @@ export function useMeetingBot({
         endedMeetingCards: endedCards,
         activeMeetingCount: activeCount,
         meetingQueuePart: queuePart,
+        meetingRequestPart: requestPart,
         loadMeetingBotConfig: loadConfig,
         loadMeetingBots: loadBots,
         onMeetingUrlInput: onUrlInput,
@@ -511,6 +618,10 @@ export function useMeetingBot({
         onMeetingNameInput: onNameInput,
         startMeetingBot: start,
         leaveMeetingBot: leave,
+        withdrawMeetingRequest: withdraw,
+        meetingQuestions: questions,
+        answeringMeetingRequests: answeringIds,
+        answerMeetingRequest: answer,
         dismissMeetingCard: dismiss,
         meetingViewCard: viewCard,
         meetingViewElapsed: viewElapsed,

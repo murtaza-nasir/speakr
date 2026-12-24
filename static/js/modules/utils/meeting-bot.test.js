@@ -3,7 +3,7 @@ import {
     ACTIVE_STATES, ENDED_STATES, NAME_MAX_LENGTH, RECORDER_WORDS, canLeave, cardsToShow, elapsedSeconds,
     errorKey, failureKey, formatElapsed, hasRecorderWord, isActive, nameProblem, nameProblemKey, newlyEnded,
     noticeSupported, platformIcon, platformKey, platformLabel, platformList, recorderWords, recordingSince,
-    shouldPoll, stateKey, stateTone, teamsNameOk,
+    isRequest, openQuestions, pollDelay, stateKey, stateTone, teamsNameOk,
 } from './meeting-bot.js';
 import { parseServerInstant } from './queue-data.js';
 
@@ -214,12 +214,21 @@ describe('the cards of the queue panel', () => {
 describe('polling', () => {
     it('polls only while the feature is on, the tab is in front and a bot is active', () => {
         const active = [bot(1, 'done'), bot(2, 'waiting_room')];
-        expect(shouldPoll({ enabled: true, visible: true, bots: active })).toBe(true);
-        expect(shouldPoll({ enabled: true, visible: false, bots: active })).toBe(false);
-        expect(shouldPoll({ enabled: false, visible: true, bots: active })).toBe(false);
-        expect(shouldPoll({ enabled: true, visible: true, bots: [bot(1, 'done'), bot(2, 'failed')] })).toBe(false);
-        expect(shouldPoll({ enabled: true, visible: true, bots: [] })).toBe(false);
-        expect(shouldPoll({ enabled: true, visible: true, bots: null })).toBe(false);
+        expect(pollDelay({ enabled: true, visible: true, bots: active })).toBe(5000);
+        expect(pollDelay({ enabled: true, visible: false, bots: active })).toBeNull();
+        expect(pollDelay({ enabled: false, visible: true, bots: active })).toBeNull();
+        expect(pollDelay({ enabled: true, visible: true, bots: [bot(1, 'done'), bot(2, 'failed')] })).toBeNull();
+        expect(pollDelay({ enabled: true, visible: true, bots: [] })).toBeNull();
+        expect(pollDelay({ enabled: true, visible: true, bots: null })).toBeNull();
+    });
+
+    it('polls slowly while a request may be answered or come', () => {
+        for (const waiting of [bot(1, 'asked'), bot(1, 'done', { can_answer: true })]) {
+            expect(pollDelay({ enabled: true, visible: true, bots: [waiting] })).toBe(60000);
+            expect(pollDelay({ enabled: true, visible: false, bots: [waiting] })).toBeNull();
+            expect(pollDelay({ enabled: true, visible: true, bots: [waiting, bot(2, 'joining')] })).toBe(5000);
+        }
+        expect(pollDelay({ enabled: true, visible: true, bots: [bot(1, 'declined')] })).toBeNull();
     });
 
     it('finds the bots that ended since the previous list', () => {
@@ -245,5 +254,28 @@ describe('the chat notice', () => {
         expect(noticeSupported({ notice_supported: { meet: true } }, 'google_meet')).toBe(true);
         expect(noticeSupported({ notice_supported: { google_meet: true } }, 'meet')).toBe(true);
         expect(noticeSupported({ notice_supported: { meet: false } }, 'google_meet')).toBe(false);
+    });
+});
+
+describe('requests for a recording', () => {
+    it('are neither active nor ended bots, and stay shown while they wait', () => {
+        for (const state of ['asked', 'declined', 'unanswered']) {
+            expect(isRequest(bot(1, state))).toBe(true);
+            expect(isActive(bot(1, state))).toBe(false);
+            expect(canLeave(bot(1, state))).toBe(false);
+            expect(stateKey(state)).toBe(`meetingBot.state.${state}`);
+        }
+        expect(isRequest(bot(1, 'recording'))).toBe(false);
+        const nowMs = Date.parse('2026-12-07T10:00:00Z');
+        const shown = cardsToShow([bot(1, 'asked'), bot(2, 'declined'), bot(3, 'declined', { created_at: '2026-12-07T09:30:00Z' })], { nowMs });
+        expect(shown.map(b => b.id)).toEqual([1, 3]);
+    });
+
+    it('are listed for the user who answers, and for nobody else', () => {
+        const people = [{ request_id: 7, name: 'Ben', status: 'asked' }, { request_id: 8, name: 'Cleo', status: 'accepted' }];
+        const mine = bot(1, 'done', { can_answer: true, people });
+        expect(openQuestions([mine, bot(2, 'recording')])).toEqual([{ bot: mine, request_id: 7, name: 'Ben' }]);
+        expect(openQuestions([{ ...mine, can_answer: false }])).toEqual([]);
+        expect(openQuestions(null)).toEqual([]);
     });
 });

@@ -1627,6 +1627,15 @@ window.AsrModels = AsrModels;
                 // (empty when none is set up) and the result of Test connection.
                 const meetingBotProvider = ref('');
                 const meetingBotTesting = ref(false);
+                // Whether the calendars need more bots at the same time than allowed
+                const meetingBotForecast = ref(null);
+                const meetingBotWarnings = computed(() => [['instance', 'forecastInstance'], ['user', 'forecastUser']]
+                    .filter(([part]) => meetingBotForecast.value && meetingBotForecast.value[part])
+                    .map(([part, key]) => {
+                        const { needed, allowed, at } = meetingBotForecast.value[part];
+                        const time = new Intl.DateTimeFormat(window.i18n?.getIntlLocale?.(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(at));
+                        return { part, text: t('adminDashboard.meetingBot.' + key, { time, needed, allowed }) };
+                    }));
                 const meetingBotTestResult = ref(null);
                 const meetingBotPanelShown = computed(() => !!meetingBotProvider.value
                     || (settings.value || []).some(setting => String(setting.key).startsWith('meeting_bot_')));
@@ -1636,6 +1645,7 @@ window.AsrModels = AsrModels;
                         if (!response.ok) return;
                         const data = await response.json();
                         meetingBotProvider.value = data.provider || '';
+                        meetingBotForecast.value = data.forecast || null;
                     } catch (error) { /* the panel says that no service is set up */ }
                 };
                 const testMeetingBotConnection = async () => {
@@ -3523,6 +3533,13 @@ window.AsrModels = AsrModels;
                     if (row.actor_user_id != null) return auditUserName(row.actor_user_id);
                     return t('auditLog.actors.' + row.actor_kind);
                 };
+                // An event in words, where there is a text for it (auditLog.names)
+                const auditEventText = (row) => {
+                    const key = 'auditLog.names.' + row.event.replace(/\./g, '_');
+                    const reason = row.details && row.details.reason;
+                    const text = t(key, { reason: reason ? t('auditLog.reasons.' + reason) : '' });
+                    return text === key ? '' : text;
+                };
                 const auditOutcomeClass = (outcome) => ({
                     success: 'bg-[var(--bg-success-light)] text-[var(--text-success-strong)]',
                     denied: 'bg-[var(--bg-danger-light)] text-[var(--text-danger-strong)]',
@@ -3616,7 +3633,7 @@ window.AsrModels = AsrModels;
                     // State
                     isTeamAdminOnly,
                     activeTab,
-                    meetingBotProvider, meetingBotTesting, meetingBotTestResult, meetingBotPanelShown,
+                    meetingBotProvider, meetingBotTesting, meetingBotTestResult, meetingBotPanelShown, meetingBotWarnings,
                     testMeetingBotConnection,
                     ...jobsTab,
                     users,
@@ -3635,7 +3652,7 @@ window.AsrModels = AsrModels;
                     auditHasOlder, auditHasNewer, auditOpenRow, auditNotice, auditNoticeText,
                     auditEnabled, auditLoaded, auditError, isLoadingAudit, auditHasFilters,
                     auditExportUrl, loadAuditLog, clearAuditFilters, toggleAuditRow, auditUserName,
-                    auditActor, auditOutcomeClass, auditDetailValue, dismissAuditNotice, viewUserActivity,
+                    auditActor, auditEventText, auditOutcomeClass, auditDetailValue, dismissAuditNotice, viewUserActivity,
                     userSearchQuery,
                     userPage,
                     userPerPage,

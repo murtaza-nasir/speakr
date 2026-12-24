@@ -40,6 +40,36 @@
     started, and Leave meeting. The elapsed time is written by the clock of
     the queue (data-queue-since). An ended bot is a row of Recently finished
     or Failed (unifiedProgressItems, data-meeting-row). -#}
+{#- People who ask for the recording of a bot this user answers for, also
+    after the meeting. The row opens the meeting view. -#}
+{% macro question_rows() -%}
+<div v-if="meetingQuestions.length > 0" class="queue-group" data-queue-group="questions">
+    <div class="queue-group__head">
+        <span class="queue-group__name" v-text="t('meetingBot.question.group')"></span>
+        <span class="queue-group__count" v-text="meetingQuestions.length"></span>
+    </div>
+    <div v-for="question in meetingQuestions" :key="'question-' + question.request_id" class="queue-row meeting-question is-link"
+         :data-meeting-question="question.request_id" data-tone="info"
+         :title="t('meetingBot.view.open')" @click="openMeetingView(question.bot)">
+        <span class="queue-row__mark" aria-hidden="true"><i class="fas fa-user-plus"></i></span>
+        <div class="queue-row__main">
+            <div class="queue-row__title" dir="auto" v-text="t('meetingBot.question.text', { name: question.name })"></div>
+            <div class="queue-row__line">
+                <span class="queue-row__detail" dir="auto" v-text="question.card.view.title"></span>
+            </div>
+            <div class="meeting-question__actions">
+                <button type="button" class="queue-tbtn" data-meeting-accept :disabled="answeringMeetingRequests.has(question.request_id)"
+                        @click.stop="answerMeetingRequest(question.bot, question, true)"
+                        :aria-label="t('meetingBot.question.accept') + ': ' + question.name" v-text="t('meetingBot.question.accept')"></button>
+                <button type="button" class="queue-tbtn" data-meeting-decline :disabled="answeringMeetingRequests.has(question.request_id)"
+                        @click.stop="answerMeetingRequest(question.bot, question, false)"
+                        :aria-label="t('meetingBot.question.decline') + ': ' + question.name" v-text="t('meetingBot.question.decline')"></button>
+            </div>
+        </div>
+    </div>
+</div>
+{%- endmacro %}
+
 {% macro meeting_rows() -%}
 <div v-if="liveMeetingCards.length > 0" class="queue-group" data-queue-group="meetings">
     <div class="queue-group__head">
@@ -70,6 +100,10 @@
                     :disabled="card.view.leaving"
                     @click.stop="leaveMeetingBot(card)"
                     :aria-label="t('meetingBot.leave') + ': ' + card.view.title" v-text="t('meetingBot.leave')"></button>
+            <button v-if="card.view.canWithdraw" type="button" class="queue-tbtn" data-meeting-withdraw
+                    :disabled="card.view.leaving"
+                    @click.stop="withdrawMeetingRequest(card)"
+                    :aria-label="t('meetingBot.withdraw') + ': ' + card.view.title" v-text="t('meetingBot.withdraw')"></button>
             <button v-if="card.view.canOpen" type="button" class="queue-tbtn" data-meeting-open
                     @click.stop="openMeetingRecording(card)"
                     :aria-label="t('meetingBot.openRecording') + ': ' + card.view.title" v-text="t('meetingBot.openRecording')"></button>
@@ -84,6 +118,7 @@
 {%- endmacro %}
 
 {% macro queue_rows() -%}
+{{ question_rows() }}
 {{ meeting_rows() }}
 <template v-for="group in queueGroupList" :key="group.name">
     <div v-if="group.items.length > 0" class="queue-group" :data-queue-group="group.name">
@@ -171,7 +206,7 @@
         </div>
     </div>
 </template>
-<div v-if="unifiedProgressItems.length === 0 && liveMeetingCards.length === 0" class="queue-empty" data-queue-empty>
+<div v-if="unifiedProgressItems.length === 0 && liveMeetingCards.length === 0 && meetingQuestions.length === 0" class="queue-empty" data-queue-empty>
     <i class="fas fa-inbox" aria-hidden="true"></i>
     <strong v-text="t('progressQueue.empty')"></strong>
     <span v-text="t('progressQueue.emptyHint')"></span>

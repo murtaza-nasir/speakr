@@ -74,6 +74,12 @@ describe('reasonKey', () => {
     it('explains a missed meeting by the refusal of the meeting bot', () => {
         expect(reasonKey(meeting({ state: 'missed', reason: 'quota' }))).toBe('meetingBot.errors.quota');
         expect(reasonKey(meeting({ state: 'missed', reason: 'late' }))).toBe('meetingCalendar.reason.late');
+        for (const reason of ['request_waiting', 'request_declined', 'request_unanswered']) {
+            expect(reasonKey(meeting({ state: 'missed', reason }))).toBe(`meetingCalendar.reason.${reason}`);
+        }
+        expect(meetingStatus(meeting({ state: 'sent', reason: 'request_waiting' })).key).toBe('meetingCalendar.status.waiting');
+        expect(meetingStatus(meeting({ gets_bot: true, may_lack_bot: true })))
+            .toEqual({ key: 'meetingCalendar.status.mayLackBot', tone: 'warn' });
         expect(reasonKey(meeting({ state: 'missed', reason: 'bot_leaving' }))).toBe('meetingCalendar.reason.bot_leaving');
     });
 

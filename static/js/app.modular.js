@@ -2897,7 +2897,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (currentView.value === 'meeting') currentView.value = 'detail';
                 },
             });
-            const { liveMeetingCards, endedMeetingCards, meetingQueuePart,
+            const { liveMeetingCards, endedMeetingCards, meetingQueuePart, meetingRequestPart, meetingQuestions,
                 dismissMeetingCardsWhere } = meetingBotComposable;
             // The tab shown: a remembered "Record a meeting" is Upload files
             // while the meeting bot is not offered; a remembered "Record" is
@@ -4200,7 +4200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             // "1 meeting · 2 processing · 1 queued · 1 failed"
             const queueParts = computed(() => [
-                ...(meetingQueuePart.value ? [meetingQueuePart.value] : []),
+                ...[meetingQueuePart.value, meetingRequestPart.value].filter(Boolean),
                 ...summaryParts(queueSummary.value).map(part => ({
                     ...part,
                     text: t(`progressQueue.count.${part.key}`, { count: part.count }),
@@ -4211,7 +4211,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const { processing, queued } = queueSummary.value;
                 if (!(processing + queued)) return queueParts.value;
                 return [
-                    ...queueParts.value.filter(part => part.key === 'meetings'),
+                    ...queueParts.value.filter(part => part.key === 'meetings' || part.key === 'requests'),
                     { key: 'inQueue', count: processing + queued, tone: 'plain', text: t('progressQueue.count.inQueue', { count: processing + queued }) },
                     ...queueParts.value.filter(part => part.key === 'failed'),
                 ];
@@ -4277,7 +4277,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // The queue has rows
             const showProcessingPopup = computed(() => {
-                return unifiedProgressItems.value.length > 0 || liveMeetingCards.value.length > 0;
+                return unifiedProgressItems.value.length > 0 || liveMeetingCards.value.length > 0
+                    || meetingQuestions.value.length > 0;
             });
 
             // Where the queue is on the page (the indicator cannot be closed;

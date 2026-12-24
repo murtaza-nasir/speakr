@@ -390,6 +390,10 @@
                                         </div>
                                     </template>
                                 </dl>
+                                <!-- More meeting bots needed at the same time than allowed -->
+                                <div v-for="warning in meetingBotWarnings" :key="'forecast-' + warning.part" class="banner banner--warn mt-3" role="status" :data-stats-forecast="warning.part">
+                                    <i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span v-text="warning.text"></span>
+                                </div>
                                 <!-- The job queue; the jobs themselves are on the Jobs tab, by id and without titles -->
                                 <div class="mt-3 border-t border-[var(--border-primary)] pt-3" data-stats-jobs>
                                     <p class="text-xs font-medium text-[var(--text-muted)] mb-1.5">${t('adminJobs.stats.title')}</p>
@@ -1531,6 +1535,9 @@
                                 <span>${ t('adminDashboard.meetingBot.testConnection') }</span>
                             </button>
                         </div>
+                        <div v-for="warning in meetingBotWarnings" :key="warning.part" class="banner banner--warn mx-4 mb-3" role="status" :data-meeting-bot-forecast="warning.part">
+                            <i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span v-text="warning.text"></span>
+                        </div>
                         <div v-if="meetingBotTestResult" class="banner mx-4 mb-3" role="status" data-meeting-bot-test-result
                              :class="meetingBotTestResult.ok ? 'banner--success' : 'banner--danger'">
                             <i :class="meetingBotTestResult.ok ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle'" aria-hidden="true"></i>
@@ -2282,7 +2289,7 @@ Summarization Instructions:
                                             <time :datetime="row.created_at" :title="formatDate(row.created_at)">${ formatRelativeTime(row.created_at) }</time>
                                         </td>
                                         <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-[var(--text-primary)]">${ auditActor(row) }</td>
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-[var(--text-secondary)]"><code class="text-xs">${ row.event }</code></td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-[var(--text-secondary)]"><code class="text-xs">${ row.event }</code><span v-if="auditEventText(row)" class="block text-xs text-[var(--text-muted)]" data-audit-text v-text="auditEventText(row)"></span></td>
                                         <td class="px-4 py-3 whitespace-nowrap text-sm text-[var(--text-secondary)]">${ row.recording_id != null ? '#' + row.recording_id : '' }</td>
                                         <td class="px-4 py-3 whitespace-nowrap text-sm text-[var(--text-secondary)]">${ row.ip || '' }</td>
                                         <td class="px-4 py-3 whitespace-nowrap text-sm text-[var(--text-secondary)]">

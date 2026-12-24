@@ -15,9 +15,13 @@ replaced in the browser (page.route) by a fake meeting bot service:
 - the meeting view: opened by Start and by a live card, the state, the live
   dot and the time since the recording started, the notes saved as they are
   typed, Back, Leave meeting and Open recording;
+- the request for the recording of a bot another person sent: asking,
+  waiting, withdrawing, the declined request, and Accept and Decline in the
+  queue panel and in the meeting view, also after the meeting;
 - the phone layout (the form is a sheet) and the dark theme;
 - the Meeting bot section of the account page, and on the admin page the
-  permission toggle and Test connection.
+  permission toggle, Test connection and the warning that more bots are
+  needed than allowed; the words of a refused bot in the audit log.
 
 Each step fails on a JavaScript error, a same-origin response of 400 or
 higher that the step does not expect, and template text left in the page
@@ -87,11 +91,14 @@ class FakeService:
         self.lists = 0
         self.refuse = None  # (status, code) for the next POST /api/meeting-bots
         self.taken = False  # another user's bot is in the meeting
+        self.stranger = False  # and this user has no invitation in common with that one
+        self.answers = []
         page.route(re.compile(r"/api/meeting-bots/config$"), lambda route: route.fulfill(
             status=200, content_type="application/json", body=json.dumps(self.config)))
         page.route(re.compile(r"/api/meeting-bots/detect$"), self._detect)
         page.route(re.compile(r"/api/meeting-bots/\d+/leave$"), self._leave)
         page.route(re.compile(r"/api/meeting-bots/\d+/notes$"), self._notes)
+        page.route(re.compile(r"/api/meeting-bots/\d+/answer$"), self._answer)
         page.route(re.compile(r"/api/meeting-bots$"), self._bots)
 
     def _json(self, route, status, body):
@@ -118,7 +125,12 @@ class FakeService:
             self.refuse = None
             return self._json(route, status, {"error": f"Refused: {code}", "code": code})
         if self.taken and not body.get("join"):
-            return self._json(route, 409, {"error": "Taken", "code": "bot_in_meeting"})
+            return self._json(route, 409, {"error": "Taken",
+                                           "code": "bot_ask_first" if self.stranger else "bot_in_meeting"})
+        if self.stranger:
+            bot = self.bot(len(self.posts) + 40, "asked", title=body.get("title") or None, bot_name=None)
+            self.bots.insert(0, bot)
+            return self._json(route, 201, {"bot": bot, "joined": False})
         bot = self.bot(len(self.posts) + 40, "joining", title=body.get("title") or None, held_by_others=self.taken,
                        platform="zoom" if "zoom" in body["url"] else "teams")
         self.bots.insert(0, bot)
@@ -128,10 +140,22 @@ class FakeService:
         bot_id = int(route.request.url.rstrip("/").split("/")[-2])
         self.leaves.append(bot_id)
         bot = self.find(bot_id)
+        if bot["state"] == "asked":
+            self.bots.remove(bot)
+            return self._json(route, 200, {"bot": None})
         if bot["held_by_others"]:
             bot["released"] = True
         else:
             bot["state"] = "leaving"
+        return self._json(route, 200, {"bot": bot})
+
+    def _answer(self, route):
+        body = json.loads(route.request.post_data or "{}")
+        self.answers.append(body)
+        bot = self.find(int(route.request.url.rstrip("/").split("/")[-2]))
+        for person in bot["people"]:
+            if person["request_id"] == body["request_id"]:
+                person["status"] = "accepted" if body["accept"] else "declined"
         return self._json(route, 200, {"bot": bot})
 
     def _notes(self, route):
@@ -145,7 +169,8 @@ class FakeService:
     def bot(self, bot_id, state, **extra):
         bot = {"id": bot_id, "platform": "zoom", "title": None, "bot_name": "Speakr recorder", "state": state,
                "failure_reason": None, "created_at": _iso(120), "recording_started_at": None, "ended_at": None,
-               "recording_id": None, "notes": "", "released": False, "held_by_others": False, "shared": False}
+               "recording_id": None, "notes": "", "released": False, "held_by_others": False, "shared": False,
+               "people": [], "can_answer": False}
         bot.update(extra)
         return bot
 
@@ -457,6 +482,64 @@ def test_a_second_user_joins_the_request_and_leaves_alone(session):
     session.check("join")
 
 
+def test_a_user_with_only_the_link_asks_and_waits(session):
+    page = session.page
+    service = session.service
+    service.taken = service.stranger = True
+    session.open()
+    session.open_meeting_tab()
+    session.type_link(ZOOM_LINK)
+    session.problems.expect(409, "/api/meeting-bots")
+    start = page.locator("[data-meeting-start]")
+    start.click()
+    offer = page.locator(f"{FORM} [data-meeting-join-offer]")
+    offer.wait_for(state="visible", timeout=WAIT)
+    assert en("meetingBot.askHelp") in offer.inner_text() and start.inner_text().strip() == en("meetingBot.ask")
+    start.click()
+    view = page.locator("[data-meeting-view]")
+    view.wait_for(state="visible", timeout=WAIT)
+    assert view.locator("[data-meeting-view-state]").inner_text().strip() == en("meetingBot.state.asked")
+    assert view.locator("[data-meeting-view-hint]").inner_text().strip() == en("meetingBot.view.askedHint")
+    # Nothing to write or to leave while there is no answer
+    assert view.locator("[data-meeting-notes]").count() == 0 and view.locator("[data-meeting-view-leave]").count() == 0
+    session.check("asked")
+    view.locator("[data-meeting-view-withdraw]").click()
+    view.wait_for(state="detached", timeout=WAIT)
+    assert service.bots == [] and page.locator(CARD).count() == 0
+    session.check("withdrawn")
+
+
+def test_a_request_is_answered_in_the_queue_and_in_the_view(session):
+    page = session.page
+    service = session.service
+    people = [{"request_id": 7, "name": "Ben Ode", "status": "asked"}, {"request_id": 8, "name": "Cleo", "status": "asked"},
+              {"request_id": 9, "name": "Dora", "status": "accepted"}]
+    # The meeting ended a day ago: the questions are shown all the same
+    service.bots = [service.bot(3, "done", title="Weekly sync", ended_at=_iso(86400), recording_id=44, can_answer=True,
+                                people=people),
+                    service.bot(4, "declined", title="Other meeting", created_at=_iso(60))]
+    session.open()
+    if not page.locator("[data-queue-panel]").count():
+        page.locator("[data-queue-indicator]:visible").first.click()
+    rows = page.locator("[data-queue-panel] [data-meeting-question]")
+    rows.first.wait_for(state="visible", timeout=WAIT)
+    assert rows.count() == 2 and "Ben Ode" in rows.first.inner_text() and "Weekly sync" in rows.first.inner_text()
+    declined = page.locator(f"{CARD}[data-meeting-state=declined]")
+    assert en("meetingBot.state.declined") in declined.inner_text()
+    rows.first.locator("[data-meeting-accept]").click()
+    page.wait_for_function("() => document.querySelectorAll('[data-meeting-question]').length === 1", timeout=WAIT)
+    rows.first.locator(".queue-row__title").click()
+    view = page.locator("[data-meeting-view]")
+    view.wait_for(state="visible", timeout=WAIT)
+    assert view.locator("[data-meeting-person]").count() == 3
+    view.locator("[data-meeting-view-decline]").click()
+    view.locator("[data-meeting-person=declined]").wait_for(state="visible", timeout=WAIT)
+    assert service.answers == [{"request_id": 7, "accept": True}, {"request_id": 8, "accept": False}]
+    assert page.locator("[data-meeting-question]").count() == 0
+    session.no_sideways_scroll("answers")
+    session.check("answers")
+
+
 def test_leave_is_confirmed_and_the_ended_card_opens_the_recording(session):
     page = session.page
     service = session.service
@@ -659,6 +742,7 @@ def test_admin_permission_and_test_connection(session):
 
     page.route(re.compile(r"/admin/users/\d+$"), put_user)
     page.route(re.compile(r"/admin/meeting-bots/test$"), test_route)
+    session.service.config["forecast"] = {"instance": {"needed": 6, "allowed": 2, "at": "2026-12-24T10:00:00Z"}, "user": None}
     session.open("/admin")
 
     # User management: the permission in the edit dialog, sent with the user
@@ -678,6 +762,8 @@ def test_admin_permission_and_test_connection(session):
     panel = page.locator("[data-meeting-bot-admin]")
     panel.wait_for(state="visible", timeout=WAIT)
     assert "attendee" in panel.locator("[data-meeting-bot-provider]").inner_text()
+    warning = panel.locator("[data-meeting-bot-forecast]")
+    assert warning.count() == 1 and "6 meetings need a bot at the same time, and the limit is 2." in warning.inner_text()
     panel.locator("[data-meeting-bot-test]").click()
     result = panel.locator("[data-meeting-bot-test-result]")
     result.wait_for(state="visible", timeout=WAIT)
@@ -685,6 +771,26 @@ def test_admin_permission_and_test_connection(session):
     assert tests == ["POST"]
     session.shot("07-admin")
     session.check("admin")
+
+
+def test_a_refused_bot_has_words_in_the_audit_log(session):
+    page = session.page
+    row = {"id": 1, "created_at": _iso(60), "event": "meeting_bot.refused", "event_group": "change", "actor_kind": "system",
+           "actor_user_id": None, "actor_token_id": None, "ip": None, "user_agent": None, "recording_id": None,
+           "recording_owner_id": None, "target_user_id": None, "group_id": None, "outcome": "denied",
+           "details": {"reason": "limit_instance", "origin": "calendar", "platform": "teams"}}
+    page.route(re.compile(r"/admin/audit-log\?"), lambda route: route.fulfill(
+        status=200, content_type="application/json", body=json.dumps(
+            {"events": [row, {**row, "id": 2, "event": "auth.logout", "details": None}], "users": {}, "enabled": True,
+             "retention_days": 365, "store_ip": "full"})))
+    session.open("/admin")
+    page.locator("[data-audit-tab]").click()
+    texts = page.locator("[data-audit-text]")
+    texts.first.wait_for(state="visible", timeout=WAIT)
+    assert texts.count() == 1
+    assert texts.inner_text().strip() == en("auditLog.names.meeting_bot_refused").replace(
+        "{{reason}}", en("auditLog.reasons.limit_instance"))
+    session.check("audit log")
 
 
 def test_the_meeting_view_follows_the_bot_and_keeps_the_notes(session):
