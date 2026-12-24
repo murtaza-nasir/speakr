@@ -23,11 +23,15 @@ _INFO = b'speakr meeting key v1'
 def meeting_key(url, secret_key=None):
     """The key of the meeting of an accepted link (64 hexadecimal characters).
     Raises MeetingUrlError for a link that is not accepted."""
-    identity = meeting_identity(url)
+    return keyed_hash(meeting_identity(url), _INFO, secret_key)
+
+
+def keyed_hash(value, info, secret_key=None):
+    """The hash of a text under a key of its own purpose (info), derived from SECRET_KEY."""
     secret = secret_key if secret_key is not None else current_app.config.get('SECRET_KEY')
     if not secret:
         raise RuntimeError('SECRET_KEY is not set')
     if isinstance(secret, str):
         secret = secret.encode('utf-8')
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_INFO).derive(secret)
-    return hmac.new(key, identity.encode('utf-8'), hashlib.sha256).hexdigest()
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(secret)
+    return hmac.new(key, value.encode('utf-8'), hashlib.sha256).hexdigest()

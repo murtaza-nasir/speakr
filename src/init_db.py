@@ -417,7 +417,9 @@ def _add_meeting_bot_requests(engine, app):
     for name, column_type in (('meeting_key', 'VARCHAR(64)'), ('meeting_hash', 'VARCHAR(64)'),
                               ('audio_ready_at', 'DATETIME')):
         add_column_if_not_exists(engine, 'meeting_bot', name, column_type, logger=app.logger)
-    add_column_if_not_exists(engine, 'calendar_meeting', 'meeting_key', 'VARCHAR(64)', logger=app.logger)
+    for name, column_type in (('meeting_key', 'VARCHAR(64)'), ('invitation_hash', 'VARCHAR(64)'),
+                              ('organizer_hash', 'VARCHAR(64)'), ('hosts_meeting', 'BOOLEAN DEFAULT 0')):
+        add_column_if_not_exists(engine, 'calendar_meeting', name, column_type, logger=app.logger)
     create_index_if_not_exists(engine, 'uq_meeting_bot_meeting_key', 'meeting_bot', 'meeting_key', unique=True)
     create_index_if_not_exists(engine, 'ix_meeting_bot_meeting_hash', 'meeting_bot', 'meeting_hash')
     MeetingBotRequest.__table__.create(engine, checkfirst=True)
@@ -428,12 +430,12 @@ def _add_meeting_bot_requests(engine, app):
     with engine.begin() as conn:
         conn.execute(text(f"""
             INSERT INTO meeting_bot_request (bot_id, user_id, title, tag_ids, folder_id, notes, origin,
-                                             is_organizer, created_at, delivery, recording_id, outcome)
+                                             is_organizer, created_at, delivery, recording_id, outcome, status)
             SELECT b.id, b.user_id, {own['title']}, {own['tag_ids']}, {own['folder_id']}, {own['notes']},
                    CASE WHEN EXISTS ({from_calendar}) THEN 'calendar' ELSE 'web' END,
-                   EXISTS ({from_calendar} AND m.is_organizer), b.created_at,
+                   FALSE, b.created_at,
                    CASE WHEN b.recording_id IS NOT NULL THEN 'owner' END, b.recording_id,
-                   CASE WHEN b.state IN ('done', 'failed') THEN b.state END
+                   CASE WHEN b.state IN ('done', 'failed') THEN b.state END, 'accepted'
             FROM meeting_bot b
             WHERE NOT EXISTS (SELECT 1 FROM meeting_bot_request r WHERE r.bot_id = b.id)"""))
         conn.execute(text('UPDATE meeting_bot SET audio_ready_at = COALESCE(ended_at, created_at) '

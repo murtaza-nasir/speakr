@@ -1016,7 +1016,9 @@
       "testOk": "Connecté au service de bots de réunion.",
       "testFailed": "Le service de bots de réunion n'a pas répondu.",
       "canUse": "Peut enregistrer des réunions avec le bot",
-      "canUseHelp": "Désactivé par défaut. Chaque bot utilise des ressources du serveur et enregistre d'autres personnes."
+      "canUseHelp": "Désactivé par défaut. Chaque bot utilise des ressources du serveur et enregistre d'autres personnes.",
+      "forecastInstance": "{{time}} : {{needed}} réunions ont besoin d’un bot en même temps, et la limite est de {{allowed}}.",
+      "forecastUser": "{{time}} : un utilisateur a {{needed}} réunions qui ont besoin d’un bot en même temps, et la limite par utilisateur est de {{allowed}}."
     }
   },
   "adminJobs": {
@@ -1384,6 +1386,25 @@
       "public_link": "Lien public",
       "system": "Système",
       "anonymous": "Non connecté"
+    },
+    "names": {
+      "meeting_bot_created": "Bot de réunion envoyé",
+      "meeting_bot_joined": "Participation à la demande d’un bot de réunion",
+      "meeting_bot_asked": "Enregistrement d’un bot de réunion demandé",
+      "meeting_bot_accepted": "Demande d’enregistrement de réunion acceptée",
+      "meeting_bot_declined": "Demande d’enregistrement de réunion refusée",
+      "meeting_bot_withdrawn": "Demande d’enregistrement de réunion retirée",
+      "meeting_bot_refused": "Aucun bot de réunion envoyé : {{reason}}",
+      "meeting_bot_released": "Réunion quittée, le bot y reste",
+      "meeting_bot_left": "Bot de réunion retiré",
+      "meeting_bot_failed": "Bot de réunion terminé sans enregistrement"
+    },
+    "reasons": {
+      "limit_user": "limite par utilisateur atteinte",
+      "limit_instance": "limite du serveur atteinte",
+      "quota": "quota de stockage épuisé",
+      "budget": "budget de transcription épuisé",
+      "provider_error": "le service de bots n’a pas répondu ou a refusé"
     }
   },
   "asrEditor": {
@@ -2976,7 +2997,10 @@
     "transcriptionBudgetWarning": "Plus de 80 % de votre budget mensuel de transcription est utilisé. Une fois épuisé, les nouveaux enregistrements ne sont pas transcrits jusqu’au début du mois suivant.",
     "transcriptionBudgetReached": "Votre budget mensuel de transcription est épuisé. Les nouveaux enregistrements ne sont pas transcrits jusqu’au début du mois suivant. Demandez-en davantage à votre administrateur.",
     "recordingShared": "{{name}} a partagé « {{title}} » avec vous.",
-    "recordingsShared": "{{name}} a partagé {{count}} enregistrements avec vous."
+    "recordingsShared": "{{name}} a partagé {{count}} enregistrements avec vous.",
+    "meetingBotAsked": "{{name}} demande l’enregistrement de votre réunion {{platform}}. Vous pouvez répondre dans la file de traitement.",
+    "meetingBotAccepted": "Votre demande d’enregistrement d’une réunion {{platform}} a été acceptée.",
+    "meetingBotDeclined": "Votre demande d’enregistrement d’une réunion {{platform}} a été refusée."
   },
   "preferences": {
     "keyboard": "Clavier",
@@ -4531,7 +4555,12 @@
       "calendar_meeting_not_found": "Cette réunion ne figure pas dans la liste de votre calendrier.",
       "invalid_calendar_mode": "Choix de réunions inconnu.",
       "invalid_calendar_keyword": "Le mot-clé peut comporter au plus 50 caractères.",
-      "invalid_calendar_choice": "Le choix pour une réunion doit être auto, on ou off."
+      "invalid_calendar_choice": "Le choix pour une réunion doit être auto, on ou off.",
+      "bot_ask_first": "Un bot est déjà dans cette réunion.",
+      "bot_request_waiting": "Vous avez déjà demandé l’enregistrement de cette réunion.",
+      "bot_request_declined": "Votre demande d’enregistrement de cette réunion a été refusée.",
+      "bot_request_answered": "Cette demande a déjà reçu une réponse ou a été retirée.",
+      "invalid_answer": "La réponse doit être accepter ou refuser."
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
@@ -5112,7 +5141,10 @@
       "notesSaving": "Enregistrement…",
       "notesSaved": "Enregistré",
       "notesError": "Les notes n’ont pas pu être enregistrées. Elles le seront à votre prochaine modification.",
-      "notesClosed": "Les notes sont dans l’enregistrement."
+      "notesClosed": "Les notes sont dans l’enregistrement.",
+      "askedHint": "En attente de la réponse de la personne qui a envoyé le bot.",
+      "declinedHint": "Votre demande a été refusée. Vous ne recevrez pas l’enregistrement.",
+      "unansweredHint": "Votre demande a pris fin sans réponse."
     },
     "untitled": "Réunion {{platform}}",
     "leaveConfirm": {
@@ -5129,7 +5161,10 @@
       "processing": "Traitement",
       "done": "Terminé",
       "failed": "Échec",
-      "unknown": "État inconnu"
+      "unknown": "État inconnu",
+      "asked": "En attente d’une réponse",
+      "declined": "Refusée",
+      "unanswered": "Sans réponse"
     },
     "failure": {
       "notAdmitted": "Non admis dans la réunion",
@@ -5155,7 +5190,31 @@
       "unsupported_host": "Les liens de ce service ne sont pas pris en charge.",
       "provider_error": "Le service de bots de réunion n'a pas répondu. Réessayez plus tard.",
       "generic": "Le bot n'a pas pu démarrer.",
-      "network": "Pas de connexion au serveur."
+      "network": "Pas de connexion au serveur.",
+      "bot_ask_first": "Un bot est déjà dans cette réunion.",
+      "bot_request_waiting": "Vous avez déjà demandé l’enregistrement de cette réunion.",
+      "bot_request_declined": "Votre demande d’enregistrement de cette réunion a été refusée.",
+      "bot_request_answered": "Cette demande a déjà reçu une réponse ou a été retirée."
+    },
+    "ask": "Demander l’enregistrement",
+    "askHelp": "Vous pouvez demander l’enregistrement. La personne qui a envoyé le bot décide si vous le recevez.",
+    "asked": "Vous avez demandé l’enregistrement.",
+    "withdraw": "Retirer",
+    "question": {
+      "text": "{{name}} demande l’enregistrement",
+      "group": "Demandes d’enregistrements",
+      "accept": "Accepter",
+      "decline": "Refuser",
+      "accepted": "{{name}} reçoit l’enregistrement.",
+      "declined": "{{name}} ne reçoit pas l’enregistrement.",
+      "count": "Demandes : {{count}}"
+    },
+    "people": {
+      "title": "Autres personnes",
+      "accepted": "Reçoit l’enregistrement",
+      "asked": "Demande l’enregistrement",
+      "declined": "Refusée",
+      "unanswered": "Sans réponse"
     }
   },
   "meetingCalendar": {
@@ -5207,7 +5266,9 @@
       "notAccepted": "Pas de bot : invitation non acceptée",
       "noLink": "Pas de lien de réunion",
       "seriesPaused": "En pause : le bot n’a pas été admis trois fois de suite",
-      "retrying": "Le bot n’a pas encore pu rejoindre ; Speakr réessaie"
+      "retrying": "Le bot n’a pas encore pu rejoindre ; Speakr réessaie",
+      "waiting": "En attente d’une réponse",
+      "mayLackBot": "Il est possible qu’aucun bot ne soit disponible : autres réunions à la même heure"
     },
     "state": {
       "sent": "Bot envoyé",
@@ -5219,7 +5280,10 @@
     "reason": {
       "late": "le début était passé",
       "bot_removed": "le bot n’est plus connu",
-      "bot_leaving": "un bot quittait justement la réunion"
+      "bot_leaving": "un bot quittait justement la réunion",
+      "request_waiting": "une autre personne a envoyé le bot",
+      "request_declined": "votre demande d’enregistrement a été refusée",
+      "request_unanswered": "votre demande d’enregistrement est restée sans réponse"
     },
     "resume": "Reprendre la série",
     "loadError": "Le calendrier n’a pas pu être chargé.",

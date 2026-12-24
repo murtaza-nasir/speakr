@@ -1016,7 +1016,9 @@
       "testOk": "Connected to the meeting bot service.",
       "testFailed": "The meeting bot service did not answer.",
       "canUse": "Can record meetings with the bot",
-      "canUseHelp": "Off by default. Each bot uses server resources and records other people."
+      "canUseHelp": "Off by default. Each bot uses server resources and records other people.",
+      "forecastInstance": "{{time}}: {{needed}} meetings need a bot at the same time, and the limit is {{allowed}}.",
+      "forecastUser": "{{time}}: one user has {{needed}} meetings that need a bot at the same time, and the limit per user is {{allowed}}."
     }
   },
   "adminJobs": {
@@ -1384,6 +1386,25 @@
       "public_link": "Public link",
       "system": "System",
       "anonymous": "Not signed in"
+    },
+    "names": {
+      "meeting_bot_created": "Meeting bot sent",
+      "meeting_bot_joined": "Joined the request for a meeting bot",
+      "meeting_bot_asked": "Asked for the recording of a meeting bot",
+      "meeting_bot_accepted": "Request for a meeting recording accepted",
+      "meeting_bot_declined": "Request for a meeting recording declined",
+      "meeting_bot_withdrawn": "Request for a meeting recording withdrawn",
+      "meeting_bot_refused": "No meeting bot sent: {{reason}}",
+      "meeting_bot_released": "Left a meeting whose bot stays",
+      "meeting_bot_left": "Meeting bot told to leave",
+      "meeting_bot_failed": "Meeting bot ended without a recording"
+    },
+    "reasons": {
+      "limit_user": "limit per user reached",
+      "limit_instance": "limit of the server reached",
+      "quota": "storage quota used up",
+      "budget": "transcription budget used up",
+      "provider_error": "meeting bot service did not answer or refused"
     }
   },
   "asrEditor": {
@@ -2976,7 +2997,10 @@
     "transcriptionBudgetWarning": "More than 80% of your monthly transcription budget is used. Once it is used up, new recordings are not transcribed until the start of next month.",
     "transcriptionBudgetReached": "Your monthly transcription budget is used up. New recordings are not transcribed until the start of next month. Ask your administrator for more.",
     "recordingShared": "{{name}} shared \"{{title}}\" with you.",
-    "recordingsShared": "{{name}} shared {{count}} recordings with you."
+    "recordingsShared": "{{name}} shared {{count}} recordings with you.",
+    "meetingBotAsked": "{{name}} asks for the recording of your {{platform}} meeting. You can answer in the processing queue.",
+    "meetingBotAccepted": "Your request for the recording of a {{platform}} meeting was accepted.",
+    "meetingBotDeclined": "Your request for the recording of a {{platform}} meeting was declined."
   },
   "preferences": {
     "keyboard": "Keyboard",
@@ -4531,7 +4555,12 @@
       "calendar_meeting_not_found": "This meeting is not in your calendar list.",
       "invalid_calendar_mode": "Unknown choice of meetings.",
       "invalid_calendar_keyword": "The keyword can have at most 50 characters.",
-      "invalid_calendar_choice": "The choice for a meeting must be auto, on or off."
+      "invalid_calendar_choice": "The choice for a meeting must be auto, on or off.",
+      "bot_ask_first": "A bot is already in this meeting.",
+      "bot_request_waiting": "You have already asked for the recording of this meeting.",
+      "bot_request_declined": "Your request for the recording of this meeting was declined.",
+      "bot_request_answered": "This request was already answered or withdrawn.",
+      "invalid_answer": "The answer must be to accept or to decline."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
@@ -5112,7 +5141,10 @@
       "notesSaving": "Saving…",
       "notesSaved": "Saved",
       "notesError": "The notes could not be saved. They are saved with your next change.",
-      "notesClosed": "The notes are in the recording."
+      "notesClosed": "The notes are in the recording.",
+      "askedHint": "Waiting for the answer of the person who sent the bot.",
+      "declinedHint": "Your request was declined. You do not receive the recording.",
+      "unansweredHint": "Your request ended without an answer."
     },
     "untitled": "{{platform}} meeting",
     "leaveConfirm": {
@@ -5129,7 +5161,10 @@
       "processing": "Processing",
       "done": "Done",
       "failed": "Failed",
-      "unknown": "Unknown state"
+      "unknown": "Unknown state",
+      "asked": "Waiting for an answer",
+      "declined": "Declined",
+      "unanswered": "Not answered"
     },
     "failure": {
       "notAdmitted": "Not admitted to the meeting",
@@ -5155,7 +5190,31 @@
       "unsupported_host": "Links of this service are not supported.",
       "provider_error": "The meeting bot service did not answer. Try again later.",
       "generic": "The bot could not be started.",
-      "network": "No connection to the server."
+      "network": "No connection to the server.",
+      "bot_ask_first": "A bot is already in this meeting.",
+      "bot_request_waiting": "You have already asked for the recording of this meeting.",
+      "bot_request_declined": "Your request for the recording of this meeting was declined.",
+      "bot_request_answered": "This request was already answered or withdrawn."
+    },
+    "ask": "Ask for the recording",
+    "askHelp": "You can ask for the recording. The person who sent the bot decides whether you receive it.",
+    "asked": "You have asked for the recording.",
+    "withdraw": "Withdraw",
+    "question": {
+      "text": "{{name}} asks for the recording",
+      "group": "Requests for recordings",
+      "accept": "Accept",
+      "decline": "Decline",
+      "accepted": "{{name}} receives the recording.",
+      "declined": "{{name}} does not receive the recording.",
+      "count": "Requests: {{count}}"
+    },
+    "people": {
+      "title": "Other people",
+      "accepted": "Receives the recording",
+      "asked": "Asks for the recording",
+      "declined": "Declined",
+      "unanswered": "Not answered"
     }
   },
   "meetingCalendar": {
@@ -5207,7 +5266,9 @@
       "notAccepted": "No bot: invitation not accepted",
       "noLink": "No meeting link",
       "seriesPaused": "Paused: the bot was not admitted three times in a row",
-      "retrying": "The bot could not join yet; Speakr tries again"
+      "retrying": "The bot could not join yet; Speakr tries again",
+      "waiting": "Waiting for an answer",
+      "mayLackBot": "A bot may not be available: other meetings at the same time"
     },
     "state": {
       "sent": "Bot sent",
@@ -5219,7 +5280,10 @@
     "reason": {
       "late": "the start had passed",
       "bot_removed": "the bot is no longer known",
-      "bot_leaving": "a bot was just leaving the meeting"
+      "bot_leaving": "a bot was just leaving the meeting",
+      "request_waiting": "another person sent the bot",
+      "request_declined": "your request for the recording was declined",
+      "request_unanswered": "your request for the recording was not answered"
     },
     "resume": "Resume series",
     "loadError": "The calendar could not be loaded.",

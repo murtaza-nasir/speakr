@@ -22,7 +22,7 @@ from src.services.meeting_bots.base import BotStatus
 from src.services.meeting_bots.meeting_key import meeting_key
 from src.services.meeting_calendar import service as calendar
 from tests.shared_bot_fixtures import fake, meeting_audio, people  # noqa: F401
-from tests.shared_bot_support import TEAMS_THREAD, meet_url, post_bot
+from tests.shared_bot_support import TEAMS_THREAD, invite, meet_url, post_bot
 from tests.support import login_client
 
 EVENTS = ['meeting_bot.started', 'meeting_bot.recording', 'meeting_bot.ended', 'meeting_bot.failed']
@@ -78,14 +78,6 @@ def _list(uid):
     return login_client(app, uid).get('/api/meeting-bots').get_json()['bots']
 
 
-def _organizer(uid, url, is_organizer=True):
-    with app.app_context():
-        db.session.add(CalendarMeeting(user_id=uid, event_id=uuid.uuid4().hex, series_key='s', platform='google_meet',
-                                       start_at=datetime.utcnow(), is_organizer=is_organizer,
-                                       meeting_key=meeting_key(url)))
-        db.session.commit()
-
-
 def _hook(uid):
     db.session.add(Webhook(user_id=uid, name='hook', url='https://hooks.example.test/in', events=json.dumps(EVENTS)))
     db.session.commit()
@@ -106,7 +98,8 @@ def _audited(uid):
 
 def test_the_second_user_learns_only_that_a_bot_is_there(fake, people):
     url, first, second = meet_url(), people(), people()
-    login_client(app, first).post('/api/meeting-bots', json={'url': url, 'title': 'Secret plans'})
+    invite(app, url, first, second)
+    _send(first, url, title='Secret plans')
     answer = post_bot(app, second, url + '?authuser=2')
     assert answer.status_code == 409 and answer.get_json()['code'] == 'bot_in_meeting'
     with app.app_context():
@@ -179,10 +172,11 @@ def test_two_links_that_do_not_show_it_can_lead_to_one_meeting(fake, people, mon
     long_link, short_link = TEAMS_THREAD.format(id=uuid.uuid4().hex), 'https://teams.microsoft.com/meet/2123456789012'
     same = {long_link: 'm', short_link: 'm'}
     monkeypatch.setattr('tests.shared_bot_support.meeting_identity', lambda link: same.get(link, link))
+    invite(app, long_link, first, second)
     bot_id = _send(first, long_link)
-    answer = post_bot(app, second, short_link)
+    answer = post_bot(app, second, short_link, invited=False)
     assert answer.status_code == 409 and answer.get_json()['code'] == 'bot_in_meeting'
-    assert _send(second, short_link, join=True) == bot_id
+    assert _send(second, short_link, join=True, invited=False) == bot_id
     assert len(fake.bots) == 1
     with app.app_context():
         assert MeetingBot.query.filter_by(user_id=second).count() == 0
@@ -266,9 +260,7 @@ def test_everybody_who_asked_gets_the_one_recording(fake, people):
 @pytest.mark.parametrize('by_calendar', [False, True])
 def test_the_organizer_owns_the_recording(fake, people, by_calendar):
     url, first, second, third = meet_url(), people(), people(), people()
-    # The calendar of the first names somebody else as the organizer
-    _organizer(first, url, is_organizer=False)
-    _organizer(third, url)
+    invite(app, url, first, second, third, organizer=third)
     bot_id = _meeting(url, first, second)
     if by_calendar:
         with app.app_context():
@@ -480,7 +472,7 @@ def test_old_requests_go_with_their_bot(fake, people):
 
 # --- The calendar -------------------------------------------------------------------------
 
-NOW = datetime(2026, 12, 21, 12, 0)
+NOW = datetime.utcnow().replace(microsecond=0)
 
 
 @pytest.fixture
@@ -492,17 +484,19 @@ def calendars(monkeypatch):
 
     def events(connection, client, now, start, end):
         url, organizes = wanted[connection.user_id]
+        organizer = next((uid for uid, (_, there) in wanted.items() if there), None)
         return [CalendarEvent(event_id=f'e{connection.user_id}', series_key=f's{connection.user_id}',
                               title=f'Sync of {connection.user_id}', start_at=NOW, end_at=NOW + timedelta(hours=1),
-                              is_cancelled=False, is_all_day=False, is_organizer=organizes, organizer_email=None,
-                              response='accepted', link_candidates=[url], text='')], True
+                              is_cancelled=False, is_all_day=False, is_organizer=organizes, organizer_email=f'{organizer}@example.test', response='accepted',
+                              link_candidates=[url], text='', invitation='uid', online_links=[url])], True
 
     monkeypatch.setattr(calendar, '_events', events)
 
     def add(uid, url, organizes=False):
         wanted[uid] = (url, organizes)
         with app.app_context():
-            db.session.add(CalendarConnection(user_id=uid, mode='all', refresh_token='x', status='connected'))
+            db.session.add(CalendarConnection(user_id=uid, mode='all', refresh_token='x', status='connected',
+                                              account_email=f'{uid}@example.test'))
             db.session.commit()
     return add
 
@@ -540,7 +534,7 @@ def test_the_calendars_of_two_users_send_one_bot(fake, people, calendars):
 def test_the_calendar_takes_the_bot_that_was_sent_by_hand(fake, people, calendars):
     url, uid = meet_url(), people()
     calendars(uid, url, organizes=True)
-    bot_id = _send(uid, url)
+    bot_id = _send(uid, url, invited=False)
     with app.app_context():
         _sync()
         assert (_row(uid).state, _row(uid).bot_id) == ('sent', bot_id) and len(fake.bots) == 1
@@ -610,7 +604,9 @@ def test_the_migration_gives_every_bot_its_request(tmp_path):
             conn.execute(text('DROP INDEX uq_meeting_bot_meeting_key'))
             conn.execute(text('DROP INDEX ix_meeting_bot_meeting_hash'))
             for table, column in (('meeting_bot', 'meeting_key'), ('meeting_bot', 'meeting_hash'),
-                                  ('meeting_bot', 'audio_ready_at'), ('calendar_meeting', 'meeting_key')):
+                                  ('meeting_bot', 'audio_ready_at'), ('calendar_meeting', 'meeting_key'),
+                                  ('calendar_meeting', 'invitation_hash'), ('calendar_meeting', 'organizer_hash'),
+                                  ('calendar_meeting', 'hosts_meeting')):
                 conn.execute(text(f'ALTER TABLE {table} DROP COLUMN {column}'))
             for column in ('title VARCHAR(200)', 'tag_ids TEXT', 'folder_id INTEGER', 'notes TEXT'):
                 conn.execute(text(f'ALTER TABLE meeting_bot ADD COLUMN {column}'))
@@ -633,11 +629,11 @@ def test_the_migration_gives_every_bot_its_request(tmp_path):
     with engine.connect() as conn:
         assert [tuple(r) for r in conn.execute(text(
             'SELECT bot_id, user_id, title, tag_ids, folder_id, notes, origin, is_organizer, delivery, recording_id, '
-            'outcome FROM meeting_bot_request ORDER BY bot_id'))] == [
-                (1, 7, 'T', '[4]', 5, 'n', 'web', 0, 'owner', 9, 'done'),
-                (2, 7, 'T', '[4]', 5, 'n', 'calendar', 1, None, None, None),
-                (3, 8, 'T', '[4]', 5, 'n', 'web', 0, None, None, None),
-                (4, 8, 'T', '[4]', 5, 'n', 'web', 0, 'owner', 10, None)]
+            'outcome, status FROM meeting_bot_request ORDER BY bot_id'))] == [
+                (1, 7, 'T', '[4]', 5, 'n', 'web', 0, 'owner', 9, 'done', 'accepted'),
+                (2, 7, 'T', '[4]', 5, 'n', 'calendar', 0, None, None, None, 'accepted'),
+                (3, 8, 'T', '[4]', 5, 'n', 'web', 0, None, None, None, 'accepted'),
+                (4, 8, 'T', '[4]', 5, 'n', 'web', 0, 'owner', 10, None, 'accepted')]
         rows = conn.execute(text('SELECT meeting_key, meeting_hash, audio_ready_at IS NOT NULL FROM meeting_bot '
                                  'ORDER BY id')).fetchall()
         # Of two bots in one meeting, the first has the key

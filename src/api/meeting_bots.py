@@ -3,10 +3,14 @@
 - GET  /api/meeting-bots/config        what the form needs
 - POST /api/meeting-bots/detect        {url} -> {platform}
 - POST /api/meeting-bots               send a bot -> 201 {bot, joined}; 409
-  bot_in_meeting when one is there already, and with {join: true} the user
-  joins the request for it
+  when one is there already: bot_in_meeting, and with {join: true} the user
+  joins the request for it, or bot_ask_first, and with {join: true} the user
+  asks for the recording (bot.state asked)
+- POST /api/meeting-bots/<id>/answer   {request_id, accept} -> {bot}: the answer
+  to a user who asked
 - GET  /api/meeting-bots               {bots}: active and ended in the last 7 days
-- POST /api/meeting-bots/<id>/leave    {bot}: the bot leaves when nobody else holds it
+- POST /api/meeting-bots/<id>/leave    {bot}: the bot leaves when nobody else holds it;
+  a user who asked withdraws the question, and bot is null
 - PUT  /api/meeting-bots/preferences   the user's default bot name and notice
 - POST /admin/meeting-bots/test        site admin: a read-only call to the provider
 - POST /api/meeting-bots/webhook/<provider>   the provider's signed webhooks
@@ -73,6 +77,19 @@ def list_meeting_bots():
 def leave_meeting(bot_id):
     try:
         bot_request = service.leave(current_user, bot_id)
+    except MeetingBotRefused as e:
+        return _refused(e)
+    return jsonify({'bot': service.view(bot_request, current_user) if bot_request is not None else None})
+
+
+@meeting_bots_bp.route('/api/meeting-bots/<int:bot_id>/answer', methods=['POST'])
+@login_required
+def answer_meeting_question(bot_id):
+    data, body_error = json_object_body()
+    if body_error:
+        return body_error
+    try:
+        bot_request = service.answer(current_user, bot_id, data.get('request_id'), data.get('accept'))
     except MeetingBotRefused as e:
         return _refused(e)
     return jsonify({'bot': service.view(bot_request, current_user)})

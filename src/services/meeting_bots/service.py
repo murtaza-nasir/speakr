@@ -15,10 +15,17 @@ name, records the audio and leaves. The rules held here:
   (meeting_key.py) that is unique among the bots in a meeting. The row with
   the key is committed before the provider is called (_claim), so of two
   users who ask at the same time, in any process, one sends the bot and the
-  other finds it. The other user learns that a bot is there, not who asked,
-  and can join the request (ask with join); a request from a calendar joins by
-  itself. A joined request counts toward the limit per user, not toward the
-  limit of the instance.
+  other finds it. The other user learns that a bot is there, not who asked.
+- Who gets the recording: the user who sent the bot, and a user whose calendar
+  has the same invitation (invitation.py), who joins the request by hand
+  (ask with join) or from the calendar. A joined request counts toward the
+  limit per user, not toward the limit of the instance. The link alone never
+  gives the recording, since the host admitted the bot for somebody else:
+  every other user asks (status asked), and until the answer gets nothing,
+  does not hold the bot and is told nothing about it. The answer comes from
+  the user who sent the bot, or from the others who hold it when that user has
+  left it; once the recordings exist, from the owner of the recording
+  (may_answer, answer). A user who was declined cannot ask again for this bot.
 - A claim whose answer was lost (the process ended) is settled after
   CLAIM_SECONDS: the provider is asked for the bot, and without one the claim
   ends. A bot that is answered after that is told to leave.
@@ -63,16 +70,17 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from src.database import db
-from src.models import CalendarMeeting, Folder, MeetingBot, MeetingBotRequest, Recording, Tag, User
+from src.models import Folder, MeetingBot, MeetingBotRequest, Recording, Tag, User
 from src.models.meeting_bot import (
     ACTIVE_STATES, ENDED_STATES, LIVE_STATES, ORIGINS, RETENTION_DAYS, STATES)
-from src.services.meeting_bots import branding, delivery
+from src.services.meeting_bots import branding, delivery, invitation
 from src.utils.secret_env import secret_from_env
 from src.services.meeting_bots.attendee import AttendeeAdapter
 from src.services.meeting_bots.base import NotReady, ProviderError, validate_api_url
 from src.services.meeting_bots.meeting_key import meeting_key
 from src.services.meeting_bots.platforms import MeetingUrlError, PLATFORMS
 from src.services.meeting_bots.vexa import VexaAdapter
+from src.services import notice_conditions, recording_access
 from src.utils import system_settings
 from src.utils.dates import utc_iso
 from src.utils.localization import api_error
@@ -92,13 +100,23 @@ JOINABLE_STATES = ('joining', 'waiting_room', 'recording')
 # the provider; while the provider cannot be asked, until CLAIM_GIVE_UP.
 CLAIM_SECONDS = 120
 CLAIM_GIVE_UP = timedelta(minutes=10)
-# A user who chose to join a bot gets its recording when the meeting ended
-# while the user was choosing.
+# A user who chose to join a bot, or to ask for its recording, does so also
+# when the meeting ended while the user was choosing.
 JOIN_AFTER_END = timedelta(minutes=10)
 # Rounds of finding a bot or sending one, when other requests come between.
 ASK_ROUNDS = 5
+# Refusals recorded in the audit log, with their outcome there
+AUDITED_REFUSALS = {'limit_user': 'denied', 'limit_instance': 'denied', 'quota': 'denied', 'budget': 'denied',
+                    'provider_error': 'failed'}
+# Refusals of the same kind for one meeting are one row within this time
+REFUSAL_WINDOW_SECONDS = 3600
 # The PostgreSQL advisory lock of _one_at_a_time: a fixed number of its own.
 _PG_REQUEST_LOCK_KEY = int.from_bytes(hashlib.sha256(b'speakr.meeting_bot_requests').digest()[:4], 'big')
+
+
+# The audio of the meeting is on its way, or recordings were made from it
+_HAS_AUDIO = db.or_(MeetingBot.state == 'processing',
+                    db.and_(MeetingBot.state == 'done', MeetingBot.audio_ready_at.isnot(None)))
 
 
 class MeetingBotRefused(Exception):
@@ -393,7 +411,8 @@ def _request_of(bot_id, user_id):
 def _holders(bot_id, but=None):
     """How many users hold the bot: they asked for it and have not left.
     but: the id of a user who is not counted."""
-    query = MeetingBotRequest.query.filter(MeetingBotRequest.bot_id == bot_id, MeetingBotRequest.released_at.is_(None))
+    query = MeetingBotRequest.query.filter(MeetingBotRequest.bot_id == bot_id, MeetingBotRequest.status == 'accepted',
+                                           MeetingBotRequest.released_at.is_(None))
     if but is not None:
         query = query.filter(MeetingBotRequest.user_id != but)
     return query.count()
@@ -402,34 +421,54 @@ def _holders(bot_id, but=None):
 def _check_user_limit(user, but=None):
     """Refuse a user who holds as many bots as allowed. but: the id of a bot that is not counted."""
     held = (MeetingBotRequest.query.join(MeetingBot, MeetingBot.id == MeetingBotRequest.bot_id)
-            .filter(MeetingBotRequest.user_id == user.id, MeetingBotRequest.released_at.is_(None),
-                    MeetingBot.state.in_(ACTIVE_STATES)))
+            .filter(MeetingBotRequest.user_id == user.id, MeetingBotRequest.status == 'accepted',
+                    MeetingBotRequest.released_at.is_(None), MeetingBot.state.in_(ACTIVE_STATES)))
     if but is not None:
         held = held.filter(MeetingBot.id != but)
     if held.count() >= max(1, int(system_settings.get('meeting_bot_max_per_user') or 1)):
         raise MeetingBotRefused('limit_user', 429)
 
 
-def _organizes(user, meeting):
-    """Whether the user's calendar names the user as the organizer of the meeting."""
-    return db.session.query(CalendarMeeting.id).filter_by(
-        user_id=user.id, meeting_key=meeting, is_organizer=True).first() is not None
+def create(user, data, origin='web', occurrence=None):
+    """The bot that ask() sent, joined or asked for."""
+    return ask(user, data, origin, occurrence)[0]
 
 
-def create(user, data, origin='web'):
-    """The bot that ask() sent or joined."""
-    return ask(user, data, origin)[0]
+def ask(user, data, origin='web', occurrence=None):
+    """Send a bot for user, join the request for the bot that is in the
+    meeting, or ask for its recording. Returns (MeetingBot, joined), where
+    joined is False for a question; MeetingBotRefused for every refusal.
 
-
-def ask(user, data, origin='web'):
-    """Send a bot for user, or join the request for the bot that is in the
-    meeting. Returns (MeetingBot, joined); MeetingBotRefused for every refusal.
-
-    A request by hand joins only with join in data: without it the refusal is
-    bot_in_meeting, and the page offers the choice. origin names who asked,
-    for the audit log: the web interface or the user's calendar
-    (src/services/meeting_calendar/). Both go through the same checks.
+    A request by hand joins or asks only with join in data: without it the
+    refusal is bot_in_meeting (the user can join) or bot_ask_first (the user
+    can ask), and the page offers the choice. origin names who asked, for the
+    audit log: the web interface or the user's calendar
+    (src/services/meeting_calendar/), with occurrence, the start of the
+    meeting. Both go through the same checks.
     """
+    try:
+        return _ask(user, data, origin)
+    except MeetingBotRefused as e:
+        # No lock is kept by a refusal
+        db.session.rollback()
+        _audit_refusal(user, data, origin, occurrence, e.code)
+        raise
+
+
+def _audit_refusal(user, data, origin, occurrence, code):
+    """One row for a user who got no bot, per meeting and reason: a calendar tries
+    again every minute. Never the link or the title."""
+    if code not in AUDITED_REFUSALS:
+        return
+    from src.services import audit
+    which = meeting_key(data['url'])[:16] + (f'{occurrence:%Y%m%d%H%M}' if occurrence is not None else '')
+    audit.record('meeting_bot.refused', target_user_id=user.id, outcome=AUDITED_REFUSALS[code],
+                 details={'reason': code, 'origin': origin, 'platform': detect(data['url'])},
+                 dedup=audit.DEDUP_ONCE if occurrence is not None else REFUSAL_WINDOW_SECONDS,
+                 dedup_extra=f'{code}:{origin}:{which}')
+
+
+def _ask(user, data, origin):
     if origin not in ORIGINS:
         raise ValueError(f'Unknown meeting bot origin {origin!r}')
     if not user_allowed(user):
@@ -445,91 +484,121 @@ def ask(user, data, origin='web'):
     meeting = meeting_key(url)
     chosen = data.get('join') is True
     joins = chosen or origin == 'calendar'
-    try:
-        # The bot of this meeting under a link with another id (see below)
-        found = None
-        for _ in range(ASK_ROUNDS):
-            settle_claims(adapter)
-            bot = found or MeetingBot.query.filter_by(meeting_key=meeting).populate_existing().first()
-            if bot is None and chosen:
-                bot = _just_ended(meeting)
-                chosen = False
-            if bot is not None:
-                found = None
-                if _join(user, bot, own, joins, _organizes(user, meeting)):
-                    return bot, True
-                continue
-            bot, notice, image = _claim(user, adapter, data, url, platform, meeting, own)
-            if bot is None:
-                continue
-            bot, found = _send_bot(user, adapter, bot, url, notice, image)
-            if bot is not None:
-                return bot, False
-        raise MeetingBotRefused('provider_error', 502)
-    except MeetingBotRefused:
-        # No lock is kept by a refusal
-        db.session.rollback()
-        raise
+    # The bot of this meeting under a link with another id (see below)
+    found = None
+    for _ in range(ASK_ROUNDS):
+        settle_claims(adapter)
+        bot = found or MeetingBot.query.filter_by(meeting_key=meeting).populate_existing().first()
+        if bot is None and chosen:
+            bot = _just_ended(meeting)
+            chosen = False
+        if bot is not None:
+            found = None
+            status = _join(user, bot, own, joins)
+            if status is not None:
+                return bot, status == 'accepted'
+            continue
+        bot, notice, image = _claim(user, adapter, data, url, platform, meeting, own)
+        if bot is None:
+            continue
+        bot, found = _send_bot(user, adapter, bot, url, notice, image)
+        if bot is not None:
+            return bot, False
+    raise MeetingBotRefused('provider_error', 502)
 
 
 def _just_ended(meeting):
     """The bot that left this meeting moments ago, whose audio is on its way."""
     return (MeetingBot.query
-            .filter(MeetingBot.meeting_hash == meeting, MeetingBot.state == 'processing',
+            .filter(MeetingBot.meeting_hash == meeting, _HAS_AUDIO,
                     MeetingBot.ended_at >= datetime.utcnow() - JOIN_AFTER_END)
             .order_by(MeetingBot.id.desc()).populate_existing().first())
 
 
-def _join(user, bot, own, joins, organizer):
-    """Add the user to those who asked for bot. False when the bot cannot be
-    joined any more and the meeting needs a new one."""
+def _join(user, bot, own, joins):
+    """Add the user to those who asked for bot, as accepted or as asked: the
+    status, or None when the bot cannot be joined any more and the meeting
+    needs a new one."""
     _one_at_a_time()
-    bot = _lock(bot.id, MeetingBot.state.in_(LIVE_STATES))
+    bot = _lock(bot.id, db.or_(MeetingBot.state.in_(ACTIVE_STATES), _HAS_AUDIO))
     if bot is None:
         db.session.rollback()
-        return False
+        return None
     request = _request_of(bot.id, user.id)
-    if request is not None and own['origin'] == 'calendar':
+    status = request.status if request is not None else None
+    shared, organizer = invitation.proof(user.id, bot, delivery.requests_of(bot.id))
+    if status == 'accepted' and own['origin'] == 'calendar':
         # Asked by hand before the calendar did, and perhaps left since
+        if user.id == bot.user_id:
+            shared, organizer = invitation.own(user.id, bot.meeting_hash, bot.created_at)
+        request.invitation_hash = request.invitation_hash or shared
         request.is_organizer = request.is_organizer or organizer
         db.session.commit()
-        return True
+        return status
     if bot.state == 'leaving':
         raise MeetingBotRefused('bot_leaving', 409)
-    if request is not None and request.released_at is None:
+    if status == 'accepted' and request.released_at is None:
         raise MeetingBotRefused('bot_already_sent', 409)
+    if status == 'declined':
+        raise MeetingBotRefused('bot_request_declined', 409)
+    # The user had joined and left, or has the invitation of somebody who holds the bot
+    admitted = status == 'accepted' or shared is not None
+    if status == 'asked' and not admitted:
+        if own['origin'] == 'calendar':
+            db.session.rollback()
+            return status
+        raise MeetingBotRefused('bot_request_waiting', 409)
     if not joins:
-        raise MeetingBotRefused('bot_in_meeting', 409)
-    if bot.state == 'processing' and not _holders(bot.id):
+        raise MeetingBotRefused('bot_in_meeting' if admitted else 'bot_ask_first', 409)
+    if bot.state not in ACTIVE_STATES and not _holders(bot.id):
         # Everybody had left it, so the meeting may well go on
         db.session.rollback()
-        return False
+        return None
     _check_user_limit(user, but=bot.id)
     if request is None:
         request = MeetingBotRequest(bot_id=bot.id, user_id=user.id, created_at=datetime.utcnow())
         db.session.add(request)
     request.released_at = None
+    request.set_status('accepted' if admitted else 'asked')
     request.is_organizer = organizer
+    request.invitation_hash = request.invitation_hash or shared
     for name, value in own.items():
         setattr(request, name, value)
     from src.services import audit
-    audit.record_in_tx('meeting_bot.joined', target_user_id=user.id,
+    audit.record_in_tx('meeting_bot.joined' if admitted else 'meeting_bot.asked', target_user_id=user.id,
                        details={'bot_id': bot.id, 'platform': bot.platform, 'provider': bot.provider,
                                 'origin': request.origin})
     try:
         db.session.flush()
-        late = bot.audio_ready_at is not None and request.delivery is None
-        if late:
-            delivery.give(bot, request)
+        late = admitted and _give_late(bot, request)
+        if status == 'asked':
+            notice_conditions.question_ended(request.id)
+        elif not admitted:
+            notice_conditions.raise_questions(bot, asked_id=request.id)
         db.session.commit()
     except IntegrityError:
         # The same user joined in another tab
         db.session.rollback()
-        return False
-    logger.info(f"User {user.id} joined meeting bot {bot.id} ({request.origin})")
-    _emit(bot, 'meeting_bot.started', user_id=user.id)
+        return None
+    logger.info(f"User {user.id} {'joined' if admitted else 'asked for the recording of'} meeting bot {bot.id} "
+                f"({request.origin})")
+    if admitted:
+        _emit(bot, 'meeting_bot.started', user_id=user.id)
     if late:
         _settle(bot)
+    return request.status
+
+
+def _give_late(bot, request):
+    """Give the recording to a user who was added after the recordings were
+    created. True when _settle has to follow the commit."""
+    if bot.audio_ready_at is None or request.delivery is not None:
+        return False
+    delivery.give(bot, request)
+    if bot.state == 'done':
+        # Followed again until this user has the recording too; the others
+        # keep their outcome
+        bot.state = 'processing'
     return True
 
 
@@ -556,6 +625,7 @@ def _claim(user, adapter, data, url, platform, meeting, own):
     if active >= max(1, int(system_settings.get('meeting_bot_max_concurrent') or 2)):
         raise MeetingBotRefused('limit_instance', 429)
     now = datetime.utcnow()
+    invited, organizer = invitation.own(user.id, meeting, now)
     bot = MeetingBot(
         user_id=user.id,
         provider=provider_name(),
@@ -570,7 +640,7 @@ def _claim(user, adapter, data, url, platform, meeting, own):
         created_at=now,
     )
     bot.requests.append(MeetingBotRequest(user_id=user.id, created_at=now,
-                                          is_organizer=_organizes(user, meeting), **own))
+                                          is_organizer=organizer, invitation_hash=invited, **own))
     db.session.add(bot)
     try:
         db.session.commit()
@@ -681,13 +751,15 @@ def _drop_claim(bot_id, user_id):
     if bot is None:
         db.session.rollback()
         return
-    others = [asked for asked in delivery.requests_of(bot.id) if asked.user_id != user_id]
-    if not others:
+    if not MeetingBotRequest.query.filter(MeetingBotRequest.bot_id == bot.id,
+                                          MeetingBotRequest.user_id != user_id).count():
         db.session.delete(bot)
         db.session.commit()
         return
+    others = [asked for asked in delivery.requests_of(bot.id) if asked.user_id != user_id]
     db.session.delete(_request_of(bot.id, user_id))
-    bot.user_id = others[0].user_id
+    if others:
+        bot.user_id = others[0].user_id
     db.session.flush()
     events = []
     fail(bot, 'provider_error', events)
@@ -745,9 +817,150 @@ def bots_for(user, now=None):
 
 def view(request, user):
     """A bot as the user of request sees it (the answers of the routes)."""
+    waiting = question_state(request)
+    if waiting is not None:
+        return request.waiting_dict(waiting)
+    bot = request.bot
+    answers = may_answer(user, bot)
     return request.to_dict(
         recording_id=delivery.visible_recording_id(request, user),
-        held_by_others=request.bot.state in ACTIVE_STATES and _holders(request.bot_id, but=user.id) > 0)
+        held_by_others=bot.state in ACTIVE_STATES and _holders(bot.id, but=user.id) > 0,
+        people=_people(user, bot, answers),
+        can_answer=answers)
+
+
+# --- Questions for the recording --------------------------------------------------
+
+def _recording_of(bot):
+    return db.session.get(Recording, bot.recording_id) if bot.recording_id is not None else None
+
+
+def _open_to_answers(bot):
+    """Whether there is, or can still be, a recording to give."""
+    if bot.state == 'failed':
+        return False
+    return _recording_of(bot) is not None if bot.audio_ready_at is not None else bot.state != 'done'
+
+
+def question_state(request):
+    """None for an accepted request, else asked, declined, or unanswered: there
+    is no recording any more that somebody could give."""
+    if request.status == 'accepted':
+        return None
+    if request.status == 'asked' and not _open_to_answers(request.bot):
+        return 'unanswered'
+    return request.status
+
+
+def may_answer(user, bot):
+    """Whether the user answers those who ask for the recording of bot. Once the
+    recordings exist, their owner does. Before that, the user who sent the bot
+    does, and when that user has left the bot, also those who still hold it.
+    A user who asked is not among them."""
+    own = _request_of(bot.id, user.id)
+    if own is None or own.status != 'accepted' or not _open_to_answers(bot):
+        return False
+    if bot.audio_ready_at is not None:
+        return recording_access.is_owner(_recording_of(bot), user)
+    if bot.user_id == user.id:
+        return True
+    sender = _request_of(bot.id, bot.user_id)
+    return own.released_at is None and (sender is None or sender.released_at is not None)
+
+
+def _people(user, bot, answers):
+    """The other users of a bot, by the name the application shows for a user: all
+    of them for the user who sent the bot and for the owner of the recording,
+    the open questions for another user who answers, nobody for the rest."""
+    recording = _recording_of(bot)
+    sees_all = bot.user_id == user.id or (recording is not None and recording_access.is_owner(recording, user))
+    if not sees_all and not answers:
+        return []
+    rows = (db.session.query(MeetingBotRequest, User).join(User, User.id == MeetingBotRequest.user_id)
+            .filter(MeetingBotRequest.bot_id == bot.id, MeetingBotRequest.user_id != user.id)
+            .order_by(MeetingBotRequest.created_at, MeetingBotRequest.id).all())
+    return [{'request_id': request.id, 'name': notice_conditions.person_name(person),
+             'status': question_state(request) or 'accepted'}
+            for request, person in rows if sees_all or request.status == 'asked']
+
+
+def questions_for(user):
+    """(request, user who asks) for every open question this user answers."""
+    asked = db.aliased(MeetingBotRequest)
+    own = db.aliased(MeetingBotRequest)
+    rows = (db.session.query(asked, User).join(User, User.id == asked.user_id)
+            .join(own, db.and_(own.bot_id == asked.bot_id, own.user_id == user.id, own.status == 'accepted'))
+            .filter(asked.status == 'asked').order_by(asked.id).all())
+    return [(request, person) for request, person in rows if may_answer(user, request.bot)]
+
+
+def open_questions(bot):
+    """(request, user who asks) of the open questions of bot."""
+    return (db.session.query(MeetingBotRequest, User).join(User, User.id == MeetingBotRequest.user_id)
+            .filter(MeetingBotRequest.bot_id == bot.id, MeetingBotRequest.status == 'asked')
+            .order_by(MeetingBotRequest.id).all())
+
+
+def answerers(bot):
+    """The users who answer the questions of bot."""
+    users = [db.session.get(User, request.user_id) for request in delivery.requests_of(bot.id)]
+    return [user for user in users if user is not None and may_answer(user, bot)]
+
+
+def answer(user, bot_id, request_id, accept):
+    """Accept or decline the question of another user for the recording of a
+    bot. Accepted before the recordings exist, the user has joined the request;
+    afterwards the user gets the recording at once. The first answer counts.
+    Returns the request of the user who answers."""
+    if not isinstance(accept, bool):
+        raise MeetingBotRefused('invalid_answer', 400)
+    bot = _lock(bot_id)
+    own = _request_of(bot_id, user.id) if bot is not None else None
+    if own is None or own.status != 'accepted':
+        db.session.rollback()
+        raise MeetingBotRefused('meeting_bot_not_found', 404)
+    request_id = _int_or_none(request_id)
+    request = (MeetingBotRequest.query.filter_by(id=request_id, bot_id=bot_id).populate_existing().first()
+               if request_id is not None else None)
+    if request is None or request.status != 'asked' or not may_answer(user, bot):
+        # Withdrawn, answered by somebody else, or no longer this user's to answer
+        db.session.rollback()
+        raise MeetingBotRefused('bot_request_answered', 409)
+    asked_id = request.user_id
+    request.set_status('accepted' if accept else 'declined')
+    from src.services import audit
+    audit.record_in_tx('meeting_bot.accepted' if accept else 'meeting_bot.declined', target_user_id=asked_id,
+                       details={'bot_id': bot.id, 'platform': bot.platform})
+    late = False
+    if accept:
+        # Compared with the invitations of others from here on. The user is not taken for
+        # the organizer: the recording stays with those who had the bot.
+        request.invitation_hash = invitation.own(asked_id, bot.meeting_hash, bot.created_at)[0]
+        late = _give_late(bot, request)
+    notice_conditions.question_answered(bot, request, accept)
+    db.session.commit()
+    logger.info(f"User {user.id} {'accepted' if accept else 'declined'} user {asked_id} for meeting bot {bot_id}")
+    if accept and bot.state in ACTIVE_STATES:
+        _emit(bot, 'meeting_bot.started', user_id=asked_id)
+    if late:
+        _settle(bot)
+    return own_request(user, bot_id)
+
+
+def _withdraw(user, bot_id):
+    """Remove the question of a user, unless it was answered meanwhile."""
+    bot = _lock(bot_id)
+    request = _request_of(bot_id, user.id) if bot is not None else None
+    if request is None or request.status != 'asked':
+        db.session.rollback()
+        return own_request(user, bot_id)
+    from src.services import audit
+    audit.record_in_tx('meeting_bot.withdrawn', target_user_id=user.id,
+                       details={'bot_id': bot.id, 'platform': bot.platform})
+    notice_conditions.question_ended(request.id)
+    db.session.delete(request)
+    db.session.commit()
+    return None
 
 
 def view_of(user, bot_id):
@@ -774,7 +987,10 @@ def forget_user(user_id):
         if other is not None:
             bot.user_id = other.user_id
     db.session.flush()
+    held = [asked.bot_id for asked in MeetingBotRequest.query.filter_by(user_id=user_id)]
     MeetingBotRequest.query.filter_by(user_id=user_id).delete(synchronize_session='fetch')
+    for bot in MeetingBot.query.filter(MeetingBot.id.in_(held)).all():
+        notice_conditions.raise_questions(bot)
 
 
 # Characters of the notes of one meeting
@@ -785,7 +1001,8 @@ def save_notes(user, bot_id, notes):
     """Store the user's notes of a meeting; they go into the recording when it
     is created, or become the user's own notes on a shared one. Refused once
     the recording holds them."""
-    own_request(user, bot_id)
+    if own_request(user, bot_id).status != 'accepted':
+        raise MeetingBotRefused('meeting_bot_not_found', 404)
     if not isinstance(notes, str):
         raise MeetingBotRefused('notes_field_required', 400)
     if len(notes) > NOTES_MAX_LENGTH:
@@ -804,9 +1021,12 @@ def save_notes(user, bot_id, notes):
 
 def leave(user, bot_id):
     """Release the bot for this user. When nobody else holds it, the bot
-    leaves the meeting; the audio recorded up to then is kept."""
+    leaves the meeting; the audio recorded up to then is kept. A user who
+    asked for the recording withdraws the question: None."""
     request = own_request(user, bot_id)
-    if request.bot.state not in ACTIVE_STATES or request.released_at is not None:
+    if request.status == 'asked':
+        return _withdraw(user, bot_id)
+    if request.status != 'accepted' or request.bot.state not in ACTIVE_STATES or request.released_at is not None:
         return request
     from src.services import audit
     bot = _lock(bot_id, MeetingBot.state.in_(ACTIVE_STATES))
@@ -819,6 +1039,8 @@ def leave(user, bot_id):
     db.session.flush()
     if _holders(bot.id):
         audit.record_in_tx('meeting_bot.released', target_user_id=user.id, details=details)
+        # Without the user who sent the bot, the others answer the questions
+        notice_conditions.raise_questions(bot)
         db.session.commit()
         return request
     before, handle = bot.state, bot.provider_handle
@@ -931,7 +1153,7 @@ def _emit(bot, event, user_id):
     try:
         from src.services.webhook_dispatch import emit_webhook_event
         request = _request_of(bot.id, user_id)
-        if request is None:
+        if request is None or request.status != 'accepted':
             return
         data = {
             'bot_id': bot.id,
@@ -971,6 +1193,9 @@ def schedule_fetch(bot):
         db.session.refresh(bot)
         return
     recordings = delivery.decide(bot)
+    db.session.flush()
+    # From here on the owner of the recording answers the questions
+    notice_conditions.raise_questions(bot)
     db.session.commit()
     logger.info(f"Meeting bot {bot.id}: audio ready, recordings created to receive it: "
                 f"{', '.join(str(r.id) for r in recordings) or 'none'}")

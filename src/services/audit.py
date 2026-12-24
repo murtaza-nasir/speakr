@@ -116,6 +116,15 @@ EVENTS = {
     # A user joins the request for a bot that is in the meeting already;
     # a user leaves while the bot stays for others.
     'meeting_bot.joined': ('change', frozenset({'bot_id', 'platform', 'provider', 'origin'})),
+    # A user without the same calendar invitation asks for the recording, and
+    # the answer: the user who asked is the target.
+    'meeting_bot.asked': ('change', frozenset({'bot_id', 'platform', 'provider', 'origin'})),
+    'meeting_bot.accepted': ('change', frozenset({'bot_id', 'platform'})),
+    'meeting_bot.declined': ('change', frozenset({'bot_id', 'platform'})),
+    'meeting_bot.withdrawn': ('change', frozenset({'bot_id', 'platform'})),
+    # No bot was sent: a limit, the storage quota, the transcription budget or
+    # the provider. One row per user, meeting and reason.
+    'meeting_bot.refused': ('change', frozenset({'reason', 'origin', 'platform'})),
     'meeting_bot.released': ('change', frozenset({'bot_id', 'platform'})),
     'meeting_bot.left': ('change', frozenset({'bot_id', 'platform'})),
     'meeting_bot.failed': ('change', frozenset({'bot_id', 'platform', 'reason'})),

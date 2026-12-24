@@ -1016,7 +1016,9 @@
       "testOk": "Verbindung zum Meeting-Bot-Dienst hergestellt.",
       "testFailed": "Der Meeting-Bot-Dienst hat nicht geantwortet.",
       "canUse": "Darf Meetings mit dem Bot aufnehmen",
-      "canUseHelp": "Standardmäßig aus. Jeder Bot belegt Serverressourcen und nimmt andere Personen auf."
+      "canUseHelp": "Standardmäßig aus. Jeder Bot belegt Serverressourcen und nimmt andere Personen auf.",
+      "forecastInstance": "{{time}}: {{needed}} Meetings brauchen gleichzeitig einen Bot, und das Limit ist {{allowed}}.",
+      "forecastUser": "{{time}}: Eine Person hat {{needed}} Meetings, die gleichzeitig einen Bot brauchen, und das Limit pro Person ist {{allowed}}."
     }
   },
   "adminJobs": {
@@ -1384,6 +1386,25 @@
       "public_link": "Öffentlicher Link",
       "system": "System",
       "anonymous": "Nicht angemeldet"
+    },
+    "names": {
+      "meeting_bot_created": "Meeting-Bot gesendet",
+      "meeting_bot_joined": "Der Anfrage nach einem Meeting-Bot angeschlossen",
+      "meeting_bot_asked": "Um die Aufnahme eines Meeting-Bots gebeten",
+      "meeting_bot_accepted": "Anfrage nach einer Meeting-Aufnahme angenommen",
+      "meeting_bot_declined": "Anfrage nach einer Meeting-Aufnahme abgelehnt",
+      "meeting_bot_withdrawn": "Anfrage nach einer Meeting-Aufnahme zurückgezogen",
+      "meeting_bot_refused": "Kein Meeting-Bot gesendet: {{reason}}",
+      "meeting_bot_released": "Meeting verlassen, dessen Bot bleibt",
+      "meeting_bot_left": "Meeting-Bot zum Verlassen aufgefordert",
+      "meeting_bot_failed": "Meeting-Bot ohne Aufnahme beendet"
+    },
+    "reasons": {
+      "limit_user": "Limit pro Person erreicht",
+      "limit_instance": "Limit des Servers erreicht",
+      "quota": "Speicherkontingent aufgebraucht",
+      "budget": "Transkriptionsbudget aufgebraucht",
+      "provider_error": "Meeting-Bot-Dienst hat nicht geantwortet oder abgelehnt"
     }
   },
   "asrEditor": {
@@ -2976,7 +2997,10 @@
     "transcriptionBudgetWarning": "Mehr als 80 % Ihres monatlichen Transkriptionsbudgets sind verbraucht. Ist es aufgebraucht, werden neue Aufnahmen bis zum Beginn des nächsten Monats nicht transkribiert.",
     "transcriptionBudgetReached": "Ihr monatliches Transkriptionsbudget ist aufgebraucht. Neue Aufnahmen werden bis zum Beginn des nächsten Monats nicht transkribiert. Bitten Sie Ihren Administrator um mehr.",
     "recordingShared": "{{name}} hat „{{title}}“ mit Ihnen geteilt.",
-    "recordingsShared": "{{name}} hat {{count}} Aufnahmen mit Ihnen geteilt."
+    "recordingsShared": "{{name}} hat {{count}} Aufnahmen mit Ihnen geteilt.",
+    "meetingBotAsked": "{{name}} bittet um die Aufnahme Ihres {{platform}}-Meetings. Sie können in der Verarbeitungswarteschlange antworten.",
+    "meetingBotAccepted": "Ihre Anfrage nach der Aufnahme eines {{platform}}-Meetings wurde angenommen.",
+    "meetingBotDeclined": "Ihre Anfrage nach der Aufnahme eines {{platform}}-Meetings wurde abgelehnt."
   },
   "preferences": {
     "keyboard": "Tastatur",
@@ -4531,7 +4555,12 @@
       "calendar_meeting_not_found": "Dieser Termin steht nicht in Ihrer Kalenderliste.",
       "invalid_calendar_mode": "Unbekannte Auswahl der Termine.",
       "invalid_calendar_keyword": "Das Stichwort darf höchstens 50 Zeichen haben.",
-      "invalid_calendar_choice": "Die Auswahl für einen Termin muss auto, on oder off sein."
+      "invalid_calendar_choice": "Die Auswahl für einen Termin muss auto, on oder off sein.",
+      "bot_ask_first": "In diesem Meeting ist bereits ein Bot.",
+      "bot_request_waiting": "Sie haben bereits um die Aufnahme dieses Meetings gebeten.",
+      "bot_request_declined": "Ihre Anfrage nach der Aufnahme dieses Meetings wurde abgelehnt.",
+      "bot_request_answered": "Diese Anfrage wurde bereits beantwortet oder zurückgezogen.",
+      "invalid_answer": "Die Antwort muss annehmen oder ablehnen lauten."
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -5112,7 +5141,10 @@
       "notesSaving": "Wird gespeichert…",
       "notesSaved": "Gespeichert",
       "notesError": "Die Notizen konnten nicht gespeichert werden. Sie werden mit Ihrer nächsten Änderung gespeichert.",
-      "notesClosed": "Die Notizen sind in der Aufnahme."
+      "notesClosed": "Die Notizen sind in der Aufnahme.",
+      "askedHint": "Die Antwort der Person, die den Bot gesendet hat, steht noch aus.",
+      "declinedHint": "Ihre Anfrage wurde abgelehnt. Sie erhalten die Aufnahme nicht.",
+      "unansweredHint": "Ihre Anfrage endete ohne Antwort."
     },
     "untitled": "{{platform}}-Meeting",
     "leaveConfirm": {
@@ -5129,7 +5161,10 @@
       "processing": "Wird verarbeitet",
       "done": "Fertig",
       "failed": "Fehlgeschlagen",
-      "unknown": "Unbekannter Status"
+      "unknown": "Unbekannter Status",
+      "asked": "Wartet auf eine Antwort",
+      "declined": "Abgelehnt",
+      "unanswered": "Nicht beantwortet"
     },
     "failure": {
       "notAdmitted": "Nicht in das Meeting eingelassen",
@@ -5155,7 +5190,31 @@
       "unsupported_host": "Links dieses Dienstes werden nicht unterstützt.",
       "provider_error": "Der Meeting-Bot-Dienst hat nicht geantwortet. Versuchen Sie es später erneut.",
       "generic": "Der Bot konnte nicht gestartet werden.",
-      "network": "Keine Verbindung zum Server."
+      "network": "Keine Verbindung zum Server.",
+      "bot_ask_first": "In diesem Meeting ist bereits ein Bot.",
+      "bot_request_waiting": "Sie haben bereits um die Aufnahme dieses Meetings gebeten.",
+      "bot_request_declined": "Ihre Anfrage nach der Aufnahme dieses Meetings wurde abgelehnt.",
+      "bot_request_answered": "Diese Anfrage wurde bereits beantwortet oder zurückgezogen."
+    },
+    "ask": "Um die Aufnahme bitten",
+    "askHelp": "Sie können um die Aufnahme bitten. Die Person, die den Bot gesendet hat, entscheidet, ob Sie sie erhalten.",
+    "asked": "Sie haben um die Aufnahme gebeten.",
+    "withdraw": "Zurückziehen",
+    "question": {
+      "text": "{{name}} bittet um die Aufnahme",
+      "group": "Anfragen nach Aufnahmen",
+      "accept": "Annehmen",
+      "decline": "Ablehnen",
+      "accepted": "{{name}} erhält die Aufnahme.",
+      "declined": "{{name}} erhält die Aufnahme nicht.",
+      "count": "Anfragen: {{count}}"
+    },
+    "people": {
+      "title": "Weitere Personen",
+      "accepted": "Erhält die Aufnahme",
+      "asked": "Bittet um die Aufnahme",
+      "declined": "Abgelehnt",
+      "unanswered": "Nicht beantwortet"
     }
   },
   "meetingCalendar": {
@@ -5207,7 +5266,9 @@
       "notAccepted": "Kein Bot: Einladung nicht angenommen",
       "noLink": "Kein Meeting-Link",
       "seriesPaused": "Ausgesetzt: Der Bot wurde dreimal nacheinander nicht zugelassen",
-      "retrying": "Der Bot konnte noch nicht beitreten; Speakr versucht es erneut"
+      "retrying": "Der Bot konnte noch nicht beitreten; Speakr versucht es erneut",
+      "waiting": "Wartet auf eine Antwort",
+      "mayLackBot": "Möglicherweise kein Bot verfügbar: andere Meetings zur selben Zeit"
     },
     "state": {
       "sent": "Bot geschickt",
@@ -5219,7 +5280,10 @@
     "reason": {
       "late": "der Beginn war vorbei",
       "bot_removed": "der Bot ist nicht mehr bekannt",
-      "bot_leaving": "ein Bot verließ das Meeting gerade"
+      "bot_leaving": "ein Bot verließ das Meeting gerade",
+      "request_waiting": "eine andere Person hat den Bot gesendet",
+      "request_declined": "Ihre Anfrage nach der Aufnahme wurde abgelehnt",
+      "request_unanswered": "Ihre Anfrage nach der Aufnahme wurde nicht beantwortet"
     },
     "resume": "Serie fortsetzen",
     "loadError": "Der Kalender konnte nicht geladen werden.",

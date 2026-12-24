@@ -87,6 +87,10 @@ class MeetingBot(db.Model):
 # recording, or as a recording of their own made from the same audio.
 DELIVERIES = ('owner', 'share', 'separate')
 ORIGINS = ('web', 'calendar')
+# accepted: the user sent the bot, has the same invitation, or was accepted,
+# and gets the recording. asked: the user waits for an answer and gets
+# nothing. declined: the answer was no.
+REQUEST_STATUSES = ('accepted', 'asked', 'declined')
 
 
 class MeetingBotRequest(db.Model):
@@ -106,7 +110,13 @@ class MeetingBotRequest(db.Model):
     # The user's notes, written while the bot is in the meeting
     notes = db.Column(db.Text, nullable=True)
     origin = db.Column(db.String(20), nullable=False, default='web')
-    # The user's calendar named the user as the organizer of the meeting
+    # One of REQUEST_STATUSES. Only an accepted request counts as asked for
+    # the bot anywhere: for the limits, the notices and the recording.
+    status = db.Column(db.String(20), nullable=False, default='accepted', server_default='accepted')
+    # The calendar invitation the user has for this meeting, as a keyed hash
+    # (src/services/meeting_bots/invitation.py), or None
+    invitation_hash = db.Column(db.String(64), nullable=True)
+    # The user is the organizer of the meeting (invitation.py)
     is_organizer = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     # When the user left the meeting; the bot leaves when every user has.
@@ -130,6 +140,11 @@ class MeetingBotRequest(db.Model):
             return []
         return [v for v in value if isinstance(v, int)] if isinstance(value, list) else []
 
+    def set_status(self, status):
+        if status not in REQUEST_STATUSES:
+            raise ValueError(f'Unknown status of a meeting bot request {status!r}')
+        self.status = status
+
     @property
     def state(self):
         """The state of the bot for this user, one of STATES."""
@@ -141,9 +156,31 @@ class MeetingBotRequest(db.Model):
             return None
         return self.bot.failure_reason or 'provider_error'
 
-    def to_dict(self, *, recording_id=None, held_by_others=False):
-        """The bot as this user sees it: never the meeting URL, the provider
-        handle or who else asked."""
+    def waiting_dict(self, state):
+        """The request of a user who was not accepted: what the user typed and
+        the state of the question, nothing of the bot or the recording."""
+        return {
+            'id': self.bot_id,
+            'platform': self.bot.platform,
+            'title': self.title,
+            'bot_name': None,
+            'state': state,
+            'failure_reason': None,
+            'created_at': utc_iso(self.created_at),
+            'recording_started_at': None,
+            'ended_at': None,
+            'recording_id': None,
+            'notes': '',
+            'released': False,
+            'held_by_others': False,
+            'shared': False,
+            'people': [],
+            'can_answer': False,
+        }
+
+    def to_dict(self, *, recording_id=None, held_by_others=False, people=(), can_answer=False):
+        """The bot as this user sees it: never the meeting URL or the provider
+        handle. people: the other users this user may see."""
         bot = self.bot
         return {
             'id': bot.id,
@@ -162,6 +199,10 @@ class MeetingBotRequest(db.Model):
             'held_by_others': held_by_others,
             # The recording belongs to someone else and is shared with the user
             'shared': self.delivery == 'share',
+            # Who else gets or asked for the recording, for the user who sent
+            # the bot and the owner of the recording: {request_id, name, status}
+            'people': list(people),
+            'can_answer': can_answer,
         }
 
     def __repr__(self):

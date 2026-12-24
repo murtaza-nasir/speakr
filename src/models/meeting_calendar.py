@@ -116,6 +116,14 @@ class CalendarMeeting(db.Model):
     # A keyed hash of the meeting (src/services/meeting_bots/meeting_key.py):
     # what a bot asked for by hand has in common with this row (0024).
     meeting_key = db.Column(db.String(64), nullable=True)
+    # Keyed hashes (src/services/meeting_bots/invitation.py) of the invitation,
+    # the same in the calendars of everyone invited, and of the address of
+    # the organizer.
+    invitation_hash = db.Column(db.String(64), nullable=True)
+    organizer_hash = db.Column(db.String(64), nullable=True)
+    # The user organizes the event, and the online meeting of the event itself
+    # is this meeting: never a link from the location or the text.
+    hosts_meeting = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     is_organizer = db.Column(db.Boolean, nullable=False, default=False)
     organizer_internal = db.Column(db.Boolean, nullable=False, default=False)
     has_keyword = db.Column(db.Boolean, nullable=False, default=False)

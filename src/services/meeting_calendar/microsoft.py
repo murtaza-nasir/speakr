@@ -44,7 +44,7 @@ _TENANT = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,99}\Z')
 NAME_MAX_LENGTH = 200
 MAX_ATTENDEES = 500
 _EVENT_FIELDS = ('id,subject,start,end,isCancelled,isAllDay,isOrganizer,organizer,attendees,onlineMeeting,'
-                 'onlineMeetingUrl,body,location,seriesMasterId,type,responseStatus,iCalUId')
+                 'onlineMeetingUrl,body,location,seriesMasterId,type,responseStatus,iCalUId,originalStart')
 
 
 class CalendarProviderError(Exception):
@@ -136,6 +136,12 @@ class CalendarEvent:
     # organizer and without rooms and equipment.
     organizer_name: Optional[str] = None
     attendees: list = field(default_factory=list)
+    # The id of the invitation, the same in every calendar it is in (iCalUId).
+    # Graph gives each occurrence of a series an id of its own; the original
+    # start of the occurrence is added in case a server does not.
+    invitation: Optional[str] = None
+    # The links of the event's own online meeting, without the location and the text
+    online_links: list = field(default_factory=list)
 
 
 class GraphClient:
@@ -323,6 +329,14 @@ def _attendees(items, organizer):
     return names[:MAX_ATTENDEES]
 
 
+def _invitation(item):
+    uid = item.get('iCalUId')
+    if not isinstance(uid, str) or not uid.strip():
+        return None
+    original = item.get('originalStart')
+    return f"{uid.strip()}|{original[:19] if isinstance(original, str) else ''}"
+
+
 def parse_event(item):
     """A CalendarEvent of a Graph event, or None for one without an id or a start."""
     if not isinstance(item, dict) or not isinstance(item.get('id'), str):
@@ -338,7 +352,8 @@ def parse_event(item):
     body_text = body.get('content') if isinstance(body.get('content'), str) else ''
     location = item.get('location') if isinstance(item.get('location'), dict) else {}
     location_text = ' '.join(str(location.get(k) or '') for k in ('displayName', 'locationUri'))
-    candidates = _candidates([online.get('joinUrl'), item.get('onlineMeetingUrl')]
+    online_links = [online.get('joinUrl'), item.get('onlineMeetingUrl')]
+    candidates = _candidates(online_links
                              + _links(location_text) + _links(body_text))
     response = item.get('responseStatus') if isinstance(item.get('responseStatus'), dict) else {}
     subject = item.get('subject') if isinstance(item.get('subject'), str) else None
@@ -359,4 +374,6 @@ def parse_event(item):
         text=' '.join(filter(None, [subject or '', body_text])),
         organizer_name=organizer_person[1],
         attendees=_attendees(item.get('attendees'), organizer_person),
+        invitation=_invitation(item),
+        online_links=_candidates(online_links),
     )

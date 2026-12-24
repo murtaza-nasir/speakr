@@ -8,6 +8,7 @@ as a slow provider does.
 
 import threading
 import uuid
+from datetime import datetime, timedelta
 
 from src.services.meeting_bots.base import BotStatus, CreatedBot, MeetingBotAdapter, NotReady, ProviderError
 from src.services.meeting_bots.platforms import meeting_identity
@@ -84,7 +85,43 @@ class FakeService(MeetingBotAdapter):
         return '.mp3'
 
 
-def post_bot(app, uid, url, **body):
+def invite(app, url, *uids, organizer=None, invitation=None, **fields):
+    """Put one invitation to the meeting of url into the calendars of uids, on
+    now and accepted; organizer is the user whose own online meeting it is."""
+    from src.database import db
+    from src.models import CalendarConnection, CalendarMeeting, User
+    from src.services.meeting_bots.invitation import address_hash, invitation_hash
+    from src.services.meeting_bots.meeting_key import meeting_key
+    with app.app_context():
+        now = datetime.utcnow()
+        key = meeting_key(url)
+        address = db.session.get(User, organizer).email if organizer is not None else 'host@example.test'
+        for uid in uids:
+            if organizer == uid and CalendarConnection.query.filter_by(user_id=uid).first() is None:
+                db.session.add(CalendarConnection(user_id=uid, mode='off', status='connected', account_email=address))
+            db.session.add(CalendarMeeting(**{**dict(
+                user_id=uid, event_id=uuid.uuid4().hex, series_key='s', platform='google_meet', state='missed',
+                start_at=now, end_at=now + timedelta(hours=1), last_seen_at=now, accepted=True,
+                is_organizer=uid == organizer, hosts_meeting=uid == organizer, meeting_key=key,
+                organizer_hash=address_hash(address), invitation_hash=invitation_hash(invitation or f'uid of {key}'),
+            ), **fields}))
+        db.session.commit()
+
+
+def invite_once(app, url, uid):
+    """invite() for a user who has no event for the meeting yet."""
+    from src.models import CalendarMeeting
+    from src.services.meeting_bots.meeting_key import meeting_key
+    with app.app_context():
+        there = CalendarMeeting.query.filter_by(user_id=uid, meeting_key=meeting_key(url)).count()
+    if not there:
+        invite(app, url, uid)
+
+
+def post_bot(app, uid, url, invited=True, **body):
+    """Ask for a bot as uid, who has the invitation to the meeting unless invited is False."""
+    if invited:
+        invite_once(app, url, uid)
     return login_client(app, uid).post('/api/meeting-bots', json={'url': url, **body})
 
 

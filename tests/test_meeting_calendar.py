@@ -141,7 +141,7 @@ def sent(monkeypatch):
     calls = Calls()
     state = {'refuse': None}
 
-    def create(user, data, origin='web'):
+    def create(user, data, origin='web', occurrence=None):
         calls.append({'user_id': user.id, 'url': data['url'], 'title': data.get('title'), 'origin': origin})
         if state['refuse']:
             raise bots.MeetingBotRefused(state['refuse'], 429)
@@ -663,7 +663,7 @@ def test_the_outcome_of_one_meeting_is_kept_when_the_bot_of_the_next_is_refused(
     uid = users()
     seen = []
 
-    def refuse(user, data, origin='web'):
+    def refuse(user, data, origin='web', occurrence=None):
         seen.append(db.engine.dialect.name == 'sqlite'
                     and db.session.connection().connection.dbapi_connection.in_transaction)
         raise bots.MeetingBotRefused('provider_error', 502)

@@ -566,7 +566,7 @@ def sync_connection(connection, client, now):
             known[event.event_id] = meeting
         url, platform = _meeting_link(event)
         _update_meeting(meeting, event, platform, keyword, domains, now)
-        meeting.meeting_key = bots.meeting_key(url) if url else None
+        _identify(meeting, event, url)
         if event.is_cancelled or declined:
             if meeting.state == 'scheduled':
                 meeting.state = 'cancelled'
@@ -586,6 +586,17 @@ def sync_connection(connection, client, now):
     # only what its own attempt wrote.
     db.session.commit()
     return _send_due(connection, user, links, now)
+
+
+def _identify(meeting, event, url):
+    """What the event has in common with a bot and with the event of another
+    user (src/services/meeting_bots/invitation.py), as keyed hashes."""
+    from src.services.meeting_bots import invitation, service as bots
+    meeting.meeting_key = bots.meeting_key(url) if url else None
+    meeting.invitation_hash = invitation.invitation_hash(event.invitation)
+    meeting.organizer_hash = invitation.address_hash(event.organizer_email)
+    meeting.hosts_meeting = bool(url and event.is_organizer and meeting.meeting_key in
+                                 invitation.keys_of(event.online_links))
 
 
 def _update_meeting(meeting, event, platform, keyword, domains, now):
@@ -653,7 +664,8 @@ def _send_due(connection, user, links, now):
         # while the bot service answers, and a refusal does not undo them.
         db.session.commit()
         try:
-            bot = bots.create(user, {'url': url, 'title': meeting.title}, origin='calendar')
+            bot = bots.create(user, {'url': url, 'title': meeting.title}, origin='calendar',
+                              occurrence=meeting.start_at)
         except bots.MeetingBotRefused as e:
             db.session.rollback()
             meeting = db.session.get(CalendarMeeting, meeting.id)
@@ -696,6 +708,15 @@ def settle_sent(user_id):
             meeting.state, meeting.reason = 'scheduled', 'provider_error'
             meeting.bot_id = meeting.handled_for_start = None
             continue
+        waiting = bots.question_state(request)
+        if waiting is not None:
+            # Another user sent the bot, and this user asked for the recording
+            if waiting == 'asked':
+                meeting.reason = 'request_waiting'
+            else:
+                meeting.state, meeting.reason = 'missed', f'request_{waiting}'
+            continue
+        meeting.reason = None
         state = request.state
         if state not in ENDED_STATES and state != 'processing':
             continue

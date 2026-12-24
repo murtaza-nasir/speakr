@@ -4,15 +4,15 @@ Several users can ask for the bot of one meeting (MeetingBotRequest). When
 the audio is ready, decide() creates the recordings, once per bot, in the
 transaction that marks the bot with audio_ready_at:
 
-- The owner is the organizer of the meeting if the organizer asked, otherwise
-  the first user who asked. The owner is not changed afterwards.
+- The owner is the organizer of the meeting if the organizer asked and the
+  calendars show it (invitation.py), otherwise the first user who asked. The owner is not changed afterwards.
 - With the setting meeting_bot_shared_recording (the default) the recording is
   shared with everybody else who asked, with editing and without sharing
   on, by src/api/shares.py (share_as_owner). The share is an ordinary one: the
   owner sees it and can lower or end it.
 - Without the setting, while internal sharing is off, or when the share cannot
   be made, that user gets a recording of their own from the same audio.
-- A user who joins after that (give) gets a share or a recording of their own
+- A user who joins, or is accepted by the owner, after that (give) gets a share or a recording of their own
   in the same way.
 
 What belongs to one user stays with that user. The title, notes, tags and
@@ -37,8 +37,9 @@ PLATFORM_LABELS = {'teams': 'Teams', 'zoom': 'Zoom', 'google_meet': 'Google Meet
 
 
 def requests_of(bot_id):
-    """The requests for a bot, in the order in which the users asked."""
-    return (MeetingBotRequest.query.filter_by(bot_id=bot_id).populate_existing()
+    """The accepted requests for a bot, in the order in which the users asked:
+    a user who waits for an answer or was declined has no part in the bot."""
+    return (MeetingBotRequest.query.filter_by(bot_id=bot_id, status='accepted').populate_existing()
             .order_by(MeetingBotRequest.created_at, MeetingBotRequest.id).all())
 
 

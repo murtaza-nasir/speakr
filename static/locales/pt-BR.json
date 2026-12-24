@@ -1016,7 +1016,9 @@
       "testOk": "Conectado ao serviço de bots de reunião.",
       "testFailed": "O serviço de bots de reunião não respondeu.",
       "canUse": "Pode gravar reuniões com o bot",
-      "canUseHelp": "Desativado por padrão. Cada bot usa recursos do servidor e grava outras pessoas."
+      "canUseHelp": "Desativado por padrão. Cada bot usa recursos do servidor e grava outras pessoas.",
+      "forecastInstance": "{{time}}: {{needed}} reuniões precisam de um bot ao mesmo tempo, e o limite é {{allowed}}.",
+      "forecastUser": "{{time}}: um usuário tem {{needed}} reuniões que precisam de um bot ao mesmo tempo, e o limite por usuário é {{allowed}}."
     }
   },
   "adminJobs": {
@@ -1384,6 +1386,25 @@
       "public_link": "Link público",
       "system": "Sistema",
       "anonymous": "Sem login"
+    },
+    "names": {
+      "meeting_bot_created": "Bot de reunião enviado",
+      "meeting_bot_joined": "Entrada na solicitação de um bot de reunião",
+      "meeting_bot_asked": "Gravação de um bot de reunião pedida",
+      "meeting_bot_accepted": "Pedido de gravação de reunião aceito",
+      "meeting_bot_declined": "Pedido de gravação de reunião recusado",
+      "meeting_bot_withdrawn": "Pedido de gravação de reunião retirado",
+      "meeting_bot_refused": "Nenhum bot de reunião enviado: {{reason}}",
+      "meeting_bot_released": "Saída de uma reunião cujo bot permanece",
+      "meeting_bot_left": "Bot de reunião retirado",
+      "meeting_bot_failed": "Bot de reunião encerrado sem gravação"
+    },
+    "reasons": {
+      "limit_user": "limite por usuário atingido",
+      "limit_instance": "limite do servidor atingido",
+      "quota": "cota de armazenamento esgotada",
+      "budget": "orçamento de transcrição esgotado",
+      "provider_error": "o serviço de bots não respondeu ou recusou"
     }
   },
   "asrEditor": {
@@ -2976,7 +2997,10 @@
     "transcriptionBudgetWarning": "Mais de 80% do seu orçamento mensal de transcrição foi usado. Quando ele se esgotar, novas gravações não são transcritas até o início do mês seguinte.",
     "transcriptionBudgetReached": "Seu orçamento mensal de transcrição se esgotou. Novas gravações não são transcritas até o início do mês seguinte. Peça mais ao administrador.",
     "recordingShared": "{{name}} compartilhou \"{{title}}\" com você.",
-    "recordingsShared": "{{name}} compartilhou {{count}} gravações com você."
+    "recordingsShared": "{{name}} compartilhou {{count}} gravações com você.",
+    "meetingBotAsked": "{{name}} pede a gravação da sua reunião do {{platform}}. Você pode responder na fila de processamento.",
+    "meetingBotAccepted": "Seu pedido da gravação de uma reunião do {{platform}} foi aceito.",
+    "meetingBotDeclined": "Seu pedido da gravação de uma reunião do {{platform}} foi recusado."
   },
   "preferences": {
     "keyboard": "Teclado",
@@ -4531,7 +4555,12 @@
       "calendar_meeting_not_found": "Esta reunião não está na lista do seu calendário.",
       "invalid_calendar_mode": "Seleção de reuniões desconhecida.",
       "invalid_calendar_keyword": "A palavra-chave pode ter no máximo 50 caracteres.",
-      "invalid_calendar_choice": "A opção de uma reunião deve ser auto, on ou off."
+      "invalid_calendar_choice": "A opção de uma reunião deve ser auto, on ou off.",
+      "bot_ask_first": "Já há um bot nesta reunião.",
+      "bot_request_waiting": "Você já pediu a gravação desta reunião.",
+      "bot_request_declined": "Seu pedido da gravação desta reunião foi recusado.",
+      "bot_request_answered": "Este pedido já foi respondido ou retirado.",
+      "invalid_answer": "A resposta deve ser aceitar ou recusar."
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",
@@ -5112,7 +5141,10 @@
       "notesSaving": "Salvando…",
       "notesSaved": "Salvo",
       "notesError": "Não foi possível salvar as notas. Elas serão salvas na sua próxima alteração.",
-      "notesClosed": "As notas estão na gravação."
+      "notesClosed": "As notas estão na gravação.",
+      "askedHint": "Aguardando a resposta da pessoa que enviou o bot.",
+      "declinedHint": "Seu pedido foi recusado. Você não receberá a gravação.",
+      "unansweredHint": "Seu pedido terminou sem resposta."
     },
     "untitled": "Reunião do {{platform}}",
     "leaveConfirm": {
@@ -5129,7 +5161,10 @@
       "processing": "Processando",
       "done": "Concluído",
       "failed": "Falhou",
-      "unknown": "Estado desconhecido"
+      "unknown": "Estado desconhecido",
+      "asked": "Aguardando resposta",
+      "declined": "Recusado",
+      "unanswered": "Sem resposta"
     },
     "failure": {
       "notAdmitted": "Não foi admitido na reunião",
@@ -5155,7 +5190,31 @@
       "unsupported_host": "Links deste serviço não são compatíveis.",
       "provider_error": "O serviço de bots de reunião não respondeu. Tente novamente mais tarde.",
       "generic": "Não foi possível iniciar o bot.",
-      "network": "Sem conexão com o servidor."
+      "network": "Sem conexão com o servidor.",
+      "bot_ask_first": "Já há um bot nesta reunião.",
+      "bot_request_waiting": "Você já pediu a gravação desta reunião.",
+      "bot_request_declined": "Seu pedido da gravação desta reunião foi recusado.",
+      "bot_request_answered": "Este pedido já foi respondido ou retirado."
+    },
+    "ask": "Pedir a gravação",
+    "askHelp": "Você pode pedir a gravação. A pessoa que enviou o bot decide se você a recebe.",
+    "asked": "Você pediu a gravação.",
+    "withdraw": "Retirar",
+    "question": {
+      "text": "{{name}} pede a gravação",
+      "group": "Pedidos de gravações",
+      "accept": "Aceitar",
+      "decline": "Recusar",
+      "accepted": "{{name}} recebe a gravação.",
+      "declined": "{{name}} não recebe a gravação.",
+      "count": "Pedidos: {{count}}"
+    },
+    "people": {
+      "title": "Outras pessoas",
+      "accepted": "Recebe a gravação",
+      "asked": "Pede a gravação",
+      "declined": "Recusado",
+      "unanswered": "Sem resposta"
     }
   },
   "meetingCalendar": {
@@ -5207,7 +5266,9 @@
       "notAccepted": "Sem bot: convite não aceito",
       "noLink": "Sem link de reunião",
       "seriesPaused": "Pausada: o bot não foi admitido três vezes seguidas",
-      "retrying": "O bot ainda não conseguiu entrar; o Speakr tenta de novo"
+      "retrying": "O bot ainda não conseguiu entrar; o Speakr tenta de novo",
+      "waiting": "Aguardando resposta",
+      "mayLackBot": "Talvez não haja bot disponível: outras reuniões no mesmo horário"
     },
     "state": {
       "sent": "Bot enviado",
@@ -5219,7 +5280,10 @@
     "reason": {
       "late": "o início já tinha passado",
       "bot_removed": "o bot não é mais conhecido",
-      "bot_leaving": "um bot estava saindo da reunião"
+      "bot_leaving": "um bot estava saindo da reunião",
+      "request_waiting": "outra pessoa enviou o bot",
+      "request_declined": "seu pedido da gravação foi recusado",
+      "request_unanswered": "seu pedido da gravação não teve resposta"
     },
     "resume": "Retomar a série",
     "loadError": "Não foi possível carregar o calendário.",

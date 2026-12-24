@@ -11,6 +11,7 @@ from src.models import (
     AuditEvent, CalendarConnection, CalendarMeeting, CalendarSeries, MeetingBot, MeetingBotRequest, ProcessingJob,
     Recording, RecordingTag, Tag, User, Webhook, WebhookDelivery,
 )
+from src.services import audit
 from src.services.meeting_bots import service as bots
 from tests.shared_bot_support import FakeService
 
@@ -59,6 +60,8 @@ def people():
     yield make
     with app.app_context():
         db.session.rollback()
+        # Ids are given out again: no row of a removed user may arrive later
+        audit.flush()
         for model in (CalendarMeeting, CalendarSeries, CalendarConnection):
             model.query.filter(model.user_id.in_(made)).delete(synchronize_session=False)
         held = [r.bot_id for r in MeetingBotRequest.query.filter(MeetingBotRequest.user_id.in_(made))]

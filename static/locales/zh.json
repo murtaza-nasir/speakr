@@ -1016,7 +1016,9 @@
       "testOk": "已连接到会议机器人服务。",
       "testFailed": "会议机器人服务没有响应。",
       "canUse": "可以使用机器人录制会议",
-      "canUseHelp": "默认关闭。每个机器人都会占用服务器资源并录制他人。"
+      "canUseHelp": "默认关闭。每个机器人都会占用服务器资源并录制他人。",
+      "forecastInstance": "{{time}}：{{needed}} 场会议同时需要机器人，而上限为 {{allowed}}。",
+      "forecastUser": "{{time}}：一位用户有 {{needed}} 场会议同时需要机器人，而每位用户的上限为 {{allowed}}。"
     }
   },
   "adminJobs": {
@@ -1384,6 +1386,25 @@
       "public_link": "公开链接",
       "system": "系统",
       "anonymous": "未登录"
+    },
+    "names": {
+      "meeting_bot_created": "已派出会议机器人",
+      "meeting_bot_joined": "加入了会议机器人请求",
+      "meeting_bot_asked": "请求获取会议机器人的录音",
+      "meeting_bot_accepted": "已同意会议录音请求",
+      "meeting_bot_declined": "已拒绝会议录音请求",
+      "meeting_bot_withdrawn": "已撤回会议录音请求",
+      "meeting_bot_refused": "未派出会议机器人：{{reason}}",
+      "meeting_bot_released": "已离开会议，机器人留在会议中",
+      "meeting_bot_left": "已让会议机器人离开",
+      "meeting_bot_failed": "会议机器人已结束，没有录音"
+    },
+    "reasons": {
+      "limit_user": "已达到每位用户的上限",
+      "limit_instance": "已达到服务器上限",
+      "quota": "存储配额已用完",
+      "budget": "转录预算已用完",
+      "provider_error": "机器人服务未响应或已拒绝"
     }
   },
   "asrEditor": {
@@ -2976,7 +2997,10 @@
     "transcriptionBudgetWarning": "您本月的转录预算已使用超过 80%。用完后，新录音在下月初之前不会被转录。",
     "transcriptionBudgetReached": "您本月的转录预算已用完。新录音在下月初之前不会被转录。请向管理员申请更多。",
     "recordingShared": "{{name}} 与您共享了“{{title}}”。",
-    "recordingsShared": "{{name}} 与您共享了 {{count}} 个录音。"
+    "recordingsShared": "{{name}} 与您共享了 {{count}} 个录音。",
+    "meetingBotAsked": "{{name}} 请求获取您的 {{platform}} 会议录音。您可以在处理队列中答复。",
+    "meetingBotAccepted": "您对 {{platform}} 会议录音的请求已获同意。",
+    "meetingBotDeclined": "您对 {{platform}} 会议录音的请求已被拒绝。"
   },
   "preferences": {
     "keyboard": "键盘",
@@ -4531,7 +4555,12 @@
       "calendar_meeting_not_found": "此会议不在您的日历列表中。",
       "invalid_calendar_mode": "未知的会议选择。",
       "invalid_calendar_keyword": "关键词最多 50 个字符。",
-      "invalid_calendar_choice": "会议的选择必须是 auto、on 或 off。"
+      "invalid_calendar_choice": "会议的选择必须是 auto、on 或 off。",
+      "bot_ask_first": "此会议中已有一个机器人。",
+      "bot_request_waiting": "您已请求过此会议的录音。",
+      "bot_request_declined": "您对此会议录音的请求已被拒绝。",
+      "bot_request_answered": "此请求已被答复或撤回。",
+      "invalid_answer": "答复必须是同意或拒绝。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -5112,7 +5141,10 @@
       "notesSaving": "正在保存…",
       "notesSaved": "已保存",
       "notesError": "无法保存笔记。下次更改时将再次保存。",
-      "notesClosed": "笔记已在录音中。"
+      "notesClosed": "笔记已在录音中。",
+      "askedHint": "正在等待派出机器人的人答复。",
+      "declinedHint": "您的请求已被拒绝。您不会收到录音。",
+      "unansweredHint": "您的请求已结束，未获答复。"
     },
     "untitled": "{{platform}} 会议",
     "leaveConfirm": {
@@ -5129,7 +5161,10 @@
       "processing": "正在处理",
       "done": "已完成",
       "failed": "失败",
-      "unknown": "未知状态"
+      "unknown": "未知状态",
+      "asked": "等待答复",
+      "declined": "已拒绝",
+      "unanswered": "未答复"
     },
     "failure": {
       "notAdmitted": "未被准许加入会议",
@@ -5155,7 +5190,31 @@
       "unsupported_host": "不支持此服务的链接。",
       "provider_error": "会议机器人服务没有响应。请稍后再试。",
       "generic": "无法启动机器人。",
-      "network": "无法连接服务器。"
+      "network": "无法连接服务器。",
+      "bot_ask_first": "此会议中已有一个机器人。",
+      "bot_request_waiting": "您已请求过此会议的录音。",
+      "bot_request_declined": "您对此会议录音的请求已被拒绝。",
+      "bot_request_answered": "此请求已被答复或撤回。"
+    },
+    "ask": "请求获取录音",
+    "askHelp": "您可以请求获取录音。是否提供由派出机器人的人决定。",
+    "asked": "您已请求获取录音。",
+    "withdraw": "撤回",
+    "question": {
+      "text": "{{name}} 请求获取录音",
+      "group": "录音请求",
+      "accept": "同意",
+      "decline": "拒绝",
+      "accepted": "{{name}} 将收到录音。",
+      "declined": "{{name}} 不会收到录音。",
+      "count": "请求：{{count}}"
+    },
+    "people": {
+      "title": "其他人",
+      "accepted": "将收到录音",
+      "asked": "请求获取录音",
+      "declined": "已拒绝",
+      "unanswered": "未答复"
     }
   },
   "meetingCalendar": {
@@ -5207,7 +5266,9 @@
       "notAccepted": "无机器人：尚未接受邀请",
       "noLink": "没有会议链接",
       "seriesPaused": "已暂停：机器人连续三次未被允许进入",
-      "retrying": "机器人尚未能加入；Speakr 正在重试"
+      "retrying": "机器人尚未能加入；Speakr 正在重试",
+      "waiting": "等待答复",
+      "mayLackBot": "可能没有可用的机器人：同一时间有其他会议"
     },
     "state": {
       "sent": "已派出机器人",
@@ -5219,7 +5280,10 @@
     "reason": {
       "late": "开始时间已过",
       "bot_removed": "该机器人已不存在",
-      "bot_leaving": "机器人当时正在离开会议"
+      "bot_leaving": "机器人当时正在离开会议",
+      "request_waiting": "机器人由他人派出",
+      "request_declined": "您的录音请求已被拒绝",
+      "request_unanswered": "您的录音请求未获答复"
     },
     "resume": "恢复系列会议",
     "loadError": "无法加载日历。",

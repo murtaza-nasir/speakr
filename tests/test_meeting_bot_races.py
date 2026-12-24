@@ -17,18 +17,23 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import CalendarMeeting, InternalShare, MeetingBot, MeetingBotRequest, ProcessingJob, Recording, User
+from src.models import AuditEvent, InternalShare, MeetingBot, MeetingBotRequest, ProcessingJob, Recording, User
+from src.services import audit
 from src.services.meeting_bots import delivery, service
 from src.services.meeting_bots.base import BotStatus, ProviderError
+from src.services.meeting_bots.invitation import invitation_hash
 from src.services.meeting_bots.platforms import meeting_identity
 from tests.shared_bot_fixtures import fake, meeting_audio, people  # noqa: F401
-from tests.shared_bot_support import Behind, meet_url, post_bot, together
+from tests.shared_bot_support import Behind, invite, invite_once, meet_url, together
 
 ROUNDS = 6
 
 
-def _ask(uid, url, **data):
-    """ask() as the user, outside a request: (bot id, joined) or the code of the refusal."""
+def _ask(uid, url, invited=True, **data):
+    """ask() as the user, outside a request: (bot id, joined) or the code of the
+    refusal. The user has the invitation to the meeting unless invited is False."""
+    if invited:
+        invite_once(app, url, uid)
     try:
         bot, joined = service.ask(db.session.get(User, uid), {'url': url, **data})
         return bot.id, joined
@@ -145,6 +150,7 @@ def test_processes_that_ask_at_once_send_one_bot(fake, people, tmp_path):
     env = dict(os.environ, SQLALCHEMY_DATABASE_URI=app.config['SQLALCHEMY_DATABASE_URI'],
                SECRET_KEY=str(app.config['SECRET_KEY']))
     children = []
+    invite(app, url, *uids)
     for uid in uids:
         script = tmp_path / f'child{uid}.py'
         script.write_text(CHILD.format(root=root, uid=uid, url=url))
@@ -236,7 +242,8 @@ def _abandoned(uid, url, minutes):
     then = datetime.utcnow() - timedelta(minutes=minutes)
     bot = MeetingBot(user_id=uid, provider='attendee', platform='google_meet', meeting_url=url, meeting_key=key,
                      meeting_hash=key, bot_name='Speakr recorder', state='joining', started_at=then, created_at=then)
-    bot.requests.append(MeetingBotRequest(user_id=uid, created_at=then))
+    bot.requests.append(MeetingBotRequest(user_id=uid, created_at=then,
+                                          invitation_hash=invitation_hash(f'uid of {key}')))
     db.session.add(bot)
     db.session.commit()
     return bot
@@ -447,13 +454,10 @@ def test_join_against_the_end_of_the_meeting(fake, people):
 
 
 def test_the_owner_is_not_changed_by_an_organizer_who_joins_later(fake, people):
-    from src.services.meeting_bots.meeting_key import meeting_key
     url, first, second = meet_url(), people(), people()
+    invite(app, url, first, second, organizer=second)
     bot_id = _in_meeting(fake, first, url)
     with app.app_context():
-        db.session.add(CalendarMeeting(user_id=second, event_id='e', series_key='s', start_at=datetime.utcnow(),
-                                       is_organizer=True, meeting_key=meeting_key(url)))
-        db.session.commit()
         _end(fake, bot_id)
         assert _ask(second, url, join=True) == (bot_id, True)
         main = db.session.get(Recording, db.session.get(MeetingBot, bot_id).recording_id)
@@ -501,3 +505,103 @@ def test_a_bot_that_everybody_left_is_not_joined_after_its_end(fake, people):
         _end(fake, bot_id)
         new_id, joined = _ask(second, url, join=True)
         assert not joined and new_id != bot_id
+
+
+# --- A question against the rest -----------------------------------------------------------------
+
+def _question(fake, people, holders=1):
+    """A bot in a meeting with a user who asks: (bot id, holders, the user, the question)."""
+    url, uids, other = meet_url(), [people() for _ in range(holders)], people()
+    bot_id = _in_meeting(fake, uids[0], url)
+    with app.app_context():
+        for uid in uids[1:]:
+            assert _ask(uid, url, join=True) == (bot_id, True)
+        assert _ask(other, url, invited=False, join=True) == (bot_id, False)
+        return bot_id, uids, other, MeetingBotRequest.query.filter_by(bot_id=bot_id, user_id=other).one().id
+
+
+def _answers(uid, bot_id, question, accept):
+    try:
+        service.answer(db.session.get(User, uid), bot_id, question, accept)
+        return 'accepted' if accept else 'declined'
+    except service.MeetingBotRefused as e:
+        return e.code
+
+
+def _status(bot_id, uid):
+    db.session.expire_all()
+    request = MeetingBotRequest.query.filter_by(bot_id=bot_id, user_id=uid).first()
+    return request.status if request is not None else None
+
+
+def _has_recording(bot_id, uid):
+    recording_id = db.session.get(MeetingBot, bot_id).recording_id
+    return InternalShare.query.filter_by(recording_id=recording_id, shared_with_user_id=uid).count()
+
+
+def test_accept_against_the_end_of_the_meeting(fake, people):
+    for _ in range(ROUNDS * 2):
+        bot_id, (sender,), other, question = _question(fake, people)
+        _, answered = together(app, lambda: _end(fake, bot_id), lambda: _answers(sender, bot_id, question, True))
+        assert answered == 'accepted'
+        with app.app_context():
+            assert _status(bot_id, other) == 'accepted' and _has_recording(bot_id, other) == 1
+            assert Recording.query.filter(Recording.user_id.in_([sender, other])).count() == 1
+
+
+def test_an_accept_that_waits_for_the_decision_gives_a_share(fake, people, monkeypatch):
+    """The answer starts while the recordings are being created."""
+    bot_id, (sender,), other, question = _question(fake, people)
+    started = []
+    real = delivery.decide
+
+    def decide(bot):
+        recordings = real(bot)
+        db.session.flush()
+        started.append(Behind(app, lambda: _answers(sender, bot_id, question, True)))
+        assert started[0].running()
+        return recordings
+
+    monkeypatch.setattr(delivery, 'decide', decide)
+    with app.app_context():
+        _end(fake, bot_id)
+        assert started[0].wait() == 'accepted' and _has_recording(bot_id, other) == 1
+
+
+def test_accept_against_decline_of_two_holders(fake, people):
+    for _ in range(ROUNDS * 2):
+        bot_id, (sender, *others), other, question = _question(fake, people, holders=3)
+        with app.app_context():
+            assert _leave(sender, bot_id) is True
+        results = together(app, lambda: _answers(others[0], bot_id, question, True),
+                           lambda: _answers(others[1], bot_id, question, False))
+        assert results in (['accepted', 'bot_request_answered'], ['bot_request_answered', 'declined'])
+        with app.app_context():
+            _end(fake, bot_id)
+            assert _status(bot_id, other) == ('accepted' if results[0] == 'accepted' else 'declined')
+            assert _has_recording(bot_id, other) == (1 if results[0] == 'accepted' else 0)
+            audit.flush()
+            assert AuditEvent.query.filter(AuditEvent.target_user_id == other, AuditEvent.event.in_(
+                ['meeting_bot.accepted', 'meeting_bot.declined'])).count() == 1
+
+
+def test_withdraw_against_accept(fake, people):
+    def withdraw():
+        return service.leave(db.session.get(User, other), bot_id) is None
+
+    for _ in range(ROUNDS * 2):
+        bot_id, (sender,), other, question = _question(fake, people)
+        withdrawn, answered = together(app, withdraw, lambda: _answers(sender, bot_id, question, True))
+        with app.app_context():
+            assert (withdrawn, answered) in ((True, 'bot_request_answered'), (False, 'accepted'))
+            assert _status(bot_id, other) == (None if withdrawn else 'accepted')
+            _end(fake, bot_id)
+            assert _has_recording(bot_id, other) == (0 if withdrawn else 1)
+
+
+def test_of_two_questions_at_once_of_one_user_one_is_stored(fake, people):
+    for _ in range(ROUNDS):
+        url, sender, other = meet_url(), people(), people()
+        bot_id = _in_meeting(fake, sender, url)
+        results = together(app, *[lambda: _ask(other, url, invited=False, join=True)] * 3)
+        assert sorted(map(str, results)) == sorted(map(str, [(bot_id, False)] + ['bot_request_waiting'] * 2))
