@@ -960,6 +960,113 @@ def test_extract_speaker_samples_success(tmp_path):
         assert os.path.exists(p)
 
 
+def _assert_inside_dir(path, directory):
+    base = os.path.realpath(directory)
+    assert os.path.commonpath([base, os.path.realpath(path)]) == base
+
+
+def test_extract_speaker_samples_hostile_labels_stay_inside_output_dir(tmp_path):
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"audio")
+    labels = ["../evil", "a/b", "..\\x"]
+    segments = [
+        {"speaker": label, "start_time": i * 6.0, "end_time": i * 6.0 + 5.0}
+        for i, label in enumerate(labels)
+    ]
+
+    def fake_run(cmd, **kwargs):
+        with open(cmd[-1], "wb") as f:
+            f.write(b"sample")
+        return completed(returncode=0)
+
+    with mock.patch("subprocess.run", side_effect=fake_run) as run, \
+         mock.patch.object(ac, "get_audio_duration_ffprobe", return_value=5.0):
+        out = extract_speaker_samples(str(audio), segments, str(tmp_path))
+
+    assert set(out.keys()) == set(labels)
+    for call in run.call_args_list:
+        _assert_inside_dir(call.args[0][-1], tmp_path)
+    for index, label in enumerate(sorted(labels)):
+        _assert_inside_dir(out[label], tmp_path)
+        assert os.path.basename(out[label]) == f"speaker_sample_{index}.mp3"
+        assert os.path.exists(out[label])
+
+
+@pytest.mark.parametrize("actual_duration", [0.5, 11.0])
+def test_extract_speaker_samples_hostile_labels_removal_stays_inside_output_dir(tmp_path, actual_duration):
+    # 0.5s is below the minimum and 11.0s is above the maximum, so both
+    # removal branches run for every hostile label.
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"audio")
+    labels = ["../evil", "a/b", "..\\x"]
+    segments = [
+        {"speaker": label, "start_time": i * 6.0, "end_time": i * 6.0 + 5.0}
+        for i, label in enumerate(labels)
+    ]
+
+    def fake_run(cmd, **kwargs):
+        with open(cmd[-1], "wb") as f:
+            f.write(b"sample")
+        return completed(returncode=0)
+
+    with mock.patch("subprocess.run", side_effect=fake_run) as run, \
+         mock.patch.object(ac, "get_audio_duration_ffprobe", return_value=actual_duration), \
+         mock.patch("os.remove") as mock_remove:
+        out = extract_speaker_samples(str(audio), segments, str(tmp_path))
+
+    assert out == {}
+    assert mock_remove.call_count == len(labels)
+    for call in run.call_args_list:
+        _assert_inside_dir(call.args[0][-1], tmp_path)
+    for call in mock_remove.call_args_list:
+        _assert_inside_dir(call.args[0], tmp_path)
+        assert os.path.basename(call.args[0]).startswith("speaker_sample_")
+
+
+def test_extract_speaker_samples_normal_labels_use_indexed_filenames(tmp_path):
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"audio")
+    labels = ["Alice", "Bob", "Carol"]
+    segments = [
+        {"speaker": label, "start_time": i * 6.0, "end_time": i * 6.0 + 5.0}
+        for i, label in enumerate(labels)
+    ]
+
+    def fake_run(cmd, **kwargs):
+        with open(cmd[-1], "wb") as f:
+            f.write(b"sample")
+        return completed(returncode=0)
+
+    with mock.patch("subprocess.run", side_effect=fake_run), \
+         mock.patch.object(ac, "get_audio_duration_ffprobe", return_value=5.0):
+        out = extract_speaker_samples(str(audio), segments, str(tmp_path))
+
+    assert set(out.keys()) == set(labels)
+    assert len(set(out.values())) == len(labels)
+    for index, label in enumerate(sorted(labels)):
+        _assert_inside_dir(out[label], tmp_path)
+        assert os.path.basename(out[label]) == f"speaker_sample_{index}.mp3"
+        assert os.path.exists(out[label])
+
+
+def test_extract_speaker_samples_path_outside_output_dir_is_refused(tmp_path):
+    samples_dir = tmp_path / "samples"
+    samples_dir.mkdir()
+    outside = tmp_path / "outside.mp3"
+    outside.write_bytes(b"outside")
+    os.symlink(outside, samples_dir / "speaker_sample_0.mp3")
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"audio")
+    segments = [{"speaker": "A", "start_time": 1.0, "end_time": 6.0}]
+
+    with mock.patch("subprocess.run") as run:
+        out = extract_speaker_samples(str(audio), segments, str(samples_dir))
+
+    assert out == {}
+    run.assert_not_called()
+    assert outside.read_bytes() == b"outside"
+
+
 def test_extract_speaker_samples_object_segments(tmp_path):
     audio = tmp_path / "a.mp3"
     audio.write_bytes(b"audio")

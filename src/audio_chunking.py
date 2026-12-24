@@ -1201,13 +1201,29 @@ def extract_speaker_samples(
     # Apply the provider's limit after excluding speakers with no clean clip.
     sorted_speakers = sorted(windows)[:max_speakers]
     logger.info(f"Extracting samples for {len(sorted_speakers)} speakers: {sorted_speakers}")
+
+    # The speaker label is provider-controlled and stays a dictionary key
+    # only. File names come from enumeration order, so a label containing
+    # path separators or parent segments cannot steer a path. Containment
+    # is checked again before removal, in case the sample path was
+    # replaced after ffmpeg wrote it.
+    def _inside_output_dir(path):
+        try:
+            base = os.path.realpath(output_dir)
+            return os.path.commonpath([base, os.path.realpath(path)]) == base
+        except (ValueError, OSError):
+            return False
+
     speaker_samples = {}
-    for speaker in sorted_speakers:
+    for index, speaker in enumerate(sorted_speakers):
         start, best_duration = windows[speaker]
 
         # Extract the audio sample using ffmpeg
-        sample_filename = f"speaker_{speaker}_sample.mp3"
+        sample_filename = f"speaker_sample_{index}.mp3"
         sample_path = os.path.join(output_dir, sample_filename)
+        if not _inside_output_dir(sample_path):
+            logger.error(f"Refusing sample path outside output directory for speaker {speaker}")
+            continue
 
         try:
             cmd = [
@@ -1237,11 +1253,17 @@ def extract_speaker_samples(
 
                     if actual_duration < OPENAI_MIN_DURATION:
                         logger.warning(f"Sample for speaker {speaker} too short ({actual_duration:.2f}s < {OPENAI_MIN_DURATION}s), skipping")
-                        os.remove(sample_path)
+                        if _inside_output_dir(sample_path):
+                            os.remove(sample_path)
+                        else:
+                            logger.error(f"Refusing to remove sample path outside output directory for speaker {speaker}")
                         continue
                     elif actual_duration > OPENAI_MAX_DURATION:
                         logger.warning(f"Sample for speaker {speaker} too long ({actual_duration:.2f}s > {OPENAI_MAX_DURATION}s), skipping")
-                        os.remove(sample_path)
+                        if _inside_output_dir(sample_path):
+                            os.remove(sample_path)
+                        else:
+                            logger.error(f"Refusing to remove sample path outside output directory for speaker {speaker}")
                         continue
 
                 speaker_samples[speaker] = sample_path
