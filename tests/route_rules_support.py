@@ -788,9 +788,11 @@ def open_people():
             "sub": user.sso_subject, "exp": (datetime.now() + timedelta(minutes=5)).timestamp()})
 
     folder = tempfile.mkdtemp(prefix="speakr_routes_")
+    exports = os.path.join(folder, "exports")
     with ExitStack() as stack:
         stack.callback(shutil.rmtree, folder, True)
         stack.enter_context(patch.dict(os.environ, ENVIRONMENT))
+        stack.enter_context(patch("src.file_exporter.AUTO_EXPORT_DIR", exports))
         stack.enter_context(patch.dict(app.config, WTF_CSRF_ENABLED=True, UPLOAD_FOLDER=folder))
         for name, value in CONSTANTS.items():
             stack.enter_context(patch(name, value, create=True))
