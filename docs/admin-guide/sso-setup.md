@@ -12,7 +12,7 @@ An LDAP directory or Active Directory is connected either through an OIDC provid
 
 ## Required environment variables
 
-Set these variables (see `config/env.sso.example`):
+Set these variables (see section 17 of the reference, `config/env.example`; `config/env.sso.example` is a merge-only supplement):
 
 ```
 ENABLE_SSO=true

@@ -1,11 +1,11 @@
 """The published environment configuration (#738).
 
-config/env.example documents every environment variable the code reads,
-and nothing else. Its active assignments are the starting configuration of
-config/env.transcription.example, so a new install behaves the same whichever
-of the two it copies. The provider templates are working templates, and none
-of the files ships an administrator password. The email and SSO files are
-merge-only fragments of env.example.
+config/env.example is the reference: it documents every
+environment variable the code reads, and nothing else. Its active assignments
+are the starting configuration, and the same values are set in the supplement
+config/env.transcription.example. The supplement files stay usable by the old
+download URLs, and none of the files ships an administrator password. The
+email, SSO and LDAP files are merge-only supplements to env.example.
 """
 
 import os
@@ -17,7 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TEMPLATES = ("config/env.transcription.example", "config/env.asr.example",
              "config/env.whisper.example", "config/env.whisperx.example")
-FRAGMENTS = ("config/env.email.example", "config/env.sso.example")
+MERGE_ONLY_SUPPLEMENTS = ("config/env.email.example", "config/env.sso.example",
+             "config/env.ldap.example")
 
 # Documented names the code does not spell out as one string literal.
 DOCUMENTED_ELSEWHERE = {
@@ -134,7 +135,7 @@ def test_registration_is_closed_and_no_admin_password_ships():
 
 def test_no_file_shows_a_shared_admin_password():
     for path in ("config/env.example", "README.md", "docs/getting-started.md",
-                 "docs/getting-started/installation.md") + TEMPLATES + FRAGMENTS:
+                 "docs/getting-started/installation.md") + TEMPLATES + MERGE_ONLY_SUPPLEMENTS:
         assert "changeme" not in _read(path), path
 
 
@@ -178,9 +179,9 @@ def test_the_asr_recipes():
             assert name in joined, (b[0], name)
 
 
-def test_the_fragments_are_merge_only_parts_of_env_example():
+def test_the_merge_only_supplements_are_parts_of_env_example():
     documented = _names(_read("config/env.example"))
-    for path in FRAGMENTS:
+    for path in MERGE_ONLY_SUPPLEMENTS:
         text = _read(path)
         assert "merge-only" in text.lower(), path
         assert _active(text) == {}, path

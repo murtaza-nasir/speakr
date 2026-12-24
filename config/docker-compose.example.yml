@@ -16,22 +16,23 @@ services:
     # 1. Copy this file to your project root:
     #    cp config/docker-compose.example.yml docker-compose.yml
     #
-    # 2. Copy the unified transcription config (RECOMMENDED):
+    # 2. Copy the environment configuration:
     #    cp config/env.example .env
+    #
+    #    config/env.example is the reference for every setting.
+    #    Provider presets are the recipes in its section 9. The other
+    #    config/env.*.example files are supplements only; do not copy them
+    #    as a .env.
     #
     #    This supports all providers with auto-detection:
     #    - OpenAI GPT-4o with diarization (set TRANSCRIPTION_MODEL=gpt-4o-transcribe-diarize)
-    #    - Self-hosted ASR/WhisperX (set ASR_BASE_URL=http://your-asr:9000)
+    #    - Self-hosted ASR/WhisperX (set ASR_BASE_URL=http://your-asr:9000, and ASR_API_KEY
+    #      only when the service requires a key)
     #    - Legacy Whisper (set TRANSCRIPTION_MODEL=whisper-1)
     #
-    #    config/env.example lists the settings. Provider templates:
-    #    - config/env.whisper.example        - Standard Whisper API
-    #    - config/env.whisperx.example       - WhisperX with voice profiles
-    #    - config/env.asr.example            - Basic ASR with diarization
-    #    - config/env.transcription.example  - Transcription connectors only
-    #
     # 3. Edit the .env file to add your API keys:
-    #    - TRANSCRIPTION_API_KEY (for OpenAI) or ASR_BASE_URL (for self-hosted)
+    #    - TRANSCRIPTION_API_KEY (for OpenAI), ASR_BASE_URL (for self-hosted), or ASR_API_KEY
+    #      (only when the ASR service requires a key)
     #    - TEXT_MODEL_API_KEY for summaries, titles, and chat (not needed for a local server without a key)
     #
     # 4. Start Speakr:

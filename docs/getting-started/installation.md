@@ -105,13 +105,13 @@ The restart policy `unless-stopped` ensures Speakr automatically starts after sy
 
 ### Step 3: Environment Configuration
 
-The environment configuration is where you tell Speakr which AI services to use and how to connect to them. Download the appropriate environment template based on your transcription service choice. This template contains all the configuration variables with helpful comments explaining each setting.
+The environment configuration is where you tell Speakr which AI services to use and how to connect to them. Whatever transcription service you choose, start from `config/env.example`: it is the reference and contains all the configuration variables with helpful comments explaining each setting. The provider presets are the recipes in its section 9; the other `config/env.*.example` files are supplements only and are never a starting `.env`.
 
 #### For OpenAI with Speaker Diarization (Cloud-Based)
 
 If you don't want to self-host a transcription service, the easiest way to get speaker diarization is using OpenAI's `gpt-4o-transcribe-diarize` model. This requires only an OpenAI API key—no additional containers needed.
 
-Download the unified transcription configuration template:
+Download the environment reference (`config/env.example`):
 
 ```bash
 wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
@@ -156,8 +156,10 @@ Many current models reason before they answer, which makes summaries and titles 
 The legacy Whisper API (without diarization) uses the configuration below. OpenAI shuts down `whisper-1` on 26 February 2027, so change `TRANSCRIPTION_MODEL` to `gpt-transcribe` before then.
 
 ```bash
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.whisper.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
+
+Start from `config/env.example` and apply the `openai_whisper` recipe in its section 9.
 
 Configure the transcription service:
 
@@ -182,7 +184,7 @@ For the best transcription and diarization quality, self-hosting an ASR service 
     - Returns speaker embeddings for voice profile identification
     - Better timestamp alignment between speakers and words
     - **Required for:** Voice profiles, automatic speaker recognition, speaker embeddings
-    - **Environment file:** `config/env.whisperx.example`
+    - **Environment file:** `config/env.example` (asr_endpoint recipe)
     - **Required setting:** `ASR_RETURN_SPEAKER_EMBEDDINGS=true` to enable voice profile features
 
 2. **OpenAI Whisper ASR Webservice** - For basic speaker diarization without voice profiles
@@ -191,7 +193,7 @@ For the best transcription and diarization quality, self-hosting an ASR service 
     - Simpler setup, less resource intensive
     - **Supports:** Basic speaker identification (Speaker 1, Speaker 2, etc.)
     - **Does not support:** Voice profiles, speaker embeddings, automatic speaker recognition
-    - **Environment file:** `config/env.asr.example`
+    - **Environment file:** `config/env.example` (asr_endpoint recipe)
     - **Note:** Do not set `ASR_RETURN_SPEAKER_EMBEDDINGS=true` with this service as it will cause errors
 
 3. **OpenASR** - Local server with diarization and, from openasr#379 onward, speaker embeddings
@@ -208,14 +210,10 @@ For the best transcription and diarization quality, self-hosting an ASR service 
 
 > **Important:** Before proceeding with this configuration, you'll need to set up one of the ASR service containers. See [Running ASR Service for Speaker Diarization](#running-asr-service-for-speaker-diarization) for complete instructions on deploying both containers together or separately.
 
-Download the appropriate ASR configuration template:
+Download the environment configuration once, whichever ASR service you chose, and apply the `asr_endpoint` recipe in section 9 of `config/env.example`:
 
 ```bash
-# For WhisperX ASR Service (with voice profiles):
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.whisperx.example -O .env
-
-# OR for basic ASR (without voice profiles):
-wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.asr.example -O .env
+wget https://raw.githubusercontent.com/murtaza-nasir/speakr/master/config/env.example -O .env
 ```
 
 The ASR configuration tells Speakr where to find your ASR service. Simply set the base URL and Speakr will automatically detect ASR mode:
@@ -223,6 +221,7 @@ The ASR configuration tells Speakr where to find your ASR service. Simply set th
 ```bash
 # For WhisperX ASR Service:
 ASR_BASE_URL=http://whisperx-asr:9000
+# ASR_API_KEY=the_key_of_the_service  # only when the service requires a key
 
 # OR for basic ASR Webservice:
 ASR_BASE_URL=http://whisper-asr:9000
@@ -772,6 +771,10 @@ services:
       - COMPUTE_TYPE=float16
       - BATCH_SIZE=16
       - HF_TOKEN=your_huggingface_token_here
+      # Optional: require a key on this service (0.5.3 or later), and set the same
+      # value as ASR_API_KEY in Speakr's .env. See the API key section of the
+      # WhisperX setup guide.
+      # - API_KEY=long-random-value
       # Store all Hugging Face downloads (including the pyannote diarization
       # model) in the cache volume below. Without this, the diarization model
       # is cached inside the container filesystem and is lost whenever the
@@ -824,6 +827,7 @@ volumes:
 In Speakr's `.env` file:
 ```bash
 ASR_BASE_URL=http://whisperx-asr:9000
+# ASR_API_KEY=the_key_of_the_service  # only when the service requires a key
 ```
 
 > **Note for Mac users:** GPU passthrough doesn't work on macOS due to Docker's architecture. Use CPU mode by setting `DEVICE=cpu` and `COMPUTE_TYPE=float32` in the environment variables. The ASR service will use CPU processing, which is slower but fully functional.

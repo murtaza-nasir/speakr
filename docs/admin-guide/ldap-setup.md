@@ -22,7 +22,7 @@ The same check is behind the sign-in form of the web app and the sign-in of the 
 
 ## Settings
 
-Set the variables in `.env` (see `config/env.ldap.example`) and restart Speakr. A line in the log at startup says whether LDAP sign-in is on, and names each setting that keeps it off or that is unsafe.
+Set the variables in `.env` (see section 21 of the reference, `config/env.example`; `config/env.ldap.example` is a merge-only supplement) and restart Speakr. A line in the log at startup says whether LDAP sign-in is on, and names each setting that keeps it off or that is unsafe.
 
 | Variable | Default | Meaning |
 |---|---|---|

@@ -89,7 +89,7 @@ Docker 20.10 and Docker Compose 2.0 or later are required, on a 64-bit Intel, AM
    | Variable | Value |
    |---|---|
    | `ADMIN_PASSWORD` | Password of the first administrator account. Registration is turned off in the template, so nobody can sign in without this account. |
-   | `TRANSCRIPTION_API_KEY` or `ASR_BASE_URL` | API key of a cloud transcription service, or the address of a self-hosted service |
+   | `TRANSCRIPTION_API_KEY` or `ASR_BASE_URL` | API key of a cloud transcription service, or the address of a self-hosted service. `ASR_API_KEY` is also set if the self-hosted service requires a key. |
    | `TEXT_MODEL_API_KEY` | API key for summaries, titles and chat, for example from OpenRouter or OpenAI. A key is not required for a local model server without authentication. |
 
 3. Start Speakr and open `http://localhost:8899`:
