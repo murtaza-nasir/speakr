@@ -3654,10 +3654,8 @@ def add_tag_to_recording(recording_id):
             return refusal
 
         if RecordingTag.query.filter_by(recording_id=recording_id, tag_id=tag.id).first():
-            # The owner may take over a tag that someone else put on, and
-            # agree to its current share settings
-            if is_owner(recording, current_user) and adopt_tag(recording, tag,
-                                                               sharing_enabled=_self.ENABLE_INTERNAL_SHARING):
+            # The owner may take over a tag that someone else put on
+            if is_owner(recording, current_user) and adopt_tag(recording, tag):
                 db.session.commit()
                 return jsonify({'success': True, 'recording': _web_recording(recording), 'tag': tag.to_dict()})
             return jsonify(api_error('tag_already_on_recording')), 400

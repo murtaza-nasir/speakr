@@ -54,11 +54,24 @@ def share_targets(recording, tag, require_completed=True, sharing_enabled=None):
     return [m for m in targets if m.user_id not in revoked]
 
 
-def readded_targets(recording, tag, sharing_enabled=None):
-    """Group memberships the recording would be shared with if its owner put
-    tag, which it has already, on it again: by the tag's current settings,
-    and with those whose share the owner had revoked (lift_limits)."""
-    return _without_share(recording, group_share_members(tag, sharing_enabled=sharing_enabled))
+def gaining_members(recording, tag, *, by_owner, sharing_enabled=None):
+    """The ids of the people who get more access to recording when tag, which it
+    does not have, is put on it, now or when processing completes: a share,
+    editing on a share the group gives, or, when the recording's owner puts it
+    on, the end of a limit (lift_limits)."""
+    from src.models import InternalShare
+    from src.services.auto_shares import AUTO_SOURCES, limited_members, member_limits
+    more = limited_members(recording, tag) if by_owner else set()
+    members = group_share_members(tag, sharing_enabled=sharing_enabled)
+    if not members:
+        return more
+    more |= {m.user_id for m in share_targets(recording, tag, require_completed=False,
+                                              sharing_enabled=sharing_enabled)}
+    admins = {m.user_id for m in members if m.role == 'admin'} - set(member_limits(recording.id))
+    view_only = db.session.query(InternalShare.shared_with_user_id).filter(
+        InternalShare.recording_id == recording.id, InternalShare.source_type.in_(AUTO_SOURCES),
+        InternalShare.can_edit.isnot(True))
+    return more | {uid for (uid,) in view_only if uid in admins}
 
 
 def _without_share(recording, members):
