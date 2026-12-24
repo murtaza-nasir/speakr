@@ -55,7 +55,12 @@ def clean_env(ctx, monkeypatch):
     registry = get_registry()
     registry._active_connector = None
     registry._connector_name = ""
-    return monkeypatch
+    yield monkeypatch
+    # The connector of this environment does not stay for the next test file
+    registry._active_connector = None
+    registry._connector_name = ""
+
+
 def _user():
     suffix = uuid.uuid4().hex[:8]
     user = User(username=f"rt_{suffix}", email=f"rt_{suffix}@local.test",

@@ -111,6 +111,8 @@ class Service:
 def fast(monkeypatch):
     monkeypatch.setattr(asr, '_sleep', lambda seconds: None)
     monkeypatch.delenv('ASR_ASYNC_JOBS', raising=False)
+    yield
+    get_registry()._active_connector = None
 
 
 @pytest.fixture
