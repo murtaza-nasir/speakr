@@ -330,8 +330,8 @@ def _normalize_config(config, connector_name):
 def _drop_undeclared_secrets(connector_name, config):
     """Remove an api_key or secret_key the connector's schema does not declare.
 
-    The environment config of the WhisperX connector holds ASR_API_KEY, which
-    that connector never sends; it is not a field of the profile.
+    A connector sends only the secrets it declares, so another one in a stored
+    or environment config is not a field of the profile.
     """
     try:
         properties = (_connector_class(connector_name).get_config_schema() or {}).get('properties') or {}
@@ -552,6 +552,29 @@ def runtime_config(profile):
         for field in secret_fields(connector, config) | secret_fields(connector, base):
             config[field] = base.get(field) or ''
     return config
+
+
+def api_keys_for_address(connector_name, base_url):
+    """The API keys configured for exactly this address, without duplicates.
+
+    For a request that has an address and no profile: the removal of a remote
+    job saved on a processing job. The keys of the environment and of every
+    profile with the same connector and address are returned; a key entered
+    for another address never is.
+    """
+    wanted = _normalize_config({'base_url': base_url}, connector_name)
+    configs = [runtime_config(profile) for profile in load_document()['models']
+               if profile.get('connector') == connector_name]
+    try:
+        configs.append(_normalize_config(_environment_config(_registry(), connector_name), connector_name))
+    except Exception as error:  # noqa: BLE001
+        logger.debug('No environment key for %s: %s', connector_name, type(error).__name__)
+    keys = []
+    for config in configs:
+        key = str(config.get('api_key') or '').strip()
+        if key and key not in keys and _same_address({'base_url': config.get('base_url')}, wanted):
+            keys.append(key)
+    return keys
 
 
 def _public_profile(profile, reveal_key=False):
@@ -1016,11 +1039,21 @@ def import_from_environment():
         raise ASRConfigError('No environment-configured ASR provider is available')
     connector = profile['connector']
     document = load_document()
-    wanted = _without_secrets(connector, profile['config'])
+    secrets = secret_fields(connector, profile['config'])
+
+    def settings(config):
+        return {field: value for field, value in (config or {}).items() if field not in secrets}
+
+    def keys(config):
+        # An empty key is the same as none: a profile imported before the
+        # connector had a key field stores no field for it.
+        return {field: config[field] for field in secrets if config.get(field)}
+
+    wanted, wanted_keys = settings(profile['config']), keys(profile['config'])
     for item in document['models']:
         if (item.get('connector') == connector
-                and _without_secrets(connector, item.get('config')) == wanted
-                and runtime_config(item) == profile['config']):
+                and settings(item.get('config')) == wanted
+                and keys(runtime_config(item)) == wanted_keys):
             return ProfileChange(_public_profile(item), (), created=False)
     return create_profile({
         'label': profile['label'],

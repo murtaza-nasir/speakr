@@ -1491,7 +1491,7 @@
                                 <i :class="asrTestError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" class="mr-1"></i>
                                 ${ asrTestMessage }
                             </div>
-                            <div class="flex justify-end gap-2 mt-4 pt-3 border-t border-[var(--border-primary)]">
+                            <div class="flex flex-wrap justify-end gap-2 mt-4 pt-3 border-t border-[var(--border-primary)]">
                                 <button type="button" data-asr-test @click="testAsrForm" class="btn btn--ghost btn--sm" :disabled="asrTesting || asrSaving">
                                     <i :class="asrTesting ? 'fas fa-spinner fa-spin' : 'fas fa-plug'"></i>
                                     <span>${ asrTesting ? t('adminDashboard.testing') : t('adminDashboard.test') }</span>

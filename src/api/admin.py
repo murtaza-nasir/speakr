@@ -2902,6 +2902,7 @@ def _asr_probe_response(probe):
                 'error': 'asr_provider_http_error',
                 'status': probe.status,
                 'detail': probe.message,
+                **({'code': probe.code} if probe.code else {}),
             }), 502
         return jsonify({
             'success': False,

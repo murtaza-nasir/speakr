@@ -62,6 +62,21 @@ def _code(status):
 
 # Known error patterns with user-friendly messages
 ERROR_PATTERNS = [
+    # ServiceKeyError of the WhisperX / ASR endpoint connector. First, so that
+    # nothing else in the text decides. 'code' lets the page show the text in
+    # the language of the interface.
+    {
+        'patterns': [
+            r'transcription service requires an api key',
+            r'transcription service did not accept the api key',
+        ],
+        'title': 'Transcription not available',
+        'message': 'The request was refused by the transcription service.',
+        'guidance': 'An administrator can check the API key of the transcription model in System settings. The recording can be reprocessed afterwards.',
+        'icon': 'fa-key',
+        'type': 'auth',
+        'code': 'service_key',
+    },
     # Explicit no-speech responses from transcription services. The code is
     # anchored so that Whisper's no_speech_prob field does not match. Keep this
     # list in step with parseUnformattedError in static/js/app.modular.js.
@@ -294,6 +309,7 @@ def format_error_for_user(error_text: str) -> Dict:
         - guidance: Actionable suggestion
         - icon: FontAwesome icon class
         - type: Error category
+        - code: Name of the error for a localized text (known patterns only, may be None)
         - technical: Original error (for advanced users/debugging)
         - is_known: Whether this matched a known pattern
     """
@@ -323,6 +339,7 @@ def format_error_for_user(error_text: str) -> Dict:
                     'guidance': pattern_info['guidance'],
                     'icon': pattern_info['icon'],
                     'type': pattern_info['type'],
+                    'code': pattern_info.get('code'),
                     'technical': error_text,
                     'is_known': True
                 }
@@ -415,6 +432,8 @@ def format_error_for_storage(error_text: str) -> str:
         'y': formatted['type'],
         'k': formatted['is_known'],
     }
+    if formatted.get('code'):
+        error_data['c'] = formatted['code']
 
     # Always include the raw technical detail when present, so the UI's
     # "Technical details" panel has something to show even for unknown errors

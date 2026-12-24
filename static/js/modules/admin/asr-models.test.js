@@ -7,6 +7,7 @@ import {
   defaultLabel,
   displayValue,
   envConnectorName,
+  errorDetail,
   fieldLabel,
   formValuesForEdit,
   formValuesFromConfig,
@@ -225,5 +226,21 @@ describe('URL change warning', () => {
     expect(hasStoredSecret(WHISPER, { api_key: '' })).toBe(false);
     expect(hasStoredSecret(WHISPER, { api_key: '***' })).toBe(true);
     expect(hasStoredSecret({ properties: { base_url: { type: 'string' } } }, { base_url: 'x' })).toBe(false);
+  });
+});
+
+describe('errorDetail', () => {
+  const t = (key) => `t:${key}`;
+
+  it('words a known failure code in the language of the interface', () => {
+    expect(errorDetail({ code: 'asr_key_required', detail: 'English' }, t)).toBe('t:adminDashboard.asrKeyRequired');
+    expect(errorDetail({ code: 'asr_key_rejected', detail: 'English' }, t)).toBe('t:adminDashboard.asrKeyRejected');
+    expect(errorDetail({ code: 'asr_redirect', detail: 'English' }, t)).toBe('t:adminDashboard.asrRedirect');
+  });
+
+  it('shows the detail or the error name of any other failure', () => {
+    expect(errorDetail({ detail: 'HTTP 503' }, t)).toBe('HTTP 503');
+    expect(errorDetail({ code: 'other', error: 'asr_provider_unreachable' }, t)).toBe('asr_provider_unreachable');
+    expect(errorDetail(null, t)).toBe('');
   });
 });

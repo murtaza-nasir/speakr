@@ -396,7 +396,9 @@ window.AsrModels = AsrModels;
                     if (csrfToken) headers['X-CSRFToken'] = csrfToken;
                     return headers;
                 };
-                const asrErrorDetail = (body) => (body && (body.detail || body.error)) || '';
+                const asrErrorDetail = (body) => (asrLib().errorDetail
+                    ? asrLib().errorDetail(body, t)
+                    : (body && (body.detail || body.error)) || '');
 
                 const asrSetStatus = (message, error = false) => {
                     asrStatus.value = message || '';

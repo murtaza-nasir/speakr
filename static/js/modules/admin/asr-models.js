@@ -61,6 +61,21 @@ export const FIELD_LABELS = Object.freeze({
   max_file_size_mb: 'Largest file per request (MB)',
 });
 
+// Failure codes of a connection test (ProbeResult.code) and their texts.
+export const PROBE_CODE_KEYS = Object.freeze({
+  asr_key_required: 'adminDashboard.asrKeyRequired',
+  asr_key_rejected: 'adminDashboard.asrKeyRejected',
+  asr_redirect: 'adminDashboard.asrRedirect',
+});
+
+// The text of a failed request: the localized one for a known code, else the
+// detail of the server.
+export function errorDetail(body, t) {
+  const key = body && PROBE_CODE_KEYS[body.code];
+  if (key) return t(key);
+  return (body && (body.detail || body.error)) || '';
+}
+
 export function envConnectorName(connector) {
   const name = typeof connector === 'string' ? connector.trim().toLowerCase() : '';
   if (!name) return '';

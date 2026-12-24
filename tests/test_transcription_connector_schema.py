@@ -24,10 +24,6 @@ CONNECTOR_FILES = {
 }
 
 RUNTIME_ONLY = {"http_client"}
-# Environment keys a connector receives but never uses: the WhisperX
-# connector gets ASR_API_KEY as api_key and sends no key, so its schema has
-# no key field.
-UNUSED_ENV_KEYS = {("asr_endpoint", "api_key")}
 
 
 @pytest.fixture(scope="module")
@@ -43,8 +39,6 @@ def test_schema_covers_env_builder_keys(registry, connector_name):
     props = schema.get("properties", {})
     assert config
     for key in config:
-        if (connector_name, key) in UNUSED_ENV_KEYS:
-            continue
         assert key in props, f"{connector_name}: env key {key!r} missing from schema"
 
 
@@ -84,10 +78,10 @@ def test_schema_required_subset_of_properties(registry, connector_name):
         assert key in props, f"{connector_name}: required {key!r} not in properties"
 
 
-def test_the_whisperx_schema_has_no_key_field(registry):
-    """The WhisperX connector sends no key, so the form offers none."""
-    props = registry.get_connector_class("asr_endpoint").get_config_schema()["properties"]
-    assert "api_key" not in props
+def test_the_whisperx_key_is_optional_and_write_only(registry):
+    schema = registry.get_connector_class("asr_endpoint").get_config_schema()
+    assert schema["properties"]["api_key"]["writeOnly"] is True
+    assert "api_key" not in schema["required"]
 
 
 def test_whisperx_speaker_embeddings_are_off_unless_asked(registry):
@@ -97,16 +91,12 @@ def test_whisperx_speaker_embeddings_are_off_unless_asked(registry):
     assert connector.return_embeddings is False
 
 
-def test_a_whisperx_profile_never_holds_a_key(monkeypatch):
+def test_a_whisperx_profile_holds_only_the_secrets_of_its_schema():
     from src.app import app
     from src.services import asr_config as ac
 
-    monkeypatch.setenv("ASR_API_KEY", "unused-key")
     with app.app_context():
         stored = ac._stored_profile({
             "id": "m_00000001", "label": "Old", "connector": "asr_endpoint",
-            "config": {"base_url": "http://asr.test:9000", "api_key": "old-key"}})
-        assert "api_key" not in stored["config"]
-        config = ac._drop_undeclared_secrets(
-            "asr_endpoint", ConnectorRegistry()._build_config_from_env("asr_endpoint"))
-        assert "api_key" not in config
+            "config": {"base_url": "http://asr.test:9000", "api_key": "key", "secret_key": "other"}})
+        assert stored["config"] == {"base_url": "http://asr.test:9000", "api_key": "key"}

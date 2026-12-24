@@ -139,8 +139,12 @@ def cancel_remote_tasks(jobs):
         if not isinstance(task, dict) or not task.get('job_id') or not task.get('base_url'):
             continue
         try:
+            from src.services.asr_config import api_keys_for_address
             from src.services.transcription.connectors.asr_endpoint import cancel_remote_job
-            if cancel_remote_job(task['base_url'], task['job_id']) is True:
+            # The saved task holds the address and no key.
+            keys = api_keys_for_address('asr_endpoint', task['base_url'])
+            options = {'api_keys': keys} if keys else {}
+            if cancel_remote_job(task['base_url'], task['job_id'], **options) is True:
                 removed.append(job.id)
         except Exception as e:
             logger.warning(f"Could not cancel ASR job {task.get('job_id')} of processing job {job.id}: {e}")

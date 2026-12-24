@@ -104,6 +104,19 @@ const parseTranscriptionError = (text) => {
                     technical: ''
                 };
             }
+            // The transcription service refused the key: the text for users is
+            // general, the reason is in the technical details.
+            if (data.c === 'service_key') {
+                return {
+                    title: _t('errors.serviceKeyTitle', data.t || 'Transcription not available'),
+                    message: _t('errors.serviceKeyMessage', data.m || ''),
+                    guidance: _t('errors.serviceKeyGuidance', data.g || ''),
+                    icon: data.i || 'fa-key',
+                    type: 'auth',
+                    isKnown: true,
+                    technical: stripAnsi(data.d || '')
+                };
+            }
             return {
                 title: data.t || _t('errors.fallbackTitle', 'Error'),
                 message: stripAnsi(data.m) || _t('errors.fallbackMessage', 'Something went wrong.'),
@@ -143,6 +156,15 @@ const parseUnformattedError = (text) => {
 
     // Known error patterns
     const patterns = [
+        {
+            // ServiceKeyError in src/services/transcription/connectors/asr_endpoint.py, first as in ERROR_PATTERNS.
+            patterns: ['transcription service requires an api key', 'transcription service did not accept the api key'],
+            title: _t('errors.serviceKeyTitle', 'Transcription not available'),
+            message: _t('errors.serviceKeyMessage', 'The request was refused by the transcription service.'),
+            guidance: _t('errors.serviceKeyGuidance', 'An administrator can check the API key of the transcription model in System settings. The recording can be reprocessed afterwards.'),
+            icon: 'fa-key',
+            type: 'auth'
+        },
         {
             // Same list as the no-speech entry of ERROR_PATTERNS in src/utils/error_formatting.py.
             patterns: [/\bno_speech\b/, /no (?:recognized |recognised |usable )?speech (?:was )?detected/, 'asr_response_have_no_words'],
