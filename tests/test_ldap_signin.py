@@ -21,6 +21,7 @@ import subprocess
 import sys
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -29,7 +30,7 @@ from ldap3.core.exceptions import LDAPSocketOpenError
 
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin
-from src.models import APIToken, LoginFailure, User
+from src.models import APIToken, LoginFailure, PendingLoginFailure, User
 from src.services import audit
 from tests.audit_log_support import max_id as _max_id, reset_audit_settings, rows_after
 from tests.ldap_support import LDAP_NAMES, clear_ldap_env, get_user, remove_accounts, sign_in
@@ -99,17 +100,18 @@ def _clean():
     """The audit log is on; accounts at ldap.test are removed afterwards."""
     prev = app.config.get("WTF_CSRF_ENABLED")
     app.config["WTF_CSRF_ENABLED"] = False
-    ldap_signin._pending_failures.clear()
     with app.app_context():
+        PendingLoginFailure.query.delete()
+        db.session.commit()
         reset_audit_settings()
         audit.flush()
         audit.reset_memory()
     yield
     app.config["WTF_CSRF_ENABLED"] = prev
-    ldap_signin._pending_failures.clear()
     with app.app_context():
         audit.flush()
         db.session.rollback()
+        PendingLoginFailure.query.delete()
         remove_accounts("%@ldap.test", with_tokens=True)
         db.session.commit()
 
@@ -666,6 +668,82 @@ def test_the_lock_also_counts_for_an_entry_without_an_account(directory):
     assert _auth(uid_attr, PASSWORD) == (None, "locked", "ldap")
     assert len(directory.user_binds) == 5 and _by_ldap_id(ldap_id) is None
     assert _auth(uid_attr, PASSWORD, address="10.20.30.41")[1] is None
+
+
+def test_pending_failures_are_shared_through_the_database(directory):
+    uid_attr, _email, ldap_id = directory.add()
+    key = ldap_signin._pending_key(ldap_id, ADDRESS)
+    for _ in range(2):
+        assert _auth(uid_attr, "wrong-guess") == (None, "bad_password", "ldap")
+    # A second app context has its own session. The failures it adds reach
+    # the same threshold, because the count lives in the database and not
+    # in the memory of one process.
+    with app.app_context():
+        for _ in range(3):
+            ldap_signin._pending_record(key, 5, 15)
+        db.session.expire_all()
+        assert ldap_signin._pending_is_locked(key) is True
+        row = PendingLoginFailure.query.filter_by(pending_key=key).one()
+        assert row.failed_count == 0
+        assert row.locked_until is not None and row.locked_until > datetime.utcnow()
+        with app.test_request_context(environ_base={"REMOTE_ADDR": ADDRESS}):
+            assert ldap_signin.sign_in(uid_attr, PASSWORD) == (None, "locked")
+    assert _auth(uid_attr, PASSWORD) == (None, "locked", "ldap")
+    assert len(directory.user_binds) == 2 and _by_ldap_id(ldap_id) is None
+
+
+def test_filling_the_pending_store_does_not_unlock_a_locked_entry(directory, monkeypatch):
+    monkeypatch.setattr(ldap_signin, "_PENDING_MAX_KEYS", 3)
+    uid_attr, _email, ldap_id = directory.add()
+    for _ in range(5):
+        assert _auth(uid_attr, "wrong-guess") == (None, "bad_password", "ldap")
+    locked_key = ldap_signin._pending_key(ldap_id, ADDRESS)
+    old = datetime.utcnow() - timedelta(hours=2)
+    filler_keys = []
+    with app.app_context():
+        # Even an old locked row is not evictable: only the two unlocked
+        # filler rows below are.
+        PendingLoginFailure.query.filter_by(pending_key=locked_key).one().updated_at = old
+        for index in range(2):
+            filler_key = ldap_signin._pending_key(f"filler-{ldap_id}-{index}", ADDRESS)
+            filler_keys.append(filler_key)
+            db.session.add(PendingLoginFailure(pending_key=filler_key, failed_count=1,
+                                               locked_until=None,
+                                               updated_at=old + timedelta(minutes=index)))
+        db.session.commit()
+
+    def present(*keys):
+        with app.app_context():
+            db.session.expire_all()
+            return {row.pending_key for row in PendingLoginFailure.query.filter(
+                PendingLoginFailure.pending_key.in_(list(keys))).all()}
+
+    # Room for one new row: the oldest unlocked old row goes, the locked
+    # entry stays locked.
+    new_key = ldap_signin._pending_key(f"new-{ldap_id}", ADDRESS)
+    with app.app_context():
+        ldap_signin._pending_record(new_key, 5, 15)
+    keys = present(locked_key, new_key, *filler_keys)
+    assert locked_key in keys and new_key in keys and filler_keys[1] in keys
+    assert filler_keys[0] not in keys
+    assert _auth(uid_attr, PASSWORD) == (None, "locked", "ldap")
+
+    # Past capacity again: the last old unlocked row goes first. With no
+    # old unlocked row left, a further new failure is not stored at all
+    # rather than unlocking the locked entry or clearing the store.
+    another_key = ldap_signin._pending_key(f"another-{ldap_id}", ADDRESS)
+    blocked_key = ldap_signin._pending_key(f"blocked-{ldap_id}", ADDRESS)
+    with app.app_context():
+        ldap_signin._pending_record(another_key, 5, 15)
+        ldap_signin._pending_record(blocked_key, 5, 15)
+        db.session.expire_all()
+        assert ldap_signin._pending_is_locked(locked_key) is True
+        assert PendingLoginFailure.query.filter_by(pending_key=blocked_key).first() is None
+    keys = present(locked_key, new_key, another_key, *filler_keys)
+    assert locked_key in keys and another_key in keys
+    assert filler_keys[1] not in keys
+    assert _auth(uid_attr, PASSWORD) == (None, "locked", "ldap")
+    assert _by_ldap_id(ldap_id) is None
 
 
 def test_a_locked_local_account_does_not_reach_the_directory(directory):
