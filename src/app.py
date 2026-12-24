@@ -292,13 +292,29 @@ log_proxy_trust()
 
 # --- Secure Session Cookie Configuration ---
 # Default is False so http://localhost / LAN deployments continue to
-# work out of the box. Production HTTPS deployments should set
-# SESSION_COOKIE_SECURE=true so the session cookie is only sent over
-# TLS. Default-on would silently log users out on a fresh HTTP install,
-# which is a worse failure mode for the most common self-hosted setup.
-app.config['SESSION_COOKIE_SECURE'] = (
-    os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
-)
+# work out of the box, with one exception: when SESSION_COOKIE_SECURE
+# is unset and APP_BASE_URL is an https address, the cookie is Secure
+# by default, because that deployment already serves TLS. An explicit
+# SESSION_COOKIE_SECURE (even an empty one) always wins. Default-on
+# without that signal would silently log users out on a fresh HTTP
+# install, which is a worse failure mode for the most common
+# self-hosted setup; HTTPS deployments without an https APP_BASE_URL
+# should still set SESSION_COOKIE_SECURE=true explicitly.
+_session_cookie_secure = os.environ.get('SESSION_COOKIE_SECURE')
+if _session_cookie_secure is None:
+    # Mirror how src.services.email.get_app_base_url() reads
+    # APP_BASE_URL (environment only, fragment stripped) and the
+    # scheme check in
+    # src.services.session_policy.secure_cookie_startup_warning(),
+    # without importing src.services.email at this early point.
+    _app_base_url = (
+        (os.environ.get('APP_BASE_URL') or '').split('#')[0].strip().rstrip('/')
+    )
+    app.config['SESSION_COOKIE_SECURE'] = (
+        bool(_app_base_url) and urlparse(_app_base_url).scheme.lower() == 'https'
+    )
+else:
+    app.config['SESSION_COOKIE_SECURE'] = _session_cookie_secure.lower() == 'true'
 app.config['SESSION_COOKIE_HTTPONLY'] = True  # Still protect against XSS
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'  # CSRF protection
 

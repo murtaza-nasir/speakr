@@ -624,7 +624,9 @@ SESSION_COOKIE_SECURE=true
 ```
 
 so the session cookie is only ever sent over TLS. It defaults to `false` so
-plain-HTTP LAN installs keep working out of the box.
+plain-HTTP LAN installs keep working out of the box, unless `APP_BASE_URL` is
+an https address and the variable is unset, in which case it defaults to
+`true`.
 
 ### Security headers
 
