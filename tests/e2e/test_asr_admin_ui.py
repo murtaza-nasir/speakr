@@ -324,9 +324,8 @@ def test_connector_change_resets_fields_with_confirmation(admin):
     admin.confirm(accept=True)
     assert page.locator(CONNECTOR).input_value() == "asr_endpoint"
     assert page.locator("#asr-field-base_url").count() == 1
-    # The WhisperX connector sends no key, so the form has no key field and
-    # the key typed for the previous connector is gone with it.
-    assert page.locator("#asr-field-api_key").count() == 0
+    # The key typed for the previous connector is not taken over.
+    assert page.locator("#asr-field-api_key").input_value() == ""
     admin.close_modal()
     admin.check()
 

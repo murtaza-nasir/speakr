@@ -92,6 +92,8 @@ With a WhisperX ASR service of version 0.5.0 or later, the audio is submitted as
 
 While a job runs, its status and stage are logged as `ASR job <id>: running ...`. A job that outlasts the ASR timeout fails with `ASR job <id> timed out`; raise the timeout as described under [ASR Timeout on Long Recordings](#asr-timeout-on-long-recordings).
 
+If a transcription fails with `requires an API key` or `did not accept the API key`, see [The API Key Is Required or Not Accepted](admin-guide/whisperx-setup.md#the-api-key-is-required-or-not-accepted).
+
 If transcriptions fail or stall only on the asynchronous path, return to the synchronous request: set `ASR_ASYNC_JOBS=false` in `.env` and restart the container, or turn off `asr_async_jobs` in Admin > System Settings. A job that was saved while the asynchronous path was in use is deleted from the service at the next attempt.
 
 ### No Waveform in the Segment Editor

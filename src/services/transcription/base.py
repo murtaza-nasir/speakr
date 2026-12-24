@@ -74,13 +74,15 @@ class ProbeResult:
     ``ok`` is True only when the provider authenticated the request. ``models``
     is the unfiltered model list when the provider reports one. A provider
     error keeps ``status``; a timeout or a refused connection leaves it None
-    and explains the failure in ``message``.
+    and explains the failure in ``message``. ``code`` names a failure that the
+    admin page words in the language of the interface.
     """
 
     ok: bool = False
     models: List[Dict[str, Any]] = field(default_factory=list)
     status: Optional[int] = None
     message: str = ''
+    code: str = ''
 
 
 # A probe must be cheap; the provider gets ten seconds to answer.
