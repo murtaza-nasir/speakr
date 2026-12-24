@@ -3,7 +3,7 @@ import {
     ACTIVE_STATES, ENDED_STATES, NAME_MAX_LENGTH, RECORDER_WORDS, canLeave, cardsToShow, elapsedSeconds,
     errorKey, failureKey, formatElapsed, hasRecorderWord, isActive, nameProblem, nameProblemKey, newlyEnded,
     noticeSupported, platformIcon, platformKey, platformLabel, platformList, recorderWords, recordingSince,
-    isRequest, openQuestions, pollDelay, stateKey, stateTone, teamsNameOk,
+    isRequest, offerFor, openQuestions, pollDelay, stateKey, stateTone, teamsNameOk,
 } from './meeting-bot.js';
 import { parseServerInstant } from './queue-data.js';
 
@@ -258,6 +258,12 @@ describe('the chat notice', () => {
 });
 
 describe('requests for a recording', () => {
+    it('leads each refusal to what the user can do', () => {
+        expect(['bot_in_meeting', 'bot_ask_first', 'bot_request_waiting', 'bot_request_declined', 'bot_request_limit',
+            'provider_one_bot', 'limit_user'].map(offerFor)).toEqual(['join', 'ask', 'separate', 'separate', 'separate', '', '']);
+        expect(errorKey('provider_one_bot')).toBe('meetingBot.errors.provider_one_bot');
+    });
+
     it('are neither active nor ended bots, and stay shown while they wait', () => {
         for (const state of ['asked', 'declined', 'unanswered']) {
             expect(isRequest(bot(1, state))).toBe(true);

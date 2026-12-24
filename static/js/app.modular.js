@@ -2900,6 +2900,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Milliseconds, as the queue reads them (the parseServerInstant of this file returns a Date)
                 parseServerInstant: parseQueueInstant,
                 closeUploadView: () => uiComposable.closeUploadView(),
+                openUploadView: () => uiComposable.switchToUploadView(),
                 openRecording: async (id) => {
                     if (isPhoneLayout.value && phoneSheet.value === 'queue') closePhoneSheet();
                     await recordingsComposable.selectRecordingById(id);
@@ -2919,6 +2920,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (currentView.value === 'meeting') currentView.value = 'detail';
                 },
             });
+            // The offer of the form ends with the dialog
+            watch(showUploadModal, (shown) => { if (!shown) meetingBotComposable.resetMeetingOffer(); });
             const { liveMeetingCards, endedMeetingCards, meetingQueuePart, meetingRequestPart, meetingQuestions,
                 dismissMeetingCardsWhere } = meetingBotComposable;
             // The tab shown: a remembered "Record a meeting" is Upload files

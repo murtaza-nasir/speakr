@@ -11,7 +11,9 @@
  *                                   already, the form offers to join the
  *                                   request (409 bot_in_meeting) or to ask for
  *                                   the recording (409 bot_ask_first), both
- *                                   with join: true
+ *                                   with join: true; a user who waits or was
+ *                                   not accepted is offered a separate bot
+ *                                   (separate: true)
  *   GET  /api/meeting-bots          once at start, then every 5 s while a
  *                                   bot is active and the tab is in front,
  *                                   and every minute while a request may come
@@ -37,14 +39,14 @@
 import {
     DETECT_DELAY_MS, NAME_MAX_LENGTH, canLeave, cardsToShow, elapsedSeconds, errorKey, failureKey, formatElapsed, isActive,
     isRequest, nameProblem, nameProblemKey, newlyEnded, noticeSupported, openQuestions, platformIcon, platformKey,
-    platformLabel, platformList, pollDelay, recordingSince, stateKey, stateTone,
+    platformLabel, platformList, pollDelay, recordingSince, offerFor, stateKey, stateTone,
 } from '../utils/meeting-bot.js';
 
 const DISMISSED_KEY = 'speakr.meetingBotDismissed';
 
 export function useMeetingBot({
     t, tc, showToast, csrfToken, currentUserName, selectedTagIds, selectedFolderId, uploadDialogTab,
-    closeUploadView, parseServerInstant, openRecording = async () => {}, onRecordingCreated = () => {},
+    closeUploadView, openUploadView = async () => {}, parseServerInstant, openRecording = async () => {}, onRecordingCreated = () => {},
     showMeetingView = () => {}, hideMeetingView = () => {},
 }) {
     const { ref, reactive, computed, watch } = Vue;
@@ -88,8 +90,12 @@ export function useMeetingBot({
         nameEdited: false,
         error: '',
         // A bot is in this meeting already: Start becomes Join the request
-        // ('join') or Ask for the recording ('ask')
+        // ('join'), Ask for the recording ('ask') or Send a separate bot
+        // ('separate'); offerCode is the refusal that led there
         joinOffered: '',
+        offerCode: '',
+        // The dialog was opened by Send a separate bot: also for a new link
+        separate: false,
     });
 
     const resetName = () => {
@@ -136,7 +142,8 @@ export function useMeetingBot({
     };
     const onUrlInput = () => {
         form.error = '';
-        form.joinOffered = '';
+        form.joinOffered = form.separate ? 'separate' : '';
+        form.offerCode = '';
         form.platform = null;
         form.detectError = '';
         clearTimeout(detectTimer);
@@ -174,10 +181,33 @@ export function useMeetingBot({
     const canStart = computed(() => enabled.value && !!form.platform && !form.detecting && !form.submitting
         && !nameProblemCode.value);
 
+    // The links typed in this page, by bot: the server does not give them out
+    const links = new Map();
+    const resetOffer = () => {
+        form.joinOffered = '';
+        form.offerCode = '';
+        form.separate = false;
+    };
+
+    // Open the form for a bot of one's own in a meeting that has a bot already
+    const openSeparate = async (card) => {
+        if (!card || !card.can_send_separate) return;
+        form.url = links.get(card.id) || '';
+        form.title = card.title || '';
+        form.error = '';
+        form.separate = true;
+        form.joinOffered = 'separate';
+        form.offerCode = '';
+        uploadDialogTab.value = 'meeting';
+        await openUploadView();
+        detectPlatform();
+    };
+
     const start = async () => {
         form.attempted = true;
         form.error = '';
-        const join = !!form.joinOffered;
+        const separate = form.joinOffered === 'separate';
+        const join = !!form.joinOffered && !separate;
         if (form.detecting || !form.platform) {
             if (!form.url.trim()) form.detectError = t('meetingBot.urlRequired');
             return;
@@ -194,17 +224,23 @@ export function useMeetingBot({
                 tag_ids: Array.isArray(selectedTagIds.value) ? [...selectedTagIds.value] : [],
                 folder_id: selectedFolderId.value == null || selectedFolderId.value === '' ? null : selectedFolderId.value,
                 ...(join ? { join: true } : {}),
+                ...(separate ? { separate: true } : {}),
             };
             const response = await fetch('/api/meeting-bots', {
                 method: 'POST', headers: headers(), body: JSON.stringify(body),
             });
             const data = await readJson(response);
             if (!response.ok || !data.bot) {
-                form.joinOffered = { bot_in_meeting: 'join', bot_ask_first: 'ask' }[data.code] || '';
-                if (!form.joinOffered) form.error = refusal(data);
+                const offered = offerFor(data.code);
+                // A refused separate bot can be tried again
+                form.joinOffered = offered || (separate ? 'separate' : '');
+                form.offerCode = offered ? data.code : '';
+                if (!offered) form.error = refusal(data);
                 return;
             }
-            form.joinOffered = '';
+            // For Send a separate bot; the link stays in this page
+            links.set(data.bot.id, body.url);
+            resetOffer();
             seen.add(data.bot.id);
             bots.value = [data.bot, ...bots.value.filter(b => b.id !== data.bot.id)];
             form.url = '';
@@ -619,6 +655,8 @@ export function useMeetingBot({
         startMeetingBot: start,
         leaveMeetingBot: leave,
         withdrawMeetingRequest: withdraw,
+        openSeparateMeetingBot: openSeparate,
+        resetMeetingOffer: resetOffer,
         meetingQuestions: questions,
         answeringMeetingRequests: answeringIds,
         answerMeetingRequest: answer,

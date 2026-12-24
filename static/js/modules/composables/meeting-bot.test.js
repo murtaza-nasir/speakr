@@ -62,13 +62,17 @@ function makeServer() {
             if (url === '/api/meeting-bots' && method === 'GET') return json(200, { bots: this.bots });
             if (url === '/api/meeting-bots' && method === 'POST') {
                 if (this.refuse) return json(409, { error: 'Server words', code: this.refuse });
-                if (this.taken && !body.join) return json(409, { error: 'Taken', code: this.stranger ? 'bot_ask_first' : 'bot_in_meeting' });
-                if (this.stranger) {
-                    const asked = bot(5, 'asked', { title: body.title || null, bot_name: null });
+                if (this.stranger && !body.separate && this.bots.some(b => b.state === 'asked')) {
+                    return json(409, { error: 'Waiting', code: 'bot_request_waiting' });
+                }
+                if (this.taken && !body.join && !body.separate) return json(409, { error: 'Taken', code: this.stranger ? 'bot_ask_first' : 'bot_in_meeting' });
+                if (this.oneBot && body.separate) return json(409, { error: 'One', code: 'provider_one_bot' });
+                if (this.stranger && !body.separate) {
+                    const asked = bot(5, 'asked', { title: body.title || null, bot_name: null, can_send_separate: true });
                     this.bots = [asked, ...this.bots];
                     return json(201, { bot: asked, joined: false });
                 }
-                const created = bot(5, 'joining', { title: body.title || null, held_by_others: !!this.taken });
+                const created = bot(this.stranger ? 6 : 5, 'joining', { title: body.title || null, held_by_others: !!this.taken });
                 this.bots = [created, ...this.bots];
                 return json(201, { bot: created, joined: !!this.taken });
             }
@@ -117,6 +121,7 @@ function setup(overrides = {}) {
         selectedFolderId: ref(7),
         uploadDialogTab: ref('meeting'),
         closeUploadView: vi.fn(),
+        openUploadView: vi.fn(async () => {}),
         parseServerInstant: Date.parse,
         openRecording: vi.fn(async () => {}),
         onRecordingCreated: vi.fn(),
@@ -476,6 +481,49 @@ describe('requests for a recording', () => {
         await mb.withdrawMeetingRequest(card);
         expect(mb.liveMeetingCards.value).toEqual([]);
         expect(deps.hideMeetingView).toHaveBeenCalled();
+    });
+
+    it('offers a separate bot beside the wait, with the link typed before', async () => {
+        server.taken = server.stranger = true;
+        const { deps, bot: mb } = setup();
+        await mb.loadMeetingBotConfig();
+        const paste = async (url) => {
+            mb.meetingForm.url = url;
+            mb.onMeetingUrlPaste();
+            mb.onMeetingUrlInput();
+            await vi.advanceTimersByTimeAsync(400);
+            await flush();
+        };
+        const posts = () => server.calls.filter(c => c.url === '/api/meeting-bots' && c.method === 'POST').map(c => c.body);
+        await paste('https://us02web.zoom.us/j/1');
+        await mb.startMeetingBot();
+        await mb.startMeetingBot();
+        // The link again: the form says that the user waits, and offers the separate bot
+        await paste('https://us02web.zoom.us/j/1');
+        await mb.startMeetingBot();
+        expect([mb.meetingForm.joinOffered, mb.meetingForm.offerCode]).toEqual(['separate', 'bot_request_waiting']);
+        mb.resetMeetingOffer();
+        // From the card
+        await mb.openSeparateMeetingBot(mb.liveMeetingCards.value[0]);
+        await flush();
+        expect(deps.openUploadView).toHaveBeenCalled();
+        expect(mb.meetingForm).toMatchObject({ url: 'https://us02web.zoom.us/j/1', platform: 'zoom', joinOffered: 'separate' });
+        server.oneBot = true;
+        await mb.startMeetingBot();
+        expect(mb.meetingForm.error).toBe('meetingBot.errors.provider_one_bot');
+        expect(mb.meetingForm.joinOffered).toBe('separate');
+        server.oneBot = false;
+        // A name outside the rule stops it, as for any bot that is sent
+        mb.meetingForm.botName = 'Ana';
+        const before = posts().length;
+        await mb.startMeetingBot();
+        expect(posts().length).toBe(before);
+        mb.meetingForm.botName = 'Speakr recorder';
+        await mb.startMeetingBot();
+        expect(posts().at(-1)).toMatchObject({ separate: true });
+        expect(posts().at(-1).join).toBeUndefined();
+        expect(mb.meetingForm.separate).toBe(false);
+        expect(mb.meetingViewCard.value.id).toBe(6);
     });
 
     it('tells the user the answer, once', async () => {
