@@ -15,11 +15,30 @@ Speakr uses a **connector-based architecture** for transcription services, provi
 5. **Mistral Voxtral** - Cloud-based transcription with built-in diarization and language detection via the Mistral API. See [For Mistral Voxtral](#for-mistral-voxtral-cloud-based-diarization).
 6. **VibeVoice ASR** - Microsoft's self-hosted multimodal ASR model with diarization, timestamps, and 50+ language support, served via vLLM. See [For VibeVoice ASR](#for-vibevoice-asr-self-hosted-via-vllm).
 7. **Alibaba FunASR** - Alibaba Cloud recording-file recognition with timestamps, speaker labels and speaker count control. Configured in the Transcription models section of System settings.
-8. **Mossland** - Hosted MOSS transcription with diarization and timestamps. Configured in the Transcription models section of System settings.
+8. **Mossland** - Hosted MOSS transcription with diarization and timestamps. See [For Mossland](#for-mossland-hosted-multi-speaker-transcription).
 9. **AssemblyAI** - Cloud-based diarization for long, multi-speaker recordings. See [For AssemblyAI](#for-assemblyai-cloud-based-diarization).
 10. **Tencent ASR** - Tencent Cloud recording-file recognition for Chinese and English meetings. See [For Tencent Cloud ASR](#for-tencent-cloud-asr-chinese-and-english-meetings).
 11. **OpenASR** - Local server with diarization and, from openasr#379 onward, speaker embeddings. See the OpenASR option under [For Self-Hosted ASR Endpoint](#for-self-hosted-asr-endpoint-recommended-for-best-quality).
 12. **audio.cpp** - Local server for VibeVoice ASR, Parakeet, Nemotron and Qwen3-ASR models, with speaker labels when the model assigns them. See the audio.cpp option under [For Self-Hosted ASR Endpoint](#for-self-hosted-asr-endpoint-recommended-for-best-quality).
+
+### Comparison of transcription services
+
+| Option | Setup | Speaker Diarization | Voice Profiles |
+|--------|-------|---------------------|----------------|
+| **OpenAI Transcribe** | API key | Yes (`gpt-4o-transcribe-diarize`) | No |
+| **Azure OpenAI Transcribe** | API key + endpoint/deployment | Yes, with a diarizing deployment | No |
+| **WhisperX ASR** | GPU container | Yes (best quality) | Yes |
+| **Mistral Voxtral** | API key | Yes (built-in) | No |
+| **VibeVoice ASR** | Self-hosted (vLLM) | Yes (built-in) | No |
+| **audio.cpp** | Self-hosted server | Depends on the model | No |
+| **MOSI/Mossland MOSS** | Hosted API key | Yes (built-in) | No |
+| **AssemblyAI** | API key | Yes (built-in) | No |
+| **Tencent Cloud ASR** | API keys (+ S3/COS bucket for files over 5 MiB) | Yes (built-in) | No |
+| **OpenASR** | Self-hosted server | Yes (built-in) | Yes, when enabled for the server |
+| **Alibaba FunASR** | API key + OSS bucket | Yes (built-in) | No |
+| **Legacy Whisper** | API key | No | No |
+
+For a service with speaker diarization and "No" under Voice Profiles, voice embeddings can be computed on the Speakr server with the included local speaker model. The setting `local_speaker_embeddings` in **Admin > System settings** is off by default. See [the model configuration guide](../admin-guide/model-configuration.md#optional-local-speaker-embeddings).
 
 The connector can be specified or inferred based on your configuration. For text generation, Speakr uses the OpenAI Chat Completions API format with the `/chat/completions` endpoint, which is widely supported across different AI providers.
 
@@ -263,6 +282,18 @@ Use `TRANSCRIPTION_CONNECTOR=tencent_asr` with `TENCENT_SECRET_ID` and
 recognition, timestamps, speaker labels and hotwords, without an ASR bridge
 container or local GPU. See the [Tencent ASR setup guide](../advanced/tencent-asr.md)
 for engines, large files, resource packages and how failed jobs are retried.
+
+#### For Mossland (Hosted Multi-Speaker Transcription)
+
+Create a key in the MOSI API console.
+
+```bash
+TRANSCRIPTION_CONNECTOR=mossland
+TRANSCRIPTION_API_KEY=your-mosi-api-key
+TRANSCRIPTION_MODEL=moss-transcribe-diarize
+```
+
+Recordings are uploaded to the MOSI/Mossland service at `api.mosi.cn`. A long recording is transcribed in one task, so the speaker labels are the same in the whole recording. After an interrupted connection, the same task is queried again and the recording is not submitted a second time.
 
 #### For AssemblyAI (Cloud-Based Diarization)
 

@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.15: one meeting bot for several users"
-    When several users ask for a bot in the same meeting, one bot is sent. Owners can change or end every share of their recordings. All browsers can be signed out at the same time.
+!!! success "Latest Release: v0.12.16: security fix for sharing by email address"
+    An email address is now matched only with the account that has this address. The update is recommended for every server with open registration.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.15) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.16) for details.
 
 ## Quick Navigation
 

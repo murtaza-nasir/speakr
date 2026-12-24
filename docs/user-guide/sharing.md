@@ -121,6 +121,10 @@ This combination handles both routine collaboration (groups) and exceptional nee
 | Client presentations | Individual share with view-only | Controlled access, clients can't accidentally edit |
 | Research group | Group with custom 7-year retention | Automatic sharing + compliance with retention policies |
 | Daily standups | Group with 14-day retention | Auto-share with group, auto-cleanup of routine recordings |
+| Architecture decisions | Engineering group tag, protected from deletion | Technical discussions are shared with the group and kept permanently |
+| Sales calls | Group tag with 1-year retention | The sales group can learn from each call, and recordings are deleted after the sales cycle |
+| Legal consultations | Group tag with 7-year retention | Recordings are shared with the legal group and deleted after the required period |
+| Tabletop role-playing campaign | Group for the players, tag with a recap prompt | Every player can read who said what and the recap of each session |
 
 ### Combining with Retention Policies
 
