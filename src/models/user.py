@@ -103,7 +103,7 @@ class User(db.Model, UserMixin):
     # default is False (fail-closed); creation sites set it approved unless
     # approval is required, and the migration adds the column with
     # DEFAULT 1 so accounts that predate it stay approved.
-    approved = db.Column(db.Boolean, nullable=False, default=False)
+    approved = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     email_verification_token = db.Column(db.String(200), nullable=True, index=True)
     email_verification_sent_at = db.Column(db.DateTime, nullable=True)
 
