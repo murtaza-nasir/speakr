@@ -968,6 +968,11 @@ def _run_migrations(app, engine):
         # One bot per meeting, with a request per user
         run_once(engine, '0024_meeting_bot_requests',
                  lambda eng: _add_meeting_bot_requests(eng, app), logger=app.logger)
+        # How often a user asked for the recording of one bot
+        run_once(engine, '0025_meeting_bot_questions',
+                 lambda eng: add_column_if_not_exists(eng, 'meeting_bot_request', 'questions', 'INTEGER DEFAULT 0',
+                                                      logger=app.logger),
+                 logger=app.logger)
 
     with _migration_section(app, failures, "voice identification"):
         # Before anything reads a user: the permission to identify voices

@@ -545,7 +545,7 @@ def sync_connection(connection, client, now):
     user = db.session.get(User, connection.user_id)
     if user is None or not bots.user_allowed(user):
         return 0
-    settle_sent(connection.user_id)
+    settle_sent(connection.user_id, now)
     # Before Microsoft is asked: an open write would lock an SQLite database
     # for as long as the answer takes.
     db.session.commit()
@@ -648,9 +648,7 @@ def _send_due(connection, user, links, now):
     sent = 0
     for meeting in rows:
         wanted, why = decide(connection, meeting, meeting.series_key in paused)
-        give_up = meeting.start_at + timedelta(minutes=JOIN_LATE_MINUTES)
-        if meeting.end_at is not None:
-            give_up = min(give_up, meeting.end_at)
+        give_up = _join_until(meeting)
         if not wanted:
             if now >= give_up:
                 # Not for a bot: the row stays as it is and ends with the meeting.
@@ -695,11 +693,38 @@ def _handled(meeting, state, reason):
     meeting.handled_for_start = meeting.start_at
 
 
-def settle_sent(user_id):
+def _join_until(meeting):
+    """Until when a bot is still sent to the meeting."""
+    late = meeting.start_at + timedelta(minutes=JOIN_LATE_MINUTES)
+    return late if meeting.end_at is None else min(late, meeting.end_at)
+
+
+def _follow_question(meeting, state, now):
+    """The row of a user who asked for the recording of a bot somebody else sent
+    (state: asked, declined, withdrawn or unanswered). When that bot is out of the
+    meeting without having accepted the user, or a bot is there that the user
+    joins without a question, the calendar tries again while there is time."""
+    from src.services.meeting_bots import service as bots
+    meeting.reason = f"request_{'waiting' if state == 'asked' else state}"
+    busy, own = bots.in_meeting(meeting.user, meeting.meeting_key)
+    held = bots.request_of(meeting.user_id, own.id) if own is not None else None
+    if held is not None and held.status == 'accepted':
+        # A bot the user sent by hand meanwhile
+        meeting.bot_id, meeting.reason = own.id, None
+        return
+    if now < _join_until(meeting):
+        if own is not None or not busy:
+            meeting.state, meeting.bot_id, meeting.handled_for_start = 'scheduled', None, None
+    elif state != 'asked':
+        meeting.state = 'missed'
+
+
+def settle_sent(user_id, now=None):
     """The outcome of the bots sent from the calendar: recorded, not admitted
     (counted per series) or failed."""
     from src.models.meeting_bot import ENDED_STATES
     from src.services.meeting_bots import service as bots
+    now = now or datetime.utcnow()
     rows = CalendarMeeting.query.filter_by(user_id=user_id, state='sent').all()
     for meeting in rows:
         request = bots.request_of(user_id, meeting.bot_id)
@@ -714,11 +739,7 @@ def settle_sent(user_id):
             continue
         waiting = bots.question_state(request)
         if waiting is not None:
-            # Another user sent the bot, and this user asked for the recording
-            if waiting == 'asked':
-                meeting.reason = 'request_waiting'
-            else:
-                meeting.state, meeting.reason = 'missed', f'request_{waiting}'
+            _follow_question(meeting, waiting, now)
             continue
         meeting.reason = None
         state = request.state

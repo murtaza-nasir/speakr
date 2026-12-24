@@ -10,15 +10,20 @@ it can be forwarded, guessed or read on a screen.
   An event a user creates has an id of its own. It is stored as a keyed hash.
 - The events of both users must lead to the meeting of the bot, at the time
   the bot was sent: an occurrence of last week proves nothing for today.
-- The invitation counts for the user who sent the bot only once that user has
-  accepted it or organizes the event. Anyone can send an invitation with the
-  link of somebody else's meeting, and Outlook puts it into the calendar
-  unasked. With two different accepted invitations to the same meeting
-  there is no telling which one is real, and neither counts.
+- An invitation counts, on both sides, only once its user has accepted it or
+  organizes the event. Anyone can send an invitation with the link of somebody
+  else's meeting, and Outlook puts it into the calendar unasked: sent to the
+  user of the bot it would open the recording, and sent to an invited person it
+  would lead them to the bot of the stranger, who then owns the recording. With
+  two different accepted invitations to the same meeting there is no telling
+  which one is real, and neither counts.
 - A user is the organizer when the user organizes an event whose own online
   meeting is this one, and, for a bot somebody else sent, the calendar of the
   user who has the bot names the mailbox of the first user as the organizer.
   The second condition is one that a user cannot set in the own calendar.
+
+A user who accepts the invitation of a stranger and has no other event for the
+meeting joins the bot of the stranger. That is what the user agreed to.
 
 What a user can still forge: a calendar file can be imported with an id of the
 user's choice, so whoever knows the id of an invitation can copy it. The id
@@ -88,13 +93,10 @@ def proof(user_id, bot, requests):
     others = [request for request in requests if request.user_id != user_id and request.invitation_hash]
     if not others or bot.meeting_hash is None:
         return None, False
-    held = {request.invitation_hash for request in others}
-    mine = [row for row in _events([user_id], bot.meeting_hash, bot.created_at) if row.invitation_hash in held]
-    if not mine:
+    mine, organizer = own(user_id, bot.meeting_hash, bot.created_at)
+    if mine is None or mine not in {request.invitation_hash for request in others}:
         return None, False
-    shared = {row.invitation_hash for row in mine}
-    return mine[0].invitation_hash, (any(row.hosts_meeting for row in mine)
-                                     and _named_organizer(user_id, bot, others, shared))
+    return mine, organizer and _named_organizer(user_id, bot, others, {mine})
 
 
 def _named_organizer(user_id, bot, others, shared):

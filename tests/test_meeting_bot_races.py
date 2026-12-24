@@ -594,7 +594,7 @@ def test_withdraw_against_accept(fake, people):
         withdrawn, answered = together(app, withdraw, lambda: _answers(sender, bot_id, question, True))
         with app.app_context():
             assert (withdrawn, answered) in ((True, 'bot_request_answered'), (False, 'accepted'))
-            assert _status(bot_id, other) == (None if withdrawn else 'accepted')
+            assert _status(bot_id, other) == ('withdrawn' if withdrawn else 'accepted')
             _end(fake, bot_id)
             assert _has_recording(bot_id, other) == (0 if withdrawn else 1)
 

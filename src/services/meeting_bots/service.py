@@ -25,7 +25,12 @@ name, records the audio and leaves. The rules held here:
   does not hold the bot and is told nothing about it. The answer comes from
   the user who sent the bot, or from the others who hold it when that user has
   left it; once the recordings exist, from the owner of the recording
-  (may_answer, answer). A user who was declined cannot ask again for this bot.
+  (may_answer, answer). A user who was declined cannot ask again for this bot,
+  and nobody asks more than MAX_QUESTIONS times.
+- Nobody is kept from recording by a bot somebody else sent: a user who waits,
+  was declined or took the question back can send a separate bot (ask with
+  separate). It has a key of its own, so nobody finds it by the link; users with
+  the same invitation as its sender join it (_bot_for).
 - A claim whose answer was lost (the process ended) is settled after
   CLAIM_SECONDS: the provider is asked for the bot, and without one the claim
   ends. A bot that is answered after that is told to leave.
@@ -77,7 +82,7 @@ from src.services.meeting_bots import branding, delivery, invitation
 from src.utils.secret_env import secret_from_env
 from src.services.meeting_bots.attendee import AttendeeAdapter
 from src.services.meeting_bots.base import NotReady, ProviderError, validate_api_url
-from src.services.meeting_bots.meeting_key import meeting_key
+from src.services.meeting_bots.meeting_key import meeting_key, separate_key
 from src.services.meeting_bots.platforms import MeetingUrlError, PLATFORMS
 from src.services.meeting_bots.vexa import VexaAdapter
 from src.services import notice_conditions, recording_access
@@ -105,9 +110,11 @@ CLAIM_GIVE_UP = timedelta(minutes=10)
 JOIN_AFTER_END = timedelta(minutes=10)
 # Rounds of finding a bot or sending one, when other requests come between.
 ASK_ROUNDS = 5
+# Questions of one user for the recording of one bot
+MAX_QUESTIONS = 2
 # Refusals recorded in the audit log, with their outcome there
 AUDITED_REFUSALS = {'limit_user': 'denied', 'limit_instance': 'denied', 'quota': 'denied', 'budget': 'denied',
-                    'provider_error': 'failed'}
+                    'provider_error': 'failed', 'provider_one_bot': 'failed'}
 # Refusals of the same kind for one meeting are one row within this time
 REFUSAL_WINDOW_SECONDS = 3600
 # The PostgreSQL advisory lock of _one_at_a_time: a fixed number of its own.
@@ -451,7 +458,8 @@ def ask(user, data, origin='web', occurrence=None):
     can ask), and the page offers the choice. origin names who asked, for the
     audit log: the web interface or the user's calendar
     (src/services/meeting_calendar/), with occurrence, the start of the
-    meeting. Both go through the same checks.
+    meeting. Both go through the same checks. With separate in data, a user who
+    was not accepted for the bot in the meeting sends another one.
     """
     try:
         return _ask(user, data, origin)
@@ -491,35 +499,84 @@ def _ask(user, data, origin):
     meeting = meeting_key(url)
     chosen = data.get('join') is True
     joins = chosen or origin == 'calendar'
+    separate = origin == 'web' and data.get('separate') is True
     # The bot of this meeting under a link with another id (see below)
     found = None
     for _ in range(ASK_ROUNDS):
         settle_claims(adapter)
-        bot = found or MeetingBot.query.filter_by(meeting_key=meeting).populate_existing().first()
+        bot = found or _bot_for(user, meeting)
+        alone = separate and bot is not None and _may_send_separate(user, bot)
         if bot is None and chosen:
-            bot = _just_ended(meeting)
+            bot = _just_ended(user, meeting)
             chosen = False
-        if bot is not None:
+        if bot is not None and not alone:
             found = None
             status = _join(user, bot, own, joins)
             if status is not None:
                 return bot, status == 'accepted'
             continue
-        bot, notice, image = _claim(user, adapter, data, url, platform, meeting, own)
+        bot, notice, image = _claim(user, adapter, data, url, platform, meeting, own, alone)
         if bot is None:
             continue
-        bot, found = _send_bot(user, adapter, bot, url, notice, image)
+        bot, found = _send_bot(user, adapter, bot, url, notice, image, alone)
         if bot is not None:
             return bot, False
+        if alone:
+            raise MeetingBotRefused('provider_one_bot', 409)
     raise MeetingBotRefused('provider_error', 502)
 
 
-def _just_ended(meeting):
+def _for_user(user, bots):
+    """The bot among bots that the user has a part in: one the user holds or
+    held, else one of somebody with the same invitation, or None."""
+    for bot in bots:
+        request = _request_of(bot.id, user.id)
+        if request is not None and request.status == 'accepted':
+            return bot
+    return next((bot for bot in bots
+                 if invitation.proof(user.id, bot, delivery.requests_of(bot.id))[0] is not None), None)
+
+
+def _active_in(meeting):
+    return (MeetingBot.query.filter(MeetingBot.meeting_hash == meeting, MeetingBot.state.in_(ACTIVE_STATES))
+            .order_by(MeetingBot.id).populate_existing().all())
+
+
+def _bot_for(user, meeting):
+    """The bot in this meeting that a request of the user is about: one the user
+    has a part in, else the first one. A separate bot is found only by those
+    who have a part in it."""
+    bots = _active_in(meeting)
+    return _for_user(user, bots) or next((bot for bot in bots if bot.meeting_key == meeting), None)
+
+
+def in_meeting(user, meeting):
+    """(busy, bot): whether a bot is in this meeting, and one there that the user
+    holds or can join without a question, or None."""
+    bots = _active_in(meeting) if meeting else []
+    return bool(bots), _for_user(user, bots)
+
+
+def _may_send_separate(user, bot):
+    """Whether the user asked for this bot, was not accepted, so far or at all, and
+    has no bot in the meeting. The state of this bot is left out: it would
+    tell the user that the meeting has ended."""
+    request = _request_of(bot.id, user.id)
+    if request is None or request.status == 'accepted' or bot.meeting_hash is None:
+        return False
+    return (MeetingBotRequest.query.join(MeetingBot, MeetingBot.id == MeetingBotRequest.bot_id)
+            .filter(MeetingBotRequest.user_id == user.id, MeetingBotRequest.status == 'accepted',
+                    MeetingBot.meeting_hash == bot.meeting_hash,
+                    MeetingBot.state.in_(ACTIVE_STATES)).first() is None)
+
+
+def _just_ended(user, meeting):
     """The bot that left this meeting moments ago, whose audio is on its way."""
-    return (MeetingBot.query
+    bots = (MeetingBot.query
             .filter(MeetingBot.meeting_hash == meeting, _HAS_AUDIO,
                     MeetingBot.ended_at >= datetime.utcnow() - JOIN_AFTER_END)
-            .order_by(MeetingBot.id.desc()).populate_existing().first())
+            .order_by(MeetingBot.id.desc()).populate_existing().all())
+    return _for_user(user, bots) or next(iter(bots), None)
 
 
 def _join(user, bot, own, joins):
@@ -546,27 +603,39 @@ def _join(user, bot, own, joins):
         raise MeetingBotRefused('bot_leaving', 409)
     if status == 'accepted' and request.released_at is None:
         raise MeetingBotRefused('bot_already_sent', 409)
-    if status == 'declined':
-        raise MeetingBotRefused('bot_request_declined', 409)
     # The user had joined and left, or has the invitation of somebody who holds the bot
     admitted = status == 'accepted' or shared is not None
-    if status == 'asked' and not admitted:
+    if status == 'declined':
+        admitted = False
+    if status is not None and not admitted:
         if own['origin'] == 'calendar':
+            # The calendar follows what the user asked by hand (settle_sent)
             db.session.rollback()
             return status
-        raise MeetingBotRefused('bot_request_waiting', 409)
+        if status == 'declined':
+            raise MeetingBotRefused('bot_request_declined', 409)
+        if status == 'asked':
+            raise MeetingBotRefused('bot_request_waiting', 409)
+        if request.questions >= MAX_QUESTIONS:
+            raise MeetingBotRefused('bot_request_limit', 409)
     if not joins:
         raise MeetingBotRefused('bot_in_meeting' if admitted else 'bot_ask_first', 409)
     if bot.state not in ACTIVE_STATES and not _holders(bot.id):
         # Everybody had left it, so the meeting may well go on
         db.session.rollback()
         return None
+    if bot.audio_ready_at is not None and _recording_of(bot) is None \
+            and (request is None or request.delivery is None):
+        # The owner deleted the recording: the audio is not fetched again
+        raise MeetingBotRefused('bot_recording_gone', 409)
     _check_user_limit(user, but=bot.id)
     if request is None:
         request = MeetingBotRequest(bot_id=bot.id, user_id=user.id, created_at=datetime.utcnow())
         db.session.add(request)
     request.released_at = None
     request.set_status('accepted' if admitted else 'asked')
+    if not admitted:
+        request.questions = (request.questions or 0) + 1
     request.is_organizer = organizer
     request.invitation_hash = request.invitation_hash or shared
     for name, value in own.items():
@@ -609,7 +678,7 @@ def _give_late(bot, request):
     return True
 
 
-def _claim(user, adapter, data, url, platform, meeting, own):
+def _claim(user, adapter, data, url, platform, meeting, own, separate=False):
     """Store the row of a new bot before the provider is called. Returns (bot,
     notice, image), or (None, None, None) when the meeting got a bot meanwhile."""
     name = data.get('bot_name')
@@ -623,8 +692,9 @@ def _claim(user, adapter, data, url, platform, meeting, own):
     notice = branding.notice_text(user) if notice_wanted else None
     image = branding.picture_bytes() if adapter.supports_image and system_settings.get('meeting_bot_image') else None
 
+    key = separate_key(meeting, user.id) if separate else meeting
     _one_at_a_time()
-    if MeetingBot.query.filter_by(meeting_key=meeting).first() is not None:
+    if MeetingBot.query.filter_by(meeting_key=key).first() is not None:
         db.session.rollback()
         return None, None, None
     _check_user_limit(user)
@@ -638,7 +708,7 @@ def _claim(user, adapter, data, url, platform, meeting, own):
         provider=provider_name(),
         platform=platform,
         meeting_url=url,
-        meeting_key=meeting,
+        meeting_key=key,
         meeting_hash=meeting,
         bot_name=branding.clean_name(name),
         notice_pending=bool(notice_wanted and not adapter.notice_on_create),
@@ -677,7 +747,7 @@ def _find_lost(adapter, bot):
     return adapter.find_bot(bot.meeting_url, bot.platform, request_id=_request_id(bot), known=_known_keys(adapter))
 
 
-def _send_bot(user, adapter, bot, url, notice, image):
+def _send_bot(user, adapter, bot, url, notice, image, separate=False):
     """Call the provider for a claimed bot. Returns (bot, None), or (None,
     other) when the provider has a bot in that meeting already, other being it."""
     bot_id, platform, name = bot.id, bot.platform, bot.bot_name
@@ -697,6 +767,9 @@ def _send_bot(user, adapter, bot, url, notice, image):
         _drop_claim(bot_id, user.id)
         if not isinstance(e, ProviderError):
             raise
+        if e.status == 409 and separate:
+            # Vexa has one bot in a meeting at a time
+            return None, None
         if e.status == 409:
             # Two links that do not show it can lead to the same meeting
             for other in MeetingBot.query.filter(MeetingBot.state.in_(ACTIVE_STATES),
@@ -779,30 +852,43 @@ def settle_claims(adapter, now=None):
     that made it has ended): the bot is looked for at the provider, and
     without one the claim fails, so that the meeting can get a bot again."""
     now = now or datetime.utcnow()
-    stale = MeetingBot.query.filter(
+    stale = db.session.query(MeetingBot.id, MeetingBot.created_at).filter(
         MeetingBot.provider_handle.is_(None), MeetingBot.state.in_(ACTIVE_STATES),
         MeetingBot.created_at < now - timedelta(seconds=CLAIM_SECONDS)).order_by(MeetingBot.id).all()
-    for bot in stale:
-        bot_id, created_at = bot.id, bot.created_at
+    for bot_id, created_at in stale:
         try:
-            created = _find_lost(adapter, bot) if adapter is not None and bot.provider == provider_name() else None
-        except ProviderError as e:
-            logger.warning(f"Meeting bot {bot_id}: the provider could not be asked for it: {e}")
-            if now - created_at < CLAIM_GIVE_UP:
-                continue
-            created = None
+            _settle_claim(adapter, bot_id, give_up=now - created_at >= CLAIM_GIVE_UP)
+        except Exception as e:
+            # One claim does not keep the others from their end
+            db.session.rollback()
+            logger.error(f"Meeting bot {bot_id}: the request could not be settled ({type(e).__name__})")
+
+
+def _settle_claim(adapter, bot_id, give_up):
+    # Whatever goes wrong with the question to the provider, also an answer of
+    # another shape, ends this claim once it is old enough
+    try:
+        bot = db.session.get(MeetingBot, bot_id)
+        created = _find_lost(adapter, bot) \
+            if bot is not None and adapter is not None and bot.provider == provider_name() else None
         if created is not None:
             _attach(adapter, bot_id, created, actor_kind='system')
-            continue
+            return
+    except Exception as e:
         db.session.rollback()
-        bot = _lock(bot_id, MeetingBot.provider_handle.is_(None), MeetingBot.state.in_(ACTIVE_STATES))
-        events = []
-        if bot is not None:
-            logger.warning(f"Meeting bot {bot_id}: the provider never answered; the request has ended")
-            fail(bot, 'provider_error', events)
-        db.session.commit()
-        if bot is not None:
-            _send(bot, events)
+        logger.warning(f"Meeting bot {bot_id}: the provider could not be asked for it: "
+                       f"{e if isinstance(e, ProviderError) else type(e).__name__}")
+        if not give_up:
+            return
+    db.session.rollback()
+    bot = _lock(bot_id, MeetingBot.provider_handle.is_(None), MeetingBot.state.in_(ACTIVE_STATES))
+    events = []
+    if bot is not None:
+        logger.warning(f"Meeting bot {bot_id}: the provider never answered; the request has ended")
+        fail(bot, 'provider_error', events)
+    db.session.commit()
+    if bot is not None:
+        _send(bot, events)
 
 
 def _json(value):
@@ -816,7 +902,7 @@ def bots_for(user, now=None):
     now = now or datetime.utcnow()
     cutoff = now - timedelta(days=RETENTION_DAYS)
     return (MeetingBotRequest.query.join(MeetingBot, MeetingBot.id == MeetingBotRequest.bot_id)
-            .filter(MeetingBotRequest.user_id == user.id,
+            .filter(MeetingBotRequest.user_id == user.id, MeetingBotRequest.status != 'withdrawn',
                     db.or_(MeetingBot.state.in_(LIVE_STATES), MeetingBot.ended_at >= cutoff))
             .order_by(MeetingBotRequest.created_at.desc(), MeetingBotRequest.id.desc())
             .all())
@@ -826,7 +912,7 @@ def view(request, user):
     """A bot as the user of request sees it (the answers of the routes)."""
     waiting = question_state(request)
     if waiting is not None:
-        return request.waiting_dict(waiting)
+        return request.waiting_dict(waiting, _may_send_separate(user, request.bot))
     bot = request.bot
     answers = may_answer(user, bot)
     return request.to_dict(
@@ -850,8 +936,8 @@ def _open_to_answers(bot):
 
 
 def question_state(request):
-    """None for an accepted request, else asked, declined, or unanswered: there
-    is no recording any more that somebody could give."""
+    """None for an accepted request, else asked, declined, withdrawn, or
+    unanswered: there is no recording any more that somebody could give."""
     if request.status == 'accepted':
         return None
     if request.status == 'asked' and not _open_to_answers(request.bot):
@@ -884,7 +970,8 @@ def _people(user, bot, answers):
     if not sees_all and not answers:
         return []
     rows = (db.session.query(MeetingBotRequest, User).join(User, User.id == MeetingBotRequest.user_id)
-            .filter(MeetingBotRequest.bot_id == bot.id, MeetingBotRequest.user_id != user.id)
+            .filter(MeetingBotRequest.bot_id == bot.id, MeetingBotRequest.user_id != user.id,
+                    MeetingBotRequest.status != 'withdrawn')
             .order_by(MeetingBotRequest.created_at, MeetingBotRequest.id).all())
     return [{'request_id': request.id, 'name': notice_conditions.person_name(person),
              'status': question_state(request) or 'accepted'}
@@ -955,7 +1042,8 @@ def answer(user, bot_id, request_id, accept):
 
 
 def _withdraw(user, bot_id):
-    """Remove the question of a user, unless it was answered meanwhile."""
+    """Take back the question of a user, unless it was answered meanwhile. The
+    row stays, so that MAX_QUESTIONS holds."""
     bot = _lock(bot_id)
     request = _request_of(bot_id, user.id) if bot is not None else None
     if request is None or request.status != 'asked':
@@ -965,7 +1053,7 @@ def _withdraw(user, bot_id):
     audit.record_in_tx('meeting_bot.withdrawn', target_user_id=user.id,
                        details={'bot_id': bot.id, 'platform': bot.platform})
     notice_conditions.question_ended(request.id)
-    db.session.delete(request)
+    request.set_status('withdrawn')
     db.session.commit()
     return None
 
@@ -981,7 +1069,7 @@ def request_of(user_id, bot_id):
 
 def own_request(user, bot_id):
     request = _request_of(bot_id, user.id)
-    if request is None:
+    if request is None or request.status == 'withdrawn':
         raise MeetingBotRefused('meeting_bot_not_found', 404)
     return request
 

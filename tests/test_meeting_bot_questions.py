@@ -563,9 +563,9 @@ def _calendar_asks(uid, url):
                            {row.event_id: url}, now)
 
 
-def _settled(uid):
+def _settled(uid, now=None):
     with app.app_context():
-        calendar.settle_sent(uid)
+        calendar.settle_sent(uid, now)
         db.session.commit()
         row = CalendarMeeting.query.filter_by(user_id=uid).one()
         return row.state, row.reason
@@ -574,7 +574,7 @@ def _settled(uid):
 def test_a_calendar_with_only_the_link_asks(fake, people):
     url, sender = meet_url(), people()
     bot_id = _send(sender, url)
-    for accept, expected in ((True, ('sent', None)), (False, ('missed', 'request_declined'))):
+    for accept, expected in ((True, ('sent', None)), (False, ('sent', 'request_declined'))):
         other = people()
         _calendar_asks(other, url)
         assert _settled(other) == ('sent', 'request_waiting')
@@ -584,7 +584,9 @@ def test_a_calendar_with_only_the_link_asks(fake, people):
     other = people()
     _calendar_asks(other, url)
     _report(bot_id, 'failed')
-    assert _settled(other) == ('missed', 'request_unanswered')
+    # Tried again while there is time, and given up afterwards
+    late = datetime.utcnow() + timedelta(minutes=16)
+    assert _settled(other, late) == ('missed', 'request_unanswered')
 
 
 # --- Refused bots in the audit log ------------------------------------------------------------------

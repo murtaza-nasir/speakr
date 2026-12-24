@@ -1407,7 +1407,8 @@
       "limit_instance": "已达到服务器上限",
       "quota": "存储配额已用完",
       "budget": "转录预算已用完",
-      "provider_error": "机器人服务未响应或已拒绝"
+      "provider_error": "机器人服务未响应或已拒绝",
+      "provider_one_bot": "机器人服务只允许会议中有一个机器人"
     }
   },
   "asrEditor": {
@@ -4566,7 +4567,10 @@
       "bot_request_waiting": "您已请求过此会议的录音。",
       "bot_request_declined": "您对此会议录音的请求已被拒绝。",
       "bot_request_answered": "此请求已被答复或撤回。",
-      "invalid_answer": "答复必须是同意或拒绝。"
+      "invalid_answer": "答复必须是同意或拒绝。",
+      "provider_one_bot": "会议机器人服务在此会议中只允许一个机器人。",
+      "bot_request_limit": "您已两次请求此会议的录音。",
+      "bot_recording_gone": "会议已结束，其录音不可用。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -5148,7 +5152,7 @@
       "notesSaved": "已保存",
       "notesError": "无法保存笔记。下次更改时将再次保存。",
       "notesClosed": "笔记已在录音中。",
-      "askedHint": "正在等待派出机器人的人答复。",
+      "askedHint": "此会议中的机器人由他人派出。只有对方同意，您才会收到录音。",
       "declinedHint": "您的请求已被拒绝。您不会收到录音。",
       "unansweredHint": "您的请求已结束，未获答复。"
     },
@@ -5200,7 +5204,10 @@
       "bot_ask_first": "此会议中已有一个机器人。",
       "bot_request_waiting": "您已请求过此会议的录音。",
       "bot_request_declined": "您对此会议录音的请求已被拒绝。",
-      "bot_request_answered": "此请求已被答复或撤回。"
+      "bot_request_answered": "此请求已被答复或撤回。",
+      "provider_one_bot": "会议机器人服务在此会议中只允许一个机器人。",
+      "bot_request_limit": "您已两次请求此会议的录音。",
+      "bot_recording_gone": "会议已结束，其录音不可用。"
     },
     "ask": "请求获取录音",
     "askHelp": "您可以请求获取录音。是否提供由派出机器人的人决定。",
@@ -5221,7 +5228,9 @@
       "asked": "请求获取录音",
       "declined": "已拒绝",
       "unanswered": "未答复"
-    }
+    },
+    "separate": "另派一个机器人",
+    "separateHelp": "您可以用自己的机器人录制会议。主持人也需要准许它进入。"
   },
   "meetingCalendar": {
     "title": "Outlook 日历",
@@ -5289,7 +5298,8 @@
       "bot_leaving": "机器人当时正在离开会议",
       "request_waiting": "机器人由他人派出",
       "request_declined": "您的录音请求已被拒绝",
-      "request_unanswered": "您的录音请求未获答复"
+      "request_unanswered": "您的录音请求未获答复",
+      "request_withdrawn": "您已撤回录音请求"
     },
     "resume": "恢复系列会议",
     "loadError": "无法加载日历。",

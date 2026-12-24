@@ -26,6 +26,11 @@ def meeting_key(url, secret_key=None):
     return keyed_hash(meeting_identity(url), _INFO, secret_key)
 
 
+def separate_key(meeting, user_id):
+    """The key of the separate bot of one user in a meeting (its meeting_key)."""
+    return keyed_hash(f'{meeting}|{user_id}', b'speakr separate meeting bot v1')
+
+
 def keyed_hash(value, info, secret_key=None):
     """The hash of a text under a key of its own purpose (info), derived from SECRET_KEY."""
     secret = secret_key if secret_key is not None else current_app.config.get('SECRET_KEY')

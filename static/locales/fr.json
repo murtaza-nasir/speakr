@@ -1407,7 +1407,8 @@
       "limit_instance": "limite du serveur atteinte",
       "quota": "quota de stockage épuisé",
       "budget": "budget de transcription épuisé",
-      "provider_error": "le service de bots n’a pas répondu ou a refusé"
+      "provider_error": "le service de bots n’a pas répondu ou a refusé",
+      "provider_one_bot": "le service de bots n’autorise qu’un bot dans la réunion"
     }
   },
   "asrEditor": {
@@ -4566,7 +4567,10 @@
       "bot_request_waiting": "Vous avez déjà demandé l’enregistrement de cette réunion.",
       "bot_request_declined": "Votre demande d’enregistrement de cette réunion a été refusée.",
       "bot_request_answered": "Cette demande a déjà reçu une réponse ou a été retirée.",
-      "invalid_answer": "La réponse doit être accepter ou refuser."
+      "invalid_answer": "La réponse doit être accepter ou refuser.",
+      "provider_one_bot": "Le service de bots de réunion n’autorise qu’un seul bot dans cette réunion.",
+      "bot_request_limit": "Vous avez déjà demandé deux fois l’enregistrement de cette réunion.",
+      "bot_recording_gone": "La réunion est terminée et son enregistrement n’est pas disponible."
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
@@ -5148,7 +5152,7 @@
       "notesSaved": "Enregistré",
       "notesError": "Les notes n’ont pas pu être enregistrées. Elles le seront à votre prochaine modification.",
       "notesClosed": "Les notes sont dans l’enregistrement.",
-      "askedHint": "En attente de la réponse de la personne qui a envoyé le bot.",
+      "askedHint": "Une autre personne a envoyé le bot dans cette réunion. Vous ne recevrez l’enregistrement que si cette personne accepte.",
       "declinedHint": "Votre demande a été refusée. Vous ne recevrez pas l’enregistrement.",
       "unansweredHint": "Votre demande a pris fin sans réponse."
     },
@@ -5200,7 +5204,10 @@
       "bot_ask_first": "Un bot est déjà dans cette réunion.",
       "bot_request_waiting": "Vous avez déjà demandé l’enregistrement de cette réunion.",
       "bot_request_declined": "Votre demande d’enregistrement de cette réunion a été refusée.",
-      "bot_request_answered": "Cette demande a déjà reçu une réponse ou a été retirée."
+      "bot_request_answered": "Cette demande a déjà reçu une réponse ou a été retirée.",
+      "provider_one_bot": "Le service de bots de réunion n’autorise qu’un seul bot dans cette réunion.",
+      "bot_request_limit": "Vous avez déjà demandé deux fois l’enregistrement de cette réunion.",
+      "bot_recording_gone": "La réunion est terminée et son enregistrement n’est pas disponible."
     },
     "ask": "Demander l’enregistrement",
     "askHelp": "Vous pouvez demander l’enregistrement. La personne qui a envoyé le bot décide si vous le recevez.",
@@ -5221,7 +5228,9 @@
       "asked": "Demande l’enregistrement",
       "declined": "Refusée",
       "unanswered": "Sans réponse"
-    }
+    },
+    "separate": "Envoyer un bot distinct",
+    "separateHelp": "Vous pouvez enregistrer la réunion avec votre propre bot. L’hôte doit aussi l’admettre."
   },
   "meetingCalendar": {
     "title": "Calendrier Outlook",
@@ -5289,7 +5298,8 @@
       "bot_leaving": "un bot quittait justement la réunion",
       "request_waiting": "une autre personne a envoyé le bot",
       "request_declined": "votre demande d’enregistrement a été refusée",
-      "request_unanswered": "votre demande d’enregistrement est restée sans réponse"
+      "request_unanswered": "votre demande d’enregistrement est restée sans réponse",
+      "request_withdrawn": "vous avez retiré votre demande d’enregistrement"
     },
     "resume": "Reprendre la série",
     "loadError": "Le calendrier n’a pas pu être chargé.",
