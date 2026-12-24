@@ -39,6 +39,7 @@ Earlier releases stored the characters of a transcript outside ASCII as `\uXXXX`
 | API tokens as SHA-256 hashes, with name, scopes, expiry and time of last use | `api_token` |
 | Accounts: username, email address, bcrypt password hash, SSO subject, name, job title and company when entered, prompts, hotwords, rules for automatic transcript corrections and preferences, a pending token for email verification or password reset, and the time of the last use of the account | `user` |
 | Failed sign-in counters per account and client address. An IPv6 address is stored as its `/64` network. | `login_failure` |
+| Failed LDAP sign-in counters for directory entries without a Speakr account, under a SHA-256 hash of the directory ID and the client address | `pending_login_failure` |
 | Id of each deleted recording with the user id, the time and the reason, for the changes feed of the API | `recording_tombstone` |
 | Notices shown in the interface, as a message key with parameters | `notification` |
 | Push subscriptions of browsers: endpoint and keys. A subscription can be stored through the API only (see [Outbound connections](#outbound-connections)). | `push_subscriptions` |
