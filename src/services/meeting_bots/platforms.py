@@ -85,16 +85,26 @@ def detect_platform(url):
     platform = _platform_of_host(host)
     if platform is None:
         raise MeetingUrlError('unsupported_host')
-    if not _has_meeting_path(platform, parts):
+    if _AMBIGUOUS_PATH.search(parts.path or '') or not _has_meeting_path(platform, parts):
+        raise MeetingUrlError('invalid_url')
+    if len(_meeting_names(platform, host, parts)) > 1:
         raise MeetingUrlError('invalid_url')
     return platform
+
+
+# A path that names one place as written and another one once it is opened: a
+# dot segment, an encoded slash, backslash or percent sign before one of them.
+_AMBIGUOUS_PATH = re.compile(r'(?:^|/)(?:\.|%(?:25)*2e){1,2}(?:/|$)|%(?:25)*(?:2f|5c)', re.IGNORECASE)
+# The paths of a Zoom meeting, as a whole: the services read the number in
+# different ways, and all of them agree on these.
+_ZOOM_PATH = re.compile(r'/(?:[jsw]/|wc/(?:(?:join|start)/)?)([0-9]{9,11})(?:/(?:join|start)?)?')
 
 
 def _has_meeting_path(platform, parts):
     """Whether the path can name a meeting on that platform at all."""
     path = parts.path or ''
     if platform == 'zoom':
-        return bool(re.search(r'\d{9,}', path))
+        return _ZOOM_PATH.fullmatch(path) is not None
     if platform == 'google_meet':
         return bool(re.fullmatch(r'/(?:meet/)?[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}/?', path, re.IGNORECASE)
                     or re.fullmatch(r'/lookup/[A-Za-z0-9_-]+/?', path))
@@ -112,9 +122,12 @@ _TEAMS_CLOUDS = {
     'gov.teams.microsoft.us': 'gov',
     'dod.teams.microsoft.us': 'dod',
 }
-_TEAMS_THREAD = re.compile(r'/l/meetup-join/([^/?#]{1,300})(?:/([^/?#]{1,40}))?')
-_TEAMS_SHORT = re.compile(r'/meet/([0-9]{1,30})(?![0-9])')
-_ZOOM_NUMBER = re.compile(r'(?<![0-9])[0-9]{9,}(?![0-9])')
+_TEAMS_THREAD = re.compile(r'/l/meetup-join/([^/?#&]{1,300})(?:/([^/?#&]{1,40}))?')
+_TEAMS_SHORT = re.compile(r'/meet/([0-9]{1,30})(?=[/?#&]|$)')
+# The id of a meeting thread wherever it stands
+_TEAMS_TOKEN = re.compile(r'19:meeting_[^@\s/]{1,256}@thread\.v2', re.IGNORECASE)
+# Parameters with the number of a Zoom meeting
+_ZOOM_PARAMETERS = frozenset({'confno', 'mn', 'meetingnumber', 'meeting_number'})
 
 
 def _decoded(text):
@@ -127,35 +140,48 @@ def _decoded(text):
     return text
 
 
-def _teams_identity(host, parts):
+def _teams_names(host, parts):
     # The id is in the path, behind the # of a web-client link, or in the
-    # url parameter of a launcher link.
-    query = parse_qs(parts.query or '')
-    places = [parts.path or '', parts.fragment or '', *query.get('url', [])]
-    for place in places:
-        text = _decoded(place)
-        thread = _TEAMS_THREAD.search(text)
-        if thread:
-            # The message id parts the meetings of one channel; 0 elsewhere
-            return f"thread:{thread.group(1)}/{thread.group(2) or '0'}"
-        short = _TEAMS_SHORT.search(text)
-        if short:
-            return f"{_TEAMS_CLOUDS.get(host, 'work')}:{short.group(1)}"
-    return None
+    # url parameter of a launcher link. The whole link is read, since a
+    # service takes the first id it finds anywhere.
+    text = _decoded(parts.geturl())
+    # The message id parts the meetings of one channel; 0 elsewhere
+    if _AMBIGUOUS_PATH.search(text):
+        raise MeetingUrlError('invalid_url')
+    names = {f"thread:{thread.group(1)}/{thread.group(2) or '0'}" for thread in _TEAMS_THREAD.finditer(text)}
+    known = {name.partition(':')[2].rsplit('/', 1)[0] for name in names}
+    names |= {f'thread:{token}/0' for token in _TEAMS_TOKEN.findall(text) if token not in known}
+    return names | {f"{_TEAMS_CLOUDS.get(host, 'work')}:{short.group(1)}" for short in _TEAMS_SHORT.finditer(text)}
 
 
-def _webex_identity(host, parts):
+def _webex_names(host, parts):
     path = parts.path or ''
-    room = re.match(r'/meet/([^/]+)', path)
-    if room:
-        return f'{host}:room:{_decoded(room.group(1)).lower()}'
-    number = next((values[0] for name, values in parse_qs(parts.query or '').items() if name.upper() == 'MTID'), None)
-    if number:
-        return f'{host}:mtid:{number}'
-    download = re.search(r'/meeting/(?:download|info)/([^/]+)', path)
-    if download:
-        return f'{host}:id:{download.group(1).lower()}'
-    return None
+    names = {f'{host}:room:{_decoded(room).lower()}' for room in re.findall(r'/meet/([^/]+)', path)}
+    for name, values in parse_qs(parts.query or '').items():
+        if name.upper() == 'MTID':
+            names |= {f'{host}:mtid:{value}' for value in values}
+    return names | {f'{host}:id:{found.lower()}' for found in re.findall(r'/meeting/(?:download|info)/([^/]+)', path)}
+
+
+def _zoom_names(parts):
+    names = {_ZOOM_PATH.fullmatch(parts.path).group(1)}
+    for name, values in parse_qs(parts.query or '').items():
+        if name.lower() in _ZOOM_PARAMETERS:
+            names |= set(values)
+    return names
+
+
+def _meeting_names(platform, host, parts):
+    """The ids of all meetings the link names. A link with more than one is
+    refused: Speakr and the meeting-bot service could take different ones."""
+    if platform == 'zoom':
+        return _zoom_names(parts)
+    if platform == 'google_meet':
+        name = parts.path.strip('/')
+        return {name if name.startswith('lookup/') else name.lower().rsplit('/', 1)[-1]}
+    if platform == 'teams':
+        return _teams_names(host, parts)
+    return _webex_names(host, parts)
 
 
 def meeting_identity(url):
@@ -175,17 +201,7 @@ def meeting_identity(url):
     parts = urlsplit(url.strip())
     host = parts.hostname.lower()
     path = parts.path or ''
-    name = None
-    if platform == 'zoom':
-        number = _ZOOM_NUMBER.search(path)
-        name = number.group(0) if number else None
-    elif platform == 'google_meet':
-        name = path.strip('/')
-        name = name if name.startswith('lookup/') else name.lower().rsplit('/', 1)[-1]
-    elif platform == 'teams':
-        name = _teams_identity(host, parts)
-    elif platform == 'webex':
-        name = _webex_identity(host, parts)
+    name = next(iter(_meeting_names(platform, host, parts)), None)
     if name is None:
         name = f"link:{host}{path.rstrip('/')}?{parts.query}#{parts.fragment}"
     return f'{platform}:{name}'
