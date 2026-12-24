@@ -201,7 +201,9 @@ def folder_share_refusal(folder, owner_id, sharing_enabled=None):
 
 
 def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, level=None):
-    """Put recording into folder (None: out of any folder); no commit. Returns the shares created.
+    """Put recording into folder (None: out of any folder); no commit.
+    Returns how many people have more access than before: a new share, a flag
+    of a share turned on, or a limit of the owner lifted (lift_limits).
 
     The recording must be in the session. A new recording gets its folder
     with its first insert. A group folder shares the recording as its
@@ -209,30 +211,36 @@ def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, lev
     gone end, so leaving a group folder ends the shares it gave while a
     share the new folder also gives stays, with the new folder as its reason.
     The settings of this moment are stored with the recording
-    (Recording.folder_share_level). by_owner: whether the recording's owner
-    puts it there; a recording that someone else puts in the folder it is in
-    already keeps what it was given. level: whom the folder shared the source
+    (Recording.folder_share_level). A recording that is in the folder already
+    keeps what it was given, whoever names the folder again. by_owner: whether
+    the recording's owner puts it there. level: whom the folder shared the source
     of a copy with (share_level_on), instead of the settings of this moment.
     The caller has checked folder_assign_error and edit access.
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
     from src.services.auto_shares import (apply_folder_shares, drop_stale_auto_shares, lift_limits,
-                                          share_level)
+                                          share_flags, share_level)
     is_new = recording.id is None
+    if not is_new and recording.folder_id == (folder.id if folder is not None else None):
+        return 0
+    before = {} if is_new else share_flags(recording.id)
     if folder is None:
         recording.folder_share_level = None
-    elif by_owner or recording.folder_id != folder.id:
+    else:
         recording.folder_share_level = share_level(folder) if level is None else level
     recording.folder_id = folder.id if folder is not None else None
     db.session.flush()
-    created = 0
+    more = set()
     if folder is not None and folder.group_id:
         if by_owner:
-            lift_limits(recording, folder)
+            more = lift_limits(recording, folder)
         created = apply_folder_shares(recording, folder, sharing_enabled=sharing_enabled)
         if created:
             current_app.logger.info(f"Created {created} auto-shares for recording {recording.id} "
                                     f"via folder assignment")
     if not is_new:
         drop_stale_auto_shares(recording_ids=[recording.id])
-    return created
+    for uid, flags in share_flags(recording.id).items():
+        if uid not in before or any(now and not old for now, old in zip(flags, before[uid])):
+            more.add(uid)
+    return len(more)

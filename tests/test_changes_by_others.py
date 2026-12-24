@@ -169,6 +169,12 @@ def place(people, r, kind, tag, folder, who="owner"):  # noqa: F811
         assert call(people, who, "put", f"/api/recordings/{r['id']}/folder", {"folder_id": folder})[0] == 200
 
 
+def take_off(people, r, kind, tag, folder, who="owner"):  # noqa: F811
+    """who takes the recording's tag off, or takes it out of the folder."""
+    url = f"/api/v1/recordings/{r['id']}/tags/{tag}" if kind == "tag" else f"/api/recordings/{r['id']}/folder"
+    assert call(people, who, "delete", url)[0] == 200
+
+
 def change(people, kind, tag, folder, body, prefix="/api"):  # noqa: F811
     url = f"{prefix}/tags/{tag}" if kind == "tag" else f"{prefix}/folders/{folder}"
     assert call(people, "admin", "put", url, body)[0] == 200
@@ -195,7 +201,8 @@ def test_sharing_turned_on_later_is_for_the_own_and_for_later_recordings(people,
     with app.app_context():
         apply_team_tag_auto_shares(rec["id"])
     assert people[sees] not in seen_by(rec)
-    # The owner puts it on, or puts it in, again
+    # The owner takes it off, or out, and puts it on, or in, again
+    take_off(people, rec, kind, tag, folder)
     place(people, rec, kind, tag, folder)
     assert people[sees] in seen_by(rec)
 
@@ -307,11 +314,12 @@ def test_a_token_puts_a_tag_on_again_only_with_the_share_scope(people, rec):  # 
     place(people, rec, "tag", tag, None)
     change(people, "tag", tag, None, {"auto_share_on_apply": True})
     url = f"/recordings/{rec['id']}/tags"
+    # Naming the tag it has already only keeps it
+    for method in ("POST", "PUT"):
+        assert _call(people["owner"], ["read", "write"], method, url, json={"tag_ids": [tag]}).status_code == 200
+        assert not shares_with_member(people, rec)
+    take_off(people, rec, "tag", tag, None)
     _needs(_call(people["owner"], ["read", "write"], "POST", url, json={"tag_id": tag}), "share")
-    assert not shares_with_member(people, rec)
-    # The list that names the tag it has already only keeps it
-    assert _call(people["owner"], ["read", "write"], "PUT", url,
-                 json={"tag_ids": [tag]}).status_code == 200
     assert not shares_with_member(people, rec)
 
 
@@ -420,7 +428,8 @@ def test_the_owner_lowers_what_a_group_gives_an_admin(people, rec, kind, url):  
     for settings in (BOTH_OFF, {"auto_share_on_apply": True}):
         change(people, kind, tag, folder, settings)
     assert flags(rec, people["admin"]) == (False, False)
-    # The owner puts it on again
+    # The owner takes it off and puts it on again
+    take_off(people, rec, kind, tag, folder)
     place(people, rec, kind, tag, folder)
     assert flags(rec, people["admin"]) == (True, False)
 
@@ -437,7 +446,8 @@ def test_a_group_share_the_owner_revoked_stays_revoked(people, rec, kind, url): 
     change(people, kind, tag, folder, BOTH_OFF)
     change(people, kind, tag, folder, {"auto_share_on_apply": True})
     assert not shares_with_member(people, rec) and people["admin"] in seen_by(rec)
-    # The owner puts it on again
+    # The owner takes it off and puts it on again
+    take_off(people, rec, kind, tag, folder)
     place(people, rec, kind, tag, folder)
     assert shares_with_member(people, rec)
 
@@ -488,6 +498,7 @@ def test_a_group_admin_edits_as_far_as_the_share_says(people, rec, kind):  # noq
     assert body["can_edit"] is False
     # A share the group gives lets its admins edit
     assert call(people, "owner", "delete", f"/api/internal-shares/{share_id(rec, people['viewer'])}")[0] == 200
+    take_off(people, rec, kind, tag, folder)
     place(people, rec, kind, tag, folder)
     assert flags(rec, people["viewer"]) == (True, False)
     assert call(people, "viewer", "patch", title, {"title": "Changed"})[0] == 200

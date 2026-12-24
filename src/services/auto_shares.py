@@ -18,12 +18,15 @@ turned on later share the recordings of the person who turns them on, and
 recordings tagged or placed from then on, but no earlier recording of someone
 else. Settings that are turned off end the shares of all; turned on again,
 they give each recording what it had. share_level_on is the one reader. The
-recording's owner who puts the tag on again agrees to the current settings.
+recording's owner agrees to the current settings by taking the tag off and
+putting it on again. A tag that is on the recording, or a folder the recording
+is in, changes no share when it is named again.
 
 The recording's owner may take a share of the group away from a member, or only
-its editing (limit_member). That stays while the tag or folder does; the owner who puts
-the tag on, or puts the recording in the folder, again gives the members what
-the group gives (lift_limits), and so does a share the owner makes by hand.
+its editing (limit_member). That stays while the tag or folder does. The owner
+who takes it off and puts it on again, or puts on another of the group, gives
+the members what the group gives (lift_limits), and so does a share the owner
+makes by hand.
 
 A change of a tag's or folder's group or share settings goes through
 sync_source_shares, from the web routes and from API v1 alike.
@@ -121,16 +124,30 @@ def note_revoked(recording, share):
 def lift_limits(recording, source):
     """The recording's owner puts source, a group tag or folder, on it: the
     members of the group get what it gives, whatever the owner had taken away
-    before; no commit."""
-    from src.models import GroupMembership
-    if not source.group_id or recording.id is None:
-        return False
-    limits = member_limits(recording.id)
-    lifted = [uid for (uid,) in db.session.query(GroupMembership.user_id).filter_by(group_id=source.group_id)
-              if uid in limits]
+    before; no commit. Returns their ids."""
+    lifted = limited_members(recording, source)
     for uid in lifted:
         limit_member(recording.id, uid, None)
-    return bool(lifted)
+    return lifted
+
+
+def limited_members(recording, source):
+    """The ids of the members of source's group whose group shares the
+    recording's owner limited."""
+    from src.models import GroupMembership
+    if not source.group_id or recording.id is None:
+        return set()
+    limits = member_limits(recording.id)
+    return {uid for (uid,) in db.session.query(GroupMembership.user_id).filter_by(group_id=source.group_id)
+            if uid in limits}
+
+
+def share_flags(recording_id):
+    """{user id: (can_edit, can_reshare)} of the shares of a recording."""
+    from src.models import InternalShare
+    return {uid: (bool(edit), bool(reshare)) for uid, edit, reshare in db.session.query(
+        InternalShare.shared_with_user_id, InternalShare.can_edit, InternalShare.can_reshare)
+        .filter(InternalShare.recording_id == recording_id)}
 
 
 def ensure_recipient_state(recording_id, user_id):
