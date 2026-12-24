@@ -216,6 +216,8 @@ The ASR_BASE_URL depends on your deployment architecture:
 - **Same Docker Compose stack:** Use the service name (e.g., `http://whisperx-asr:9000` or `http://whisper-asr:9000`) - Docker's internal networking
 - **Separate machine:** Use the full URL with IP address or domain name (e.g., `http://192.168.1.100:9000`)
 
+If the ASR service requires an API key, set `ASR_API_KEY` to the same key. This is the case for a WhisperX ASR Service (0.5.3 and later) with `API_KEY` set. See [API Key](../admin-guide/whisperx-setup.md#api-key).
+
 Speaker diarization is automatically enabled when using ASR endpoints. The system will identify different speakers in your recordings and label them as Speaker 1, Speaker 2, and so on. You can optionally override the default speaker detection settings by uncommenting and adjusting ASR_MIN_SPEAKERS and ASR_MAX_SPEAKERS in your environment file. These two values are the instance-wide default: a speaker count chosen at upload, or set on a tag or folder, takes precedence. When only a minimum is set on a tag and it is above ASR_MAX_SPEAKERS, the tag value is used for both.
 
 **Voice Profile Configuration:**
@@ -932,7 +934,7 @@ docker compose -f docker-compose.asr.yml up -d
 docker compose up -d
 ```
 
-Make sure port 9000 is accessible between the machines (check firewall rules if needed).
+Make sure port 9000 is accessible between the machines (check firewall rules if needed). With the WhisperX ASR Service, access to the port can be limited with an [API key](../admin-guide/whisperx-setup.md#api-key).
 
 ## Production Considerations
 

@@ -617,7 +617,7 @@ Each secret in the table below can be given in two ways: as the value of its var
 | `CHAT_MODEL_API_KEY` | `CHAT_MODEL_API_KEY_FILE` | Chat model |
 | `TRANSLATION_MODEL_API_KEY` | `TRANSLATION_MODEL_API_KEY_FILE` | Translation model |
 | `TRANSCRIPTION_API_KEY` | `TRANSCRIPTION_API_KEY_FILE` | Shared key of the transcription connectors |
-| `ASR_API_KEY` | `ASR_API_KEY_FILE` | Provider-specific transcription key (FunASR) |
+| `ASR_API_KEY` | `ASR_API_KEY_FILE` | Transcription service at `ASR_BASE_URL` (WhisperX and other ASR endpoints, FunASR) |
 | `TENCENT_SECRET_KEY` | `TENCENT_SECRET_KEY_FILE` | Tencent Cloud ASR |
 | `EMBEDDING_API_KEY` | `EMBEDDING_API_KEY_FILE` | Embedding endpoint |
 | `SMTP_PASSWORD` | `SMTP_PASSWORD_FILE` | Outgoing mail |

@@ -306,7 +306,7 @@ As soon as the service accepts a job, its id is saved in `ProcessingJob.provider
 {"provider": "asr_endpoint", "audio_sha256": "...", "task": {"job_id": "...", "base_url": "http://whisperx:9000"}}
 ```
 
-A saved task is used only for the same provider, the same service URL and the same audio bytes.
+A saved task is used only for the same provider, the same service URL and the same audio bytes. The API key of the service is not saved with the task. A cancel request is sent with the keys configured for exactly this URL, and without a key when there is none.
 
 #### Resume After a Restart
 
