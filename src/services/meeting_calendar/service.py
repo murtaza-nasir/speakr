@@ -393,7 +393,7 @@ def decide(connection, meeting, series_paused):
     return False, 'mode'
 
 
-def _meeting_dict(connection, meeting, paused_keys):
+def _meeting_dict(connection, meeting, paused_keys, over_limit=frozenset()):
     paused = meeting.series_key in paused_keys
     wanted, why = decide(connection, meeting, paused)
     return {
@@ -412,6 +412,8 @@ def _meeting_dict(connection, meeting, paused_keys):
         'decided_by': why,
         'series_paused': paused,
         'bot_id': meeting.bot_id,
+        # Other meetings of the user at the same time may use up the limit
+        'may_lack_bot': meeting.state == 'scheduled' and meeting.id in over_limit,
     }
 
 
@@ -430,7 +432,9 @@ def upcoming_for(user, now=None):
                 .limit(UPCOMING_LIMIT).all())
     paused = {s.series_key for s in CalendarSeries.query.filter(
         CalendarSeries.user_id == user.id, CalendarSeries.paused_at.isnot(None)).all()}
-    return [_meeting_dict(connection, m, paused) for m in meetings]
+    from src.services.meeting_calendar import capacity
+    over_limit = capacity.over_limit(user.id, now)
+    return [_meeting_dict(connection, m, paused, over_limit) for m in meetings]
 
 
 # --- The sync -----------------------------------------------------------------------

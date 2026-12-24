@@ -289,7 +289,14 @@ def config_for(user):
         # The rule of the bot name: a word of any of these lists (branding.py).
         'recorder_words': {lang: list(words) for lang, words in branding.recorder_words().items()},
         'name_max_length': branding.MAX_NAME_LENGTH,
+        **({'forecast': _forecast()} if getattr(user, 'is_admin', False) else {}),
     }
+
+
+def _forecast():
+    """For site admins: whether the calendars need more bots than allowed."""
+    from src.services.meeting_calendar import capacity
+    return capacity.forecast()
 
 
 def set_preferences(user, name, notice):
