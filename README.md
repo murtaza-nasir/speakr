@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.15-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.16-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -256,7 +256,12 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.15)
+## Latest Release (v0.12.16)
+
+- Security: a person could register with the email address of another person as username. Recordings and group memberships meant for that email address could then be given to the wrong account. An email address now finds only the account with that address. Versions 0.10.23 to 0.12.15 are affected.
+- A new username with an `@` is accepted only if it is the email address of the same account.
+
+### v0.12.15
 
 - Meeting bots: when several users ask for a bot in the same meeting, one bot is sent. The recording can be shared with these users, or each user receives a separate recording.
 - Administrators see a warning when more bots are needed for the coming calendar meetings than the limits allow.
@@ -285,16 +290,7 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - Automatic deletion: for some group tags added before v0.12.12, there is no record of who added the tag. Recordings are no longer deleted earlier because of such a tag. To apply the full retention period, the owner can remove the tag and add the tag again.
 - The installation guide and other pages of the documentation are corrected.
 
-### v0.12.12
-
-- Security: re-share permission is now required when an editor adds a group tag to a shared recording or moves the recording into a group folder. The retention of a recording depends only on tags added by its owner.
-- Security: all earlier access to an account ends when the account is linked to SSO by email address for the first time, unless the address was confirmed through a verification email.
-- Security: with a scoped API token, the `share` and `delete` scopes are now required for all actions with the same effect. An API token can no longer be used to set a password, change an email address, grant administrator rights or link SSO.
-- Security: forwarded headers are accepted only from private network addresses or from the addresses in `TRUSTED_PROXIES`. If the reverse proxy connects from a public address, the address must be added there before the update.
-- Webhooks are sent directly, also when `HTTP_PROXY` or `HTTPS_PROXY` is set.
-- Speakers can be merged again in the Android app and through API v1.
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.15) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.16) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 
