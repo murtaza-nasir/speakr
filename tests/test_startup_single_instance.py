@@ -173,7 +173,7 @@ def _run_workers(count, timeout=120):
     for key, value in (('TRANSCRIPTION_API_KEY', 'test-key'),
                        ('TRANSCRIPTION_BASE_URL', 'https://api.openai.com/v1'),
                        ('TEXT_MODEL_API_KEY', 'test-key'),
-                       ('SECRET_KEY', 'pytest-secret-key')):
+                       ('SECRET_KEY', 'pytest-secret-key-for-tests-only-0123456789')):
         if not env.get(key):
             env[key] = value
     procs, out_paths = [], []

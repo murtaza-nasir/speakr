@@ -33,7 +33,7 @@ OVERRIDES = {
     # The browser smoke tests exercise the in-app recorder and the offline
     # recorder, so the frontend microphone must stay enabled.
     "DISABLE_BROWSER_RECORDING": "false",
-    "SECRET_KEY": "browser-smoke-test",
+    "SECRET_KEY": "browser-smoke-test-secret-key-012345",
     "ADMIN_PASSWORD": "browser-smoke-test",
 }
 SMOKE_ADMIN_PASSWORD = OVERRIDES["ADMIN_PASSWORD"]

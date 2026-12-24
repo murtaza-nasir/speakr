@@ -246,7 +246,7 @@ def test_the_application_sets_the_key_from_its_secret_key():
     import tempfile
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with tempfile.TemporaryDirectory() as work:
-        env = dict(os.environ, SECRET_KEY="the-secret-of-this-instance",
+        env = dict(os.environ, SECRET_KEY="the-secret-of-this-instance-for-tests",
                    SQLALCHEMY_DATABASE_URI=f"sqlite:///{work}/boot.db", UPLOAD_FOLDER=f"{work}/uploads",
                    SPEAKR_SKIP_BACKGROUND_TASKS="true", PYTHONPATH=root, USE_ASR_ENDPOINT="false",
                    TRANSCRIPTION_API_KEY="test-key", TRANSCRIPTION_BASE_URL="https://api.openai.com/v1")
@@ -256,7 +256,7 @@ def test_the_application_sets_the_key_from_its_secret_key():
                                    f"print(loggable_path({WATCHED!r}))"],
             env=env, cwd=root, capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr[-2000:]
-    expected = f"<file {_digest('Jane Doe intake.M4A', 'the-secret-of-this-instance')}.m4a>"
+    expected = f"<file {_digest('Jane Doe intake.M4A', 'the-secret-of-this-instance-for-tests')}.m4a>"
     assert done.stdout.strip().splitlines()[-1] == expected
 
 

@@ -37,7 +37,7 @@ if "SQLALCHEMY_DATABASE_URI" not in os.environ:
     _D = tempfile.mkdtemp(prefix="speakr_label_urls_")
     os.environ["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{os.path.join(_D, 'test.db')}"
     os.environ.setdefault("UPLOAD_FOLDER", os.path.join(_D, "uploads"))
-    os.environ.setdefault("SECRET_KEY", "pytest-secret-key")
+    os.environ.setdefault("SECRET_KEY", "pytest-secret-key-for-tests-only-0123456789")
     os.environ.setdefault("ENABLE_AUTO_PROCESSING", "false")
     os.environ.setdefault("TEXT_MODEL_API_KEY", "test-key")
     os.environ.setdefault("TRANSCRIPTION_API_KEY", "test-key")
