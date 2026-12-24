@@ -352,11 +352,15 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
     # The first source's folder is kept while the owner may still put a
     # recording there (a group folder of a group they left is not). Read
     # before the new row is added, so no query flushes it without its folder.
-    from src.services.auto_shares import share_level_on
+    from src.services.auto_shares import share_level_on, strictest_limits
     from src.services.folder_assign import assign_folder, effective_folder, folder_assign_error
     first_folder = effective_folder(first)
     if first_folder is not None and folder_assign_error(first, first_folder, user, 'folder_access_denied'):
         first_folder = None
+    first_level = share_level_on(first, first_folder) if first_folder is not None else None
+    # A person whose access the owner revoked or lowered on one of the sources
+    # gets no more on the merged recording
+    limits = strictest_limits(recordings)
 
     # A merge applies the folder and the tags anew, so a token without the
     # share scope may no more share a recording this way than by a tag or a
@@ -386,10 +390,8 @@ def create_merge_recording(user, recording_ids, title=None, delete_originals=Fal
         prompt_variables=merged_prompt_variables,
         keep_audio_only=True,  # the merge produces audio only (_concat_audio)
     )
-    if first_folder is not None:
-        # The folder and its shares (#515)
-        assign_folder(recording, first_folder, level=share_level_on(first, first_folder))
-    db.session.flush()  # assign recording.id
+    # The folder and its shares (#515)
+    assign_folder(recording, first_folder, level=first_level, limits=limits)
 
     # Tags are additive too: union across all sources so none are lost. The first
     # source's tags come first (in order) so the transcription-param resolver

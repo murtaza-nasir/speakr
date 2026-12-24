@@ -121,6 +121,24 @@ def note_revoked(recording, share):
         limit_member(recording.id, share.shared_with_user_id, REVOKED)
 
 
+def strictest_limits(recordings):
+    """{user id: limit} the owner set on any of the recordings, the strictest
+    for each person: for a recording made from them. A share without editing
+    that the owner made by hand counts as VIEW_ONLY for a person whom a tag or
+    folder of the recordings includes, since no group share adds to it."""
+    from src.models import InternalShare
+    limits = {}
+    for recording in recordings:
+        for share in InternalShare.query.filter_by(recording_id=recording.id):
+            uid = share.shared_with_user_id
+            if share.source_type not in AUTO_SOURCES and not share.can_edit and is_owner(recording, share.owner_id) \
+                    and any(_reasons(source, uid) for source in recordings):
+                limits.setdefault(uid, VIEW_ONLY)
+        for uid, limit in member_limits(recording.id).items():
+            limits[uid] = min(limit, limits.get(uid, limit))
+    return limits
+
+
 def lift_limits(recording, source):
     """The recording's owner puts source, a group tag or folder, on it: the
     members of the group get what it gives, whatever the owner had taken away

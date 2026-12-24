@@ -200,7 +200,7 @@ def folder_share_refusal(folder, owner_id, sharing_enabled=None):
     return scope_refusal(SHARE_GROUP, lambda: folder_share_targets(folder, owner_id, sharing_enabled=sharing_enabled))
 
 
-def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, level=None):
+def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, level=None, limits=None):
     """Put recording into folder (None: out of any folder); no commit.
     Returns how many people have more access than before: a new share, a flag
     of a share turned on, or a limit of the owner lifted (lift_limits).
@@ -215,10 +215,11 @@ def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, lev
     keeps what it was given, whoever names the folder again. by_owner: whether
     the recording's owner puts it there. level: whom the folder shared the source
     of a copy with (share_level_on), instead of the settings of this moment.
+    limits: what its owner left the members (strictest_limits), kept on the copy.
     The caller has checked folder_assign_error and edit access.
     sharing_enabled: the caller's ENABLE_INTERNAL_SHARING (None reads src.app's).
     """
-    from src.services.auto_shares import (apply_folder_shares, drop_stale_auto_shares, lift_limits,
+    from src.services.auto_shares import (apply_folder_shares, drop_stale_auto_shares, lift_limits, limit_member,
                                           share_flags, share_level)
     is_new = recording.id is None
     if not is_new and recording.folder_id == (folder.id if folder is not None else None):
@@ -230,9 +231,11 @@ def assign_folder(recording, folder, sharing_enabled=None, *, by_owner=True, lev
         recording.folder_share_level = share_level(folder) if level is None else level
     recording.folder_id = folder.id if folder is not None else None
     db.session.flush()
+    for uid, limit in (limits or {}).items():
+        limit_member(recording.id, uid, limit)
     more = set()
     if folder is not None and folder.group_id:
-        if by_owner:
+        if by_owner and level is None:
             more = lift_limits(recording, folder)
         created = apply_folder_shares(recording, folder, sharing_enabled=sharing_enabled)
         if created:

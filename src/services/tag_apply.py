@@ -167,7 +167,7 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):
     and a group tag shares the recording as apply_tag_shares says. Returns the tags added. by_owner: whether the
     recording's owner puts the tags on; it is stored with each row. level: whom
     the tag shared the source of a copy with (share_level_on), instead of the
-    settings of this moment.
+    settings of this moment; a copy also keeps the limits of its owner.
     sharing_enabled is the caller's ENABLE_INTERNAL_SHARING (None reads
     src.app's).
     """
@@ -187,7 +187,7 @@ def attach_tags(recording, tags, *, by_owner, sharing_enabled=None, level=None):
             continue
         present.add(tag.id)
         order += 1
-        if by_owner:
+        if by_owner and level is None:
             lifted |= lift_limits(recording, tag)
         db.session.add(RecordingTag(recording_id=recording.id, tag_id=tag.id, order=order, added_at=now,
                                     applied_by_owner=by_owner,

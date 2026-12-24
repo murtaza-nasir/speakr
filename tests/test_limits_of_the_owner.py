@@ -3,18 +3,22 @@
 The owner of a recording may take a share that a group tag or folder gives
 away from a member, or only its editing. Naming the tag or folder that the
 recording has already changes nothing about that, on no route. A change that
-gives somebody more needs the share scope on an API token.
+gives somebody more needs the share scope on an API token, and a recording
+merged from others keeps the strictest limit of its sources.
 
 The people and the recording are those of tests/test_access_paths.py. In the
 groups made here "admin" is an admin, "stranger" and "target" are members.
 """
+from unittest.mock import MagicMock, patch
+
 import pytest
 
 from src.app import app, db
-from src.models import Folder, InternalShare, Recording, RecordingTag, Tag
+from src.models import Folder, GroupMembership, InternalShare, Recording, RecordingTag, Tag, User
 from src.services.auto_shares import REVOKED, VIEW_ONLY, member_limits
+from src.tasks.processing import apply_team_tag_auto_shares
 from tests.test_access_paths import people, rec  # noqa: F401
-from tests.test_changes_by_others import (BOTH_OFF, SOURCES, change, flags, place, share_id,  # noqa: F401
+from tests.test_changes_by_others import (BOTH_OFF, SOURCES, change, flags, own_recording, place, share_id,  # noqa: F401
                                           sharing_on, take_off)
 from tests.test_sharing_boundaries import call, extras, make_group, seen_by  # noqa: F401
 from tests.test_token_scope_side_effects import _call, _needs
@@ -179,3 +183,73 @@ def test_taken_off_and_put_on_again_it_has_its_full_effect(people, rec, group, k
     assert flags(rec, people["stranger"]) == (False, False)
     assert flags(rec, people["admin"]) == (True, False)
     assert limits_of(rec, people) == (None, None)
+
+
+# --- a recording made from others ---------------------------------------------------------------
+
+@pytest.fixture
+def merge(people, rec):  # noqa: F811
+    """merge(*ids): the merged recording of the owner, processed."""
+    made = []
+
+    def run(*ids):
+        from src.services.recording_merge import create_merge_recording
+        with app.app_context():
+            for rid in ids:
+                db.session.get(Recording, rid).audio_path = f"local://{rid}.mp3"
+            db.session.commit()
+            with patch("src.services.recording_merge.get_storage_service", return_value=MagicMock()), \
+                    patch("src.services.recording_merge.job_queue"):
+                merged = create_merge_recording(db.session.get(User, people["owner"]), list(ids))
+            made.append(merged.id)
+            merged.status = "COMPLETED"
+            db.session.commit()
+            apply_team_tag_auto_shares(made[-1])
+        return {"id": made[-1]}
+    yield run
+    with app.app_context():
+        for rid in made:
+            db.session.delete(db.session.get(Recording, rid))
+        db.session.commit()
+
+
+@SOURCES
+@pytest.mark.parametrize("limited_first", [True, False])
+def test_a_merged_recording_keeps_the_limits_of_its_sources(people, rec, group, merge, kind, limited_first):  # noqa: F811
+    second = {"id": own_recording(people, "owner")}
+    for r in (rec, second):
+        place(people, r, kind, group["tag"], group["folder"])
+    limit(people, rec)
+    # The other source has another limit for the admin: the strictest counts
+    url = f"/api/internal-shares/{share_id(second, people['admin'])}"
+    assert call(people, "owner", "delete", url)[0] == 200
+    ids = [rec["id"], second["id"]]
+    merged = merge(*(ids if limited_first else reversed(ids)))
+    assert limits_of(merged, people) == (REVOKED, REVOKED)
+    assert flags(merged, people["stranger"]) is None and flags(merged, people["admin"]) is None
+    assert flags(merged, people["target"]) == (False, False)
+
+
+@SOURCES
+def test_a_merged_recording_keeps_editing_off(people, rec, group, merge, kind):  # noqa: F811
+    second = {"id": own_recording(people, "owner")}
+    place(people, rec, kind, group["tag"], group["folder"])
+    limit(people, rec)
+    merged = merge(rec["id"], second["id"])
+    assert flags(merged, people["admin"]) == (False, False) and flags(merged, people["stranger"]) is None
+
+
+@SOURCES
+@pytest.mark.parametrize("both", [True, False])
+def test_a_share_by_hand_without_editing_stays_so_in_a_merge(people, rec, merge, kind, both):  # noqa: F811
+    """The owner shares the recording with an admin of the group, to read only."""
+    group_id, tag, folder = make_group(people, "admin", ["owner"], auto_share_on_apply=True)
+    with app.app_context():
+        db.session.add(GroupMembership(group_id=group_id, user_id=people["viewer"], role="admin"))
+        db.session.commit()
+    second = {"id": own_recording(people, "owner")}
+    place(people, rec if both else second, kind, tag, folder)
+    assert flags(rec, people["viewer"]) == (False, False)
+    merged = merge(*((rec["id"], second["id"]) if both else (second["id"], rec["id"])))
+    assert flags(merged, people["viewer"]) == (False, False)
+    assert flags(merged, people["admin"]) == (True, False)
