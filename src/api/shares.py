@@ -645,7 +645,7 @@ def _share_with_many(recording_id, data):
         return jsonify(api_error(error_code)), 403
 
     from src.services import user_lookup
-    named = {identifier: user_lookup.find_user_exactly(identifier) for identifier in identifiers}
+    named = user_lookup.find_named_users(identifiers, user_ids)
     named_ids = {user.id for user in named.values() if user is not None}
     # One row per person: an identifier of somebody already in user_ids adds none.
     targets = [(user_id, None) for user_id in user_ids]
@@ -763,7 +763,10 @@ def share_recording_internal(recording_id):
         # identifier, or by an id the user search would also show. Both
         # failures get the same answer.
         from src.services import user_lookup
-        named = user_lookup.find_user_exactly(identifier) if identifier is not None else None
+        named = None
+        if identifier is not None:
+            ids = () if shared_with_user_id is None else (shared_with_user_id,)
+            named = user_lookup.find_named_users([identifier], ids)[identifier]
         named_ids = {named.id} if named is not None else set()
         if shared_with_user_id is None:
             shared_with_user_id = named.id if named is not None else None

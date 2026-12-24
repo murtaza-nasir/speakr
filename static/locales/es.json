@@ -4451,6 +4451,7 @@
       "user_id_required": "El ID de usuario es obligatorio",
       "user_not_found": "Usuario no encontrado",
       "username_exists": "El nombre de usuario ya existe",
+      "username_not_email": "Un nombre de usuario con @ debe ser la dirección de correo electrónico de la cuenta.",
       "watch_folder_group_tag_unsupported": "Las carpetas vigiladas no están disponibles para etiquetas de grupo",
       "webhook_cap_reached": "Se alcanzó el límite de webhooks por usuario ({{count}}/{{max}})",
       "webhook_disabled": "El webhook está deshabilitado; habilítelo primero",
@@ -4627,6 +4628,7 @@
       "usernameLength": "El nombre de usuario debe tener entre {{min}} y {{max}} caracteres.",
       "passwordsMustMatch": "Las contraseñas deben coincidir.",
       "usernameTaken": "Ese nombre de usuario ya está en uso.",
+      "usernameNotEmail": "Un nombre de usuario con @ debe ser la dirección de correo electrónico de la cuenta.",
       "emailTaken": "Ese correo electrónico ya está registrado."
     },
     "assistant": {

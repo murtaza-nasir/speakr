@@ -96,7 +96,7 @@ def _group_name_taken(name, exclude_id=None):
 
 
 def _find_user_exactly(identifier):
-    """The account with exactly this username, or else this email address.
+    """The account with exactly this username or this email address.
 
     The email comparison ignores case. No partial match, so a group admin who
     is not a site admin can add a person whose username or email they already

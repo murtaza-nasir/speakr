@@ -38,7 +38,7 @@ Two settings affect the entire instance. `SHOW_USERNAMES_IN_UI` controls whether
 - `groups`: only people who share a group with the user. Anyone else is found by full username or full email address.
 - `exact`: nobody. The user types the full username or the full email address of the person.
 
-At every level the search starts at two characters and lists up to ten matches, so the full list of accounts is never loaded. An email address is matched only when typed in full, and the results show usernames only. Without `USER_SEARCH_SCOPE`, the level is `everyone` when usernames are shown and `exact` when they are hidden. Group functionality works identically at every level. See [Who Users Can Find](system-settings.md#who-users-can-find).
+At every level the search starts at two characters and lists up to ten matches, so the full list of accounts is never loaded. An email address is matched only when typed in full, and only with the account that has this email address. The results show usernames only. Without `USER_SEARCH_SCOPE`, the level is `everyone` when usernames are shown and `exact` when they are hidden. Group functionality works identically at every level. See [Who Users Can Find](system-settings.md#who-users-can-find).
 
 ## Creating and Managing Groups
 

@@ -150,6 +150,9 @@ class RegistrationForm(FlaskForm):
         user = User.query.filter_by(username=username.data).first()
         if user:
             raise ValidationError(translate('server.form.usernameTaken'))
+        from src.services.user_lookup import username_imitates_email
+        if username_imitates_email(username.data, self.email.data):
+            raise ValidationError(translate('server.form.usernameNotEmail'))
 
     def validate_email(self, email):
         # Case-insensitive so a case-variant of an existing address can't be

@@ -4451,6 +4451,7 @@
       "user_id_required": "Die Benutzer-ID ist erforderlich",
       "user_not_found": "Benutzer nicht gefunden",
       "username_exists": "Der Benutzername existiert bereits",
+      "username_not_email": "Ein Benutzername mit @ muss die E-Mail-Adresse des Kontos sein.",
       "watch_folder_group_tag_unsupported": "Überwachungsordner sind für Gruppen-Tags nicht verfügbar",
       "webhook_cap_reached": "Webhook-Obergrenze pro Benutzer erreicht ({{count}}/{{max}})",
       "webhook_disabled": "Der Webhook ist deaktiviert; aktivieren Sie ihn zuerst",
@@ -4627,6 +4628,7 @@
       "usernameLength": "Der Benutzername muss zwischen {{min}} und {{max}} Zeichen lang sein.",
       "passwordsMustMatch": "Die Passwörter müssen übereinstimmen.",
       "usernameTaken": "Dieser Benutzername ist vergeben.",
+      "usernameNotEmail": "Ein Benutzername mit @ muss die E-Mail-Adresse des Kontos sein.",
       "emailTaken": "Diese E-Mail-Adresse ist bereits registriert."
     },
     "assistant": {

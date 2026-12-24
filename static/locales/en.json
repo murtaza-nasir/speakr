@@ -4451,6 +4451,7 @@
       "user_id_required": "User ID is required",
       "user_not_found": "User not found",
       "username_exists": "Username already exists",
+      "username_not_email": "A username with an @ must be the email address of the account.",
       "watch_folder_group_tag_unsupported": "Watch folders are not available for group tags",
       "webhook_cap_reached": "Per-user webhook cap reached ({{count}}/{{max}})",
       "webhook_disabled": "Webhook is disabled; enable it first",
@@ -4627,6 +4628,7 @@
       "usernameLength": "Username must be between {{min}} and {{max}} characters long.",
       "passwordsMustMatch": "Passwords must match.",
       "usernameTaken": "That username is taken.",
+      "usernameNotEmail": "A username with an @ must be the email address of the account.",
       "emailTaken": "That email is already registered."
     },
     "assistant": {

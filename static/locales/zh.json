@@ -4451,6 +4451,7 @@
       "user_id_required": "用户 ID 为必填项",
       "user_not_found": "未找到用户",
       "username_exists": "用户名已存在",
+      "username_not_email": "包含 @ 的用户名必须是该账户的电子邮箱地址。",
       "watch_folder_group_tag_unsupported": "群组标签不支持监视文件夹",
       "webhook_cap_reached": "已达到每位用户的 Webhook 上限（{{count}}/{{max}}）",
       "webhook_disabled": "Webhook 已停用；请先启用",
@@ -4627,6 +4628,7 @@
       "usernameLength": "用户名长度必须在 {{min}} 到 {{max}} 个字符之间。",
       "passwordsMustMatch": "两次输入的密码必须一致。",
       "usernameTaken": "该用户名已被使用。",
+      "usernameNotEmail": "包含 @ 的用户名必须是该账户的电子邮箱地址。",
       "emailTaken": "该邮箱已注册。"
     },
     "assistant": {

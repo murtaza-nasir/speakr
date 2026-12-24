@@ -33,6 +33,7 @@ from src.services import budget as budget_owner
 from src.services.storage_quota import default_quota_mb, storage_total, storage_used as user_storage_used
 from src.services import audit, llm_config, login_lock
 from src.services.account_access import revoke_api_tokens
+from src.services.user_lookup import username_imitates_email
 from src.utils.token_auth import browser_session_refusal
 from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
 from src.config import settings_spec
@@ -422,6 +423,8 @@ def admin_add_user():
     email = User.normalize_email(data['email'])
     if User.find_by_email(email):
         return jsonify(api_error('email_exists')), 400
+    if username_imitates_email(data['username'], email):
+        return jsonify(api_error('username_not_email')), 400
 
     try:
         storage_quota = _quota_mb(data['storage_quota_mb']) if 'storage_quota_mb' in data else default_quota_mb()
@@ -540,6 +543,9 @@ def admin_update_user(user_id):
         # Check if username already exists
         if User.query.filter_by(username=data['username']).first():
             return jsonify(api_error('username_exists')), 400
+        own_email = User.normalize_email(data['email']) if 'email' in data else user.email
+        if username_imitates_email(data['username'], own_email):
+            return jsonify(api_error('username_not_email')), 400
         user.username = data['username']
     
     if 'email' in data:

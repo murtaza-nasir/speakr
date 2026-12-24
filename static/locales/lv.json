@@ -4451,6 +4451,7 @@
       "user_id_required": "Nepieciešams lietotāja ID",
       "user_not_found": "Lietotājs nav atrasts",
       "username_exists": "Lietotājvārds jau pastāv",
+      "username_not_email": "Lietotājvārdam ar @ jābūt konta e-pasta adresei.",
       "watch_folder_group_tag_unsupported": "Uzraudzītās mapes nav pieejamas grupu birkām",
       "webhook_cap_reached": "Sasniegts lietotāja webhook ierobežojums ({{count}}/{{max}})",
       "webhook_disabled": "Webhook ir atspējots; vispirms iespējojiet to",
@@ -4627,6 +4628,7 @@
       "usernameLength": "Lietotājvārdam jābūt no {{min}} līdz {{max}} rakstzīmēm garam.",
       "passwordsMustMatch": "Parolēm jāsakrīt.",
       "usernameTaken": "Šis lietotājvārds jau ir aizņemts.",
+      "usernameNotEmail": "Lietotājvārdam ar @ jābūt konta e-pasta adresei.",
       "emailTaken": "Šī e-pasta adrese jau ir reģistrēta."
     },
     "assistant": {
