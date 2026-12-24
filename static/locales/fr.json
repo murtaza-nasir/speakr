@@ -4916,6 +4916,9 @@
       },
       "0_12_14": {
         "1": "Vous pouvez connecter un calendrier Outlook dans les paramètres du compte afin qu’un bot soit envoyé aux réunions choisies."
+      },
+      "0_12_15": {
+        "1": "Vous pouvez maintenant vous déconnecter de tous les navigateurs à la fois. L’option se trouve dans les paramètres du compte."
       }
     }
   },

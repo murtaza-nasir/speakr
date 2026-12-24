@@ -4916,6 +4916,9 @@
       },
       "0_12_14": {
         "1": "You can connect an Outlook calendar in the account settings to have a meeting bot sent to the meetings you choose."
+      },
+      "0_12_15": {
+        "1": "You can now sign out of all browsers at once. The option is in the account settings."
       }
     }
   },

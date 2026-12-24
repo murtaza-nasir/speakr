@@ -4916,6 +4916,9 @@
       },
       "0_12_14": {
         "1": "Você pode conectar um calendário do Outlook nas configurações da conta para que um bot seja enviado às reuniões escolhidas."
+      },
+      "0_12_15": {
+        "1": "Agora você pode sair de todos os navegadores de uma só vez. A opção está nas configurações da conta."
       }
     }
   },

@@ -9,7 +9,7 @@
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img alt="AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
   <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker Build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
   <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
-  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.14-brightgreen.svg"></a>
+  <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest Version" src="https://img.shields.io/badge/version-0.12.15-brightgreen.svg"></a>
 </p>
 
 <p align="center">
@@ -256,7 +256,17 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - [Troubleshooting](https://murtaza-nasir.github.io/speakr/troubleshooting) - Common issues and solutions
 - [FAQ](https://murtaza-nasir.github.io/speakr/faq) - Frequently asked questions
 
-## Latest Release (v0.12.14)
+## Latest Release (v0.12.15)
+
+- Meeting bots: when several users ask for a bot in the same meeting, one bot is sent. The recording can be shared with these users, or each user receives a separate recording.
+- Administrators see a warning when more bots are needed for the coming calendar meetings than the limits allow.
+- Sharing: owners can turn off editing and re-sharing for every share of their recordings, or revoke the share. Only the owner of a recording can trim it.
+- New option in the account settings to sign out of all browsers. Administrators can set the default or turn the option on for all accounts.
+- An API key can be entered for a WhisperX service (0.5.3 or later).
+- The Docker image is smaller. `bash`, `apt` and `pip` are no longer included.
+- Fixed: when a recording was sent in parts, some parts could be missing after a connection failure or a reload of the page.
+
+### v0.12.14
 
 - Outlook calendar for meeting bots: users with permission to send meeting bots can connect an Outlook calendar in the account settings. A bot is then sent to each chosen meeting about a minute before the start. Work, school and personal Microsoft accounts can be used, after an administrator has registered an app with Microsoft.
 - The messages on the account page have the same design as in the rest of the app.
@@ -284,13 +294,7 @@ Complete documentation is available at **[murtaza-nasir.github.io/speakr](https:
 - Webhooks are sent directly, also when `HTTP_PROXY` or `HTTPS_PROXY` is set.
 - Speakers can be merged again in the Android app and through API v1.
 
-### v0.12.11
-
-- Security: with an uploaded playlist, such as an `.m3u8` file, a user could copy the stored audio of another user into a recording of their own. Playlists and similar file lists are now refused at upload. The files listed in a playlist that is already stored are no longer read.
-- Security: a scoped API token was accepted with full access when the request also had a session cookie that was no longer valid. The scopes and the expiry of a token now apply to every such request. Versions 0.10.11 to 0.12.10 are affected.
-- Security: webhook addresses in the shared range `100.64.0.0/10`, which is used by Tailscale, are refused unless the host is allowed with `WEBHOOK_INTRANET_HOST_ALLOWLIST`.
-
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.14) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.15) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Screenshots
 

@@ -4916,6 +4916,9 @@
       },
       "0_12_14": {
         "1": "Puedes conectar un calendario de Outlook en la configuración de la cuenta para que se envíe un bot a las reuniones que elijas."
+      },
+      "0_12_15": {
+        "1": "Ahora puedes cerrar sesión en todos los navegadores a la vez. La opción está en la configuración de la cuenta."
       }
     }
   },

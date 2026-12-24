@@ -4916,6 +4916,9 @@
       },
       "0_12_14": {
         "1": "Konta iestatījumos varat savienot Outlook kalendāru, lai uz jūsu izvēlētajām sapulcēm tiktu nosūtīts sapulču bots."
+      },
+      "0_12_15": {
+        "1": "Tagad varat izrakstīties no visām pārlūkprogrammām vienlaikus. Šī opcija ir konta iestatījumos."
       }
     }
   },

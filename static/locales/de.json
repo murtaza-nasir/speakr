@@ -4916,6 +4916,9 @@
       },
       "0_12_14": {
         "1": "Sie können in den Kontoeinstellungen einen Outlook-Kalender verbinden, damit ein Meeting-Bot zu den ausgewählten Besprechungen gesendet wird."
+      },
+      "0_12_15": {
+        "1": "Sie können sich jetzt in allen Browsern gleichzeitig abmelden. Die Option befindet sich in den Kontoeinstellungen."
       }
     }
   },

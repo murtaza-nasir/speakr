@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.14: Outlook calendar for meeting bots"
-    Users with permission to send meeting bots can connect an Outlook calendar. A bot is then sent to each chosen meeting. An administrator must first [register an app with Microsoft](admin-guide/meeting-bots.md#outlook-calendar).
+!!! success "Latest Release: v0.12.15: one meeting bot for several users"
+    When several users ask for a bot in the same meeting, one bot is sent. Owners can change or end every share of their recordings. All browsers can be signed out at the same time.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.14) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.15) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,15 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.15"
+    - Meeting bots: when several users ask for a bot in the same meeting, one bot is sent. The recording can be shared with these users, or each user receives a separate recording.
+    - Administrators see a warning when more bots are needed for the coming calendar meetings than the limits allow.
+    - Sharing: owners can turn off editing and re-sharing for every share of their recordings, or revoke the share. Only the owner of a recording can trim it.
+    - New option in the account settings to sign out of all browsers. Administrators can set the default or turn the option on for all accounts.
+    - An API key can be entered for a WhisperX service (0.5.3 or later).
+    - The Docker image is smaller. `bash`, `apt` and `pip` are no longer included.
+    - Fixed: when a recording was sent in parts, some parts could be missing after a connection failure or a reload of the page.
+
 !!! info "Version 0.12.14"
     - Outlook calendar for meeting bots: users with permission to send meeting bots can connect an Outlook calendar in the account settings. A bot is then sent to each chosen meeting about a minute before the start. Work, school and personal Microsoft accounts can be used, after an administrator has registered an app with Microsoft.
     - The messages on the account page have the same design as in the rest of the app.
@@ -152,11 +161,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Security: forwarded headers are accepted only from private network addresses or from the addresses in `TRUSTED_PROXIES`. If the reverse proxy connects from a public address, the address must be added there before the update.
     - Webhooks are sent directly, also when `HTTP_PROXY` or `HTTPS_PROXY` is set.
     - Speakers can be merged again in the Android app and through API v1.
-
-!!! info "Version 0.12.11 - security fixes"
-    - Security: with an uploaded playlist, such as an `.m3u8` file, a user could copy the stored audio of another user into a recording of their own. Playlists and similar file lists are now refused at upload. The files listed in a playlist that is already stored are no longer read.
-    - Security: a scoped API token was accepted with full access when the request also had a session cookie that was no longer valid. The scopes and the expiry of a token now apply to every such request. Versions 0.10.11 to 0.12.10 are affected.
-    - Security: webhook addresses in the shared range `100.64.0.0/10`, which is used by Tailscale, are refused unless the host is allowed with `WEBHOOK_INTRANET_HOST_ALLOWLIST`.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
