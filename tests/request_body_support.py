@@ -29,8 +29,10 @@ TEMPLATE_MODELS = (NamingTemplate, ExportTemplate, InitialPromptTemplate, Transc
 def make_world():
     with app.app_context():
         s = secrets.token_hex(4)
-        owner = User(username=f"rb_{s}", email=f"rb_{s}@local.test", password="x", ui_language="en")
-        admin = User(username=f"rba_{s}", email=f"rba_{s}@local.test", password="x", is_admin=True)
+        owner = User(username=f"rb_{s}", email=f"rb_{s}@local.test", password="x", ui_language="en",
+                     approved=True)
+        admin = User(username=f"rba_{s}", email=f"rba_{s}@local.test", password="x", is_admin=True,
+                     approved=True)
         db.session.add_all([owner, admin])
         db.session.commit()
         group = Group(name=f"rb-team-{s}")
