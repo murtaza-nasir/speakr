@@ -3971,7 +3971,7 @@
     },
     "flash": {
       "accountCreated": "Account created. You can sign in now.",
-      "accountCreatedPendingApproval": "Account created. An administrator still needs to approve it before you can sign in.",
+      "accountCreatedPendingApproval": "Account created. An administrator must approve the account before you can sign in.",
       "accountCreatedVerificationFailed": "Account created, but the verification email couldn't be sent. Contact support.",
       "accountUpdated": "Account details saved",
       "adminAccessDenied": "You can't open the admin page.",
@@ -4246,7 +4246,7 @@
       "job_retry_failed_only": "Only failed jobs can be retried",
       "keep_audio_only_immutable": "keep_audio_only is set at upload time and cannot be changed afterwards.",
       "last_admin_demotion": "Cannot remove admin rights from the last remaining admin.",
-      "cannot_unapprove_user": "An approved account cannot be unapproved. Delete the account to remove its access.",
+      "cannot_unapprove_user": "An approved account cannot be set back to pending. To remove access, delete the account.",
       "llm_connection_failed": "Couldn't reach the language model. Check that its service is running.",
       "llm_config_managed_elsewhere": "This setting is managed in the Language models section of System settings.",
       "llm_model_in_use": "This model is assigned to {{roles}}. Reassign those roles before deleting it.",

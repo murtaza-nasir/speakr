@@ -76,7 +76,7 @@ SETTINGS = (
                'Comma/whitespace-separated domains allowed to register. Empty means no restriction.',
                consumers=('src.api.auth',)),
     HotSetting('registration_requires_approval', 'REGISTRATION_REQUIRES_APPROVAL', BOOLEAN, False,
-               'Whether new accounts need administrator approval before they can sign in.',
+               'Whether administrator approval is required before a new account can be used.',
                consumers=('src.services.account_approval',)),
     HotSetting('users_can_delete', 'USERS_CAN_DELETE', BOOLEAN, True,
                'Whether non-admin users can delete their recordings.',

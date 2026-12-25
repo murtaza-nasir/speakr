@@ -226,7 +226,7 @@ To require administrator approval for new accounts, set:
 REGISTRATION_REQUIRES_APPROVAL=true
 ```
 
-`ALLOW_REGISTRATION=false` closes local registration either way. With `ALLOW_REGISTRATION=true` and approval off (the default), a new account can sign in at once. With both values `true`, a registration creates the account but the person cannot sign in until an administrator approves it in **Admin > Users**. Accounts created by an administrator are approved at once. See [Approving New Accounts](admin-guide/user-management.md#approving-new-accounts).
+A person who registers can then sign in only after an administrator approves the account in **Admin > Users**. Without this setting, a new account can be used at once. Accounts created by an administrator are approved from the start. Local registration is closed with `ALLOW_REGISTRATION=false`, whatever the value of this setting. See [Approving New Accounts](admin-guide/user-management.md#approving-new-accounts).
 
 ### Enable Email Verification & Password Reset
 

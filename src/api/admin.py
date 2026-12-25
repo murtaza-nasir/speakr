@@ -542,8 +542,8 @@ def admin_update_user(user_id):
 
     if 'approved' in data and flags['approved'] != bool(user.approved):
         # Approval is one-way through this endpoint: a pending account can
-        # be approved here, but an approved account is removed by deleting
-        # it, not by unapproving it.
+        # be approved here. To remove the access of an approved account, the
+        # account is deleted.
         if not flags['approved']:
             return jsonify(api_error('cannot_unapprove_user')), 400
         refusal = browser_session_refusal()

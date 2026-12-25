@@ -1,10 +1,10 @@
 """Administrator approval of accounts: the one owner of the rule.
 
 An account with ``approved`` False is pending. While
-registration_requires_approval is on, a pending account cannot be used: no
-sign-in, no session or API token from before, and no place among the
-administrators that the last-administrator checks count. While the setting is
-off, a pending account works like any other.
+registration_requires_approval is on, a pending account cannot be used: every
+sign-in is refused, and so are the sessions and API tokens from before. A
+pending administrator is not counted in the last-administrator checks. While
+the setting is off, a pending account can be used like any other.
 """
 
 SETTING = 'registration_requires_approval'
@@ -19,7 +19,7 @@ class ApprovalPending(PermissionError):
 
 
 def approval_required() -> bool:
-    """Whether accounts need administrator approval (read at every call)."""
+    """Whether administrator approval is required (read at every call)."""
     from src.utils import system_settings
     return bool(system_settings.get('registration_requires_approval'))
 
@@ -44,7 +44,7 @@ def before_setting_change(key, value):
     ``value`` is the cleaned text, or None when the saved value is cleared and
     .env applies again. Returns the response of a refusal, or None.
 
-    An API token cannot turn the approval off. The administrator who turns the
+    The approval cannot be turned off with an API token. The administrator who turns the
     approval on is approved in the same transaction, because a pending
     administrator would be signed out by the change.
     """
