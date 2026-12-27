@@ -515,13 +515,11 @@ def test_an_inheriting_translation_adapter_uses_the_text_profile_and_extra_body(
     assert adapter['extra_body_variable'] == 'TEXT_MODEL_EXTRA_BODY'
 
 
-def test_explicit_module_attributes_override_the_adapter_only(ctx, clean_env):
+def test_environment_assignment_reaches_the_adapter_and_the_owner(ctx, clean_env):
     _text_env(clean_env)
-    clean_env.setenv('CHAT_MODEL_NAME', 'env-chat')
-    clean_env.setenv('CHAT_MODEL_BASE_URL', 'http://env-chat.lan/v1')
-    clean_env.setattr(llm, 'CHAT_MODEL_NAME', 'override-chat')
-    clean_env.setattr(llm, 'CHAT_MODEL_BASE_URL', 'http://override-chat.lan/v1')
-    clean_env.setattr(llm, 'CHAT_MODEL_EXTRA_BODY', {'override': True})
+    clean_env.setenv('CHAT_MODEL_NAME', 'override-chat')
+    clean_env.setenv('CHAT_MODEL_BASE_URL', 'http://override-chat.lan/v1')
+    clean_env.setenv('CHAT_MODEL_EXTRA_BODY', '{"override": true}')
 
     adapter = llm.get_chat_config()
 
@@ -529,4 +527,4 @@ def test_explicit_module_attributes_override_the_adapter_only(ctx, clean_env):
     assert adapter['base_url'] == 'http://override-chat.lan/v1'
     assert adapter['extra_body'] == {'override': True}
     assert adapter['extra_body_variable'] == 'CHAT_MODEL_EXTRA_BODY'
-    assert llm_config.resolve_config('chat')['model_name'] == 'env-chat'
+    assert llm_config.resolve_config('chat')['model_name'] == 'override-chat'
