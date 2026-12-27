@@ -36,8 +36,8 @@ ACCESS_FUNCTIONS = {
 RULES = {"decide", "can"}
 # Calls that decide access; a function that calls one may not also let
 # admins through on its own.
-ACCESS_CALLS = {"can", "may", "decide", "find", "resolve", "authorized", "is_owner",
-                "allowed_ids", "reprocess_error"}
+ACCESS_CALLS = {"can", "may", "decide", "find", "resolve", "authorized", "authorized_response",
+                "is_owner", "allowed_ids", "reprocess_error"}
 
 # Modules that write the share table and look up a user's share to do so,
 # not to decide access.

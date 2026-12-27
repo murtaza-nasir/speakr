@@ -789,16 +789,8 @@ def _recording_list_item(r, refs=None, shared=None, member_group_ids=None):
 
 def _list_etag(response, total):
     """Weak ETag and If-None-Match for a page of GET /recordings (D#662)."""
-    from flask import make_response
-    from src.services.recording_changes import API_CACHE_CONTROL, list_etag
-    params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
-    etag, matched = list_etag(getattr(current_user, 'id', None), params, total,
-                              response.get_data(), request.headers.get('If-None-Match'))
-    if matched:
-        response = make_response('', 304)
-    response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = API_CACHE_CONTROL
-    return response
+    from src.api.etag_http import list_etag_response
+    return list_etag_response(response, total)
 
 
 @api_v1_bp.route('/recordings', methods=['GET'])
@@ -1063,18 +1055,12 @@ def _conditional(prefix):
         @wraps(view)
         def wrapper(recording_id, *args, **kwargs):
             from flask import make_response
-            from src.services.recording_changes import API_CACHE_CONTROL, detail_etag
+            from src.api.etag_http import detail_etag_response
             response = make_response(view(recording_id, *args, **kwargs))
             if response.status_code != 200 or response.direct_passthrough:
                 return response
             recording = db.session.get(Recording, recording_id)
-            etag, matched = detail_etag(prefix, recording_id, recording, response.get_data(),
-                                        request.headers.get('If-None-Match'))
-            if matched:
-                response = make_response('', 304)
-            response.headers['ETag'] = etag
-            response.headers['Cache-Control'] = API_CACHE_CONTROL
-            return response
+            return detail_etag_response(response, prefix, recording_id, recording)
         return wrapper
     return decorator
 

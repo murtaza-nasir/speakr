@@ -408,8 +408,8 @@ def updated_at_us(recording):
     return int((value - datetime(1970, 1, 1)).total_seconds() * 1_000_000)
 
 
-def etag_matches(if_none_match, etag):
-    header = if_none_match
+def etag_matches(header, etag):
+    """Whether an If-None-Match header names the tag."""
     if not header:
         return False
     if header.strip() == '*':

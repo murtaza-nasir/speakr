@@ -25,7 +25,7 @@ def public_attachments_enabled():
 
 
 def link_includes_attachments(share):
-    """Called only after active_share_or_404 has checked the link itself."""
+    """Called only after active_share has checked the link itself."""
     return bool(share.share_attachments and public_attachments_enabled())
 
 
