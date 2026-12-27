@@ -1884,7 +1884,7 @@ def admin_update_setting():
 class _AdminBodyError(Exception):
     """A request body that is missing, malformed or not an object.
 
-    Carries its ready response.
+    ``response`` is the answer to send.
     """
 
     def __init__(self, response):

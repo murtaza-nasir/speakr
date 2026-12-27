@@ -11,8 +11,8 @@ import os
 from flask import current_app, jsonify, request
 from flask_login import current_user, login_required
 
-# Native SSO codes live in src.auth.sso_native_codes. Re-exported here for
-# tests that import them from this module.
+# Defined in src/auth/sso_native_codes.py. Some of these names are imported
+# here only for the tests.
 from src.auth.sso_native_codes import (  # noqa: F401
     _native_auth_dir,
     consume_native_sso_code,

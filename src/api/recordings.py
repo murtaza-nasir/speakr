@@ -2299,10 +2299,9 @@ def ingest_uploaded_recording(
     replay_duplicates=False always stores the file, also while the System
     Setting replay_duplicate_uploads is on (the file monitor, meeting bots).
 
-    ``ingest`` answers with an IngestionOutcome; this facade is the HTTP
-    adapter and hands its callers the ``(response, status)`` tuple they
-    have always received. A patched ``ingest`` that answers anything else
-    is handed through unchanged.
+    The IngestionOutcome of ``ingest`` is returned as a
+    ``(response, status)`` tuple. Any other value, as from a patched
+    ``ingest`` in a test, is returned unchanged.
     """
     outcome = ingest(
         owner=owner,

@@ -48,10 +48,10 @@ USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
 
 
 def legacy_asr_endpoint(use_asr_endpoint=None, use_new_transcription_architecture=None):
-    """Whether the deprecated endpoint flag decides, given the caller's bindings.
+    """True when USE_ASR_ENDPOINT is on and the new transcription architecture is off.
 
-    Sites pass their own flag values explicitly; omitted arguments read the
-    module globals here at call time.
+    The callers pass their own flag values. A flag that is left out is read
+    from this module at call time.
     """
     if use_asr_endpoint is None:
         use_asr_endpoint = USE_ASR_ENDPOINT

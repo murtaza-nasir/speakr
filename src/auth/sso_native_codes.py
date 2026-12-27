@@ -1,16 +1,15 @@
 """Single-use codes for native (mobile) SSO sign-in.
 
-A native client that cannot finish the browser SSO flow itself starts it
-with a PKCE challenge and one of the allowed redirect URIs. When the
-browser sign-in succeeds, a code is issued for the signed-in user and
-appended to the redirect URI; the client then exchanges it, with its PKCE
-verifier, through ``POST /api/v1/auth/sso/exchange-code`` for an API token.
+The mobile app opens the SSO sign-in in a browser with a PKCE challenge and
+one of the allowed redirect URIs. After the sign-in, a code for the user is
+added to the redirect URI. The app sends the code and the PKCE verifier to
+``POST /api/v1/auth/sso/exchange-code`` and receives an API token.
 
 Codes are files under ``UPLOAD_FOLDER/_native_auth`` (the directory is
 mode 0o700, the files 0o600), named by the SHA-256 of the code, so a code
 issued by one worker can be consumed by another. Expired files are purged
-when a new one is issued. Consuming a code claims its file atomically (a
-rename to a ``.used`` name), so a code can be spent only once.
+when a new one is issued. Before a code is checked, its file is renamed to a
+``.used`` name. The rename is atomic, so a code can be used only once.
 """
 
 import base64

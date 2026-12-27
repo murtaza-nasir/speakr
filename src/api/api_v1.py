@@ -113,7 +113,7 @@ def format_bytes(bytes_value: int) -> str:
 # OpenAPI Documentation
 # =============================================================================
 
-# OPENAPI_SPEC itself lives in src.api.api_v1_spec (imported at the top of this module).
+# OPENAPI_SPEC is defined in src/api/api_v1_spec.py.
 
 
 # Security requirements without the deprecated ?token= scheme, for operations

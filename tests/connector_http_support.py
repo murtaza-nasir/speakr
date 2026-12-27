@@ -1,7 +1,7 @@
 """The fake clock shared by the connector HTTP tests.
 
-Each connector file installs the same Clock over its module time functions
-so polling advances a counter instead of waiting.
+The tests replace the time functions of a connector module with a Clock, so
+that polling advances a counter without waiting.
 """
 
 

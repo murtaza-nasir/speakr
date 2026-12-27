@@ -1,11 +1,9 @@
 """The OpenAPI document served at ``/api/v1/openapi.json``.
 
-Kept apart from the routes in ``src/api/api_v1.py`` so the document can be
-read without importing the blueprint. The parity paths of
-``src/api/api_v1_parity.py`` are merged into it once, when ``api_v1`` is
-imported and registers those routes. Four values are interpolated from the
-code that owns them, so the document cannot drift from the limits and
-statuses it describes.
+The document is separate from the routes in ``src/api/api_v1.py``, so it can
+be read without importing the blueprint. The paths of
+``src/api/api_v1_parity.py`` are added once, when ``api_v1`` is imported. The
+statuses and limits are imported from the modules that define them.
 """
 
 from src.models.recording_status import RECORDING_STATUSES

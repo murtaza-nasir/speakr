@@ -112,15 +112,12 @@ VIDEO_EXTENSIONS = frozenset({'.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v', '
 # No probed duration to hand the chunking check: it measures the file itself.
 _DURATION_NOT_PROBED = object()
 
-# Injected at startup by init_ingestion_helpers, which
-# src.api.recordings.init_recordings_helpers forwards to: the chunking
-# service the app builds, the transcription flags as the recordings
-# module binds them, the storage getter its routes use, and the Flask
-# app's logger and config mapping objects. None means not injected:
-# the flags then resolve from src.config.app_config at call time, the
-# storage getter is imported at call time, logger and config come from
-# the current Flask app at call time, and there is no chunking
-# service, exactly as the recordings bindings read before init ran.
+# Set at startup by init_ingestion_helpers, which is called from
+# src.api.recordings.init_recordings_helpers. While a value is None, the
+# flags are read from src.config.app_config, the storage getter is imported
+# from src.services.storage, and the logger and config are those of the
+# current Flask app, each at call time. Without a chunking service, uploads
+# are not split by the app.
 chunking_service = None
 USE_ASR_ENDPOINT = None
 USE_NEW_TRANSCRIPTION_ARCHITECTURE = None
@@ -130,7 +127,7 @@ flask_config = None
 
 
 def init_ingestion_helpers(**kwargs):
-    """Initialize the injected helpers from the recordings init wiring."""
+    """Set the services, flags and app objects used by the ingestion."""
     global chunking_service, USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE, get_storage_service
     global app_logger, flask_config
     chunking_service = kwargs.get('chunking_service')
@@ -142,7 +139,7 @@ def init_ingestion_helpers(**kwargs):
 
 
 def _use_asr_endpoint():
-    """The injected USE_ASR_ENDPOINT binding, or app_config's at call time."""
+    """USE_ASR_ENDPOINT as set at startup, or the value in app_config."""
     if USE_ASR_ENDPOINT is not None:
         return USE_ASR_ENDPOINT
     from src.config import app_config
@@ -150,7 +147,7 @@ def _use_asr_endpoint():
 
 
 def _use_new_transcription_architecture():
-    """The injected USE_NEW_TRANSCRIPTION_ARCHITECTURE binding, or app_config's at call time."""
+    """USE_NEW_TRANSCRIPTION_ARCHITECTURE as set at startup, or the value in app_config."""
     if USE_NEW_TRANSCRIPTION_ARCHITECTURE is not None:
         return USE_NEW_TRANSCRIPTION_ARCHITECTURE
     from src.config import app_config
@@ -158,7 +155,7 @@ def _use_new_transcription_architecture():
 
 
 def _storage_service():
-    """The injected storage getter's service, or the storage module's at call time."""
+    """The storage service, from the getter set at startup or from the storage module."""
     if get_storage_service is not None:
         return get_storage_service()
     from src.services.storage import get_storage_service as storage_getter
@@ -166,7 +163,7 @@ def _storage_service():
 
 
 def _logger():
-    """The injected app logger, or the current Flask app's at call time."""
+    """The app logger set at startup, or that of the current Flask app."""
     if app_logger is not None:
         return app_logger
     from flask import current_app
@@ -174,7 +171,7 @@ def _logger():
 
 
 def _flask_config():
-    """The injected Flask config mapping, or the current app's at call time."""
+    """The Flask config set at startup, or that of the current app."""
     if flask_config is not None:
         return flask_config
     from flask import current_app
@@ -198,14 +195,13 @@ def _discard_staging(path):
 
 @dataclass
 class IngestionOutcome:
-    """The answer to one upload: an HTTP status, a JSON body and what kind of answer it is.
+    """The answer to one upload: an HTTP status, a JSON body and the kind of answer.
 
-    ``ingest`` returns this instead of a Flask response, so the pipeline
-    stays out of the web layer; the facade in src/api/recordings.py turns
-    it back into a ``(response, status)`` tuple. ``kind`` names the site that
-    built the answer (``created``, ``error``, ``join_pending`` and so on);
-    the body keeps the ``code`` callers branch on. ``recording_id`` is the
-    body's ``id`` when the answer carries a recording.
+    ``ingest`` returns an outcome, and ``ingest_uploaded_recording`` in
+    src/api/recordings.py converts the outcome to a ``(response, status)``
+    tuple. ``kind`` is for example ``created``, ``error`` or
+    ``join_pending``. An error has its ``code`` in the body. ``recording_id``
+    is the ``id`` in the body, or None.
     """
     status: int
     body: dict
@@ -217,12 +213,10 @@ class IngestionOutcome:
 
     @classmethod
     def from_response(cls, value, *, kind='response'):
-        """This outcome for a Flask response, a ``(response, status)`` tuple or an outcome.
+        """The outcome for a Flask response, a ``(response, status)`` tuple or an outcome.
 
-        A foreign answer keeps its body and status exactly: a JSON
-        response contributes ``get_json(silent=True)`` (an empty dict when
-        it carries no JSON, as callers already tolerated), a dict is its
-        own body, and anything else answers with an empty body.
+        An outcome is returned as it is. The status and the JSON body of a
+        response are kept. The body is empty when the value has no JSON.
         """
         if isinstance(value, cls):
             return value

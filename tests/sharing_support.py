@@ -1,8 +1,7 @@
 """People, a recording owned by one of them, and the sharing helpers.
 
-The factories make the rows the sharing tests run against and remove
-them afterwards. The extras fixture is autouse only in the modules
-that import it.
+The rows made here are removed after the tests. The extras fixture applies
+to every test of a module that imports the fixture.
 """
 
 import os
