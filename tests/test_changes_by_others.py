@@ -4,8 +4,8 @@ A tag, a folder or a group belongs to several people. The person who changes
 or deletes one decides for the own recordings; a recording of somebody else
 keeps what its owner agreed to: how long it is kept, and who sees it.
 
-The people and the recording are those of tests/test_access_paths.py; the
-extras fixture of tests/test_sharing_boundaries.py removes what a test adds.
+The people and the recording are those of tests/sharing_support.py; the
+extras fixture there removes what a test adds.
 """
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -16,9 +16,8 @@ from src.app import app, db
 from src.models import Folder, InternalShare, ProcessingJob, Recording, RecordingTag, Tag, User
 from src.services import retention
 from src.tasks.processing import apply_team_tag_auto_shares
-from tests.test_access_paths import people, rec  # noqa: F401
-from tests.test_sharing_boundaries import (call, extras, kept, make_group, personal, put_in, put_on,  # noqa: F401
-                                           seen_by, tags_on)
+from tests.sharing_support import (call, extras, kept, make_group, personal, put_in, put_on,  # noqa: F401
+                                   seen_by, tags_on)
 
 TAG_URLS = ["/api/tags/{}", "/api/v1/tags/{}"]
 FOLDER_URLS = ["/api/folders/{}", "/api/v1/folders/{}"]

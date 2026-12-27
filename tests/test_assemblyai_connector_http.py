@@ -26,6 +26,7 @@ from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors import assemblyai as assemblyai_module
 from src.services.transcription.connectors.assemblyai import AssemblyAITranscriptionConnector
 from src.services.transcription.exceptions import ProviderError, TranscriptionError
+from tests.connector_http_support import Clock
 
 AUDIO = b"RIFF-not-really-audio"
 UPLOAD_URL = "https://cdn.assemblyai.test/upload/abc"
@@ -65,18 +66,6 @@ class AssemblyAI:
 
     def calls(self):
         return [(r.method, r.url.path) for r in self.requests]
-
-
-class Clock:
-    def __init__(self):
-        self.t, self.sleeps = 1000.0, []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, seconds):
-        self.sleeps.append(seconds)
-        self.t += seconds
 
 
 @pytest.fixture

@@ -1,8 +1,7 @@
 """Page numbers and sizes out of range answer like the nearest valid ones."""
 import pytest
 
-from tests.test_access_paths import people, rec  # noqa: F401
-from tests.test_sharing_boundaries import call
+from tests.sharing_support import call
 
 
 @pytest.mark.parametrize("query", ["", "&q=a"])

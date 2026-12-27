@@ -6,7 +6,7 @@ recording has already changes nothing about that, on no route. A change that
 gives somebody more needs the share scope on an API token, and a recording
 merged from others keeps the strictest limit of its sources.
 
-The people and the recording are those of tests/test_access_paths.py. In the
+The people and the recording are those of tests/sharing_support.py. In the
 groups made here "admin" is an admin, "stranger" and "target" are members.
 """
 from unittest.mock import MagicMock, patch
@@ -17,10 +17,9 @@ from src.app import app, db
 from src.models import Folder, GroupMembership, InternalShare, Recording, RecordingTag, Tag, User
 from src.services.auto_shares import REVOKED, VIEW_ONLY, member_limits
 from src.tasks.processing import apply_team_tag_auto_shares
-from tests.test_access_paths import people, rec  # noqa: F401
+from tests.sharing_support import call, extras, make_group, seen_by  # noqa: F401
 from tests.test_changes_by_others import (BOTH_OFF, SOURCES, change, flags, own_recording, place, share_id,  # noqa: F401
                                           sharing_on, take_off)
-from tests.test_sharing_boundaries import call, extras, make_group, seen_by  # noqa: F401
 from tests.test_token_scope_side_effects import _call, _needs
 
 MEMBERS = ["owner", "stranger", "target"]

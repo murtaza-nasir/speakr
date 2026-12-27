@@ -25,8 +25,11 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
-from ldap3 import MOCK_SYNC, Connection, Server
-from ldap3.core.exceptions import LDAPSocketOpenError
+
+# The whole module needs ldap3; skip cleanly when it is unavailable.
+ldap3 = pytest.importorskip("ldap3")
+MOCK_SYNC, Connection, Server = ldap3.MOCK_SYNC, ldap3.Connection, ldap3.Server
+LDAPSocketOpenError = ldap3.core.exceptions.LDAPSocketOpenError
 
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin

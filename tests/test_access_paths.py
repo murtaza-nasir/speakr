@@ -26,7 +26,6 @@ requests wrote are removed afterwards.
 """
 
 import os
-import secrets
 import sys
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -36,15 +35,13 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import (APIToken, Event, Group, GroupMembership, InternalShare, ProcessingJob, Recording,
-                        RecordingTag, Share, SharedRecordingState, Tag, User)
+from src.models import InternalShare, ProcessingJob, Recording, Share, User
 from src.services import recording_access as access
 from src.services.job_queue import job_queue
-from src.utils.token_auth import hash_token
+from tests.sharing_support import PEOPLE
 
 app.config["WTF_CSRF_ENABLED"] = False
 
-PEOPLE = ("owner", "editor", "viewer", "resharer", "member", "gadmin", "admin", "stranger")
 OK, DENIED, HIDDEN = "ok", 403, 404
 
 # Who may do what (recording_access module docstring)
@@ -129,90 +126,6 @@ ROUTES = {
 
 CASES = [(action, name, method, url, body, who)
          for action, routes in ROUTES.items() for name, method, url, body in routes for who in PEOPLE]
-
-
-@pytest.fixture(scope="module")
-def people():
-    with app.app_context():
-        s = secrets.token_hex(4)
-        users = {key: User(username=f"ap{key[:4]}_{s}", email=f"ap{key}_{s}@local.test", password="x",
-                           is_admin=(key == "admin"))
-                 for key in PEOPLE + ("target",)}
-        db.session.add_all(users.values())
-        db.session.commit()
-        group = Group(name=f"ap-team-{s}")
-        db.session.add(group)
-        db.session.commit()
-        db.session.add_all([GroupMembership(group_id=group.id, user_id=users["member"].id, role="member"),
-                            GroupMembership(group_id=group.id, user_id=users["gadmin"].id, role="admin")])
-        tag = Tag(name=f"ap-team-{s}", user_id=users["owner"].id, group_id=group.id,
-                  auto_share_on_apply=True, share_with_group_lead=True)
-        db.session.add(tag)
-        tokens = {}
-        for key, user in users.items():
-            plain = f"tok-{secrets.token_urlsafe(16)}"
-            db.session.add(APIToken(user_id=user.id, token_hash=hash_token(plain), name=f"ap-{key}"))
-            tokens[key] = plain
-        db.session.commit()
-        ids = {key: u.id for key, u in users.items()}
-        ids.update(group=group.id, tag=tag.id, tokens=tokens)
-    # The owner reads the setting through src.app; the share routes gate
-    # their feature on their own copy of the same hot setting.
-    with patch("src.app.ENABLE_INTERNAL_SHARING", True), patch("src.api.shares.ENABLE_INTERNAL_SHARING", True):
-        yield ids
-    with app.app_context():
-        db.session.rollback()
-        user_ids = [ids[k] for k in PEOPLE + ("target",)]
-        _remove_recordings(Recording.query.filter(Recording.user_id.in_(user_ids)).all())
-        RecordingTag.query.filter(RecordingTag.tag_id == ids["tag"]).delete(synchronize_session=False)
-        Tag.query.filter(Tag.id == ids["tag"]).delete(synchronize_session=False)
-        GroupMembership.query.filter(GroupMembership.group_id == ids["group"]).delete(synchronize_session=False)
-        Group.query.filter(Group.id == ids["group"]).delete(synchronize_session=False)
-        APIToken.query.filter(APIToken.user_id.in_(user_ids)).delete(synchronize_session=False)
-        from src.models import Notification, RecordingTombstone
-        Notification.query.filter(Notification.user_id.in_(user_ids)).delete(synchronize_session=False)
-        RecordingTombstone.query.filter(RecordingTombstone.user_id.in_(user_ids)).delete(synchronize_session=False)
-        User.query.filter(User.id.in_(user_ids)).delete(synchronize_session=False)
-        db.session.commit()
-
-
-def _remove_recordings(recordings):
-    ids = [r.id for r in recordings]
-    if not ids:
-        return
-    for model in (Event, RecordingTag, SharedRecordingState, InternalShare, ProcessingJob, Share):
-        model.query.filter(model.recording_id.in_(ids)).delete(synchronize_session=False)
-    Recording.query.filter(Recording.id.in_(ids)).delete(synchronize_session=False)
-    db.session.commit()
-
-
-@pytest.fixture
-def rec(people):
-    """A completed recording of owner with its shares, a group tag and an event."""
-    with app.app_context():
-        r = Recording(user_id=people["owner"], title="Budget", status="COMPLETED", original_filename="a.wav",
-                      transcription="We discussed the budget.", summary="The budget.", notes="Owner notes",
-                      participants="Ann")
-        db.session.add(r)
-        db.session.commit()
-        db.session.add(RecordingTag(recording_id=r.id, tag_id=people["tag"], order=0))
-        for who, source, can_edit, can_reshare in (("editor", "manual", True, False),
-                                                    ("viewer", "manual", False, False),
-                                                    ("resharer", "manual", False, True),
-                                                    ("member", "group_tag", False, False),
-                                                    ("gadmin", "group_tag", True, False)):
-            db.session.add(InternalShare(recording_id=r.id, owner_id=people["owner"],
-                                         shared_with_user_id=people[who], can_edit=can_edit,
-                                         can_reshare=can_reshare, source_type=source,
-                                         source_tag_id=people["tag"] if source == "group_tag" else None))
-        event = Event(recording_id=r.id, title="Review", start_datetime=datetime(2026, 12, 1, 10, 0))
-        db.session.add(event)
-        db.session.commit()
-        ids = dict(id=r.id, event=event.id)
-    yield ids
-    with app.app_context():
-        db.session.rollback()
-        _remove_recordings(Recording.query.filter(Recording.id == ids["id"]).all())
 
 
 def _fill(value, people, rec):

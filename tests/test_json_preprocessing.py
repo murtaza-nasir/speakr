@@ -190,10 +190,10 @@ This should help with your transcription needs.'''
         self.assertIn("summary", result)
         self.assertEqual(result["title"], "Large Content Test")
 
-def run_comprehensive_test():
+
+
+def test_comprehensive_json_preprocessing():
     """Run a comprehensive test with various malformed JSON examples."""
-    print("🧪 Running comprehensive JSON preprocessing tests...\n")
-    
     test_cases = [
         {
             "name": "Valid JSON",
@@ -236,37 +236,17 @@ def run_comprehensive_test():
             "should_succeed": False
         }
     ]
-    
-    passed = 0
-    failed = 0
-    
-    for i, test_case in enumerate(test_cases, 1):
-        print(f"Test {i}: {test_case['name']}")
-        print(f"Input: {test_case['input'][:100]}{'...' if len(test_case['input']) > 100 else ''}")
-        
-        try:
-            result = safe_json_loads(test_case['input'], {"error": "fallback"})
-            
-            if test_case['should_succeed']:
-                if result != {"error": "fallback"} and isinstance(result, dict):
-                    print("✅ PASSED - Successfully parsed JSON")
-                    passed += 1
-                else:
-                    print("❌ FAILED - Expected successful parsing but got fallback")
-                    failed += 1
-            else:
-                if result == {"error": "fallback"}:
-                    print("✅ PASSED - Correctly returned fallback for malformed JSON")
-                    passed += 1
-                else:
-                    print("❌ FAILED - Expected fallback but got parsed result")
-                    failed += 1
-                    
-        except Exception as e:
-            print(f"❌ FAILED - Exception occurred: {e}")
-            failed += 1
-        
-        print("-" * 50)
-    
-    print(f"\n📊 Test Results: {passed} passed, {failed} failed")
-    return failed == 0
+
+    for test_case in test_cases:
+        result = safe_json_loads(test_case['input'], {"error": "fallback"})
+        if test_case['should_succeed']:
+            assert result != {"error": "fallback"}, (
+                f"{test_case['name']}: expected successful parsing but got fallback"
+            )
+            assert isinstance(result, dict), (
+                f"{test_case['name']}: expected dict result, got {type(result)}"
+            )
+        else:
+            assert result == {"error": "fallback"}, (
+                f"{test_case['name']}: expected fallback but got parsed result: {result!r}"
+            )

@@ -28,6 +28,7 @@ from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors import mossland as mossland_module
 from src.services.transcription.connectors.mossland import MosslandTranscriptionConnector
 from src.services.transcription.exceptions import ProviderError, TranscriptionError
+from tests.connector_http_support import Clock
 
 AUDIO = b"RIFF-not-really-audio"
 STREAMING_VERSION = "v20260410-streamparam-20260703"
@@ -75,18 +76,6 @@ class Mosi:
 
     def calls(self):
         return [(r.method, r.url.path) for r in self.requests]
-
-
-class Clock:
-    def __init__(self):
-        self.t, self.sleeps = 1000.0, []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, seconds):
-        self.sleeps.append(seconds)
-        self.t += seconds
 
 
 @pytest.fixture

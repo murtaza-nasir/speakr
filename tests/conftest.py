@@ -27,6 +27,22 @@ def world():
         yield ids
 
 
+@pytest.fixture(scope="module")
+def people():
+    from tests.sharing_support import make_people
+
+    with make_people() as ids:
+        yield ids
+
+
+@pytest.fixture
+def rec(people):
+    from tests.sharing_support import make_recording
+
+    with make_recording(people) as ids:
+        yield ids
+
+
 @pytest.fixture
 def ctx():
     from src.app import app

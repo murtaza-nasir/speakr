@@ -27,6 +27,7 @@ from src.services.transcription.base import TranscriptionRequest
 from src.services.transcription.connectors import tencent_asr as tencent_module
 from src.services.transcription.connectors.tencent_asr import TencentASRConnector
 from src.services.transcription.exceptions import ProviderError, TranscriptionError
+from tests.connector_http_support import Clock
 
 AUDIO = b"RIFF-not-really-audio"
 NOW = 1700000000
@@ -77,18 +78,6 @@ class Tencent:
 
     def actions(self):
         return [r.headers["x-tc-action"] for r in self.requests]
-
-
-class Clock:
-    def __init__(self):
-        self.t, self.sleeps = 1000.0, []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, seconds):
-        self.sleeps.append(seconds)
-        self.t += seconds
 
 
 @pytest.fixture
