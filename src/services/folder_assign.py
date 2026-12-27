@@ -42,7 +42,7 @@ One setting holds while folders are off: protection from auto-deletion
 (protecting_folder), since a deletion cannot be undone.
 """
 
-from flask import current_app, jsonify
+from flask import current_app
 
 from src.database import db
 
@@ -92,11 +92,10 @@ def _stored_folder(recording):
 
 
 def folders_disabled_refusal():
-    """The 403 for a request that uses folders while they are off, else None."""
+    """'folders_disabled' for a request that uses folders while they are off, else None."""
     if folders_enabled():
         return None
-    from src.utils.localization import api_error
-    return jsonify(api_error('folders_disabled')), 403
+    return 'folders_disabled'
 
 
 def folder_use_error(folder, user, denied_key):

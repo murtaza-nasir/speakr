@@ -1744,7 +1744,7 @@ def update_recording(recording_id):
             refusal = folders_disabled_refusal()
             if refusal is not None:
                 db.session.rollback()
-                return refusal
+                return jsonify(api_error(refusal)), 403
             from src.models.organization import Folder
             target = db.session.get(Folder, new_folder_id)
             if not target:
@@ -2561,7 +2561,7 @@ def get_folder(folder_id):
 
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
     folder = db.session.get(Folder, folder_id)
     if not folder:
         return jsonify(api_error('folder_not_found')), 404
@@ -3604,7 +3604,7 @@ def batch_update_recordings():
             from src.services.folder_assign import folders_disabled_refusal
             refusal = folders_disabled_refusal()
             if refusal is not None:
-                return refusal
+                return jsonify(api_error(refusal)), 403
             from src.models.organization import Folder
             from src.services.folder_assign import folder_use_error
             target = db.session.get(Folder, new_folder_id)
