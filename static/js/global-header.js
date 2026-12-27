@@ -44,6 +44,86 @@ function waitForTranslations(timeoutMs) {
     return Promise.race([i18n.ready, new Promise(resolve => setTimeout(resolve, timeoutMs))]);
 }
 
+/**
+ * What this standalone header cannot do itself, named at the seam instead
+ * of as stray stubs in the setup: actions that open a dialog only the main
+ * app has open the main app with that dialog, and installing the PWA is
+ * offered from the main app only. The main app's own header renders these
+ * through its Vue app and does not use this host.
+ */
+export function createStandaloneHeaderHost(win = window) {
+    const openInMainApp = (query) => { win.location.href = `/?${query}`; };
+    return {
+        switchToUploadView: () => openInMainApp('upload=1'),
+        openSharesList: () => openInMainApp('open=shares'),
+        openColorSchemeModal: () => openInMainApp('open=appearance'),
+        showInstallButton: false,
+        isPWAInstalled: true,
+        promptInstall: () => {},
+    };
+}
+
+/**
+ * The names components/header-controls.html binds, for the standalone
+ * header: the user menu, the notifications, the theme and the token
+ * budget. deps: { ref, onMounted, t, host } plus the page's window and
+ * document (defaulting to the globals) and, for tests, factories for the
+ * notifications, the page shortcuts and the theme application. The
+ * window names it reads (speakrAssistantName, i18n, speakrSaveTheme) stay
+ * the delivery seam for the page bootstrap.
+ */
+export function useGlobalHeader(deps) {
+    const { ref, onMounted, t, host } = deps;
+    const makeNotifications = deps.useNotifications || useNotifications;
+    const installShortcuts = deps.installPageShortcuts || installPageShortcuts;
+    const applyThemeFn = deps.applyTheme || applyTheme;
+    const doc = deps.document || document;
+    const win = deps.window || window;
+
+    const notifications = makeNotifications({}, { t });
+    const isUserMenuOpen = ref(false);
+    const tokenBudget = ref(null);
+    const isDarkMode = ref(doc.documentElement.classList.contains('dark'));
+
+    const toggleDarkMode = () => {
+        isDarkMode.value = !isDarkMode.value;
+        win.localStorage.setItem('darkMode', isDarkMode.value);
+        applyThemeFn(isDarkMode.value);
+        if (win.speakrSaveTheme) win.speakrSaveTheme('darkMode');
+    };
+    // The keys of every page: the help and navigation
+    const { openHelp: openShortcutsHelp } = installShortcuts({ t, win, doc });
+
+    onMounted(async () => {
+        notifications.startNotificationPolling();
+        doc.addEventListener('click', (event) => {
+            if (!isUserMenuOpen.value) return;
+            if (event.target.closest('[data-user-menu-toggle], [data-user-menu-dropdown]')) return;
+            isUserMenuOpen.value = false;
+        });
+        try {
+            const response = await fetch('/api/user/token-budget');
+            if (response.ok) tokenBudget.value = await response.json();
+        } catch (_) { /* the indicator stays hidden */ }
+    });
+
+    return {
+        t,
+        // The assistant's name for the Ask button (includes/i18n_bootstrap.html)
+        assistantName: win.speakrAssistantName || 'Ambrose',
+        // components/header-controls.html formats numbers with this (#480)
+        uiLocale: () => win.i18n?.getIntlLocale?.(),
+        formatPercent: (pct, options) => (win.i18n?.formatPercent ? win.i18n.formatPercent(pct, options) : `${Math.round((Number(pct) || 0) * 10) / 10}%`),
+        ...notifications,
+        isUserMenuOpen,
+        tokenBudget,
+        isDarkMode,
+        toggleDarkMode,
+        openShortcutsHelp,
+        ...host,
+    };
+}
+
 async function mountGlobalHeader() {
     const el = document.getElementById('global-header');
     if (!el || el.dataset.mounted) return;
@@ -65,57 +145,11 @@ async function mountGlobalHeader() {
     };
 
     const app = createApp({
-        setup() {
-            const notifications = useNotifications({}, { t });
-            const isUserMenuOpen = ref(false);
-            const tokenBudget = ref(null);
-            const isDarkMode = ref(document.documentElement.classList.contains('dark'));
-
-            const toggleDarkMode = () => {
-                isDarkMode.value = !isDarkMode.value;
-                localStorage.setItem('darkMode', isDarkMode.value);
-                applyTheme(isDarkMode.value);
-                if (window.speakrSaveTheme) window.speakrSaveTheme('darkMode');
-            };
-            const openInMainApp = (query) => { window.location.href = `/?${query}`; };
-            // The keys of every page: the help and navigation
-            const { openHelp: openShortcutsHelp } = installPageShortcuts({ t });
-
-            onMounted(async () => {
-                notifications.startNotificationPolling();
-                document.addEventListener('click', (event) => {
-                    if (!isUserMenuOpen.value) return;
-                    if (event.target.closest('[data-user-menu-toggle], [data-user-menu-dropdown]')) return;
-                    isUserMenuOpen.value = false;
-                });
-                try {
-                    const response = await fetch('/api/user/token-budget');
-                    if (response.ok) tokenBudget.value = await response.json();
-                } catch (_) { /* the indicator stays hidden */ }
-            });
-
-            return {
-                t,
-                // The assistant's name for the Ask button (includes/i18n_bootstrap.html)
-                assistantName: window.speakrAssistantName || 'Ambrose',
-                // components/header-controls.html formats numbers with this (#480)
-                uiLocale: () => window.i18n?.getIntlLocale?.(),
-                formatPercent: (pct, options) => (window.i18n?.formatPercent ? window.i18n.formatPercent(pct, options) : `${Math.round((Number(pct) || 0) * 10) / 10}%`),
-                ...notifications,
-                isUserMenuOpen,
-                tokenBudget,
-                isDarkMode,
-                toggleDarkMode,
-                openShortcutsHelp,
-                switchToUploadView: () => openInMainApp('upload=1'),
-                openSharesList: () => openInMainApp('open=shares'),
-                openColorSchemeModal: () => openInMainApp('open=appearance'),
-                // Installing the PWA is offered from the main app only.
-                showInstallButton: false,
-                isPWAInstalled: true,
-                promptInstall: () => {},
-            };
-        },
+        setup: () => useGlobalHeader({
+            ref, onMounted, t,
+            host: createStandaloneHeaderHost(),
+            window, document,
+        }),
     });
     app.config.compilerOptions.delimiters = ['${', '}'];
     // A template that fails to compile would leave an empty header; keep
