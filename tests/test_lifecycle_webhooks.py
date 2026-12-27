@@ -109,7 +109,7 @@ def test_every_creation_path_emits_recording_created():
                if rel not in filled_by_ingest and "announce_created(" not in src]
     assert not missing, f"Recording created without recording.created: {missing}"
     # upload join emits from the /upload route after create_joined_recording
-    assert "announce_created(recording)" in open(os.path.join(ROOT, "src/api/recordings.py")).read()
+    assert "announce_created(recording)" in open(os.path.join(ROOT, "src/services/recording_ingestion.py")).read()
 
 
 def test_merge_emits_recording_created(rec):

@@ -230,10 +230,6 @@ REUSED = {
         "src.services.job_queue:FairJobQueue._run_ingest_upload",
         (NO_REQUEST + "session and recording must name each other and have one owner",
          "test_gap_job_queue.py::test_an_ingest_job_never_writes_to_a_recording_its_session_does_not_name")),
-    "recordings._ingest_join_part": through(
-        "src.services.recording_ingestion:ingest",
-        ("stores for the owner it is given; a group of parts belongs to one user",
-         "test_upload_join.py::test_join_groups_belong_to_one_user")),
     "recordings._playable_recording": through(PARITY + "v1_recording_peaks", SHARED_ROWS, ONE_SCOPE),
     "recordings.apply_transcription_update": through(PARITY + "v1_update_transcript", SHARED_ROWS, ONE_SCOPE),
     "recordings.translate_transcription": through(PARITY + "v1_translate_transcript", SHARED_ROWS, ONE_SCOPE),

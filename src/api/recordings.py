@@ -2311,44 +2311,6 @@ def ingest_uploaded_recording(
     )
 
 
-def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename, file_size,
-                      mime_type, duration, meeting_date, title, notes, folder, tags,
-                      prompt_variables, transcribe_params, duplicate_warning, success_status,
-                      trim_start=None, trim_end=None, processing_source='upload'):
-    """Store one file of a join; the file that completes the group creates the recording."""
-    from src.services.upload_join import (
-        store_part, claim_group, create_joined_recording, joined_recording, received_count)
-    group, index, count = join
-    store_part(owner, join, filepath, original_filename=original_filename, file_size=file_size,
-               mime_type=mime_type, duration=duration, meeting_date=meeting_date,
-               storage=storage, now=now, trim_start=trim_start, trim_end=trim_end)
-
-    parts = claim_group(owner.id, group, count)
-    if parts is None:
-        recording = joined_recording(owner.id, group)
-        if recording is not None:
-            response_data = recording.to_dict(viewer_user=owner)
-        else:
-            response_data = {'join_pending': True, 'join_group': group, 'join_index': index,
-                             'received': received_count(owner.id, group), 'total': count}
-        if duplicate_warning:
-            response_data['duplicate_warning'] = duplicate_warning
-        return jsonify(response_data), success_status
-
-    recording = create_joined_recording(
-        owner, parts, title=title, notes=notes, folder=folder, tags=tags,
-        prompt_variables=prompt_variables, transcribe_params=transcribe_params,
-        source=processing_source)
-    current_app.logger.info(f"Joined {count} uploaded files into recording {recording.id}")
-    from src.services.recording_create import announce_created
-    announce_created(recording)
-    response_data = recording.to_dict(viewer_user=owner)
-    response_data['joined_parts'] = count
-    if duplicate_warning:
-        response_data['duplicate_warning'] = duplicate_warning
-    return jsonify(response_data), success_status
-
-
 @recordings_bp.route('/upload/join/<string:group>', methods=['DELETE'])
 @login_required
 def discard_upload_join(group):
