@@ -97,7 +97,7 @@ def test_v1_transcribe_refuses_missing_audio(world):
 
 def test_v1_summarize_supports_append_mode_and_clears_old_results(world):
     ids, plain = world
-    with patch("src.services.llm.client", object()), patch.object(job_queue, "enqueue", return_value=8) as enq:
+    with patch("src.services.llm_config.get_client", return_value=object()), patch.object(job_queue, "enqueue", return_value=8) as enq:
         resp = _post(plain, f"/api/v1/recordings/{ids['rec']}/summarize",
                      {"custom_prompt": "Focus on dates", "prompt_mode": "append"})
     assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
@@ -113,7 +113,7 @@ def test_v1_summarize_refuses_a_failed_transcription(world):
     with app.app_context():
         db.session.get(Recording, ids["rec"]).transcription = "Transcription failed: ASR service unreachable"
         db.session.commit()
-    with patch("src.services.llm.client", object()), patch.object(job_queue, "enqueue") as enq:
+    with patch("src.services.llm_config.get_client", return_value=object()), patch.object(job_queue, "enqueue") as enq:
         resp = _post(plain, f"/api/v1/recordings/{ids['rec']}/summarize")
     assert resp.status_code == 400
     enq.assert_not_called()

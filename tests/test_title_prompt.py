@@ -208,7 +208,7 @@ def test_incognito_titles_use_the_user_level(ctx):
     fake_client = MagicMock()
     fake_client.chat.completions.create.side_effect = fake_create
     with patch("src.services.llm_config.is_configured", return_value=True), \
-         patch("src.services.llm.client", new=fake_client):
+         patch("src.services.llm_config.get_client", return_value=fake_client):
         processing._generate_incognito_title(TRANSCRIPT, user=user)
     assert '- Start with the date' in calls[-1][1]["content"]
 

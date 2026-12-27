@@ -78,7 +78,7 @@ def _run(ids, params=None, reply="## New summary", error=None):
 
 def _queue(ids, who, body, route="reprocess_summary"):
     """POST a web summary route; returns the job parameters it queued."""
-    with patch("src.services.llm.client", MagicMock()), patch("src.services.llm_config.is_configured", return_value=True), \
+    with patch("src.services.llm_config.get_client", return_value=MagicMock()), patch("src.services.llm_config.is_configured", return_value=True), \
             patch.object(job_queue, "enqueue", return_value=1) as enq:
         resp = _client(_user(ids, who)).post(f"/recording/{ids['rec']}/{route}", json=body)
     assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
@@ -182,7 +182,7 @@ def _v1(ids, who, method, path, body):
     from src.models import APIToken
     plain = _v1_token(ids[who])
     try:
-        with patch("src.services.llm.client", MagicMock()), \
+        with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
                 patch.object(job_queue, "enqueue", return_value=1) as enq:
             with app.test_client() as c:
                 resp = getattr(c, method)(f"/api/v1/recordings/{ids['rec']}{path}", json=body,
@@ -213,7 +213,7 @@ def test_bulk_reprocess_stores_the_prompt(world):
     with app.app_context():
         _attach(world, "owner")
         _store(world)
-        with patch("src.services.llm.client", MagicMock()), \
+        with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
                 patch.object(job_queue, "enqueue", return_value=1) as enq:
             resp = _client(_user(world, "owner")).post(
                 "/api/recordings/bulk-reprocess", json={"recording_ids": [world["rec"]], "type": "summary"})

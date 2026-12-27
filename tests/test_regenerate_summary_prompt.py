@@ -215,7 +215,7 @@ def test_unchanged_prompt_reprocess_queues_the_resolved_prompt(world):
     with app.app_context():
         _attach(world)
         owner = _user(world, "owner")
-        with patch("src.services.llm.client", MagicMock()), \
+        with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
                 patch.object(job_queue, "enqueue", return_value=1) as enq:
             resp = _client(owner).post(f"/recording/{world['rec']}/reprocess_summary",
                                        json={"reprocess_summary": True, "prompt_variables": {}})
@@ -228,7 +228,7 @@ def test_an_edited_prompt_with_instructions_runs_as_sent(world):
     with app.app_context():
         _attach(world)
         editor = _user(world, "editor")
-        with patch("src.services.llm.client", MagicMock()), \
+        with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
                 patch.object(job_queue, "enqueue", return_value=1) as enq:
             resp = _client(editor).post(f"/recording/{world['rec']}/reprocess_summary", json={
                 "reprocess_summary": True, "custom_prompt": "EDITOR DEFAULT", "prompt_mode": "replace",
@@ -276,7 +276,7 @@ def _v1_summarize(world, who, body):
     from src.models import APIToken
     plain = _v1_token(world[who])
     try:
-        with patch("src.services.llm.client", MagicMock()), \
+        with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
                 patch.object(job_queue, "enqueue", return_value=1) as enq:
             with app.test_client() as c:
                 resp = c.post(f"/api/v1/recordings/{world['rec']}/summarize", json=body,

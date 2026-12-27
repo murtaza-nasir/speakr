@@ -285,7 +285,7 @@ def test_breakpoint_request_body_through_openai_sdk():
         {"type": "text", "text": "Transcript:\n\"\"\"\nhello\n\"\"\"\n\n", "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": "Task: produce ONE title."},
     ]
-    with patch.object(llm, "client", fake):
+    with patch("src.services.llm_config.get_client", return_value=fake):
         llm.call_llm_completion([{"role": "system", "content": "s"}, {"role": "user", "content": content}])
 
     assert bodies[0]["messages"][1]["content"] == content

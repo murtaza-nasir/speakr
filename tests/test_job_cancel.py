@@ -264,7 +264,7 @@ def test_the_reprocess_service_stores_what_it_clears():
     assert _fresh(Recording, recording.id).transcription == TRANSCRIPT
 
     other = _completed_recording(user)
-    with patch('src.services.llm.client', MagicMock()):
+    with patch("src.services.llm_config.get_client", return_value=MagicMock()):
         job_id = queue_summary_reprocess(other, user)
     assert _fresh(Recording, other.id).summary is None
     assert json.loads(db.session.get(ProcessingJob, job_id).restore_state)['kind'] == 'summary'
