@@ -97,14 +97,15 @@ class Service:
 
     def __init__(self, page):
         self.pieces, self.calls, self.status, self.start_status = [], [], 200, 201
-        self.questions = []
+        self.questions, self.kept = [], False
         page.route(re.compile(r"/live-text(/|$)"), self.answer)
 
     def answer(self, route):
         request, path = route.request, route.request.url.split("/live-text", 1)[1]
         self.calls.append((request.method, path))
         if path == "":
-            return route.fulfill(status=self.start_status, json={"id": "live-1", "max_piece_seconds": 35})
+            return route.fulfill(status=self.start_status, json={"id": "live-1", "max_piece_seconds": 35,
+                                                                    "used_as_transcript": self.kept})
         if path == "/live-1/chat":
             self.questions.append(request.post_data_json)
             source = {"marker": '[S1 "ends in March"]', "index": 1, "quote": "ends in March", "start_time": 9.9,
@@ -337,4 +338,32 @@ def test_ambrose_answers_about_the_text_so_far(open_page, phone):
     page.locator(".lt-line--found").wait_for(state="visible", timeout=2000)
     stop(page)
     discard(page)
+    assert page.js_errors == []
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "draft"])
+def test_the_upload_names_a_live_text_that_becomes_the_transcript(open_page, kept):
+    page, service = open_page()
+    service.kept, uploads = kept, []
+
+    def answer(route):
+        uploads.append(route.request.post_data_buffer)
+        route.fulfill(status=409, json={"error": "stopped by the test", "code": "upload_canceled"})
+    page.route(re.compile(r"/upload$"), answer)
+    record(page)
+    lines(page, 1)
+    stop(page)
+    page.locator("button:visible", has_text=en("help.uploadRecordingNotes")).first.click()
+    page.wait_for_timeout(500)
+    deadline = 40
+    while not uploads and deadline:
+        page.wait_for_timeout(500)
+        deadline -= 1
+    fields = dict(re.findall(rb'name="(live_text_\w+)"\r\n\r\n([^\r]*)', uploads[0]))
+    if kept:
+        assert fields[b"live_text_id"] == b"live-1" and int(fields[b"live_text_ms"]) > 7000
+    else:
+        assert fields == {}
+    # A draft is removed by the browser, the other one by the server.
+    assert (("DELETE", "/live-1") in service.calls) is not kept
     assert page.js_errors == []
