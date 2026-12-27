@@ -858,6 +858,17 @@ def runtime_settings():
     return RuntimeSettings(**{name: system_settings.get(key) for name, key in RUNTIME_SETTINGS.items()})
 
 
+def llm_timeout(settings=None):
+    """The connection timeout built from the runtime settings in effect."""
+    settings = settings or runtime_settings()
+    return httpx.Timeout(
+        connect=settings.connect_timeout,
+        read=float(settings.request_timeout),
+        write=settings.write_timeout,
+        pool=30.0,
+    )
+
+
 # ---------------------------------------------------------------- clients
 
 @dataclass
@@ -917,12 +928,7 @@ def get_client(role):
             api_key=config['api_key'] or 'not-needed',
             base_url=config['base_url'],
             http_client=HTTP_CLIENT,
-            timeout=httpx.Timeout(
-                connect=settings.connect_timeout,
-                read=float(settings.request_timeout),
-                write=settings.write_timeout,
-                pool=30.0,
-            ),
+            timeout=llm_timeout(settings),
             max_retries=settings.max_retries,
         )
         _clients[role] = _CachedClient(signature, client)

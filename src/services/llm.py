@@ -69,15 +69,40 @@ def extract_cache_tokens(usage):
     return _to_int(cached), _to_int(cache_write)
 
 
-def _cfg(name):
-    """The current value of a former module constant.
+_MISSING = object()
 
-    A test or a caller that sets the attribute (monkeypatch) wins. Otherwise
-    the module ``__getattr__`` resolves it from ``llm_config`` at call time, so
-    an assigned model and a hot setting apply to the next request without a
-    restart.
+
+def _assigned(name):
+    """The value a test or caller assigned on this module, or ``_MISSING``.
+
+    Names computed by ``__getattr__`` are not in the module dictionary, so an
+    absent name means the live ``llm_config`` value applies.
     """
-    return getattr(sys.modules[__name__], name)
+    return vars(sys.modules[__name__]).get(name, _MISSING)
+
+
+def _live(name, role, field):
+    """A role configuration value: the assigned attribute wins, else the owner's."""
+    value = _assigned(name)
+    if value is not _MISSING:
+        return value
+    return llm_config.resolve_config(role, reveal_key=True).get(field)
+
+
+def _runtime(name, field):
+    """A runtime setting value: the assigned attribute wins, else the owner's."""
+    value = _assigned(name)
+    if value is not _MISSING:
+        return value
+    return getattr(llm_config.runtime_settings(), field)
+
+
+def _live_client(name, role):
+    """A role client: the assigned attribute wins, else the owner's client."""
+    value = _assigned(name)
+    if value is not _MISSING:
+        return value
+    return llm_config.get_client(role)
 
 
 # The OpenRouter app identification headers and the HTTP client with them,
@@ -135,13 +160,7 @@ def __getattr__(name):
     if name == 'TRANSLATION_MODEL_CONFIGURED':
         return llm_config.is_configured('translation')
     if name == 'llm_timeout':
-        settings = llm_config.runtime_settings()
-        return httpx.Timeout(
-            connect=settings.connect_timeout,
-            read=float(settings.request_timeout),
-            write=settings.write_timeout,
-            pool=30.0,
-        )
+        return llm_config.llm_timeout()
     if name in _RUNTIME_ATTRIBUTES:
         return getattr(llm_config.runtime_settings(), _RUNTIME_ATTRIBUTES[name])
     if name in _ROLE_ATTRIBUTES:
@@ -233,7 +252,7 @@ def is_using_openai_api():
     Returns:
         Boolean indicating if this is the OpenAI API
     """
-    base_url = _cfg('TEXT_MODEL_BASE_URL')
+    base_url = _live('TEXT_MODEL_BASE_URL', 'text', 'base_url')
     return base_url and 'api.openai.com' in base_url
 
 
@@ -318,7 +337,7 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
 
         # Only where the setting or an earlier refusal asks for it; the
         # messages of every other request are sent as they were passed in.
-        if ((_cfg(_FOLD_SYSTEM_MESSAGES) or _fold_pair_remembered(base_url, model_name))
+        if ((_runtime(_FOLD_SYSTEM_MESSAGES, 'fold_system_messages') or _fold_pair_remembered(base_url, model_name))
                 and has_later_system_message(messages)):
             messages = fold_system_messages(messages)
 
@@ -330,7 +349,7 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
 
         # Add stream_options to get usage in final chunk for streaming
         # Some LLM servers don't support this OpenAI-specific option
-        if stream and _cfg(_STREAM_OPTIONS):
+        if stream and _runtime(_STREAM_OPTIONS, 'enable_stream_options'):
             completion_args["stream_options"] = {"include_usage": True}
 
         if using_gpt5:
@@ -458,7 +477,7 @@ def call_llm_completion(messages, temperature=0.7, response_format=None, stream=
     Returns:
         OpenAI completion object or generator (if streaming)
     """
-    effective_client = _cfg('client')
+    effective_client = _live_client('client', 'text')
     if not effective_client:
         raise LLMNotConfiguredError("No text model is configured. Set TEXT_MODEL_BASE_URL, and TEXT_MODEL_API_KEY for a hosted service.")
 
@@ -500,7 +519,7 @@ def call_chat_completion(messages, temperature=0.7, response_format=None, stream
     Returns:
         OpenAI completion object or generator (if streaming)
     """
-    effective_client = _cfg('chat_client') or _cfg('client')
+    effective_client = _live_client('chat_client', 'chat') or _live_client('client', 'text')
     chat_config = get_chat_config()
 
     if not effective_client:
@@ -542,7 +561,7 @@ def call_translation_completion(messages, temperature=0.7, response_format=None,
     Returns:
         OpenAI completion object or generator (if streaming)
     """
-    effective_client = _cfg('translation_client') or _cfg('client')
+    effective_client = _live_client('translation_client', 'translation') or _live_client('client', 'text')
     translation_config = get_translation_config()
 
     if not effective_client:
@@ -621,7 +640,7 @@ def record_stream_usage(usage, user_id, operation_type, model_name=None):
             completion_tokens=completion_tokens or 0,
             total_tokens=total_tokens if total_tokens is not None
             else (prompt_tokens or 0) + (completion_tokens or 0),
-            model_name=model_name or _cfg('TEXT_MODEL_NAME'),
+            model_name=model_name or _live('TEXT_MODEL_NAME', 'text', 'model_name'),
             cost=count('cost'),
             cached_tokens=cached_tokens,
             cache_write_tokens=cache_write_tokens)
@@ -667,7 +686,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
                             prompt_tokens=chunk.usage.prompt_tokens,
                             completion_tokens=chunk.usage.completion_tokens,
                             total_tokens=chunk.usage.total_tokens,
-                            model_name=model_name or _cfg('TEXT_MODEL_NAME'),
+                            model_name=model_name or _live('TEXT_MODEL_NAME', 'text', 'model_name'),
                             cost=getattr(chunk.usage, 'cost', None),
                             cached_tokens=cached_tokens,
                             cache_write_tokens=cache_write_tokens
@@ -679,7 +698,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
                         prompt_tokens=chunk.usage.prompt_tokens,
                         completion_tokens=chunk.usage.completion_tokens,
                         total_tokens=chunk.usage.total_tokens,
-                        model_name=model_name or _cfg('TEXT_MODEL_NAME'),
+                        model_name=model_name or _live('TEXT_MODEL_NAME', 'text', 'model_name'),
                         cost=getattr(chunk.usage, 'cost', None),
                         cached_tokens=cached_tokens,
                         cache_write_tokens=cache_write_tokens
