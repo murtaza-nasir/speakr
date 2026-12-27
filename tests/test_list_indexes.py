@@ -7,9 +7,10 @@ The admin status counts filter recording on status alone (#507).
 """
 
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect
 
 from src.app import app, db
+from tests.sqlite_plan import plan_without_statistics
 
 INDEXES = [
     ('share', 'ix_share_recording_id', ['recording_id']),
@@ -51,5 +52,5 @@ def test_list_lookups_use_the_index(name):
     with app.app_context():
         if db.engine.dialect.name != 'sqlite':
             return
-        plan = db.session.execute(text('EXPLAIN QUERY PLAN ' + QUERIES[name])).fetchall()
-        assert any(name in str(row) for row in plan), plan
+        plan = plan_without_statistics(QUERIES[name], *{table for table, _, _ in INDEXES})
+        assert any(name in row for row in plan), plan

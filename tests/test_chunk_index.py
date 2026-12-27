@@ -4,9 +4,10 @@ Chunks are read and deleted by recording, in order, and recording_id had no
 index, so every such query scanned the whole table.
 """
 
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect
 
 from src.app import app, db
+from tests.sqlite_plan import plan_without_statistics
 
 
 def test_chunks_are_indexed_by_recording():
@@ -19,7 +20,6 @@ def test_chunk_lookup_by_recording_uses_the_index():
     with app.app_context():
         if db.engine.dialect.name != 'sqlite':
             return
-        plan = db.session.execute(text(
-            'EXPLAIN QUERY PLAN SELECT * FROM transcript_chunk WHERE recording_id = 1 ORDER BY chunk_index'
-        )).fetchall()
-        assert any('ix_transcript_chunk_recording' in str(row) for row in plan)
+        plan = plan_without_statistics(
+            'SELECT * FROM transcript_chunk WHERE recording_id = 1 ORDER BY chunk_index', 'transcript_chunk')
+        assert any('ix_transcript_chunk_recording' in row for row in plan), plan
