@@ -187,9 +187,8 @@ export function useAudio(state, utils) {
     }
 
     // Phase B: server-side chunk streaming (#287 c/d). Feature-flagged via
-    // the page configuration (rendered by Flask from ENABLE_SERVER_RECORDING_CHUNKS).
-    // When the
-    // flag is on, every MediaRecorder chunk is also POSTed to the server
+    // the page configuration (rendered by Flask from
+    // ENABLE_SERVER_RECORDING_CHUNKS). When the flag is on, every MediaRecorder chunk is also POSTed to the server
     // via createUploader; on Stop+Upload, finalizeSession runs instead of
     // the legacy single-shot upload path.
     //

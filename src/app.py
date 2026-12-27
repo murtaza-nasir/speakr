@@ -365,8 +365,8 @@ SECURITY_HEADERS_ENABLED = os.environ.get('SECURITY_HEADERS_ENABLED', 'true').lo
 # Read through src/utils/system_settings.py (key disable_browser_recording,
 # .env DISABLE_BROWSER_RECORDING): it is a hot setting, so a value saved in
 # System Settings applies at the next read and .env applies until then.
-# Also read in src/api/recordings.py (index()) for the data-microphone-disabled
-# attribute on the frontend.
+# Also read in src/api/recordings.py (index()) for the microphoneDisabled value
+# of the page.
 _DEFAULT_CSP = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "

@@ -898,3 +898,20 @@ def test_sign_in_pages_follow_the_visitors_browser_language(path, key, accept, l
     assert str(escape(heading)) in html
     # No catalog key leaks into the page as literal text.
     assert "authPages." not in html
+
+
+@pytest.mark.parametrize("hours, expected", [("8", 8.0), ("inf", 8760.0), ("-inf", 0.0), ("nan", 8.0), ("soon", 8.0)])
+def test_the_configuration_of_the_main_page_is_valid_json(english_client, monkeypatch, hours, expected):
+    """JSON.parse refuses Infinity and NaN, which Python writes and reads."""
+    import json
+
+    def refuse(name):
+        raise AssertionError(f"{name} is not JSON")
+
+    monkeypatch.setenv("RECORDING_MAX_HOURS", hours)
+    html = english_client.get("/").get_data(as_text=True)
+    match = re.search(r'<script id="page-bootstrap" type="application/json">(.*?)</script>', html, re.S)
+    assert match and "</" not in match.group(1)
+    config = json.loads(match.group(1), parse_constant=refuse)
+    assert config["recordingMaxHours"] == expected
+    assert isinstance(config["liveText"], bool) and "live-text-worklet.js" in config["liveTextWorklet"]

@@ -6,6 +6,7 @@ This blueprint was auto-generated from app.py route extraction.
 
 import os
 import json
+import math
 import re
 from datetime import date, datetime, timedelta
 from src.services import recording_access
@@ -1274,7 +1275,7 @@ def index(recording_id=None, label_name=None):
 
     # Phase B of #287 (c)(d): server-side chunk streaming for in-app
     # recordings. Off by default; enabling the env var flips the
-    # data-server-recording-chunks attribute and the audio composable
+    # serverRecordingChunks value of the page and the audio composable
     # opens an /upload/session for each in-app recording instead of
     # accumulating the whole blob in RAM.
     server_recording_chunks_enabled = os.environ.get(
@@ -1283,7 +1284,7 @@ def index(recording_id=None, label_name=None):
 
     # Disable browser microphone/recording in the frontend (see the same
     # setting in src/app.py for the Permissions-Policy side). When ON, the
-    # data-microphone-disabled attribute hides the "Record" tab and the
+    # microphoneDisabled value of the page hides the "Record" tab and the
     # frontend never calls getUserMedia/getDisplayMedia. The microphone is
     # enabled by default; the hot setting disable_browser_recording
     # (.env DISABLE_BROWSER_RECORDING) disables it explicitly, and a value
@@ -1298,6 +1299,8 @@ def index(recording_id=None, label_name=None):
         recording_max_hours = float(os.environ.get('RECORDING_MAX_HOURS', '8'))
     except (TypeError, ValueError):
         recording_max_hours = 8.0
+    # "inf" and "nan" are floats but not JSON: a year stands for no limit.
+    recording_max_hours = 8.0 if math.isnan(recording_max_hours) else max(0.0, min(8760.0, recording_max_hours))
 
     # MediaRecorder timeslice (seconds) for in-app recordings: how often a
     # chunk is emitted and streamed to the server. Smaller = finer crash

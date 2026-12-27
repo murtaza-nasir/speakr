@@ -1,83 +1,38 @@
-// The main page's configuration seam: the JSON blob (typed values) is the
-// delivery, the #app dataset is the legacy fallback, normalized to the
-// same types so readers cannot tell which one served them.
-import { describe, it, expect } from 'vitest';
-import { getPageConfig, normalizeDatasetConfig, pageConfigValue } from './page-config.js';
+// The main page's configuration: one JSON blob with typed values.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { getPageConfig, pageConfigValue } from './page-config.js';
 
-function fakeDoc({ blob = null, dataset = {} } = {}) {
-    return {
-        getElementById: (id) => {
-            if (id === 'page-bootstrap') return blob === null ? null : { textContent: blob };
-            if (id === 'app') return dataset === null ? null : { dataset };
-            return null;
-        },
-    };
-}
+const fakeDoc = (blob = null) => ({
+    getElementById: (id) => (id === 'page-bootstrap' && blob !== null ? { textContent: blob } : null),
+});
 
 describe('getPageConfig', () => {
-    it('returns the typed JSON blob when the page carries one', () => {
-        const doc = fakeDoc({
-            blob: JSON.stringify({
-                enableFolders: true,
-                connectorSupportsLanguage: false,
-                recordingMaxHours: 8.5,
-                outputLanguages: [{ name: 'Spanish', code: 'es' }],
-                currentUserId: '7',
-            }),
-            dataset: { enableFolders: 'False', currentUserId: '99' },
-        });
-        const config = getPageConfig(doc);
-        expect(config.enableFolders).toBe(true);
-        expect(config.connectorSupportsLanguage).toBe(false);
-        expect(config.recordingMaxHours).toBe(8.5);
-        expect(config.outputLanguages).toEqual([{ name: 'Spanish', code: 'es' }]);
-        expect(config.currentUserId).toBe('7');
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('returns the typed values of the blob', () => {
+        const values = {
+            enableFolders: true,
+            connectorSupportsLanguage: false,
+            recordingMaxHours: 8.5,
+            outputLanguages: [{ name: 'Spanish', code: 'es' }],
+            currentUserId: '7',
+        };
+        const doc = fakeDoc(JSON.stringify(values));
+        expect(getPageConfig(doc)).toEqual(values);
         expect(pageConfigValue('enableFolders', doc)).toBe(true);
     });
 
-    it('falls back to the dataset, normalized, when there is no blob', () => {
-        const doc = fakeDoc({
-            dataset: {
-                enableFolders: 'True',
-                serverRecordingChunks: 'true',
-                microphoneDisabled: 'False',
-                recordingChunkSeconds: '5',
-                rememberCookieDays: '30',
-                outputLanguages: '[{"name":"French"}]',
-                currentUserId: '7',
-                userLanguage: 'de',
-            },
-        });
-        const config = getPageConfig(doc);
-        expect(config.enableFolders).toBe(true);
-        expect(config.serverRecordingChunks).toBe(true);
-        expect(config.microphoneDisabled).toBe(false);
-        expect(config.recordingChunkSeconds).toBe(5);
-        expect(config.rememberCookieDays).toBe(30);
-        expect(config.outputLanguages).toEqual([{ name: 'French' }]);
-        expect(config.currentUserId).toBe('7');
-        expect(config.userLanguage).toBe('de');
+    it('reads a blob again when its text has changed', () => {
+        expect(pageConfigValue('userLanguage', fakeDoc('{"userLanguage":"en"}'))).toBe('en');
+        expect(pageConfigValue('userLanguage', fakeDoc('{"userLanguage":"de"}'))).toBe('de');
     });
 
-    it('falls back to the dataset when the blob is malformed or empty', () => {
-        const bad = fakeDoc({ blob: '{not json', dataset: { enableFolders: 'True' } });
-        expect(getPageConfig(bad).enableFolders).toBe(true);
-        const empty = fakeDoc({ blob: '  ', dataset: { enableFolders: 'True' } });
-        expect(getPageConfig(empty).enableFolders).toBe(true);
-    });
-
-    it('returns an empty config without a blob or an #app element', () => {
-        expect(getPageConfig(fakeDoc({ dataset: null }))).toEqual({});
-    });
-});
-
-describe('normalizeDatasetConfig', () => {
-    it('tolerates a broken output-languages value and non-finite numbers', () => {
-        const config = normalizeDatasetConfig({
-            outputLanguages: 'broken',
-            recordingMaxHours: 'soon',
-        });
-        expect(config.outputLanguages).toEqual([]);
-        expect(config.recordingMaxHours).toBeUndefined();
+    it('is empty without a blob, and names a blob that cannot be parsed in the console', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        expect(getPageConfig(fakeDoc())).toEqual({});
+        expect(getPageConfig(fakeDoc('  '))).toEqual({});
+        expect(error).not.toHaveBeenCalled();
+        expect(getPageConfig(fakeDoc('{"recordingMaxHours": Infinity}'))).toEqual({});
+        expect(error).toHaveBeenCalledTimes(1);
     });
 });

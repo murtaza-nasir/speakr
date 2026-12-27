@@ -197,7 +197,7 @@ describe('the remembered session names its account (#650)', () => {
 
     it('keeps the id of the account signed in on the page, and none without one', async () => {
         _installDOM();
-        global.document.getElementById = (id) => (id === 'app' ? { dataset: { currentUserId: '12' } } : null);
+        global.document.getElementById = (id) => (id === 'page-bootstrap' ? { textContent: '{"currentUserId":"12"}' } : null);
         global.fetch = _installFetchMock([{ status: 201, body: { session_id: 's9', mime_type: 'audio/webm' } }]);
         await createSession('audio/webm');
         expect(getRememberedSession()).toMatchObject({ session_id: 's9', owner_id: '12' });
