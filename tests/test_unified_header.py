@@ -19,7 +19,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import User
+from src.models import Group, GroupMembership, User
 
 from tests.support import LoginClient as _Client
 
@@ -57,6 +57,44 @@ def test_each_page_renders_the_shared_header_controls(admin_client, path):
 @pytest.mark.parametrize("path", ["/account", "/admin"])
 def test_pages_outside_the_main_app_mount_the_header_app_and_drop_the_old_controls(admin_client, path):
     html = admin_client.get(path).get_data(as_text=True)
+    assert 'id="global-header"' in html
+    assert 'js/global-header.js' in html
+    assert 'id="darkModeToggle"' not in html and 'id="userDropdownButton"' not in html
+
+
+@pytest.fixture
+def team_admin_client():
+    """A group administrator who is not a site admin: the audience of the
+    group management page, which a full admin is redirected away from."""
+    with app.app_context():
+        s = uuid.uuid4().hex[:8]
+        user = User(username=f"uh_{s}", email=f"uh_{s}@local.test", password="x", is_admin=False)
+        db.session.add(user)
+        db.session.commit()
+        group = Group(name=f"uh_{s}", created_by=user.id)
+        db.session.add(group)
+        db.session.flush()
+        db.session.add(GroupMembership(group_id=group.id, user_id=user.id, role="admin"))
+        db.session.commit()
+        client = _Client(app, app.response_class)
+        with client.session_transaction() as sess:
+            sess["_user_id"] = str(user.id)
+            sess["_fresh"] = True
+        yield client
+        GroupMembership.query.filter_by(group_id=group.id).delete()
+        db.session.delete(db.session.get(Group, group.id))
+        db.session.delete(db.session.get(User, user.id))
+        db.session.commit()
+
+
+def test_group_management_mounts_the_header_app_and_drops_the_old_controls(team_admin_client):
+    resp = team_admin_client.get("/group-management")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    for marker in SHARED_MARKERS:
+        assert marker in html, marker
+    buttons = re.findall(r'<button[^>]*data-user-menu-toggle', html)
+    assert len(buttons) == 1, len(buttons)
     assert 'id="global-header"' in html
     assert 'js/global-header.js' in html
     assert 'id="darkModeToggle"' not in html and 'id="userDropdownButton"' not in html
