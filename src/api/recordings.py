@@ -3441,7 +3441,7 @@ def chat_with_transcription():
         # output language and the assistant's name (Ambrose phase 2a). The
         # history keeps the numbering the panel showed for earlier citations.
         from src.services.assistant_events import (agent_user_context, panel_history, recording_events,
-                                                   tools_for_surface)
+                                                    serialize_event, tools_for_surface)
         from src.services.inquire_agent import run_inquire_agent
         from src.services.recording_chat import build_chat_messages, transcript_cut
         from src.utils.localization import request_language
@@ -3508,11 +3508,11 @@ def chat_with_transcription():
                 if recording_scope is None:
                     raw = transcript_only()
                 else:
-                    raw = run_inquire_agent(
+                    raw = (serialize_event(event) for event in run_inquire_agent(
                         app, user_id, user_ctx, user_message, [], None, filters,
                         legacy_fallback=transcript_only, llm_call=call_chat_completion,
                         tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
-                        operation_type='chat')
+                        operation_type='chat'))
                 # `source` events for the model's segment citations
                 # (src/services/assistant_events.py).
                 if history_notice:

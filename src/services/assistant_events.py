@@ -211,6 +211,13 @@ def parse_sse(chunk):
     return payloads
 
 
+def serialize_event(event):
+    """One event as wire bytes: a dict encoded like sse(), a raw payload
+    (the text of a data line that is not JSON) sent verbatim. The one
+    serialization of an answer stream, at its route adapter."""
+    return sse(event) if isinstance(event, dict) else f"data: {event}\n\n"
+
+
 # ---------------------------------------------------------------------------
 # Segment citations in a stream
 # ---------------------------------------------------------------------------

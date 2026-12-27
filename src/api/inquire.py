@@ -20,7 +20,8 @@ from src.utils.localization import translate, api_error
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
-from src.services.assistant_events import FilterError, checked_filters, filters_from_request, sse
+from src.services.assistant_events import (FilterError, checked_filters, filters_from_request,
+                                       serialize_event, sse)
 from src.services.embeddings import (get_accessible_recording_ids,
                                      query_embedding_cache, semantic_search_chunks,
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
@@ -1007,7 +1008,9 @@ def inquire_stream(user, data, mode='auto', tool_names=None):
             legacy_fallback=lambda: _legacy_inquire_chat(context),
             tool_names=tool_names,
         )
-        return agent_gen
+        # The agent yields events; the consumers of this stream still
+        # take SSE strings until they convert too.
+        return (serialize_event(event) for event in agent_gen)
 
     return _legacy_inquire_chat(context)
 

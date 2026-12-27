@@ -45,7 +45,7 @@ from src.services.llm import (call_chat_completion, TokenBudgetExceeded,
 from src.services.thinking_filter import ThinkingFilter as _ThinkingFilter, split_thinking as _split_thinking
 from src.utils.localization import translate
 from src.utils.error_text import log_failure, user_error_text
-from src.services.assistant_events import sse
+from src.services.assistant_events import parse_sse
 from src.services.assistant_present import (step_label, step_result, summary_label, summary_line,
                                             tool_icon)
 from src.services.inquire_tools import (  # noqa: F401 - re-exported for callers and tests
@@ -222,7 +222,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                       conversation_memory, filters, legacy_fallback=None,
                       llm_call=call_chat_completion, tool_names=None, recording_scope=None,
                       operation_type='inquire_agent'):
-    """SSE generator implementing the agent loop.
+    """Generator of answer events implementing the agent loop.
 
     `tool_names`: the surface's tool list (assistant_events.tools_for_surface);
     None offers every tool.
@@ -236,13 +236,19 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
     (`cut`), so the rest can be paged. If the endpoint rejects tool calls,
     `legacy_fallback` (the transcript-only answer) runs once instead.
 
-    `legacy_fallback`: zero-arg generator function; invoked (yield from) if the
+    `legacy_fallback`: zero-arg generator function yielding events; invoked (yield from) if the
     agent fails before producing any answer content.
     `llm_call`: injectable for tests.
     """
     ctx = app.app_context()
     ctx.push()
     produced_answer = False
+
+    def _fallback_events():
+        # Transitional: the fallbacks still yield SSE strings; parse each
+        # chunk into events once, here.
+        for chunk in legacy_fallback():
+            yield from parse_sse(chunk)
     try:
         try:
             user = db.session.get(User, user_id)
@@ -254,9 +260,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         except Exception as e:
             log_failure(app.logger, 'error', f"Inquire agent setup failed for user {user_id}", e, traceback=True)
             if legacy_fallback is not None:
-                yield from legacy_fallback()
+                yield from _fallback_events()
                 return
-            yield sse({'error': str(e)})
+            yield {'error': str(e)}
             return
 
         # Filter description for the prompt
@@ -302,7 +308,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             mode = 'prompt' if known is False else 'native'
             if known is False and recording_scope and legacy_fallback is not None:
                 # This endpoint rejects tool calls: the transcript-only answer.
-                yield from legacy_fallback()
+                yield from _fallback_events()
                 return
 
         def build_messages(current_mode, memory, history):
@@ -349,12 +355,12 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                                       memory, history, schemas)
         usage_pct = min(int(est * 100 / budget), 100)
         if not recording_scope:
-            yield sse({'context_usage': usage_pct})
+            yield {'context_usage': usage_pct}
         if not recording_scope and est > budget * 0.6 and len(history) > KEEP_VERBATIM_MESSAGES:
-            yield sse({'status': 'compacting', 'message': translate('server.apiMessage.summarizingConversation')})
+            yield {'status': 'compacting', 'message': translate('server.apiMessage.summarizingConversation')}
             memory, history, folded = compact_history(user_id, memory, history)
             if folded:
-                yield sse({'context_compacted': {'memory': memory, 'keep_last': KEEP_VERBATIM_MESSAGES}})
+                yield {'context_compacted': {'memory': memory, 'keep_last': KEEP_VERBATIM_MESSAGES}}
 
         messages = build_messages(mode, memory, history)
 
@@ -405,13 +411,13 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             events = []
             if summary_needed and tool_counts:
                 steps = sum(tool_counts.values())
-                events.append(sse({'agent_summary': {
+                events.append({'agent_summary': {
                     'steps': steps,
                     'line': summary_line(tool_counts, language),
-                    'label': summary_label(steps, tool_counts, language)}}))
+                    'label': summary_label(steps, tool_counts, language)}})
             if memory:
-                events.append(sse({'conversation_memory': memory}))
-            events.append(sse({'end_of_stream': True}))
+                events.append({'conversation_memory': memory})
+            events.append({'end_of_stream': True})
             return events
 
         def execute_tool(name, raw_args):
@@ -425,9 +431,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             except (ValueError, TypeError):
                 args = None
             label = step_label(name, args or {}, language, title_of(args))
-            events = [sse({'agent_step': {'id': this_step, 'tool': name, 'name': name,
+            events = [{'agent_step': {'id': this_step, 'tool': name, 'name': name,
                                            'icon': tool_icon(name),
-                                           'label': label, 'status': 'running'}})]
+                                           'label': label, 'status': 'running'}}]
             if budget_spent():
                 # The tool can run long (a semantic search reads embeddings
                 # and chunks), so it is not started once the budget is gone.
@@ -460,15 +466,15 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                 # A search ran as a keyword search: the browser says so
                 # under the answer (#723), once per answer.
                 keyword_notice_sent = True
-                events.append(sse({'search_mode': 'keyword',
-                                    'degraded_reason': tool_ctx.keyword_fallback_reason}))
+                events.append({'search_mode': 'keyword',
+                                    'degraded_reason': tool_ctx.keyword_fallback_reason})
             status, detail = step_result(name, result, language)
             if name in ('search_transcripts', 'search_text'):
                 consecutive_empty_searches = consecutive_empty_searches + 1 if status == 'empty' else 0
-            events.append(sse({'agent_step': {'id': this_step, 'tool': name, 'name': name,
+            events.append({'agent_step': {'id': this_step, 'tool': name, 'name': name,
                                                'icon': tool_icon(name),
                                                'label': label, 'status': status,
-                                               'detail': detail}}))
+                                               'detail': detail}})
             hint = ''
             if 'transcript' in (result or {}) and result.get('next_offset') is not None:
                 hint = 'Call again with offset=next_offset for more.'
@@ -515,7 +521,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     log_failure(app.logger, 'info', "Tool call rejected in the recording chat; answering without tools", e)
                     if _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
                         _remember_native_tools(mode_key, False)
-                    yield from legacy_fallback()
+                    yield from _fallback_events()
                     return
                 if mode == 'native' and _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
                     log_failure(app.logger, 'info', "Native tool calling unsupported by endpoint; switching to prompt mode", e)
@@ -575,9 +581,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                             visible, thinking = answer_filter.feed(text)
                             if visible:
                                 produced_answer = True
-                                yield sse({'delta': visible})
+                                yield {'delta': visible}
                             if thinking:
-                                yield sse({'thinking': thinking})
+                                yield {'thinking': thinking}
                         else:
                             content_buffer += text
                             if not calls and len(content_buffer) > 200:
@@ -586,9 +592,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                                 visible, thinking = answer_filter.feed(content_buffer)
                                 content_buffer = ''
                                 if visible:
-                                    yield sse({'delta': visible})
+                                    yield {'delta': visible}
                                 if thinking:
-                                    yield sse({'thinking': thinking})
+                                    yield {'thinking': thinking}
 
                 record_stream_usage(stream_usage)
 
@@ -606,37 +612,37 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     if calls and content_buffer.strip():
                         # Text that came before tool deltas is thinking, as
                         # on the completed-stream path.
-                        yield sse({'thinking': content_buffer.strip()})
+                        yield {'thinking': content_buffer.strip()}
                     elif not streaming_live and content_buffer:
                         visible, thinking = answer_filter.feed(content_buffer)
                         if visible:
                             produced_answer = True
-                            yield sse({'delta': visible})
+                            yield {'delta': visible}
                         if thinking:
-                            yield sse({'thinking': thinking})
+                            yield {'thinking': thinking}
                     visible, thinking = answer_filter.flush()
                     if visible:
                         produced_answer = True
-                        yield sse({'delta': visible})
+                        yield {'delta': visible}
                     if thinking:
-                        yield sse({'thinking': thinking})
+                        yield {'thinking': thinking}
                     produced_answer = True
-                    yield sse({'delta': _TIME_BUDGET_NOTICE})
+                    yield {'delta': _TIME_BUDGET_NOTICE}
                     for ev in finish():
                         yield ev
                     return
 
                 if calls:
                     if content_buffer.strip():
-                        yield sse({'thinking': content_buffer.strip()})
+                        yield {'thinking': content_buffer.strip()}
                     # Text of this reply that was streamed before the tool
                     # deltas may have left a part in the filter; it belongs to
                     # this reply, not to the next one.
                     visible, thinking = answer_filter.flush()
                     if visible:
-                        yield sse({'delta': visible})
+                        yield {'delta': visible}
                     if thinking:
-                        yield sse({'thinking': thinking})
+                        yield {'thinking': thinking}
                     assistant_msg = {'role': 'assistant', 'content': None, 'tool_calls': [
                         {'id': entry['id'] or f'call_{i}', 'type': 'function',
                          'function': {'name': entry['name'], 'arguments': entry['args'] or '{}'}}
@@ -656,17 +662,17 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     visible, thinking = answer_filter.feed(content_buffer)
                     if visible:
                         produced_answer = True
-                        yield sse({'delta': visible})
+                        yield {'delta': visible}
                     if thinking:
-                        yield sse({'thinking': thinking})
+                        yield {'thinking': thinking}
                 visible, thinking = answer_filter.flush()
                 if visible:
                     produced_answer = True
-                    yield sse({'delta': visible})
+                    yield {'delta': visible}
                 if thinking:
-                    yield sse({'thinking': thinking})
+                    yield {'thinking': thinking}
                 if not produced_answer:
-                    yield sse({'delta': "I could not produce an answer. Please try rephrasing your question."})
+                    yield {'delta': "I could not produce an answer. Please try rephrasing your question."}
                     produced_answer = True
                 for ev in finish():
                     yield ev
@@ -712,31 +718,31 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                 parts = _split_thinking(raw)
                 for kind, text in parts:
                     if kind == 'thinking':
-                        yield sse({'thinking': text})
+                        yield {'thinking': text}
                 cleaned = ''.join(text for kind, text in parts if kind == 'delta').strip()
                 produced_answer = True
-                yield sse({'delta': cleaned or "I could not produce an answer. Please try rephrasing your question."})
+                yield {'delta': cleaned or "I could not produce an answer. Please try rephrasing your question."}
                 for ev in finish():
                     yield ev
                 return
 
         # Loop exhausted without a final answer (shouldn't normally happen —
         # the forcing_final pass answers). Close out defensively.
-        yield sse({'delta': "I ran out of steps before finishing. Please try a more specific question."})
+        yield {'delta': "I ran out of steps before finishing. Please try a more specific question."}
         for ev in finish():
             yield ev
 
     except TokenBudgetExceeded as e:
-        yield sse({'error': str(e), 'budget_exceeded': True})
+        yield {'error': str(e), 'budget_exceeded': True}
     except Exception as e:
         log_failure(app.logger, 'error', f"Inquire agent failed for user {user_id}", e, traceback=True)
         if not produced_answer and legacy_fallback is not None:
             app.logger.info("Falling back to the single-shot Inquire pipeline")
             try:
-                yield from legacy_fallback()
+                yield from _fallback_events()
                 return
             except Exception as fe:
                 log_failure(app.logger, 'error', "Legacy fallback also failed", fe)
-        yield sse({'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())})
+        yield {'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())}
     finally:
         ctx.pop()
