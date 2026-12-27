@@ -309,7 +309,7 @@ def _legacy_inquire_chat(context):
     assistant_identity = context.assistant_identity
 
     def create_status_response(status, message):
-        """Helper to create SSE status updates"""
+        """A status event of the answer."""
         return {'status': status, 'message': message}
 
     # Push app context for entire generator execution

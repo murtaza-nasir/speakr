@@ -1,11 +1,9 @@
-"""Characterization pins for the Ambrose answer streams (PR12 commit 0).
+"""Characterization pins for the Ambrose answer streams .
 
-These tests pin the current wire output of the
-answer engines before they start yielding structured events instead of SSE
-strings: the LLM streaming producer, the agent's setup-failure and
+These tests pin the wire output of the answer engines, byte for byte: the LLM streaming producer, the agent's setup-failure and
 fallback seams, and the two transformers' raw-payload pass-through. The
 route surfaces (the Ask page route, the recording panel, the incognito
-chat and API v1) already pin their bytes through parsed events in
+chat and API v1) are checked through parsed events in
 tests/test_cov_inquire.py, tests/test_incognito_chat.py,
 tests/test_api_v1_chat_inquire.py and tests/test_assistant_events.py.
 

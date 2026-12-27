@@ -7,7 +7,6 @@ text so far, and DELETE /live-text/<id> removes the text. API tokens
 read the text through /api/v1/live-text (src/api/api_v1.py).
 """
 
-import json
 from datetime import datetime
 
 from flask import Blueprint, Response, current_app, jsonify, request
