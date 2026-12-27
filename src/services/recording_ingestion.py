@@ -74,9 +74,9 @@ import os
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
 from typing import Any, NamedTuple, Optional
 
-from flask import current_app, jsonify
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -112,6 +112,74 @@ VIDEO_EXTENSIONS = frozenset({'.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v', '
 # No probed duration to hand the chunking check: it measures the file itself.
 _DURATION_NOT_PROBED = object()
 
+# Injected at startup by init_ingestion_helpers, which
+# src.api.recordings.init_recordings_helpers forwards to: the chunking
+# service the app builds, the transcription flags as the recordings
+# module binds them, the storage getter its routes use, and the Flask
+# app's logger and config mapping objects. None means not injected:
+# the flags then resolve from src.config.app_config at call time, the
+# storage getter is imported at call time, logger and config come from
+# the current Flask app at call time, and there is no chunking
+# service, exactly as the recordings bindings read before init ran.
+chunking_service = None
+USE_ASR_ENDPOINT = None
+USE_NEW_TRANSCRIPTION_ARCHITECTURE = None
+get_storage_service = None
+app_logger = None
+flask_config = None
+
+
+def init_ingestion_helpers(**kwargs):
+    """Initialize the injected helpers from the recordings init wiring."""
+    global chunking_service, USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE, get_storage_service
+    global app_logger, flask_config
+    chunking_service = kwargs.get('chunking_service')
+    USE_ASR_ENDPOINT = kwargs.get('use_asr_endpoint')
+    USE_NEW_TRANSCRIPTION_ARCHITECTURE = kwargs.get('use_new_transcription_architecture')
+    get_storage_service = kwargs.get('get_storage_service')
+    app_logger = kwargs.get('app_logger')
+    flask_config = kwargs.get('flask_config')
+
+
+def _use_asr_endpoint():
+    """The injected USE_ASR_ENDPOINT binding, or app_config's at call time."""
+    if USE_ASR_ENDPOINT is not None:
+        return USE_ASR_ENDPOINT
+    from src.config import app_config
+    return app_config.USE_ASR_ENDPOINT
+
+
+def _use_new_transcription_architecture():
+    """The injected USE_NEW_TRANSCRIPTION_ARCHITECTURE binding, or app_config's at call time."""
+    if USE_NEW_TRANSCRIPTION_ARCHITECTURE is not None:
+        return USE_NEW_TRANSCRIPTION_ARCHITECTURE
+    from src.config import app_config
+    return app_config.USE_NEW_TRANSCRIPTION_ARCHITECTURE
+
+
+def _storage_service():
+    """The injected storage getter's service, or the storage module's at call time."""
+    if get_storage_service is not None:
+        return get_storage_service()
+    from src.services.storage import get_storage_service as storage_getter
+    return storage_getter()
+
+
+def _logger():
+    """The injected app logger, or the current Flask app's at call time."""
+    if app_logger is not None:
+        return app_logger
+    from flask import current_app
+    return current_app.logger
+
+
+def _flask_config():
+    """The injected Flask config mapping, or the current app's at call time."""
+    if flask_config is not None:
+        return flask_config
+    from flask import current_app
+    return current_app.config
+
 
 def _discard_staging(path):
     """Remove an upload's staging copy when the upload fails.
@@ -125,7 +193,51 @@ def _discard_staging(path):
         if os.path.exists(path):
             os.remove(path)
     except OSError as e:
-        current_app.logger.warning(f"Could not remove staging file {loggable_path(path)}: {loggable_error(e, path)}")
+        _logger().warning(f"Could not remove staging file {loggable_path(path)}: {loggable_error(e, path)}")
+
+
+@dataclass
+class IngestionOutcome:
+    """The answer to one upload: an HTTP status, a JSON body and what kind of answer it is.
+
+    ``ingest`` returns this instead of a Flask response, so the pipeline
+    stays out of the web layer; the facade in src/api/recordings.py turns
+    it back into a ``(response, status)`` tuple. ``kind`` names the site that
+    built the answer (``created``, ``error``, ``join_pending`` and so on);
+    the body keeps the ``code`` callers branch on. ``recording_id`` is the
+    body's ``id`` when the answer carries a recording.
+    """
+    status: int
+    body: dict
+    kind: str = 'response'
+
+    @property
+    def recording_id(self):
+        return self.body.get('id') if isinstance(self.body, dict) else None
+
+    @classmethod
+    def from_response(cls, value, *, kind='response'):
+        """This outcome for a Flask response, a ``(response, status)`` tuple or an outcome.
+
+        A foreign answer keeps its body and status exactly: a JSON
+        response contributes ``get_json(silent=True)`` (an empty dict when
+        it carries no JSON, as callers already tolerated), a dict is its
+        own body, and anything else answers with an empty body.
+        """
+        if isinstance(value, cls):
+            return value
+        response, status = value, None
+        if isinstance(value, tuple) and len(value) == 2:
+            response, status = value
+        if status is None:
+            status = getattr(response, 'status_code', 200)
+        if isinstance(response, dict):
+            body = response
+        elif hasattr(response, 'get_json'):
+            body = response.get_json(silent=True) or {}
+        else:
+            body = {}
+        return cls(status=int(status), body=body, kind=kind)
 
 
 class DuplicateLookup(NamedTuple):
@@ -183,7 +295,7 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
                 )
         existing = duplicate_query.first()
     except Exception as e:
-        current_app.logger.warning(f"Could not compute file hash or check duplicates: {loggable_error(e)}")
+        _logger().warning(f"Could not compute file hash or check duplicates: {loggable_error(e)}")
 
     # A replay (reuse_duplicate, or replay_duplicate_uploads) is answered by
     # handle_duplicate_replay instead.
@@ -193,7 +305,7 @@ def lookup_duplicate(*, owner, filepath, form, processing_source, original_filen
             'existing_title': existing.title,
             'existing_created_at': existing.created_at.isoformat() if existing.created_at else None
         }
-        current_app.logger.info(
+        _logger().info(
             f"Duplicate file detected for user {owner.id}: "
             f"hash={file_hash[:12]}... matches recording {existing.id}"
         )
@@ -207,7 +319,7 @@ def hash_received_file(filepath):
     try:
         return compute_file_sha256(filepath)
     except Exception as e:
-        current_app.logger.warning(f"Could not compute file hash: {loggable_error(e)}")
+        _logger().warning(f"Could not compute file hash: {loggable_error(e)}")
         return None
 
 
@@ -260,7 +372,7 @@ def read_prompt_variables(form):
     try:
         return sanitize_variable_values(json.loads(raw))
     except (TypeError, ValueError):
-        current_app.logger.warning(
+        _logger().warning(
             f"Could not parse prompt_variables form field as JSON ({len(raw)} characters)"
         )
         return None
@@ -291,7 +403,7 @@ def replayable_recording(recording, storage):
     try:
         return bool(storage.exists(recording.audio_path))
     except Exception as e:
-        current_app.logger.warning(
+        _logger().warning(
             f"Could not check the stored file of recording {recording.id}: {loggable_error(e)}")
         return False
 
@@ -451,7 +563,7 @@ def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_sta
             params=recovery_params,
             is_new_upload=True,
         )
-    current_app.logger.info(
+    _logger().info(
         f"{'Duplicate' if duplicate_form is not None else 'Idempotent'} upload replay for user {owner.id}: "
         f"hash={file_hash[:12]}... matches recording {existing.id}"
     )
@@ -462,7 +574,8 @@ def handle_duplicate_replay(existing, *, owner, filepath, file_hash, success_sta
         response_data['ignored'] = unapplied_on_replay(duplicate_form)
     else:
         response_data['idempotent_replay'] = True
-    return jsonify(response_data), success_status
+    kind = 'duplicate_replay' if duplicate_form is not None else 'idempotent_replay'
+    return IngestionOutcome(status=success_status, body=response_data, kind=kind)
 
 
 class SizePolicy(NamedTuple):
@@ -488,10 +601,6 @@ def resolve_size_policy(*, file, form, original_filename, enforce_upload_limits)
     and whether chunking lifts the per-type limit. Raises nothing itself:
     :func:`enforce_size_policy` refuses an upload over the limits.
     """
-    # Read from src.api.recordings at call time: its routes use
-    # USE_NEW_TRANSCRIPTION_ARCHITECTURE too, and init sets chunking_service.
-    from src.api.recordings import USE_NEW_TRANSCRIPTION_ARCHITECTURE, chunking_service
-
     # Per-upload override for VIDEO_RETENTION. When True, the
     # processing pipeline extracts audio and discards the video stream
     # regardless of the server's VIDEO_RETENTION env var. Also signals
@@ -533,18 +642,18 @@ def resolve_size_policy(*, file, form, original_filename, enforce_upload_limits)
     effective_limit_bytes = effective_limit_mb * 1024 * 1024
 
     # Check size limit before saving - only enforce if chunking is disabled or connector handles it
-    max_content_length = current_app.config.get('MAX_CONTENT_LENGTH')
+    max_content_length = _flask_config().get('MAX_CONTENT_LENGTH')
 
     # Get connector specifications for chunking decisions
     connector_specs = None
-    if USE_NEW_TRANSCRIPTION_ARCHITECTURE:
+    if _use_new_transcription_architecture():
         try:
             from src.services import asr_config
             connector = asr_config.default_connector()
             if connector:
                 connector_specs = connector.specifications
         except Exception as e:
-            current_app.logger.warning(f"Could not get connector specs for upload: {e}")
+            _logger().warning(f"Could not get connector specs for upload: {e}")
 
     # Chunking (app-level, or inside the connector) lifts the per-type
     # policy cap; the WSGI ceiling always applies (#533, enforce_size_policy).
@@ -555,11 +664,11 @@ def resolve_size_policy(*, file, form, original_filename, enforce_upload_limits)
         if chunking_config.enabled or chunking_config.source == 'connector_internal':
             should_enforce_size_limit = False
             if chunking_config.source == 'connector_internal':
-                current_app.logger.info(f"Connector handles chunking internally - skipping {original_file_size/1024/1024:.1f}MB size limit check")
+                _logger().info(f"Connector handles chunking internally - skipping {original_file_size/1024/1024:.1f}MB size limit check")
             elif chunking_config.mode == 'size':
-                current_app.logger.info(f"Size-based chunking enabled ({chunking_config.limit_value}MB, source={chunking_config.source}) - skipping {original_file_size/1024/1024:.1f}MB size limit check")
+                _logger().info(f"Size-based chunking enabled ({chunking_config.limit_value}MB, source={chunking_config.source}) - skipping {original_file_size/1024/1024:.1f}MB size limit check")
             else:
-                current_app.logger.info(f"Duration-based chunking enabled ({chunking_config.limit_value}s, source={chunking_config.source}) - skipping {original_file_size/1024/1024:.1f}MB size limit check")
+                _logger().info(f"Duration-based chunking enabled ({chunking_config.limit_value}s, source={chunking_config.source}) - skipping {original_file_size/1024/1024:.1f}MB size limit check")
 
     return SizePolicy(
         keep_audio_only_flag=keep_audio_only_flag,
@@ -658,13 +767,13 @@ def probe_upload(*, filepath, original_filename):
     probe_error = None
     try:
         codec_info = get_codec_info(filepath, timeout=probe_timeout)
-        current_app.logger.info(
+        _logger().info(
             f"Detected codec for {loggable_path(filepath)}: "
             f"audio_codec={codec_info.get('audio_codec')}, "
             f"has_video={codec_info.get('has_video', False)}"
         )
     except FFProbeError as e:
-        current_app.logger.warning(f"Failed to probe {loggable_path(filepath)} (timeout={probe_timeout}s): {loggable_error(e, filepath)}. Will attempt conversion.")
+        _logger().warning(f"Failed to probe {loggable_path(filepath)} (timeout={probe_timeout}s): {loggable_error(e, filepath)}. Will attempt conversion.")
         codec_info = None
         probe_error = e
         # #340: a browser MediaRecorder can produce a .webm whose EBML header
@@ -676,7 +785,7 @@ def probe_upload(*, filepath, original_filename):
             if repaired_info is not None:
                 codec_info = repaired_info
                 probe_error = None
-                current_app.logger.info(f"Recovered malformed WebM header for {loggable_path(filepath)}; probe succeeded after trim")
+                _logger().info(f"Recovered malformed WebM header for {loggable_path(filepath)}; probe succeeded after trim")
 
     # Video retention/passthrough: skip conversion for videos, processing pipeline handles extraction
     has_video = codec_info.get('has_video', False) if codec_info else False
@@ -822,12 +931,12 @@ def has_video_after_failed_probe(*, codec_info, probe_error, has_video, original
                 # extension: this file goes through conversion, which
                 # refuses it with audio_decode_failed, as without these
                 # settings (#482).
-                current_app.logger.info(
+                _logger().info(
                     f"ffprobe could not read '{file_ext}' upload; converting it as audio"
                 )
             else:
                 has_video = True
-                current_app.logger.info(
+                _logger().info(
                     f"Probe failed but file extension '{file_ext}' indicates video — "
                     f"treating as video for {system_settings.setting('video_passthrough_asr' if _self.VIDEO_PASSTHROUGH_ASR else 'video_retention').env}"
                 )
@@ -855,9 +964,6 @@ def decide_conversion(*, codec_info, has_video, keep_audio_only_flag, join, orig
     else has convert_in_request set: :func:`convert_upload_in_request`.
     log_path is the staged file: the log names the upload by it (#620).
     """
-    # Read from src.api.recordings at call time: init sets it.
-    from src.api.recordings import chunking_service
-
     # Per-upload `keep_audio_only` overrides VIDEO_RETENTION for this
     # request. VIDEO_PASSTHROUGH_ASR is an admin escape hatch that
     # sends video directly to the ASR endpoint — left untouched here.
@@ -902,12 +1008,12 @@ def decide_conversion(*, codec_info, has_video, keep_audio_only_flag, join, orig
     conversion_deferred = False
     convert_in_request = False
     if keep_video_for_this_upload:
-        current_app.logger.info(f"Video {'passthrough' if _self.VIDEO_PASSTHROUGH_ASR else 'retention'}: keeping original video, skipping conversion")
+        _logger().info(f"Video {'passthrough' if _self.VIDEO_PASSTHROUGH_ASR else 'retention'}: keeping original video, skipping conversion")
     elif skip_conversion_for_join:
-        current_app.logger.info(f"Join part {loggable_path(log_path or original_filename)}: skipping conversion, the merge re-encodes it")
+        _logger().info(f"Join part {loggable_path(log_path or original_filename)}: skipping conversion, the merge re-encodes it")
     elif can_defer_conversion:
         conversion_deferred = True
-        current_app.logger.info(f"Upload {loggable_path(log_path or original_filename)}: converting after the upload is answered")
+        _logger().info(f"Upload {loggable_path(log_path or original_filename)}: converting after the upload is answered")
     else:
         convert_in_request = True
     return ConversionDecision(
@@ -924,7 +1030,7 @@ def decide_conversion(*, codec_info, has_video, keep_audio_only_flag, join, orig
 class ConvertedUpload(NamedTuple):
     """The file :func:`convert_upload_in_request` left, or the error answer."""
     filepath: Optional[str]
-    error_response: Optional[tuple]
+    error_response: Optional[IngestionOutcome]
 
 
 def convert_upload_in_request(filepath, *, original_filename, codec_info,
@@ -957,26 +1063,26 @@ def convert_upload_in_request(filepath, *, original_filename, codec_info,
 
         # Log what happened
         if result.was_converted:
-            current_app.logger.info(f"File converted: {result.original_codec} -> {result.final_codec}")
+            _logger().info(f"File converted: {result.original_codec} -> {result.final_codec}")
         if result.was_compressed:
-            current_app.logger.info(f"File compressed: {result.size_change_label}")
+            _logger().info(f"File compressed: {result.size_change_label}")
 
     except FFmpegNotFoundError as e:
-        current_app.logger.error(f"FFmpeg not found: {e}")
+        _logger().error(f"FFmpeg not found: {e}")
         _discard_staging(filepath)
-        return ConvertedUpload(None, (jsonify(api_error('audio_converter_missing')), 500))
+        return ConvertedUpload(None, IngestionOutcome(status=500, body=api_error('audio_converter_missing'), kind='error'))
     except FFmpegTimeoutError as e:
         # A timeout is the server's limit, not proof the file is bad.
-        current_app.logger.error(f"FFmpeg conversion timed out for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
+        _logger().error(f"FFmpeg conversion timed out for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
         _discard_staging(filepath)
-        return ConvertedUpload(None, (jsonify({'error': translate('server.apiError.audio_conversion_timeout'),
-                                               'code': 'audio_conversion_timeout'}), 500))
+        return ConvertedUpload(None, IngestionOutcome(status=500, body={'error': translate('server.apiError.audio_conversion_timeout'),
+                                               'code': 'audio_conversion_timeout'}, kind='error'))
     except FFmpegError as e:
         # The probe is allowed to fail, so a payload that is not audio
         # at all is first refused here, as the client's error.
-        current_app.logger.error(f"FFmpeg conversion failed for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
+        _logger().error(f"FFmpeg conversion failed for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
         _discard_staging(filepath)
-        return ConvertedUpload(None, (jsonify(api_error('audio_decode_failed')), 400))
+        return ConvertedUpload(None, IngestionOutcome(status=400, body=api_error('audio_decode_failed'), kind='error'))
 
     return ConvertedUpload(filepath, None)
 
@@ -1004,12 +1110,12 @@ def check_extracted_audio_size(*, filepath, final_file_size, extracted_audio_lim
         and final_file_size > extracted_audio_limit_mb * 1024 * 1024
     ):
         _discard_staging(filepath)
-        current_app.logger.warning(
+        _logger().warning(
             f"Audio-only extraction left {final_file_size/1024/1024:.1f}MB of audio, "
             f"which exceeds regular limit {regular_limit_mb}MB and chunking is off. "
             f"Rejecting upload."
         )
-        return jsonify({
+        return IngestionOutcome(status=413, body={
             **api_error('extracted_audio_too_large',
                         size=format_number(final_file_size / 1024 / 1024),
                         limit=format_number(regular_limit_mb)),
@@ -1017,7 +1123,7 @@ def check_extracted_audio_size(*, filepath, final_file_size, extracted_audio_lim
             'extracted_audio_mb': round(final_file_size / 1024 / 1024, 1),
             'audio_only_mode': True,
             'chunking_enabled': False,
-        }), 413
+        }, kind='error')
     return None
 
 
@@ -1097,7 +1203,7 @@ def _stored_file_name(original_filename, filepath):
 class StoredRecording(NamedTuple):
     """The recording :func:`store_recording` committed, or the quota refusal."""
     recording: Optional[Recording]
-    error_response: Optional[tuple]
+    error_response: Optional[IngestionOutcome]
 
 
 def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_filename,
@@ -1133,9 +1239,10 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
             reserve_room(owner, final_file_size)
         except StorageQuotaExceeded as quota_error:
             db.session.rollback()
-            current_app.logger.info(f"Upload refused for user {owner.id}: {quota_error}")
+            _logger().info(f"Upload refused for user {owner.id}: {quota_error}")
             _discard_staging(filepath)
-            return StoredRecording(None, quota_error.response())
+            return StoredRecording(None, IngestionOutcome.from_response(
+                quota_error.response(), kind='storage_quota_exceeded'))
 
     # PENDING until enqueue_ingestion_jobs queues its first job.
     fields = dict(
@@ -1185,7 +1292,7 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
     # always read from recording.audio_path via the storage facade.
     recording.audio_path = stored_object.locator
     # The one line that has the staging label, the id and the stored label (#620).
-    current_app.logger.info(f"Stored upload {loggable_path(filepath)} of recording {recording.id} "
+    _logger().info(f"Stored upload {loggable_path(filepath)} of recording {recording.id} "
                             f"as {loggable_locator(stored_object.locator)}")
 
     try:
@@ -1202,7 +1309,7 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
         try:
             storage.delete(stored_object.locator)
         except Exception as cleanup_error:
-            current_app.logger.warning(
+            _logger().warning(
                 f"Could not remove stored file {loggable_locator(stored_object.locator)} of a failed upload: "
                 f"{loggable_error(cleanup_error, stored_object.locator)}")
         raise
@@ -1210,10 +1317,10 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
     if selected_tags:
         # Tags are named by id at INFO, by name at DEBUG.
         tag_ids = ', '.join(str(tag.id) for tag in selected_tags)
-        current_app.logger.info(f"Added {len(selected_tags)} tags to recording {recording.id}: tag ids {tag_ids}")
-        current_app.logger.debug(f"Tags added to recording {recording.id}: {', '.join(tag.name for tag in selected_tags)}")
+        _logger().info(f"Added {len(selected_tags)} tags to recording {recording.id}: tag ids {tag_ids}")
+        _logger().debug(f"Tags added to recording {recording.id}: {', '.join(tag.name for tag in selected_tags)}")
 
-    current_app.logger.info(f"Initial recording record created with ID: {recording.id}")
+    _logger().info(f"Initial recording record created with ID: {recording.id}")
     return StoredRecording(recording, None)
 
 
@@ -1230,10 +1337,10 @@ def handle_unique_conflict(error, *, filepath, on_conflict):
     _discard_staging(filepath)
     replay = on_conflict() if on_conflict is not None else None
     if replay is not None:
-        current_app.logger.info("Upload lost a race on a unique key; answering with the earlier recording")
-        return replay
-    current_app.logger.error(f"Error during file upload: {loggable_error(error)}", exc_info=True)
-    return jsonify(api_error('unexpected_error_upload')), 500
+        _logger().info("Upload lost a race on a unique key; answering with the earlier recording")
+        return IngestionOutcome.from_response(replay, kind='idempotent_replay')
+    _logger().error(f"Error during file upload: {loggable_error(error)}", exc_info=True)
+    return IngestionOutcome(status=500, body=api_error('unexpected_error_upload'), kind='error')
 
 
 def build_ingestion_response(recording, *, owner, duplicate_warning, reuse_duplicate,
@@ -1244,7 +1351,7 @@ def build_ingestion_response(recording, *, owner, duplicate_warning, reuse_dupli
         response_data['duplicate_warning'] = duplicate_warning
     if reuse_duplicate:
         response_data['idempotent_replay'] = False
-    return jsonify(response_data), success_status
+    return IngestionOutcome(status=success_status, body=response_data, kind='created')
 
 
 def _probe_job_params(codec_info, duration, mp3_duration_is_estimated, probe_stat):
@@ -1284,10 +1391,6 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
     retain_video, and that job cuts the stored video to the kept span instead
     of extracting audio. Returns nothing.
     """
-    # Read from src.api.recordings at call time: its routes use it too, and
-    # tests replace it there.
-    from src.api.recordings import job_queue
-
     # --- Queue transcription job ---
     # Params were already resolved (incl. admin model validation) in ingest.
     job_params = resolved_params
@@ -1327,11 +1430,11 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
             params=convert_params,
             is_new_upload=True
         )
-        current_app.logger.info(f"Conversion job queued for recording ID: {recording_id}")
+        _logger().info(f"Conversion job queued for recording ID: {recording_id}")
     else:
         from src.utils.log_filters import loggable_params
-        current_app.logger.info(f"Queueing transcription for recording {recording_id} with params: {loggable_params(job_params)}")
-        current_app.logger.debug(f"Transcription params in full for recording {recording_id}: {job_params}")
+        _logger().info(f"Queueing transcription for recording {recording_id} with params: {loggable_params(job_params)}")
+        _logger().debug(f"Transcription params in full for recording {recording_id}: {job_params}")
         # A copy: job_params aliases the caller's resolved params.
         transcribe_params = dict(job_params)
         transcribe_params.update(_probe_job_params(
@@ -1343,7 +1446,7 @@ def enqueue_ingestion_jobs(recording, *, owner, resolved_params, conversion_defe
             params=transcribe_params,
             is_new_upload=True
         )
-        current_app.logger.info(f"Transcription job queued for recording ID: {recording_id}")
+        _logger().info(f"Transcription job queued for recording ID: {recording_id}")
 
     # Webhook event (#275). Fan-out happens off-request via the
     # dispatcher; this call only enqueues a delivery row per matching
@@ -1373,20 +1476,21 @@ def _ingest_join_part(owner, join, filepath, storage, now, *, original_filename,
                              'received': received_count(owner.id, group), 'total': count}
         if duplicate_warning:
             response_data['duplicate_warning'] = duplicate_warning
-        return jsonify(response_data), success_status
+        kind = 'join_replay' if recording is not None else 'join_pending'
+        return IngestionOutcome(status=success_status, body=response_data, kind=kind)
 
     recording = create_joined_recording(
         owner, parts, title=title, notes=notes, folder=folder, tags=tags,
         prompt_variables=prompt_variables, transcribe_params=transcribe_params,
         source=processing_source)
-    current_app.logger.info(f"Joined {count} uploaded files into recording {recording.id}")
+    _logger().info(f"Joined {count} uploaded files into recording {recording.id}")
     from src.services.recording_create import announce_created
     announce_created(recording)
     response_data = recording.to_dict(viewer_user=owner)
     response_data['joined_parts'] = count
     if duplicate_warning:
         response_data['duplicate_warning'] = duplicate_warning
-    return jsonify(response_data), success_status
+    return IngestionOutcome(status=success_status, body=response_data, kind='join_complete')
 
 
 def ingest(
@@ -1420,23 +1524,17 @@ def ingest(
     and any other error with the 500 unexpected_error_upload answer, each
     after removing the staging copy in ``filepath``.
     """
-    # Read from src.api.recordings at call time: its routes use USE_ASR_ENDPOINT
-    # and get_storage_service too, and init sets chunking_service.
-    from src.api.recordings import (
-        USE_ASR_ENDPOINT, chunking_service, get_storage_service,
-    )
-
     filepath = None
     client_upload_id = upload_claim = None
     try:
         from src.services.recording_source import coerce_source
         file = coerce_source(uploaded_file=uploaded_file, source=source)
         if file is None:
-            return jsonify(api_error('no_file_provided')), 400
+            return IngestionOutcome(status=400, body=api_error('no_file_provided'), kind='error')
         if not original_filename:
             original_filename = file.filename
         if not original_filename:
-            return jsonify(api_error('no_file_selected')), 400
+            return IngestionOutcome(status=400, body=api_error('no_file_selected'), kind='error')
 
         # Joining several files into one recording (upload dialog). A retry
         # of a part whose group was already joined gets that recording.
@@ -1444,13 +1542,13 @@ def ingest(
         try:
             join = parse_join_fields(form)
         except JoinError as e:
-            return jsonify({'error': str(e)}), 400
+            return IngestionOutcome(status=400, body={'error': str(e)}, kind='error')
         if join:
             already = joined_recording(owner.id, join[0])
             if already is not None:
                 response_data = already.to_dict(viewer_user=owner)
                 response_data['idempotent_replay'] = True
-                return jsonify(response_data), success_status
+                return IngestionOutcome(status=success_status, body=response_data, kind='idempotent_replay')
             if existing_recording is not None:
                 # A join part has no recording of its own until the group is
                 # complete, so it cannot fill a placeholder created up front.
@@ -1468,19 +1566,19 @@ def ingest(
         if client_upload_id:
             outcome, value = claim_upload(owner.id, client_upload_id)
             if outcome == 'replay':
-                current_app.logger.info(f"Upload replay for user {owner.id}: recording {value.id}")
+                _logger().info(f"Upload replay for user {owner.id}: recording {value.id}")
                 response_data = value.to_dict(viewer_user=owner)
                 response_data['idempotent_replay'] = True
-                return jsonify(response_data), success_status
+                return IngestionOutcome(status=success_status, body=response_data, kind='idempotent_replay')
             if outcome == 'canceled':
-                return jsonify(api_error('upload_canceled')), 409
+                return IngestionOutcome(status=409, body=api_error('upload_canceled'), kind='error')
             if outcome == 'in_progress':
-                current_app.logger.info(f"Upload of user {owner.id} is still stored by another request")
-                return jsonify(api_error('upload_in_progress')), 409
+                _logger().info(f"Upload of user {owner.id} is still stored by another request")
+                return IngestionOutcome(status=409, body=api_error('upload_in_progress'), kind='error')
             upload_claim = (owner.id, value)
 
         safe_filename = shorten_filename(secure_filename(original_filename))
-        storage = get_storage_service()
+        storage = _storage_service()
         staging_dir = storage.get_staging_dir()
         filepath = os.path.join(
             staging_dir,
@@ -1518,8 +1616,8 @@ def ingest(
             try:
                 check_room(owner, original_file_size)
             except StorageQuotaExceeded as quota_error:
-                current_app.logger.info(f"Upload refused for user {owner.id}: {quota_error}")
-                return quota_error.response()
+                _logger().info(f"Upload refused for user {owner.id}: {quota_error}")
+                return IngestionOutcome.from_response(quota_error.response(), kind='storage_quota_exceeded')
 
         # Stage the bytes and compute their SHA-256 in the same pass, before
         # any conversion/compression or probe repair can change them. Lossy
@@ -1531,25 +1629,25 @@ def ingest(
         else:
             file.save(filepath)
             received_hash = hash_received_file(filepath)
-        current_app.logger.info(f"File saved to {loggable_path(filepath)} for user {owner.id}")
-        current_app.logger.debug(f"File saved to {filepath} (original filename {original_filename!r})")
+        _logger().info(f"File saved to {loggable_path(filepath)} for user {owner.id}")
+        _logger().debug(f"File saved to {filepath} (original filename {original_filename!r})")
 
         # The browser aborted this upload and said so (POST /upload/cancel)
         # while the body was still arriving: nothing is probed or converted.
         from src.services.upload_cancel import is_canceled, register_recording
         if client_upload_id and is_canceled(owner.id, client_upload_id):
-            current_app.logger.info(f"Upload of user {owner.id} was canceled; the file is discarded")
+            _logger().info(f"Upload of user {owner.id} was canceled; the file is discarded")
             _discard_staging(filepath)
-            return jsonify(api_error('upload_canceled')), 409
+            return IngestionOutcome(status=409, body=api_error('upload_canceled'), kind='error')
 
         # An empty part has nothing to decode: refuse it before the probe and
         # the conversion (#482). The size before a probe repair is also what
         # the chunking check sees: a repaired WebM is smaller than the upload.
         staged_file_size = os.path.getsize(filepath)
         if staged_file_size == 0:
-            current_app.logger.info(f"Upload refused for user {owner.id}: the file is empty")
+            _logger().info(f"Upload refused for user {owner.id}: the file is empty")
             _discard_staging(filepath)
-            return jsonify(api_error('empty_file')), 400
+            return IngestionOutcome(status=400, body=api_error('empty_file'), kind='error')
 
         # The upload was hashed as it was staged, before the probe below can
         # repair a malformed WebM in place (#340). The duplicate lookup itself
@@ -1584,7 +1682,7 @@ def ingest(
         needs_chunking_for_processing = bool(
             chunking_service and
             chunking_service.needs_chunking(
-                filepath, USE_ASR_ENDPOINT, connector_specs, **chunking_kwargs)
+                filepath, _use_asr_endpoint(), connector_specs, **chunking_kwargs)
         )
 
         size_recheck = recheck_size_after_probe(
@@ -1615,7 +1713,7 @@ def ingest(
         except UploadTrimError as trim_error:
             _discard_staging(filepath)
             filepath = None
-            return jsonify(api_error(trim_error.code)), 400
+            return IngestionOutcome(status=400, body=api_error(trim_error.code), kind='error')
         # The kept span is the resolved one: a different span is a different
         # recording, and a range that still covers the whole file matches an
         # upload that named no range.
@@ -1634,13 +1732,13 @@ def ingest(
         duplicate_warning = duplicate.duplicate_warning
 
         if duplicate.existing and reuse_duplicate:
-            return handle_duplicate_replay(
+            return IngestionOutcome.from_response(handle_duplicate_replay(
                 duplicate.existing,
                 owner=owner,
                 filepath=filepath,
                 file_hash=file_hash,
                 success_status=success_status,
-            )
+            ))
         # With replay_duplicate_uploads on, an upload of a file the owner
         # already has is answered with that recording. Off (the default) it
         # is stored again with duplicate_warning, and allow_duplicate is
@@ -1671,15 +1769,15 @@ def ingest(
                     keyed_replay = on_conflict()
                     if keyed_replay is not None:
                         _discard_staging(filepath)
-                        return keyed_replay
-                return handle_duplicate_replay(
+                        return IngestionOutcome.from_response(keyed_replay, kind='idempotent_replay')
+                return IngestionOutcome.from_response(handle_duplicate_replay(
                     replayed,
                     owner=owner,
                     filepath=filepath,
                     file_hash=file_hash,
                     success_status=success_status,
                     duplicate_form=form,
-                )
+                ))
         conversion = decide_conversion(
             codec_info=codec_info,
             has_video=has_video,
@@ -1714,23 +1812,23 @@ def ingest(
                     trim_params.get('trim_end'),
                 )
             except FFmpegNotFoundError as e:
-                current_app.logger.error(f"FFmpeg not found: {e}")
+                _logger().error(f"FFmpeg not found: {e}")
                 _discard_staging(filepath)
                 filepath = None
-                return jsonify(api_error('audio_converter_missing')), 500
+                return IngestionOutcome(status=500, body=api_error('audio_converter_missing'), kind='error')
             except FFmpegTimeoutError as e:
-                current_app.logger.error(
+                _logger().error(
                     f"FFmpeg conversion timed out for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
                 _discard_staging(filepath)
                 filepath = None
-                return jsonify({'error': translate('server.apiError.audio_conversion_timeout'),
-                                'code': 'audio_conversion_timeout'}), 500
+                return IngestionOutcome(status=500, body={'error': translate('server.apiError.audio_conversion_timeout'),
+                                'code': 'audio_conversion_timeout'}, kind='error')
             except (FFmpegError, TrimError) as e:
-                current_app.logger.error(
+                _logger().error(
                     f"FFmpeg conversion failed for {loggable_path(filepath)}: {loggable_error(e, filepath)}")
                 _discard_staging(filepath)
                 filepath = None
-                return jsonify(api_error('audio_decode_failed')), 400
+                return IngestionOutcome(status=400, body=api_error('audio_decode_failed'), kind='error')
             if cut_path != filepath:
                 try:
                     os.remove(filepath)
@@ -1751,7 +1849,7 @@ def ingest(
                 keep_end=None if join else (trim_params or {}).get('trim_end'),
             )
             if converted.error_response is not None:
-                return converted.error_response
+                return IngestionOutcome.from_response(converted.error_response)
             filepath = converted.filepath
 
         # A deferred conversion that would leave the stored bytes unchanged
@@ -1786,7 +1884,7 @@ def ingest(
                     needs_convert_job = needs_conversion_for_upload(
                         filepath, needs_chunking=job_chunking, connector_specs=job_specs, **gate)
             if not needs_convert_job:
-                current_app.logger.info(
+                _logger().info(
                     f"Upload {loggable_path(filepath)} needs no conversion; queueing transcription directly")
                 conversion_deferred = False
 
@@ -1801,7 +1899,7 @@ def ingest(
             regular_limit_mb=regular_limit_mb,
         )
         if extracted_audio_response is not None:
-            return extracted_audio_response
+            return IngestionOutcome.from_response(extracted_audio_response)
 
         # (file_hash and duplicate_warning already computed above, before conversion)
 
@@ -1816,7 +1914,7 @@ def ingest(
         mime_type = stored_media_mime(filepath, codec_info=mime_probe,
                                       has_video=True if keep_video_for_this_upload else None)
 
-        current_app.logger.info(f"Final MIME type: {mime_type} for file {loggable_path(filepath)}")
+        _logger().info(f"Final MIME type: {mime_type} for file {loggable_path(filepath)}")
 
         # Cache media duration while the upload is still available locally.
         # This avoids later S3 materialization just to serialize API responses.
@@ -1828,7 +1926,7 @@ def ingest(
             if detected_duration is not None and detected_duration > 0:
                 audio_duration_seconds = float(detected_duration)
         except Exception as e:
-            current_app.logger.warning(f"Could not determine duration for upload {loggable_path(filepath)}: {loggable_error(e, filepath)}")
+            _logger().warning(f"Could not determine duration for upload {loggable_path(filepath)}: {loggable_error(e, filepath)}")
         probed_duration = audio_duration_seconds
         # A deferred cut still has the whole file here. Store the span the
         # player will have, so a video does not show its full length and
@@ -1929,9 +2027,9 @@ def ingest(
         try:
             meeting_date = parse_meeting_date(user_meeting_date)
             if meeting_date:
-                current_app.logger.info(f"Using user-provided meeting_date: {meeting_date}")
+                _logger().info(f"Using user-provided meeting_date: {meeting_date}")
         except MeetingDateError as e:
-            current_app.logger.warning(f"Could not parse user meeting_date '{user_meeting_date}': {e}")
+            _logger().warning(f"Could not parse user meeting_date '{user_meeting_date}': {e}")
 
         # Then try parsing a date from the filename when the user opted in
         # (#342). The pattern is explicit user intent, so it outranks the
@@ -1952,7 +2050,7 @@ def ingest(
                 tz_name=form.get('client_timezone'),
             )
             if meeting_date:
-                current_app.logger.info(f"Using filename-parsed meeting_date: {meeting_date}")
+                _logger().info(f"Using filename-parsed meeting_date: {meeting_date}")
 
         # Then try client-provided file lastModified (most reliable for uploads)
         if not meeting_date and file_last_modified:
@@ -1963,9 +2061,9 @@ def ingest(
                 # regardless of the server's timezone
                 timestamp_ms = int(file_last_modified)
                 meeting_date = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc).replace(tzinfo=None)
-                current_app.logger.info(f"Using client file lastModified: {meeting_date}")
+                _logger().info(f"Using client file lastModified: {meeting_date}")
             except (ValueError, TypeError, OSError) as e:
-                current_app.logger.warning(f"Could not parse file_last_modified '{file_last_modified}': {e}")
+                _logger().warning(f"Could not parse file_last_modified '{file_last_modified}': {e}")
 
         # Fall back to file metadata (creation_time, date tags, etc.)
         if not meeting_date:
@@ -1976,15 +2074,15 @@ def ingest(
             else:
                 meeting_date = to_utc_naive(get_creation_date(filepath, use_file_mtime=False))
             if meeting_date:
-                current_app.logger.info(f"Using file metadata creation date: {meeting_date}")
+                _logger().info(f"Using file metadata creation date: {meeting_date}")
 
         # Final fallback to current time
         if not meeting_date:
             meeting_date = now
-            current_app.logger.debug("No file date available, using current time")
+            _logger().debug("No file date available, using current time")
 
         if join:
-            return _ingest_join_part(
+            return IngestionOutcome.from_response(_ingest_join_part(
                 owner, join, filepath, storage, now,
                 original_filename=original_filename, file_size=final_file_size,
                 mime_type=mime_type, duration=audio_duration_seconds, meeting_date=meeting_date,
@@ -1994,7 +2092,7 @@ def ingest(
                 duplicate_warning=duplicate_warning, success_status=success_status,
                 trim_start=(trim_params or {}).get('trim_start'),
                 trim_end=(trim_params or {}).get('trim_end'),
-            )
+            ))
 
         # The file about to be stored is still the probed one only when
         # nothing in this request replaced or rewrote it (a conversion, a
@@ -2029,7 +2127,7 @@ def ingest(
             existing_recording=existing_recording,
         )
         if stored.error_response is not None:
-            return stored.error_response
+            return IngestionOutcome.from_response(stored.error_response)
         recording = stored.recording
 
         # A cancel that arrived while the file was converted and stored: the
@@ -2037,7 +2135,7 @@ def ingest(
         if client_upload_id and register_recording(owner.id, client_upload_id, recording):
             from src.services.upload_cancel import discard_unannounced_recording
             discard_unannounced_recording(recording, storage)
-            return jsonify(api_error('upload_canceled')), 409
+            return IngestionOutcome(status=409, body=api_error('upload_canceled'), kind='error')
 
         enqueue_ingestion_jobs(
             recording,
@@ -2054,13 +2152,13 @@ def ingest(
             probe_stat=probe_stat if stored_is_probed else None,
         )
 
-        return build_ingestion_response(
+        return IngestionOutcome.from_response(build_ingestion_response(
             recording,
             owner=owner,
             duplicate_warning=duplicate_warning,
             reuse_duplicate=reuse_duplicate,
             success_status=success_status,
-        )
+        ))
 
     except RequestEntityTooLarge:
         _discard_staging(filepath)
@@ -2070,28 +2168,29 @@ def ingest(
         try:
             limit_mb = float(effective_limit_mb)
         except (NameError, TypeError, ValueError):
-            limit_mb = float(current_app.config['MAX_CONTENT_LENGTH']) / (1024 * 1024)
+            limit_mb = float(_flask_config()['MAX_CONTENT_LENGTH']) / (1024 * 1024)
         audio_only_mode = False
         try:
             audio_only_mode = bool(effective_audio_only) and bool(is_likely_video_by_ext)
         except NameError:
             pass
-        current_app.logger.warning(
+        _logger().warning(
             f"Upload failed: File too large (>{limit_mb}MB, audio_only={audio_only_mode})"
         )
-        return jsonify({
+        return IngestionOutcome(status=413, body={
             **api_error('file_too_large_max', maxSize=format_number(limit_mb)),
             'max_size_mb': limit_mb,
             'effective_limit_mb': limit_mb,
             'audio_only_mode': audio_only_mode,
-        }), 413
+        }, kind='error')
     except IntegrityError as e:
-        return handle_unique_conflict(e, filepath=filepath, on_conflict=on_conflict)
+        return IngestionOutcome.from_response(
+            handle_unique_conflict(e, filepath=filepath, on_conflict=on_conflict))
     except Exception as e:
         db.session.rollback()
         _discard_staging(filepath)
-        current_app.logger.error(f"Error during file upload: {loggable_error(e, filepath)}", exc_info=True)
-        return jsonify(api_error('unexpected_error_upload')), 500
+        _logger().error(f"Error during file upload: {loggable_error(e, filepath)}", exc_info=True)
+        return IngestionOutcome(status=500, body=api_error('unexpected_error_upload'), kind='error')
     finally:
         # register_recording let the claim go with the recording; a request
         # that ended without one (refused, failed or a duplicate reused)

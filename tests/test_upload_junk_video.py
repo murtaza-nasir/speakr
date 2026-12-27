@@ -86,10 +86,10 @@ def _upload(user_id, payload, filename, *, retention=False, passthrough=False, p
     extra = []
     if probe_error is not None:
         extra.append(patch("src.services.recording_ingestion.get_codec_info", side_effect=probe_error))
-    with patch("src.api.recordings.get_storage_service", return_value=storage), \
+    with patch("src.services.recording_ingestion.get_storage_service", return_value=storage), \
          patch("src.services.recording_ingestion.VIDEO_RETENTION", retention), \
          patch("src.services.recording_ingestion.VIDEO_PASSTHROUGH_ASR", passthrough), \
-         patch("src.api.recordings.chunking_service", None), \
+         patch("src.services.recording_ingestion.chunking_service", None), \
          patch("src.services.job_queue.job_queue.enqueue", return_value=1) as enqueue:
         for p in extra:
             p.start()

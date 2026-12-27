@@ -1326,8 +1326,9 @@ def run_fetch(recording, params):
         raise MeetingBotFetchError("The meeting-bot provider of this bot is no longer configured", permanent=True)
     adapter = get_adapter()
 
-    from src.api.recordings import get_storage_service, ingest_uploaded_recording
+    from src.api.recordings import ingest_uploaded_recording
     from src.services.recording_source import PathSource
+    from src.services.storage import get_storage_service
     staging = get_storage_service().get_staging_dir()
     file_stem = delivery.file_stem(bot, owner)
     part = os.path.join(staging, f"meeting_bot_{bot.id}_{uuid.uuid4().hex}.part")

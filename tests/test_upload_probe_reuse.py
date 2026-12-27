@@ -15,7 +15,7 @@ import pytest
 from src.app import app
 from src.audio_chunking import AudioChunkingService
 from src.services import recording_ingestion
-from src.services.recording_ingestion import probe_upload
+from src.services.recording_ingestion import IngestionOutcome, probe_upload
 from src.services.upload_conversion import conversion_settings
 from src.utils import ffprobe
 from src.utils.audio_conversion import convert_if_needed, needs_conversion_for_upload
@@ -241,7 +241,7 @@ def test_ingest_gate_reuses_the_probe_mp3_warning(tmp_path):
     info = CodecInfo(_codec(), probe_data=ProbeData({"format": {}, "streams": []}, stderr=WARNING))
     result, seen = _run_mocked_ingest(
         tmp_path, source=_SourceWithHash(PAYLOAD), codec_info=info, mp3_estimated=False)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["enqueue"]["conversion_deferred"] is True
 
 
@@ -249,7 +249,7 @@ def test_ingest_gate_uses_a_clean_probe_log_over_the_mp3_fallback(tmp_path):
     info = CodecInfo(_codec(), probe_data=ProbeData({"format": {}, "streams": []}, stderr=""))
     result, seen = _run_mocked_ingest(
         tmp_path, source=_SourceWithHash(PAYLOAD), codec_info=info, mp3_estimated=True)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["enqueue"]["conversion_deferred"] is False
 
 
@@ -259,7 +259,7 @@ def test_ingest_reads_the_creation_date_from_the_upload_probe(tmp_path):
     info = CodecInfo(_codec(), probe_data=payload)
     result, seen = _run_mocked_ingest(
         tmp_path, source=_SourceWithHash(PAYLOAD), codec_info=info)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["store"]["meeting_date"] == datetime(2024, 3, 5, 10, 20, 30)
 
 

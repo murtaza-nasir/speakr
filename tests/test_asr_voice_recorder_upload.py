@@ -109,7 +109,7 @@ def _upload_mocks(staging_dir):
         db.session.commit()
         return job.id
 
-    with patch("src.api.recordings.get_storage_service", return_value=storage), \
+    with patch("src.services.recording_ingestion.get_storage_service", return_value=storage), \
          patch("src.services.recording_ingestion.get_codec_info", return_value={"has_video": False, "audio_codec": "aac"}), \
          patch("src.services.recording_ingestion.convert_if_needed", side_effect=convert), \
          patch("src.services.recording_ingestion.get_duration", return_value=12.5), \
@@ -396,11 +396,11 @@ def test_unprobeable_video_named_upload_uses_audio_limit_and_cleans_staging(tmp_
             return default
 
         try:
-            with patch("src.api.recordings.get_storage_service", return_value=storage), \
+            with patch("src.services.recording_ingestion.get_storage_service", return_value=storage), \
                  patch("src.api.recordings.SystemSetting.get_setting", side_effect=setting), \
                  patch("src.services.recording_ingestion.get_codec_info", side_effect=FFProbeError("unprobeable")), \
                  patch("src.services.recording_ingestion.VIDEO_RETENTION", True), \
-                 patch("src.api.recordings.chunking_service", None):
+                 patch("src.services.recording_ingestion.chunking_service", None):
                 response = _post(
                     client,
                     secret=token,

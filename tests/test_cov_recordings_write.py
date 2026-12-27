@@ -300,7 +300,7 @@ def test_upload_ffmpeg_error_returns_400_without_ffmpeg_details():
         staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
         from src.utils.ffmpeg_utils import FFmpegError
         fake_storage = _FakeStorage(staging)
-        with patch("src.api.recordings.get_storage_service", return_value=fake_storage), \
+        with patch("src.services.recording_ingestion.get_storage_service", return_value=fake_storage), \
              patch("src.services.recording_ingestion.get_codec_info", side_effect=FFProbeError("unprobeable")), \
              patch("src.services.recording_ingestion.convert_if_needed",
                    side_effect=FFmpegError(_FFMPEG_FAILURE)), \

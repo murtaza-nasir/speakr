@@ -202,8 +202,6 @@ def test_incognito_uses_profile(ctx, clean_env, tmp_path):
 
 @pytest.mark.parametrize('without_environment', [False, True])
 def test_chunking_specs_follow_profile(ctx, clean_env, without_environment):
-    from src.api import recordings
-
     ac.create_profile(_profile(
         "Tencent profile", connector='tencent_asr',
         config={'secret_id': 'id', 'secret_key': 'secret',
@@ -214,8 +212,8 @@ def test_chunking_specs_follow_profile(ctx, clean_env, without_environment):
         _remove_environment_key(clean_env)
 
     upload = io.BytesIO(b"x" * 1024)
-    with patch.object(recordings, "USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
-         patch.object(recordings, "chunking_service", MagicMock()):
+    with patch.object(recording_ingestion, "USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
+         patch.object(recording_ingestion, "chunking_service", MagicMock()):
         policy = recording_ingestion.resolve_size_policy(
             file=upload, form={}, original_filename="talk.wav",
             enforce_upload_limits=True)

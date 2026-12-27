@@ -81,7 +81,7 @@ def test_passthrough_keeps_a_video_upload_and_converts_an_audio_upload(ctx):
     with patch('src.services.recording_ingestion.VIDEO_PASSTHROUGH_ASR', True), \
             patch('src.services.recording_ingestion.VIDEO_RETENTION', False), \
             patch('src.services.recording_ingestion.CONVERT_WORKERS', 0), \
-            patch('src.api.recordings.chunking_service', None):
+            patch('src.services.recording_ingestion.chunking_service', None):
         for_audio = decide_conversion(**audio)
         for_video = decide_conversion(**video)
     assert (for_audio.keep_video_for_this_upload, for_audio.convert_in_request) == (False, True)

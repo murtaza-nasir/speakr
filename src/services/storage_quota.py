@@ -15,6 +15,10 @@ uploads cannot both fit into the same free space (#509).
 """
 
 import logging
+import os
+import shutil
+
+from flask import current_app
 
 from src.database import db
 
@@ -94,6 +98,26 @@ def usage(user):
     }
 
 
+def _session_root():
+    upload_folder = current_app.config.get('UPLOAD_FOLDER') or '/data/uploads'
+    return os.path.join(upload_folder, '_sessions')
+
+
+def _session_dir(session_id):
+    return os.path.join(_session_root(), session_id)
+
+
+def _remove_session_dir(session_id, app=None):
+    """Best-effort removal of a session's on-disk chunk directory."""
+    logger = (app.logger if app is not None else current_app.logger)
+    try:
+        dir_path = _session_dir(session_id)
+        if os.path.isdir(dir_path):
+            shutil.rmtree(dir_path, ignore_errors=True)
+    except Exception as e:
+        logger.warning(f"Could not remove session dir {session_id}: {e}")
+
+
 def recorder_session_reserves(user, session_id, use=False):
     """Whether `session_id` names a recorder session of `user` still open for
     chunks (#744). It was opened only below the quota (POST /upload/session),
@@ -125,7 +149,6 @@ def recorder_session_reserves(user, session_id, use=False):
     if used != 1:
         return False
     try:
-        from src.api.recording_sessions import _remove_session_dir
         _remove_session_dir(session_id)
     except Exception as e:
         logger.warning(f"Could not remove the chunks of used recorder session {session_id}: {e}")

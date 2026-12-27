@@ -567,15 +567,15 @@ class TestProcessFile(unittest.TestCase):
 
         cm = contextlib.ExitStack()
         # ingest binds these names in src.services.recording_ingestion at import time,
-        # and reads get_storage_service and job_queue from src.api.recordings.
+        # including the injected get_storage_service and job_queue.
         cm.enter_context(patch('src.services.recording_ingestion.get_codec_info',
                                lambda *a, **kw: {'audio_codec': 'mp3', 'has_video': False}))
         cm.enter_context(patch('src.services.recording_ingestion.get_creation_date', lambda *a, **kw: None))
         cm.enter_context(patch('src.services.recording_ingestion.get_duration', lambda *a, **kw: 12.5))
         cm.enter_context(patch('src.services.recording_ingestion.has_audio_stream', lambda *a, **kw: False))
         cm.enter_context(patch('src.services.recording_ingestion.convert_if_needed', fake_convert))
-        cm.enter_context(patch('src.api.recordings.get_storage_service', lambda: storage))
-        cm.enter_context(patch('src.api.recordings.job_queue', job_queue_mock))
+        cm.enter_context(patch('src.services.recording_ingestion.get_storage_service', lambda: storage))
+        cm.enter_context(patch('src.services.recording_ingestion.job_queue', job_queue_mock))
         # origin modules (for any late imports inside ingest)
         cm.enter_context(patch('src.services.storage.get_storage_service', lambda: storage))
         cm.enter_context(patch('src.services.job_queue.job_queue', job_queue_mock))

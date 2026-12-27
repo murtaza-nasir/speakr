@@ -122,7 +122,7 @@ def _upload_mocks(staging_dir, has_video=False, audio_codec="mp3", patch_enqueue
 
     enqueue_context = (patch("src.services.job_queue.job_queue.enqueue", return_value=1)
                        if patch_enqueue else nullcontext(None))
-    with patch("src.api.recordings.get_storage_service", return_value=fake_storage), \
+    with patch("src.services.recording_ingestion.get_storage_service", return_value=fake_storage), \
          patch("src.services.recording_ingestion.get_codec_info",
                return_value={"has_video": has_video, "audio_codec": audio_codec,
                              "video_codec": "h264" if has_video else None, "duration": 12.0}), \

@@ -553,10 +553,9 @@ def _specifications(connector_class):
 
 
 def test_the_upload_size_policy_reads_the_default_connector(state):
-    from src.api import recordings
     assert _specifications(OpenAIWhisperConnector) != _specifications(ASREndpointConnector)
-    with patch.object(recordings, 'USE_NEW_TRANSCRIPTION_ARCHITECTURE', True), \
-         patch.object(recordings, 'chunking_service', MagicMock()):
+    with patch.object(recording_ingestion, 'USE_NEW_TRANSCRIPTION_ARCHITECTURE', True), \
+         patch.object(recording_ingestion, 'chunking_service', MagicMock()):
         policy = recording_ingestion.resolve_size_policy(
             file=io.BytesIO(b'x' * 1024), form={}, original_filename='talk.wav',
             enforce_upload_limits=True)

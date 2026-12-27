@@ -76,6 +76,7 @@ from src.models import RecordingSession, Recording
 from src.services.job_queue import job_queue, SlicedUploadIngestDeferred
 from src.services.recording_access import is_owner
 from src.services.recording_stitch import byte_join, session_chunk_paths
+from src.services.storage_quota import _remove_session_dir, _session_dir, _session_root
 from src.utils.localization import api_error
 from src.utils.request_body import is_db_id, is_int, json_object_body
 from src.utils.route_errors import unexpected_error_body
@@ -90,15 +91,6 @@ recording_sessions_bp = Blueprint('recording_sessions', __name__)
 
 
 # --- Config knobs (env-overridable, read fresh each call so tests can patch) ---
-
-def _session_root():
-    upload_folder = current_app.config.get('UPLOAD_FOLDER') or '/data/uploads'
-    return os.path.join(upload_folder, '_sessions')
-
-
-def _session_dir(session_id):
-    return os.path.join(_session_root(), session_id)
-
 
 def _max_bytes_per_user():
     return int(os.environ.get('RECORDING_SESSION_MAX_BYTES_PER_USER', str(5 * 1024 * 1024 * 1024)))
@@ -248,17 +240,6 @@ def _ingest_heartbeat(session_id):
     finally:
         stop.set()
         beater.join(timeout=5)
-
-
-def _remove_session_dir(session_id, app=None):
-    """Best-effort removal of a session's on-disk chunk directory."""
-    logger = (app.logger if app is not None else current_app.logger)
-    try:
-        dir_path = _session_dir(session_id)
-        if os.path.isdir(dir_path):
-            shutil.rmtree(dir_path, ignore_errors=True)
-    except Exception as e:
-        logger.warning(f"Could not remove session dir {session_id}: {e}")
 
 
 def _finalize_session_into_stitch(session, *, user_id, title, notes=None,

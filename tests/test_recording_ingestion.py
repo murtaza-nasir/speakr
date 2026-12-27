@@ -40,7 +40,7 @@ from src.services.recording_ingestion import (
     TagFolderSelection, UploadProbe, build_ingestion_response, check_extracted_audio_size,
     convert_upload_in_request, decide_conversion, kept_duration, enforce_size_policy, enqueue_ingestion_jobs,
     handle_duplicate_replay,
-    handle_unique_conflict, has_video_after_failed_probe, ingest, lookup_duplicate, probe_upload,
+    IngestionOutcome, handle_unique_conflict, has_video_after_failed_probe, ingest, lookup_duplicate, probe_upload,
     recheck_size_after_probe, resolve_size_policy, select_tags_and_folder, store_recording,
 )
 from src.utils.audio_conversion import needs_conversion_for_upload
@@ -231,9 +231,9 @@ def test_replay_answers_with_the_existing_recording(owner, staged):
         rec = _recording(owner, status="COMPLETED")
         with patch.object(recording_ingestion.job_queue, "enqueue") as enqueue, \
                 patch.object(app.logger, "info") as info:
-            response, status = _replay(owner, rec, staged, success_status=201)
-        assert status == 201
-        body = response.get_json()
+            outcome = _replay(owner, rec, staged, success_status=201)
+        assert outcome.status == 201
+        body = outcome.body
         assert body["id"] == rec.id and body["idempotent_replay"] is True
         assert not os.path.exists(staged)
         enqueue.assert_not_called()
@@ -248,8 +248,8 @@ def test_replay_queues_a_lost_transcription(owner, staged, status):
         with patch.object(recording_ingestion, "resolve_transcription_params",
                           return_value={"language": "en"}) as resolve, \
                 patch.object(recording_ingestion.job_queue, "enqueue") as enqueue:
-            response, code = _replay(owner, rec, staged)
-        assert code == 200 and response.get_json()["idempotent_replay"] is True
+            outcome = _replay(owner, rec, staged)
+        assert outcome.status == 200 and outcome.body["idempotent_replay"] is True
         resolve.assert_called_once_with(rec)
         enqueue.assert_called_once_with(user_id=owner, recording_id=rec.id, job_type="transcribe",
                                         params={"language": "en"}, is_new_upload=True)
@@ -262,8 +262,8 @@ def test_replay_leaves_a_queued_job_alone(owner, staged, job_type):
         db.session.add(ProcessingJob(user_id=owner, recording_id=rec.id, job_type=job_type))
         db.session.commit()
         with patch.object(recording_ingestion.job_queue, "enqueue") as enqueue:
-            response, code = _replay(owner, rec, staged)
-        assert code == 200 and response.get_json()["id"] == rec.id
+            outcome = _replay(owner, rec, staged)
+        assert outcome.status == 200 and outcome.body["id"] == rec.id
         enqueue.assert_not_called()
 
 
@@ -292,8 +292,8 @@ def _policy(filename="talk.wav", size=3 * MB, form=None, enforce_upload_limits=T
     with patch("src.api.recordings.SystemSetting.get_setting",
                side_effect=_settings(**(settings or {}))), \
             patch("src.services.recording_ingestion.VIDEO_RETENTION", retention), \
-            patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", False), \
-            patch("src.api.recordings.chunking_service", MagicMock() if chunking else None), \
+            patch("src.services.recording_ingestion.USE_NEW_TRANSCRIPTION_ARCHITECTURE", False), \
+            patch("src.services.recording_ingestion.chunking_service", MagicMock() if chunking else None), \
             patch("src.audio_chunking.get_effective_chunking_config", return_value=chunking), \
             patch.dict(app.config, {"MAX_CONTENT_LENGTH": max_content_length}):
         policy = resolve_size_policy(file=upload, form=form or {}, original_filename=filename,
@@ -359,18 +359,18 @@ def test_size_policy_reads_the_connector_specs():
     specs = object()
     registry = MagicMock()
     registry.get_active_connector.return_value.specifications = specs
-    with app.app_context(), patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
+    with app.app_context(), patch("src.services.recording_ingestion.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
             patch("src.services.transcription.registry.get_registry", return_value=registry), \
-            patch("src.api.recordings.chunking_service", None):
+            patch("src.services.recording_ingestion.chunking_service", None):
         policy = resolve_size_policy(file=io.BytesIO(b"abc"), form={}, original_filename="a.wav",
                                      enforce_upload_limits=True)
     assert policy.connector_specs is specs
 
 
 def test_size_policy_logs_a_connector_lookup_failure():
-    with app.app_context(), patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
+    with app.app_context(), patch("src.services.recording_ingestion.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
             patch("src.services.transcription.registry.get_registry", side_effect=RuntimeError("no registry")), \
-            patch("src.api.recordings.chunking_service", None), \
+            patch("src.services.recording_ingestion.chunking_service", None), \
             patch.object(app.logger, "warning") as warning:
         policy = resolve_size_policy(file=io.BytesIO(b"abc"), form={}, original_filename="a.wav",
                                      enforce_upload_limits=True)
@@ -542,7 +542,7 @@ def _decide(convert_workers=1, retention=False, passthrough=False, chunking=Fals
     with patch("src.services.recording_ingestion.CONVERT_WORKERS", convert_workers), \
             patch("src.services.recording_ingestion.VIDEO_RETENTION", retention), \
             patch("src.services.recording_ingestion.VIDEO_PASSTHROUGH_ASR", passthrough), \
-            patch("src.api.recordings.chunking_service", MagicMock() if chunking else None):
+            patch("src.services.recording_ingestion.chunking_service", MagicMock() if chunking else None):
         return decide_conversion(**args)
 
 
@@ -662,10 +662,10 @@ def test_convert_upload_in_request_forwards_the_kept_span(staged):
 def test_immediate_conversion_errors_remove_staging_and_answer(staged, error, status, code):
     with app.app_context(), patch.object(app.logger, "error") as log_error:
         converted = _convert(staged, error)
-        response, got_status = converted.error_response
+        outcome = converted.error_response
         assert converted.filepath is None
-        assert got_status == status
-        assert response.get_json()["code"] == code
+        assert outcome.status == status
+        assert outcome.body["code"] == code
     assert not os.path.exists(staged)
     log_error.assert_called_once()
 
@@ -700,9 +700,9 @@ def test_kept_duration(full, start, end, expected):
 
 def test_post_extraction_size_guard_reports_the_size_in_megabytes(staged):
     with app.app_context():
-        response, status = _guard(staged, 400)
-        body = response.get_json()
-    assert status == 413
+        outcome = _guard(staged, 400)
+        body = outcome.body
+    assert outcome.status == 413
     assert body["extracted_audio_mb"] == 400.0
     assert "The extracted audio is 400 MB, larger than the 10 MB" in body["error"]
 
@@ -715,9 +715,9 @@ def _guard(staged, final_mb, limit=10, deferred=False):
 
 def test_post_extraction_size_guard_returns_413(staged):
     with app.app_context(), patch.object(app.logger, "warning") as warning:
-        response, status = _guard(staged, 12.5)
-        body = response.get_json()
-    assert status == 413
+        outcome = _guard(staged, 12.5)
+        body = outcome.body
+    assert outcome.status == 413
     assert body["code"] == "extracted_audio_too_large"
     assert {k: body[k] for k in ("max_size_mb", "extracted_audio_mb", "audio_only_mode", "chunking_enabled")} == \
         {"max_size_mb": 10.0, "extracted_audio_mb": 12.5, "audio_only_mode": True, "chunking_enabled": False}
@@ -905,10 +905,10 @@ def test_store_recording_commits_and_returns_response(owner, staged):
         from src.utils.titles import placeholder_title
         assert rec.folder_id is None and rec.title == placeholder_title("talk.wav")
         assert rec.title_source is None
-        body, status = build_ingestion_response(rec, owner=db.session.get(User, owner),
-                                                duplicate_warning=None, reuse_duplicate=False,
-                                                success_status=202)
-        assert status == 202 and body.get_json()["id"] == rec_id
+        outcome = build_ingestion_response(rec, owner=db.session.get(User, owner),
+                                             duplicate_warning=None, reuse_duplicate=False,
+                                             success_status=202)
+        assert outcome.status == 202 and outcome.body["id"] == rec_id
 
 
 def test_store_recording_keeps_the_upload_span(owner, staged):
@@ -989,8 +989,8 @@ def test_store_recording_quota_refusal_rolls_back_and_removes_staging(owner, sta
                 patch.object(app.logger, "info") as info:
             stored = _store(owner, staged, storage)
         assert stored.recording is None
-        response, status = stored.error_response
-        assert status == 507 and response.get_json()["code"] == "storage_quota_exceeded"
+        outcome = stored.error_response
+        assert outcome.status == 507 and outcome.body["code"] == "storage_quota_exceeded"
         rollback.assert_called_once_with()
         info.assert_called_once_with(f"Upload refused for user {owner}: "
                                      "Storage quota exceeded: 900 used + 200 new > 1000")
@@ -1025,12 +1025,14 @@ def test_unique_conflict_answers_with_on_conflict(staged):
         seen = []
 
         def on_conflict():
+            from flask import jsonify
             seen.append(("on_conflict", os.path.exists(staged), rollback.call_count))
-            return ("earlier recording", 200)
+            return jsonify({"earlier_recording": True}), 200
 
         with patch.object(db.session, "rollback") as rollback, \
                 patch.object(app.logger, "info") as info, patch.object(app.logger, "error") as error:
-            assert _conflict(staged, on_conflict) == ("earlier recording", 200)
+            assert _conflict(staged, on_conflict) == IngestionOutcome(
+                status=200, body={"earlier_recording": True}, kind="idempotent_replay")
         # Rolled back and the staging copy removed before on_conflict runs.
         assert seen == [("on_conflict", False, 1)]
         info.assert_called_once_with("Upload lost a race on a unique key; answering with the earlier recording")
@@ -1042,8 +1044,8 @@ def test_unique_conflict_without_a_replay_is_the_usual_error(staged, on_conflict
     with app.app_context():
         with patch.object(db.session, "rollback") as rollback, \
                 patch.object(app.logger, "error") as error:
-            response, status = _conflict(staged, on_conflict)
-        assert status == 500 and response.get_json()["code"] == "unexpected_error_upload"
+            outcome = _conflict(staged, on_conflict)
+        assert outcome.status == 500 and outcome.body["code"] == "unexpected_error_upload"
         rollback.assert_called_once_with()
         assert not os.path.exists(staged)
         error.assert_called_once()
@@ -1063,10 +1065,10 @@ def test_build_ingestion_response(owner, warning, reuse, expected):
     with app.app_context():
         rec = _recording(owner)
         user = db.session.get(User, owner)
-        response, status = build_ingestion_response(rec, owner=user, duplicate_warning=warning,
-                                                    reuse_duplicate=reuse, success_status=201)
-        assert status == 201
-        assert response.get_json() == {**rec.to_dict(viewer_user=user), **expected}
+        outcome = build_ingestion_response(rec, owner=user, duplicate_warning=warning,
+                                             reuse_duplicate=reuse, success_status=201)
+        assert outcome.status == 201
+        assert outcome.body == {**rec.to_dict(viewer_user=user), **expected}
 
 
 # --- needs_conversion_for_upload --------------------------------------------------------
@@ -1191,7 +1193,7 @@ def test_a_failure_while_deciding_keeps_the_conversion(tmp_path):
 def _enqueue(uid, rec, deferred, limit=None, codec_info=None, duration=None,
              mp3_duration_is_estimated=None, probe_stat=None):
     events = []
-    with patch("src.api.recordings.job_queue") as queue, \
+    with patch("src.services.recording_ingestion.job_queue") as queue, \
             patch("src.services.webhook_dispatch.emit_recording_created",
                   side_effect=lambda r: events.append(("emit", r.id))) as emit, \
             patch.object(app.logger, "info") as info:
@@ -1295,7 +1297,7 @@ def test_without_deferral_enqueues_transcribe_job(owner):
 def test_enqueue_failure_emits_nothing(owner):
     with app.app_context():
         rec = _recording(owner, status="PENDING")
-        with patch("src.api.recordings.job_queue") as queue, \
+        with patch("src.services.recording_ingestion.job_queue") as queue, \
                 patch("src.services.webhook_dispatch.emit_recording_created") as emit:
             queue.enqueue.side_effect = RuntimeError("queue down")
             with pytest.raises(RuntimeError):
@@ -1330,7 +1332,7 @@ def _ingest_upload(tmp_path, filename="talk.wav", **kwargs):
     storage = MagicMock()
     storage.get_staging_dir.return_value = str(tmp_path)
     discarded = []
-    with patch("src.api.recordings.get_storage_service", return_value=storage), \
+    with patch("src.services.recording_ingestion.get_storage_service", return_value=storage), \
             patch("src.services.recording_ingestion._discard_staging", side_effect=discarded.append):
         result = ingest(owner=SimpleNamespace(id=1), form={},
                         uploaded_file=FileStorage(io.BytesIO(b"x" * 64), filename=filename), **kwargs)
@@ -1339,17 +1341,17 @@ def _ingest_upload(tmp_path, filename="talk.wav", **kwargs):
 
 def test_ingest_without_a_file():
     with app.app_context():
-        response, status = ingest(owner=SimpleNamespace(id=1), form={})
-        assert (status, response.get_json()["code"]) == (400, "no_file_provided")
+        outcome = ingest(owner=SimpleNamespace(id=1), form={})
+        assert (outcome.status, outcome.body["code"]) == (400, "no_file_provided")
 
 
 def test_ingest_too_large_before_the_limit_is_known(tmp_path):
     with app.test_request_context(), \
             patch.dict(app.config, {"MAX_CONTENT_LENGTH": 8 * MB}), \
             patch.object(recording_ingestion, "resolve_size_policy", side_effect=RequestEntityTooLarge()):
-        (response, status), discarded = _ingest_upload(tmp_path)
-        body = response.get_json()
-    assert status == 413
+        outcome, discarded = _ingest_upload(tmp_path)
+        body = outcome.body
+    assert outcome.status == 413
     assert {k: body[k] for k in ("max_size_mb", "effective_limit_mb", "audio_only_mode")} == \
         {"max_size_mb": 8.0, "effective_limit_mb": 8.0, "audio_only_mode": False}
     assert len(discarded) == 1 and discarded[0].startswith(str(tmp_path)) and discarded[0].endswith("_talk.wav")
@@ -1363,9 +1365,9 @@ def test_ingest_too_large_reports_the_limit_that_fired(tmp_path):
     with app.test_request_context(), \
             patch.object(recording_ingestion, "resolve_size_policy", return_value=policy), \
             patch.object(recording_ingestion, "enforce_size_policy", side_effect=RequestEntityTooLarge()):
-        (response, status), discarded = _ingest_upload(tmp_path, filename="talk.mp4")
-        body = response.get_json()
-    assert status == 413
+        outcome, discarded = _ingest_upload(tmp_path, filename="talk.mp4")
+        body = outcome.body
+    assert outcome.status == 413
     assert {k: body[k] for k in ("max_size_mb", "effective_limit_mb", "audio_only_mode")} == \
         {"max_size_mb": 40.0, "effective_limit_mb": 40.0, "audio_only_mode": True}
     assert len(discarded) == 1
@@ -1378,9 +1380,10 @@ def test_ingest_answers_a_unique_conflict_through_handle_unique_conflict(tmp_pat
     with app.test_request_context(), \
             patch.object(recording_ingestion, "enforce_size_policy", side_effect=error), \
             patch.object(recording_ingestion, "handle_unique_conflict",
-                         return_value=("replayed", 200)) as handle:
+                         return_value=IngestionOutcome(status=200, body={"id": 1},
+                                                       kind="idempotent_replay")) as handle:
         result, _ = _ingest_upload(tmp_path, on_conflict=on_conflict)
-    assert result == ("replayed", 200)
+    assert result == IngestionOutcome(status=200, body={"id": 1}, kind="idempotent_replay")
     handle.assert_called_once()
     assert handle.call_args.args == (error,)
     assert handle.call_args.kwargs["on_conflict"] is on_conflict
@@ -1392,8 +1395,8 @@ def test_ingest_any_other_error_rolls_back_and_removes_staging(tmp_path):
             patch.object(recording_ingestion, "enforce_size_policy", side_effect=RuntimeError("boom")), \
             patch.object(db.session, "rollback") as rollback, \
             patch.object(app.logger, "error") as log_error:
-        (response, status), discarded = _ingest_upload(tmp_path)
-    assert (status, response.get_json()["code"]) == (500, "unexpected_error_upload")
+        outcome, discarded = _ingest_upload(tmp_path)
+    assert (outcome.status, outcome.body["code"]) == (500, "unexpected_error_upload")
     rollback.assert_called_once_with()
     assert len(discarded) == 1 and discarded[0].startswith(str(tmp_path))
     log_error.assert_called_once_with("Error during file upload: boom", exc_info=True)
@@ -1427,7 +1430,7 @@ def test_ingest_hashes_the_upload_while_staging(tmp_path):
     source = _SourceWithHash(PAYLOAD)
     with patch.object(recording_ingestion, "hash_received_file") as hash_after:
         result, seen = _run_mocked_ingest(tmp_path, source=source)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert len(source.hashed) == 1 and source.saved == []
     hash_after.assert_not_called()
     assert seen["lookup"]["file_hash"] == hashlib.sha256(PAYLOAD).hexdigest()
@@ -1441,7 +1444,7 @@ def test_ingest_falls_back_to_hashing_when_the_source_cannot_hash_while_staging(
     digest = hashlib.sha256(PAYLOAD).hexdigest()
     with patch.object(recording_ingestion, "hash_received_file", return_value=digest) as hash_after:
         result, seen = _run_mocked_ingest(tmp_path, source=source)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert len(source.saved) == 1
     hash_after.assert_called_once_with(source.saved[0])
     assert seen["lookup"]["file_hash"] == digest
@@ -1450,7 +1453,7 @@ def test_ingest_falls_back_to_hashing_when_the_source_cannot_hash_while_staging(
 def test_ingest_reuses_the_probe_for_duration_when_the_file_is_unchanged(tmp_path):
     source = _SourceWithHash(PAYLOAD)
     result, seen = _run_mocked_ingest(tmp_path, source=source, codec_info=_codec(), duration=2.0)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["duration"] == [(seen["lookup"]["filepath"],
                                  {"timeout": 30, "codec_info": _codec()})]
     assert seen["store"]["audio_duration_seconds"] == 2.0
@@ -1465,7 +1468,7 @@ def test_ingest_probes_duration_again_without_the_probe_after_in_request_convers
     info = _codec(audio_codec="opus", format_name="matroska,webm")
     result, seen = _run_mocked_ingest(tmp_path, source=source, conversion=conversion,
                                       codec_info=info, duration=9.5)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     path, kwargs = seen["duration"][0]
     assert path.endswith("converted.mp3")
     assert kwargs == {"timeout": 30, "codec_info": None}
@@ -1477,7 +1480,7 @@ def test_ingest_probes_duration_again_without_the_probe_after_in_request_convers
 def test_ingest_queues_transcription_directly_for_an_upload_that_needs_no_conversion(tmp_path):
     source = _SourceWithHash(PAYLOAD)
     result, seen = _run_mocked_ingest(tmp_path, source=source, codec_info=_codec())
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     enqueue = seen["enqueue"]
     assert enqueue["conversion_deferred"] is False
     assert enqueue["trim_params"] is None
@@ -1498,7 +1501,7 @@ def test_ingest_keeps_a_deferred_cut_and_passes_the_full_probed_duration(tmp_pat
     source = _SourceWithHash(PAYLOAD)
     result, seen = _run_mocked_ingest(tmp_path, source=source, codec_info=_codec(),
                                       trim_params={"trim_start": 3}, duration=90.0)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["duration"] == [(seen["lookup"]["filepath"],
                                  {"timeout": 30, "codec_info": _codec()})]
     assert seen["store"]["audio_duration_seconds"] == 87.0
@@ -1514,7 +1517,7 @@ def test_ingest_keeps_the_convert_job_for_an_mp3_with_estimated_duration(tmp_pat
     source = _SourceWithHash(PAYLOAD)
     result, seen = _run_mocked_ingest(tmp_path, source=source, codec_info=_codec(),
                                       duration=2.0, mp3_estimated=True)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["enqueue"]["conversion_deferred"] is True
     assert seen["enqueue"]["codec_info"] == _codec()
     assert seen["enqueue"]["duration"] == 2.0
@@ -1530,7 +1533,7 @@ def test_ingest_keeps_a_retained_video_cut_as_a_convert_job(tmp_path):
     result, seen = _run_mocked_ingest(tmp_path, source=source, codec_info=info, has_video=True,
                                       conversion=conversion, trim_params={"trim_start": 3},
                                       duration=90.0)
-    assert result == ("answer", 202)
+    assert result == IngestionOutcome(status=202, body={"id": 42}, kind="created")
     assert seen["store"]["audio_duration_seconds"] == 87.0
     enqueue = seen["enqueue"]
     assert enqueue["conversion_deferred"] is True

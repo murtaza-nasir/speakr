@@ -72,7 +72,7 @@ def test_the_request_ceiling_holds_with_chunking_on(user_client, content_length)
     try:
         app.config["MAX_CONTENT_LENGTH"] = 4096
         with _upload_mocks(staging), _limits(500), _chunking_on(), \
-             patch("src.api.recordings.chunking_service", MagicMock()):
+             patch("src.services.recording_ingestion.chunking_service", MagicMock()):
             resp = _post(client, b"\x00" * 16384, content_length=content_length)
     finally:
         app.config["MAX_CONTENT_LENGTH"] = original
@@ -84,7 +84,7 @@ def test_chunking_still_lifts_the_per_type_cap(user_client):
     user, client = user_client
     staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
     with _upload_mocks(staging), _limits(1), _chunking_on(), \
-         patch("src.api.recordings.chunking_service", MagicMock()):
+         patch("src.services.recording_ingestion.chunking_service", MagicMock()):
         resp = _post(client, b"\x00" * (2 * 1024 * 1024))
     assert resp.status_code in (200, 202), resp.get_data(as_text=True)
     assert Recording.query.filter_by(user_id=user.id).count() == 1
@@ -94,7 +94,7 @@ def test_the_per_type_cap_applies_with_chunking_off(user_client):
     user, client = user_client
     staging = os.path.join(app.config["UPLOAD_FOLDER"], f"stg_{uuid.uuid4().hex[:6]}")
     with _upload_mocks(staging), _limits(1), \
-         patch("src.api.recordings.chunking_service", None):
+         patch("src.services.recording_ingestion.chunking_service", None):
         resp = _post(client, b"\x00" * (2 * 1024 * 1024))
     assert resp.status_code == 413
     assert Recording.query.filter_by(user_id=user.id).count() == 0

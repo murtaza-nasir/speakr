@@ -60,7 +60,7 @@ def _upload_mocks(staging, durations=None):
     def _duration(path, timeout=30, **kwargs):
         return durations.pop(0) if durations else 60.0
 
-    with patch("src.api.recordings.get_storage_service", return_value=storage), \
+    with patch("src.services.recording_ingestion.get_storage_service", return_value=storage), \
          patch("src.services.recording_ingestion.get_codec_info",
                return_value={"has_video": False, "audio_codec": "mp3", "duration": 60.0}), \
          patch("src.services.recording_ingestion.convert_if_needed", side_effect=_convert), \

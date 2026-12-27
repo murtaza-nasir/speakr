@@ -46,7 +46,7 @@ NO_MP3 = ConnectorSpecifications(unsupported_codecs=frozenset({"mp3"}))
 def _connectors(*, default_model=PLAIN, environment=PLAIN):
     """Pin the specifications of the default model's connector and of the environment's."""
     registry = SimpleNamespace(get_active_connector=lambda: SimpleNamespace(specifications=environment))
-    with patch("src.api.recordings.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
+    with patch("src.services.recording_ingestion.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
             patch("src.config.app_config.USE_NEW_TRANSCRIPTION_ARCHITECTURE", True), \
             patch("src.services.transcription.registry.get_registry", return_value=registry), \
             patch("src.services.asr_config.default_profile_id", return_value="asr_default"), \

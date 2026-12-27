@@ -128,11 +128,11 @@ def knobs(*, convert_workers=0, retention=False, passthrough=False, chunking=Fal
             service = MagicMock()
             service.needs_chunking.return_value = False
             config = MagicMock(enabled=True, source="env", mode="size", limit_value=20)
-            stack.enter_context(patch("src.api.recordings.chunking_service", service))
+            stack.enter_context(patch("src.services.recording_ingestion.chunking_service", service))
             stack.enter_context(patch("src.audio_chunking.get_effective_chunking_config",
                                       return_value=config))
         else:
-            stack.enter_context(patch("src.api.recordings.chunking_service", None))
+            stack.enter_context(patch("src.services.recording_ingestion.chunking_service", None))
         if max_mb is not None or video_mb is not None:
             original = SystemSetting.get_setting
             pinned = {"max_file_size_mb": max_mb, "max_audio_only_video_size_mb": video_mb}

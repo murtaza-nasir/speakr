@@ -11,6 +11,7 @@ from unittest.mock import patch
 from src.app import app
 from src.services import recording_ingestion
 from src.services.recording_ingestion import (ConversionDecision, ConvertedUpload, DuplicateLookup,
+                                              IngestionOutcome,
                                               SizePolicy, SizeRecheck, StoredRecording,
                                               TagFolderSelection, UploadProbe, ingest)
 PAYLOAD = b"duplicate-detection-bytes"
@@ -108,8 +109,8 @@ def _run_mocked_ingest(tmp_path, *, source, conversion=None, trim_params=None,
     with ExitStack() as stack:
         stack.enter_context(app.app_context())
         stack.enter_context(app.test_request_context())
-        stack.enter_context(patch("src.api.recordings.get_storage_service", return_value=storage))
-        stack.enter_context(patch("src.api.recordings.chunking_service", None))
+        stack.enter_context(patch("src.services.recording_ingestion.get_storage_service", return_value=storage))
+        stack.enter_context(patch("src.services.recording_ingestion.chunking_service", None))
         stack.enter_context(patch("src.services.recording_source.coerce_source", return_value=source))
         stack.enter_context(patch.object(recording_ingestion, "resolve_size_policy", return_value=policy))
         stack.enter_context(patch.object(recording_ingestion, "enforce_size_policy"))
@@ -146,7 +147,8 @@ def _run_mocked_ingest(tmp_path, *, source, conversion=None, trim_params=None,
         stack.enter_context(patch.object(
             recording_ingestion, "enqueue_ingestion_jobs", side_effect=fake_enqueue))
         stack.enter_context(patch.object(
-            recording_ingestion, "build_ingestion_response", return_value=("answer", 202)))
+            recording_ingestion, "build_ingestion_response",
+            return_value=IngestionOutcome(status=202, body={"id": 42}, kind="created")))
         stack.enter_context(patch.object(
             recording_ingestion, "CONVERT_WORKERS", convert_workers))
         stack.enter_context(patch(

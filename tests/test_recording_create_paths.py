@@ -123,7 +123,7 @@ def _mocks(tmp_path):
         r.was_converted = r.was_compressed = False
         return r
 
-    with patch("src.api.recordings.get_storage_service", return_value=_FakeStorage(tmp_path / "staging")), \
+    with patch("src.services.recording_ingestion.get_storage_service", return_value=_FakeStorage(tmp_path / "staging")), \
          patch("src.services.recording_ingestion.get_codec_info",
                return_value={"has_video": False, "audio_codec": "mp3", "duration": 60.0}), \
          patch("src.services.recording_ingestion.convert_if_needed", side_effect=_convert), \
