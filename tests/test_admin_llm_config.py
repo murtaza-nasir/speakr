@@ -800,7 +800,7 @@ def test_a_change_and_its_audit_row_are_committed_together(admin_client, monkeyp
     def failing_audit(*args, **kwargs):
         raise RuntimeError('audit write failed')
 
-    monkeypatch.setattr(audit, 'llm_model_created', failing_audit)
+    monkeypatch.setattr(audit, 'record_in_tx', failing_audit)
     app.config['TESTING'] = False
     try:
         response = _create(admin_client)

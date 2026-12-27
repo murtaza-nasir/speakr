@@ -1881,26 +1881,33 @@ def admin_update_setting():
 # --- LLM models and role assignments ----------------------------------------
 
 
-class _LLMBodyError(Exception):
-    """A request body that is missing, malformed or not an object."""
+class _AdminBodyError(Exception):
+    """A request body that is missing, malformed or not an object.
+
+    Carries its ready response.
+    """
 
     def __init__(self, response):
         super().__init__('unusable request body')
         self.response = response
 
 
-def _llm_payload(optional=False):
-    """The JSON object body of a request (#661).
+def _admin_payload(optional=False):
+    """The JSON object body of a request.
 
     Parsed strictly: a malformed body, a content type other than JSON or a
     value that is not an object is a 400 or 415 with an error code, never an
-    empty object that would revert a role. With optional=True a request
-    without a body reads as {}.
+    empty object. With optional=True a request without a body reads as {}.
     """
     payload, error = json_object_body(optional=optional)
     if error:
-        raise _LLMBodyError(error)
+        raise _AdminBodyError(error)
     return payload
+
+
+def _body_error_response(error):
+    """The ready response for a body error, or None otherwise."""
+    return error.response if isinstance(error, _AdminBodyError) else None
 
 
 def _llm_role_or_error(role):
@@ -1913,8 +1920,9 @@ def _llm_role_or_error(role):
 
 def _llm_error_response(error):
     """The response for a rejected LLM model or assignment change."""
-    if isinstance(error, _LLMBodyError):
-        return error.response
+    response = _body_error_response(error)
+    if response is not None:
+        return response
     body = api_error(error.code, **error.params)
     if isinstance(error, llm_config.LLMModelNotFound):
         return jsonify(body), 404
@@ -2049,12 +2057,13 @@ def admin_create_llm_model():
         return jsonify(api_error('unauthorized')), 403
 
     try:
-        result = llm_config.create_model(_llm_payload())
-    except (llm_config.LLMConfigError, _LLMBodyError) as error:
+        result = llm_config.create_model(_admin_payload())
+    except (llm_config.LLMConfigError, _AdminBodyError) as error:
         db.session.rollback()
         return _llm_error_response(error)
 
-    audit.llm_model_created(result.model['id'], result.changed_fields)
+    audit.record_in_tx('admin.llm_model.created',
+                       details={'model': result.model['id'], 'fields': list(result.changed_fields)})
     db.session.commit()
     return jsonify({'success': True, 'model': result.model}), 201
 
@@ -2067,13 +2076,14 @@ def admin_update_llm_model(model_id):
         return jsonify(api_error('unauthorized')), 403
 
     try:
-        result = llm_config.update_model(model_id, _llm_payload())
-    except (llm_config.LLMConfigError, _LLMBodyError) as error:
+        result = llm_config.update_model(model_id, _admin_payload())
+    except (llm_config.LLMConfigError, _AdminBodyError) as error:
         db.session.rollback()
         return _llm_error_response(error)
 
     if result.changed_fields:
-        audit.llm_model_changed(model_id, result.changed_fields)
+        audit.record_in_tx('admin.llm_model.changed',
+                           details={'model': model_id, 'fields': list(result.changed_fields)})
     db.session.commit()
     return jsonify({'success': True, 'model': result.model})
 
@@ -2091,7 +2101,7 @@ def admin_delete_llm_model(model_id):
         db.session.rollback()
         return _llm_error_response(error)
 
-    audit.llm_model_deleted(removed['id'])
+    audit.record_in_tx('admin.llm_model.deleted', details={'model': removed['id']})
     db.session.commit()
     return jsonify({'success': True})
 
@@ -2108,22 +2118,24 @@ def admin_assign_llm_model(role):
         return error
 
     try:
-        payload = _llm_payload()
+        payload = _admin_payload()
         # model_id is required: null returns the role to the environment, so
         # a body without it must not read as that choice.
         if 'model_id' not in payload:
             raise llm_config.LLMConfigError('model_id is required',
                                             'missing_required_field', field='model_id')
         change = llm_config.assign_model(role, payload['model_id'])
-    except (llm_config.LLMConfigError, _LLMBodyError) as error:
+    except (llm_config.LLMConfigError, _AdminBodyError) as error:
         db.session.rollback()
         return _llm_error_response(error)
 
     if change.old != change.new:
         if change.new is None:
-            audit.llm_role_reverted(change.role, change.old)
+            audit.record_in_tx('admin.llm_role.reverted',
+                               details={'role': change.role, 'old': change.old})
         else:
-            audit.llm_role_assigned(change.role, change.new, change.old)
+            audit.record_in_tx('admin.llm_role.assigned',
+                               details={'role': change.role, 'model': change.new, 'old': change.old})
     db.session.commit()
     return jsonify({'success': True, **_llm_roles_response()})
 
@@ -2141,7 +2153,8 @@ def admin_revert_llm_assignment(role):
 
     change = llm_config.clear_assignment(role)
     if change.old is not None:
-        audit.llm_role_reverted(role, change.old)
+        audit.record_in_tx('admin.llm_role.reverted',
+                           details={'role': role, 'old': change.old})
     db.session.commit()
     return jsonify({'success': True, **_llm_roles_response()})
 
@@ -2154,8 +2167,8 @@ def admin_probe_llm_configuration():
         return jsonify(api_error('unauthorized')), 403
 
     try:
-        payload = _llm_payload(optional=True)
-    except _LLMBodyError as error:
+        payload = _admin_payload(optional=True)
+    except _AdminBodyError as error:
         return _llm_error_response(error)
     return _probe_response(payload)
 
@@ -2168,7 +2181,7 @@ def admin_test_llm_model(model_id):
         return jsonify(api_error('unauthorized')), 403
 
     try:
-        payload = _llm_payload(optional=True)
+        payload = _admin_payload(optional=True)
         unsupported_fields = sorted(payload.keys() - {'base_url', 'api_key'})
         if unsupported_fields:
             fields = ', '.join(unsupported_fields)
@@ -2176,7 +2189,7 @@ def admin_test_llm_model(model_id):
                 f'Unsupported model test override field(s): {fields}',
                 'llm_unknown_fields', fields=fields)
         llm_config.get_model(model_id)
-    except (llm_config.LLMConfigError, _LLMBodyError) as error:
+    except (llm_config.LLMConfigError, _AdminBodyError) as error:
         return _llm_error_response(error)
     payload['model_id'] = model_id
     return _probe_response(payload)
@@ -2855,32 +2868,12 @@ _self, __getattr__ = module_attributes(
 # --- ASR (transcription) models ---------------------------------------------
 
 
-class _ASRBodyError(Exception):
-    """A request body that cannot be read, with its ready response."""
-
-    def __init__(self, response):
-        super().__init__('unusable request body')
-        self.response = response
-
-
-def _asr_payload(optional=False):
-    """The JSON object body of a request, parsed strictly.
-
-    A malformed body, a content type other than JSON or a value that is not an
-    object is a 400 or 415 with an error code, never an empty object that would
-    read as a choice. With optional=True a request without a body reads as {}.
-    """
-    payload, error = json_object_body(optional=optional)
-    if error:
-        raise _ASRBodyError(error)
-    return payload
-
-
 def _asr_error_response(error):
     from src.services import asr_config as _ac
 
-    if isinstance(error, _ASRBodyError):
-        return error.response
+    response = _body_error_response(error)
+    if response is not None:
+        return response
     if isinstance(error, _ac.ASRProfileNotFound):
         return jsonify(api_error('asr_profile_not_found', profile=error.profile_id)), 404
     if isinstance(error, _ac.ASRProfileLabelTaken):
@@ -2909,7 +2902,7 @@ def _asr_probe_request():
     """
     from src.services import asr_config as _ac
 
-    payload = _asr_payload(optional=True)
+    payload = _admin_payload(optional=True)
     profile_id = payload.get('profile_id')
     if profile_id is not None:
         if not isinstance(profile_id, str) or not profile_id.strip():
@@ -3005,14 +2998,14 @@ def admin_create_asr_model():
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
     from src.services import asr_config as _ac
-    from src.services import audit
 
     try:
-        result = _ac.create_profile(_asr_payload())
-    except (_ac.ASRConfigError, _ASRBodyError) as error:
+        result = _ac.create_profile(_admin_payload())
+    except (_ac.ASRConfigError, _AdminBodyError) as error:
         db.session.rollback()
         return _asr_error_response(error)
-    audit.asr_model_created(result.model['id'], result.changed_fields)
+    audit.record_in_tx('admin.asr_model.created',
+                       details={'model': result.model['id'], 'fields': list(result.changed_fields)})
     db.session.commit()
     return jsonify({'success': True, 'model': result.model}), 201
 
@@ -3023,15 +3016,15 @@ def admin_update_asr_model(profile_id):
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
     from src.services import asr_config as _ac
-    from src.services import audit
 
     try:
-        result = _ac.update_profile(profile_id, _asr_payload())
-    except (_ac.ASRConfigError, _ASRBodyError) as error:
+        result = _ac.update_profile(profile_id, _admin_payload())
+    except (_ac.ASRConfigError, _AdminBodyError) as error:
         db.session.rollback()
         return _asr_error_response(error)
     if result.changed_fields:
-        audit.asr_model_changed(profile_id, result.changed_fields)
+        audit.record_in_tx('admin.asr_model.changed',
+                           details={'model': profile_id, 'fields': list(result.changed_fields)})
         db.session.commit()
     return jsonify({'success': True, 'model': result.model})
 
@@ -3042,14 +3035,13 @@ def admin_delete_asr_model(profile_id):
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
     from src.services import asr_config as _ac
-    from src.services import audit
 
     try:
         removed = _ac.delete_profile(profile_id)
     except _ac.ASRConfigError as error:
         db.session.rollback()
         return _asr_error_response(error)
-    audit.asr_model_deleted(removed['id'])
+    audit.record_in_tx('admin.asr_model.deleted', details={'model': removed['id']})
     db.session.commit()
     return jsonify({'success': True})
 
@@ -3060,10 +3052,9 @@ def admin_set_asr_default():
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
     from src.services import asr_config as _ac
-    from src.services import audit
 
     try:
-        payload = _asr_payload()
+        payload = _admin_payload()
         # profile_id is required: null returns to the environment, so a body
         # without it must not read as that choice.
         if 'profile_id' not in payload:
@@ -3072,11 +3063,12 @@ def admin_set_asr_default():
         if profile_id is not None and not isinstance(profile_id, str):
             raise _ac.ASRConfigError('profile_id must be a string or null')
         change = _ac.set_default(profile_id)
-    except (_ac.ASRConfigError, _ASRBodyError) as error:
+    except (_ac.ASRConfigError, _AdminBodyError) as error:
         db.session.rollback()
         return _asr_error_response(error)
     if change.old != change.new:
-        audit.asr_default_changed(change.old, change.new)
+        audit.record_in_tx('admin.asr_default.changed',
+                           details={'old': change.old, 'new': change.new})
         db.session.commit()
     return jsonify({'success': True, 'default': _ac.default_profile_id()})
 
@@ -3087,7 +3079,6 @@ def admin_import_asr_from_environment():
     if not current_user.is_admin:
         return jsonify(api_error('unauthorized')), 403
     from src.services import asr_config as _ac
-    from src.services import audit
 
     try:
         result = _ac.import_from_environment()
@@ -3097,7 +3088,8 @@ def admin_import_asr_from_environment():
     if not result.created:
         # The same profile is already stored: nothing changed, nothing audited.
         return jsonify({'success': True, 'model': result.model}), 200
-    audit.asr_model_imported(result.model['id'], result.changed_fields)
+    audit.record_in_tx('admin.asr_model.imported',
+                       details={'model': result.model['id'], 'fields': list(result.changed_fields or [])})
     db.session.commit()
     return jsonify({'success': True, 'model': result.model}), 201
 
@@ -3113,7 +3105,7 @@ def admin_test_asr_config():
     try:
         profile_id, values, from_environment = _asr_probe_request()
         probe = _ac.probe_profile(profile_id, values, from_environment)
-    except (_ac.ASRConfigError, _ASRBodyError) as error:
+    except (_ac.ASRConfigError, _AdminBodyError) as error:
         return _asr_error_response(error)
     except ProbeUnsupportedError as error:
         return _asr_unsupported_response(error)
@@ -3131,7 +3123,7 @@ def admin_discover_asr_models():
     try:
         profile_id, values, from_environment = _asr_probe_request()
         probe = _ac.discover_models(profile_id, values, from_environment)
-    except (_ac.ASRConfigError, _ASRBodyError) as error:
+    except (_ac.ASRConfigError, _AdminBodyError) as error:
         return _asr_error_response(error)
     except ProbeUnsupportedError as error:
         return _asr_unsupported_response(error)
