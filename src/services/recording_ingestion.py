@@ -1235,8 +1235,8 @@ def store_recording(*, owner, storage, filepath, now, recorded_in_app, original_
             db.session.rollback()
             _logger().info(f"Upload refused for user {owner.id}: {quota_error}")
             _discard_staging(filepath)
-            return StoredRecording(None, IngestionOutcome.from_response(
-                quota_error.response(), kind='storage_quota_exceeded'))
+            return StoredRecording(None, IngestionOutcome(
+                status=507, body=quota_error.to_dict(), kind='storage_quota_exceeded'))
 
     # PENDING until enqueue_ingestion_jobs queues its first job.
     fields = dict(
@@ -1611,7 +1611,8 @@ def ingest(
                 check_room(owner, original_file_size)
             except StorageQuotaExceeded as quota_error:
                 _logger().info(f"Upload refused for user {owner.id}: {quota_error}")
-                return IngestionOutcome.from_response(quota_error.response(), kind='storage_quota_exceeded')
+                return IngestionOutcome(
+                    status=507, body=quota_error.to_dict(), kind='storage_quota_exceeded')
 
         # Stage the bytes and compute their SHA-256 in the same pass, before
         # any conversion/compression or probe repair can change them. Lossy

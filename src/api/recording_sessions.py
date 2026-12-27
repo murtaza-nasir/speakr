@@ -449,7 +449,8 @@ def create_session():
         try:
             check_room(current_user, total_bytes or 0)
         except StorageQuotaExceeded as quota_error:
-            return quota_error.response()
+            # 507 Insufficient Storage for the in-progress cap.
+            return jsonify(quota_error.to_dict()), 507
 
     session = RecordingSession(
         user_id=current_user.id,

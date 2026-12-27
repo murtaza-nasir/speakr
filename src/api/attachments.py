@@ -171,7 +171,9 @@ def upload_attachment(recording_id):
     except _TooManyFiles:
         return _too_many()
     except storage_quota.StorageQuotaExceeded as exc:
-        return exc.response()
+        # 507 Insufficient Storage, as recording sessions return for their
+        # in-progress cap.
+        return jsonify(exc.to_dict()), 507
     except Exception as exc:
         return internal_error(exc)
 
