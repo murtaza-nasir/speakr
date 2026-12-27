@@ -203,7 +203,7 @@
     {% include 'components/asr-editor-timeline.html' %}
 
     <!-- CSRF Token Management -->
-    <script src="{{ url_for('static', filename='js/csrf-core.js', v=app_version) }}"></script>
+    <script type="module" src="{{ js_module_url('csrf-core.js') }}"></script>
     <script src="{{ url_for('static', filename='js/csrf-refresh.js', v=app_version) }}"></script>
 
     <!-- i18n System -->
