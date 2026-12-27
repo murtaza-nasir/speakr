@@ -10,9 +10,10 @@ Covers:
 - process_streaming_with_thinking: plain content, thinking tags, unclosed
   tags, usage recording
 
-Strategy: the OpenAI client lives at module level (src.services.llm.client).
-We patch that object plus the relevant module-level config constants so no
-network is touched and behaviour is deterministic.
+Strategy: the OpenAI client comes from src.services.llm_config.get_client
+and the model configuration from the environment, both resolved live by
+src.services.llm_config. We patch get_client plus the relevant environment
+variables so no network is touched and behaviour is deterministic.
 """
 
 import json
@@ -23,6 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import src.services.llm as llm
+import src.services.llm_config as llm_config
 from src.services.llm import (
     is_gpt5_model,
     is_using_openai_api,
@@ -35,6 +37,31 @@ from src.services.llm import (
     TokenBudgetExceeded,
 )
 import src.services.budget as budget_owner
+
+
+_LLM_ENV_NAMES = (
+    'TEXT_MODEL_API_KEY', 'TEXT_MODEL_BASE_URL', 'TEXT_MODEL_NAME', 'TEXT_MODEL_EXTRA_BODY',
+    'CHAT_MODEL_API_KEY', 'CHAT_MODEL_BASE_URL', 'CHAT_MODEL_NAME', 'CHAT_MODEL_EXTRA_BODY',
+    'TRANSLATION_MODEL_API_KEY', 'TRANSLATION_MODEL_BASE_URL', 'TRANSLATION_MODEL_NAME',
+    'TRANSLATION_MODEL_EXTRA_BODY',
+    'GPT5_FORCE_MODE', 'GPT5_REASONING_EFFORT', 'GPT5_VERBOSITY',
+    'CHAT_GPT5_FORCE_MODE', 'CHAT_GPT5_REASONING_EFFORT', 'CHAT_GPT5_VERBOSITY',
+    'TRANSLATION_GPT5_FORCE_MODE', 'TRANSLATION_GPT5_REASONING_EFFORT', 'TRANSLATION_GPT5_VERBOSITY',
+    'LLM_REQUEST_TIMEOUT', 'LLM_MAX_RETRIES', 'LLM_CONNECT_TIMEOUT', 'LLM_WRITE_TIMEOUT',
+    'ENABLE_STREAM_OPTIONS', 'FOLD_SYSTEM_MESSAGES',
+)
+
+
+@pytest.fixture(autouse=True)
+def _clean_llm_env(monkeypatch):
+    """Isolate each test from host env and from the owner client cache."""
+    for name in _LLM_ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    for name in ('TEXT_MODEL_API_KEY', 'CHAT_MODEL_API_KEY', 'TRANSLATION_MODEL_API_KEY'):
+        monkeypatch.delenv(name + '_FILE', raising=False)
+    llm_config.clear_client_cache()
+    yield
+    llm_config.clear_client_cache()
 
 
 @contextmanager
@@ -103,7 +130,7 @@ class FakeClient:
 
 def install_client(monkeypatch, **kwargs):
     fake = FakeClient(**kwargs)
-    monkeypatch.setattr(llm, "client", fake)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "text" else None)
     return fake
 
 
@@ -132,7 +159,7 @@ def test_is_gpt5_model(name, expected):
     ("https://openrouter.ai/api/v1", False),
 ], ids=['openai', 'openrouter'])
 def test_is_using_openai_api(monkeypatch, base_url, expected):
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", base_url)
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", base_url)
     assert is_using_openai_api() is expected
 
 
@@ -141,11 +168,11 @@ def test_is_using_openai_api(monkeypatch, base_url, expected):
 # ===========================================================================
 
 def test_get_chat_config_falls_back_to_text(monkeypatch):
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "text-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://text.example/v1")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "text-model")
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "text-key")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://text.example/v1")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "text-model")
     cfg = get_chat_config()
     assert cfg["api_key"] == "text-key"
     assert cfg["base_url"] == "https://text.example/v1"
@@ -154,11 +181,11 @@ def test_get_chat_config_falls_back_to_text(monkeypatch):
 
 
 def test_get_chat_config_uses_dedicated_chat(monkeypatch):
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", "chat-key")
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", "chat-model")
-    monkeypatch.setattr(llm, "CHAT_MODEL_BASE_URL", "https://chat.example/v1")
-    monkeypatch.setattr(llm, "CHAT_GPT5_REASONING_EFFORT", "high")
-    monkeypatch.setattr(llm, "CHAT_GPT5_VERBOSITY", "low")
+    monkeypatch.setenv("CHAT_MODEL_API_KEY", "chat-key")
+    monkeypatch.setenv("CHAT_MODEL_NAME", "chat-model")
+    monkeypatch.setenv("CHAT_MODEL_BASE_URL", "https://chat.example/v1")
+    monkeypatch.setenv("CHAT_GPT5_REASONING_EFFORT", "high")
+    monkeypatch.setenv("CHAT_GPT5_VERBOSITY", "low")
     cfg = get_chat_config()
     assert cfg["api_key"] == "chat-key"
     assert cfg["model_name"] == "chat-model"
@@ -168,10 +195,10 @@ def test_get_chat_config_uses_dedicated_chat(monkeypatch):
 
 
 def test_get_chat_config_base_url_falls_back_to_text(monkeypatch):
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", "chat-key")
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", "chat-model")
-    monkeypatch.setattr(llm, "CHAT_MODEL_BASE_URL", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://text.example/v1")
+    monkeypatch.setenv("CHAT_MODEL_API_KEY", "chat-key")
+    monkeypatch.setenv("CHAT_MODEL_NAME", "chat-model")
+    monkeypatch.delenv("CHAT_MODEL_BASE_URL", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://text.example/v1")
     cfg = get_chat_config()
     assert cfg["base_url"] == "https://text.example/v1"
 
@@ -181,7 +208,7 @@ def test_get_chat_config_base_url_falls_back_to_text(monkeypatch):
 # ===========================================================================
 
 def test_call_llm_completion_no_client(monkeypatch):
-    monkeypatch.setattr(llm, "client", None)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: None)
     with pytest.raises(ValueError, match="No text model is configured"):
         call_llm_completion([{"role": "user", "content": "hi"}])
 
@@ -189,7 +216,7 @@ def test_call_llm_completion_no_client(monkeypatch):
 def test_call_llm_completion_without_api_key(monkeypatch):
     # A local server needs no key (#403): the call goes through.
     install_client(monkeypatch, return_value=make_completion("local"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", None)
+    monkeypatch.delenv("TEXT_MODEL_API_KEY", raising=False)
     resp = call_llm_completion([{"role": "user", "content": "hi"}])
     assert resp.choices[0].message.content == "local"
 
@@ -200,8 +227,8 @@ def test_call_llm_completion_without_api_key(monkeypatch):
 
 def test_call_llm_completion_success_returns_content(monkeypatch):
     fake = install_client(monkeypatch, return_value=make_completion("the answer"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     resp = call_llm_completion(
         [{"role": "user", "content": "q"}],
         temperature=0.3,
@@ -217,8 +244,8 @@ def test_call_llm_completion_success_returns_content(monkeypatch):
 
 def test_call_llm_completion_response_format_passthrough(monkeypatch):
     fake = install_client(monkeypatch, return_value=make_completion("{}"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     call_llm_completion(
         [{"role": "user", "content": "q"}],
         response_format={"type": "json_object"},
@@ -228,9 +255,9 @@ def test_call_llm_completion_response_format_passthrough(monkeypatch):
 
 def test_call_llm_completion_gpt5_branch(monkeypatch):
     fake = install_client(monkeypatch, return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-5")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-5")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://api.openai.com/v1")
     monkeypatch.setenv("GPT5_REASONING_EFFORT", "high")
     monkeypatch.setenv("GPT5_VERBOSITY", "low")
     call_llm_completion([{"role": "user", "content": "q"}], max_tokens=200)
@@ -244,9 +271,9 @@ def test_call_llm_completion_gpt5_branch(monkeypatch):
 
 def test_call_llm_completion_streaming_adds_stream_options(monkeypatch):
     fake = install_client(monkeypatch, return_value=iter([]))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "ENABLE_STREAM_OPTIONS", True)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("ENABLE_STREAM_OPTIONS", "true")
     call_llm_completion([{"role": "user", "content": "q"}], stream=True)
     kwargs = fake.create.call_args.kwargs
     assert kwargs["stream"] is True
@@ -256,8 +283,8 @@ def test_call_llm_completion_streaming_adds_stream_options(monkeypatch):
 def test_call_llm_completion_empty_content_logs(monkeypatch):
     completion = make_completion(content="", refusal="nope", tool_calls=None)
     install_client(monkeypatch, return_value=completion)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     # Should not raise; just logs warnings about empty content.
     resp = call_llm_completion([{"role": "user", "content": "q"}])
     assert resp.choices[0].message.content == ""
@@ -269,8 +296,8 @@ def test_call_llm_completion_empty_content_logs(monkeypatch):
 
 def test_call_llm_completion_generic_error_reraised(monkeypatch):
     install_client(monkeypatch, side_effect=RuntimeError("boom"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     with pytest.raises(RuntimeError, match="boom"):
         call_llm_completion([{"role": "user", "content": "q"}])
 
@@ -279,8 +306,8 @@ def test_call_llm_completion_timeout_reraised(monkeypatch):
     from openai import APITimeoutError
     err = APITimeoutError(request=MagicMock())
     install_client(monkeypatch, side_effect=err)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     with pytest.raises(APITimeoutError):
         call_llm_completion([{"role": "user", "content": "q"}])
 
@@ -291,8 +318,8 @@ def test_call_llm_completion_timeout_reraised(monkeypatch):
 
 def test_call_llm_completion_budget_exceeded(monkeypatch):
     install_client(monkeypatch, return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (False, 120.0, "over budget")
     with _tracker(fake_tracker):
@@ -307,8 +334,8 @@ def test_call_llm_completion_budget_exceeded(monkeypatch):
 def test_call_llm_completion_records_usage(monkeypatch):
     usage = make_usage(prompt=11, completion=7, total=18, cost=0.001)
     install_client(monkeypatch, return_value=make_completion("ok", usage=usage))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 50.0, None)
     with _tracker(fake_tracker):
@@ -336,8 +363,8 @@ def test_call_llm_completion_records_cache_tokens(monkeypatch):
     usage.prompt_tokens_details = SimpleNamespace(cached_tokens=6000)
     usage.cache_creation_input_tokens = 1500
     install_client(monkeypatch, return_value=make_completion("ok", usage=usage))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 50.0, None)
     with _tracker(fake_tracker):
@@ -396,8 +423,8 @@ def test_extract_cache_tokens_handles_garbage_values():
 
 def test_call_llm_completion_budget_warning_near_limit(monkeypatch):
     install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 85.0, None)
     with _tracker(fake_tracker):
@@ -411,8 +438,8 @@ def test_call_llm_completion_budget_warning_near_limit(monkeypatch):
 
 def test_call_llm_completion_budget_check_error_non_blocking(monkeypatch):
     install_client(monkeypatch, return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.side_effect = RuntimeError("db down")
     with _tracker(fake_tracker):
@@ -428,8 +455,8 @@ def test_call_llm_completion_budget_check_error_non_blocking(monkeypatch):
 def test_call_llm_completion_record_usage_error_non_blocking(monkeypatch):
     usage = make_usage()
     install_client(monkeypatch, return_value=make_completion("ok", usage=usage))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 10.0, None)
     fake_tracker.record_usage.side_effect = RuntimeError("write failed")
@@ -447,8 +474,8 @@ def test_call_llm_completion_record_usage_error_non_blocking(monkeypatch):
 # ===========================================================================
 
 def test_call_chat_completion_no_client(monkeypatch):
-    monkeypatch.setattr(llm, "chat_client", None)
-    monkeypatch.setattr(llm, "client", None)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: None)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: None)
     with pytest.raises(ValueError, match="not initialized"):
         call_chat_completion([{"role": "user", "content": "hi"}])
 
@@ -456,23 +483,23 @@ def test_call_chat_completion_no_client(monkeypatch):
 def test_call_chat_completion_without_api_key(monkeypatch):
     """A local server often needs no key (#403), for chat as for summaries."""
     fake = FakeClient(return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", None)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "text" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.delenv("TEXT_MODEL_API_KEY", raising=False)
     response = call_chat_completion([{"role": "user", "content": "hi"}])
     assert response.choices[0].message.content == "ok"
 
 
 def test_call_chat_completion_success(monkeypatch):
     fake = FakeClient(return_value=make_completion("chat answer"))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     resp = call_chat_completion(
         [{"role": "user", "content": "q"}],
         temperature=0.2,
@@ -487,12 +514,12 @@ def test_call_chat_completion_success(monkeypatch):
 
 def test_call_chat_completion_gpt5_branch(monkeypatch):
     fake = FakeClient(return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", "chat-key")
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", "gpt-5-mini")
-    monkeypatch.setattr(llm, "CHAT_MODEL_BASE_URL", "https://api.openai.com/v1")
-    monkeypatch.setattr(llm, "CHAT_GPT5_REASONING_EFFORT", "low")
-    monkeypatch.setattr(llm, "CHAT_GPT5_VERBOSITY", "high")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.setenv("CHAT_MODEL_API_KEY", "chat-key")
+    monkeypatch.setenv("CHAT_MODEL_NAME", "gpt-5-mini")
+    monkeypatch.setenv("CHAT_MODEL_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("CHAT_GPT5_REASONING_EFFORT", "low")
+    monkeypatch.setenv("CHAT_GPT5_VERBOSITY", "high")
     call_chat_completion([{"role": "user", "content": "q"}], max_tokens=50)
     kwargs = fake.create.call_args.kwargs
     assert kwargs["model"] == "gpt-5-mini"
@@ -505,13 +532,13 @@ def test_call_chat_completion_gpt5_branch(monkeypatch):
 def test_call_chat_completion_falls_back_to_main_client(monkeypatch):
     fake = FakeClient(return_value=make_completion("ok"))
     # chat_client None -> uses client
-    monkeypatch.setattr(llm, "chat_client", None)
-    monkeypatch.setattr(llm, "client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: None)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "text" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     resp = call_chat_completion([{"role": "user", "content": "q"}])
     assert resp.choices[0].message.content == "ok"
 
@@ -519,12 +546,12 @@ def test_call_chat_completion_falls_back_to_main_client(monkeypatch):
 def test_call_chat_completion_records_usage(monkeypatch):
     usage = make_usage(prompt=3, completion=4, total=7)
     fake = FakeClient(return_value=make_completion("ok", usage=usage))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 10.0, None)
     with _tracker(fake_tracker):
@@ -541,12 +568,12 @@ def test_call_chat_completion_records_usage(monkeypatch):
 
 def test_call_chat_completion_budget_exceeded(monkeypatch):
     fake = FakeClient(return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (False, 120.0, "over")
     with _tracker(fake_tracker):
@@ -562,37 +589,37 @@ def test_call_chat_completion_timeout_reraised(monkeypatch):
     from openai import APITimeoutError
     err = APITimeoutError(request=MagicMock())
     fake = FakeClient(side_effect=err)
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     with pytest.raises(APITimeoutError):
         call_chat_completion([{"role": "user", "content": "q"}])
 
 
 def test_call_chat_completion_generic_error_reraised(monkeypatch):
     fake = FakeClient(side_effect=RuntimeError("kaboom"))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     with pytest.raises(RuntimeError, match="kaboom"):
         call_chat_completion([{"role": "user", "content": "q"}])
 
 
 def test_call_chat_completion_response_format_and_stream(monkeypatch):
     fake = FakeClient(return_value=iter([]))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
-    monkeypatch.setattr(llm, "ENABLE_STREAM_OPTIONS", True)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("ENABLE_STREAM_OPTIONS", "true")
     call_chat_completion(
         [{"role": "user", "content": "q"}],
         response_format={"type": "json_object"},
@@ -605,12 +632,12 @@ def test_call_chat_completion_response_format_and_stream(monkeypatch):
 
 def test_call_chat_completion_empty_content_logs(monkeypatch):
     fake = FakeClient(return_value=make_completion(content=""))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     resp = call_chat_completion([{"role": "user", "content": "q"}])
     assert resp.choices[0].message.content == ""
 
@@ -711,7 +738,6 @@ def test_streaming_records_usage(monkeypatch):
     usage = make_usage(prompt=2, completion=3, total=5)
     stream = [make_chunk("hi"), make_chunk(None, usage=usage)]
     fake_tracker = MagicMock()
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
     with _tracker(fake_tracker):
         events = _collect(
             process_streaming_with_thinking(
@@ -783,8 +809,8 @@ def _msgs():
                          ids=['only user_id', 'only operation_type'])
 def test_call_llm_budget_skipped_without_both(monkeypatch, who):
     install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     with _tracker(fake_tracker):
         call_llm_completion(_msgs(), **who)
@@ -798,8 +824,8 @@ def test_call_llm_records_usage_only_when_not_streaming(monkeypatch):
     # stream=True with usage present -> record_usage must NOT fire (the
     # `not stream` guard). Kills line 261 `not stream`->`stream`.
     install_client(monkeypatch, return_value=iter([]))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 10.0, None)
     with _tracker(fake_tracker):
@@ -812,8 +838,8 @@ def test_call_llm_records_usage_only_when_not_streaming(monkeypatch):
 @pytest.mark.parametrize('percent, warned', [(80.0, True), (79.0, False)], ids=['at 80', 'below 80'])
 def test_call_llm_budget_warning(monkeypatch, percent, warned):
     install_client(monkeypatch, return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_logger = MagicMock()
     monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
@@ -829,9 +855,9 @@ def test_call_llm_gpt5_not_triggered_on_non_openai_api(monkeypatch):
     # gpt-5 model name but a non-OpenAI base URL -> GPT-5 branch must NOT be
     # taken. Kills line 208 `and is_using_openai_api()`->`or is_using_openai_api()`.
     fake = install_client(monkeypatch, return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-5")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-5")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     call_llm_completion(_msgs(), temperature=0.5, max_tokens=100)
     kwargs = fake.create.call_args.kwargs
     assert "reasoning_effort" not in kwargs
@@ -846,8 +872,8 @@ def test_call_llm_gpt5_not_triggered_on_non_openai_api(monkeypatch):
 @pytest.mark.parametrize('content, warned', [("", True), ("hello", False)], ids=['empty', 'not empty'])
 def test_call_llm_empty_content_warning(monkeypatch, content, warned):
     install_client(monkeypatch, return_value=make_completion(content=content))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
     fake_logger = MagicMock()
     monkeypatch.setattr(llm, "logger", fake_logger)
     call_llm_completion(_msgs())
@@ -860,9 +886,9 @@ def test_call_llm_no_stream_options_when_not_streaming(monkeypatch):
     # stream=False with flag enabled -> no stream_options. Kills line 218
     # `stream and ENABLE_STREAM_OPTIONS`->`stream or ENABLE_STREAM_OPTIONS`.
     fake = install_client(monkeypatch, return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "ENABLE_STREAM_OPTIONS", True)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("ENABLE_STREAM_OPTIONS", "true")
     call_llm_completion(_msgs())  # stream defaults to False
     assert "stream_options" not in fake.create.call_args.kwargs
 
@@ -871,26 +897,26 @@ def test_call_llm_no_stream_options_when_not_streaming(monkeypatch):
 
 def test_call_chat_no_stream_options_when_not_streaming(monkeypatch):
     fake = FakeClient(return_value=make_completion("ok"))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
-    monkeypatch.setattr(llm, "ENABLE_STREAM_OPTIONS", True)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("ENABLE_STREAM_OPTIONS", "true")
     call_chat_completion(_msgs())  # stream defaults to False
     assert "stream_options" not in fake.create.call_args.kwargs
 
 
 def test_call_chat_no_stream_options_when_flag_disabled(monkeypatch):
     fake = FakeClient(return_value=iter([]))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
-    monkeypatch.setattr(llm, "ENABLE_STREAM_OPTIONS", False)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("ENABLE_STREAM_OPTIONS", "false")
     call_chat_completion(_msgs(), stream=True)
     assert "stream_options" not in fake.create.call_args.kwargs
 
@@ -899,12 +925,12 @@ def test_call_chat_no_stream_options_when_flag_disabled(monkeypatch):
 
 def test_call_chat_budget_skipped_with_only_user_id(monkeypatch):
     fake = FakeClient(return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_tracker = MagicMock()
     with _tracker(fake_tracker):
         call_chat_completion(_msgs(), user_id=42)  # no operation_type
@@ -915,12 +941,12 @@ def test_call_chat_budget_skipped_with_only_user_id(monkeypatch):
 @pytest.mark.parametrize('percent, warned', [(80.0, True), (79.0, False)], ids=['at 80', 'below 80'])
 def test_call_chat_budget_warning(monkeypatch, percent, warned):
     fake = FakeClient(return_value=make_completion("ok", usage=make_usage()))
-    monkeypatch.setattr(llm, "chat_client", fake)
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "gpt-4o")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
+    monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "gpt-4o")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     fake_logger = MagicMock()
     monkeypatch.setattr(budget_owner, "logger", fake_logger)
     fake_tracker = MagicMock()
@@ -935,58 +961,44 @@ def test_call_chat_budget_warning(monkeypatch, percent, warned):
 def test_get_chat_config_falls_back_when_chat_name_missing(monkeypatch):
     # CHAT_MODEL_API_KEY set but CHAT_MODEL_NAME None -> must fall back to TEXT.
     # Kills line 68 `and CHAT_MODEL_NAME`->`or CHAT_MODEL_NAME`.
-    monkeypatch.setattr(llm, "CHAT_MODEL_API_KEY", "chat-key")
-    monkeypatch.setattr(llm, "CHAT_MODEL_NAME", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "text-key")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "https://text.example/v1")
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "text-model")
+    monkeypatch.setenv("CHAT_MODEL_API_KEY", "chat-key")
+    monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
+    monkeypatch.setenv("TEXT_MODEL_API_KEY", "text-key")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "https://text.example/v1")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "text-model")
     cfg = get_chat_config()
     assert cfg["api_key"] == "text-key"
     assert cfg["model_name"] == "text-model"
 
 
-# --- line 122: separate chat client only when CHAT key set AND differs from TEXT ---
-
-def _load_fresh_llm(monkeypatch, env):
-    """Import a fresh, isolated copy of src.services.llm under the given env so
-    the module-level chat-client selection (line 122) can be exercised without
-    clobbering the shared module instance other tests rely on."""
-    import importlib.util
-    for k, v in env.items():
-        if v is None:
-            monkeypatch.delenv(k, raising=False)
-        else:
-            monkeypatch.setenv(k, v)
-    spec = importlib.util.spec_from_file_location("src.services._llm_fresh", llm.__file__)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
+# --- chat client: separate only when the chat signature differs from the text one ---
 
 def test_chat_client_separate_when_keys_differ(monkeypatch):
-    mod = _load_fresh_llm(monkeypatch, {
+    for k, v in {
         "TEXT_MODEL_API_KEY": "text-key",
         "TEXT_MODEL_BASE_URL": "https://openrouter.ai/api/v1",
         "CHAT_MODEL_API_KEY": "chat-key",
         "CHAT_MODEL_NAME": "chat-model",
         "CHAT_MODEL_BASE_URL": "https://chat.example/v1",
-    })
-    assert mod.client is not None
-    assert mod.chat_client is not None
-    assert mod.chat_client is not mod.client
+    }.items():
+        monkeypatch.setenv(k, v)
+    llm_config.clear_client_cache()
+    assert llm_config.get_client("text") is not None
+    assert llm_config.get_client("chat") is not llm_config.get_client("text")
 
 
 def test_chat_client_shared_when_keys_match(monkeypatch):
-    # CHAT key equals TEXT key -> reuse the main client. Kills line 122
-    # `and CHAT_MODEL_API_KEY != TEXT_MODEL_API_KEY`->`or ...`.
-    mod = _load_fresh_llm(monkeypatch, {
+    # CHAT key equals TEXT key and no chat base URL -> reuse the text client.
+    for k, v in {
         "TEXT_MODEL_API_KEY": "same-key",
         "TEXT_MODEL_BASE_URL": "https://openrouter.ai/api/v1",
         "CHAT_MODEL_API_KEY": "same-key",
         "CHAT_MODEL_NAME": "chat-model",
-        "CHAT_MODEL_BASE_URL": None,
-    })
-    assert mod.chat_client is mod.client
+    }.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("CHAT_MODEL_BASE_URL", raising=False)
+    llm_config.clear_client_cache()
+    assert llm_config.get_client("chat") is llm_config.get_client("text")
 
 
 # A tag split across two stream events (#708): the inline loop used to send
