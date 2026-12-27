@@ -12,6 +12,7 @@ const fakeWindow = (extra = {}) => ({
     location: { href: '' },
     localStorage: { getItem: () => null, setItem: vi.fn() },
     speakrSaveTheme: vi.fn(),
+    addEventListener: vi.fn(),
     ...extra,
 });
 
@@ -107,12 +108,12 @@ describe('useGlobalHeader', () => {
 
     it('toggleDarkMode flips the state, persists it and applies the theme', () => {
         const win = fakeWindow();
-        const { deps } = headerDeps({ window: win });
+        const { deps, doc } = headerDeps({ window: win });
         const names = mod.useGlobalHeader(deps);
         names.toggleDarkMode();
         expect(names.isDarkMode.value).toBe(false);
         expect(win.localStorage.setItem).toHaveBeenCalledWith('darkMode', false);
-        expect(deps.applyTheme).toHaveBeenCalledWith(false);
+        expect(deps.applyTheme).toHaveBeenCalledWith(false, doc, win);
         expect(win.speakrSaveTheme).toHaveBeenCalledWith('darkMode');
     });
 
@@ -139,5 +140,112 @@ describe('useGlobalHeader', () => {
         const names = mod.useGlobalHeader(deps);
         await mounted.current();
         expect(names.tokenBudget.value).toBeNull();
+    });
+});
+
+class FakeEl {
+    constructor(html = '<span>server</span>') {
+        this.innerHTML = html;
+        this.dataset = {};
+        this.attrs = new Set();
+        this.children = 1;
+    }
+    hasAttribute(name) { return this.attrs.has(name); }
+    setAttribute(name) { this.attrs.add(name); }
+    get childElementCount() { return this.children; }
+}
+
+describe('ensureVue', () => {
+    it('resolves without loading anything when Vue is already there', async () => {
+        const doc = { createElement: vi.fn(), head: { appendChild: vi.fn() } };
+        await mod.ensureVue({ Vue: {} }, doc);
+        expect(doc.createElement).not.toHaveBeenCalled();
+    });
+
+    it('loads the production Vue script and resolves on load, rejects on error', async () => {
+        const script = {};
+        const doc = { createElement: () => script, head: { appendChild: vi.fn() } };
+        const loaded = mod.ensureVue({}, doc);
+        expect(script.src).toBe('/static/vendor/js/vue.global.js');
+        script.onload();
+        await loaded;
+
+        const failed = mod.ensureVue({}, doc);
+        const assertion = expect(failed).rejects.toThrow('boom');
+        script.onerror(new Error('boom'));
+        await assertion;
+    });
+});
+
+describe('waitForTranslations', () => {
+    it('resolves at once without i18n or when ready, and after the timeout otherwise', async () => {
+        await mod.waitForTranslations(10, {});
+        await mod.waitForTranslations(10, { i18n: { isReady: true } });
+        await mod.waitForTranslations(10, { i18n: { ready: Promise.resolve() } });
+        await mod.waitForTranslations(10, { i18n: { ready: new Promise(() => {}) } });
+    });
+});
+
+describe('mountOrRestoreHeader', () => {
+    it('keeps the mounted header', () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const el = new FakeEl();
+        const app = { mount: (node) => node.setAttribute('data-v-app'), unmount: vi.fn() };
+        expect(mod.mountOrRestoreHeader(el, app)).toBe(true);
+        expect(el.innerHTML).toBe('<span>server</span>');
+        expect(app.unmount).not.toHaveBeenCalled();
+    });
+
+    it('restores the server-rendered header when mounting throws or produces nothing', () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const el = new FakeEl();
+        const app = { mount: (node) => { node.innerHTML = ''; throw new Error('bad template'); }, unmount: vi.fn() };
+        expect(mod.mountOrRestoreHeader(el, app)).toBe(false);
+        expect(el.innerHTML).toBe('<span>server</span>');
+        expect(el.hasAttribute('data-v-app')).toBe(true);
+        expect(app.unmount).toHaveBeenCalled();
+
+        const el2 = new FakeEl();
+        const empty = { mount: () => {}, unmount: vi.fn() };
+        expect(mod.mountOrRestoreHeader(el2, empty)).toBe(false);
+        expect(el2.innerHTML).toBe('<span>server</span>');
+        spy.mockRestore();
+    });
+});
+
+describe('mountGlobalHeader', () => {
+    it('does nothing without an element or when already mounted', async () => {
+        const ensureVue = vi.fn(async () => {});
+        await mod.mountGlobalHeader(null, { ensureVue });
+        const el = new FakeEl();
+        el.dataset.mounted = '1';
+        await mod.mountGlobalHeader(el, { ensureVue });
+        expect(ensureVue).not.toHaveBeenCalled();
+    });
+
+    it('mounts through the injected Vue and host', async () => {
+        const el = new FakeEl();
+        let setupFn = null;
+        const app = {
+            config: { compilerOptions: {} },
+            mount: vi.fn((node) => node.setAttribute('data-v-app')),
+            unmount: vi.fn(),
+        };
+        const win = fakeWindow({ Vue: { createApp: (def) => { setupFn = def.setup; return app; }, ref, onMounted: () => {} } });
+        const host = { showInstallButton: 'host-sentinel', switchToUploadView: vi.fn() };
+        const { deps } = headerDeps({ host });
+        const ensureVue = vi.fn(async () => {});
+        const wait = vi.fn(async () => {});
+        await mod.mountGlobalHeader(el, {
+            window: win, document: deps.document, ensureVue, waitForTranslations: wait,
+            host, useNotifications: deps.useNotifications,
+            installPageShortcuts: deps.installPageShortcuts, applyTheme: deps.applyTheme,
+        });
+        expect(el.dataset.mounted).toBe('1');
+        expect(ensureVue).toHaveBeenCalledWith(win, deps.document);
+        expect(wait).toHaveBeenCalledWith(1500, win);
+        const names = setupFn();
+        expect(names.showInstallButton).toBe('host-sentinel');
+        expect(names.switchToUploadView).toBe(host.switchToUploadView);
     });
 });
