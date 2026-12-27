@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "Le son n'a pas pu être utilisé pour le texte en direct",
       "live_text_busy": "Le service de transcription est occupé",
       "live_text_failed": "Le texte de cette partie n'a pas pu être créé",
-      "live_text_budget_used": "Le budget mensuel de transcription est épuisé"
+      "live_text_budget_used": "Le budget mensuel de transcription est épuisé",
+      "live_text_timeout": "Le service de transcription n'a pas répondu à temps",
+      "live_text_empty": "Il n'y a pas encore de texte"
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
@@ -5332,7 +5334,7 @@
   "recorderWords": "enregistreur, enregistrement, enregistre",
   "liveText": {
     "title": "Texte en direct",
-    "view": "Notes ou texte en direct",
+    "view": "Notes, texte en direct ou assistant",
     "show": "Afficher le texte en direct",
     "hide": "Masquer",
     "open": "Ouvrir le texte en direct",
@@ -5342,6 +5344,11 @@
     "waiting": "Le premier texte apparaît après 10 à 20 secondes de parole.",
     "draft": "Brouillon sans noms des intervenants. Remplacé par la transcription complète après l'enregistrement.",
     "behind": "Le service de transcription est occupé. Le texte en direct a environ {{seconds}} secondes de retard. L'enregistrement n'est pas affecté.",
-    "failed": "Le texte en direct n'est pas disponible pour le moment. L'enregistrement continue."
+    "failed": "Le texte en direct n'est pas disponible pour le moment. L'enregistrement continue.",
+    "speaker": "Intervenant {{number}}",
+    "draftSpeakers": "Brouillon. Les intervenants sont détectés automatiquement et peuvent être erronés, surtout pour les interventions courtes. Remplacé par la transcription complète après l'enregistrement.",
+    "askHint": "Posez une question sur ce qui a été dit jusqu'ici. Vos notes sont également lues. La discussion n'est pas conservée après l'enregistrement.",
+    "askWait": "Vous pourrez poser des questions dès l'apparition du premier texte.",
+    "showLine": "Afficher cette ligne"
   }
 }

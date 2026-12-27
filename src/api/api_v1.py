@@ -4141,7 +4141,7 @@ def get_live_text(live_id):
     rows = live_text.segments_of(live, after=since).limit(1001).all()
     more, rows = len(rows) > 1000, rows[:1000]
     return jsonify({'id': live.id, 'started_at': iso_z(live.created_at), 'ended': live.ended_at is not None,
-                    'segments': [row.to_dict() for row in rows],
+                    'segments': [row.to_dict() for row in rows], 'speakers': live_text.names_of(live),
                     'next_since': rows[-1].id if rows else since, 'has_more': more})
 
 

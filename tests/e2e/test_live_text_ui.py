@@ -97,6 +97,7 @@ class Service:
 
     def __init__(self, page):
         self.pieces, self.calls, self.status, self.start_status = [], [], 200, 201
+        self.questions = []
         page.route(re.compile(r"/live-text(/|$)"), self.answer)
 
     def answer(self, route):
@@ -104,6 +105,12 @@ class Service:
         self.calls.append((request.method, path))
         if path == "":
             return route.fulfill(status=self.start_status, json={"id": "live-1", "max_piece_seconds": 35})
+        if path == "/live-1/chat":
+            self.questions.append(request.post_data_json)
+            source = {"marker": '[S1 "ends in March"]', "index": 1, "quote": "ends in March", "start_time": 9.9,
+                      "speaker": "Dana", "verified": True}
+            events = [{"source": source}, {"delta": 'The contract ends in March [S1 "ends in March"].'}, {"end_of_stream": True}]
+            return route.fulfill(content_type="text/event-stream", body="".join(f"data: {json.dumps(e)}\n\n" for e in events))
         match = re.match(r"/live-1/pieces/(\d+)\?start_ms=(\d+)$", path)
         if not match:
             return route.fulfill(status=204)
@@ -112,7 +119,9 @@ class Service:
         number, start = int(match[1]), int(match[2]) / 1000
         self.pieces.append((number, start, request.post_data_buffer))
         return route.fulfill(json={"segments": [{"id": number, "start_time": start, "end_time": start + 4,
-                                                 "text": LINES[(number - 1) % len(LINES)]}]})
+                                                 "text": LINES[(number - 1) % len(LINES)],
+                                                 "speaker": f"SPEAKER_0{(number - 1) % 2}"}],
+                                   "speakers": {"SPEAKER_01": "Dana"}})
 
 
 @pytest.fixture
@@ -200,7 +209,8 @@ def test_text_appears_and_goes_into_the_notes(open_page):
     line.hover()
     line.locator(".lt-add").click()
     notes = page.evaluate("() => document.querySelector('.lt-notes .CodeMirror').CodeMirror.getValue()")
-    assert re.match(r"> \[00:0\d\] " + re.escape(LINES[0]), notes), notes
+    assert re.match(r"> \[00:0\d\] Speaker 1: " + re.escape(LINES[0]), notes), notes
+    assert page.locator(".lt-speaker").all_inner_texts()[:2] == ["Speaker 1", "Dana"]
 
     stop(page)
     page.wait_for_timeout(1500)
@@ -300,6 +310,31 @@ def test_the_start_can_fail(open_page):
     page.locator(".lt-status", has_text=en("recording.recordingPaused")).wait_for(state="visible")
     assert page.locator(".lt-paused").is_visible()
     shot(page, "desktop-paused")
+    stop(page)
+    discard(page)
+    assert page.js_errors == []
+
+
+@pytest.mark.parametrize("phone", [False, True], ids=["desktop", "phone"])
+def test_ambrose_answers_about_the_text_so_far(open_page, phone):
+    page, service = open_page(dark=phone)
+    record(page)
+    if phone:
+        page.set_viewport_size(PHONE)
+    page.locator("[data-live-text-ask-tab]" if phone else "[data-live-text-ask]").click()
+    question = page.locator("[data-live-text-chat] textarea")
+    assert question.is_disabled(), "a question was possible without any text"
+    shot(page, f"ask-empty-{'phone' if phone else 'desktop'}")
+    lines(page, 2)
+    question.fill("When does the contract end?")
+    question.press("Enter")
+    answer = page.locator("[data-live-text-chat] .ai-message", has_text="The contract ends in March")
+    answer.wait_for(state="visible", timeout=WAIT)
+    assert service.questions[0]["message"] == "When does the contract end?" and service.questions[0]["message_history"] == []
+    assert fits(page)
+    shot(page, f"ask-{'phone' if phone else 'desktop'}")
+    page.locator("[data-live-text-chat] [data-seek]").first.click()
+    page.locator(".lt-line--found").wait_for(state="visible", timeout=2000)
     stop(page)
     discard(page)
     assert page.js_errors == []

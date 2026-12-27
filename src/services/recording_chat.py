@@ -38,9 +38,12 @@ def _marked_transcript(segments):
 
 class IncognitoTranscript:
     """The fields build_chat_messages reads, for an incognito recording that
-    exists only in the browser (#527). Never saved."""
+    exists only in the browser (#527). Never saved. The draft text of a
+    running recording is read the same way (src/services/live_text.py), with
+    `about` as its lines about the recording."""
 
-    def __init__(self, transcription, participants=None, notes=None):
+    def __init__(self, transcription, participants=None, notes=None, about=()):
+        self.about = list(about)
         self.transcription = transcription
         self.participants = participants if isinstance(participants, str) and participants.strip() else None
         self._notes = notes if isinstance(notes, str) and notes.strip() else None
@@ -122,10 +125,10 @@ def participants_with_aliases(participants, user):
 
 
 def metadata_lines(recording, user, segments=None):
-    """The lines of the metadata block, empty ones left out; [] for an
-    incognito recording."""
+    """The lines of the metadata block, empty ones left out. An incognito
+    recording has none."""
     if isinstance(recording, IncognitoTranscript):
-        return []
+        return recording.about
     from src.services.library_labels import LibraryLabels
     from src.utils.timezones import to_local, user_timezone
     lines = []

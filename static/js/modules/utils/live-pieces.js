@@ -112,15 +112,16 @@ export function wavFile(samples) {
     return view.buffer;
 }
 
-/** The lines with the segments added: sentences close together share a line. */
+/** The lines with the segments added: sentences of one speaker close together share a line. */
 export function addSegments(lines, segments) {
     const result = [...lines];
     for (const s of segments) {
         const last = result[result.length - 1];
-        if (last && s.start_time - last.end < 1.5 && last.text.length + s.text.length < 240) {
+        const speaker = s.speaker || null;
+        if (last && last.speaker === speaker && s.start_time - last.end < 1.5 && last.text.length + s.text.length < 240) {
             result[result.length - 1] = { ...last, end: s.end_time, text: `${last.text} ${s.text}` };
         } else {
-            result.push({ id: s.id, start: s.start_time, end: s.end_time, text: s.text });
+            result.push({ id: s.id, start: s.start_time, end: s.end_time, speaker, text: s.text });
         }
     }
     return result;

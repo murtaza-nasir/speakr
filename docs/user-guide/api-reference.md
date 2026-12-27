@@ -1218,14 +1218,16 @@ GET /api/v1/live-text/{id}?since=0
   "started_at": "2026-12-26T15:00:04.120000Z",
   "ended": false,
   "segments": [
-    {"id": 81, "start_time": 12.4, "end_time": 16.9, "text": "The printer contract ends in March."}
+    {"id": 81, "start_time": 12.4, "end_time": 16.9, "speaker": "SPEAKER_01", "text": "The printer contract ends in March."}
   ],
+  "speakers": {"SPEAKER_01": "Dana"},
   "next_since": 81,
   "has_more": false
 }
 ```
 
 - `start_time` and `end_time` are seconds from the start of the recording. Pauses of the recording are not counted.
+- `speaker` is a provisional label, or `null` when the voice is not known. `speakers` has the names of the labels that match a saved voice profile, for all segments of the recording.
 - An answer has at most 1000 segments. When `has_more` is `true`, repeat the request with `next_since`.
 - `ended` is `true` when the recording has stopped.
 - `404` with `"code": "live_text_not_found"`: the recording was uploaded or discarded, or the text has expired. After an upload, read the [transcript](#get-transcript) of the recording.

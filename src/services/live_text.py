@@ -9,11 +9,16 @@ short wait and sent again by the recorder.
 The recording itself never depends on any of this.
 """
 
+import copy
 import io
+import json
 import logging
 import threading
 import wave
 from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+from flask import current_app
 
 from src.database import db
 from src.models.live_text import LiveText, LiveTextSegment
@@ -28,6 +33,15 @@ MAX_PIECE_BYTES = (MAX_PIECE_SECONDS + 1) * SAMPLE_RATE * 2
 MAX_START_MS = 24 * 3600 * 1000
 MAX_ACTIVE_PIECES = 2
 WAIT_FOR_SLOT_SECONDS = 5
+# With any service, a piece is given up after this time. The request to the
+# service cannot be stopped; further pieces are refused while MAX_GIVEN_UP of
+# these requests are still open.
+PIECE_TIMEOUT_SECONDS = 60
+MAX_GIVEN_UP = 4
+POLL_SECONDS = 2
+# A voice with less speech in a piece gets no label.
+MIN_VOICE_SECONDS = 3
+MAX_VOICES = 30
 # A recorder without a request for this long is taken as closed.
 IDLE_MINUTES = 10
 # A user can have this many running at once (two browsers, for example).
@@ -35,10 +49,15 @@ MAX_RUNNING_PER_USER = 3
 KEEP_HOURS = 24
 
 _slots = threading.BoundedSemaphore(MAX_ACTIVE_PIECES)
+_given_up = set()
 
 
 class PieceError(Exception):
     """A piece that is not a short mono 16 kHz WAV file."""
+
+
+class PieceTimeout(Exception):
+    """The service did not answer within PIECE_TIMEOUT_SECONDS."""
 
 
 class ServiceBusy(Exception):
@@ -99,52 +118,139 @@ def segments_of(live, piece=None, after=0):
     return query.order_by(LiveTextSegment.id)
 
 
-def add_piece(live, number, data, seconds, start_ms, language=None):
-    """Transcribe one piece and store its text. Returns the new segments.
+def add_piece(live, number, data, seconds, start_ms):
+    """Transcribe one piece and store its text. Returns the new segments, or
+    None when the piece was stored before or the live text is gone.
 
-    Raises ServiceBusy, or the error of the connector. No database
-    connection is held while the service works on the piece.
+    Raises ServiceBusy, PieceTimeout, or the error of the connector. No
+    database connection is held while the service works on the piece.
     """
     from src.services import asr_config, budget
     from src.services.transcription import TranscriptionRequest
     from src.services.transcription.exceptions import TranscriptionNotConfigured
 
-    live_id, user_id = live.id, live.user_id
-    language = language or live.language
+    live_id, user_id, language = live.id, live.user_id, live.language
     budget.enforce_budget(user_id, budget.TRANSCRIPTION)
     connector, model = asr_config.resolve_default()
     if connector is None:
         raise TranscriptionNotConfigured()
     saved_default = asr_config.default_profile_id() is not None
+    with_speakers = has_voices(connector)
     db.session.commit()
 
-    if not _slots.acquire(timeout=WAIT_FOR_SLOT_SECONDS):
-        raise ServiceBusy()
-    try:
-        response = connector.transcribe(TranscriptionRequest(
-            audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=language,
-            diarize=False, model=(model or None) if saved_default else None, live=True))
-    finally:
-        _slots.release()
+    response = _transcribe(connector, TranscriptionRequest(
+        audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=language,
+        diarize=with_speakers, model=(model or None) if saved_default else None, live=True))
 
-    length_ms = round(seconds * 1000)
-    rows = [LiveTextSegment(live_text_id=live_id, piece=number, start_ms=start_ms + begin,
-                            end_ms=start_ms + end, text=text)
-            for begin, end, text in _texts(response, length_ms)]
     # The recording can be discarded while the service works on the piece.
-    # The number is claimed in the same statement, so a piece sent twice at
-    # the same time is stored once.
+    # The number is claimed in one statement, so a piece sent twice at the
+    # same time is stored once.
     claimed = LiveText.query.filter(LiveText.id == live_id, LiveText.piece_count < number).update(
         {'piece_count': number, 'last_seen_at': datetime.utcnow()}, synchronize_session=False)
+    rows = []
     if claimed:
+        labels = _label_voices(live_id, response) if with_speakers else {}
+        rows = [LiveTextSegment(live_text_id=live_id, piece=number, start_ms=start_ms + begin,
+                                end_ms=start_ms + end, speaker=labels.get(speaker), text=text)
+                for begin, end, speaker, text in _texts(response, round(seconds * 1000))]
         db.session.add_all(rows)
     db.session.commit()
     _count_usage(user_id, connector, model, seconds)
     return rows if claimed else None
 
 
+def has_voices(connector):
+    """Whether speakers are told apart in live text. The labels of a service
+    start again in every piece, so voice embeddings are needed to give one
+    person the same label in all pieces."""
+    from src.services.transcription.base import TranscriptionCapability
+    return (TranscriptionCapability.SPEAKER_EMBEDDINGS in (getattr(connector, 'CAPABILITIES', None) or ())
+            and bool(getattr(connector, 'default_diarize', True)))
+
+
+def _transcribe(connector, request):
+    """The answer of the service, within PIECE_TIMEOUT_SECONDS."""
+    if len(_given_up) >= MAX_GIVEN_UP or not _slots.acquire(timeout=WAIT_FOR_SLOT_SECONDS):
+        raise ServiceBusy()
+    app, result = current_app._get_current_object(), {}
+    # A service with submit and poll: asked more often, and not for longer
+    # than the piece is waited for.
+    connector = copy.copy(connector)
+    for name, most in (('poll_timeout', PIECE_TIMEOUT_SECONDS), ('poll_interval', POLL_SECONDS)):
+        value = vars(connector).get(name)
+        if isinstance(value, (int, float)):
+            setattr(connector, name, min(value, most))
+
+    def work():
+        try:
+            with app.app_context():
+                result['response'] = connector.transcribe(request)
+        except Exception as e:
+            result['error'] = e
+        finally:
+            _given_up.discard(threading.current_thread())
+
+    thread = threading.Thread(target=work, name='live-text-piece', daemon=True)
+    try:
+        thread.start()
+        thread.join(PIECE_TIMEOUT_SECONDS)
+        if thread.is_alive():
+            _given_up.add(thread)
+            if not thread.is_alive():
+                _given_up.discard(thread)
+            raise PieceTimeout()
+    finally:
+        _slots.release()
+    if 'error' in result:
+        raise result['error']
+    return result['response']
+
+
+def _label_voices(live_id, response):
+    """{label of the service: label of this live text} for the voices of a
+    piece. The voices heard so far, and the names of saved voice profiles,
+    are updated on the live text."""
+    from src.services import voice_profiles
+    from src.services.speaker_embedding_matcher import apply_auto_speaker_labels
+
+    live = LiveText.query.filter_by(id=live_id).populate_existing().first()
+    seconds = voice_profiles.speech_seconds_by_label(getattr(response, 'segments', None)) or {}
+    known = json.loads(live.voices) if live.voices else {}
+    space = voice_profiles.current_space_id()
+    matches, vectors = voice_profiles.match_chunk_voices(
+        [label for label, length in seconds.items() if length >= MIN_VOICE_SECONDS],
+        getattr(response, 'speaker_embeddings', None), {label: voice['sum'] for label, voice in known.items()},
+        threshold=voice_profiles.chunk_match_threshold(space))
+    labels = {}
+    for label, vector in vectors.items():
+        name = matches.get(label)
+        if name is None:
+            if len(known) >= MAX_VOICES:
+                continue
+            name = f'SPEAKER_{len(known):02d}'
+        voice = known.setdefault(name, {'seconds': 0, 'sum': [0.0] * len(vector)})
+        voice['sum'] = [round(a + float(b) * seconds[label], 5) for a, b in zip(voice['sum'], vector)]
+        voice['seconds'] = round(voice['seconds'] + seconds[label], 1)
+        labels[label] = name
+    if labels:
+        live.voices = json.dumps(known)
+        # The rule and the user's setting of a finished recording.
+        names = apply_auto_speaker_labels(SimpleNamespace(
+            speaker_embeddings={label: voice['sum'] for label, voice in known.items()},
+            speaker_embeddings_space_id=space,
+            transcription=json.dumps([{'speaker': label, 'start_time': 0, 'end_time': voice['seconds']}
+                                      for label, voice in known.items()])), live.user)
+        live.speaker_names = json.dumps(names) if names else None
+    return labels
+
+
+def names_of(live):
+    """{label: name} of the voices that match a saved voice profile."""
+    return json.loads(live.speaker_names) if live.speaker_names else {}
+
+
 def _texts(response, length_ms):
-    """(start, end, text) in milliseconds within the piece, in order."""
+    """(start, end, speaker, text) in milliseconds within the piece, in order."""
     found = []
     for segment in getattr(response, 'segments', None) or []:
         text = (getattr(segment, 'text', None) or '').strip()
@@ -153,11 +259,11 @@ def _texts(response, length_ms):
         begin, end = getattr(segment, 'start_time', None), getattr(segment, 'end_time', None)
         begin = min(max(round((begin or 0) * 1000), 0), length_ms)
         end = length_ms if end is None else min(max(round(end * 1000), begin), length_ms)
-        found.append((begin, end, text))
+        found.append((begin, end, getattr(segment, 'speaker', None), text))
     if not found:
         text = (getattr(response, 'text', None) or '').strip()
         if text:
-            found = [(0, length_ms, text)]
+            found = [(0, length_ms, None, text)]
     return found
 
 
@@ -184,11 +290,41 @@ def cleanup(now=None):
     return len(old)
 
 
+def _clock(seconds):
+    return f'{int(seconds) // 3600}:{int(seconds) // 60 % 60:02d}:{int(seconds) % 60:02d}'
+
+
+def transcript_for_chat(live, notes=None):
+    """What the chat reads of a running recording (src/services/recording_chat.py).
+    Of a long recording the newest part is kept, within transcript_length_limit."""
+    from src.models import SystemSetting
+    from src.services.recording_chat import IncognitoTranscript
+    names, limit = names_of(live), SystemSetting.get_setting('transcript_length_limit', 30000)
+    kept, used = [], 0
+    rows = segments_of(live).all()
+    for row in reversed(rows):
+        speaker = names.get(row.speaker) or (f'Speaker {int(row.speaker[-2:]) + 1}' if row.speaker else None)
+        used += len(row.text) + len(speaker or 'Unknown') + 25
+        if limit != -1 and used > limit and kept:
+            break
+        kept.append({'speaker': speaker, 'sentence': row.text,
+                     'start_time': row.start_ms / 1000, 'end_time': row.end_ms / 1000})
+    kept.reverse()
+    about = ['The recording has ended.' if live.ended_at else 'The recording is still running.',
+             'The transcript is an automatic draft of what was said so far. Words and speakers can be wrong, and '
+             'the last seconds can be missing.']
+    if len(kept) < len(rows):
+        about.append(f"The part before {_clock(kept[0]['start_time'])} is not included.")
+    return IncognitoTranscript(json.dumps(kept) if kept else '', notes=notes, about=about)
+
+
 def failure_code(error):
     """The error code of a piece that could not be transcribed. The text of
     the service can quote the sound, so only the kind of error is logged."""
     from src.services.budget import TranscriptionBudgetExceeded
     if isinstance(error, TranscriptionBudgetExceeded):
         return 'live_text_budget_used'
+    if isinstance(error, PieceTimeout):
+        return 'live_text_timeout'
     logger.warning(f"Live text piece failed: {describe_error(error)}")
     return 'live_text_failed'

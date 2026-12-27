@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "无法将此声音用于实时文本",
       "live_text_busy": "转录服务正忙",
       "live_text_failed": "无法生成此部分的文本",
-      "live_text_budget_used": "本月转录额度已用完"
+      "live_text_budget_used": "本月转录额度已用完",
+      "live_text_timeout": "转录服务未及时响应",
+      "live_text_empty": "尚无文本"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -5332,7 +5334,7 @@
   "recorderWords": "录音, 录制, 记录",
   "liveText": {
     "title": "实时文本",
-    "view": "笔记或实时文本",
+    "view": "笔记、实时文本或助手",
     "show": "显示实时文本",
     "hide": "隐藏",
     "open": "打开实时文本",
@@ -5342,6 +5344,11 @@
     "waiting": "说话 10 到 20 秒后会出现第一段文本。",
     "draft": "草稿，不含说话人姓名。录音结束后将由完整转录替换。",
     "behind": "转录服务正忙。实时文本大约落后 {{seconds}} 秒。录音不受影响。",
-    "failed": "实时文本暂时不可用。录音仍在继续。"
+    "failed": "实时文本暂时不可用。录音仍在继续。",
+    "speaker": "说话人 {{number}}",
+    "draftSpeakers": "草稿。说话人由系统自动识别，可能有误，尤其是简短发言。录音结束后将由完整转录替换。",
+    "askHint": "可以就目前为止所说的内容提问。您的笔记也会被读取。录音结束后聊天不会保留。",
+    "askWait": "出现第一段文本后即可提问。",
+    "showLine": "显示这一行"
   }
 }

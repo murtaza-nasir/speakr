@@ -364,13 +364,13 @@ OPENAPI_SPEC = {
             "get": {
                 "tags": ["Live text"],
                 "summary": "Read the live text of a running recording",
-                "description": "Draft text without speakers. Pass next_since of the last answer as since to get only what is new. The text is removed when the recording is uploaded or discarded, and at the latest a day after the recording ends. The full transcript is then on the recording.",
+                "description": "Draft text. Speaker labels are provisional and are null when the service returns no voice embeddings. Pass next_since of the last answer as since to get only what is new. The text is removed when the recording is uploaded or discarded, and at the latest a day after the recording ends. The full transcript is then on the recording.",
                 "parameters": [
                     {"name": "live_id", "in": "path", "required": True, "schema": {"type": "string"}},
                     {"name": "since", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}}
                 ],
                 "responses": {
-                    "200": {"description": "segments (id, start_time, end_time, text), next_since, has_more, ended"},
+                    "200": {"description": "segments (id, start_time, end_time, speaker, text), speakers (label to name, for saved voice profiles), next_since, has_more, ended"},
                     "400": {"description": "invalid_parameter"},
                     "404": {"description": "live_text_not_found"}
                 }

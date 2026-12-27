@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "Skaņu nevarēja izmantot tiešraides tekstam",
       "live_text_busy": "Transkripcijas pakalpojums ir aizņemts",
       "live_text_failed": "Šīs daļas tekstu nevarēja izveidot",
-      "live_text_budget_used": "Mēneša transkripcijas budžets ir iztērēts"
+      "live_text_budget_used": "Mēneša transkripcijas budžets ir iztērēts",
+      "live_text_timeout": "Transkripcijas pakalpojums laikus neatbildēja",
+      "live_text_empty": "Teksta vēl nav"
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",
@@ -5332,7 +5334,7 @@
   "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta",
   "liveText": {
     "title": "Tiešraides teksts",
-    "view": "Piezīmes vai tiešraides teksts",
+    "view": "Piezīmes, tiešraides teksts vai asistents",
     "show": "Rādīt tiešraides tekstu",
     "hide": "Paslēpt",
     "open": "Atvērt tiešraides tekstu",
@@ -5342,6 +5344,11 @@
     "waiting": "Pirmais teksts parādās pēc 10 līdz 20 sekundēm runas.",
     "draft": "Melnraksts bez runātāju vārdiem. Pēc ieraksta to aizstāj pilnais transkripts.",
     "behind": "Transkripcijas pakalpojums ir aizņemts. Tiešraides teksts kavējas par aptuveni {{seconds}} sekundēm. Ierakstu tas neietekmē.",
-    "failed": "Tiešraides teksts pašlaik nav pieejams. Ierakstīšana turpinās."
+    "failed": "Tiešraides teksts pašlaik nav pieejams. Ierakstīšana turpinās.",
+    "speaker": "Runātājs {{number}}",
+    "draftSpeakers": "Melnraksts. Runātāji tiek noteikti automātiski un var būt nepareizi, īpaši īsās replikās. Pēc ieraksta to aizstāj pilnais transkripts.",
+    "askHint": "Jautājiet par līdz šim teikto. Tiek lasītas arī jūsu piezīmes. Pēc ieraksta tērzēšana netiek saglabāta.",
+    "askWait": "Jautājumus varēs uzdot, kad parādīsies pirmais teksts.",
+    "showLine": "Rādīt šo rindu"
   }
 }

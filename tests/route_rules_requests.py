@@ -159,6 +159,7 @@ REQUESTS = {
     "push.subscribe": {"json": {"endpoint": "https://push.example.com/new", "keys": {"p256dh": "k", "auth": "a"}}},
     "push.unsubscribe": {"json": {"endpoint": "{push_endpoint}"}},
     "live_text.start_live_text": {"json": {}},
+    "live_text.chat_live_text": {"json": {"message": "What?"}},
     "live_text.add_live_text_piece": {"data": b"abc", "query": {"start_ms": 0}},
     "recording_sessions.create_session": {"json": {"mime_type": "audio/webm"}},
     "recording_sessions.finalize_session": {"json": {"tag_ids": ["{tag}"], "folder_id": "{folder}"}},

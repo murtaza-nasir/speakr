@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "No se pudo usar el sonido para el texto en vivo",
       "live_text_busy": "El servicio de transcripción está ocupado",
       "live_text_failed": "No se pudo crear el texto de esta parte",
-      "live_text_budget_used": "Se ha agotado el presupuesto mensual de transcripción"
+      "live_text_budget_used": "Se ha agotado el presupuesto mensual de transcripción",
+      "live_text_timeout": "El servicio de transcripción no respondió a tiempo",
+      "live_text_empty": "Todavía no hay texto"
     },
     "apiMessage": {
       "accountUpdated": "Datos de la cuenta actualizados",
@@ -5332,7 +5334,7 @@
   "recorderWords": "grabadora, grabador, grabación, grabacion, grabando",
   "liveText": {
     "title": "Texto en vivo",
-    "view": "Notas o texto en vivo",
+    "view": "Notas, texto en vivo o asistente",
     "show": "Mostrar texto en vivo",
     "hide": "Ocultar",
     "open": "Abrir texto en vivo",
@@ -5342,6 +5344,11 @@
     "waiting": "El primer texto aparece tras 10 a 20 segundos de voz.",
     "draft": "Borrador sin nombres de hablantes. Se sustituye por la transcripción completa después de la grabación.",
     "behind": "El servicio de transcripción está ocupado. El texto en vivo lleva unos {{seconds}} segundos de retraso. La grabación no se ve afectada.",
-    "failed": "El texto en vivo no está disponible ahora. La grabación continúa."
+    "failed": "El texto en vivo no está disponible ahora. La grabación continúa.",
+    "speaker": "Hablante {{number}}",
+    "draftSpeakers": "Borrador. Los hablantes se detectan automáticamente y pueden ser incorrectos, sobre todo en intervenciones cortas. Se sustituye por la transcripción completa después de la grabación.",
+    "askHint": "Pregunte sobre lo dicho hasta ahora. También se leen sus notas. El chat no se conserva después de la grabación.",
+    "askWait": "Podrá hacer preguntas cuando aparezca el primer texto.",
+    "showLine": "Mostrar esta línea"
   }
 }

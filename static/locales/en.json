@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "The sound could not be used for live text",
       "live_text_busy": "The transcription service is busy",
       "live_text_failed": "The text of this part could not be created",
-      "live_text_budget_used": "The monthly transcription budget is used up"
+      "live_text_budget_used": "The monthly transcription budget is used up",
+      "live_text_timeout": "The transcription service did not answer in time",
+      "live_text_empty": "There is no text yet"
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
@@ -5332,7 +5334,7 @@
   "recorderWords": "recorder, recording, notetaker, note taker, note-taker",
   "liveText": {
     "title": "Live text",
-    "view": "Notes or live text",
+    "view": "Notes, live text or assistant",
     "show": "Show live text",
     "hide": "Hide",
     "open": "Open live text",
@@ -5342,6 +5344,11 @@
     "waiting": "The first text appears after 10 to 20 seconds of speech.",
     "draft": "Draft without speaker names. Replaced by the full transcript after the recording.",
     "behind": "The transcription service is busy. Live text is about {{seconds}} seconds behind. The recording is not affected.",
-    "failed": "Live text is not available right now. The recording continues."
+    "failed": "Live text is not available right now. The recording continues.",
+    "speaker": "Speaker {{number}}",
+    "draftSpeakers": "Draft. Speakers are detected automatically and can be wrong, especially in short turns. Replaced by the full transcript after the recording.",
+    "askHint": "Ask about what was said so far. Your notes are read as well. The chat is not kept after the recording.",
+    "askWait": "You can ask questions once the first text has appeared.",
+    "showLine": "Show this line"
   }
 }

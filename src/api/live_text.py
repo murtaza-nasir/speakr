@@ -2,13 +2,15 @@
 
 POST /live-text starts one, POST /live-text/<id>/pieces/<n> adds the sound of
 a few seconds and answers with its text, POST /live-text/<id>/end marks the
-recording as stopped, and DELETE /live-text/<id> removes the text. API tokens
+recording as stopped, POST /live-text/<id>/chat answers a question about the
+text so far, and DELETE /live-text/<id> removes the text. API tokens
 read the text through /api/v1/live-text (src/api/api_v1.py).
 """
 
+import json
 from datetime import datetime
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
@@ -17,6 +19,8 @@ from src.utils.localization import api_error
 from src.utils.request_body import json_object_body
 
 live_text_bp = Blueprint('live_text', __name__)
+FAILURE_STATUS = {'live_text_budget_used': 403, 'live_text_timeout': 504}
+MAX_NOTES_CHARS = 200_000
 
 
 @live_text_bp.route('/live-text', methods=['POST'])
@@ -62,7 +66,7 @@ def add_live_text_piece(live_id, number):
     if (request.content_length or 0) > live_text.MAX_PIECE_BYTES:
         return jsonify(api_error('live_text_invalid_piece')), 413
     if number <= live.piece_count:
-        return _text(live_text.segments_of(live, piece=number))
+        return _text(live, live_text.segments_of(live, piece=number))
     data = request.get_data(cache=False)
     try:
         seconds = live_text.read_piece(data)
@@ -77,17 +81,17 @@ def add_live_text_piece(live_id, number):
     except Exception as e:
         db.session.rollback()
         code = live_text.failure_code(e)
-        return jsonify(api_error(code)), 403 if code == 'live_text_budget_used' else 502
+        return jsonify(api_error(code)), FAILURE_STATUS.get(code, 502)
     if rows is None:
         live = live_text.owned(current_user, live_id)
         if live is None:
             return jsonify(api_error('live_text_not_found')), 404
-        return _text(live_text.segments_of(live, piece=number))
-    return _text(rows)
+        return _text(live, live_text.segments_of(live, piece=number))
+    return _text(live, rows)
 
 
-def _text(rows):
-    return jsonify({'segments': [row.to_dict() for row in rows]})
+def _text(live, rows):
+    return jsonify({'segments': [row.to_dict() for row in rows], 'speakers': live_text.names_of(live)})
 
 
 @live_text_bp.route('/live-text/<string:live_id>/end', methods=['POST'])
@@ -112,3 +116,67 @@ def delete_live_text(live_id):
         return jsonify(api_error('live_text_not_found')), 404
     live_text.remove(live)
     return '', 204
+
+
+@live_text_bp.route('/live-text/<string:live_id>/chat', methods=['POST'])
+@login_required
+def chat_live_text(live_id):
+    """Answer a question about the text so far, as an event stream like /chat.
+
+    notes are the notes of the recording screen, which are not saved yet.
+    """
+    from src.services.assistant_events import panel_history, recording_events
+    from src.services.llm import (TokenBudgetExceeded, call_chat_completion, get_chat_config,
+                                  process_streaming_with_thinking)
+    from src.services.llm_config import is_configured
+    from src.services.llm_settings import get_temperature
+    from src.services.recording_chat import build_chat_messages
+    from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
+    from src.utils.error_text import describe_error
+    from src.utils.localization import request_language
+
+    data, body_error = json_object_body()
+    if body_error:
+        return body_error
+    live = live_text.owned(current_user, live_id)
+    if live is None:
+        return jsonify(api_error('live_text_not_found')), 404
+    question, message_error = checked_question(data.get('message'), api_error('no_message_provided'))
+    if message_error:
+        return jsonify(message_error), 400
+    history, bad_history = checked_history(data.get('message_history', []))
+    if bad_history:
+        return jsonify(bad_history), 400
+    notes = data.get('notes')
+    if notes is not None and not isinstance(notes, str):
+        return jsonify(api_error('field_must_be_string', field='notes')), 400
+    transcript = live_text.transcript_for_chat(live, (notes or '')[:MAX_NOTES_CHARS])
+    if not transcript.transcription:
+        return jsonify(api_error('live_text_empty')), 409
+    if not is_configured('chat'):
+        return jsonify(api_error('chat_client_not_configured')), 503
+
+    notice = history_trimmed_event(data.get('message_history', []), history, request_language())
+    messages, segments = build_chat_messages(transcript, current_user, question, panel_history(history),
+                                             with_sources=True)
+    app, user_id, temperature = current_app._get_current_object(), current_user.id, get_temperature('chat')
+    db.session.commit()
+
+    def generate():
+        with app.app_context():
+            try:
+                answer = call_chat_completion(messages, temperature=temperature, stream=True, user_id=user_id,
+                                              operation_type='chat')
+                stream = process_streaming_with_thinking(answer, user_id=user_id, operation_type='chat',
+                                                         model_name=get_chat_config()['model_name'], app=app)
+                if notice:
+                    yield notice
+                yield from recording_events(stream, segments)
+            except TokenBudgetExceeded as e:
+                yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+            except Exception as e:
+                app.logger.error(f"Live text chat failed: {describe_error(e)}")
+                unreachable = any(word in str(e).lower() for word in ('connect', 'refused'))
+                yield f"data: {json.dumps(api_error('llm_connection_failed' if unreachable else 'chat_error'))}\n\n"
+
+    return Response(generate(), mimetype='text/event-stream')

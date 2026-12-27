@@ -4,6 +4,7 @@ The service is a fake connector; the text of a piece is what it answers.
 """
 
 import io
+import json
 import threading
 import wave
 from datetime import datetime, timedelta
@@ -112,7 +113,7 @@ def test_text_without_segments_covers_the_piece(world, service):
 def test_silence_adds_nothing(world, service):
     service.segments, service.text = [], ""
     client = client_of(world)
-    assert send(client, start(client)).get_json() == {"segments": []}
+    assert send(client, start(client)).get_json() == {"segments": [], "speakers": {}}
 
 
 def test_a_piece_sent_again_is_not_transcribed_again(world, service):
@@ -306,3 +307,178 @@ def test_the_whisperx_connector_answers_a_piece_without_a_job():
         connector.transcribe(request)
     jobs.assert_not_called()
     assert sync.call_args.args[1]["word_timestamps"] is False
+
+
+# --- the time limit -------------------------------------------------------------------------------
+
+def test_a_piece_is_given_up_after_the_limit_and_the_next_one_works(world, service):
+    client = client_of(world)
+    live = start(client)
+    release = threading.Event()
+    service.during = lambda: release.wait(20)
+    with patch.object(live_text, "PIECE_TIMEOUT_SECONDS", 0.2), patch.object(live_text, "_given_up", set()) as open_ones:
+        answer = send(client, live)
+        assert answer.status_code == 504 and answer.get_json()["code"] == "live_text_timeout"
+        assert len(open_ones) == 1
+        service.during = None
+        assert send(client, live, 2).status_code == 200
+        release.set()
+
+
+def test_too_many_open_requests_are_not_joined_by_more(world, service):
+    client = client_of(world)
+    live = start(client)
+    with patch.object(live_text, "_given_up", {object() for _ in range(live_text.MAX_GIVEN_UP)}):
+        assert send(client, live).status_code == 503
+    assert service.requests == []
+
+
+def test_a_polling_service_is_asked_often_and_not_for_long(world, service):
+    seen = []
+    service.poll_timeout, service.poll_interval = 3600.0, 10
+    service.__class__ = type("Polling", (Service,), {"transcribe": lambda self, request: (
+        seen.append((self.poll_timeout, self.poll_interval)), Service.transcribe(self, request))[1]})
+    client = client_of(world)
+    assert send(client, start(client)).status_code == 200
+    assert seen == [(live_text.PIECE_TIMEOUT_SECONDS, live_text.POLL_SECONDS)]
+    assert (service.poll_timeout, service.poll_interval) == (3600.0, 10), "the shared connector was changed"
+
+
+# --- speakers --------------------------------------------------------------------------------------
+
+ANN, BEN = [1.0, 0.0, 0.1, 0.0], [0.0, 1.0, 0.0, 0.1]
+
+
+def heard(service, *turns):
+    """The answer to the next piece: (label, embedding, start, end, text)."""
+    from src.services.transcription.base import TranscriptionCapability
+    service.CAPABILITIES = {TranscriptionCapability.SPEAKER_EMBEDDINGS}
+    service.segments = [SimpleNamespace(speaker=label, start_time=a, end_time=b, text=text)
+                        for label, _voice, a, b, text in turns]
+    vectors = {label: voice for label, voice, *_ in turns}
+    transcribe = Service.transcribe
+
+    def answer(self, request):
+        response = transcribe(self, request)
+        response.speaker_embeddings = vectors
+        return response
+    service.__class__ = type("Voices", (Service,), {"transcribe": answer})
+
+
+def test_a_voice_keeps_its_label_in_all_pieces(world, service):
+    client = client_of(world)
+    live = start(client)
+    heard(service, ("SPEAKER_00", ANN, 0, 6, "One."), ("SPEAKER_01", BEN, 6, 12, "Two."))
+    first = send(client, live, data=wav(13)).get_json()["segments"]
+    heard(service, ("SPEAKER_00", BEN, 0, 6, "Three."), ("SPEAKER_01", ANN, 6, 12, "Four."))
+    second = send(client, live, 2, data=wav(13)).get_json()["segments"]
+    assert service.requests[0].diarize is True
+    assert [s["speaker"] for s in first] == ["SPEAKER_00", "SPEAKER_01"]
+    assert [s["speaker"] for s in second] == ["SPEAKER_01", "SPEAKER_00"]
+
+
+def test_a_short_turn_gets_no_label(world, service):
+    client = client_of(world)
+    heard(service, ("SPEAKER_00", ANN, 0, 6, "One."), ("SPEAKER_01", BEN, 6, 7, "Yes."))
+    segments = send(client, start(client), data=wav(13)).get_json()["segments"]
+    assert [s["speaker"] for s in segments] == ["SPEAKER_00", None]
+
+
+def test_a_service_without_voices_gives_no_labels(world, service):
+    service.segments = [SimpleNamespace(speaker="SPEAKER_00", start_time=0, end_time=6, text="One.")]
+    client = client_of(world)
+    assert send(client, start(client), data=wav(7)).get_json()["segments"][0]["speaker"] is None
+    assert service.requests[0].diarize is False
+
+
+def test_names_follow_the_rule_of_finished_recordings(world, service):
+    asked = []
+
+    def names(recording, user):
+        asked.append((sorted(recording.speaker_embeddings), json.loads(recording.transcription)[0]["end_time"], user.id))
+        return {"SPEAKER_00": "Dana"}
+    client = client_of(world)
+    live = start(client)
+    heard(service, ("SPEAKER_00", ANN, 0, 6, "One."))
+    with patch("src.services.speaker_embedding_matcher.apply_auto_speaker_labels", side_effect=names):
+        answer = send(client, live, data=wav(7)).get_json()
+    assert answer["speakers"] == {"SPEAKER_00": "Dana"}
+    assert asked == [(["SPEAKER_00"], 6, world["owner"])]
+    token = {"Authorization": f"Bearer {world['tokens']['owner']}"}
+    assert app.test_client().get(f"/api/v1/live-text/{live}", headers=token).get_json()["speakers"] == {"SPEAKER_00": "Dana"}
+
+
+# --- chat ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def model():
+    """The chat model: keeps the messages and answers one sentence."""
+    asked = []
+
+    def complete(messages, **options):
+        asked.append((messages, options))
+        return iter(())
+    with patch("src.services.llm.call_chat_completion", side_effect=complete), \
+            patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.llm.process_streaming_with_thinking",
+                  side_effect=lambda *a, **k: iter(['data: {"delta": "In March."}\n\n', 'data: {"end_of_stream": true}\n\n'])):
+        yield asked
+
+
+def ask(client, live, **body):
+    return client.post(f"/live-text/{live}/chat", json={"message": "When?", **body})
+
+
+def test_the_chat_reads_the_text_so_far_and_the_notes(world, service, model):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    answer = ask(client, live, notes="Bring the contract",
+                 message_history=[{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}])
+    assert answer.status_code == 200 and b"In March." in answer.data
+    (messages, options), = model
+    prompt = messages[0]["content"]
+    assert "Hello there." in prompt and "Bring the contract" in prompt and "still running" in prompt
+    assert [m["content"] for m in messages[1:]] == ["Hi", "Hello", "When?"]
+    assert options["user_id"] == world["owner"]
+
+
+def test_the_chat_of_a_long_recording_keeps_the_newest_part(world, service, model):
+    client = client_of(world)
+    live = start(client)
+    with app.app_context():
+        db.session.add_all([LiveTextSegment(live_text_id=live, piece=i + 1, start_ms=i * 10000, end_ms=i * 10000 + 9000,
+                                            text=f"part{i} " + "x" * 500) for i in range(100)])
+        db.session.commit()
+    ask(client, live).get_data()
+    prompt = model[0][0][0]["content"]
+    assert "part99 " in prompt and "part0 " not in prompt and "is not included" in prompt
+
+
+def test_the_chat_is_for_the_owner_and_needs_text(world, service, model):
+    client = client_of(world)
+    live = start(client)
+    assert ask(client, live).status_code == 409
+    send(client, live)
+    assert ask(client_of(world, "admin"), live).status_code == 404
+    assert ask(client, live, message=" ").status_code == 400
+    assert ask(client, live, notes=5).status_code == 400
+    assert model == []
+
+
+def test_the_text_of_a_chat_failure_stays_out_of_the_answer(world, service):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    with patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.llm.call_chat_completion", side_effect=RuntimeError("quoted words")):
+        data = ask(client, live).data
+    assert b"quoted" not in data and b"chat_error" in data
+
+
+def test_only_pieces_are_free_of_the_request_limit():
+    from flask import request
+    from src.app import exempt_status_endpoints
+    for path, free in (("/live-text/a/pieces/3", True), ("/live-text/a/chat", False), ("/live-text", False)):
+        with app.test_request_context(path, method="POST"):
+            assert bool(exempt_status_endpoints()) is free, request.path

@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "Der Ton konnte nicht für den Live-Text verwendet werden",
       "live_text_busy": "Der Transkriptionsdienst ist ausgelastet",
       "live_text_failed": "Der Text dieses Abschnitts konnte nicht erstellt werden",
-      "live_text_budget_used": "Das monatliche Transkriptionsbudget ist aufgebraucht"
+      "live_text_budget_used": "Das monatliche Transkriptionsbudget ist aufgebraucht",
+      "live_text_timeout": "Der Transkriptionsdienst hat nicht rechtzeitig geantwortet",
+      "live_text_empty": "Es gibt noch keinen Text"
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -5332,7 +5334,7 @@
   "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll",
   "liveText": {
     "title": "Live-Text",
-    "view": "Notizen oder Live-Text",
+    "view": "Notizen, Live-Text oder Assistent",
     "show": "Live-Text anzeigen",
     "hide": "Ausblenden",
     "open": "Live-Text öffnen",
@@ -5342,6 +5344,11 @@
     "waiting": "Der erste Text erscheint nach 10 bis 20 Sekunden Sprache.",
     "draft": "Entwurf ohne Sprechernamen. Wird nach der Aufnahme durch das vollständige Transkript ersetzt.",
     "behind": "Der Transkriptionsdienst ist ausgelastet. Der Live-Text ist etwa {{seconds}} Sekunden im Rückstand. Die Aufnahme ist nicht betroffen.",
-    "failed": "Live-Text ist derzeit nicht verfügbar. Die Aufnahme läuft weiter."
+    "failed": "Live-Text ist derzeit nicht verfügbar. Die Aufnahme läuft weiter.",
+    "speaker": "Sprecher {{number}}",
+    "draftSpeakers": "Entwurf. Sprecher werden automatisch erkannt und können falsch sein, besonders bei kurzen Beiträgen. Wird nach der Aufnahme durch das vollständige Transkript ersetzt.",
+    "askHint": "Fragen Sie nach dem bisher Gesagten. Ihre Notizen werden ebenfalls gelesen. Der Chat wird nach der Aufnahme nicht gespeichert.",
+    "askWait": "Fragen sind möglich, sobald der erste Text erschienen ist.",
+    "showLine": "Diese Zeile anzeigen"
   }
 }

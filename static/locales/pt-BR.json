@@ -4588,7 +4588,9 @@
       "live_text_invalid_piece": "Não foi possível usar o som para o texto ao vivo",
       "live_text_busy": "O serviço de transcrição está ocupado",
       "live_text_failed": "Não foi possível criar o texto desta parte",
-      "live_text_budget_used": "O orçamento mensal de transcrição foi esgotado"
+      "live_text_budget_used": "O orçamento mensal de transcrição foi esgotado",
+      "live_text_timeout": "O serviço de transcrição não respondeu a tempo",
+      "live_text_empty": "Ainda não há texto"
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",
@@ -5332,7 +5334,7 @@
   "recorderWords": "gravador, gravação, gravacao, gravando",
   "liveText": {
     "title": "Texto ao vivo",
-    "view": "Notas ou texto ao vivo",
+    "view": "Notas, texto ao vivo ou assistente",
     "show": "Mostrar texto ao vivo",
     "hide": "Ocultar",
     "open": "Abrir texto ao vivo",
@@ -5342,6 +5344,11 @@
     "waiting": "O primeiro texto aparece após 10 a 20 segundos de fala.",
     "draft": "Rascunho sem nomes dos falantes. Substituído pela transcrição completa após a gravação.",
     "behind": "O serviço de transcrição está ocupado. O texto ao vivo está cerca de {{seconds}} segundos atrasado. A gravação não é afetada.",
-    "failed": "O texto ao vivo não está disponível no momento. A gravação continua."
+    "failed": "O texto ao vivo não está disponível no momento. A gravação continua.",
+    "speaker": "Falante {{number}}",
+    "draftSpeakers": "Rascunho. Os falantes são detectados automaticamente e podem estar errados, principalmente em falas curtas. Substituído pela transcrição completa após a gravação.",
+    "askHint": "Pergunte sobre o que foi dito até agora. Suas notas também são lidas. O chat não é mantido após a gravação.",
+    "askWait": "Você poderá fazer perguntas quando o primeiro texto aparecer.",
+    "showLine": "Mostrar esta linha"
   }
 }

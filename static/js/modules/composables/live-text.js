@@ -3,10 +3,12 @@
  * (templates/components/recording-view.html, src/api/live_text.py).
  *
  * The recorder calls begin() with the recorded stream, and pause(), finish()
- * and discard() as the recording goes on. Nothing here can stop or change the
+ * and discard() as the recording goes on. Ambrose answers questions about the
+ * text so far in the same panel. Nothing here can stop or change the
  * recording: every failure ends in a message in the panel.
  */
 
+import { useAssistantChat } from '../assistant/chat.js';
 import { addSegments, createPieceCutter, wavFile } from '../utils/live-pieces.js';
 
 const SHOWN_KEY = 'speakr.liveTextShown';
@@ -23,7 +25,7 @@ const send = (path, options = {}) => fetch(`/live-text${path}`, {
 });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function useLiveText({ enabled, workletUrl, addToNotes }) {
+export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }) {
     const { ref, computed, nextTick } = Vue;
     let saved = null;
     try { saved = localStorage.getItem(SHOWN_KEY); } catch (_) { /* storage can be off */ }
@@ -34,7 +36,8 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
     const failed = ref(false);
     const behind = ref(0);
     const following = ref(true);
-    const tab = ref('notes');                   // on a phone
+    const tab = ref('notes');                   // 'notes', 'text' or 'ask'; the notes are always shown on a wide screen
+    const speakers = ref({});                   // names of labels
     const panel = ref(null);
     const latest = computed(() => (lines.value.length ? lines.value[lines.value.length - 1].text.slice(-140) : ''));
 
@@ -44,6 +47,34 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
         const el = panel.value;
         if (el && following.value) el.scrollTop = el.scrollHeight;
     });
+
+    const chatMessages = ref([]);
+    const chatInput = ref('');
+    const chatLoading = ref(false);
+    const assistant = useAssistantChat({
+        messages: chatMessages, input: chatInput, loading: chatLoading, toast,
+        // A source opens its line in the live text; there is no player yet.
+        t: (key, params) => t(key === 'chat.playFromHere' ? 'liveText.showLine' : key, params),
+        isDisabled: () => !lines.value.length,
+        request: ({ message, history, signal }) => send(`/${run.id}/chat`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+            body: JSON.stringify({ message, message_history: history, notes: notes() }),
+        }),
+    });
+    assistant.onTimelineClick = (event) => {
+        const seconds = parseInt(event.target.closest?.('[data-seek]')?.dataset.seek, 10);
+        if (!isFinite(seconds)) return;
+        const at = lines.value.findLastIndex((line) => Math.floor(line.start) <= seconds);
+        tab.value = 'text';
+        following.value = false;
+        nextTick(() => {
+            const row = panel.value?.querySelectorAll('.lt-line')[Math.max(at, 0)];
+            if (!row) return;
+            row.scrollIntoView({ block: 'center' });
+            row.classList.add('lt-line--found');
+            setTimeout(() => row.classList.remove('lt-line--found'), 2500);
+        });
+    };
 
     const stopTap = (r) => {
         try { r.source?.disconnect(); r.node?.disconnect(); if (r.node) r.node.port.onmessage = null; } catch (_) { /* closed */ }
@@ -78,6 +109,8 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
             if (answer && answer.ok) {
                 const data = await answer.json().catch(() => ({ segments: [] }));
                 if (r.over) break;
+                failed.value = false;
+                speakers.value = data.speakers || {};
                 lines.value = addSegments(lines.value, data.segments || []);
                 scrollToEnd();
             } else if (answer && [401, 403, 404, 409].includes(answer.status)) {
@@ -87,10 +120,12 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
                 await wait(RETRY_MS);
                 updateBehind(r);
                 continue;
-            } else if (!piece.again) {
+            } else if (!piece.again && answer.status !== 504) {
                 piece.again = true;
                 await wait(RETRY_MS);
                 continue;
+            } else {
+                failed.value = true;            // until a later piece works
             }
             // Not shift(): the list can have been shortened meanwhile.
             r.waiting = r.waiting.filter((p) => p !== piece);
@@ -162,7 +197,11 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
         if (run) { run.over = true; stopTap(run); }
         run = null;
         available.value = failed.value = false;
+        assistant.stop();
+        chatMessages.value = [];
+        chatInput.value = '';
         lines.value = [];
+        speakers.value = {};
         behind.value = 0;
         following.value = true;
         tab.value = 'notes';
@@ -191,7 +230,9 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
         const s = Math.floor(seconds), h = Math.floor(s / 3600), two = (n) => String(n).padStart(2, '0');
         return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
     };
-    const quote = (line) => addToNotes(`> [${time(line.start)}] ${line.text}`);
+    const speakerName = (label) => (label ? speakers.value[label]
+        || t('liveText.speaker', { number: parseInt(label.slice(-2), 10) + 1 }) : '');
+    const quote = (line) => addToNotes(`> [${time(line.start)}] ${line.speaker ? `${speakerName(line.speaker)}: ` : ''}${line.text}`);
 
     return {
         begin, pause, finish, discard,
@@ -200,6 +241,7 @@ export function useLiveText({ enabled, workletUrl, addToNotes }) {
             liveTextBehind: behind, liveTextFollowing: following, liveTextTab: tab, liveTextPanel: panel,
             liveTextLatest: latest, toggleLiveText: toggle, onLiveTextScroll: onScroll, followLiveText: follow,
             openLiveTextTab: openTab, liveTextTime: time, quoteLiveText: quote,
+            liveTextSpeaker: speakerName, liveAssistant: assistant,
         },
     };
 }

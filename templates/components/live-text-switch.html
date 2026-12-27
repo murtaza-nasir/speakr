@@ -1,11 +1,13 @@
-{#- Live text, above the notes: the Notes / Live text switch on a phone, and
-    the button that shows live text again after it was hidden. -#}
+{#- Live text, above the notes: the switch on a phone, and the button that
+    shows live text again after it was hidden. -#}
 <div v-if="liveTextAvailable && liveTextShown" class="lt-switch">
     <div class="ph-seg" role="group" :aria-label="t('liveText.view')">
         <button type="button" @click="openLiveTextTab('notes')" :aria-pressed="liveTextTab === 'notes' ? 'true' : 'false'"
                 v-text="t('recording.notesLabel')"></button>
         <button type="button" data-live-text-tab @click="openLiveTextTab('text')" :aria-pressed="liveTextTab === 'text' ? 'true' : 'false'"
                 v-text="t('liveText.title')"></button>
+        <button type="button" data-live-text-ask-tab @click="openLiveTextTab('ask')" :aria-pressed="liveTextTab === 'ask' ? 'true' : 'false'"
+                v-text="assistantName"></button>
     </div>
 </div>
 <div v-else-if="liveTextAvailable" class="lt-hidden">

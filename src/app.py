@@ -574,7 +574,7 @@ def exempt_status_endpoints():
         return True
     # Live text sends a piece every few seconds as well. The number of live
     # texts of a user and of pieces at work is limited (src/services/live_text.py).
-    if request.path.startswith('/live-text/') and request.method == 'POST':
+    if request.path.startswith('/live-text/') and '/pieces/' in request.path:
         return True
     # Exempt media playback for signed-in users (#539). A browser reads a
     # recording through HTTP range requests, and a fragmented MP4 (the format

@@ -118,6 +118,9 @@ export function useAudio(state, utils) {
     const liveText = useLiveText({
         enabled: appData.liveText === 'True',
         workletUrl: appData.liveTextWorklet,
+        t: (key, params) => (utils.t ? utils.t(key, params) : key),
+        toast: (...args) => showToast(...args),
+        notes: () => recordingNotes.value || '',
         addToNotes: (text) => {
             const notes = recordingNotes.value ? `${recordingNotes.value.trimEnd()}\n\n${text}\n` : `${text}\n`;
             const editor = state.recordingMarkdownEditorInstance?.value;

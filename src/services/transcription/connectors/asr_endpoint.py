@@ -155,7 +155,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         params = self._build_params(request)
         if request.live:
             # Submitting and polling a job takes longer than the piece itself.
-            return self._transcribe_sync(request, {**params, 'word_timestamps': False})
+            return self._transcribe_sync(request, {**params, 'word_timestamps': params['diarize']})
         if self._async_jobs_enabled():
             capabilities = self._job_capabilities()
             if capabilities is not None:

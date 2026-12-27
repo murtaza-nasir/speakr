@@ -70,6 +70,10 @@ describe('lines', () => {
         expect(lines.map((l) => l.text)).toEqual(['One. Two.', 'Three.']);
         expect(lines[0]).toMatchObject({ id: 1, start: 0, end: 4 });
     });
+    it('starts a line when the speaker changes', () => {
+        const lines = addSegments([], [{ ...s(1, 0, 2, 'One.'), speaker: 'SPEAKER_00' }, { ...s(2, 2, 4, 'Two.'), speaker: 'SPEAKER_01' }]);
+        expect(lines.map((l) => l.speaker)).toEqual(['SPEAKER_00', 'SPEAKER_01']);
+    });
     it('starts a line when the last one is long', () => {
         expect(addSegments([], [s(1, 0, 2, 'a'.repeat(200)), s(2, 2, 4, 'b'.repeat(60))])).toHaveLength(2);
     });

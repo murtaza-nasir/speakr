@@ -40,6 +40,14 @@
     border-inline-start: var(--border-hairline) solid var(--border-primary);
 }
 .lt-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 var(--sp-4); border-bottom: var(--border-hairline) solid var(--border-primary); }
+.lt-head .lt-views { flex: none; margin: 0; }
+.lt-head .lt-views button { flex: none; padding-inline: var(--sp-4); }
+.lt-view { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.lt-chat__timeline { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4); }
+.lt-chat__timeline > * + * { margin-top: var(--sp-4); }
+.lt-chat__composer { padding: var(--sp-3) var(--sp-4); border-top: var(--border-hairline) solid var(--border-primary); }
+.lt-chat__empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-4); color: var(--text-muted); font-size: var(--fs-body); text-align: center; }
+.lt-chat__empty p { margin: 0; max-width: 34ch; }
 .lt-notice {
     display: flex;
     align-items: center;
@@ -57,6 +65,8 @@
 .lt-line { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; gap: var(--sp-2); margin-inline: calc(var(--sp-2) * -1); padding: var(--sp-2); border-radius: var(--radius-md); }
 .lt-line time { color: var(--text-muted); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; line-height: 1.75; }
 .lt-line p { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 1.6; text-align: start; overflow-wrap: anywhere; }
+.lt-speaker { display: block; color: var(--text-secondary); font-size: var(--fs-meta); font-weight: 600; line-height: 1.75; }
+.lt-line--found { background: var(--bg-tertiary); }
 .lt-add { width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; opacity: 0; }
 .lt-line:hover { background: var(--bg-tertiary); }
 .lt-line:hover .lt-add, .lt-add:focus-visible { opacity: 1; }
@@ -89,7 +99,10 @@
     .lt-on .lt-body { display: flex; }
     .lt-on .lt-body[data-tab="notes"] .lt-panel,
     .lt-on .lt-body[data-tab="text"] .lt-notes,
-    .lt-on .lt-body[data-tab="text"] .lt-peek { display: none; }
+    .lt-on .lt-body[data-tab="ask"] .lt-notes,
+    .lt-on .lt-body:not([data-tab="notes"]) .lt-peek,
+    .lt-head .lt-views { display: none; }
+    .lt-head { justify-content: flex-end; }
     .lt-on .lt-notes label { display: none; }
     .lt-panel { flex: 1; border: 0; }
     .lt-line p { font-size: 16px; }

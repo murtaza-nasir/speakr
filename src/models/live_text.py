@@ -23,6 +23,11 @@ class LiveText(db.Model):
     piece_count = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     last_seen_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+    # The voices heard so far, as JSON: {label: {"seconds", "sum"}}, the sum of
+    # the voice embeddings of the label. Removed with the draft.
+    voices = db.Column(db.Text, nullable=True)
+    # JSON {label: name} of the labels that match a saved voice profile.
+    speaker_names = db.Column(db.Text, nullable=True)
     # Set when the recording stops.
     ended_at = db.Column(db.DateTime, nullable=True)
 
@@ -41,8 +46,11 @@ class LiveTextSegment(db.Model):
     piece = db.Column(db.Integer, nullable=False)
     start_ms = db.Column(db.Integer, nullable=False)
     end_ms = db.Column(db.Integer, nullable=False)
+    # SPEAKER_00 and so on, the same label for one voice in all pieces; None
+    # when the voice is not known.
+    speaker = db.Column(db.String(50), nullable=True)
     text = db.Column(db.Text, nullable=False)
 
     def to_dict(self):
         return {'id': self.id, 'start_time': self.start_ms / 1000, 'end_time': self.end_ms / 1000,
-                'text': self.text}
+                'speaker': self.speaker, 'text': self.text}
