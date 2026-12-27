@@ -454,6 +454,8 @@ def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, 
     ("account.html", "account/main.js",
      "import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from '../modules/utils/meeting-bot.js';"),
     ("admin.html", "admin/main.js", "import * as AsrModels from '../modules/admin/asr-models.js';"),
+    ("inquire.html", "inquire/main.js",
+     "import { useNotifications, showToast, responseWithQuestion, folderMarkColor, useAssistantChat, useSearchIn, installPageShortcuts } from '../inquire-modules.js';"),
 ])
 def test_the_page_scripts_import_their_modules_statically(page, script, statement):
     """A module that cannot be fetched then fires "error" on the page's
@@ -474,6 +476,25 @@ def test_the_page_scripts_import_their_modules_statically(page, script, statemen
     assert text.index("{% include 'includes/loading_overlay.html' %}") < text.index(f"js_module_url('{script}')")
     assert "asrModelsModuleUrl" not in text and "meetingBotModuleUrl" not in text
     assert "window.t =" not in source  # no script or handler of the pages reads a global t
+
+
+def test_inquire_template_carries_only_bootstrap_json_and_its_module():
+    text = _read("inquire.html")
+    assert text.count("js_module_url('inquire/main.js')") == 1
+    match = re.search(r'<script type="application/json" id="inquire-bootstrap">(.*?)</script>', text, re.S)
+    assert match and "| tojson" in match.group(1)
+    assert "const { createApp, ref, reactive" not in text
+    assert "await import(" not in text
+
+
+def test_rendered_inquire_bootstrap_json_parses(english_client, monkeypatch):
+    import json
+    from src.api import inquire as inquire_api
+    monkeypatch.setattr(inquire_api, 'ENABLE_INQUIRE_MODE', True)
+    html = english_client.get("/inquire").get_data(as_text=True)
+    match = re.search(r'<script type="application/json" id="inquire-bootstrap">(.*?)</script>', html, re.S)
+    assert match, "inquire bootstrap"
+    assert json.loads(match.group(1)) == {"userLanguage": "en"}
 
 
 def test_the_sso_unlink_button_sends_nothing_without_the_page_script():

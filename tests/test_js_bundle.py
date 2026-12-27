@@ -56,8 +56,8 @@ META = {
             "entryPoint": "static/js/global-header.js",
             "imports": [{"path": "static/dist/chunks/chunk-DDDD4444.js", "kind": "import-statement"}],
         },
-        "static/dist/inquire-modules-FFFF6666.js": {
-            "entryPoint": "static/js/inquire-modules.js",
+        "static/dist/inquire/main-FFFF6666.js": {
+            "entryPoint": "static/js/inquire/main.js",
             "imports": [{"path": "static/dist/chunks/chunk-DDDD4444.js", "kind": "import-statement"}],
         },
         "static/dist/share-page-GGGG7777.js": {"entryPoint": "static/js/share-page.js", "imports": []},
@@ -82,7 +82,7 @@ PAGES = {
                ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js")],
     "/account": [("global-header.js", "dist/global-header-EEEE5555.js"),
                  ("account/main.js", "dist/account/main-LLLL1111.js")],
-    "/inquire": [("inquire-modules.js", "dist/inquire-modules-FFFF6666.js")],
+    "/inquire": [("inquire/main.js", "dist/inquire/main-FFFF6666.js")],
     "share": [("share-page.js", "dist/share-page-GGGG7777.js")],
 }
 SOURCE_MODULE_SCRIPT = re.compile(r'<script type="module" src="/static/js/')
