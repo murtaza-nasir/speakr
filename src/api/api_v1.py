@@ -55,8 +55,8 @@ from src.api.recordings import (
     ingest_uploaded_recording,
 )
 from src.services.storage import get_storage_service
-from src.utils.mime import (served_media_mime, recording_media_response,
-                            stale_media_redirect_response)
+from src.api.media_serving import recording_media_response, stale_media_redirect_response
+from src.utils.mime import served_media_mime
 from src.utils.token_auth import load_user_from_token_value
 from src.utils.localization import api_error, translate
 from src.utils.error_text import log_failure

@@ -29,8 +29,8 @@ from src.services.storage import get_storage_service
 from src.services.public_shares import (active_share, link_includes_attachments, link_is_https,
                                         public_attachments_enabled, public_sharing_enabled, public_url,
                                         user_can_share_publicly)
-from src.utils.mime import (served_media_mime, recording_media_response,
-                            stale_media_redirect_response)
+from src.api.media_serving import recording_media_response, stale_media_redirect_response
+from src.utils.mime import served_media_mime
 from src.utils.log_filters import loggable_error, loggable_locator
 from src.utils.localization import api_error, translate, request_language
 from src.utils.request_body import flag_fields, json_body, json_object_body

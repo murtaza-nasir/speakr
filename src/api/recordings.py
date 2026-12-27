@@ -64,8 +64,8 @@ from src.services.document import (
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
 from src.services.embeddings import process_recording_chunks
 from src.file_exporter import export_recording
-from src.utils.mime import (served_media_mime, recording_media_response,
-                            stale_media_redirect_response)
+from src.api.media_serving import recording_media_response, stale_media_redirect_response
+from src.utils.mime import served_media_mime
 from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
