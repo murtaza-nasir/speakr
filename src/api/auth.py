@@ -40,6 +40,12 @@ from src.auth.sso import (
     resolve_userinfo,
     update_user_profile_from_claims,
 )
+from src.auth.sso_native_codes import (
+    is_native_server_sso_allowed,
+    is_valid_native_redirect,
+    is_valid_pkce_challenge,
+    issue_native_sso_code,
+)
 from src.services.email import (
     is_email_verification_enabled,
     is_email_verification_required,
@@ -548,11 +554,6 @@ def sso_login():
         session.pop('sso_next', None)
     # "Remember me" on the sign-in page, as for a password sign-in (#437)
     session['sso_remember'] = request.args.get('remember') == '1'
-    from src.api.api_v1_parity import (
-        is_native_server_sso_allowed,
-        is_valid_native_redirect,
-        is_valid_pkce_challenge,
-    )
     native_challenge = request.args.get('native_challenge')
     native_redirect = request.args.get('native_redirect')
     if (is_native_server_sso_allowed()
@@ -706,12 +707,6 @@ def sso_callback():
         return redirect(url_for('auth.login'))
 
     if native_challenge and native_redirect and not link_user_id:
-        from src.api.api_v1_parity import (
-            is_native_server_sso_allowed,
-            is_valid_native_redirect,
-            is_valid_pkce_challenge,
-            issue_native_sso_code,
-        )
         if (is_native_server_sso_allowed()
                 and is_valid_pkce_challenge(native_challenge)
                 and is_valid_native_redirect(native_redirect)):

@@ -448,7 +448,7 @@ def test_v1_transcript_edit_notifications_jobs_templates_and_attachments(client)
 
 
 def test_downsample_spk1_peaks(tmp_path):
-    from src.api.api_v1_parity import _downsample_spk1_peaks
+    from src.services.waveform_peaks import _downsample_spk1_peaks
     header = json.dumps({'version': 1, 'duration': 10.0, 'levels': [{'rate': 10, 'length': 100, 'offset': 0}]}).encode('utf-8')
     pairs = b''.join(struct.pack('<bb', -64, 127) for _ in range(100))
     p = tmp_path / 'sample.bin'

@@ -5,19 +5,21 @@ Speakr's canonical web route handlers and services so there is one source of
 truth for permissions, validation, cascade rules, auto-exports, and audit logs.
 """
 
-import base64
-import hashlib
-import hmac
 import json
 import os
-import re
-import secrets
-import struct
-import time
 
 from flask import current_app, jsonify, request
 from flask_login import current_user, login_required
 
+# Native SSO codes live in src.auth.sso_native_codes. Re-exported here for
+# tests that import them from this module.
+from src.auth.sso_native_codes import (  # noqa: F401
+    _native_auth_dir,
+    consume_native_sso_code,
+    is_native_server_sso_allowed,
+    issue_native_sso_code,
+    is_valid_native_redirect,
+)
 from src.database import db
 from src.models import User
 from src.services import audit, recording_access
@@ -26,119 +28,6 @@ from src.services.storage import get_storage_service
 from src.utils import system_settings
 from src.utils.localization import api_error, translate
 from src.utils.request_body import is_db_id, json_object_body
-
-ALLOWED_NATIVE_REDIRECTS = frozenset({
-    'io.github.murtazanasir.speakr:/oauth2redirect',
-})
-
-_DEBUG_NATIVE_REDIRECT = 'io.github.murtazanasir.speakr.debug:/oauth2redirect'
-
-_PKCE_RE = re.compile(r'^[A-Za-z0-9_-]{43,128}$')
-
-
-def is_native_server_sso_allowed():
-    return os.environ.get('SSO_NATIVE_SERVER_FLOW', 'true').lower() != 'false'
-
-
-def is_valid_native_redirect(uri):
-    if not isinstance(uri, str):
-        return False
-    if uri in ALLOWED_NATIVE_REDIRECTS:
-        return True
-    if uri == _DEBUG_NATIVE_REDIRECT:
-        return os.environ.get('SSO_NATIVE_ALLOW_DEBUG_REDIRECT', 'false').lower() in ('true', '1', 'yes')
-    return False
-
-
-def is_valid_pkce_challenge(challenge):
-    return isinstance(challenge, str) and bool(_PKCE_RE.match(challenge))
-
-
-def _native_auth_dir():
-    base = current_app.config.get('UPLOAD_FOLDER') or '/tmp'
-    d = os.path.join(base, '_native_auth')
-    os.makedirs(d, mode=0o700, exist_ok=True)
-    try:
-        os.chmod(d, 0o700)
-    except OSError:
-        pass
-    return d
-
-
-def _purge_expired_codes(auth_dir, now):
-    try:
-        for name in os.listdir(auth_dir):
-            full = os.path.join(auth_dir, name)
-            try:
-                if now - os.path.getmtime(full) > 120:
-                    os.unlink(full)
-            except OSError:
-                pass
-    except OSError:
-        pass
-
-
-def issue_native_sso_code(user_id, code_challenge, redirect_uri, ttl_seconds=60):
-    """Store a single-use, PKCE-bound, 60-second code shared across workers."""
-    auth_dir = _native_auth_dir()
-    now = time.time()
-    _purge_expired_codes(auth_dir, now)
-    code = secrets.token_urlsafe(32)
-    digest = hashlib.sha256(code.encode('ascii')).hexdigest()
-    path = os.path.join(auth_dir, f'{digest}.json')
-    payload = json.dumps({
-        'user_id': int(user_id),
-        'code_challenge': code_challenge,
-        'redirect_uri': redirect_uri,
-        'expires_at': now + ttl_seconds,
-    }).encode('utf-8')
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(fd, payload)
-    finally:
-        os.close(fd)
-    return code
-
-
-def consume_native_sso_code(code, code_verifier, redirect_uri):
-    """Atomically consume a native SSO code and verify PKCE S256."""
-    if not isinstance(code, str) or not code or not isinstance(code_verifier, str) or not _PKCE_RE.match(code_verifier):
-        return None
-    if not is_valid_native_redirect(redirect_uri):
-        return None
-    auth_dir = _native_auth_dir()
-    digest = hashlib.sha256(code.encode('ascii')).hexdigest()
-    src_path = os.path.join(auth_dir, f'{digest}.json')
-    claimed_path = os.path.join(auth_dir, f'{digest}.used')
-    try:
-        os.rename(src_path, claimed_path)
-    except OSError:
-        return None
-    try:
-        with open(claimed_path, 'rb') as f:
-            data = json.loads(f.read().decode('utf-8'))
-    except Exception:
-        return None
-    finally:
-        try:
-            os.unlink(claimed_path)
-        except OSError:
-            pass
-    try:
-        expires_at = float(data.get('expires_at', 0))
-    except (AttributeError, TypeError, ValueError):
-        return None
-    if time.time() > expires_at:
-        return None
-    if not hmac.compare_digest(str(data.get('redirect_uri', '')), redirect_uri):
-        return None
-    computed = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
-    if not hmac.compare_digest(computed, str(data.get('code_challenge', ''))):
-        return None
-    try:
-        return int(data['user_id'])
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return None
 
 
 def _native_token_name(data):
@@ -230,42 +119,6 @@ def _issue_native_token_response(user, token_name, method, expires_in_days, scop
             'is_admin': bool(user.is_admin),
         },
     }), 201
-
-
-def _downsample_spk1_peaks(path, target_bars=64):
-    """Parse Speakr's SPK1 peaks file and downsample coarsest level to [0..1] floats."""
-    with open(path, 'rb') as f:
-        magic = f.read(4)
-        if magic != b'SPK1':
-            return None, None
-        hdr_len = struct.unpack('<I', f.read(4))[0]
-        header = json.loads(f.read(hdr_len).decode('utf-8'))
-        levels = header.get('levels') or []
-        if not levels:
-            return [], header.get('duration')
-        data_start = 8 + hdr_len
-        level = levels[-1]
-        length = int(level.get('length', 0))
-        offset = int(level.get('offset', 0))
-        if length <= 0:
-            return [], header.get('duration')
-        f.seek(data_start + offset)
-        raw = f.read(length * 2)
-    amps = []
-    for i in range(0, len(raw) - 1, 2):
-        lo, hi = struct.unpack_from('<bb', raw, i)
-        amps.append(max(abs(lo), abs(hi)) / 127.0)
-    if not amps:
-        return [], header.get('duration')
-    if len(amps) <= target_bars:
-        return [round(v, 3) for v in amps], header.get('duration')
-    step = len(amps) / float(target_bars)
-    out = []
-    for b in range(target_bars):
-        start = int(b * step)
-        end = max(start + 1, int((b + 1) * step))
-        out.append(round(max(amps[start:end]), 3))
-    return out, header.get('duration')
 
 
 PARITY_OPENAPI_PATHS = {
@@ -694,7 +547,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
     @login_required
     def v1_recording_peaks(recording_id):
         from src.api.recordings import _playable_recording
-        from src.services.waveform_peaks import get_peaks
+        from src.services.waveform_peaks import _downsample_spk1_peaks, get_peaks
         if not is_db_id(recording_id):
             return jsonify(api_error('recording_not_found')), 404
         recording = _playable_recording(recording_id)

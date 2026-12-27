@@ -186,10 +186,6 @@ REUSED = {
     "api_v1_parity.register_parity_routes": through(
         "src.api.api_v1",
         ("runs once at import; its routes are asked like every other", RULES + "test_every_route_succeeds_for_somebody")),
-    "api_v1_parity.issue_native_sso_code": through(
-        "src.api.auth:sso_callback",
-        ("gives a code for any user id; the caller has checked the identity, and the code opens nothing without "
-         "the verifier of the client that asked", "test_api_v1_parity.py::test_native_sso_pkce_exchange_security")),
     "events.delete_event": through(PARITY + "v1_delete_event", SHARED_ROWS, ONE_SCOPE),
     "folders.get_folders": through(API + "list_folders", OWN_LIST, ONE_SCOPE),
     "folders.create_folder": through(API + "create_folder", OWN_ROWS, OWN_WRITES, ONE_SCOPE),
