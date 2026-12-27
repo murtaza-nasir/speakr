@@ -274,18 +274,18 @@ Common use cases for live notes include capturing action items and deadlines dur
 
 ### Live Text
 
-When an administrator has enabled [live text](../admin-guide/system-settings.md#live-text), a draft of the spoken text is shown next to the notes while you record. The first text appears after about 10 to 20 seconds of speech.
+When an administrator has enabled [live text](../admin-guide/system-settings.md#live-text), a draft of the spoken text is shown next to the notes while you record. The first text is shown after about 10 to 20 seconds of speech.
 
 - Select the plus button of a line to copy the line with its time into the notes.
-- Scroll up to read earlier text. The **Latest text** button returns you to the newest line.
+- Scroll up to read earlier text. Select **Latest text** to return to the newest line.
 - Select **Hide** to turn live text off. No sound is sent for live text while the panel is hidden. The choice is saved in the browser.
 - On a phone, switch between **Notes**, **Live text** and **Ambrose** at the top. The newest words are also shown under the notes.
 
-**Speakers.** When the transcription service returns voice embeddings, the lines are labeled Speaker 1, Speaker 2 and so on. The name of a saved speaker is shown when automatic speaker labeling is turned on in your account and the voice matches a saved profile. A few seconds of clear speech are required for a match, and the name is then also shown on the earlier lines of this speaker. The labels are provisional: a short turn is often given to the person who spoke before or after.
+**Speakers.** When the transcription service returns voice embeddings, the lines are labeled Speaker 1, Speaker 2 and so on. The name of a saved speaker is shown when automatic speaker labeling is turned on in your account and the voice matches a saved profile. A few seconds of clear speech are required for a match. After a match, the name is also shown on the earlier lines of this speaker. The labels are provisional: a short turn is often assigned to the person who spoke before or after.
 
-**Ambrose.** Select **Ambrose** next to **Live text** to ask about what was said so far, for example "What did they say about the deadline?". The answer is based on the live text and your notes, and the sources open the matching lines. To start again, clear the chat with the eraser button. The chat is also deleted when the recording is uploaded or discarded.
+**Ambrose.** Select **Ambrose** next to **Live text** to ask about what was said so far, for example "What did they say about the deadline?". The answer is based on the live text and your notes. Select a source to open the matching line. To start again, clear the chat with the eraser button. The chat is also deleted when the recording is uploaded or discarded.
 
-After the upload, the recording is transcribed in full as usual, and the draft is deleted. An administrator can choose to [use the live text as the transcript](../admin-guide/system-settings.md#live-text-as-the-transcript) instead. Only missing parts are then transcribed after the upload. Copied lines stay in the notes. A problem with live text does not affect the recording.
+After the upload, the recording is transcribed in full as usual, and the draft is deleted. An administrator can choose to [use the live text as the transcript](../admin-guide/system-settings.md#live-text-as-the-transcript) instead. Only missing parts are then transcribed after the upload. Copied lines stay in the notes. The recording is not affected by problems with live text.
 
 ## Finalizing Your Recording
 

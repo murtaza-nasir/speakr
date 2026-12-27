@@ -1230,8 +1230,8 @@ GET /api/v1/live-text/{id}?since=0
 - `speaker` is a provisional label, or `null` when the voice is not known. `speakers` has the names of the labels that match a saved voice profile, for all segments of the recording.
 - An answer has at most 1000 segments. When `has_more` is `true`, repeat the request with `next_since`.
 - `ended` is `true` when the recording has stopped.
-- `404` with `"code": "live_text_not_found"`: the recording was uploaded or discarded, or the text has expired. After an upload, read the [transcript](#get-transcript) of the recording.
-- New text arrives about every 8 to 16 seconds, so a request every 10 seconds is sufficient.
+- `404` with `"code": "live_text_not_found"`: the recording was uploaded or discarded, or the text was deleted after a day. After an upload, read the [transcript](#get-transcript) of the recording.
+- New text is available about every 8 to 16 seconds. A request every 10 seconds is sufficient.
 
 ## Share Links
 

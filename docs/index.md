@@ -130,9 +130,9 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 !!! info "Version 0.12.18"
     - Live text: a draft of the spoken text can be shown while a recording is made in the browser. Questions about the recording so far can be asked in the Ambrose tab. An administrator can turn on live text with `ENABLE_LIVE_TEXT=true`.
-    - With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, and the recording is not transcribed a second time. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
+    - With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, without a second transcription of the recording. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
     - The live text of a running recording can be read through the API.
-    - New accounts can require approval by an administrator (`REGISTRATION_REQUIRES_APPROVAL=true`).
+    - Approval by an administrator can be required for new accounts (`REGISTRATION_REQUIRES_APPROVAL=true`).
 
 !!! info "Version 0.12.17"
     - Security: session cookies are now sent only over HTTPS when `APP_BASE_URL` is an https address. If users also sign in over plain HTTP, set `SESSION_COOKIE_SECURE=false` before the update.
