@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 import logging
+import uuid
 import wave
 from datetime import datetime
 
@@ -42,6 +43,12 @@ MIN_LEVEL = 0.0025
 MAX_NOISE = 0.004
 # Less sound than this in a gap is not speech (the browser's rule is 200 ms).
 MIN_GAP_SOUND_MS = 300
+# A quiet speaker can be below the level of the browser. More of such quiet
+# sound is needed for a gap, so that noise is not sent.
+QUIET_LEVEL = 0.0008
+MIN_QUIET_SOUND_MS = 1000
+# With more than this share in other languages, one language does not fit.
+MAX_OTHER_LANGUAGES = 0.15
 # Gaps closer together than this are sent as one.
 JOIN_GAPS_MS = 2000
 # One request for a gap is at most this long, and ends at a quiet place.
@@ -74,7 +81,11 @@ def attach(recording, live_id, length_ms):
     """Note in the open transaction that this live text is the one of the
     recording. An id that does not fit is ignored: the upload never fails
     because of live text."""
-    if not live_id or not isinstance(live_id, str) or not enabled():
+    if not enabled():
+        return False
+    try:
+        live_id = str(uuid.UUID(live_id))
+    except (TypeError, ValueError, AttributeError):
         return False
     try:
         length_ms = int(length_ms)
@@ -115,27 +126,51 @@ def from_live_text(recording, path, connector, request, job, count_usage):
         return None
 
 
+def is_waiting(recording_id):
+    """Whether a live text could give the transcript of the recording."""
+    return enabled() and LiveText.query.filter_by(recording_id=recording_id).first() is not None
+
+
 def _build(live, recording, path, connector, request, job, count_usage):
+    from src.services import budget
     from src.services.transcription import TranscriptionResponse, TranscriptionSegment
 
     def full(reason):
         logger.info(f"Recording {recording.id}: transcribed in full, not from the live text ({reason})")
 
-    recording_id, length_ms = recording.id, live.length_ms or 0
+    recording_id, user_id, live_id = recording.id, recording.user_id, live.id
     if live.settings_key != settings_key(connector, request.model, request.language, request.hotwords, request.prompt):
         return full('other settings')
+    db.session.commit()     # no connection is held while the service or the audio is asked
     if request.diarize and not connector.can_label_speakers():
         return full('the service cannot label speakers without transcribing')
-    covered = json.loads(live.covered) if live.covered else []
-    rows = [(row.start_ms, row.end_ms, row.text, json.loads(row.words) if row.words else None)
-            for row in LiveTextSegment.query.filter_by(live_text_id=live.id).order_by(LiveTextSegment.id)]
-    language = live.detected_language
-    db.session.commit()     # no connection is held while the audio is read
 
     levels, audio_ms = _levels(path, job)
+    # The last piece can still be at work until here. Its text and its place
+    # in `covered` are stored together, and text outside of the places read
+    # first is left out below, so nothing is in the transcript twice.
+    live = LiveText.query.filter_by(id=live_id).populate_existing().one()
+    by_language, length_ms = json.loads(live.covered or '{}'), live.length_ms or 0
+    stored = [(row.start_ms, row.end_ms, row.text, json.loads(row.words) if row.words else None)
+              for row in LiveTextSegment.query.filter_by(live_text_id=live_id).order_by(LiveTextSegment.id)]
+    db.session.commit()
     if abs(audio_ms - length_ms) > MAX_DRIFT_MS:
         return full(f'the audio has {audio_ms} ms, the live text {length_ms} ms')
-    gaps = missing(covered, _sound(levels), audio_ms)
+    limit = getattr(connector.specifications, 'max_duration_seconds', None)
+    if request.diarize and limit and audio_ms > limit * 1000:
+        return full(f'longer than one request to the service may be ({limit} s)')
+
+    # Text in another language than the rest is transcribed again: a short
+    # piece can be taken for the wrong language.
+    length = {name: sum(end - start for start, end in spans) for name, spans in by_language.items() if name}
+    language = request.language or max(length, key=length.get, default=None)
+    if length and sum(length.values()) - length[max(length, key=length.get)] > MAX_OTHER_LANGUAGES * sum(length.values()):
+        return full('several languages')
+    covered = sorted(map(tuple, by_language.get('', []) + (by_language.get(language, []) if length else [])))
+    rows = [row for row in stored if any(start <= (row[0] + row[1]) / 2 <= end for start, end in covered)]
+    request = dataclasses.replace(request, language=language)
+
+    gaps = missing(covered, _sound(levels), audio_ms, _sound(levels, QUIET_LEVEL, 1.6))
     missing_ms = sum(end - start for start, end in gaps)
     if missing_ms > MAX_MISSING_SHARE * audio_ms:
         return full(f'{missing_ms} of {audio_ms} ms are missing')
@@ -143,14 +178,17 @@ def _build(live, recording, path, connector, request, job, count_usage):
     for start, end in gaps:
         for begin, stop in _parts(start, end, levels):
             job.check_cancel()
+            budget.enforce_budget(user_id, budget.TRANSCRIPTION)
+            db.session.commit()
             answer = connector.transcribe(_gap_request(request, path, begin, stop))
             count_usage((stop - begin) / 1000)
+            db.session.commit()     # it reads the usage again
             rows += _rows(answer, begin, stop)
     rows.sort(key=lambda row: row[0])
     if not rows:
         return full('no text')
 
-    response = TranscriptionResponse(text=' '.join(row[2] for row in rows), language=request.language or language,
+    response = TranscriptionResponse(text=joined_text([row[2] for row in rows]), language=language,
                                      provider=connector.PROVIDER_NAME, model=request.model or '')
     if request.diarize:
         job.check_cancel()
@@ -187,23 +225,26 @@ def _levels(path, job):
         at += DECODE_SECONDS
 
 
-def _sound(levels):
+def _sound(levels, least=MIN_LEVEL, times=2.5):
     """Whether each block has sound: the rule of the browser, with the noise of the room followed."""
     out, noise = np.zeros(len(levels), dtype=bool), MAX_NOISE
     for i, level in enumerate(levels):
         noise = max(level, 1e-5) if level < noise else min(MAX_NOISE, noise * 1.001)
-        out[i] = level > max(MIN_LEVEL, noise * 2.5)
+        out[i] = level > max(least, noise * times)
     return out
 
 
-def missing(covered, sound, length_ms):
-    """[(start, end)] in ms of the parts with sound that no piece covers."""
+def missing(covered, sound, length_ms, quiet=None):
+    """[(start, end)] in ms of the parts with sound that no piece covers.
+    quiet is the same as sound, with a rule that also takes quiet sound."""
     gaps, at = [], 0
     for start, end in sorted(map(tuple, covered)) + [(length_ms, length_ms)]:
         if start > at:
             first, last = at // 20, min(-(-start // 20), len(sound))
             heard = np.flatnonzero(sound[first:last])
-            if len(heard) * 20 >= MIN_GAP_SOUND_MS:
+            faint = heard if quiet is None else np.flatnonzero(quiet[first:last])
+            if len(heard) * 20 >= MIN_GAP_SOUND_MS or len(faint) * 20 >= MIN_QUIET_SOUND_MS:
+                heard = np.union1d(heard, faint).astype(int)
                 # A little silence is kept around the sound.
                 gaps.append((max(at, (first + int(heard[0])) * 20 - 300),
                              min(start, (first + int(heard[-1]) + 1) * 20 + 300)))
@@ -253,6 +294,35 @@ def _rows(response, begin, stop):
             for index, start, end, _, text in _texts(response, stop - begin)]
 
 
+def joined_text(parts):
+    """The parts as one text, with a space between them unless the writing has none (Chinese, Japanese)."""
+    text = ''
+    for part in filter(None, (part.strip() for part in parts)):
+        text += part if not text or (_no_spaces(text[-1]) and _no_spaces(part[0])) else ' ' + part
+    return text
+
+
+def _no_spaces(character):
+    code = ord(character)
+    return 0x2E80 <= code <= 0x9FFF or 0xF900 <= code <= 0xFAFF or 0xFF00 <= code <= 0xFFEF or 0x20000 <= code <= 0x3FFFF
+
+
+def _said(text, runs):
+    """The part of the text that each run of words has, with its own spaces."""
+    starts, at = [], 0
+    for words in runs:
+        found = None
+        for word in words:
+            place = text.find(word, at)
+            if place < 0:
+                return [joined_text(words) for words in runs]
+            found = place if found is None else found
+            at = place + len(word)
+        starts.append(found)
+    starts[0] = 0
+    return [text[start:end].strip() for start, end in zip(starts, starts[1:] + [len(text)])]
+
+
 def with_speakers(rows, turns):
     """Segments with the speaker of the turn each word is in.
 
@@ -288,7 +358,7 @@ def with_speakers(rows, turns):
                 run[-1][3].append(word)
             else:
                 run.append([speaker, a, b, [word]])
-        for speaker, a, b, said in run:
-            segments.append(TranscriptionSegment(text=' '.join(w.strip() for w in said), speaker=speaker,
+        for (speaker, a, b, _), said in zip(run, _said(text, [[w.strip() for w in item[3]] for item in run]) if run else []):
+            segments.append(TranscriptionSegment(text=said, speaker=speaker,
                                                  start_time=a / 1000, end_time=b / 1000))
     return segments

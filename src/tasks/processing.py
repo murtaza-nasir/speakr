@@ -2185,10 +2185,15 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
             # Refused when the monthly transcription budget is used up
             # (src/services/budget.py); a warning is logged there.
+            # A live text that was counted already can still give the transcript.
+            from src.services import live_transcript
+            over_budget = None
             try:
                 budget.enforce_budget(recording.user_id, budget.TRANSCRIPTION)
             except budget.TranscriptionBudgetExceeded as exceeded:
-                return _fail_without_retry(recording, sanitize_error_message(exceeded.message))
+                over_budget = exceeded.message
+                if not live_transcript.is_waiting(recording_id):
+                    return _fail_without_retry(recording, sanitize_error_message(over_budget))
 
             # Handle video extraction (keep existing logic)
             actual_filepath = filepath
@@ -2452,8 +2457,6 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
             # A recording with live text is not transcribed again when the text
             # can be used (live_text_as_transcript, src/services/live_transcript.py).
-            from src.services import live_transcript
-
             def count_live_gap(seconds):
                 transcription_tracker.record_usage(
                     user_id=recording.user_id, connector_type=connector_name,
@@ -2470,6 +2473,9 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                 job, count_live_gap)
             if kept is not None:
                 should_chunk = False
+            elif over_budget:
+                _remove_derived_temp_files(filepath, converted_filepath, audio_filepath)
+                return _fail_without_retry(recording, sanitize_error_message(over_budget))
             for attempt in range(max_attempts):
                 try:
                     segmented = False

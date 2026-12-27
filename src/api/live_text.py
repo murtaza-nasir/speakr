@@ -24,6 +24,7 @@ live_text_bp = Blueprint('live_text', __name__)
 FAILURE_STATUS = {'live_text_budget_used': 403, 'live_text_timeout': 504}
 MAX_NOTES_CHARS = 200_000
 MAX_HINT_CHARS = 10_000
+MAX_MODEL_CHARS = 255
 MAX_TAGS = 50
 
 
@@ -51,7 +52,8 @@ def start_live_text():
     for name, value in options.items():
         if value is not None and not isinstance(value, str):
             return jsonify(api_error('field_must_be_string', field=name)), 400
-        if value and len(value) > MAX_HINT_CHARS:
+        if value and (len(value) > (MAX_MODEL_CHARS if name == 'transcription_model' else MAX_HINT_CHARS)
+                      or '\0' in value):
             return jsonify(api_error('live_text_invalid_options')), 400
     tag_ids, folder_id = data.get('tag_ids') or [], data.get('folder_id')
     if not isinstance(tag_ids, list) or len(tag_ids) > MAX_TAGS or not all(is_db_id(i) for i in tag_ids) \

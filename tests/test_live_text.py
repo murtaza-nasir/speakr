@@ -639,7 +639,7 @@ def test_the_settings_of_the_recording_are_used(world, service):
 
 
 @pytest.mark.parametrize("body", [
-    {"hotwords": 5}, {"initial_prompt": ["x"]}, {"hotwords": "x" * 10001}, {"tag_ids": "1"}, {"tag_ids": [True]},
+    {"hotwords": 5}, {"initial_prompt": ["x"]}, {"hotwords": "x" * 10001}, {"hotwords": "a\0b"}, {"transcription_model": "x" * 256}, {"tag_ids": "1"}, {"tag_ids": [True]},
     {"tag_ids": [2 ** 70]}, {"tag_ids": [1] * 51}, {"folder_id": "x"}, {"folder_id": 2 ** 70}])
 def test_wrong_options_are_refused(world, service, body):
     assert client_of(world).post("/live-text", json=body).status_code == 400
@@ -669,8 +669,8 @@ def test_words_and_the_transcribed_time_are_stored_when_the_text_is_kept(world, 
     assert service.requests[0].word_times is True
     with app.app_context():
         live = db.session.get(LiveText, answer["id"])
-        assert json.loads(live.covered) == [[0, 4000], [9000, 11000]]
-        assert live.detected_language == "en" and len(live.settings_key) == 64
+        assert json.loads(live.covered) == {"en": [[0, 4000], [9000, 11000]]}
+        assert len(live.settings_key) == 64
         assert json.loads(live.segments[1].words) == [[2500, 2900, "Hello"], [2900, 2900, "7"], [3000, 3500, "there."]]
 
 
@@ -707,3 +707,25 @@ def test_finalize_names_the_live_text_of_the_recording(world, service):
         assert db.session.get(LiveText, live) is None
         db.session.delete(db.session.get(RecordingSession, session))
         db.session.commit()
+
+
+def test_a_clear_language_is_sent_with_the_next_pieces(world, service):
+    """Only while the text is kept: a short piece can be taken for another language."""
+    service.settings["live_text_as_transcript"] = True
+    client = client_of(world)
+    live, real, answers = start(client), service.transcribe, iter(["en", "en", "cy", "en", "en"])
+    with patch.object(service, "transcribe", side_effect=lambda r: SimpleNamespace(
+            **vars(real(r)), language=r.language or next(answers))):
+        for n in range(5):
+            send(client, live, n + 1, wav(20), start_ms=n * 20000)
+    # Two pieces are 40 s of English; the third one no longer needs a guess.
+    assert [r.language for r in service.requests] == [None, None, "en", "en", "en"]
+    with app.app_context():
+        assert json.loads(db.session.get(LiveText, live).covered) == {"en": [[0, 100000]]}
+
+
+@pytest.mark.parametrize("covered, language", [
+    ({}, None), ({"": [[0, 90000]]}, None), ({"en": [[0, 39000]]}, None), ({"en": [[0, 60000]], "de": [[60000, 90000]]}, None),
+    ({"en": [[0, 80000]], "de": [[80000, 90000]]}, "en")])
+def test_when_a_language_is_clear(covered, language):
+    assert live_text.clear_language(covered) == language

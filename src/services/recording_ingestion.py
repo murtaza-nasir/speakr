@@ -83,6 +83,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from src.database import db
+from src.utils.error_text import describe_error
 from src.models import (
     Folder, ProcessingJob, Recording, SystemSetting, Tag,
 )
@@ -2126,8 +2127,13 @@ def ingest(
         # A trimmed recording has other times than its live text.
         if not trim_params:
             from src.services.live_transcript import attach
-            if attach(recording, form.get('live_text_id'), form.get('live_text_ms')):
-                db.session.commit()
+            try:
+                if attach(recording, form.get('live_text_id'), form.get('live_text_ms')):
+                    db.session.commit()
+            except Exception as live_error:
+                # The recording is stored and is transcribed in full.
+                db.session.rollback()
+                _logger().warning(f"Live text not used for recording {recording.id}: {describe_error(live_error)}")
 
         # A cancel that arrived while the file was converted and stored: the
         # recording goes before a job is queued or a webhook is sent.

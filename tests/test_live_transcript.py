@@ -100,7 +100,7 @@ def make(world, settings, tmp_path):
         db.session.add(recording)
         db.session.flush()
         live = LiveText(user_id=world['owner'], recording_id=recording.id, language=language,
-                        covered=json.dumps(covered),
+                        covered=json.dumps(covered if isinstance(covered, dict) else {'': covered}),
                         length_ms=round(len(samples) / RATE * 1000) if length_ms is None else length_ms,
                         settings_key=key or live_transcript.settings_key(service, None, 'en', None, None))
         db.session.add(live)
@@ -150,7 +150,8 @@ def test_only_the_missing_sound_is_sent_and_its_text_is_put_in_place(make):
 
 def test_silence_that_was_left_out_is_not_sent(make):
     recording, path, service, request = make(
-        sound((8, True), (30, False), (8, True)), [[0, 8100], [37900, 46000]], ROWS)
+        sound((8, True), (30, False), (8, True)), [[0, 8100], [37900, 46000]],
+        [(0, 8000, 'one two'), (38000, 45000, 'three')])
     assert run(recording, path, service, request)[0].text == 'one two three'
     assert service.requests == []
 
@@ -270,3 +271,87 @@ def test_the_job_stores_the_live_text_and_counts_only_the_missing_part(make, wor
     assert after - before == 4 and len(service.requests) == 1
     TranscriptionUsage.query.filter_by(user_id=world['owner']).delete()
     db.session.commit()
+
+
+@pytest.mark.parametrize('text, words, expected', [
+    ('今天开会。好的。', '今 天 开 会 。 好 的 。'.split(), ['今天开会。', '好的。']),
+    ('Hello  there. Yes, "ok".', ['Hello', 'there.', 'Yes,', '"ok".'], ['Hello  there.', 'Yes, "ok".']),
+    ('other text', ['今', '天', '好', '的'], ['今天', '好的'])], ids=['chinese', 'spaces', 'words not in the text'])
+def test_the_text_keeps_its_own_spaces(text, words, expected):
+    """WhisperX returns every Chinese and Japanese character as a word."""
+    half = len(words) // 2 if len(words) < 8 else 5
+    times = [[i * 100 + (1000 if i >= half else 0), i * 100 + 90 + (1000 if i >= half else 0), w] for i, w in enumerate(words)]
+    found = live_transcript.with_speakers([(0, 3000, text, times)], turns(
+        (0, half / 10, 'A'), (half / 10 + 1, 3, 'B')).segments)
+    assert [(s.speaker, s.text) for s in found] == list(zip('AB', expected))
+
+
+def test_texts_are_joined_without_a_space_in_chinese():
+    assert live_transcript.joined_text(['今天。', ' 好的', 'OK', '', 'yes']) == '今天。好的 OK yes'
+
+
+def test_a_piece_stored_while_the_worker_reads_is_not_in_the_transcript_twice(make):
+    """Its text was seen, but not yet its place: the place is transcribed again and the text is left out."""
+    recording, path, service, request = make(sound((18, True)), [[0, 10000]],
+                                             [(0, 9000, 'first'), (10500, 17000, 'second')])
+    assert run(recording, path, service, request)[0].text == 'first late words'
+
+
+def test_a_quiet_speaker_who_was_left_out_by_the_browser_is_transcribed(make):
+    samples = sound((10, True), (12, False), (10, True))
+    rng = np.random.default_rng(2)
+    samples[13 * RATE:18 * RATE] = rng.normal(0, 0.0018, 5 * RATE)
+    recording, path, service, request = make(samples, [[0, 10000], [22000, 32000]], ROWS)
+    response, _ = run(recording, path, service, request)
+    ((_, seconds),) = service.requests
+    assert seconds == pytest.approx(5.6, abs=0.2) and 'late words' in response.text
+
+
+def test_a_piece_in_another_language_is_transcribed_again(make):
+    recording, path, service, request = make(
+        sound((60, True)), {'en': [[0, 30000], [36000, 60000]], 'cy': [[30000, 36000]]},
+        [(0, 29000, 'one'), (30000, 36000, 'wrong'), (36000, 59000, 'two')])
+    request.language = None
+    with patch.object(live_transcript, 'settings_key', side_effect=lambda *a: LiveText.query.one().settings_key):
+        response, _ = run(recording, path, service, request)
+    assert response.text == 'one late words two' and response.language == 'en'
+    assert service.requests[0][0].language == 'en'
+
+
+def test_two_languages_are_transcribed_in_full(make):
+    recording, path, service, request = make(
+        sound((60, True)), {'en': [[0, 30000]], 'de': [[30000, 60000]]}, [(0, 29000, 'one'), (30000, 59000, 'zwei')])
+    request.language = None
+    with patch.object(live_transcript, 'settings_key', side_effect=lambda *a: LiveText.query.one().settings_key):
+        assert run(recording, path, service, request)[0] is None
+
+
+def test_a_recording_longer_than_the_service_takes_is_not_sent_for_speakers(make):
+    from src.services.transcription.base import ConnectorSpecifications
+    recording, path, service, request = make(sound((18, True)), [[0, 18000]], ROWS, diarize=True)
+    service.turns = turns((0, 18, 'SPEAKER_00'))
+    assert run(recording, path, service, request)[0] is not None
+    service.SPECIFICATIONS = ConnectorSpecifications(max_duration_seconds=10)
+    assert run(recording, path, service, request)[0] is None
+
+
+def job(recording, path, service):
+    from src.tasks import processing
+    with patch.object(processing, '_resolve_transcription_connector', return_value=(service, None)), \
+            patch.object(processing, 'generate_title_task'), \
+            patch.object(processing, '_auto_summary_decision', return_value=(False, 'test')):
+        processing.transcribe_with_connector(app.app_context(), recording.id, path, 'a.wav', datetime.utcnow(),
+                                             mime_type='audio/wav', language='en', diarize=False)
+    db.session.expire_all()
+    return recording
+
+
+@pytest.mark.parametrize('covered, status, text', [([[0, 18000]], None, 'one two three'), ([[0, 9000]], 'FAILED', None)],
+                         ids=['complete', 'incomplete'])
+def test_a_complete_live_text_is_used_when_the_pieces_used_up_the_budget(make, covered, status, text):
+    from src.services import budget
+    recording, path, service, _ = make(sound((18, True)), covered, ROWS)
+    with patch.object(budget, 'check_budget', return_value=(False, 100, 'used up')):
+        recording = job(recording, path, service)
+    assert recording.transcription == text and service.requests == []
+    assert status is None or recording.status == status

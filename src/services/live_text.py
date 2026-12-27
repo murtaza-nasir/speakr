@@ -51,9 +51,10 @@ MIN_VOICE_SECONDS = 3
 MAX_VOICES = 30
 # Voices of two pieces that are at least this similar are one person. In
 # meetings with a known transcript, two pieces of 8 to 16 seconds had a
-# similarity of 0.5 to 0.8 for one person, and below 0.3 for two people. The
+# similarity of 0.5 to 0.8 for one person, and mostly below 0.3 for two. The
 # limit for the long chunks of a file (0.70) gave one person many labels.
 SAME_VOICE_SIMILARITY = 0.45
+CLEAR_LANGUAGE_SECONDS = 40
 # A recorder without a request for this long is taken as closed.
 IDLE_MINUTES = 10
 # A user can have this many running at once (two browsers, for example).
@@ -195,6 +196,7 @@ def _add_piece(live_id, number, data, seconds, start_ms):
     if live is None:
         return None
     user_id, language, hotwords, prompt = live.user_id, live.language, live.hotwords, live.initial_prompt
+    kept = live_transcript.enabled()
     budget.enforce_budget(user_id, budget.TRANSCRIPTION)
     # As the worker chooses it for the recording.
     from src.tasks.processing import _resolve_transcription_connector
@@ -204,13 +206,15 @@ def _add_piece(live_id, number, data, seconds, start_ms):
     if connector is None:
         raise TranscriptionNotConfigured()
     with_speakers = has_voices(connector)
-    kept = live_transcript.enabled()
     key = live_transcript.settings_key(connector, model, language, hotwords, prompt)
+    # A short piece can be taken for another language, so a transcript gets
+    # the language of the pieces before as soon as that one is clear.
+    sent_language = language or (clear_language(json.loads(live.covered or '{}')) if kept else None)
     db.session.commit()
 
     try:
         response = _transcribe(connector, TranscriptionRequest(
-            audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=language,
+            audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=sent_language,
             hotwords=hotwords, prompt=prompt, diarize=with_speakers, model=model or None, live=True,
             word_times=kept))
     except PieceTimeout:
@@ -239,10 +243,11 @@ def _add_piece(live_id, number, data, seconds, start_ms):
                 for index, begin, end, speaker, text in _texts(response, length_ms)]
         db.session.add_all(rows)
         live = LiveText.query.filter_by(id=live_id).populate_existing().one()
-        live.covered = json.dumps(_with_span(json.loads(live.covered) if live.covered else [],
-                                             start_ms, start_ms + length_ms))
+        heard = '' if language else sent_language or normalize_language_code(getattr(response, 'language', None)) or ''
+        covered = json.loads(live.covered or '{}')
+        covered[heard] = _with_span(covered.get(heard, []), start_ms, start_ms + length_ms)
+        live.covered = json.dumps(covered)
         live.settings_key = key if live.settings_key in (None, key) else 'mixed'
-        live.detected_language = live.detected_language or normalize_language_code(getattr(response, 'language', None))
     db.session.commit()
     return rows if claimed else None
 
@@ -352,6 +357,13 @@ def _label_voices(live_id, response):
 def names_of(live):
     """{label: name} of the voices that match a saved voice profile."""
     return json.loads(live.speaker_names) if live.speaker_names else {}
+
+
+def clear_language(covered):
+    """The language of at least CLEAR_LANGUAGE_SECONDS and three quarters of the text, or None."""
+    seconds = {name: sum(end - start for start, end in spans) / 1000 for name, spans in covered.items()}
+    best = max(seconds, key=seconds.get, default='')
+    return best if best and seconds[best] >= max(CLEAR_LANGUAGE_SECONDS, 0.75 * sum(seconds.values())) else None
 
 
 def _with_span(spans, start, end):

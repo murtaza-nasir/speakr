@@ -29,8 +29,8 @@ class LiveText(db.Model):
     # The digest of these and of the service (live_transcript.settings_key),
     # 'mixed' when the service changed between two pieces.
     settings_key = db.Column(db.String(64), nullable=True)
-    detected_language = db.Column(db.String(20), nullable=True)
-    # JSON [[start, end], ...] in ms: the sound that was transcribed.
+    # JSON {language: [[start, end], ...]} in ms: the sound that was
+    # transcribed, by the language the service detected ('' without one).
     covered = db.Column(db.Text, nullable=True)
     # The highest piece number received. Pieces are numbered from 1.
     piece_count = db.Column(db.Integer, nullable=False, default=0)
