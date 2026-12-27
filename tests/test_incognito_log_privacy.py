@@ -24,7 +24,6 @@ import os
 import shutil
 import sys
 import tempfile
-import threading
 import uuid
 import wave
 from unittest.mock import patch
@@ -718,18 +717,3 @@ def test_describe_error_never_holds_the_message():
     assert il.describe_error(Odd(TRANSCRIPT)) == f"Odd length={len(TRANSCRIPT)}"
     assert il.describe_error(ValueError()) == "ValueError length=0"
     assert il.short_code("en") == "en" and il.short_code(TRANSCRIPT) == "other" and il.short_code(None) == ""
-
-
-def test_context_is_carried_into_a_thread_only_when_asked(log):
-    seen = {}
-
-    def work(key):
-        seen[key] = il.incognito_active()
-
-    with il.incognito_context():
-        plain = threading.Thread(target=work, args=("plain",))
-        carried = threading.Thread(target=il.carry_context(work), args=("carried",))
-        plain.start(), carried.start()
-        plain.join(), carried.join()
-    assert seen == {"plain": False, "carried": True}
-    assert not il.incognito_active()

@@ -45,6 +45,21 @@ USE_NEW_TRANSCRIPTION_ARCHITECTURE = os.environ.get(
 ).lower() == 'true'
 
 USE_ASR_ENDPOINT = os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
+
+
+def legacy_asr_endpoint(use_asr_endpoint=None, use_new_transcription_architecture=None):
+    """Whether the deprecated endpoint flag decides, given the caller's bindings.
+
+    Sites pass their own flag values explicitly; omitted arguments read the
+    module globals here at call time.
+    """
+    if use_asr_endpoint is None:
+        use_asr_endpoint = USE_ASR_ENDPOINT
+    if use_new_transcription_architecture is None:
+        use_new_transcription_architecture = USE_NEW_TRANSCRIPTION_ARCHITECTURE
+    return use_asr_endpoint and not use_new_transcription_architecture
+
+
 ASR_BASE_URL = os.environ.get('ASR_BASE_URL')
 if ASR_BASE_URL:
     ASR_BASE_URL = ASR_BASE_URL.split('#')[0].strip()

@@ -3665,6 +3665,7 @@ def get_transcription_info():
     from src.config.app_config import (
         USE_NEW_TRANSCRIPTION_ARCHITECTURE,
         USE_ASR_ENDPOINT,
+        legacy_asr_endpoint,
     )
 
     connector_name = None
@@ -3672,7 +3673,7 @@ def get_transcription_info():
     default_profile = None
     # Without a connector the provider capabilities are off. The deprecated
     # flag decides only with USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
-    legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+    legacy_asr = legacy_asr_endpoint(USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE)
     capabilities = {
         'diarization': legacy_asr,
         'speaker_count_control': legacy_asr,

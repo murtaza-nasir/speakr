@@ -160,20 +160,6 @@ def encode_peaks(levels, duration):
     return MAGIC + struct.pack('<I', len(header)) + header + b''.join(blocks)
 
 
-def decode_peaks(data):
-    """A peaks file as {'duration', 'levels': [{'rate', 'min', 'max'}]} (for tests and tools)."""
-    if data[:4] != MAGIC:
-        raise PeaksError('not a peaks file')
-    (length,) = struct.unpack('<I', data[4:8])
-    header = json.loads(data[8:8 + length].decode('utf-8'))
-    start = 8 + length
-    levels = []
-    for level in header['levels']:
-        pairs = np.frombuffer(data, dtype=np.int8, count=level['length'] * 2, offset=start + level['offset'])
-        levels.append({'rate': level['rate'], 'min': pairs[0::2], 'max': pairs[1::2]})
-    return {'duration': header['duration'], 'levels': levels}
-
-
 def _pcm_chunks(process):
     size = CHUNK_BUCKETS * SAMPLES_PER_BUCKET * 2
     while True:

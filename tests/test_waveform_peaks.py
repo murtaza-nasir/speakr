@@ -17,6 +17,7 @@ Covered here:
   - an UPLOAD_FOLDER that cannot be written: 204, one warning, no decoding.
 """
 
+import json
 import math
 import os
 import shutil
@@ -47,6 +48,20 @@ PARTS = ((5, 0.0), (10, 0.9), (10, 0.45), (5, 0.0))
 SECONDS = sum(seconds for seconds, _ in PARTS)
 
 
+def _decode_peaks_for_test(data):
+    """A peaks file as {'duration', 'levels': [{'rate', 'min', 'max'}]}."""
+    if data[:4] != peaks.MAGIC:
+        raise peaks.PeaksError('not a peaks file')
+    (length,) = struct.unpack('<I', data[4:8])
+    header = json.loads(data[8:8 + length].decode('utf-8'))
+    start = 8 + length
+    levels = []
+    for level in header['levels']:
+        pairs = np.frombuffer(data, dtype=np.int8, count=level['length'] * 2, offset=start + level['offset'])
+        levels.append({'rate': level['rate'], 'min': pairs[0::2], 'max': pairs[1::2]})
+    return {'duration': header['duration'], 'levels': levels}
+
+
 def write_wav(path, parts=PARTS, rate=RATE):
     frames = bytearray()
     n = 0
@@ -67,7 +82,7 @@ def write_wav(path, parts=PARTS, rate=RATE):
 def test_peaks_of_a_generated_wav_have_the_shape_of_the_audio(tmp_path):
     audio = str(tmp_path / "shape.wav")
     write_wav(audio)
-    decoded = peaks.decode_peaks(peaks.compute_peaks(audio))
+    decoded = _decode_peaks_for_test(peaks.compute_peaks(audio))
 
     assert decoded["duration"] == pytest.approx(SECONDS, abs=0.05)
     base = decoded["levels"][0]
@@ -123,7 +138,7 @@ def test_a_very_long_recording_gets_a_coarser_base_level():
     assert rate == 25 and len(high) == 2500                              # every four buckets joined
     assert high.max() == 127 and high[1250] == 127                       # scaled to the loudest sample
     assert [len(level[1]) for level in levels] == [2500, 625]
-    decoded = peaks.decode_peaks(peaks.encode_peaks(levels, 100.0))
+    decoded = _decode_peaks_for_test(peaks.encode_peaks(levels, 100.0))
     assert decoded["duration"] == 100.0
     assert np.array_equal(decoded["levels"][1]["max"], levels[1][2])
 
@@ -204,7 +219,7 @@ def test_the_owner_gets_the_peaks(scene):
     assert response.status_code == 200
     assert response.mimetype == "application/octet-stream"
     assert "private" in response.headers["Cache-Control"]
-    decoded = peaks.decode_peaks(response.data)
+    decoded = _decode_peaks_for_test(response.data)
     assert decoded["duration"] == pytest.approx(SECONDS, abs=0.05)
     assert decoded["levels"][0]["max"][1000] >= 120
     assert len(_cache_files(scene["id"])) == 1
@@ -272,7 +287,7 @@ def test_peaks_are_computed_once_and_again_when_the_audio_changes(scene):
         write_wav(scene["audio"], parts=((2, 0.5), (2, 0.0)))
         changed = _wait_for_ready(client, scene["url"])
         assert changed.status_code == 200 and len(calls) == 2
-        assert peaks.decode_peaks(changed.data)["duration"] == pytest.approx(4, abs=0.05)
+        assert _decode_peaks_for_test(changed.data)["duration"] == pytest.approx(4, abs=0.05)
         after = _cache_files(scene["id"])
         assert len(after) == 1 and after != before
         assert changed.headers.get("ETag") != etag

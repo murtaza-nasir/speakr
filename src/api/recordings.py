@@ -38,7 +38,7 @@ from src.utils.request_body import (clean_fields, flag_fields, id_args_error, js
 from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
 from werkzeug.exceptions import HTTPException
 from src.config import settings_spec
-from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE
+from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE, legacy_asr_endpoint
 
 
 # Model validation + the full default-resolution chain live in
@@ -1238,7 +1238,7 @@ def index(recording_id=None, label_name=None):
     # System settings, else the environment. Without a connector every
     # capability is off. The deprecated flag decides only with
     # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
-    legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+    legacy_asr = legacy_asr_endpoint(USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE)
     connector_supports_diarization = legacy_asr
     connector_supports_speaker_count = legacy_asr  # ASR endpoint supports min/max speakers
     connector_supports_exact_speaker_count = False  # Exact-N connectors (openasr) declare it (#362)

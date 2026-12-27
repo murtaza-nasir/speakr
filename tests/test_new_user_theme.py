@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app, db  # noqa: E402
 from src.models import SystemSetting, User  # noqa: E402
 from src.config import ui_themes  # noqa: E402
+from src.services import user_defaults  # noqa: E402
 from src.api import auth as auth_mod  # noqa: E402
 from src.auth import sso  # noqa: E402
 
@@ -291,10 +292,9 @@ def test_the_player_error_exists_in_every_locale():
         assert "{{positions}}" in data["server"]["apiError"]["invalid_default_audio_player_position"], name
 
 
-def test_the_old_helper_name_applies_every_default():
-    assert ui_themes.apply_new_user_theme is ui_themes.apply_new_user_defaults
+def test_apply_new_user_defaults_applies_every_default():
     with app.app_context():
-        u = ui_themes.apply_new_user_theme(User(username="x", email="x@local.test"))
+        u = user_defaults.apply_new_user_defaults(User(username="x", email="x@local.test"))
     assert (u.ui_theme, u.theme_color_scheme, u.audio_player_position) == ("cards", "emerald", "top")
 
 
@@ -444,8 +444,7 @@ def test_the_interactive_admin_script_writes_the_defaults():
 
 
 def test_every_user_construction_applies_the_defaults():
-    """A new place that creates accounts has to call apply_new_user_defaults
-    (or its earlier name apply_new_user_theme)."""
+    """A new place that creates accounts has to call apply_new_user_defaults."""
     missing = []
     for top in ("src", "scripts"):
         for dirpath, _, files in os.walk(os.path.join(ROOT, top)):
@@ -454,7 +453,7 @@ def test_every_user_construction_applies_the_defaults():
                     continue
                 path = os.path.join(dirpath, name)
                 text = open(path, encoding="utf-8").read()
-                if re.search(r"(?<![\w.])User\(", text) and not re.search(r"apply_new_user_(defaults|theme)\(", text):
+                if re.search(r"(?<![\w.])User\(", text) and not re.search(r"apply_new_user_defaults\(", text):
                     missing.append(os.path.relpath(path, ROOT))
     assert missing == []
 

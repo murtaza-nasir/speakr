@@ -17,7 +17,7 @@ from src.config.version import get_version
 from src.utils.localization import format_file_size, api_error, translate
 from src.services import llm_config
 from src.config import settings_spec
-from src.config.app_config import ASR_BASE_URL, USE_NEW_TRANSCRIPTION_ARCHITECTURE
+from src.config.app_config import ASR_BASE_URL, USE_NEW_TRANSCRIPTION_ARCHITECTURE, legacy_asr_endpoint
 from src.services.budget import usage_summary
 from src.services.transcription import TranscriptionCapability
 from src.utils.request_body import json_object_body
@@ -206,7 +206,7 @@ def get_system_info():
         # else the environment. 'unknown' with every capability off when
         # there is none. The deprecated flag decides only with
         # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
-        legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+        legacy_asr = legacy_asr_endpoint(USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE)
         transcription_info = {
             'connector': 'unknown',
             'model': None,
@@ -360,7 +360,7 @@ def get_config():
         # in System settings, else the environment. Without a connector every
         # capability is off. The deprecated flag decides only with
         # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
-        legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+        legacy_asr = legacy_asr_endpoint(USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE)
         connector_supports_diarization = legacy_asr
         connector_supports_speaker_count = legacy_asr  # ASR endpoint supports min/max speakers
         connector_supports_exact_speaker_count = False  # Exact-N connectors (openasr) declare it (#362)

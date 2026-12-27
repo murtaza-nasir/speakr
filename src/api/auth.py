@@ -26,6 +26,7 @@ from src.services.account_access import revoke_api_tokens
 from src.services.account_approval import ApprovalPending, approval_pending, approval_required
 from src.services.session_policy import sign_out_everywhere_forced, signs_out_everywhere
 from src.config.settings_spec import FALSE_WORDS, TRUE_WORDS
+from src.config.app_config import legacy_asr_endpoint
 from src.utils.token_auth import browser_session_refusal, signed_in_by_session
 from src.utils.localization import format_file_size, format_number, translate, api_error, request_language, LazyTranslation
 from src.auth import ldap_signin, sso_groups
@@ -1441,7 +1442,7 @@ def account():
     # System settings, else the environment. Without a connector every
     # capability is off. The deprecated flags decide only with
     # USE_NEW_TRANSCRIPTION_ARCHITECTURE=false.
-    legacy_asr = USE_ASR_ENDPOINT and not USE_NEW_TRANSCRIPTION_ARCHITECTURE
+    legacy_asr = legacy_asr_endpoint(USE_ASR_ENDPOINT, USE_NEW_TRANSCRIPTION_ARCHITECTURE)
     connector_supports_diarization = legacy_asr
     connector_supports_hotwords = legacy_asr
     connector_supports_initial_prompt = legacy_asr

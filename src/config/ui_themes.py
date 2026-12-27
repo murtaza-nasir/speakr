@@ -168,15 +168,3 @@ def new_user_audio_player_position():
     """The audio player position for new accounts: 'top' or 'bottom'."""
     return _resolve('default_audio_player_position', lambda value: value in AUDIO_PLAYER_POSITIONS,
                     DEFAULT_AUDIO_PLAYER_POSITION)
-
-
-def apply_new_user_defaults(user):
-    """The defaults for new accounts, written on a user who is being created.
-    The function lives in src/services/user_defaults.py, with every default;
-    this name is kept for the callers from before it moved."""
-    from src.services.user_defaults import apply_new_user_defaults as apply
-    return apply(user)
-
-
-# The earlier name; it applies all the defaults for new accounts.
-apply_new_user_theme = apply_new_user_defaults

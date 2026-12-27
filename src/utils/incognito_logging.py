@@ -24,10 +24,6 @@ The rule is enforced in one place and is deny by default:
 
 So a log line added later to shared code, or by a library upgrade, is
 withheld in an incognito request without anyone remembering to mark it.
-
-The incognito path runs in the request thread. Work handed to another thread
-does not inherit a context variable: wrap the callable with ``carry_context``
-when that is ever needed.
 """
 
 import contextvars
@@ -64,20 +60,6 @@ def incognito_context():
         yield
     finally:
         _active.reset(token)
-
-
-def carry_context(func):
-    """Return func bound to the current context, for a thread or an executor.
-
-    A new thread starts with an empty context, so a callable handed to one
-    from an incognito request would log as an ordinary request.
-    """
-    context = contextvars.copy_context()
-
-    @functools.wraps(func)
-    def bound(*args, **kwargs):
-        return context.copy().run(func, *args, **kwargs)
-    return bound
 
 
 def short_code(value):
