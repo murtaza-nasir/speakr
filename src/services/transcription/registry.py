@@ -588,6 +588,12 @@ def get_registry() -> ConnectorRegistry:
     return _registry
 
 
+def _asr_config():
+    """asr_config, imported here: it imports this registry lazily itself."""
+    from src.services import asr_config
+    return asr_config
+
+
 def asr_endpoint_in_use() -> bool:
     """Whether uploads go to an ASR endpoint (whisper-asr-webservice, WhisperX).
 
@@ -599,7 +605,7 @@ def asr_endpoint_in_use() -> bool:
     (#754) while the environment is the default. With no connector at all the
     answer is False.
     """
-    from src.services import asr_config
+    asr_config = _asr_config()
     try:
         from .connectors.asr_endpoint import ASREndpointConnector
         if (os.environ.get('USE_ASR_ENDPOINT', 'false').lower() == 'true'
@@ -615,18 +621,22 @@ def _default_connector() -> BaseTranscriptionConnector:
     """The connector of a transcription without a chosen model.
 
     The default model saved in System settings, else the environment
-    (asr_config.default_connector). A saved default that cannot be built
-    raises ASRProfileUnavailable. With no connector at all the error is
+    (asr_config.resolve_default: the one selection entry outside
+    asr_config). A saved default that cannot be built raises
+    ASRProfileUnavailable. With no connector at all the error is
     TranscriptionNotConfigured, whose text names the cause for the user.
+    A saved configuration that cannot even be read (a call outside an
+    application context, for example) leaves the environment connector,
+    and the fallback is logged: it changes which service transcribes.
     """
-    from src.services import asr_config
+    asr_config = _asr_config()
     try:
-        connector = asr_config.default_connector()
+        connector, _model = asr_config.resolve_default()
     except asr_config.ASRProfileUnavailable:
         raise
-    except Exception:  # noqa: BLE001
-        # The saved configuration cannot be read (a call outside an
-        # application context, for example): the environment is left.
+    except Exception as error:  # noqa: BLE001
+        logger.warning('Could not read the saved transcription configuration (%s: %s); '
+                       'the environment connector is used', type(error).__name__, error)
         try:
             connector = get_registry().get_active_connector()
         except Exception:  # noqa: BLE001
@@ -640,6 +650,28 @@ def _default_connector() -> BaseTranscriptionConnector:
 connector_registry = get_registry()
 
 
+def _resolve_chosen_connector(value):
+    """(connector, model) for a chosen value through asr_config, else (None, None).
+
+    asr_config owns the precedence (chosen profile, saved default, else
+    the environment). A chosen profile that cannot be built
+    (ASRProfileUnavailable) and an instance without any connector
+    (TranscriptionNotConfigured) keep raising: they are errors, never the
+    default connector. Any other failure to resolve (the saved
+    configuration cannot be read, for example) falls back to the default
+    connector of the caller, and the fallback is logged.
+    """
+    asr_config = _asr_config()
+    try:
+        return asr_config.resolve_asr_connector(value)
+    except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
+        raise
+    except Exception as error:  # noqa: BLE001
+        logger.warning('Could not resolve the transcription connector for %r (%s: %s); '
+                       'the default connector is used', value, type(error).__name__, error)
+        return None, None
+
+
 def transcribe(request: TranscriptionRequest) -> TranscriptionResponse:
     """
     Transcribe audio using the resolved connector.
@@ -650,20 +682,10 @@ def transcribe(request: TranscriptionRequest) -> TranscriptionResponse:
     System settings, else the environment. With no connector at all the error
     is TranscriptionNotConfigured.
     """
-    from src.services import asr_config
-
     model = getattr(request, 'model', None)
-    connector = None
-    try:
-        connector, resolved_model = asr_config.resolve_asr_connector(model)
-        if resolved_model and hasattr(request, 'model'):
-            request.model = resolved_model
-    except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
-        # A chosen profile that cannot be built is an error, never the
-        # environment connector. So is an instance without any connector.
-        raise
-    except Exception:  # noqa: BLE001
-        connector = None
+    connector, resolved_model = _resolve_chosen_connector(model)
+    if connector is not None and resolved_model and hasattr(request, 'model'):
+        request.model = resolved_model
     if connector is None:
         connector = _default_connector()
     return connector.transcribe(request)
@@ -678,15 +700,9 @@ def get_connector(profile_id=None) -> BaseTranscriptionConnector:
     With no connector at all the error is TranscriptionNotConfigured.
     """
     if profile_id:
-        from src.services import asr_config
-        try:
-            connector, _ = asr_config.resolve_asr_connector(profile_id)
-            if connector is not None:
-                return connector
-        except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
-            raise
-        except Exception:  # noqa: BLE001
-            pass
+        connector, _model = _resolve_chosen_connector(profile_id)
+        if connector is not None:
+            return connector
     return _default_connector()
 
 
