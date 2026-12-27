@@ -39,6 +39,9 @@ class _Client:
     def __exit__(self, *args):
         return False
 
+    def get(self, url, **kwargs):
+        return _Response(payload={'server_version': '0.2.9'})
+
     def post(self, url, **kwargs):
         self.calls.append((url, kwargs))
         if self.error:

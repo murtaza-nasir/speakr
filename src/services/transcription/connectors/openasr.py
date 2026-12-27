@@ -7,6 +7,7 @@ https://openasr.org/docs/server/
 """
 
 import logging
+import re
 import httpx
 from typing import Dict, Any, Set
 
@@ -28,6 +29,9 @@ from src.utils.error_body import summarize_error_body
 
 from src.utils.error_text import describe_body, log_failure
 logger = logging.getLogger(__name__)
+
+# The first OpenASR version with the request field speaker_embedding_policy
+EMBEDDING_POLICY_VERSION = (0, 2, 10)
 
 
 class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
@@ -87,6 +91,30 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
                 "Set TRANSCRIPTION_BASE_URL environment variable."
             )
 
+    def _headers(self) -> Dict[str, str]:
+        return {'Authorization': f'Bearer {self.api_key}'} if self.api_key else {}
+
+    def _health_url(self) -> str:
+        root = self.base_url[:-3] if self.base_url.endswith('/v1') else self.base_url
+        return f'{root}/health'
+
+    def _takes_embedding_policy(self) -> bool:
+        """Whether the server has the field speaker_embedding_policy (#920).
+
+        A server before 0.2.10 refuses a field it does not know with HTTP 400,
+        so the field is sent only when GET /health names a later version. The
+        server is asked for each recording: it may be updated meanwhile.
+        """
+        try:
+            with httpx.Client() as client:
+                health = client.get(self._health_url(), headers=self._headers(), timeout=PROBE_TIMEOUT_SECONDS)
+            version = health.json().get('server_version')
+        except (httpx.HTTPError, ValueError, AttributeError) as error:
+            log_failure(logger, logging.INFO, "OpenASR version unknown", error)
+            return False
+        numbers = re.match(r'v?(\d+)\.(\d+)\.(\d+)', str(version))
+        return bool(numbers) and tuple(int(n) for n in numbers.groups()) >= EMBEDDING_POLICY_VERSION
+
     def transcribe(self, request: TranscriptionRequest) -> TranscriptionResponse:
         try:
             effective_model = self._effective_model(request) or self.model
@@ -111,6 +139,11 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
                     files['speakers'] = (None, str(int(exact_speakers)))
                 if self.return_embeddings:
                     files['return_speaker_embeddings'] = (None, 'true')
+                    if self._takes_embedding_policy():
+                        # Without it, one speaker with too little clean speech
+                        # for a voice embedding is an error for the whole
+                        # recording (#920).
+                        files['speaker_embedding_policy'] = (None, 'best_effort')
 
             if request.language:
                 files['language'] = (None, request.language)
@@ -127,9 +160,7 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
             if prompt_parts:
                 files['prompt'] = (None, '. '.join(prompt_parts))
 
-            headers = {}
-            if self.api_key:
-                headers['Authorization'] = f'Bearer {self.api_key}'
+            headers = self._headers()
 
             timeout = httpx.Timeout(
                 None, connect=30.0, read=float(self.timeout), write=float(self.timeout)
@@ -198,6 +229,9 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
         speaker_embeddings = data.get('speaker_embeddings') if diarize else None
         if speaker_embeddings:
             logger.info(f"Received speaker embeddings for speakers: {sorted(speaker_embeddings)}")
+        omitted = data.get('speaker_embeddings_omitted')
+        if diarize and omitted:
+            logger.info(f"No speaker embeddings for speakers: {sorted(omitted)}")
 
         return TranscriptionResponse(
             text=full_text,
@@ -211,9 +245,7 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
         )
 
     def probe(self) -> ProbeResult:
-        headers = {}
-        if self.api_key:
-            headers['Authorization'] = f'Bearer {self.api_key}'
+        headers = self._headers()
         try:
             response = httpx.get(
                 f'{self.base_url}/models',
@@ -224,9 +256,8 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
             return probe_failure(error)
         if response.status_code == 200:
             return probe_result_from_response(response)
-        health_root = self.base_url[:-3] if self.base_url.endswith('/v1') else self.base_url
         try:
-            health = httpx.get(f'{health_root}/health', headers=headers, timeout=PROBE_TIMEOUT_SECONDS)
+            health = httpx.get(self._health_url(), headers=headers, timeout=PROBE_TIMEOUT_SECONDS)
         except httpx.HTTPError as error:
             return probe_failure(error)
         if health.status_code < 400:

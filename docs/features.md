@@ -44,7 +44,7 @@ When using the [ASR endpoint](getting-started.md#transcription-service), Speakr 
 
 You can guide diarization with a speaker count. The upload, recording, and reprocess dialogs offer a Range / Exact toggle (remembered per user): Range sends a minimum and maximum, while Exact sends one number, and providers that only accept an exact count (such as OpenASR) show the single field automatically. Tag and folder defaults work with either form.
 
-**Self-Hosted Diarization with OpenASR**: OpenASR runs locally with an OpenAI-compatible API, diarizes with an exact speaker count, and, on servers from openasr#379 onward, returns speaker embeddings when `ASR_RETURN_SPEAKER_EMBEDDINGS=true`, so voice profiles work with it the same way they do with WhisperX.
+**Self-Hosted Diarization with OpenASR**: OpenASR runs locally with an OpenAI-compatible API, diarizes with an exact speaker count, and, on servers from openasr#379 onward, returns speaker embeddings when `ASR_RETURN_SPEAKER_EMBEDDINGS=true`, so voice profiles work with it the same way they do with WhisperX. With OpenASR 0.2.10 or later, a recording is also transcribed when a speaker has too little clean speech for a voice embedding. With earlier versions, the transcription of such a recording fails.
 
 **Self-Hosted Diarization with audio.cpp**: An audio.cpp server running a model that diarizes, such as VibeVoice ASR or Nemotron 3 Diarization, returns speaker turns that Speakr stores as `SPEAKER_00`, `SPEAKER_01` and so on. Speaker count hints and voice profiles are not available with it, because the server takes no speaker options and returns no embeddings.
 
