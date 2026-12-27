@@ -142,7 +142,7 @@ def test_inquire_still_narrows_digit_string_recording_ids(world):
 
     def fake_stream(user, data, mode="auto"):
         seen.update(data)
-        yield f"data: {json.dumps({'end_of_stream': True})}\n\n"
+        yield {'end_of_stream': True}
 
     with patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
         resp = _inquire(world, {"question": "x", "filters": {"recording_ids": [str(world["rec"]), world["other"]]}})
@@ -162,7 +162,7 @@ def test_inquire_parses_agent_links_into_citations(world):
     def fake_stream(user, data, mode="auto"):
         assert data["filter_recording_ids"] == [world["rec"]]          # own scope only
         for e in events:
-            yield f"data: {json.dumps(e)}\n\n"
+            yield e
 
     with patch("src.api.inquire.inquire_stream", side_effect=fake_stream), \
             patch("src.services.inquire_agent.agent_enabled", return_value=True):

@@ -2729,29 +2729,29 @@ def chat_incognito():
                 # loaded before this change.
                 response = call_chat_completion(messages, temperature=chat_temperature, stream=True,
                                                 user_id=user_id, operation_type='chat')
-                stream = (serialize_event(event) for event in process_streaming_with_thinking(
+                stream = process_streaming_with_thinking(
                     response, user_id=user_id, operation_type='chat',
-                    model_name=get_chat_config()['model_name'], app=app))
+                    model_name=get_chat_config()['model_name'], app=app)
                 if history_notice:
-                    yield history_notice
+                    yield serialize_event(history_notice)
                 for event in recording_events(stream, segments):
-                    yield event
+                    yield serialize_event(event)
 
-                yield "data: [DONE]\n\n"
+                yield serialize_event('[DONE]')
 
             except TokenBudgetExceeded as e:
                 incognito_log.warning(f"[Incognito Chat] Token budget exceeded for user {user_id}")
-                yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+                yield serialize_event({'error': str(e), 'budget_exceeded': True})
             except Exception as e:
                 incognito_log.error(f"[Incognito Chat] Error during streaming: {describe_error(e)}")
                 # Provide more helpful error message for connection issues
                 error_msg = str(e).lower()
                 if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield f"data: {json.dumps(api_error('llm_connection_failed'))}\n\n"
+                    yield serialize_event(api_error('llm_connection_failed'))
                 else:
                     # The provider's text can quote the transcript or the
                     # message: the answer is a fixed message.
-                    yield f"data: {json.dumps(api_error('chat_error'))}\n\n"
+                    yield serialize_event(api_error('chat_error'))
             finally:
                 ctx.pop()
 
@@ -3513,29 +3513,27 @@ def chat_with_transcription():
                         legacy_fallback=transcript_only, llm_call=call_chat_completion,
                         tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
                         operation_type='chat')
-                # Transitional: recording_events still takes SSE strings.
-                raw = (serialize_event(event) for event in events)
                 # `source` events for the model's segment citations
                 # (src/services/assistant_events.py).
                 if history_notice:
-                    yield history_notice
-                for event in recording_events(raw, segments):
-                    yield event
+                    yield serialize_event(history_notice)
+                for event in recording_events(events, segments):
+                    yield serialize_event(event)
 
             except TokenBudgetExceeded as e:
                 app.logger.warning(f"Token budget exceeded for user {user_id}: {e}")
-                yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+                yield serialize_event({'error': str(e), 'budget_exceeded': True})
             except Exception as e:
                 log_failure(app.logger, 'error',
                             f"Error during chat stream generation for recording {recording_id}", e)
                 # Provide more helpful error message for connection issues
                 error_msg = str(e).lower()
                 if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield f"data: {json.dumps(api_error('llm_connection_failed'))}\n\n"
+                    yield serialize_event(api_error('llm_connection_failed'))
                 else:
                     # The provider's short message, without what it repeats
                     # of the transcript or the question.
-                    yield f"data: {json.dumps({'error': chat_error_text(e)})}\n\n"
+                    yield serialize_event({'error': chat_error_text(e)})
             finally:
                 ctx.pop()
 

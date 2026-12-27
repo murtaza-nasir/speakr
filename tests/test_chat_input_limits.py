@@ -139,7 +139,7 @@ def _v1_inquire(world, body):
 
     def fake_stream(user, data, mode="auto", tool_names=None):
         seen.append(data)
-        return iter(['data: {"delta": "ok"}\n\n', 'data: {"end_of_stream": true}\n\n'])
+        return iter([{'delta': 'ok'}, {'end_of_stream': True}])
 
     with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
             patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
@@ -460,9 +460,9 @@ def test_history_trimmed_event_names_the_dropped_messages():
     raw = [{"role": "user" if i % 2 == 0 else "assistant", "content": "x"} for i in range(60)]
     kept = bounded_history(raw)
     event = history_trimmed_event(raw, kept, "en")
-    assert event.startswith("data: ") and "history_trimmed" in event and "(20)" in event
-    assert history_trimmed_event(raw[:10], raw[:10], "en") == ""
-    assert history_trimmed_event(None, [], "en") == ""
+    assert event['agent_step']['name'] == "history_trimmed" and "(20)" in event['agent_step']['label']
+    assert history_trimmed_event(raw[:10], raw[:10], "en") is None
+    assert history_trimmed_event(None, [], "en") is None
 
 
 def test_the_ask_page_says_when_earlier_messages_are_left_out(world):

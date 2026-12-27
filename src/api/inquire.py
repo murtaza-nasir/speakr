@@ -938,7 +938,7 @@ Order your response with notes from the most recent meetings first. Always use p
 
 
 def inquire_stream(user, data, mode='auto', tool_names=None):
-    """The Inquire answer as an SSE generator, for the web route and API v1.
+    """The Inquire answer as an event generator, for the web route and API v1.
 
     data: message, message_history, conversation_memory, filter_tags,
     filter_folders, filter_speakers, filter_recording_ids, filter_date_from, filter_date_to.
@@ -1008,13 +1008,9 @@ def inquire_stream(user, data, mode='auto', tool_names=None):
             legacy_fallback=lambda: _legacy_inquire_chat(context),
             tool_names=tool_names,
         )
-        # The agent yields events; the consumers of this stream still
-        # take SSE strings until they convert too.
-        return (serialize_event(event) for event in agent_gen)
+        return agent_gen
 
-    # Transitional: the consumers of this stream still take SSE
-    # strings until they convert; encode here.
-    return (serialize_event(event) for event in _legacy_inquire_chat(context))
+    return _legacy_inquire_chat(context)
 
 
 @inquire_bp.route('/api/inquire/chat', methods=['POST'])
@@ -1070,8 +1066,9 @@ def inquire_chat():
 
         def with_notice():
             if trimmed:
-                yield trimmed
-            yield from library_events(stream, request_language())
+                yield serialize_event(trimmed)
+            for event in library_events(stream, request_language()):
+                yield serialize_event(event)
         return Response(with_notice(), mimetype='text/event-stream')
 
     except Exception as e:

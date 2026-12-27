@@ -125,14 +125,13 @@ def checked_history(raw, v1=False):
 
 
 def history_trimmed_event(raw, kept, language=None):
-    """The SSE step that says earlier messages were left out (#633), or ''
+    """The step that says earlier messages were left out (#633), or None
     when the history was used whole. Shown in the answer's activity list."""
     if not isinstance(raw, list) or not isinstance(kept, list) or len(kept) >= len(raw):
-        return ''
-    import json
+        return None
     dropped = len(raw) - len(kept)
     step = {'id': 'history-trimmed', 'name': 'history_trimmed', 'tool': 'history_trimmed',
             'icon': 'fa-scissors', 'status': 'done',
             'label': translate('server.assistant.step.historyTrimmed', language, count=dropped)}
-    return f"data: {json.dumps({'agent_step': step})}\n\n"
+    return {'agent_step': step}
 

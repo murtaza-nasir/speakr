@@ -198,7 +198,8 @@ def sse(payload):
 
 def parse_sse(chunk):
     """The payloads in one SSE string: dicts, or the raw text of a data line
-    that is not JSON (the incognito route's [DONE])."""
+    that is not JSON (the incognito route's [DONE]). Kept for tests that
+    read wire streams; the production code no longer parses its own output."""
     payloads = []
     for line in (chunk or '').split('\n'):
         if not line.startswith('data: '):
@@ -222,8 +223,8 @@ def serialize_event(event):
 # Segment citations in a stream
 # ---------------------------------------------------------------------------
 
-def recording_events(raw_events, segments=None):
-    """The recording engine's SSE strings with `source` events added.
+def recording_events(events, segments=None):
+    """The recording engine's events with `source` events added.
 
     Without segments (a plain-text transcript) the stream passes through
     unchanged, and so does any answer that cites timestamps such as
@@ -231,53 +232,49 @@ def recording_events(raw_events, segments=None):
     chips (the timestamp fallback).
     """
     cites = SegmentCitations(segments) if segments else None
-    for chunk in raw_events:
+    for event in events:
         if cites is None:
-            yield chunk
+            yield event
             continue
-        for payload in parse_sse(chunk):
-            if isinstance(payload, dict) and isinstance(payload.get('delta'), str):
-                for event in cites.feed(payload['delta']):
-                    yield sse(event)
-                continue
-            if isinstance(payload, dict) and ('end_of_stream' in payload or 'error' in payload):
-                for event in cites.flush():
-                    yield sse(event)
-            yield sse(payload) if isinstance(payload, dict) else f"data: {payload}\n\n"
+        if isinstance(event, dict) and isinstance(event.get('delta'), str):
+            yield from cites.feed(event['delta'])
+            continue
+        if isinstance(event, dict) and ('end_of_stream' in event or 'error' in event):
+            yield from cites.flush()
+        yield event
     if cites is not None:
-        for event in cites.flush():
-            yield sse(event)
+        yield from cites.flush()
 
 
 # ---------------------------------------------------------------------------
 # Library engine: retrieval stages as steps
 # ---------------------------------------------------------------------------
 
-def library_events(raw_events, language=None):
-    """The library engine's SSE strings with each retrieval stage (`status`)
+def library_events(events, language=None):
+    """The library engine's events with each retrieval stage (`status`)
     also sent as a step, labelled in the user's language. A stage's step is
     marked done when the next stage, a tool step or the answer begins."""
     current = None
     number = 0
-    for chunk in raw_events:
-        for payload in parse_sse(chunk):
-            if not isinstance(payload, dict):
-                yield f"data: {payload}\n\n"
-                continue
-            stage = payload.get('status')
-            label = None
-            if stage is not None and 'message' in payload:
-                label = rag_step_label(stage, language)
-            if label:
-                if current:
-                    yield sse({'agent_step': dict(current, status='done')})
-                number += 1
-                current = {'id': f'stage-{number}', 'name': stage, 'tool': stage,
-                           'icon': RAG_ICONS.get(stage, 'fa-gear'), 'label': label, 'status': 'running'}
-                yield sse(dict(payload, message=label))
-                yield sse({'agent_step': current})
-                continue
-            if current and any(k in payload for k in ('delta', 'agent_step', 'end_of_stream', 'error')):
-                yield sse({'agent_step': dict(current, status='done')})
-                current = None
-            yield sse(payload)
+    for event in events:
+        if not isinstance(event, dict):
+            yield event
+            continue
+        payload = event
+        stage = payload.get('status')
+        label = None
+        if stage is not None and 'message' in payload:
+            label = rag_step_label(stage, language)
+        if label:
+            if current:
+                yield {'agent_step': dict(current, status='done')}
+            number += 1
+            current = {'id': f'stage-{number}', 'name': stage, 'tool': stage,
+                       'icon': RAG_ICONS.get(stage, 'fa-gear'), 'label': label, 'status': 'running'}
+            yield dict(payload, message=label)
+            yield {'agent_step': current}
+            continue
+        if current and any(k in payload for k in ('delta', 'agent_step', 'end_of_stream', 'error')):
+            yield {'agent_step': dict(current, status='done')}
+            current = None
+        yield payload

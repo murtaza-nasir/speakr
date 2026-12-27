@@ -68,12 +68,12 @@ def test_llm_streaming_wire_bytes_plain():
 # ---------------------------------------------------------------------------
 
 def test_library_events_passes_a_raw_payload_through():
-    assert list(library_events(['data: [DONE]\n\n'])) == ['data: [DONE]\n\n']
+    assert list(library_events(['[DONE]'])) == ['[DONE]']
 
 
 def test_recording_events_passes_a_raw_payload_through_with_segments():
     segments = [{'index': 0, 'speaker': 'Dana', 'sentence': 'Welcome back.', 'start_time': 0.0, 'end_time': 3.0}]
-    raw = ['data: [DONE]\n\n', sse({'end_of_stream': True})]
+    raw = ['[DONE]', {'end_of_stream': True}]
     assert list(recording_events(raw, segments)) == raw
 
 
