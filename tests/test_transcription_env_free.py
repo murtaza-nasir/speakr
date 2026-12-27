@@ -184,6 +184,41 @@ def test_a_broken_saved_default_is_never_the_environment(registry_reset, environ
     assert ac.transcription_configured() is True
 
 
+def test_an_unresolvable_chosen_connector_falls_back_to_the_saved_default_visibly(
+        registry_reset, monkeypatch, caplog):
+    """A chosen value that cannot be resolved at all (the saved settings
+    cannot be read) uses the default connector, and the fallback is logged:
+    it changes which service transcribes."""
+    _save_default()
+    real_resolve = ac.resolve_asr_connector
+
+    def unreadable(value=None):
+        if value is not None:
+            raise RuntimeError('saved settings unreadable')
+        return real_resolve(value)
+
+    monkeypatch.setattr(ac, 'resolve_asr_connector', unreadable)
+    with caplog.at_level(logging.WARNING, logger='src.services.transcription.registry'):
+        connector = registry_module.get_connector('m_whichever0')
+    assert isinstance(connector, ASREndpointConnector)
+    assert connector.base_url == ASR_URL
+    assert 'default connector is used' in caplog.text
+
+
+def test_an_unreadable_saved_configuration_falls_back_to_the_environment_visibly(
+        registry_reset, monkeypatch, caplog):
+    """When even resolve_default cannot read the saved configuration, the
+    environment connector is used, and the fallback is logged."""
+    def unreadable():
+        raise RuntimeError('saved settings unreadable')
+
+    monkeypatch.setattr(ac, 'resolve_default', unreadable)
+    with caplog.at_level(logging.WARNING, logger='src.services.transcription.registry'):
+        connector = registry_module.get_connector()
+    assert isinstance(connector, OpenAIWhisperConnector)
+    assert 'environment connector is used' in caplog.text
+
+
 def test_without_any_connector_the_resolution_names_the_cause(nothing):
     with pytest.raises(TranscriptionNotConfigured) as raised:
         ac.resolve_asr_connector(None)
