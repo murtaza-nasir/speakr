@@ -27,6 +27,11 @@ DOCUMENTED_ELSEWHERE = {
     "API_USER_RATE_LIMIT_VOICE",
     # llm_config.py builds {prefix}_GPT5_FORCE_MODE.
     "CHAT_GPT5_FORCE_MODE", "TRANSLATION_GPT5_FORCE_MODE",
+    # llm_config.py builds these for the chat and translation roles.
+    "CHAT_MODEL_NAME", "TRANSLATION_MODEL_NAME",
+    "CHAT_MODEL_EXTRA_BODY", "TRANSLATION_MODEL_EXTRA_BODY",
+    "CHAT_GPT5_REASONING_EFFORT", "TRANSLATION_GPT5_REASONING_EFFORT",
+    "CHAT_GPT5_VERBOSITY", "TRANSLATION_GPT5_VERBOSITY",
     # Read by the Hugging Face libraries.
     "HF_HOME", "HF_HUB_OFFLINE",
 }
