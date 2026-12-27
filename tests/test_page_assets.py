@@ -420,7 +420,7 @@ def test_account_and_admin_templates_carry_only_bootstrap_json_and_a_module():
           "enableAutoDeletion", "userAdminGroups")),
         ("/admin", "admin-bootstrap", "admin/main.js",
          ("userLanguage", "nowYear", "isGroupAdminOnly", "inquireModeEnabled",
-          "globalRetentionDays", "jobsModuleUrl")),
+          "globalRetentionDays", "jobsModuleUrl", "auditLogModuleUrl")),
     ],
 )
 def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, bootstrap_id, module, fields):
@@ -462,11 +462,12 @@ def test_the_page_scripts_import_their_modules_statically(page, script, statemen
     module script element, which the startup supervisor of
     includes/loading_overlay.html answers with a reload (#712). A dynamic
     import that fails rejects a promise only, and the supervisor sees nothing.
-    The Jobs tab of /admin is the one dynamic import, as it was in the page."""
+    The Jobs and audit log tabs of /admin are the dynamic imports, as they
+    were in the page."""
     source = open(os.path.join(ROOT, "static", "js", script), encoding="utf-8").read()
     assert statement in source, script
     dynamic = re.findall(r"\bimport\(([^)]*)\)", source)
-    assert dynamic == (["pageData.jobsModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
+    assert dynamic == (["pageData.jobsModuleUrl", "pageData.auditLogModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
     # The relative path names a file, in the source tree and for esbuild alike.
     target = re.search(r"from '(\.\./[^']+)'", statement).group(1)
     assert os.path.isfile(os.path.normpath(os.path.join(ROOT, "static", "js", os.path.dirname(script), target)))

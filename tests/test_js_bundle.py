@@ -63,7 +63,8 @@ META = {
         "static/dist/share-page-GGGG7777.js": {"entryPoint": "static/js/share-page.js", "imports": []},
         # The page scripts of /account and /admin import their modules
         # statically (the name rule of the meeting bot is in a shared chunk);
-        # the Jobs tab is an entry of its own, imported when the page starts.
+        # the Jobs and audit log tabs are entries of their own, imported
+        # when the page starts.
         "static/dist/account/main-LLLL1111.js": {
             "entryPoint": "static/js/account/main.js",
             "imports": [{"path": "static/dist/chunks/chunk-DDDD4444.js", "kind": "import-statement"}],
@@ -71,6 +72,8 @@ META = {
         "static/dist/admin/main-MMMM2222.js": {"entryPoint": "static/js/admin/main.js", "imports": []},
         "static/dist/modules/admin/jobs-JJJJ9999.js": {
             "entryPoint": "static/js/modules/admin/jobs.js", "imports": []},
+        "static/dist/modules/admin/audit-log-KKKK8888.js": {
+            "entryPoint": "static/js/modules/admin/audit-log.js", "imports": []},
     },
 }
 
@@ -79,7 +82,8 @@ PAGES = {
     "/": [("app.modular.js", "dist/app.modular-AAAA1111.js")],
     "/admin": [("global-header.js", "dist/global-header-EEEE5555.js"),
                ("admin/main.js", "dist/admin/main-MMMM2222.js"),
-               ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js")],
+               ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js"),
+               ("modules/admin/audit-log.js", "dist/modules/admin/audit-log-KKKK8888.js")],
     "/account": [("global-header.js", "dist/global-header-EEEE5555.js"),
                  ("account/main.js", "dist/account/main-LLLL1111.js")],
     "/inquire": [("inquire/main.js", "dist/inquire/main-FFFF6666.js")],

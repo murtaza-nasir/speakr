@@ -34,6 +34,7 @@ static/js/group-admin/main.js
 static/js/account/main.js
 static/js/admin/main.js
 static/js/modules/admin/jobs.js
+static/js/modules/admin/audit-log.js
 "
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
