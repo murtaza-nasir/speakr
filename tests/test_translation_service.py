@@ -263,19 +263,18 @@ def test_token_usage_recorded(monkeypatch):
         db.session.commit()
         uid = u.id
 
-    import src.services.llm as llm
+    import src.services.llm_config as llm_config
     usage = SimpleNamespace(prompt_tokens=11, completion_tokens=7, total_tokens=18)
     completion = SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content='{"1":"Hola"}'))],
         usage=usage,
     )
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: completion)))
-    monkeypatch.setattr(llm, 'client', fake_client)
-    monkeypatch.setattr(llm, 'translation_client', fake_client)
-    monkeypatch.setattr(llm, 'TEXT_MODEL_API_KEY', 'test-key')
-    monkeypatch.setattr(llm, 'TEXT_MODEL_BASE_URL', 'http://localhost:11434/v1')
-    monkeypatch.setattr(llm, 'TEXT_MODEL_NAME', 'gpt-4o')
-    monkeypatch.setattr(llm, 'TRANSLATION_MODEL_NAME', None)
+    monkeypatch.setattr(llm_config, 'get_client', lambda role: fake_client)
+    monkeypatch.setenv('TEXT_MODEL_API_KEY', 'test-key')
+    monkeypatch.setenv('TEXT_MODEL_BASE_URL', 'http://localhost:11434/v1')
+    monkeypatch.setenv('TEXT_MODEL_NAME', 'gpt-4o')
+    monkeypatch.delenv('TRANSLATION_MODEL_NAME', raising=False)
 
     fake_tracker = MagicMock()
     fake_tracker.check_budget.return_value = (True, 50.0, None)
