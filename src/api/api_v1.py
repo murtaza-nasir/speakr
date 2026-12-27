@@ -3338,7 +3338,7 @@ def inquire_v1():
         return jsonify({'error': translate('server.apiError.invalid_filters'), 'code': 'invalid_parameter'}), 400
     # The filters in the form of the web routes, with the same checks (#627)
     # recording_ids may hold digit strings: they only narrow the scope below.
-    from src.services.assistant_events import FilterError, checked_filters, filter_list
+    from src.services.assistant_events import FilterError, checked_filters, filter_list, serialize_event
     try:
         wanted_ids = filter_list(filters.get('recording_ids'), 'invalid_recording_ids_list')
         checked = checked_filters({
@@ -3374,26 +3374,22 @@ def inquire_v1():
     except FilterError as e:
         return jsonify(api_error(e.code)), 400
     if body.get('stream'):
-        return Response(stream_with_context(stream), mimetype='text/event-stream')
+        return Response(stream_with_context(serialize_event(event) for event in stream),
+                        mimetype='text/event-stream')
 
     answer, steps, error, keyword_search = [], 0, None, None
-    for chunk in stream:
-        for line in str(chunk).splitlines():
-            if not line.startswith('data: '):
-                continue
-            try:
-                event = json.loads(line[6:])
-            except ValueError:
-                continue
-            if isinstance(event.get('delta'), str):
-                answer.append(event['delta'])
-            if 'error' in event:
-                error = event['error']
-            summary = event.get('agent_summary')
-            if isinstance(summary, dict) and isinstance(summary.get('steps'), int):
-                steps = summary['steps']
-            if event.get('search_mode') == 'keyword':
-                keyword_search = event.get('degraded_reason')
+    for event in stream:
+        if not isinstance(event, dict):
+            continue
+        if isinstance(event.get('delta'), str):
+            answer.append(event['delta'])
+        if 'error' in event:
+            error = event['error']
+        summary = event.get('agent_summary')
+        if isinstance(summary, dict) and isinstance(summary.get('steps'), int):
+            steps = summary['steps']
+        if event.get('search_mode') == 'keyword':
+            keyword_search = event.get('degraded_reason')
     text = ''.join(answer)
     if error and not text:
         return jsonify({'error': error, 'code': 'inquire_failed'}), 502

@@ -21,7 +21,6 @@ from src.services.budget import TokenBudgetExceeded  # noqa: F401
 
 from src.services import budget, llm_config
 from src.utils import system_settings
-from src.services.assistant_events import sse
 from src.services.system_message_fold import fold_system_messages, has_later_system_message
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
@@ -633,7 +632,7 @@ def record_stream_usage(usage, user_id, operation_type, model_name=None):
 def process_streaming_with_thinking(stream, user_id=None, operation_type=None, model_name=None, app=None):
     """
     Generator that processes a streaming response and separates thinking content.
-    Yields SSE-formatted data with 'delta' for regular content and 'thinking' for thinking content.
+    Yields answer events: 'delta' for regular content and 'thinking' for thinking content.
 
     Args:
         stream: The streaming response from the LLM API
@@ -692,11 +691,11 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
         # chunks and preserving the order of visible and thinking pieces.
         if chunk.choices and chunk.choices[0].delta.content:
             for kind, text in thinking_filter.feed_events(chunk.choices[0].delta.content):
-                yield sse({kind: text})
+                yield {kind: text}
 
     # Handle any remaining content
     for kind, text in thinking_filter.flush_events():
-        yield sse({kind: text})
+        yield {kind: text}
 
     # Signal the end of the stream, propagating the provider's finish_reason
     # so the frontend can flag truncated (finish_reason == 'length') responses.
@@ -705,7 +704,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
         end_event['finish_reason'] = finish_reason
         if finish_reason == 'length':
             end_event['truncated'] = True
-    yield sse(end_event)
+    yield end_event
 
 
 

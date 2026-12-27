@@ -59,11 +59,15 @@ class FakeLLM:
         return item
 
 
-def parse_events(sse_strings):
+def parse_events(events):
+    """The events of a stream: dicts pass through, SSE strings are parsed."""
     out = []
-    for s in sse_strings:
-        assert s.startswith('data: ')
-        out.append(json.loads(s[len('data: '):].strip()))
+    for event in events:
+        if isinstance(event, dict):
+            out.append(event)
+            continue
+        assert event.startswith('data: ')
+        out.append(json.loads(event[len('data: '):].strip()))
     return out
 
 

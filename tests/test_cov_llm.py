@@ -645,7 +645,7 @@ def test_format_error_generic():
 # ===========================================================================
 
 def _collect(gen):
-    return [json.loads(line[len("data: "):].strip()) for line in gen]
+    return [event if isinstance(event, dict) else json.loads(event[len("data: "):].strip()) for event in gen]
 
 
 def test_streaming_plain_content():

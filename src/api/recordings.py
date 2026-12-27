@@ -2710,7 +2710,7 @@ def chat_incognito():
         # Same prompt as API v1 chat (src/services/recording_chat.py). An
         # incognito recording has no database row: the transcript, participants
         # and notes come from this request (#527).
-        from src.services.assistant_events import recording_events
+        from src.services.assistant_events import recording_events, serialize_event
         from src.services.recording_chat import IncognitoTranscript, build_chat_messages
         transcript = IncognitoTranscript(transcription, participants, notes)
         messages, segments = build_chat_messages(transcript, current_user, user_message, message_history,
@@ -2739,29 +2739,29 @@ def chat_incognito():
                 # loaded before this change.
                 response = call_chat_completion(messages, temperature=chat_temperature, stream=True,
                                                 user_id=user_id, operation_type='chat')
-                stream = process_streaming_with_thinking(response, user_id=user_id, operation_type='chat',
-                                                         model_name=get_chat_config()['model_name'],
-                                                         app=app)
+                stream = process_streaming_with_thinking(
+                    response, user_id=user_id, operation_type='chat',
+                    model_name=get_chat_config()['model_name'], app=app)
                 if history_notice:
-                    yield history_notice
+                    yield serialize_event(history_notice)
                 for event in recording_events(stream, segments):
-                    yield event
+                    yield serialize_event(event)
 
-                yield "data: [DONE]\n\n"
+                yield serialize_event('[DONE]')
 
             except TokenBudgetExceeded as e:
                 incognito_log.warning(f"[Incognito Chat] Token budget exceeded for user {user_id}")
-                yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+                yield serialize_event({'error': str(e), 'budget_exceeded': True})
             except Exception as e:
                 incognito_log.error(f"[Incognito Chat] Error during streaming: {describe_error(e)}")
                 # Provide more helpful error message for connection issues
                 error_msg = str(e).lower()
                 if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield f"data: {json.dumps(api_error('llm_connection_failed'))}\n\n"
+                    yield serialize_event(api_error('llm_connection_failed'))
                 else:
                     # The provider's text can quote the transcript or the
                     # message: the answer is a fixed message.
-                    yield f"data: {json.dumps(api_error('chat_error'))}\n\n"
+                    yield serialize_event(api_error('chat_error'))
             finally:
                 ctx.pop()
 
@@ -3457,7 +3457,7 @@ def chat_with_transcription():
         # output language and the assistant's name (Ambrose phase 2a). The
         # history keeps the numbering the panel showed for earlier citations.
         from src.services.assistant_events import (agent_user_context, panel_history, recording_events,
-                                                   tools_for_surface)
+                                                    serialize_event, tools_for_surface)
         from src.services.inquire_agent import run_inquire_agent
         from src.services.recording_chat import build_chat_messages, transcript_cut
         from src.utils.localization import request_language
@@ -3522,9 +3522,9 @@ def chat_with_transcription():
             ctx.push()
             try:
                 if recording_scope is None:
-                    raw = transcript_only()
+                    events = transcript_only()
                 else:
-                    raw = run_inquire_agent(
+                    events = run_inquire_agent(
                         app, user_id, user_ctx, user_message, [], None, filters,
                         legacy_fallback=transcript_only, llm_call=call_chat_completion,
                         tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
@@ -3532,24 +3532,24 @@ def chat_with_transcription():
                 # `source` events for the model's segment citations
                 # (src/services/assistant_events.py).
                 if history_notice:
-                    yield history_notice
-                for event in recording_events(raw, segments):
-                    yield event
+                    yield serialize_event(history_notice)
+                for event in recording_events(events, segments):
+                    yield serialize_event(event)
 
             except TokenBudgetExceeded as e:
                 app.logger.warning(f"Token budget exceeded for user {user_id}: {e}")
-                yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+                yield serialize_event({'error': str(e), 'budget_exceeded': True})
             except Exception as e:
                 log_failure(app.logger, 'error',
                             f"Error during chat stream generation for recording {recording_id}", e)
                 # Provide more helpful error message for connection issues
                 error_msg = str(e).lower()
                 if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield f"data: {json.dumps(api_error('llm_connection_failed'))}\n\n"
+                    yield serialize_event(api_error('llm_connection_failed'))
                 else:
                     # The provider's short message, without what it repeats
                     # of the transcript or the question.
-                    yield f"data: {json.dumps({'error': chat_error_text(e)})}\n\n"
+                    yield serialize_event({'error': chat_error_text(e)})
             finally:
                 ctx.pop()
 

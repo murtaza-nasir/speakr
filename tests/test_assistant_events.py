@@ -22,7 +22,7 @@ from src.app import app, db  # noqa: E402
 from src.models import InternalShare, Recording, SharedRecordingState, User  # noqa: E402
 from src.services import inquire_agent as ia  # noqa: E402
 from src.services.assistant_events import (LIBRARY_TOOLS, SegmentCitations, library_events, parse_sse,  # noqa: E402
-                                           recording_events, sse, tools_for_surface)
+                                           recording_events, tools_for_surface)
 from src.services.assistant_present import step_label, step_result, summary_label  # noqa: E402
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -36,9 +36,13 @@ CANON = [{"index": 0, "speaker": "Dana", "text": "Welcome back.", "start_time": 
 
 
 def _events(chunks):
+    """The events of a stream: dicts pass through, SSE strings are parsed."""
     out = []
     for chunk in chunks:
-        out.extend(parse_sse(chunk))
+        if isinstance(chunk, dict) or not (isinstance(chunk, str) and chunk.startswith('data: ')):
+            out.append(chunk)
+        else:
+            out.extend(parse_sse(chunk))
     return out
 
 
@@ -52,7 +56,7 @@ def _text(events):
 
 def test_a_marker_split_across_chunks_arrives_whole_after_its_source():
     reply = 'The freeze covers travel [S1 "budget freeze applies to travel"] only.'
-    raw = [sse({'delta': reply[i:i + 5]}) for i in range(0, len(reply), 5)] + [sse({'end_of_stream': True})]
+    raw = [{'delta': reply[i:i + 5]} for i in range(0, len(reply), 5)] + [{'end_of_stream': True}]
     events = _events(recording_events(raw, CANON))
     assert _text(events) == reply                       # the model's own text, markers kept
     kinds = [next(iter(e)) for e in events]
@@ -100,12 +104,12 @@ def test_text_without_segment_markers_passes_unchanged(reply):
 
 
 def test_without_segments_the_stream_is_untouched():
-    raw = [sse({'delta': 'A [S1 "x"]'}), sse({'thinking': 'hmm'}), sse({'end_of_stream': True})]
+    raw = [{'delta': 'A [S1 "x"]'}, {'thinking': 'hmm'}, {'end_of_stream': True}]
     assert list(recording_events(raw, None)) == raw
 
 
 def test_held_text_is_flushed_before_an_error():
-    raw = [sse({'delta': 'Cut off [S1 "budg'}), sse({'error': 'boom'})]
+    raw = [{'delta': 'Cut off [S1 "budg'}, {'error': 'boom'}]
     events = _events(recording_events(raw, CANON))
     assert events == [{'delta': 'Cut off '}, {'delta': '[S1 "budg'}, {'error': 'boom'}]
 
@@ -115,9 +119,9 @@ def test_held_text_is_flushed_before_an_error():
 # ---------------------------------------------------------------------------
 
 def test_retrieval_stages_become_translated_steps():
-    raw = [sse({'status': 'processing', 'message': 'Analyzing your query...'}),
-           sse({'status': 'searching', 'message': 'Searching transcriptions...'}),
-           sse({'delta': 'Answer'}), sse({'end_of_stream': True})]
+    raw = [{'status': 'processing', 'message': 'Analyzing your query...'},
+           {'status': 'searching', 'message': 'Searching transcriptions...'},
+           {'delta': 'Answer'}, {'end_of_stream': True}]
     events = _events(library_events(raw, 'de'))
     steps = [e['agent_step'] for e in events if 'agent_step' in e]
     assert [(s['id'], s['status']) for s in steps] == [
@@ -129,9 +133,9 @@ def test_retrieval_stages_become_translated_steps():
 
 
 def test_agent_events_pass_through_unchanged():
-    raw = ['data: {"context_usage": 3}\n\n', 'data: {"agent_step": {"id": 1, "status": "running"}}\n\n',
-           'data: {"agent_summary": {"steps": 1, "line": "x", "label": "y"}}\n\n',
-           'data: {"end_of_stream": true}\n\n']
+    raw = [{'context_usage': 3}, {'agent_step': {'id': 1, 'status': 'running'}},
+           {'agent_summary': {'steps': 1, 'line': 'x', 'label': 'y'}},
+           {'end_of_stream': True}]
     assert list(library_events(raw, 'en')) == raw
 
 

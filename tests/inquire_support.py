@@ -176,6 +176,7 @@ def _stream_chunks(texts):
         ch = MagicMock()
         ch.choices = [MagicMock()]
         ch.choices[0].delta.content = t
+        ch.choices[0].finish_reason = None
         out.append(ch)
     return iter(out)
 
