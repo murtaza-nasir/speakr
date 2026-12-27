@@ -41,6 +41,7 @@
 }
 .lt-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 var(--sp-4); border-bottom: var(--border-hairline) solid var(--border-primary); }
 .lt-head .lt-views { flex: none; margin: 0; }
+.lt-actions { display: flex; align-items: center; gap: var(--sp-2); }
 .lt-head .lt-views button { flex: none; padding-inline: var(--sp-4); }
 .lt-view { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .lt-chat__timeline { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4); }

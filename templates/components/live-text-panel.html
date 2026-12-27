@@ -9,9 +9,15 @@
             <button type="button" data-live-text-ask @click="openLiveTextTab('ask')" :aria-pressed="liveTextTab === 'ask' ? 'true' : 'false'"
                     v-text="assistantName"></button>
         </div>
-        <button type="button" class="btn btn--ghost btn--sm" data-live-text-hide @click="toggleLiveText">
-            <i class="fas fa-eye-slash" aria-hidden="true"></i><span v-text="t('liveText.hide')"></span>
-        </button>
+        <div class="lt-actions">
+            <button v-if="liveTextTab === 'ask' && liveAssistant.messages.length" type="button" class="btn btn--icon btn--sm"
+                    data-live-text-clear @click="clearLiveChat" :title="t('tooltips.clearChat')" :aria-label="t('tooltips.clearChat')">
+                <i class="fas fa-eraser" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="btn btn--ghost btn--sm" data-live-text-hide @click="toggleLiveText">
+                <i class="fas fa-eye-slash" aria-hidden="true"></i><span v-text="t('liveText.hide')"></span>
+            </button>
+        </div>
     </div>
     <div v-if="liveTextFailed || liveTextBehind" class="lt-notice" role="status" data-live-text-notice>
         <i class="fas fa-clock" aria-hidden="true"></i>

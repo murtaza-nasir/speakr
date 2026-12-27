@@ -64,7 +64,7 @@ def find_matching_speakers(target_embedding, user_id, threshold=0.70, space_id=N
     return find_matches(target_embedding, user_id, space_id=space_id, threshold=threshold)
 
 
-def apply_auto_speaker_labels(recording, user):
+def apply_auto_speaker_labels(recording, user, live_min_seconds=None):
     """
     Match a new recording's speakers against the user's voice profiles.
 
@@ -73,13 +73,17 @@ def apply_auto_speaker_labels(recording, user):
     candidates are nearly tied, are left alone. The threshold is the user's
     low / medium / high setting, calibrated to the embedding space once it
     has enough samples (services/voice_profiles.py).
+
+    live_min_seconds is given for a running recording: names are then found
+    after so much speech, with the limit for live text.
     """
     if not user.auto_speaker_labelling or not recording.speaker_embeddings:
         return {}
-    from src.services.voice_profiles import auto_label_map, auto_label_threshold
-    threshold = auto_label_threshold(user.auto_speaker_labelling_threshold or 'medium',
-                                     recording.speaker_embeddings_space_id)
-    return auto_label_map(recording, user, threshold)
+    from src.services.voice_profiles import auto_label_map, auto_label_threshold, live_label_threshold
+    rule = auto_label_threshold if live_min_seconds is None else live_label_threshold
+    threshold = rule(user.auto_speaker_labelling_threshold or 'medium',
+                     recording.speaker_embeddings_space_id)
+    return auto_label_map(recording, user, threshold, live_min_seconds)
 
 
 def apply_speaker_names_to_transcription(recording, speaker_map):

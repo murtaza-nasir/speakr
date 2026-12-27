@@ -336,6 +336,15 @@ def test_ambrose_answers_about_the_text_so_far(open_page, phone):
     shot(page, f"ask-{'phone' if phone else 'desktop'}")
     page.locator("[data-live-text-chat] [data-seek]").first.click()
     page.locator(".lt-line--found").wait_for(state="visible", timeout=2000)
+    clear = page.locator("[data-live-text-clear]")
+    assert clear.count() == 0, "the chat can be cleared only where it is shown"
+    page.locator("[data-live-text-ask-tab]" if phone else "[data-live-text-ask]").click()
+    clear.click()
+    assert page.locator("[data-live-text-chat] .message").count() == 0 and clear.count() == 0
+    question.fill("And now?")
+    question.press("Enter")
+    answer.wait_for(state="visible", timeout=WAIT)
+    assert service.questions[1]["message_history"] == [], "the cleared chat was sent with the next question"
     stop(page)
     discard(page)
     assert page.js_errors == []

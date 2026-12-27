@@ -344,12 +344,12 @@ def _label_voices(live_id, response):
         labels[label] = name
     columns = {}
     if labels:
-        # The rule and the user's setting of a finished recording.
+        # As for a finished recording, with the user's setting, but earlier.
         names = apply_auto_speaker_labels(SimpleNamespace(
             speaker_embeddings={label: voice['sum'] for label, voice in known.items()},
             speaker_embeddings_space_id=space,
             transcription=json.dumps([{'speaker': label, 'start_time': 0, 'end_time': voice['seconds']}
-                                      for label, voice in known.items()])), live.user)
+                                      for label, voice in known.items()])), live.user, live_min_seconds=MIN_VOICE_SECONDS)
         columns = {'voices': json.dumps(known), 'speaker_names': json.dumps(names) if names else None}
     return labels, columns
 

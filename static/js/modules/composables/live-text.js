@@ -76,6 +76,12 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
         });
     };
 
+    const clearChat = () => {
+        assistant.stop();
+        chatMessages.value = [];
+        toast?.(t('chat.cleared'), 'fa-broom');
+    };
+
     const stopTap = (r) => {
         try { r.source?.disconnect(); r.node?.disconnect(); if (r.node) r.node.port.onmessage = null; } catch (_) { /* closed */ }
         r.source = r.node = null;
@@ -255,7 +261,7 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
             liveTextBehind: behind, liveTextFollowing: following, liveTextTab: tab, liveTextPanel: panel,
             liveTextLatest: latest, toggleLiveText: toggle, onLiveTextScroll: onScroll, followLiveText: follow,
             openLiveTextTab: openTab, liveTextTime: time, quoteLiveText: quote,
-            liveTextSpeaker: speakerName, liveAssistant: assistant,
+            liveTextSpeaker: speakerName, liveAssistant: assistant, clearLiveChat: clearChat,
         },
     };
 }

@@ -55,6 +55,8 @@ LEGACY_MAX_WEIGHT = 5.0
 DEFAULT_SUGGESTION_THRESHOLD = 0.60
 DEFAULT_AUTO_LABEL_THRESHOLDS = {'low': 0.3, 'medium': 0.6, 'high': 0.8}
 AMBIGUITY_MARGIN = 0.05
+LIVE_LABEL_ALLOWANCE = 0.05
+LIVE_LABEL_LOWEST = 0.50
 # Within one recording, compare each chunk with the voices heard so far. This
 # is the lowest similarity ever taken as the same voice; chunk_match_threshold()
 # raises it to the calibrated threshold of the embedding space.
@@ -223,11 +225,11 @@ def speech_seconds_by_label(segments):
     return totals
 
 
-def enough_speech(seconds_by_label, label):
+def enough_speech(seconds_by_label, label, minimum=None):
     """True when the label has enough speech, or when timing is unknown."""
     if seconds_by_label is None:
         return True
-    return seconds_by_label.get(label, 0.0) >= MIN_SPEECH_SECONDS
+    return seconds_by_label.get(label, 0.0) >= (MIN_SPEECH_SECONDS if minimum is None else minimum)
 
 
 # -------------------------------------------------------------------- spaces
@@ -767,7 +769,7 @@ def suggestions_for_recording(recording, user_id, threshold=None):
     return out
 
 
-def auto_label_map(recording, user, threshold):
+def auto_label_map(recording, user, threshold, min_seconds=None):
     """{label: name} for a new recording: one person per label, one label per person.
 
     Labels with too little speech are skipped, as is any label whose two best
@@ -784,7 +786,7 @@ def auto_label_map(recording, user, threshold):
         seconds = None
     candidates = []
     for label, vector in embeddings.items():
-        if not enough_speech(seconds, label):
+        if not enough_speech(seconds, label, min_seconds):
             continue
         matches = find_matches(vector, user.id, recording.speaker_embeddings_space_id, threshold)
         if not matches:
@@ -865,6 +867,17 @@ def calibrated_threshold(space_id):
 def suggestion_threshold(space_id):
     cal = calibrated_threshold(space_id)
     return round(cal - 0.10, 3) if cal is not None else DEFAULT_SUGGESTION_THRESHOLD
+
+
+def live_label_threshold(setting, space_id):
+    """The limit for the names in live text, which are a draft.
+
+    The voice of short pieces is a little less similar to a profile than the
+    voice of a whole recording. The limit is lowered for that, but not into
+    the range where other people match.
+    """
+    threshold = auto_label_threshold(setting, space_id)
+    return min(threshold, max(round(threshold - LIVE_LABEL_ALLOWANCE, 3), LIVE_LABEL_LOWEST))
 
 
 def auto_label_threshold(setting, space_id):

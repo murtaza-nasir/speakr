@@ -409,8 +409,9 @@ def test_a_service_without_voices_gives_no_labels(world, service):
 def test_names_follow_the_rule_of_finished_recordings(world, service):
     asked = []
 
-    def names(recording, user):
-        asked.append((sorted(recording.speaker_embeddings), json.loads(recording.transcription)[0]["end_time"], user.id))
+    def names(recording, user, live_min_seconds):
+        asked.append((sorted(recording.speaker_embeddings), json.loads(recording.transcription)[0]["end_time"], user.id,
+                      live_min_seconds))
         return {"SPEAKER_00": "Dana"}
     client = client_of(world)
     live = start(client)
@@ -418,7 +419,7 @@ def test_names_follow_the_rule_of_finished_recordings(world, service):
     with patch("src.services.speaker_embedding_matcher.apply_auto_speaker_labels", side_effect=names):
         answer = send(client, live, data=wav(7)).get_json()
     assert answer["speakers"] == {"SPEAKER_00": "Dana"}
-    assert asked == [(["SPEAKER_00"], 6, world["owner"])]
+    assert asked == [(["SPEAKER_00"], 6, world["owner"], live_text.MIN_VOICE_SECONDS)]
     token = {"Authorization": f"Bearer {world['tokens']['owner']}"}
     assert app.test_client().get(f"/api/v1/live-text/{live}", headers=token).get_json()["speakers"] == {"SPEAKER_00": "Dana"}
 

@@ -194,6 +194,36 @@ def test_auto_labelling_skips_short_labels(ctx):
     assert apply_auto_speaker_labels(rec, user) == {}
 
 
+def _at(base, similarity):
+    """A voice with exactly this similarity to base."""
+    other = person()
+    return unit(similarity * base + np.sqrt(1 - similarity ** 2) * unit(other - (other @ base) * base))
+
+
+@pytest.mark.parametrize("similarity, seconds, after_upload, live", [
+    (0.90, 20.0, True, True), (0.90, 4.0, False, True), (0.90, 2.0, False, False),
+    (0.58, 20.0, False, True), (0.52, 20.0, False, False)],
+    ids=["long", "short", "too short", "a little less similar", "not similar"])
+def test_names_in_live_text_come_earlier(ctx, similarity, seconds, after_upload, live):
+    user = _user(auto_speaker_labelling=True, auto_speaker_labelling_threshold='medium')
+    ana = person()
+    _save_names(user, _recording(user, {"SPEAKER_00": ana}), {"SPEAKER_00": "Ana"})
+    rec = _recording(user, {"SPEAKER_00": _at(ana, similarity)}, seconds={"SPEAKER_00": seconds})
+    from src.services.speaker_embedding_matcher import apply_auto_speaker_labels
+    with patch.object(vp, "calibrated_threshold", return_value=None):      # medium is 0.60
+        assert apply_auto_speaker_labels(rec, user) == ({"SPEAKER_00": "Ana"} if after_upload else {})
+        assert apply_auto_speaker_labels(rec, user, live_min_seconds=3) == ({"SPEAKER_00": "Ana"} if live else {})
+        user.auto_speaker_labelling = False
+        assert apply_auto_speaker_labels(rec, user, live_min_seconds=3) == {}
+
+
+@pytest.mark.parametrize("limit, live", [(0.767, 0.717), (0.6, 0.55), (0.52, 0.5), (0.3, 0.3)])
+def test_the_limit_for_live_text_stays_above_other_people(limit, live):
+    with patch.object(vp, "auto_label_threshold", return_value=limit):
+        assert vp.live_label_threshold("medium", 1) == live
+
+
+
 # ------------------------------------------------------------- stage 3
 
 def test_variants_keep_two_voice_conditions_apart():
