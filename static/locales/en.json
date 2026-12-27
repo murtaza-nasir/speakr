@@ -4942,6 +4942,10 @@
       },
       "0_12_15": {
         "1": "You can now sign out of all browsers at once. The option is in the account settings."
+      },
+      "0_12_18": {
+        "1": "A draft of the spoken text is shown while you record in the browser. Lines can be copied into your notes.",
+        "2": "During a recording, you can ask Ambrose about what was said so far."
       }
     }
   },

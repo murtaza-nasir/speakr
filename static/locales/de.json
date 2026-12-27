@@ -4942,6 +4942,10 @@
       },
       "0_12_15": {
         "1": "Sie können sich jetzt in allen Browsern gleichzeitig abmelden. Die Option befindet sich in den Kontoeinstellungen."
+      },
+      "0_12_18": {
+        "1": "Während einer Aufnahme im Browser wird ein Entwurf des gesprochenen Textes angezeigt. Zeilen können in die Notizen übernommen werden.",
+        "2": "Während einer Aufnahme können Sie Ambrose Fragen zum bisher Gesagten stellen."
       }
     }
   },

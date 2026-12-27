@@ -4942,6 +4942,10 @@
       },
       "0_12_15": {
         "1": "Tagad varat izrakstīties no visām pārlūkprogrammām vienlaikus. Šī opcija ir konta iestatījumos."
+      },
+      "0_12_18": {
+        "1": "Ierakstīšanas laikā pārlūkā tiek rādīts runātā teksta melnraksts. Rindas var kopēt piezīmēs.",
+        "2": "Ierakstīšanas laikā varat jautāt Ambrose par līdz šim teikto."
       }
     }
   },

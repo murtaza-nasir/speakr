@@ -11,7 +11,7 @@ export const WHATS_NEW_MAX_RELEASES = 5;
  * are for users: changes for administrators and API clients belong in the
  * release notes on GitHub.
  */
-export const RELEASE_REQUIRES = { '0_12_14': 'meeting_calendar' };
+export const RELEASE_REQUIRES = { '0_12_14': 'meeting_calendar', '0_12_18': 'live_text' };
 
 const KEY_RE = /^\d+_\d+_\d+$/;
 const isKey = (key) => KEY_RE.test(String(key || ''));

@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.17: security improvements and fixes for audio processing"
-    Before the update, please check the settings `SESSION_COOKIE_SECURE` and `SECRET_KEY`. The steps are in the upgrade notes.
+!!! success "Latest Release: v0.12.18: live text during a recording and approval of new accounts"
+    Both features are off by default and can be turned on by an administrator.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.17) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.18) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.18"
+    - Live text: a draft of the spoken text can be shown while a recording is made in the browser. Questions about the recording so far can be asked in the Ambrose tab. An administrator can turn on live text with `ENABLE_LIVE_TEXT=true`.
+    - With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, and the recording is not transcribed a second time. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
+    - The live text of a running recording can be read through the API.
+    - New accounts can require approval by an administrator (`REGISTRATION_REQUIRES_APPROVAL=true`).
+
 !!! info "Version 0.12.17"
     - Security: session cookies are now sent only over HTTPS when `APP_BASE_URL` is an https address. If users also sign in over plain HTTP, set `SESSION_COOKIE_SECURE=false` before the update.
     - Security: Speakr can no longer be started with a placeholder from the example files as `SECRET_KEY`. For a key shorter than 32 bytes, a warning is logged at startup.
@@ -146,14 +152,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - An API key can be entered for a WhisperX service (0.5.3 or later).
     - The Docker image is smaller. `bash`, `apt` and `pip` are no longer included.
     - Fixed: when a recording was sent in parts, some parts could be missing after a connection failure or a reload of the page.
-
-!!! info "Version 0.12.14"
-    - Outlook calendar for meeting bots: users with permission to send meeting bots can connect an Outlook calendar in the account settings. A bot is then sent to each chosen meeting about a minute before the start. Work, school and personal Microsoft accounts can be used, after an administrator has registered an app with Microsoft.
-    - The messages on the account page have the same design as in the rest of the app.
-    - Audio files are analyzed once after an upload instead of several times.
-    - New system setting `firefox_direct_pages`, off by default, for servers on a private address when pages are loaded incompletely in Firefox.
-    - Fixed: the download of a transcript from the WhisperX service could continue after the time limit or after a cancellation.
-    - For scripts: the old address `/recordings` is redirected to `/api/recordings`. The recordings are returned in pages of 25, and sign-in is required.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

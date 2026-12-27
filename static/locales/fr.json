@@ -4942,6 +4942,10 @@
       },
       "0_12_15": {
         "1": "Vous pouvez maintenant vous déconnecter de tous les navigateurs à la fois. L’option se trouve dans les paramètres du compte."
+      },
+      "0_12_18": {
+        "1": "Un brouillon du texte parlé est affiché pendant un enregistrement dans le navigateur. Les lignes peuvent être copiées dans les notes.",
+        "2": "Pendant un enregistrement, vous pouvez interroger Ambrose sur ce qui a été dit jusque-là."
       }
     }
   },

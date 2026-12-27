@@ -4942,6 +4942,10 @@
       },
       "0_12_15": {
         "1": "Ahora puedes cerrar sesión en todos los navegadores a la vez. La opción está en la configuración de la cuenta."
+      },
+      "0_12_18": {
+        "1": "Mientras grabas en el navegador, se muestra un borrador del texto hablado. Las líneas se pueden copiar en las notas.",
+        "2": "Durante una grabación, puedes preguntar a Ambrose sobre lo que se ha dicho hasta el momento."
       }
     }
   },

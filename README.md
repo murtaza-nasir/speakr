@@ -3,7 +3,7 @@
   <h1>Speakr</h1>
   <p><strong>Self-hosted transcription, summaries and search for recordings</strong></p>
   <p>
-    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.17-brightgreen.svg"></a>
+    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.18-brightgreen.svg"></a>
     <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
     <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
     <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
@@ -146,14 +146,14 @@ The following apps are developed and maintained by members of the community. I h
 | [Mimio](https://github.com/i-iooi-i/Mimio) | Windows | Desktop client with a floating recorder, in English and Simplified Chinese |
 | [speakr-mcp](https://github.com/jjsmackay/speakr-mcp) | MCP server | Access to recordings for AI assistants such as Claude Code |
 
-## Latest Release (v0.12.17)
+## Latest Release (v0.12.18)
 
-- Security: session cookies are now sent only over HTTPS when `APP_BASE_URL` is an https address. If users also sign in over plain HTTP, set `SESSION_COOKIE_SECURE=false` before the update.
-- Security: Speakr can no longer be started with a placeholder from the example files as `SECRET_KEY`. For a key shorter than 32 bytes, a warning is logged at startup.
-- Security: for LDAP users without a Speakr account, the limit for wrong passwords is now shared by all worker processes.
-- Fixed: processing could be blocked by a damaged audio file without a duration.
+- Live text: a draft of the spoken text can be shown while a recording is made in the browser. Questions about the recording so far can be asked in the Ambrose tab. An administrator can turn on live text with `ENABLE_LIVE_TEXT=true`.
+- With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, and the recording is not transcribed a second time. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
+- The live text of a running recording can be read through the API.
+- New accounts can require approval by an administrator (`REGISTRATION_REQUIRES_APPROVAL=true`).
 
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.17) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.18) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Help and contributions
 
