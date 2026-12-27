@@ -8,6 +8,7 @@ import os
 import json
 import math
 import re
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
@@ -3529,8 +3530,12 @@ def chat_with_transcription():
                 # (src/services/assistant_events.py).
                 if history_notice:
                     yield serialize_event(history_notice)
-                for event in recording_events(events, segments):
-                    yield serialize_event(event)
+                # Closed here: the agent pops its own app context when it
+                # ends, which must be before this one, also when the reader
+                # leaves during the answer.
+                with closing(events), closing(recording_events(events, segments)) as answer:
+                    for event in answer:
+                        yield serialize_event(event)
 
             except TokenBudgetExceeded as e:
                 app.logger.warning(f"Token budget exceeded for user {user_id}: {e}")
