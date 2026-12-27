@@ -10,7 +10,8 @@ from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_login import login_required, current_user
 from werkzeug.exceptions import HTTPException
 
-from src.services.recording_access import PLAY, VIEW, allowed_ids, authorized
+from src.api.access_http import authorized_response
+from src.services.recording_access import PLAY, VIEW, allowed_ids
 from src.database import db
 from src.models import Recording, Speaker
 from src.utils.ffmpeg_utils import extract_audio_segment, FFmpegError, FFmpegNotFoundError
@@ -274,7 +275,7 @@ def get_speaker_suggestions(recording_id):
         }
     """
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -492,7 +493,7 @@ def get_snippet_audio(recording_id):
         duration = min(float(request.args.get('duration', 4.0)), 5.0)  # Max 5 seconds
 
         # Get the recording
-        recording, error = authorized(recording_id, current_user, PLAY)
+        recording, error = authorized_response(recording_id, current_user, PLAY)
         if error:
             return error
 

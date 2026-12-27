@@ -51,6 +51,15 @@ NOT_FOUND = 'not_found'
 DENIED = 'denied'
 NOT_ALLOWED = 'not_allowed'
 
+
+class AccessRefusal(NamedTuple):
+    """Why authorized() refused, as domain data: the api_error() key of the
+    route and the status it answers. Rendering it is the route adapter's
+    work (src/api/access_http.py)."""
+    key: str
+    status: int
+
+
 # Where a request comes from (the channel of decide())
 WEB = 'web'
 API = 'api'
@@ -378,18 +387,16 @@ def find(recording_id, user, effect=VIEW, channel=WEB, **facts):
 
 def authorized(recording_id, user, effect, denied='permission_denied', *, missing='recording_not_found',
                not_allowed=None, channel=WEB, load_options=None):
-    """(recording, None), or (None, the answer of the route) for a recording id.
+    """(recording, None), or (None, AccessRefusal) for a recording id.
 
     denied, missing and not_allowed are the api_error() keys of the route for
     DENIED (403), NOT_FOUND (404) and NOT_ALLOWED (403).
     """
-    from flask import jsonify
-    from src.utils.localization import api_error
     context, why = resolve(recording_id, user, effect, channel, load_options=load_options)
     if why is None:
         return context.recording, None
     key, status = {NOT_FOUND: (missing, 404), DENIED: (denied, 403), NOT_ALLOWED: (not_allowed, 403)}[why]
-    return None, (jsonify(api_error(key)), status)
+    return None, AccessRefusal(key, status)
 
 
 def grantable_from_share(share):

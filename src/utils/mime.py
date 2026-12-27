@@ -229,7 +229,7 @@ def stored_media_mime(path, codec_info=None, has_video=None):
     return served_media_mime(resolved)
 
 
-def stale_media_request(recording):
+def stale_media_request(recording, *, version, has_range, if_range):
     """Whether a player continues a stored file that was replaced (#707).
 
     The players address the audio as <route>?v=<audio_revision>. A range
@@ -237,75 +237,8 @@ def stale_media_request(recording):
     from a player that loaded an earlier file. When its If-Range does not
     name the current file, HTTP answers with the whole current file (200, no
     Content-Range), and a media element waiting for bytes of the old file
-    stalls on it.
+    stalls on it. The route adapter reads the three request values.
     """
-    from flask import request
-    version = request.args.get('v')
     return (bool(version) and version != recording.audio_revision
-            and request.range is not None and bool(request.headers.get('If-Range')))
+            and has_range and bool(if_range))
 
-
-def stale_media_response(recording):
-    """The 410 for a stale_media_request, with the current revision: the
-    player reports an error, and the page loads it again (static/js/modules/
-    utils/reload-players.js)."""
-    from flask import jsonify
-    response = jsonify({'audio_revision': recording.audio_revision})
-    response.status_code = 410
-    response.headers['Cache-Control'] = 'no-store'
-    response.headers['X-Audio-Revision'] = recording.audio_revision or ''
-    return response
-
-
-def stale_media_redirect_response(recording, download=False):
-    """The 410 for a stale_media_request, before a redirect to the object store.
-
-    The object store compares If-Range with its own ETag, so the revision is
-    checked before the redirect. None when the request may be redirected: a
-    download is never refused for a revision, and a request that does not
-    continue an earlier file is not stale. Every audio route with a redirect
-    branch uses it (web, public share, API v1; #707, #720).
-    """
-    if not download and stale_media_request(recording):
-        return stale_media_response(recording)
-    return None
-
-
-def recording_media_response(recording, path, mimetype, download=False, download_name=None):
-    """A recording's stored audio file from local storage (#707, #720).
-
-    A download is served as an attachment and is never refused for a
-    revision. Anything else passes through versioned_media_response: it has
-    the X-Audio-Revision header, and a stale_media_request is the 410. A range
-    past the end of the file stays the 416 that send_file raises (#703).
-    """
-    from flask import send_file
-    response = send_file(path, mimetype=mimetype, as_attachment=download,
-                         download_name=download_name, conditional=True)
-    if download:
-        if download_name:
-            # The header the object-storage redirect sends too: a non-ASCII
-            # name as RFC 5987 filename* beside recording-<id><ext> (#755).
-            from src.utils.filenames import content_disposition, download_fallback_name
-            response.headers['Content-Disposition'] = content_disposition(
-                download_name, download_fallback_name(f'recording-{recording.id}', download_name))
-        return sandbox_media_response(response)
-    return versioned_media_response(response, recording)
-
-
-def versioned_media_response(response, recording):
-    """A served file of a recording's audio, with its revision in
-    X-Audio-Revision. A 200 in answer to a stale_media_request (its If-Range
-    named an earlier file) becomes the 410; a range of the current file, also
-    under an earlier revision, is served."""
-    if response.status_code == 200 and stale_media_request(recording):
-        response.close()
-        return stale_media_response(recording)
-    response.headers['X-Audio-Revision'] = recording.audio_revision or ''
-    return sandbox_media_response(response)
-
-
-def sandbox_media_response(response):
-    """Mark a media response so that it can never run script (#438)."""
-    response.headers['Content-Security-Policy'] = 'sandbox'
-    return response

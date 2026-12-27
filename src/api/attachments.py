@@ -12,8 +12,9 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from src.database import db
 from src.models import Recording, RecordingAttachment
 from src.services import audit, storage_quota
-from src.services.recording_access import ADD_FILE, REMOVE_FILE, VIEW, authorized, can
-from src.services.public_shares import active_share_or_404, link_includes_attachments
+from src.api.access_http import authorized_response
+from src.services.recording_access import ADD_FILE, REMOVE_FILE, VIEW, can
+from src.services.public_shares import active_share, link_includes_attachments
 from src.services.storage import get_storage_service
 from src.utils import system_settings
 from src.utils.filenames import clean_download_name, content_disposition, download_fallback_name, shorten_filename
@@ -83,7 +84,7 @@ def _authorized(recording_id, effect, feature=True):
     answers while attachments are turned off (removing a stored file)."""
     if (feature and not system_settings.get('enable_attachments')) or not is_db_id(recording_id):
         return None, (jsonify(api_error('not_found')), 404)
-    return authorized(recording_id, current_user, effect)
+    return authorized_response(recording_id, current_user, effect)
 
 
 @attachments_bp.post(FILES)
@@ -170,7 +171,9 @@ def upload_attachment(recording_id):
     except _TooManyFiles:
         return _too_many()
     except storage_quota.StorageQuotaExceeded as exc:
-        return exc.response()
+        # 507 Insufficient Storage, as recording sessions return for their
+        # in-progress cap.
+        return jsonify(exc.to_dict()), 507
     except Exception as exc:
         return internal_error(exc)
 
@@ -218,7 +221,9 @@ def _download(recording_id, attachment_id, *, authorized=False):
 
 @attachments_bp.get('/share/attachments/<string:public_id>/<string:attachment_id>')
 def download_shared_attachment(public_id, attachment_id):
-    share = active_share_or_404(public_id)
+    share = active_share(public_id)
+    if share is None:
+        abort(404)
     if not link_includes_attachments(share):
         abort(404)
     response = current_app.make_response(_download(share.recording_id, attachment_id, authorized=True))

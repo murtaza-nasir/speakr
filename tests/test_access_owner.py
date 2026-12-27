@@ -244,7 +244,8 @@ def test_the_owner_is_called_by_every_kind_of_entry_point():
     """The web routes, API v1, the share, folder, tag, speaker and event
     routes, Inquire, Ambrose, the audit log, the reprocess, trim, merge and
     upload services and the webhook and change-feed workers ask the owner."""
-    owner_names = {"can", "decide", "find", "resolve", "authorized", "allowed_ids", "is_owner", "share_of", "shares_of",
+    owner_names = {"can", "decide", "find", "resolve", "authorized", "authorized_response", "allowed_ids", "is_owner",
+                   "share_of", "shares_of",
                    "get_accessible_recording_ids", "scope_condition", "recipient_ids",
                    "still_shared_ids", "received_shares_query", "reshare_refusal", "owned_condition",
                    "shared_recording_listed"}

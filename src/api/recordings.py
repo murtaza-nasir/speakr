@@ -11,8 +11,9 @@ from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
     ASK_MODEL, DELETE, DELETE_AUDIO, EDIT, INDEX, KEEPING, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY,
-    REPROCESS, RESET, SEE_TRIM, TRIM, VIEW, allowed_ids, authorized, can, is_owner, listed_condition,
+    REPROCESS, RESET, SEE_TRIM, TRIM, VIEW, allowed_ids, can, is_owner, listed_condition,
     not_owned_condition, owned_condition)
+from src.api.access_http import authorized_response
 from src.services.recording_list import deferred_long_columns
 from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
@@ -63,8 +64,8 @@ from src.services.document import (
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
 from src.services.embeddings import process_recording_chunks
 from src.file_exporter import export_recording
-from src.utils.mime import (served_media_mime, recording_media_response,
-                            stale_media_redirect_response)
+from src.api.media_serving import recording_media_response, stale_media_redirect_response
+from src.utils.mime import served_media_mime
 from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
@@ -184,7 +185,7 @@ def download_transcript_with_template(recording_id):
     if arg_error:
         return arg_error
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -302,7 +303,7 @@ def _recording_docx_filename(recording, kind, recording_id, suffix=''):
 def download_summary_word(recording_id):
     """Download recording summary as a Word document, or as Markdown with ?format=md (#584)."""
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -338,7 +339,7 @@ def download_summary_word(recording_id):
 def download_chat_word(recording_id):
     """Download chat conversation as a Word document."""
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -392,7 +393,7 @@ def download_chat_word(recording_id):
 def download_notes_word(recording_id):
     """Download recording notes as a Word document."""
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -621,7 +622,7 @@ def trim_recording_endpoint(recording_id):
     """
     from src.services.recording_trim import TrimError, request_trim
 
-    recording, error = authorized(recording_id, current_user, TRIM, 'trim_owner_only')
+    recording, error = authorized_response(recording_id, current_user, TRIM, 'trim_owner_only')
     if error:
         return error
     data, body_error = json_object_body()
@@ -653,7 +654,7 @@ def trim_recording_status(recording_id):
     from src.services.recording_trim import ERROR_CODES, trim_state
 
     # Whoever may edit the recording sees how a trim of it went
-    _, error = authorized(recording_id, current_user, SEE_TRIM, 'recording_edit_denied')
+    _, error = authorized_response(recording_id, current_user, SEE_TRIM, 'recording_edit_denied')
     if error:
         return error
     state = trim_state(recording_id)
@@ -724,7 +725,7 @@ def generate_summary_endpoint(recording_id):
 def update_speakers(recording_id):
     """Updates speaker labels in a transcription with provided names."""
     try:
-        recording, error = authorized(recording_id, current_user, NAME_SPEAKERS, 'recording_edit_denied')
+        recording, error = authorized_response(recording_id, current_user, NAME_SPEAKERS, 'recording_edit_denied')
         if error:
             return error
 
@@ -798,7 +799,7 @@ def _overlong_speaker_name(transcript_data, speaker_map, recording):
 def update_transcript(recording_id):
     """Updates the complete transcript data including text edits and speaker changes."""
     try:
-        recording, error = authorized(recording_id, current_user, EDIT, 'recording_edit_denied')
+        recording, error = authorized_response(recording_id, current_user, EDIT, 'recording_edit_denied')
         if error:
             return error
 
@@ -893,7 +894,7 @@ def auto_identify_speakers(recording_id, *, include_error_detail=True):
     from src.services.llm import LLMNotConfiguredError
 
     try:
-        recording, error = authorized(recording_id, current_user, ASK_MODEL)
+        recording, error = authorized_response(recording_id, current_user, ASK_MODEL)
         if error:
             return error
 
@@ -1042,7 +1043,7 @@ def _summary_prompt_recording(recording_id):
 
     Only editors can regenerate a summary, so both routes need edit access.
     """
-    recording, error = authorized(recording_id, current_user, REPROCESS, 'recording_reprocess_denied')
+    recording, error = authorized_response(recording_id, current_user, REPROCESS, 'recording_reprocess_denied')
     if error:
         return None, error
     return recording, None
@@ -1094,7 +1095,7 @@ def save_summary_prompt_route(recording_id):
 def regenerate_title(recording_id):
     """Regenerate the AI title for a recording based on its existing transcription."""
     try:
-        recording, error = authorized(recording_id, current_user, REPROCESS, 'recording_edit_denied')
+        recording, error = authorized_response(recording_id, current_user, REPROCESS, 'recording_edit_denied')
         if error:
             return error
 
@@ -1148,7 +1149,7 @@ def regenerate_title(recording_id):
 def reset_status(recording_id):
     """Resets the status of a stuck or failed recording."""
     try:
-        recording, error = authorized(recording_id, current_user, RESET, 'recording_modify_denied')
+        recording, error = authorized_response(recording_id, current_user, RESET, 'recording_modify_denied')
         if error:
             return error
 
@@ -1778,8 +1779,15 @@ def get_recordings_paginated():
                 'has_prev': has_prev
             }
         })
-        from src.services.recording_changes import WEB_CACHE_CONTROL, list_etag_response
-        return list_etag_response(response, total_count, cache_control=WEB_CACHE_CONTROL)
+        from src.services.recording_changes import WEB_CACHE_CONTROL, list_etag
+        params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
+        etag, matched = list_etag(getattr(current_user, 'id', None), params, total_count,
+                                  response.get_data(), request.headers.get('If-None-Match'))
+        if matched:
+            response = make_response('', 304)
+        response.headers['ETag'] = etag
+        response.headers['Cache-Control'] = WEB_CACHE_CONTROL
+        return response
 
     except Exception as e:
         current_app.logger.error(f"Error fetching paginated recordings: {e}")
@@ -1913,7 +1921,7 @@ def apply_transcription_update(recording_id, new_transcription=None, new_transla
 
     Returns ``(recording, None)`` on success or ``(None, (response, status))`` on error.
     """
-    recording, error = authorized(recording_id, current_user, EDIT, 'recording_edit_denied')
+    recording, error = authorized_response(recording_id, current_user, EDIT, 'recording_edit_denied')
     if error:
         return None, error
 
@@ -1952,7 +1960,7 @@ def update_transcription(recording_id):
         data, body_error = json_object_body(optional=True)
         if body_error:
             return body_error
-        rec, error = authorized(recording_id, current_user, EDIT)
+        rec, error = authorized_response(recording_id, current_user, EDIT)
         if error:
             return error
         if (edit_err := transcript_edit_error(rec)):
@@ -1984,7 +1992,7 @@ from src.utils.language import canonical_translation_language as _canonical_tran
 def translate_transcription(recording_id):
     """Queue a translation of a recording's transcription."""
     try:
-        recording, error = authorized(recording_id, current_user, REPROCESS, 'recording_edit_denied')
+        recording, error = authorized_response(recording_id, current_user, REPROCESS, 'recording_edit_denied')
         if error:
             return error
 
@@ -2081,7 +2089,7 @@ def _toggle_personal_flag(recording_id, getter, setter, response_key, label):
     view access, not edit.
     """
     try:
-        recording, error = authorized(recording_id, current_user, OWN_STATE)
+        recording, error = authorized_response(recording_id, current_user, OWN_STATE)
         if error:
             return error
 
@@ -2137,7 +2145,7 @@ def delete_recording_audio(recording_id):
     "Audio removed", exactly like audio-only retention leaves it.
     """
     try:
-        recording, error = authorized(recording_id, current_user, DELETE_AUDIO, 'recording_delete_denied',
+        recording, error = authorized_response(recording_id, current_user, DELETE_AUDIO, 'recording_delete_denied',
                                       not_allowed='recording_delete_admin_only')
         if error:
             return error
@@ -2835,7 +2843,7 @@ def generate_incognito_summary_endpoint():
 @audit.emits('recording.deleted')
 def delete_recording(recording_id):
     try:
-        recording, error = authorized(recording_id, current_user, DELETE, 'recording_delete_denied',
+        recording, error = authorized_response(recording_id, current_user, DELETE, 'recording_delete_denied',
                                       not_allowed='recording_delete_admin_only')
         if error:
             return error
@@ -2989,8 +2997,14 @@ def get_recording_detail(recording_id):
         rec_dict['has_group_tags'] = has_group_tags
 
         response = jsonify(rec_dict)
-        from src.services.recording_changes import WEB_CACHE_CONTROL, detail_etag_response
-        return detail_etag_response(response, 'r', recording_id, recording, cache_control=WEB_CACHE_CONTROL)
+        from src.services.recording_changes import WEB_CACHE_CONTROL, detail_etag
+        etag, matched = detail_etag('r', recording_id, recording, response.get_data(),
+                                    request.headers.get('If-None-Match'))
+        if matched:
+            response = make_response('', 304)
+        response.headers['ETag'] = etag
+        response.headers['Cache-Control'] = WEB_CACHE_CONTROL
+        return response
     except Exception as e:
         current_app.logger.error(f"Error fetching recording detail: {e}")
         return internal_error(e)
@@ -3008,7 +3022,7 @@ def get_recording_status_only(recording_id):
     Note: Rate limiting exemption is configured at app level.
     """
     try:
-        recording, error = authorized(recording_id, current_user, VIEW,
+        recording, error = authorized_response(recording_id, current_user, VIEW,
                                       load_options=[load_only(*_STATUS_PROJECTION)])
         if error:
             return error
@@ -3421,7 +3435,7 @@ def chat_with_transcription():
         history_notice = history_trimmed_event(raw_history, message_history, _request_language())
 
         # Get the recording
-        recording, error = authorized(recording_id, current_user, ASK_MODEL)
+        recording, error = authorized_response(recording_id, current_user, ASK_MODEL)
         if error:
             return error
 
@@ -3567,7 +3581,7 @@ def get_recording_options(recording_id):
     from src.services.folder_assign import folder_assign_error, folders_enabled
     from src.services.recording_scope import visible_folder
     from src.services.tag_apply import tag_apply_error, tag_remove_error
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -3600,7 +3614,7 @@ def get_recording_options(recording_id):
 def add_tag_to_recording(recording_id):
     """Add a tag to a recording. Triggers auto-share for group tags."""
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -3663,7 +3677,7 @@ def add_tag_to_recording(recording_id):
 def remove_tag_from_recording(recording_id, tag_id):
     """Remove a tag from a recording. Cleans up auto-shares for group tags."""
     try:
-        recording, error = authorized(recording_id, current_user, VIEW)
+        recording, error = authorized_response(recording_id, current_user, VIEW)
         if error:
             return error
 
@@ -3705,7 +3719,7 @@ def remove_tag_from_recording(recording_id, tag_id):
 def reorder_recording_tags(recording_id):
     """Reorder tags on a recording. Updates the order field for each RecordingTag."""
     try:
-        recording, error = authorized(recording_id, current_user, ORDER_TAGS, 'recording_modify_denied')
+        recording, error = authorized_response(recording_id, current_user, ORDER_TAGS, 'recording_modify_denied')
         if error:
             return error
 
@@ -4105,7 +4119,7 @@ def toggle_deletion_exempt(recording_id):
     """Toggle the deletion_exempt flag for a recording."""
     try:
         # The owner's alone; a site admin has no bypass (recording_access)
-        recording, error = authorized(recording_id, current_user, KEEPING)
+        recording, error = authorized_response(recording_id, current_user, KEEPING)
         if error:
             return error
 
@@ -4129,7 +4143,7 @@ def toggle_deletion_exempt(recording_id):
 def process_recording_chunks_endpoint(recording_id):
     """Process chunks for a specific recording."""
     try:
-        _, error = authorized(recording_id, current_user, INDEX)
+        _, error = authorized_response(recording_id, current_user, INDEX)
         if error:
             return error
 

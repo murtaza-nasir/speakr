@@ -24,8 +24,9 @@ from functools import wraps
 from src.services import recording_access
 from src.services.recording_access import (
     API, ASK_MODEL, CHANGE_LINK, DELETE, DELETE_AUDIO, EDIT, MOVE, NAME_SPEAKERS, ORDER_TAGS, OWN_STATE, PLAY,
-    PUBLIC_LINK, REPROCESS, SHARE_GROUP, VIEW, AccessContext, authorized, can, is_owner, owned_condition,
+    PUBLIC_LINK, REPROCESS, SHARE_GROUP, VIEW, AccessContext, can, is_owner, owned_condition,
     scope_refusal)
+from src.api.access_http import authorized_response
 from src.services.recording_list import deferred_long_columns
 from src.utils.dates import FILTER_DATE_MAX, FILTER_DATE_MIN, MeetingDateError, parse_meeting_date
 from src.utils.request_body import (flag_fields, id_args_error, json_body, json_object_body, is_db_id, is_int_list,
@@ -54,8 +55,8 @@ from src.api.recordings import (
     ingest_uploaded_recording,
 )
 from src.services.storage import get_storage_service
-from src.utils.mime import (served_media_mime, recording_media_response,
-                            stale_media_redirect_response)
+from src.api.media_serving import recording_media_response, stale_media_redirect_response
+from src.utils.mime import served_media_mime
 from src.utils.token_auth import load_user_from_token_value
 from src.utils.localization import api_error, translate
 from src.utils.error_text import log_failure
@@ -788,8 +789,16 @@ def _recording_list_item(r, refs=None, shared=None, member_group_ids=None):
 
 def _list_etag(response, total):
     """Weak ETag and If-None-Match for a page of GET /recordings (D#662)."""
-    from src.services.recording_changes import list_etag_response
-    return list_etag_response(response, total)
+    from flask import make_response
+    from src.services.recording_changes import API_CACHE_CONTROL, list_etag
+    params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
+    etag, matched = list_etag(getattr(current_user, 'id', None), params, total,
+                              response.get_data(), request.headers.get('If-None-Match'))
+    if matched:
+        response = make_response('', 304)
+    response.headers['ETag'] = etag
+    response.headers['Cache-Control'] = API_CACHE_CONTROL
+    return response
 
 
 @api_v1_bp.route('/recordings', methods=['GET'])
@@ -1054,12 +1063,18 @@ def _conditional(prefix):
         @wraps(view)
         def wrapper(recording_id, *args, **kwargs):
             from flask import make_response
-            from src.services.recording_changes import detail_etag_response
+            from src.services.recording_changes import API_CACHE_CONTROL, detail_etag
             response = make_response(view(recording_id, *args, **kwargs))
             if response.status_code != 200 or response.direct_passthrough:
                 return response
             recording = db.session.get(Recording, recording_id)
-            return detail_etag_response(response, prefix, recording_id, recording)
+            etag, matched = detail_etag(prefix, recording_id, recording, response.get_data(),
+                                        request.headers.get('If-None-Match'))
+            if matched:
+                response = make_response('', 304)
+            response.headers['ETag'] = etag
+            response.headers['Cache-Control'] = API_CACHE_CONTROL
+            return response
         return wrapper
     return decorator
 
@@ -1154,7 +1169,7 @@ def search_recordings_v1():
 
 
 def _v1_recording(recording_id, effect):
-    """authorized(), with the code not_found for a missing recording."""
+    """authorized_response(), with the code not_found for a missing recording."""
     recording, refused = recording_access.find(recording_id, current_user, effect)
     if refused == recording_access.NOT_FOUND:
         return None, (jsonify({'error': translate('server.apiError.recording_not_found'), 'code': 'not_found'}), 404)
@@ -1376,7 +1391,7 @@ def get_recording(recording_id):
                  when translation is named.
         format: 'full' (default) or 'minimal' (excludes large text fields)
     """
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -1468,7 +1483,7 @@ def get_transcript(recording_id):
     arg_error = id_args_error(('template_id',))
     if arg_error:
         return arg_error
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -1582,7 +1597,7 @@ def get_transcript(recording_id):
 @_conditional('s')
 def get_summary(recording_id):
     """Get summary markdown."""
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -1599,7 +1614,7 @@ def get_summary(recording_id):
 @_conditional('n')
 def get_notes(recording_id):
     """Get notes markdown."""
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -1743,7 +1758,7 @@ def update_recording(recording_id):
             refusal = folders_disabled_refusal()
             if refusal is not None:
                 db.session.rollback()
-                return refusal
+                return jsonify(api_error(refusal)), 403
             from src.models.organization import Folder
             target = db.session.get(Folder, new_folder_id)
             if not target:
@@ -1802,7 +1817,7 @@ def replace_notes(recording_id):
     """Replace notes entirely."""
     # Notes are per user, as in the web app: a recipient with view access
     # writes their personal notes, never the owner's.
-    recording, error = authorized(recording_id, current_user, OWN_STATE)
+    recording, error = authorized_response(recording_id, current_user, OWN_STATE)
     if error:
         return error
 
@@ -1830,7 +1845,7 @@ def replace_notes(recording_id):
 @audit.emits('recording.edited')
 def replace_summary(recording_id):
     """Replace summary entirely."""
-    recording, error = authorized(recording_id, current_user, EDIT)
+    recording, error = authorized_response(recording_id, current_user, EDIT)
     if error:
         return error
 
@@ -1862,7 +1877,7 @@ def replace_summary(recording_id):
 @audit.emits('recording.deleted')
 def delete_recording(recording_id):
     """Delete a recording: the owner's own, or any recording for an admin."""
-    recording, error = authorized(recording_id, current_user, DELETE, 'delete_owner_only',
+    recording, error = authorized_response(recording_id, current_user, DELETE, 'delete_owner_only',
                                   not_allowed='deletion_not_allowed', channel=API)
     if error:
         return error
@@ -1887,7 +1902,7 @@ def delete_recording(recording_id):
 @audit.emits('recording.audio.deleted')
 def delete_recording_audio(recording_id):
     """Delete a recording's media file and keep its transcript, summary and notes."""
-    recording, error = authorized(recording_id, current_user, DELETE_AUDIO, 'delete_owner_only',
+    recording, error = authorized_response(recording_id, current_user, DELETE_AUDIO, 'delete_owner_only',
                                   not_allowed='deletion_not_allowed')
     if error:
         return error
@@ -1910,7 +1925,7 @@ def delete_recording_audio(recording_id):
 @login_required
 def get_recording_status(recording_id):
     """Get processing status of a recording."""
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -2335,7 +2350,7 @@ def add_tags_to_recording(recording_id):
     the caller's own needs view access, a group tag the group rule (edit
     access); a group tag that shares the recording also needs the share
     scope on a scoped token."""
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -2488,7 +2503,7 @@ def remove_tag_from_recording(recording_id, tag_id):
     """Remove a tag from a recording, by the rule of the web app: a personal
     tag by its owner with view access, a group tag by the group rule or by
     the recording's owner."""
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -2560,7 +2575,7 @@ def get_folder(folder_id):
 
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
     folder = db.session.get(Folder, folder_id)
     if not folder:
         return jsonify(api_error('folder_not_found')), 404
@@ -2966,7 +2981,7 @@ def get_recording_speakers(recording_id):
     """Get speakers in a recording with suggestions."""
     from src.services.speaker_embedding_matcher import find_matching_speakers
 
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -3056,7 +3071,7 @@ def assign_speakers(recording_id):
     """
 
     try:
-        recording, error = authorized(recording_id, current_user, NAME_SPEAKERS)
+        recording, error = authorized_response(recording_id, current_user, NAME_SPEAKERS)
         if error:
             return error
 
@@ -3236,7 +3251,7 @@ def chat_with_recording(recording_id):
     from src.services.citations import parse_sources
     from src.services.recording_chat import build_chat_messages
 
-    recording, error = authorized(recording_id, current_user, ASK_MODEL)
+    recording, error = authorized_response(recording_id, current_user, ASK_MODEL)
     if error:
         return error
 
@@ -3422,7 +3437,7 @@ def inquire_v1():
 @_conditional('e')
 def get_recording_events(recording_id):
     """Get calendar events extracted from a recording."""
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -3438,7 +3453,7 @@ def get_recording_events(recording_id):
 def download_events_ics(recording_id):
     """Download all events as ICS file."""
 
-    recording, error = authorized(recording_id, current_user, VIEW)
+    recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return error
 
@@ -3468,7 +3483,7 @@ def download_events_ics(recording_id):
 @audit.access(audit.media_event, also=audit.MEDIA_EVENTS)
 def download_audio(recording_id):
     """Download or stream audio file."""
-    recording, error = authorized(recording_id, current_user, PLAY)
+    recording, error = authorized_response(recording_id, current_user, PLAY)
     if error:
         return error
 
@@ -3603,7 +3618,7 @@ def batch_update_recordings():
             from src.services.folder_assign import folders_disabled_refusal
             refusal = folders_disabled_refusal()
             if refusal is not None:
-                return refusal
+                return jsonify(api_error(refusal)), 403
             from src.models.organization import Folder
             from src.services.folder_assign import folder_use_error
             target = db.session.get(Folder, new_folder_id)

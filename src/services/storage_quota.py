@@ -50,12 +50,6 @@ class StorageQuotaExceeded(Exception):
             'available_bytes': max(self.quota_bytes - self.used_bytes, 0),
         }
 
-    def response(self):
-        from flask import jsonify
-        # 507 Insufficient Storage, as recording sessions return for their
-        # in-progress cap.
-        return jsonify(self.to_dict()), 507
-
 
 def storage_total():
     """SQL aggregate over recordings, shared by quota checks and storage reports.

@@ -57,17 +57,17 @@ def link_is_active(share, sharing_enabled=None):
     return True
 
 
-def active_share_or_404(public_id):
-    """The share behind a public link; an inactive or expired one answers 404.
+def active_share(public_id):
+    """The share behind a public link, or None when it is unknown, inactive
+    or expired.
 
-    The same answer as for an unknown link, so a visitor cannot tell a
-    switched-off link from one that never existed.
+    One answer for all three, so a visitor cannot tell a switched-off link
+    from one that never existed; the route answers 404 for None.
     """
-    from flask import abort
     from src.models import Share
-    share = Share.query.filter_by(public_id=public_id).first_or_404()
-    if not link_is_active(share):
-        abort(404)
+    share = Share.query.filter_by(public_id=public_id).first()
+    if share is None or not link_is_active(share):
+        return None
     return share
 
 

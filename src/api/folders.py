@@ -12,7 +12,8 @@ from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 
-from src.services.recording_access import MOVE, NOT_FOUND, SHARE_GROUP, authorized, find, is_owner, scope_refusal
+from src.api.access_http import authorized_response
+from src.services.recording_access import MOVE, NOT_FOUND, SHARE_GROUP, find, is_owner, scope_refusal
 from src.database import db
 from src.models import (ExportTemplate, Folder, Group, GroupMembership,
                         InternalShare, NamingTemplate, Recording)
@@ -175,7 +176,7 @@ def create_folder():
     """Create a new folder (personal or group folder)."""
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
 
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -289,7 +290,7 @@ def update_folder(folder_id):
     """Update a folder."""
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
 
     folder = db.session.get(Folder, folder_id)
     if not folder:
@@ -477,7 +478,7 @@ def delete_folder(folder_id):
     """Delete a folder. Recordings in this folder will have folder_id set to NULL."""
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
 
     folder = db.session.get(Folder, folder_id)
     if not folder:
@@ -519,7 +520,7 @@ def create_group_folder(group_id):
     """Create a group-scoped folder (group admins only)."""
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
 
     if not _self.ENABLE_INTERNAL_SHARING:
         return jsonify(api_error('group_folders_require_internal_sharing')), 403
@@ -626,7 +627,7 @@ def get_group_folders(group_id):
     """Get all folders for a team (team members only)."""
     refusal = folders_disabled_refusal()
     if refusal is not None:
-        return refusal
+        return jsonify(api_error(refusal)), 403
 
     # Verify team exists
     team = db.session.get(Group, group_id)
@@ -653,7 +654,7 @@ def get_group_folders(group_id):
 @login_required
 def assign_recording_folder(recording_id):
     """Assign a recording to a folder (or move to a different folder)."""
-    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    recording, error = authorized_response(recording_id, current_user, MOVE, 'recording_modify_denied')
     if error:
         return error
 
@@ -670,7 +671,7 @@ def assign_recording_folder(recording_id):
         # While folders are off, a recording only leaves its folder
         refusal = folders_disabled_refusal()
         if refusal is not None:
-            return refusal
+            return jsonify(api_error(refusal)), 403
         # Verify folder exists and user has access
         folder = db.session.get(Folder, folder_id)
         if not folder:
@@ -700,7 +701,7 @@ def assign_recording_folder(recording_id):
 @login_required
 def remove_recording_folder(recording_id):
     """Remove a recording from its folder, also while folders are off."""
-    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    recording, error = authorized_response(recording_id, current_user, MOVE, 'recording_modify_denied')
     if error:
         return error
     error_key = folder_assign_error(recording, None, current_user, 'folder_access_denied')
@@ -739,7 +740,7 @@ def bulk_assign_folder():
     if folder_id:
         refusal = folders_disabled_refusal()
         if refusal is not None:
-            return refusal
+            return jsonify(api_error(refusal)), 403
         folder = db.session.get(Folder, folder_id)
         if not folder:
             return jsonify(api_error('folder_not_found')), 404
