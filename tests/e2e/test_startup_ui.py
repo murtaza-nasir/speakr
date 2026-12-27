@@ -373,7 +373,7 @@ def test_the_list_does_not_wait_and_has_the_saved_folder(browser, account):
 
     def with_folders(route):
         response = route.fetch()
-        route.fulfill(response=response, body=re.sub(r'data-enable-folders="\w+"', 'data-enable-folders="True"', response.text()))
+        route.fulfill(response=response, body=re.sub(r'"enableFolders":\s*\w+', '"enableFolders": true', response.text()))
     try:
         page.route(f"{BASE}/", with_folders)
         page.route(re.compile(r"/api/folders$"), lambda route: route.fulfill(

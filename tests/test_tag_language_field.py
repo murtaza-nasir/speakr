@@ -141,4 +141,4 @@ def test_the_folder_dialog_follows_the_same_rule(user, path):
 @pytest.mark.parametrize('language', [True, False])
 def test_the_main_page_tells_the_app_whether_a_language_is_used(user, language):
     with _page(user, _StubConnector(language=language), '/') as page:
-        assert f'data-connector-supports-language="{language}"' in page
+        assert f'"connectorSupportsLanguage": {str(language).lower()}' in page

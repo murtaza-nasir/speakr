@@ -366,7 +366,7 @@ def test_a_recording_whose_upload_failed_offline_is_uploaded_once(context, app, 
     upload.click()
     [record] = wait_pending(page, 1)
     assert record["fromRecorder"] is True and record["recordingSessionStartTime"], record
-    assert record["ownerId"] == page.evaluate("() => document.getElementById('app').dataset.currentUserId")
+    assert record["ownerId"] == page.evaluate("() => JSON.parse(document.getElementById('page-bootstrap').textContent).currentUserId")
     assert record["bytes"] > 1000, record
     # The whole recording is in the record; the chunks saved while recording are not kept beside it.
     assert page.evaluate(LOCAL_SESSION) is None
@@ -459,7 +459,7 @@ def test_the_recorder_is_stored_when_the_worker_takes_control_late(context, admi
 
 def _offline_start(context, page, admin_api, away):
     before = server_ids(admin_api)
-    user_id = page.evaluate("() => document.getElementById('app').dataset.currentUserId")
+    user_id = page.evaluate("() => JSON.parse(document.getElementById('page-bootstrap').textContent).currentUserId")
     with away():
         errors = open_recorder(page)
         assert page.locator("#speakr-offline h1").inner_text() == en("offlineRecorder.title")
@@ -669,7 +669,7 @@ SEED_LOCAL_SESSION = """(owner) => new Promise((resolve, reject) => {
 
 def test_another_account_signing_in_deletes_what_waits_for_the_first(context, app, admin_api, admin_cookies, second_user, pw):
     page = app
-    admin_id = page.evaluate("() => document.getElementById('app').dataset.currentUserId")
+    admin_id = page.evaluate("() => JSON.parse(document.getElementById('page-bootstrap').textContent).currentUserId")
     before = server_ids(admin_api)
     other_api = pw.request.new_context(base_url=BASE, storage_state={"cookies": second_user["cookies"], "origins": []})
     try:
@@ -692,7 +692,7 @@ def test_another_account_signing_in_deletes_what_waits_for_the_first(context, ap
         page.wait_for_timeout(1200)  # the page and the notice fade in
         shot(page, "account-change-notice")
         assert page.locator("[data-app-dialog]:visible").count() == 0
-        assert page.evaluate("() => document.getElementById('app').dataset.currentUserId") == str(second_user["id"])
+        assert page.evaluate("() => JSON.parse(document.getElementById('page-bootstrap').textContent).currentUserId") == str(second_user["id"])
         assert pending(page) == []
         assert page.evaluate(LOCAL_SESSION) is None
         assert not recovery_offered(page)

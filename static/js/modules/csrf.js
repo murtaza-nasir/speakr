@@ -16,19 +16,14 @@
  * scripts and these modules share one copy.
  */
 
-import '../csrf-core.js';
+import {
+    getCsrfTokenFromMeta,
+    csrfHeaders,
+    refreshCsrfToken,
+    isCsrfRejection as coreIsCsrfRejection,
+} from '../csrf-core.js';
 
-const csrfCore = () => (typeof window !== 'undefined' && window.SpeakrCsrf) || globalThis.SpeakrCsrf;
-
-/** Read the current CSRF token from the page's meta tag (or null). */
-export function getCsrfTokenFromMeta() {
-    return csrfCore().getCsrfTokenFromMeta();
-}
-
-/** Build a headers object carrying X-CSRFToken when present, merged with optional extra headers. */
-export function csrfHeaders(extra = {}) {
-    return csrfCore().csrfHeaders(extra);
-}
+export { getCsrfTokenFromMeta, csrfHeaders };
 
 /**
  * Fetch a fresh CSRF token from the server.
@@ -39,7 +34,7 @@ export function csrfHeaders(extra = {}) {
  * csrf-refresh.js is not loaded. Throws on failure.
  */
 export async function fetchFreshCsrfToken() {
-    return await csrfCore().refreshCsrfToken();
+    return await refreshCsrfToken();
 }
 
 /**
@@ -67,5 +62,5 @@ export async function getUploadCsrfToken() {
  * rejection and the server's explanation reaches the user (#388).
  */
 export function isCsrfRejection(status, responseText) {
-    return csrfCore().isCsrfRejection(status, responseText);
+    return coreIsCsrfRejection(status, responseText);
 }

@@ -93,37 +93,6 @@
 </head>
 <body class="h-full bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-300">
     <div id="app" v-cloak
-         data-use-asr-endpoint="{{ use_asr_endpoint }}"
-         data-connector-supports-diarization="{{ connector_supports_diarization }}"
-         data-connector-supports-speaker-count="{{ connector_supports_speaker_count }}"
-         data-connector-supports-exact-speaker-count="{{ connector_supports_exact_speaker_count }}"
-         data-speaker-count-mode="{{ current_user.speaker_count_mode or 'range' if current_user.is_authenticated else 'range' }}"
-         data-connector-supports-hotwords="{{ connector_supports_hotwords }}"
-         data-connector-supports-initial-prompt="{{ connector_supports_initial_prompt }}"
-         data-connector-supports-language="{{ connector_supports_language }}"
-         data-enable-audio-removed-filter="{{ enable_audio_removed_filter }}"
-         data-enable-folders="{{ enable_folders }}"
-         data-enable-internal-sharing="{{ enable_internal_sharing }}"
-         data-current-user-name="{{ (current_user.name or current_user.username) if current_user.is_authenticated else '' }}"
-         data-current-user-id="{{ current_user.id if current_user.is_authenticated else '' }}"
-         data-user-language="{{ user_language }}"
-         data-default-translation-language="{{ default_translation_language }}"
-         data-output-languages='{{ output_languages|tojson }}'
-         data-show-timestamps-simple-view="{{ 'True' if (current_user.is_authenticated and current_user.show_timestamps_simple_view) else 'False' }}"
-         data-editor-autosave="{{ 'True' if (current_user.is_authenticated and current_user.editor_autosave) else 'False' }}"
-         data-audio-player-position="{{ (current_user.audio_player_position or 'bottom') if current_user.is_authenticated else 'bottom' }}"
-         data-files-position="{{ 'above' if (current_user.is_authenticated and current_user.files_position == 'above') else 'below' }}"
-         data-stats-position="{{ 'above' if (current_user.is_authenticated and current_user.stats_position == 'above') else 'below' }}"
-         data-show-speaker-stats="{{ 'False' if (current_user.is_authenticated and current_user.show_speaker_stats is sameas false) else 'True' }}"
-         data-default-recording-sort="{{ (current_user.default_recording_sort or 'created_at') if current_user.is_authenticated else 'created_at' }}"
-         data-server-recording-chunks="{{ 'True' if server_recording_chunks_enabled else 'False' }}"
-         data-live-text="{{ 'True' if live_text_enabled else 'False' }}"
-         data-live-text-worklet="{{ url_for('static', filename='js/live-text-worklet.js', v=app_version) }}"
-         data-microphone-disabled="{{ 'True' if microphone_disabled else 'False' }}"
-         data-recording-max-hours="{{ recording_max_hours }}"
-         data-remember-cookie-days="{{ remember_cookie_days }}"
-         data-recording-chunk-seconds="{{ recording_chunk_seconds }}"
-         data-recording-video-kbps="{{ recording_video_kbps }}"
          class="h-full flex flex-col opacity-0 transition-opacity duration-500">
 
         <!-- Header -->
@@ -192,6 +161,42 @@
         {% include 'modals/bulk-merge-modal.html' %}
     </div>
 
+    {# The page configuration as one typed JSON blob (static/js/modules/utils/page-config.js). #}
+    {% set page_config = {
+        'useAsrEndpoint': use_asr_endpoint,
+        'connectorSupportsDiarization': connector_supports_diarization,
+        'connectorSupportsSpeakerCount': connector_supports_speaker_count,
+        'connectorSupportsExactSpeakerCount': connector_supports_exact_speaker_count,
+        'speakerCountMode': (current_user.speaker_count_mode or 'range') if current_user.is_authenticated else 'range',
+        'connectorSupportsHotwords': connector_supports_hotwords,
+        'connectorSupportsInitialPrompt': connector_supports_initial_prompt,
+        'connectorSupportsLanguage': connector_supports_language,
+        'enableAudioRemovedFilter': enable_audio_removed_filter,
+        'enableFolders': enable_folders,
+        'enableInternalSharing': enable_internal_sharing,
+        'currentUserName': (current_user.name or current_user.username) if current_user.is_authenticated else '',
+        'currentUserId': (current_user.id|string) if current_user.is_authenticated else '',
+        'userLanguage': user_language,
+        'defaultTranslationLanguage': default_translation_language,
+        'outputLanguages': output_languages,
+        'showTimestampsSimpleView': true if (current_user.is_authenticated and current_user.show_timestamps_simple_view) else false,
+        'editorAutosave': true if (current_user.is_authenticated and current_user.editor_autosave) else false,
+        'audioPlayerPosition': (current_user.audio_player_position or 'bottom') if current_user.is_authenticated else 'bottom',
+        'filesPosition': 'above' if (current_user.is_authenticated and current_user.files_position == 'above') else 'below',
+        'statsPosition': 'above' if (current_user.is_authenticated and current_user.stats_position == 'above') else 'below',
+        'showSpeakerStats': false if (current_user.is_authenticated and current_user.show_speaker_stats is sameas false) else true,
+        'defaultRecordingSort': (current_user.default_recording_sort or 'created_at') if current_user.is_authenticated else 'created_at',
+        'serverRecordingChunks': server_recording_chunks_enabled,
+        'liveText': live_text_enabled,
+        'liveTextWorklet': url_for('static', filename='js/live-text-worklet.js', v=app_version),
+        'microphoneDisabled': microphone_disabled,
+        'recordingMaxHours': recording_max_hours,
+        'rememberCookieDays': remember_cookie_days,
+        'recordingChunkSeconds': recording_chunk_seconds,
+        'recordingVideoKbps': recording_video_kbps,
+    } %}
+    <script id="page-bootstrap" type="application/json">{{ page_config|tojson }}</script>
+
     <!-- Shared tag/folder editor modals (outside the Vue root; driven by organizer-modals.js) -->
     {% include 'includes/organizer_modals.html' %}
 
@@ -201,7 +206,7 @@
     {% include 'components/asr-editor-timeline.html' %}
 
     <!-- CSRF Token Management -->
-    <script src="{{ url_for('static', filename='js/csrf-core.js', v=app_version) }}"></script>
+    <script type="module" src="{{ js_module_url('csrf-core.js') }}"></script>
     <script src="{{ url_for('static', filename='js/csrf-refresh.js', v=app_version) }}"></script>
 
     <!-- i18n System -->

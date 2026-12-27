@@ -25,7 +25,7 @@
     <script src="{{ url_for('static', filename='js/token-dates.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/transcription-model-match.js', v=app_version) }}"></script>
     <script src="{{ url_for('static', filename='js/safe-html.js', v=app_version) }}"></script>
-    <script src="{{ url_for('static', filename='js/csrf-core.js', v=app_version) }}"></script>
+    <script type="module" src="{{ js_module_url('csrf-core.js') }}"></script>
     <script src="{{ url_for('static', filename='js/organizer-modals.js', v=app_version) }}"></script>
 
     <!-- Loading overlay to prevent FOUC -->

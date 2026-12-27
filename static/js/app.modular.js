@@ -58,6 +58,7 @@ import {
 } from './modules/utils/queue-view.js';
 import { canCancelUpload } from './modules/utils/upload-cancel.js';
 import { installCloseOutside } from './modules/utils/close-outside.js';
+import { getPageConfig } from './modules/utils/page-config.js';
 import { installTabsBarFit } from './modules/utils/tabs-bar-fit.js';
 import { installMetaRowFit, hiddenMetaFacts, FIT_EVENT as META_ROW_FIT_EVENT } from './modules/utils/meta-row-fit.js';
 import { createPopoverDismissal } from './modules/utils/popover-dismiss.js';
@@ -289,8 +290,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Initialize i18n before creating Vue app (if not already initialized)
     try {
         if (window.i18n && !window.i18n.currentLocale) {
-            const appElement = document.getElementById('app');
-            const userLang = appElement?.dataset.userLanguage || localStorage.getItem('preferredLanguage') || 'en';
+            const userLang = getPageConfig().userLanguage || localStorage.getItem('preferredLanguage') || 'en';
 
             // Add timeout to prevent indefinite waiting
             await Promise.race([
@@ -403,7 +403,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // value cannot put us in an unknown state.
             const sortBy = ref(resolveInitialSort(
                 localStorage.getItem('recordingsSortBy'),
-                document.getElementById('app')?.dataset.defaultRecordingSort));
+                getPageConfig().defaultRecordingSort));
             const selectedTagFilter = ref(null);
 
             // --- UI State ---
@@ -874,7 +874,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Folder Selection
             const availableFolders = ref([]);
             const selectedFolderId = ref(null);
-            const foldersEnabled = ref(document.getElementById('app')?.dataset.enableFolders === 'True');
+            const foldersEnabled = ref(getPageConfig().enableFolders === true);
             // The saved folder applies to the first list already.
             const filterFolder = ref((foldersEnabled.value && localStorage.getItem('selectedFolder')) || '');
             // Folder filter also lists recordings in subfolders (#585); off by default.
@@ -1045,11 +1045,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const defaultTranslationLanguage = ref('');
             const translationTargetLanguage = ref('');
             // (full_name, iso_code) list shared with the account page and the
-            // target-language select, read from #app's data-output-languages.
+            // target-language select, read from the page configuration.
             // Parsed up front so the tab label is localized on first render.
             const outputLanguages = ref((() => {
                 try {
-                    return JSON.parse(document.getElementById('app')?.dataset.outputLanguages || '[]');
+                    return getPageConfig().outputLanguages || [];
                 } catch (_) {
                     return [];
                 }
@@ -1116,7 +1116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // recording's thread.
             const chatThreads = createChatThreads({
                 reactive,
-                userId: document.getElementById('app')?.dataset.currentUserId || '',
+                userId: getPageConfig().currentUserId || '',
             });
             chatThreads.restore();
             clearThreadsOnSignOut(() => chatThreads.clearAll());
@@ -4804,23 +4804,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                 };
 
                 if (appElement) {
-                    useAsrEndpoint.value = appElement.dataset.useAsrEndpoint === 'True';
-                    connectorSupportsDiarization.value = appElement.dataset.connectorSupportsDiarization === 'True';
-                    connectorSupportsSpeakerCount.value = appElement.dataset.connectorSupportsSpeakerCount === 'True';
-                    connectorSupportsExactSpeakerCount.value = appElement.dataset.connectorSupportsExactSpeakerCount === 'True';
-                    speakerCountMode.value = appElement.dataset.speakerCountMode === 'single' ? 'single' : 'range';
-                    connectorSupportsHotwords.value = appElement.dataset.connectorSupportsHotwords === 'True';
-                    connectorSupportsInitialPrompt.value = appElement.dataset.connectorSupportsInitialPrompt === 'True';
-                    connectorSupportsLanguage.value = appElement.dataset.connectorSupportsLanguage === 'True';
-                    showTimestampsSimpleView.value = appElement.dataset.showTimestampsSimpleView === 'True';
-                    editorAutosave.value = appElement.dataset.editorAutosave === 'True';
-                    const pos = appElement.dataset.audioPlayerPosition;
+                    const cfg = getPageConfig();
+                    useAsrEndpoint.value = cfg.useAsrEndpoint === true;
+                    connectorSupportsDiarization.value = cfg.connectorSupportsDiarization === true;
+                    connectorSupportsSpeakerCount.value = cfg.connectorSupportsSpeakerCount === true;
+                    connectorSupportsExactSpeakerCount.value = cfg.connectorSupportsExactSpeakerCount === true;
+                    speakerCountMode.value = cfg.speakerCountMode === 'single' ? 'single' : 'range';
+                    connectorSupportsHotwords.value = cfg.connectorSupportsHotwords === true;
+                    connectorSupportsInitialPrompt.value = cfg.connectorSupportsInitialPrompt === true;
+                    connectorSupportsLanguage.value = cfg.connectorSupportsLanguage === true;
+                    showTimestampsSimpleView.value = cfg.showTimestampsSimpleView === true;
+                    editorAutosave.value = cfg.editorAutosave === true;
+                    const pos = cfg.audioPlayerPosition;
                     audioPlayerPosition.value = (pos === 'top') ? 'top' : 'bottom';
-                    filesPosition.value = appElement.dataset.filesPosition === 'above' ? 'above' : 'below';
-                    statsPosition.value = appElement.dataset.statsPosition === 'above' ? 'above' : 'below';
-                    showSpeakerStats.value = appElement.dataset.showSpeakerStats !== 'False';
-                    currentUserName.value = appElement.dataset.currentUserName || '';
-                    defaultTranslationLanguage.value = appElement.dataset.defaultTranslationLanguage || '';
+                    filesPosition.value = cfg.filesPosition === 'above' ? 'above' : 'below';
+                    statsPosition.value = cfg.statsPosition === 'above' ? 'above' : 'below';
+                    showSpeakerStats.value = cfg.showSpeakerStats !== false;
+                    currentUserName.value = cfg.currentUserName || '';
+                    defaultTranslationLanguage.value = cfg.defaultTranslationLanguage || '';
                     if (!translationTargetLanguage.value) {
                         translationTargetLanguage.value = defaultTranslationLanguage.value;
                     }
@@ -5242,8 +5243,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!_micDisabled) {
                     try {
                         const { rememberForOfflineRecorder } = await import('./modules/db/offline-recorder-context.js');
-                        const appEl = document.getElementById('app');
-                        const data = (appEl && appEl.dataset) || {};
+                        const data = getPageConfig();
                         const MB = 1024 * 1024;
                         rememberForOfflineRecorder({
                             userId: data.currentUserId || '',

@@ -13,9 +13,12 @@
    those top-level namespaces (src/api/shares.py does this for the public
    share page, whose script reads far fewer than the whole app). Without it
    every namespace is embedded, as before. #}
-<script>window.__I18N_BOOTSTRAP = {{ i18n_bootstrap(user_language|default(none), i18n_namespaces|default(none))|tojson }};</script>
-<script>window.__I18N_ASSET_VERSION = {{ (app_version|default(''))|tojson }};</script>
-<script>window.speakrAssistantName = {{ (assistant_name|default('Ambrose'))|tojson }};</script>
 {% if current_user is defined and current_user.is_authenticated %}
-<script>window.speakrShortcuts = {{ {'enabled': current_user.keyboard_shortcuts is not sameas false, 'admin': true if current_user.is_admin else false, 'inquire': true if inquire_mode_enabled else false}|tojson }};</script>
+{% set i18n_shortcuts = {'enabled': current_user.keyboard_shortcuts is not sameas false, 'admin': true if current_user.is_admin else false, 'inquire': true if inquire_mode_enabled else false} %}
 {% endif %}
+<script>
+window.__I18N_BOOTSTRAP = {{ i18n_bootstrap(user_language|default(none), i18n_namespaces|default(none))|tojson }};
+window.__I18N_ASSET_VERSION = {{ (app_version|default(''))|tojson }};
+window.speakrAssistantName = {{ (assistant_name|default('Ambrose'))|tojson }};
+{% if i18n_shortcuts is defined %}window.speakrShortcuts = {{ i18n_shortcuts|tojson }};
+{% endif %}</script>

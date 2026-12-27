@@ -61,6 +61,7 @@ META = {
             "imports": [{"path": "static/dist/chunks/chunk-DDDD4444.js", "kind": "import-statement"}],
         },
         "static/dist/share-page-GGGG7777.js": {"entryPoint": "static/js/share-page.js", "imports": []},
+        "static/dist/csrf-core-HHHH7777.js": {"entryPoint": "static/js/csrf-core.js", "imports": []},
         # The page scripts of /account and /admin import their modules
         # statically (the name rule of the meeting bot is in a shared chunk);
         # the Jobs and audit log tabs are entries of their own, imported
@@ -79,14 +80,17 @@ META = {
 
 # The source module of each entry in a page, and its file in the bundle above.
 PAGES = {
-    "/": [("app.modular.js", "dist/app.modular-AAAA1111.js")],
+    "/": [("app.modular.js", "dist/app.modular-AAAA1111.js"),
+          ("csrf-core.js", "dist/csrf-core-HHHH7777.js")],
     "/admin": [("global-header.js", "dist/global-header-EEEE5555.js"),
                ("admin/main.js", "dist/admin/main-MMMM2222.js"),
                ("modules/admin/jobs.js", "dist/modules/admin/jobs-JJJJ9999.js"),
                ("modules/admin/audit-log.js", "dist/modules/admin/audit-log-KKKK8888.js")],
     "/account": [("global-header.js", "dist/global-header-EEEE5555.js"),
-                 ("account/main.js", "dist/account/main-LLLL1111.js")],
-    "/inquire": [("inquire/main.js", "dist/inquire/main-FFFF6666.js")],
+                 ("account/main.js", "dist/account/main-LLLL1111.js"),
+                 ("csrf-core.js", "dist/csrf-core-HHHH7777.js")],
+    "/inquire": [("inquire/main.js", "dist/inquire/main-FFFF6666.js"),
+                 ("csrf-core.js", "dist/csrf-core-HHHH7777.js")],
     "share": [("share-page.js", "dist/share-page-GGGG7777.js")],
 }
 SOURCE_MODULE_SCRIPT = re.compile(r'<script type="module" src="/static/js/')

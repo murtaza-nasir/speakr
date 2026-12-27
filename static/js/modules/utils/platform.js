@@ -17,6 +17,8 @@
  * audio through getDisplayMedia.
  */
 
+import { getPageConfig } from './page-config.js';
+
 const KNOWN_VIRTUAL_DEVICE_HINTS = [
     // macOS
     { match: /blackhole/i,          os: 'macOS',   name: 'BlackHole' },
@@ -38,11 +40,11 @@ const KNOWN_VIRTUAL_DEVICE_HINTS = [
 
 /**
  * Single frontend read point for the "microphone disabled" configuration
- * flag. The backend (src/api/recordings.py) renders the flag into
- * templates/index.html as data-microphone-disabled on the #app element;
+ * flag. The backend (src/api/recordings.py) renders the flag into the
+ * #page-bootstrap JSON in templates/index.html (read via page-config.js);
  * every recording-related code path (app.modular.js, the audio composable,
  * the offline recorder bootstrap) must consult this helper instead of
- * re-checking getUserMedia or the dataset on its own.
+ * re-checking getUserMedia or the page configuration on its own.
  *
  * The flag is opt-in: the microphone is ENABLED by default. To disable
  * browser recording, turn on "disable_browser_recording" in System
@@ -50,15 +52,13 @@ const KNOWN_VIRTUAL_DEVICE_HINTS = [
  * config/env.example, section "14. Recording sessions"). It is a hot
  * setting: a saved value applies at the next page load, without a restart.
  *
- * Fail-safe direction: absent data (no document, no #app element, no
- * data attribute) means the app is running without the flag, i.e. the
+ * Fail-safe direction: absent data (no document or no page
+ * configuration) means the app is running without the flag, i.e. the
  * microphone is available — so the helper returns false, not true.
  */
 export function microphoneDisabled() {
     if (typeof document === 'undefined') return false;
-    const el = document.getElementById('app');
-    if (!el || !el.dataset) return false;
-    return (el.dataset.microphoneDisabled || '').toLowerCase() === 'true';
+    return getPageConfig().microphoneDisabled === true;
 }
 
 const EXTERNAL_INPUT_LABEL_HINT = /\b(?:usb|external|wireless|bluetooth|headset|receiver|webcam|camera|audio interface|audio codec)\b/i;

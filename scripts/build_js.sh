@@ -27,6 +27,7 @@ ESBUILD_SHA256_arm64=a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec9
 # with js_module_url('<path under static/js>').
 ENTRIES="
 static/js/app.modular.js
+static/js/csrf-core.js
 static/js/global-header.js
 static/js/share-page.js
 static/js/inquire/main.js

@@ -474,7 +474,7 @@ def test_an_existing_account_keeps_null_values(cleanup):
 def test_an_existing_account_with_no_player_position_shows_it_at_the_bottom(cleanup):
     uid = _user(cleanup, null_player=True)
     page = _client(uid).get("/").get_data(as_text=True)
-    assert 'data-audio-player-position="bottom"' in page
+    assert '"audioPlayerPosition": "bottom"' in page
     account = _client(uid).get("/account").get_data(as_text=True)
     assert re.search(r'name="audio_player_position" value="bottom" checked', account)
 
@@ -486,7 +486,7 @@ def test_a_new_account_shows_the_player_at_the_top(cleanup):
     _client(admin).post("/admin/users", json={"username": name, "email": f"{name}@local.test", "password": PW})
     with app.app_context():
         uid = User.query.filter_by(username=name).first().id
-    assert 'data-audio-player-position="top"' in _client(uid).get("/").get_data(as_text=True)
+    assert '"audioPlayerPosition": "top"' in _client(uid).get("/").get_data(as_text=True)
 
 
 def test_an_existing_account_keeps_its_saved_values(cleanup):

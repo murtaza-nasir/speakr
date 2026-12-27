@@ -294,17 +294,15 @@ def test_rendered_pages_embed_the_users_language_before_i18n(german_client, path
     assert response.status_code == 200, path
     html = response.get_data(as_text=True)
     assert "/static/css/tailwind.css" in html.split("</head>", 1)[0], path
-    m = re.search(r"window\.__I18N_BOOTSTRAP = (\{.*?\});</script>", html, re.S)
-    assert m, path
-    assert html.index("window.__I18N_BOOTSTRAP") < html.index("/static/js/i18n.js"), path
     import json
-    data = json.loads(m.group(1))
+    assert html.index("window.__I18N_BOOTSTRAP") < html.index("/static/js/i18n.js"), path
+    data, raw = _bootstrap_value(html)
     assert data["locale"] == "de" and list(data["translations"]) == ["de"], path
     assert data["fallback"] == {}, path
     # A locale file fetched later carries the app version.
     assert f"window.__I18N_ASSET_VERSION = {json.dumps(_app_version_value())};" in html, path
     # |tojson escapes markup characters, so no translation can end the script.
-    assert "</" not in m.group(1), path
+    assert "</" not in raw, path
 
 
 # Scripts and stylesheets are linked as <path>?v=<app version>. The service
@@ -336,7 +334,7 @@ def _app_version_value():
 def test_an_english_page_embeds_english_as_before(english_client):
     import json
     html = english_client.get("/").get_data(as_text=True)
-    data = json.loads(re.search(r"window\.__I18N_BOOTSTRAP = (\{.*?\});</script>", html, re.S).group(1))
+    data = _bootstrap_payload(html)
     assert data == {"locale": "en", "translations": {"en": i18n_bootstrap("en")["translations"]["en"]}}
 
 
@@ -346,7 +344,7 @@ def test_the_page_in_another_language_is_smaller_by_the_english_table(german_cli
     html = german_client.get("/").get_data(as_text=True)
     english = json.dumps(i18n_bootstrap("en")["translations"]["en"])
     german = json.dumps(i18n_bootstrap("de")["translations"]["de"])
-    data = re.search(r"window\.__I18N_BOOTSTRAP = (\{.*?\});</script>", html, re.S).group(1)
+    data = _bootstrap_value(html)[1]
     assert len(data) < len(german) * 1.2
     assert len(data) < len(german) + len(english) // 2
 
@@ -752,12 +750,19 @@ def shared_recording():
         db.session.commit()
 
 
-def _bootstrap_payload(html):
+def _bootstrap_value(html):
+    """The embedded bootstrap value and its raw JSON text, decoded from the
+    assignment (the block that carries it also sets the other globals)."""
     import json
-    m = re.search(r"window\.__I18N_BOOTSTRAP = (\{.*?\});</script>", html, re.S)
-    assert m
+    marker = "window.__I18N_BOOTSTRAP = "
+    at = html.index(marker) + len(marker)
+    data, end = json.JSONDecoder().raw_decode(html, at)
+    return data, html[at:end]
+
+
+def _bootstrap_payload(html):
     assert html.index("window.__I18N_BOOTSTRAP") < html.index("/static/js/i18n.js")
-    return json.loads(m.group(1))
+    return _bootstrap_value(html)[0]
 
 
 def _bootstrap_locale(html):

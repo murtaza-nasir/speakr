@@ -239,7 +239,7 @@ def test_microphone_flag_is_read_by_readers_at_request_time(unsaved_microphone, 
         assert app_module.DISABLE_BROWSER_RECORDING is True
     resp = admin_client.get('/')
     assert resp.status_code == 200
-    assert 'data-microphone-disabled="True"' in resp.get_data(as_text=True)
+    assert '"microphoneDisabled": true' in resp.get_data(as_text=True)
     # And the Permissions-Policy header denies the microphone.
     pp = resp.headers.get('Permissions-Policy', '')
     assert 'microphone=()' in pp

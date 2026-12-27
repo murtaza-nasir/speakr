@@ -7,6 +7,7 @@ import * as FailedUploads from '../db/failed-uploads.js';
 import * as IncognitoStorage from '../db/incognito-storage.js';
 import * as RecordingDB from '../db/recording-persistence.js';
 import { getUploadCsrfToken, isCsrfRejection } from '../csrf.js';
+import { getPageConfig } from '../utils/page-config.js';
 import { followSlicedUpload, shouldSliceUpload, uploadFileInSlices } from '../db/sliced-file-upload.js';
 import { computeUploadTimeout } from '../utils/upload-timeout.js';
 import { recorderInUse } from '../utils/recorder-state.js';
@@ -1522,12 +1523,11 @@ export function useUpload(state, utils) {
         return true;
     };
 
-    // The account signed in on this page (#app data-current-user-id).
+    // The account signed in on this page (page configuration).
     const currentUserId = () => {
         if (utils.currentUserId) return String(utils.currentUserId() || '');
         try {
-            const el = typeof document !== 'undefined' ? document.getElementById('app') : null;
-            return (el && el.dataset && el.dataset.currentUserId) || '';
+            return getPageConfig().currentUserId || '';
         } catch (e) {
             return '';
         }
