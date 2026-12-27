@@ -670,7 +670,7 @@ def estate(user_id, prefix, target):
 # --- the people --------------------------------------------------------------------------------------
 
 SETTINGS = {"enable_internal_sharing": "true", "enable_public_sharing": "true", "enable_folders": "true",
-            "enable_attachments": "true", "live_text": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
+            "enable_attachments": "true", "enable_live_text": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
             "enable_incognito_mode": "true", "meeting_calendar_enabled": "true", "user_search_scope": "groups",
             "permission_create_groups": "selected", "enable_email_verification": "true"}
 

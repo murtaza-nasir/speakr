@@ -85,9 +85,9 @@ def cookies(browser):
     ctx = browser.new_context(locale="en-US")
     page = ctx.new_page()
     login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
-    api(page, "POST", "/admin/settings", {"key": "live_text", "value": "true"})
+    api(page, "POST", "/admin/settings", {"key": "enable_live_text", "value": "true"})
     yield ctx.cookies()
-    api(page, "POST", "/admin/settings", {"key": "live_text", "value": ""})
+    api(page, "POST", "/admin/settings", {"key": "enable_live_text", "value": ""})
     api(page, "POST", "/api/user/preferences", {"dark_mode": False})
     ctx.close()
 

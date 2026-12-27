@@ -46,13 +46,18 @@ class ServiceBusy(Exception):
 
 
 def enabled():
-    """The live_text setting, unless recording in the browser is off."""
-    return bool(system_settings.get('live_text')) and not system_settings.get('disable_browser_recording')
+    """The enable_live_text setting, unless recording in the browser is off."""
+    return bool(system_settings.get('enable_live_text')) and not system_settings.get('disable_browser_recording')
 
 
 def running_condition(now=None):
     now = now or datetime.utcnow()
     return db.and_(LiveText.ended_at.is_(None), LiveText.last_seen_at >= now - timedelta(minutes=IDLE_MINUTES))
+
+
+def owned(user, live_id):
+    """The live text of this user with this id, or None."""
+    return LiveText.query.filter_by(id=live_id, user_id=user.id).first()
 
 
 def running_of(user):

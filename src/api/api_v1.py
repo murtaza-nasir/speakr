@@ -4129,14 +4129,13 @@ def list_live_texts():
 @login_required
 def get_live_text(live_id):
     """The text of a running recording, or only what is new since a cursor."""
-    from src.api.live_text import owned
     from src.services import live_text
     from src.services.recording_changes import iso_z
     since = request.args.get('since', '0')
     since = int(since) if since.isascii() and since.isdigit() and len(since) < 20 else -1
     if since < 0 or not is_db_id(since):
         return jsonify({'error': translate('server.apiError.invalid_integer_value'), 'code': 'invalid_parameter'}), 400
-    live = owned(live_id)
+    live = live_text.owned(current_user, live_id)
     if live is None:
         return jsonify(api_error('live_text_not_found')), 404
     rows = live_text.segments_of(live, after=since).limit(1001).all()

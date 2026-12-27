@@ -54,7 +54,7 @@ def world():
 
 @pytest.fixture
 def service(world):
-    fake, values = Service(), {"live_text": True, "disable_browser_recording": False}
+    fake, values = Service(), {"enable_live_text": True, "disable_browser_recording": False}
     real = live_text.system_settings.get
     with patch.object(live_text.system_settings, "get", side_effect=lambda k: values[k] if k in values else real(k)), \
             patch("src.services.asr_config.resolve_default", return_value=(fake, None)):
@@ -157,7 +157,7 @@ def test_others_do_not_see_it(world, service):
     assert app.test_client().get("/api/v1/live-text", headers=token).get_json() == {"live_texts": []}
 
 
-@pytest.mark.parametrize("values", [{"live_text": False}, {"disable_browser_recording": True}])
+@pytest.mark.parametrize("values", [{"enable_live_text": False}, {"disable_browser_recording": True}])
 def test_off(world, service, values):
     client = client_of(world)
     live = start(client)
@@ -169,7 +169,7 @@ def test_off(world, service, values):
 
 def test_off_by_default():
     from src.utils.system_settings import SETTINGS
-    assert next(s for s in SETTINGS if s.key == "live_text").default is False
+    assert next(s for s in SETTINGS if s.key == "enable_live_text").default is False
 
 
 def test_the_number_running_is_limited(world, service):

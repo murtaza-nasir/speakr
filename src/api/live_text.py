@@ -12,17 +12,11 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
-from src.models.live_text import LiveText
 from src.services import live_text
 from src.utils.localization import api_error
 from src.utils.request_body import json_object_body
 
 live_text_bp = Blueprint('live_text', __name__)
-
-
-def owned(live_id):
-    """The live text of the caller with this id, or None."""
-    return LiveText.query.filter_by(id=live_id, user_id=current_user.id).first()
 
 
 @live_text_bp.route('/live-text', methods=['POST'])
@@ -55,7 +49,7 @@ def add_live_text_piece(live_id, number):
     number that was received before is answered with the stored text. A 503
     means that the same piece can be sent again.
     """
-    live = owned(live_id)
+    live = live_text.owned(current_user, live_id)
     if live is None:
         return jsonify(api_error('live_text_not_found')), 404
     if live.ended_at is not None:
@@ -85,7 +79,7 @@ def add_live_text_piece(live_id, number):
         code = live_text.failure_code(e)
         return jsonify(api_error(code)), 403 if code == 'live_text_budget_used' else 502
     if rows is None:
-        live = owned(live_id)
+        live = live_text.owned(current_user, live_id)
         if live is None:
             return jsonify(api_error('live_text_not_found')), 404
         return _text(live_text.segments_of(live, piece=number))
@@ -100,7 +94,7 @@ def _text(rows):
 @login_required
 def end_live_text(live_id):
     """Mark the recording as stopped. The text stays readable for a day."""
-    live = owned(live_id)
+    live = live_text.owned(current_user, live_id)
     if live is None:
         return jsonify(api_error('live_text_not_found')), 404
     if live.ended_at is None:
@@ -113,7 +107,7 @@ def end_live_text(live_id):
 @login_required
 def delete_live_text(live_id):
     """Remove the text, when the recording is uploaded or discarded."""
-    live = owned(live_id)
+    live = live_text.owned(current_user, live_id)
     if live is None:
         return jsonify(api_error('live_text_not_found')), 404
     live_text.remove(live)

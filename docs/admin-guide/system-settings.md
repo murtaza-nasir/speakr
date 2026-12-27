@@ -80,7 +80,7 @@ To find out which path a transcription took, see [WhisperX Asynchronous Jobs](..
 
 ## Live Text
 
-With the `live_text` setting (`LIVE_TEXT` in `.env`, default `false`), a draft of the spoken text is shown while a recording is made in the browser. For the view of the user, see [Live Text](../user-guide/recording.md#live-text).
+With the `enable_live_text` setting (`ENABLE_LIVE_TEXT` in `.env`, default `false`), a draft of the spoken text is shown while a recording is made in the browser. For the view of the user, see [Live Text](../user-guide/recording.md#live-text).
 
 - **Transcription service.** The recording is cut at pauses into pieces of about 8 to 16 seconds, and each piece is transcribed with the default transcription model. Any configured service can be used. The full recording is transcribed again after the upload, so the use of the service is about doubled. With a paid service, both are charged, and both count toward the monthly transcription budget of the user.
 - **Load.** Pieces are transcribed outside the processing queue, at most two at a time in each worker process. The delay grows when a long recording is transcribed on the same GPU at the same time. A notice with the delay is then shown to the user.
@@ -415,6 +415,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `enable_email_verification` | `ENABLE_EMAIL_VERIFICATION` |
 | `enable_incognito_mode` | `ENABLE_INCOGNITO_MODE` |
 | `enable_internal_sharing` | `ENABLE_INTERNAL_SHARING` |
+| `enable_live_text` | `ENABLE_LIVE_TEXT` |
 | `enable_public_sharing` | `ENABLE_PUBLIC_SHARING` |
 | `enable_stream_options` | `ENABLE_STREAM_OPTIONS` |
 | `enable_voice_identify` | `ENABLE_VOICE_IDENTIFY` |
@@ -430,7 +431,6 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `llm_max_retries` | `LLM_MAX_RETRIES` |
 | `llm_request_timeout` | `LLM_REQUEST_TIMEOUT` |
 | `llm_write_timeout` | `LLM_WRITE_TIMEOUT` |
-| `live_text` | `LIVE_TEXT` |
 | `local_speaker_embeddings` | `LOCAL_SPEAKER_EMBEDDINGS` |
 | `match_speakers_across_chunks` | `MATCH_SPEAKERS_ACROSS_CHUNKS` |
 | `max_attachment_size_mb` | `MAX_ATTACHMENT_SIZE_MB` |

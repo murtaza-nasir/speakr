@@ -356,7 +356,7 @@ OPENAPI_SPEC = {
             "get": {
                 "tags": ["Live text"],
                 "summary": "List your running recordings with live text",
-                "description": "Empty while the live_text setting is off or nothing is being recorded.",
+                "description": "Empty while the enable_live_text setting is off or nothing is being recorded.",
                 "responses": {"200": {"description": "live_texts: id and started_at of each, newest first"}}
             }
         },
