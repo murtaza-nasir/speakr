@@ -12,7 +12,8 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from src.database import db
 from src.models import Recording, RecordingAttachment
 from src.services import audit, storage_quota
-from src.services.recording_access import ADD_FILE, REMOVE_FILE, VIEW, authorized, can
+from src.api.access_http import authorized_response
+from src.services.recording_access import ADD_FILE, REMOVE_FILE, VIEW, can
 from src.services.public_shares import active_share_or_404, link_includes_attachments
 from src.services.storage import get_storage_service
 from src.utils import system_settings
@@ -83,7 +84,7 @@ def _authorized(recording_id, effect, feature=True):
     answers while attachments are turned off (removing a stored file)."""
     if (feature and not system_settings.get('enable_attachments')) or not is_db_id(recording_id):
         return None, (jsonify(api_error('not_found')), 404)
-    return authorized(recording_id, current_user, effect)
+    return authorized_response(recording_id, current_user, effect)
 
 
 @attachments_bp.post(FILES)

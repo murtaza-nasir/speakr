@@ -12,7 +12,8 @@ from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 
-from src.services.recording_access import MOVE, NOT_FOUND, SHARE_GROUP, authorized, find, is_owner, scope_refusal
+from src.api.access_http import authorized_response
+from src.services.recording_access import MOVE, NOT_FOUND, SHARE_GROUP, find, is_owner, scope_refusal
 from src.database import db
 from src.models import (ExportTemplate, Folder, Group, GroupMembership,
                         InternalShare, NamingTemplate, Recording)
@@ -653,7 +654,7 @@ def get_group_folders(group_id):
 @login_required
 def assign_recording_folder(recording_id):
     """Assign a recording to a folder (or move to a different folder)."""
-    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    recording, error = authorized_response(recording_id, current_user, MOVE, 'recording_modify_denied')
     if error:
         return error
 
@@ -700,7 +701,7 @@ def assign_recording_folder(recording_id):
 @login_required
 def remove_recording_folder(recording_id):
     """Remove a recording from its folder, also while folders are off."""
-    recording, error = authorized(recording_id, current_user, MOVE, 'recording_modify_denied')
+    recording, error = authorized_response(recording_id, current_user, MOVE, 'recording_modify_denied')
     if error:
         return error
     error_key = folder_assign_error(recording, None, current_user, 'folder_access_denied')

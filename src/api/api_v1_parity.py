@@ -22,6 +22,7 @@ from src.auth.sso_native_codes import (  # noqa: F401
 )
 from src.database import db
 from src.models import User
+from src.api.access_http import authorized_response
 from src.services import audit, recording_access
 from src.services.account_approval import approval_pending
 from src.services.storage import get_storage_service
@@ -583,7 +584,7 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         from src.services.reprocessing import transcript_edit_error
         if not is_db_id(recording_id):
             return jsonify(api_error('recording_not_found')), 404
-        rec, error = recording_access.authorized(recording_id, current_user, recording_access.EDIT)
+        rec, error = authorized_response(recording_id, current_user, recording_access.EDIT)
         if error:
             return error
         if (edit_err := transcript_edit_error(rec)):

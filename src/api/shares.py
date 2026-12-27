@@ -17,8 +17,9 @@ from werkzeug.exceptions import HTTPException
 from src.services import recording_access
 from src.services.auto_shares import VIEW_ONLY, limit_member, note_revoked
 from src.services.recording_access import (
-    CHANGE_LINK, CHANGE_SHARE, LOWER_SHARE, PUBLIC_LINK, SEE_SHARES, SHARE_USER, authorized, can, is_owner,
+    CHANGE_LINK, CHANGE_SHARE, LOWER_SHARE, PUBLIC_LINK, SEE_SHARES, SHARE_USER, can, is_owner,
     owned_condition)
+from src.api.access_http import authorized_response
 from src.database import db
 from src.models import Recording, Share, InternalShare, SharedRecordingState, User, Folder
 from src.services import audit
@@ -258,7 +259,7 @@ def get_existing_share(recording_id):
     """Check if a share already exists for this recording."""
     # Public links are the owner's: a recording the user cannot see answers
     # 404, one the user sees through a share 403 (recording_access)
-    recording, error = authorized(recording_id, current_user, PUBLIC_LINK, 'recording_share_denied',
+    recording, error = authorized_response(recording_id, current_user, PUBLIC_LINK, 'recording_share_denied',
                                   missing='recording_not_found_or_no_view')
     if error:
         return error
@@ -299,7 +300,7 @@ def create_share(recording_id):
     if not link_is_https():
         return jsonify(api_error('sharing_https_required')), 403
 
-    recording, error = authorized(recording_id, current_user, PUBLIC_LINK, 'recording_share_denied',
+    recording, error = authorized_response(recording_id, current_user, PUBLIC_LINK, 'recording_share_denied',
                                   missing='recording_not_found_or_no_share')
     if error:
         return error
@@ -636,7 +637,7 @@ def _share_with_many(recording_id, data):
             return jsonify(api_error('share_permissions_invalid')), 400
         flags[key] = value
 
-    recording, error = authorized(recording_id, current_user, SHARE_USER, 'recording_share_denied')
+    recording, error = authorized_response(recording_id, current_user, SHARE_USER, 'recording_share_denied')
     if error:
         return error
 
@@ -755,7 +756,7 @@ def share_recording_internal(recording_id):
             return jsonify(api_error('user_id_required')), 400
 
         # Check recording exists and user has permission to share it
-        recording, error = authorized(recording_id, current_user, SHARE_USER, 'recording_share_denied')
+        recording, error = authorized_response(recording_id, current_user, SHARE_USER, 'recording_share_denied')
         if error:
             return error
 
@@ -821,7 +822,7 @@ def get_internal_shares(recording_id):
         return jsonify(api_error('internal_sharing_disabled')), 403
 
     # Check recording exists and user has permission to view shares
-    recording, error = authorized(recording_id, current_user, SEE_SHARES, 'shares_view_denied')
+    recording, error = authorized_response(recording_id, current_user, SEE_SHARES, 'shares_view_denied')
     if error:
         return error
 
