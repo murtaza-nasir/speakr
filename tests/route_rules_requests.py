@@ -158,6 +158,8 @@ REQUESTS = {
     "notifications.mark_notifications_read": {"json": {"ids": ["{notification}"]}},
     "push.subscribe": {"json": {"endpoint": "https://push.example.com/new", "keys": {"p256dh": "k", "auth": "a"}}},
     "push.unsubscribe": {"json": {"endpoint": "{push_endpoint}"}},
+    "live_text.start_live_text": {"json": {}},
+    "live_text.add_live_text_piece": {"data": b"abc", "query": {"start_ms": 0}},
     "recording_sessions.create_session": {"json": {"mime_type": "audio/webm"}},
     "recording_sessions.finalize_session": {"json": {"tag_ids": ["{tag}"], "folder_id": "{folder}"}},
     "recording_sessions.finalize_sliced_upload": {"form": {}, "url": {"session_id": "{sliced}"}},
@@ -219,6 +221,7 @@ PARAMETERS = {
     "job_id": "{job_failed}", "webhook_id": "{webhook}", "delivery_id": "{delivery}", "token_id": "{token}",
     "notification_id": "{notification}", "bot_id": "{bot}", "meeting_id": "{meeting}", "ref_id": "{ext_ref}",
     "attachment_id": "{attachment}", "public_id": "{public_id}", "session_id": "{session}", "group": "{join}",
+    "live_id": "{live_text}", "number": 1,
     "label_name": "inbox", "model_id": "{llm_model}", "profile_id": "{asr_profile}", "key": "none", "role": "summary",
     "provider": "vexa", "token": "none", "template_id": "{transcript_template}", "chunk_index": 1, "filename": "manifest.json",
     # share_id is the public link, except on the internal-share routes below

@@ -4579,7 +4579,15 @@
       "invalid_answer": "Atbildei jābūt pieņemt vai noraidīt.",
       "provider_one_bot": "Sapulču robotu pakalpojums šajā sapulcē atļauj vienu robotu.",
       "bot_request_limit": "Jūs jau divreiz lūdzāt šīs sapulces ierakstu.",
-      "bot_recording_gone": "Sapulce ir beigusies, un tās ieraksts nav pieejams."
+      "bot_recording_gone": "Sapulce ir beigusies, un tās ieraksts nav pieejams.",
+      "live_text_disabled": "Tiešraides teksts šajā serverī ir izslēgts",
+      "live_text_too_many": "Notiek pārāk daudz ierakstu ar tiešraides tekstu",
+      "live_text_not_found": "Tiešraides teksts nav atrasts",
+      "live_text_ended": "Ieraksts jau ir beidzies",
+      "live_text_invalid_piece": "Skaņu nevarēja izmantot tiešraides tekstam",
+      "live_text_busy": "Transkripcijas pakalpojums ir aizņemts",
+      "live_text_failed": "Šīs daļas tekstu nevarēja izveidot",
+      "live_text_budget_used": "Mēneša transkripcijas budžets ir iztērēts"
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",

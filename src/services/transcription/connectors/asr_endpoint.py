@@ -153,6 +153,9 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             TranscriptionResponse with segments and speaker information
         """
         params = self._build_params(request)
+        if request.live:
+            # Submitting and polling a job takes longer than the piece itself.
+            return self._transcribe_sync(request, {**params, 'word_timestamps': False})
         if self._async_jobs_enabled():
             capabilities = self._job_capabilities()
             if capabilities is not None:
@@ -232,8 +235,8 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             timeout = httpx.Timeout(
                 None,
                 connect=60.0,
-                read=float(self.timeout),
-                write=float(self.timeout),
+                read=float(LIVE_TIMEOUT_SECONDS if request.live else self.timeout),
+                write=float(LIVE_TIMEOUT_SECONDS if request.live else self.timeout),
                 pool=None
             )
 
@@ -985,6 +988,9 @@ CANCEL_TIMEOUT_SECONDS = 5.0
 POLL_MIN_SECONDS = 2.0
 POLL_MAX_SECONDS = 60.0
 POLL_DEFAULT_SECONDS = 10.0
+# The answer to a piece of live text is of no use after this time.
+LIVE_TIMEOUT_SECONDS = 60
+
 # Longest single wait on a busy answer (Retry-After) before the next submit.
 MAX_BUSY_WAIT_SECONDS = 600.0
 # Polls in a row that may fail (connection, 5xx) before the attempt ends.

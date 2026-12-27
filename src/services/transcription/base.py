@@ -223,6 +223,9 @@ class TranscriptionRequest:
     # without a saved task (a chunk, incognito mode, the voice check) gets
     # one from provider_tasks.audio_task_key.
     task_key: Optional[str] = None
+    # A few seconds of a running recording (src/services/live_text.py): the
+    # text is needed at once, without word times.
+    live: bool = False
     # Stores (done, total) as the progress of the running processing job.
     # None outside a processing job.
     report_progress: Optional[Callable[[int, int], None]] = None

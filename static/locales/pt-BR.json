@@ -4579,7 +4579,15 @@
       "invalid_answer": "A resposta deve ser aceitar ou recusar.",
       "provider_one_bot": "O serviço de bots de reunião permite apenas um bot nesta reunião.",
       "bot_request_limit": "Você já pediu duas vezes a gravação desta reunião.",
-      "bot_recording_gone": "A reunião terminou, e a gravação não está disponível."
+      "bot_recording_gone": "A reunião terminou, e a gravação não está disponível.",
+      "live_text_disabled": "O texto ao vivo está desativado neste servidor",
+      "live_text_too_many": "Há muitas gravações em andamento com texto ao vivo",
+      "live_text_not_found": "Texto ao vivo não encontrado",
+      "live_text_ended": "A gravação já terminou",
+      "live_text_invalid_piece": "Não foi possível usar o som para o texto ao vivo",
+      "live_text_busy": "O serviço de transcrição está ocupado",
+      "live_text_failed": "Não foi possível criar o texto desta parte",
+      "live_text_budget_used": "O orçamento mensal de transcrição foi esgotado"
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",

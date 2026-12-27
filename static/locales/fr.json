@@ -4579,7 +4579,15 @@
       "invalid_answer": "La réponse doit être accepter ou refuser.",
       "provider_one_bot": "Le service de bots de réunion n’autorise qu’un seul bot dans cette réunion.",
       "bot_request_limit": "Vous avez déjà demandé deux fois l’enregistrement de cette réunion.",
-      "bot_recording_gone": "La réunion est terminée et son enregistrement n’est pas disponible."
+      "bot_recording_gone": "La réunion est terminée et son enregistrement n’est pas disponible.",
+      "live_text_disabled": "Le texte en direct est désactivé sur ce serveur",
+      "live_text_too_many": "Trop d'enregistrements avec texte en direct sont en cours",
+      "live_text_not_found": "Texte en direct introuvable",
+      "live_text_ended": "L'enregistrement est déjà terminé",
+      "live_text_invalid_piece": "Le son n'a pas pu être utilisé pour le texte en direct",
+      "live_text_busy": "Le service de transcription est occupé",
+      "live_text_failed": "Le texte de cette partie n'a pas pu être créé",
+      "live_text_budget_used": "Le budget mensuel de transcription est épuisé"
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",

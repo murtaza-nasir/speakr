@@ -326,6 +326,10 @@ def initialize_recording_session_cleanup(app):
                     pruned = prune_tombstones()
                 if pruned:
                     app.logger.info(f"Pruned {pruned} recording tombstone(s)")
+                # Live text of recordings that ended or stopped a day ago.
+                with app.app_context():
+                    from src.services.live_text import cleanup as cleanup_live_text
+                    cleanup_live_text()
                 # Temporary files left by an incognito request that did not end normally.
                 with app.app_context():
                     from src.services.incognito_temp import cleanup_stale

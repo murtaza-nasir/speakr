@@ -572,6 +572,10 @@ def exempt_status_endpoints():
     # so IP-based rate limiting is the wrong control here.
     if request.path.startswith('/upload/session'):
         return True
+    # Live text sends a piece every few seconds as well. The number of live
+    # texts of a user and of pieces at work is limited (src/services/live_text.py).
+    if request.path.startswith('/live-text/') and request.method == 'POST':
+        return True
     # Exempt media playback for signed-in users (#539). A browser reads a
     # recording through HTTP range requests, and a fragmented MP4 (the format
     # OBS writes) costs one request per fragment on load and on every seek:
@@ -1133,6 +1137,7 @@ from src.api.notifications import notifications_bp
 import src.services.notice_conditions  # noqa: F401,E402
 from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
 from src.api.recording_sessions import recording_sessions_bp
+from src.api.live_text import live_text_bp
 from src.api.webhooks import webhooks_bp
 from src.api.meeting_bots import meeting_bots_bp
 from src.api.meeting_calendar import meeting_calendar_bp
@@ -1204,6 +1209,7 @@ csrf.exempt(api_v1_bp)  # token clients only; browser sessions still need CSRF (
 # chunk request is a fetch call from our own SPA, which already carries
 # the token, so no exemption is needed here.
 app.register_blueprint(recording_sessions_bp)
+app.register_blueprint(live_text_bp)
 
 # Webhooks (#275): under /api/v1, CSRF-exempt so API-token clients can
 # manage their endpoints programmatically. SPA callers still attach the

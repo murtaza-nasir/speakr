@@ -352,6 +352,30 @@ OPENAPI_SPEC = {
                 }
             }
         },
+        "/live-text": {
+            "get": {
+                "tags": ["Live text"],
+                "summary": "List your running recordings with live text",
+                "description": "Empty while the live_text setting is off or nothing is being recorded.",
+                "responses": {"200": {"description": "live_texts: id and started_at of each, newest first"}}
+            }
+        },
+        "/live-text/{live_id}": {
+            "get": {
+                "tags": ["Live text"],
+                "summary": "Read the live text of a running recording",
+                "description": "Draft text without speakers. Pass next_since of the last answer as since to get only what is new. The text is removed when the recording is discarded, and at the latest a day after the recording ends; the full transcript is on the recording.",
+                "parameters": [
+                    {"name": "live_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                    {"name": "since", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}}
+                ],
+                "responses": {
+                    "200": {"description": "segments (id, start_time, end_time, text), next_since, has_more, ended"},
+                    "400": {"description": "invalid_parameter"},
+                    "404": {"description": "live_text_not_found"}
+                }
+            }
+        },
         "/stats": {
             "get": {
                 "tags": ["Stats"],
@@ -1023,6 +1047,7 @@ OPENAPI_SPEC = {
     "tags": [
         {"name": "Stats", "description": "System statistics for dashboards"},
         {"name": "Recordings", "description": "Recording CRUD operations"},
+        {"name": "Live text", "description": "Draft text of recordings that are running"},
         {"name": "Processing", "description": "Transcription and summarization"},
         {"name": "Chat", "description": "Chat with recordings"},
         {"name": "Events", "description": "Calendar events"},

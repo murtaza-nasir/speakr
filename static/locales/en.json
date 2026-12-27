@@ -4579,7 +4579,15 @@
       "invalid_answer": "The answer must be to accept or to decline.",
       "provider_one_bot": "The meeting-bot service allows one bot in this meeting.",
       "bot_request_limit": "You have already asked for the recording of this meeting twice.",
-      "bot_recording_gone": "The meeting has ended, and its recording is not available."
+      "bot_recording_gone": "The meeting has ended, and its recording is not available.",
+      "live_text_disabled": "Live text is turned off on this server",
+      "live_text_too_many": "Too many recordings with live text are running",
+      "live_text_not_found": "Live text not found",
+      "live_text_ended": "The recording has already ended",
+      "live_text_invalid_piece": "The sound could not be used for live text",
+      "live_text_busy": "The transcription service is busy",
+      "live_text_failed": "The text of this part could not be created",
+      "live_text_budget_used": "The monthly transcription budget is used up"
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",

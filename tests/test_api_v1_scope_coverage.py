@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.app import app
 
 EXPECTED = {
-    "read": {"get_openapi_spec", "get_docs", "get_stats", "get_current_user", "list_recordings", "list_recording_changes", "search_recordings_v1", "list_external_refs", "get_recording",
+    "read": {"get_openapi_spec", "get_docs", "get_stats", "get_current_user", "list_recordings", "list_recording_changes", "list_live_texts", "get_live_text", "search_recordings_v1", "list_external_refs", "get_recording",
              "get_transcript", "get_summary", "get_notes", "get_recording_status", "list_tags", "list_folders",
              "get_folder", "get_transcription_info", "list_speakers", "get_recording_speakers",
              "get_recording_events", "download_events_ics", "download_audio", "v1_recording_peaks", "v1_list_attachments", "v1_download_attachment", "v1_list_notifications", "v1_list_jobs", "v1_list_templates", "v1_speaker_suggestions", "v1_search_users", "v1_account_usage", "v1_list_inquire_sessions"},

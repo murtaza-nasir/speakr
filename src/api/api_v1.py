@@ -4113,5 +4113,38 @@ def upload_recording():
     return response
 
 
+@api_v1_bp.route('/live-text', methods=['GET'])
+@require_scope('read')
+@login_required
+def list_live_texts():
+    """The recordings of the caller that are running with live text."""
+    from src.services import live_text
+    from src.services.recording_changes import iso_z
+    return jsonify({'live_texts': [{'id': live.id, 'started_at': iso_z(live.created_at)}
+                                   for live in live_text.running_of(current_user)]})
+
+
+@api_v1_bp.route('/live-text/<string:live_id>', methods=['GET'])
+@require_scope('read')
+@login_required
+def get_live_text(live_id):
+    """The text of a running recording, or only what is new since a cursor."""
+    from src.api.live_text import owned
+    from src.services import live_text
+    from src.services.recording_changes import iso_z
+    since = request.args.get('since', '0')
+    since = int(since) if since.isascii() and since.isdigit() and len(since) < 20 else -1
+    if since < 0 or not is_db_id(since):
+        return jsonify({'error': translate('server.apiError.invalid_integer_value'), 'code': 'invalid_parameter'}), 400
+    live = owned(live_id)
+    if live is None:
+        return jsonify(api_error('live_text_not_found')), 404
+    rows = live_text.segments_of(live, after=since).limit(1001).all()
+    more, rows = len(rows) > 1000, rows[:1000]
+    return jsonify({'id': live.id, 'started_at': iso_z(live.created_at), 'ended': live.ended_at is not None,
+                    'segments': [row.to_dict() for row in rows],
+                    'next_since': rows[-1].id if rows else since, 'has_more': more})
+
+
 from src.api.api_v1_parity import register_parity_routes as _register_parity_routes
 _register_parity_routes(api_v1_bp, require_scope, rate_limit, public_route, OPENAPI_SPEC)

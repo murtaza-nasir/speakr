@@ -647,6 +647,8 @@ def estate(user_id, prefix, target):
     ids["session"] = add(models.RecordingSession, user_id=user_id, chunk_count=1, bytes_received=len(WAV)).id
     ids["sliced"] = add(models.RecordingSession, user_id=user_id, kind="sliced_upload", upload_filename="a.wav",
                         upload_total_bytes=len(WAV), chunk_count=1, bytes_received=len(WAV)).id
+    ids["live_text"] = add(models.LiveText, user_id=user_id, piece_count=1).id
+    add(models.LiveTextSegment, live_text_id=ids["live_text"], piece=1, start_ms=0, end_ms=1000, text="Hello there.")
     ids["join"] = f"join{prefix}{n}"
     add(models.UploadJoinPart, user_id=user_id, group_id=ids["join"], part_index=0, part_count=2,
         audio_path="local://part.wav")
@@ -668,7 +670,7 @@ def estate(user_id, prefix, target):
 # --- the people --------------------------------------------------------------------------------------
 
 SETTINGS = {"enable_internal_sharing": "true", "enable_public_sharing": "true", "enable_folders": "true",
-            "enable_attachments": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
+            "enable_attachments": "true", "live_text": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
             "enable_incognito_mode": "true", "meeting_calendar_enabled": "true", "user_search_scope": "groups",
             "permission_create_groups": "selected", "enable_email_verification": "true"}
 

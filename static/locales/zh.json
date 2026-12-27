@@ -4579,7 +4579,15 @@
       "invalid_answer": "答复必须是同意或拒绝。",
       "provider_one_bot": "会议机器人服务在此会议中只允许一个机器人。",
       "bot_request_limit": "您已两次请求此会议的录音。",
-      "bot_recording_gone": "会议已结束，其录音不可用。"
+      "bot_recording_gone": "会议已结束，其录音不可用。",
+      "live_text_disabled": "此服务器已关闭实时文本",
+      "live_text_too_many": "正在进行的实时文本录音过多",
+      "live_text_not_found": "未找到实时文本",
+      "live_text_ended": "录音已结束",
+      "live_text_invalid_piece": "无法将此声音用于实时文本",
+      "live_text_busy": "转录服务正忙",
+      "live_text_failed": "无法生成此部分的文本",
+      "live_text_budget_used": "本月转录额度已用完"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",

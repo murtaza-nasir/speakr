@@ -4579,7 +4579,15 @@
       "invalid_answer": "Die Antwort muss annehmen oder ablehnen lauten.",
       "provider_one_bot": "Der Meeting-Bot-Dienst lässt in diesem Meeting nur einen Bot zu.",
       "bot_request_limit": "Sie haben bereits zweimal um die Aufnahme dieses Meetings gebeten.",
-      "bot_recording_gone": "Das Meeting ist beendet, und die Aufnahme ist nicht verfügbar."
+      "bot_recording_gone": "Das Meeting ist beendet, und die Aufnahme ist nicht verfügbar.",
+      "live_text_disabled": "Live-Text ist auf diesem Server ausgeschaltet",
+      "live_text_too_many": "Es laufen zu viele Aufnahmen mit Live-Text",
+      "live_text_not_found": "Live-Text nicht gefunden",
+      "live_text_ended": "Die Aufnahme ist bereits beendet",
+      "live_text_invalid_piece": "Der Ton konnte nicht für den Live-Text verwendet werden",
+      "live_text_busy": "Der Transkriptionsdienst ist ausgelastet",
+      "live_text_failed": "Der Text dieses Abschnitts konnte nicht erstellt werden",
+      "live_text_budget_used": "Das monatliche Transkriptionsbudget ist aufgebraucht"
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
