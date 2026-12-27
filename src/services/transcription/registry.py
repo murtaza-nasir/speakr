@@ -14,6 +14,8 @@ from .base import BaseTranscriptionConnector, TranscriptionRequest, Transcriptio
 from .exceptions import ConfigurationError, TranscriptionNotConfigured
 from src.utils.secret_env import SECRET_NAMES, SecretFileError, file_variable, secret_from_env
 
+from src.utils.error_text import log_failure
+
 logger = logging.getLogger(__name__)
 
 
@@ -635,8 +637,8 @@ def _default_connector() -> BaseTranscriptionConnector:
     except asr_config.ASRProfileUnavailable:
         raise
     except Exception as error:  # noqa: BLE001
-        logger.warning('Could not read the saved transcription configuration (%s: %s); '
-                       'the environment connector is used', type(error).__name__, error)
+        log_failure(logger, logging.WARNING,
+                    'Could not read the saved transcription configuration; the environment connector is used', error)
         try:
             connector = get_registry().get_active_connector()
         except Exception:  # noqa: BLE001
@@ -667,8 +669,8 @@ def _resolve_chosen_connector(value):
     except (asr_config.ASRProfileUnavailable, TranscriptionNotConfigured):
         raise
     except Exception as error:  # noqa: BLE001
-        logger.warning('Could not resolve the transcription connector for %r (%s: %s); '
-                       'the default connector is used', value, type(error).__name__, error)
+        log_failure(logger, logging.WARNING,
+                    f'Could not resolve the transcription connector for {value!r}; the default connector is used', error)
         return None, None
 
 
