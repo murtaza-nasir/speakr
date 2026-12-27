@@ -5344,11 +5344,11 @@
     "added": "Added to the notes",
     "latest": "Latest text",
     "waiting": "The first text appears after 10 to 20 seconds of speech.",
-    "draft": "Draft without speaker names. Replaced by the full transcript after the recording.",
+    "draft": "Draft without speaker names. The final transcript is created after the recording.",
     "behind": "The transcription service is busy. Live text is about {{seconds}} seconds behind. The recording is not affected.",
     "failed": "Live text is not available right now. The recording continues.",
     "speaker": "Speaker {{number}}",
-    "draftSpeakers": "Draft. Speakers are detected automatically and can be wrong, especially in short turns. Replaced by the full transcript after the recording.",
+    "draftSpeakers": "Draft. Speakers are detected automatically and can be wrong, especially in short turns. The final transcript is created after the recording.",
     "askHint": "Ask about what was said so far. Your notes are read as well. The chat is not kept after the recording.",
     "askWait": "You can ask questions once the first text has appeared.",
     "showLine": "Show this line"

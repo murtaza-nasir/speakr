@@ -5344,11 +5344,11 @@
     "added": "Adicionado às notas",
     "latest": "Texto mais recente",
     "waiting": "O primeiro texto aparece após 10 a 20 segundos de fala.",
-    "draft": "Rascunho sem nomes dos falantes. Substituído pela transcrição completa após a gravação.",
+    "draft": "Rascunho sem nomes dos falantes. A transcrição final é criada após a gravação.",
     "behind": "O serviço de transcrição está ocupado. O texto ao vivo está cerca de {{seconds}} segundos atrasado. A gravação não é afetada.",
     "failed": "O texto ao vivo não está disponível no momento. A gravação continua.",
     "speaker": "Falante {{number}}",
-    "draftSpeakers": "Rascunho. Os falantes são detectados automaticamente e podem estar errados, principalmente em falas curtas. Substituído pela transcrição completa após a gravação.",
+    "draftSpeakers": "Rascunho. Os falantes são detectados automaticamente e podem estar errados, principalmente em falas curtas. A transcrição final é criada após a gravação.",
     "askHint": "Pergunte sobre o que foi dito até agora. Suas notas também são lidas. O chat não é mantido após a gravação.",
     "askWait": "Você poderá fazer perguntas quando o primeiro texto aparecer.",
     "showLine": "Mostrar esta linha"

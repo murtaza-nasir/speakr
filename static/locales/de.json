@@ -5344,11 +5344,11 @@
     "added": "Zu den Notizen hinzugefügt",
     "latest": "Neuester Text",
     "waiting": "Der erste Text erscheint nach 10 bis 20 Sekunden Sprache.",
-    "draft": "Entwurf ohne Sprechernamen. Wird nach der Aufnahme durch das vollständige Transkript ersetzt.",
+    "draft": "Entwurf ohne Sprechernamen. Das endgültige Transkript wird nach der Aufnahme erstellt.",
     "behind": "Der Transkriptionsdienst ist ausgelastet. Der Live-Text ist etwa {{seconds}} Sekunden im Rückstand. Die Aufnahme ist nicht betroffen.",
     "failed": "Live-Text ist derzeit nicht verfügbar. Die Aufnahme läuft weiter.",
     "speaker": "Sprecher {{number}}",
-    "draftSpeakers": "Entwurf. Sprecher werden automatisch erkannt und können falsch sein, besonders bei kurzen Beiträgen. Wird nach der Aufnahme durch das vollständige Transkript ersetzt.",
+    "draftSpeakers": "Entwurf. Sprecher werden automatisch erkannt und können falsch sein, besonders bei kurzen Beiträgen. Das endgültige Transkript wird nach der Aufnahme erstellt.",
     "askHint": "Fragen Sie nach dem bisher Gesagten. Ihre Notizen werden ebenfalls gelesen. Der Chat wird nach der Aufnahme nicht gespeichert.",
     "askWait": "Fragen sind möglich, sobald der erste Text erschienen ist.",
     "showLine": "Diese Zeile anzeigen"

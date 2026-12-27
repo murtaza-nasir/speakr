@@ -5344,11 +5344,11 @@
     "added": "Ajouté aux notes",
     "latest": "Texte le plus récent",
     "waiting": "Le premier texte apparaît après 10 à 20 secondes de parole.",
-    "draft": "Brouillon sans noms des intervenants. Remplacé par la transcription complète après l'enregistrement.",
+    "draft": "Brouillon sans noms des intervenants. La transcription définitive est créée après l'enregistrement.",
     "behind": "Le service de transcription est occupé. Le texte en direct a environ {{seconds}} secondes de retard. L'enregistrement n'est pas affecté.",
     "failed": "Le texte en direct n'est pas disponible pour le moment. L'enregistrement continue.",
     "speaker": "Intervenant {{number}}",
-    "draftSpeakers": "Brouillon. Les intervenants sont détectés automatiquement et peuvent être erronés, surtout pour les interventions courtes. Remplacé par la transcription complète après l'enregistrement.",
+    "draftSpeakers": "Brouillon. Les intervenants sont détectés automatiquement et peuvent être erronés, surtout pour les interventions courtes. La transcription définitive est créée après l'enregistrement.",
     "askHint": "Posez une question sur ce qui a été dit jusqu'ici. Vos notes sont également lues. La discussion n'est pas conservée après l'enregistrement.",
     "askWait": "Vous pourrez poser des questions dès l'apparition du premier texte.",
     "showLine": "Afficher cette ligne"

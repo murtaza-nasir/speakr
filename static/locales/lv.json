@@ -5344,11 +5344,11 @@
     "added": "Pievienots piezīmēm",
     "latest": "Jaunākais teksts",
     "waiting": "Pirmais teksts parādās pēc 10 līdz 20 sekundēm runas.",
-    "draft": "Melnraksts bez runātāju vārdiem. Pēc ieraksta to aizstāj pilnais transkripts.",
+    "draft": "Melnraksts bez runātāju vārdiem. Galīgais transkripts tiek izveidots pēc ieraksta.",
     "behind": "Transkripcijas pakalpojums ir aizņemts. Tiešraides teksts kavējas par aptuveni {{seconds}} sekundēm. Ierakstu tas neietekmē.",
     "failed": "Tiešraides teksts pašlaik nav pieejams. Ierakstīšana turpinās.",
     "speaker": "Runātājs {{number}}",
-    "draftSpeakers": "Melnraksts. Runātāji tiek noteikti automātiski un var būt nepareizi, īpaši īsās replikās. Pēc ieraksta to aizstāj pilnais transkripts.",
+    "draftSpeakers": "Melnraksts. Runātāji tiek noteikti automātiski un var būt nepareizi, īpaši īsās replikās. Galīgais transkripts tiek izveidots pēc ieraksta.",
     "askHint": "Jautājiet par līdz šim teikto. Tiek lasītas arī jūsu piezīmes. Pēc ieraksta tērzēšana netiek saglabāta.",
     "askWait": "Jautājumus varēs uzdot, kad parādīsies pirmais teksts.",
     "showLine": "Rādīt šo rindu"
