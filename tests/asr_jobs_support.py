@@ -63,6 +63,7 @@ class FakeWhisperX:
         # None: a fraction is an estimate until the job is done, as the service
         # reports it. False: every fraction is measured.
         self.estimated = None
+        self.result = RESULT
         self._ids = 0
 
     @property
@@ -151,7 +152,7 @@ class FakeWhisperX:
                 return httpx.Response(202, json={'job_id': job_id})
             if state[0] != 'done':
                 return httpx.Response(409, json={'job_id': job_id, 'status': state[0]})
-            return httpx.Response(200, json=RESULT, headers={'X-Diarization-Status': 'ok'})
+            return httpx.Response(200, json=self.result, headers={'X-Diarization-Status': 'ok'})
         return httpx.Response(404, json={'detail': 'Not Found'})
 
 

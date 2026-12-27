@@ -2123,6 +2123,11 @@ def ingest(
         if stored.error_response is not None:
             return IngestionOutcome.from_response(stored.error_response)
         recording = stored.recording
+        # A trimmed recording has other times than its live text.
+        if not trim_params:
+            from src.services.live_transcript import attach
+            if attach(recording, form.get('live_text_id'), form.get('live_text_ms')):
+                db.session.commit()
 
         # A cancel that arrived while the file was converted and stored: the
         # recording goes before a job is queued or a webhook is sent.

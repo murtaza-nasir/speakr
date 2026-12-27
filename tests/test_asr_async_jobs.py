@@ -1589,3 +1589,44 @@ def test_the_voice_check_sends_a_key(clock):
     keys = _submit_keys(fake)
     assert len(keys) == 1 and keys[0].startswith('speakr-voice-check-')
     assert fake.jobs == {}
+
+
+# -- task=diarize: speaker turns without a transcript ----------------------------------------------
+
+TURNS = {'task': 'diarize', 'duration': 9.0, 'diarization': {'status': 'ok'},
+         'turns': [{'start': 0.0, 'end': 9.0, 'speaker': 'SPEAKER_00'}, {'start': 2.0, 'end': 3.0, 'speaker': 'SPEAKER_01'}],
+         'exclusive_turns': [{'start': 0.0, 'end': 2.0, 'speaker': 'SPEAKER_00'}, {'start': 2.0, 'end': 3.0, 'speaker': 'SPEAKER_01'},
+                             {'start': None, 'end': 4.0, 'speaker': 'SPEAKER_01'}, {'start': 3.0, 'end': 9.0, 'speaker': 'SPEAKER_00'}],
+         'speaker_embeddings': {'SPEAKER_00': [0.1, 0.2]}}
+
+
+def _speakers_only(service, result, **config):
+    service.result = result
+    connector = _connector(service, **config)
+    return connector, connector.label_speakers(TranscriptionRequest(
+        audio_file=io.BytesIO(b'audio'), filename='a.wav', diarize=True, max_speakers=4, language='en', hotwords='x'))
+
+
+@pytest.mark.parametrize('capabilities, expected', [
+    ({**CAPABILITIES, 'speakers_only': True}, True), ({**CAPABILITIES, 'speakers_only': False}, False),
+    ({**CAPABILITIES, 'speakers_only': 'yes'}, False), (CAPABILITIES, False), (None, False)])
+def test_the_service_states_whether_it_labels_speakers_alone(clock, capabilities, expected):
+    assert _connector(FakeWhisperX(capabilities=capabilities)).can_label_speakers() is expected
+
+
+def test_speaker_turns_are_requested_as_a_job_without_the_transcription_options(clock):
+    service = FakeWhisperX()
+    _, answer = _speakers_only(service, TURNS)
+    (submit,) = service.calls('POST', '/jobs')
+    sent = dict(submit.url.params)
+    assert sent['task'] == 'diarize' and sent['max_speakers'] == '4'
+    assert not {'language', 'hotwords', 'model'} & set(sent)
+    assert [(s.start_time, s.end_time, s.speaker) for s in answer.segments] == [
+        (0.0, 2.0, 'SPEAKER_00'), (2.0, 3.0, 'SPEAKER_01'), (3.0, 9.0, 'SPEAKER_00')]
+    assert answer.speaker_embeddings == {'SPEAKER_00': [0.1, 0.2]}
+    assert service.deleted, 'the finished job is removed from the service'
+
+
+def test_without_exclusive_turns_the_turns_are_used(clock):
+    _, answer = _speakers_only(FakeWhisperX(), {k: v for k, v in TURNS.items() if k != 'exclusive_turns'})
+    assert len(answer.segments) == 2

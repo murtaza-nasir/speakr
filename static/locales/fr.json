@@ -584,7 +584,8 @@
       "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Désactivé par défaut : une empreinte vocale est une donnée biométrique, et le réglage s'applique aux enregistrements de tous les utilisateurs. Après désactivation, les empreintes et les profils vocaux existants sont conservés.",
       "meetingCalendarEnabledDesc": "Les utilisateurs autorisés à envoyer des bots de réunion peuvent connecter leur calendrier Outlook, pour que le bot rejoigne leurs réunions de lui-même. Nécessite l’inscription d’application Microsoft (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Secondes avant le début d’une réunion du calendrier auxquelles son bot est envoyé (0 à 600).",
-      "liveTextDesc": "Afficher un brouillon du texte parlé pendant un enregistrement dans le navigateur. L'enregistrement est transcrit par courts extraits, puis une nouvelle fois en entier après l'envoi. L'utilisation du service de transcription est donc à peu près doublée."
+      "liveTextDesc": "Afficher un brouillon du texte parlé pendant un enregistrement dans le navigateur. L'enregistrement est transcrit par courts extraits, puis une nouvelle fois en entier après l'envoi. L'utilisation du service de transcription est donc à peu près doublée.",
+      "liveTextAsTranscriptDesc": "Utiliser le texte en direct comme transcription d'un enregistrement fait dans le navigateur, afin que l'enregistrement ne soit pas transcrit une seconde fois. Après l'envoi, seules les parties sans texte en direct sont transcrites. Si les locuteurs doivent être identifiés, un service WhisperX ASR capable de les identifier séparément est nécessaire ; avec tout autre service, l'enregistrement est transcrit en entier."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -4586,6 +4587,7 @@
       "live_text_not_found": "Texte en direct introuvable",
       "live_text_ended": "L'enregistrement est déjà terminé",
       "live_text_invalid_piece": "Le son n'a pas pu être utilisé pour le texte en direct",
+      "live_text_invalid_options": "Les options du texte en direct ne sont pas valides",
       "live_text_busy": "Le service de transcription est occupé",
       "live_text_failed": "Le texte de cette partie n'a pas pu être créé",
       "live_text_budget_used": "Le budget mensuel de transcription est épuisé",

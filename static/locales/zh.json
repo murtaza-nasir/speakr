@@ -584,7 +584,8 @@
       "localSpeakerEmbeddingsDesc": "启用后，如果转录服务只返回说话人标签而不返回嵌入向量，则在此服务器上为录音计算声音嵌入向量。这些向量用于声纹档案以及跨分块匹配说话人。默认关闭：声音嵌入向量属于生物特征数据，此设置适用于所有用户的录音。关闭后，已有的嵌入向量和声纹档案会保留。",
       "meetingCalendarEnabledDesc": "允许可发送会议机器人的用户连接其 Outlook 日历，机器人会自动加入他们的会议。需要 Microsoft 应用注册（MS_CALENDAR_*）。",
       "meetingCalendarLeadSecondsDesc": "日历会议开始前多少秒发送机器人（0 到 600）。",
-      "liveTextDesc": "在浏览器中录音时显示所说内容的草稿。录音会分成短片段转录，并在上传后再完整转录一次，因此转录服务的用量大约会翻倍。"
+      "liveTextDesc": "在浏览器中录音时显示所说内容的草稿。录音会分成短片段转录，并在上传后再完整转录一次，因此转录服务的用量大约会翻倍。",
+      "liveTextAsTranscriptDesc": "将实时文本用作浏览器录音的转录文本，录音不再进行第二次转录。上传后只转录没有实时文本的部分。如果需要说话人标签，则需要能够单独标注说话人的 WhisperX ASR 服务；使用其他服务时，录音会被完整转录。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -4586,6 +4587,7 @@
       "live_text_not_found": "未找到实时文本",
       "live_text_ended": "录音已结束",
       "live_text_invalid_piece": "无法将此声音用于实时文本",
+      "live_text_invalid_options": "实时文本的选项无效",
       "live_text_busy": "转录服务正忙",
       "live_text_failed": "无法生成此部分的文本",
       "live_text_budget_used": "本月转录额度已用完",

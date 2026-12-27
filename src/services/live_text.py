@@ -49,6 +49,11 @@ POLL_SECONDS = 2
 # A voice with less speech in a piece gets no label.
 MIN_VOICE_SECONDS = 3
 MAX_VOICES = 30
+# Voices of two pieces that are at least this similar are one person. In
+# meetings with a known transcript, two pieces of 8 to 16 seconds had a
+# similarity of 0.5 to 0.8 for one person, and below 0.3 for two people. The
+# limit for the long chunks of a file (0.70) gave one person many labels.
+SAME_VOICE_SIMILARITY = 0.45
 # A recorder without a request for this long is taken as closed.
 IDLE_MINUTES = 10
 # A user can have this many running at once (two browsers, for example).
@@ -92,11 +97,19 @@ def running_of(user):
             .order_by(LiveText.created_at.desc(), LiveText.id).all())
 
 
-def start(user, language=None):
-    """A new live text, or None when the user has too many running."""
+def start(user, options=None, tags=None, folder=None):
+    """A new live text, or None when the user has too many running.
+
+    options, tags and folder are those chosen for the recording so far. The
+    language, the model and the hints are resolved as for its transcription."""
+    from src.services.transcription_defaults import resolve_transcription_params
+    from src.utils.language import normalize_language_code
     if len(running_of(user)) >= MAX_RUNNING_PER_USER:
         return None
-    live = LiveText(user_id=user.id, language=language)
+    params = resolve_transcription_params(None, options, tags=tags, folder=folder, owner=user)
+    live = LiveText(user_id=user.id, language=normalize_language_code(params['language']),
+                    hotwords=params['hotwords'], initial_prompt=params['initial_prompt'],
+                    transcription_model=params['transcription_model'])
     db.session.add(live)
     db.session.commit()
     return live
@@ -173,26 +186,33 @@ def _claim_user(live_id, user_id):
 
 
 def _add_piece(live_id, number, data, seconds, start_ms):
-    from src.services import asr_config, budget
+    from src.services import asr_config, budget, live_transcript
     from src.services.transcription import TranscriptionRequest
     from src.services.transcription.exceptions import TranscriptionNotConfigured
+    from src.utils.language import normalize_language_code
 
     live = LiveText.query.filter_by(id=live_id).first()
     if live is None:
         return None
-    user_id, language = live.user_id, live.language
+    user_id, language, hotwords, prompt = live.user_id, live.language, live.hotwords, live.initial_prompt
     budget.enforce_budget(user_id, budget.TRANSCRIPTION)
-    connector, model = asr_config.resolve_default()
+    # As the worker chooses it for the recording.
+    from src.tasks.processing import _resolve_transcription_connector
+    connector, model = _resolve_transcription_connector(live.transcription_model)
+    if connector is None:
+        connector = asr_config.resolve_default()[0]
     if connector is None:
         raise TranscriptionNotConfigured()
-    saved_default = asr_config.default_profile_id() is not None
     with_speakers = has_voices(connector)
+    kept = live_transcript.enabled()
+    key = live_transcript.settings_key(connector, model, language, hotwords, prompt)
     db.session.commit()
 
     try:
         response = _transcribe(connector, TranscriptionRequest(
             audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=language,
-            diarize=with_speakers, model=(model or None) if saved_default else None, live=True))
+            hotwords=hotwords, prompt=prompt, diarize=with_speakers, model=model or None, live=True,
+            word_times=kept))
     except PieceTimeout:
         # The service has the sound and can charge for it.
         _count_usage(user_id, connector, model, seconds)
@@ -210,10 +230,19 @@ def _add_piece(live_id, number, data, seconds, start_ms):
         {'piece_count': number, 'last_seen_at': datetime.utcnow(), **voices}, synchronize_session=False)
     rows = []
     if claimed:
+        length_ms = round(seconds * 1000)
+        words = words_of(response) if kept else {}
         rows = [LiveTextSegment(live_text_id=live_id, piece=number, start_ms=start_ms + begin,
-                                end_ms=start_ms + end, speaker=labels.get(speaker), text=text)
-                for begin, end, speaker, text in _texts(response, round(seconds * 1000))]
+                                end_ms=start_ms + end, speaker=labels.get(speaker), text=text,
+                                words=json.dumps([[start_ms + a, start_ms + b, word] for a, b, word in words[index]])
+                                if words.get(index) else None)
+                for index, begin, end, speaker, text in _texts(response, length_ms)]
         db.session.add_all(rows)
+        live = LiveText.query.filter_by(id=live_id).populate_existing().one()
+        live.covered = json.dumps(_with_span(json.loads(live.covered) if live.covered else [],
+                                             start_ms, start_ms + length_ms))
+        live.settings_key = key if live.settings_key in (None, key) else 'mixed'
+        live.detected_language = live.detected_language or normalize_language_code(getattr(response, 'language', None))
     db.session.commit()
     return rows if claimed else None
 
@@ -294,7 +323,9 @@ def _label_voices(live_id, response):
     matches, vectors = voice_profiles.match_chunk_voices(
         [label for label, length in seconds.items() if length >= MIN_VOICE_SECONDS],
         getattr(response, 'speaker_embeddings', None), {label: voice['sum'] for label, voice in known.items()},
-        threshold=voice_profiles.chunk_match_threshold(space))
+        # Without a margin: once a person has two labels, both are equally
+        # similar, and every further piece would get another one.
+        threshold=SAME_VOICE_SIMILARITY, margin=None)
     labels = {}
     for label, vector in vectors.items():
         name = matches.get(label)
@@ -323,21 +354,56 @@ def names_of(live):
     return json.loads(live.speaker_names) if live.speaker_names else {}
 
 
+def _with_span(spans, start, end):
+    """The spans with one more, those that touch joined."""
+    joined = []
+    for a, b in sorted([*spans, [start, end]]):
+        if joined and a <= joined[-1][1]:
+            joined[-1][1] = max(joined[-1][1], b)
+        else:
+            joined.append([a, b])
+    return joined
+
+
+def words_of(response):
+    """{index of the segment: [(start, end, word), ...]} in milliseconds, for a
+    service that returns the times of the words. A word without a time gets
+    the end of the word before."""
+    raw = getattr(response, 'raw_response', None)
+    segments = raw.get('segments') if isinstance(raw, dict) else None
+    found = {}
+    for index, segment in enumerate(segments if isinstance(segments, list) else []):
+        words = segment.get('words') if isinstance(segment, dict) else None
+        at, items = None, []
+        for word in words if isinstance(words, list) else []:
+            text = word.get('word') if isinstance(word, dict) else None
+            if not isinstance(text, str) or not text.strip():
+                continue
+            begin, end = (value if isinstance(value, (int, float)) and math.isfinite(value) else None
+                          for value in (word.get('start'), word.get('end')))
+            begin = next((v for v in (begin, at, segment.get('start')) if isinstance(v, (int, float))), 0)
+            at = max(begin, begin if end is None else end)
+            items.append((max(round(begin * 1000), 0), max(round(at * 1000), 0), text.strip()))
+        if items:
+            found[index] = items
+    return found
+
+
 def _texts(response, length_ms):
-    """(start, end, speaker, text) in milliseconds within the piece, in order."""
+    """(index, start, end, speaker, text) in milliseconds within the piece, in order."""
     found = []
-    for segment in getattr(response, 'segments', None) or []:
+    for index, segment in enumerate(getattr(response, 'segments', None) or []):
         text = (getattr(segment, 'text', None) or '').strip()
         if not text:
             continue
         begin, end = getattr(segment, 'start_time', None), getattr(segment, 'end_time', None)
         begin = min(max(round((begin or 0) * 1000), 0), length_ms)
         end = length_ms if end is None else min(max(round(end * 1000), begin), length_ms)
-        found.append((begin, end, getattr(segment, 'speaker', None), text))
+        found.append((index, begin, end, getattr(segment, 'speaker', None), text))
     if not found:
         text = (getattr(response, 'text', None) or '').strip()
         if text:
-            found = [(0, length_ms, None, text)]
+            found = [(None, 0, length_ms, None, text)]
     return found
 
 

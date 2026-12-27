@@ -65,6 +65,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
     # A job of the WhisperX jobs API is saved on the processing job, so a
     # retry or a restart polls it instead of submitting the audio again.
     SUPPORTS_TASK_RESUME = True
+    UNLABELED_SPEAKER = 'UNKNOWN_SPEAKER'
 
     # SPECIFICATIONS is set dynamically in __init__ based on ASR_ENABLE_CHUNKING config
     # Default values here for class-level reference (overridden per-instance)
@@ -155,7 +156,8 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         params = self._build_params(request)
         if request.live:
             # Submitting and polling a job takes longer than the piece itself.
-            return self._transcribe_sync(request, {**params, 'word_timestamps': params['diarize']})
+            return self._transcribe_sync(
+                request, {**params, 'word_timestamps': params['diarize'] or request.word_times})
         if self._async_jobs_enabled():
             capabilities = self._job_capabilities()
             if capabilities is not None:
@@ -171,6 +173,25 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             if self._remove_saved_job(request.provider_task):
                 request.save_provider_task(None)
         _rewind(request)
+        return self._transcribe_sync(request, params)
+
+    def can_label_speakers(self) -> bool:
+        """Whether the service has task=diarize, which it states in /health."""
+        capabilities = self._job_capabilities()
+        return bool(capabilities) and capabilities.get('speakers_only') is True
+
+    def label_speakers(self, request: TranscriptionRequest) -> TranscriptionResponse:
+        """The speaker turns of the audio (task=diarize), without a transcript."""
+        params = {'task': 'diarize', 'output': 'json'}
+        if self.return_embeddings:
+            params['return_speaker_embeddings'] = True
+        if request.min_speakers:
+            params['min_speakers'] = request.min_speakers
+        if request.max_speakers:
+            params['max_speakers'] = request.max_speakers
+        capabilities = self._job_capabilities() if self._async_jobs_enabled() else None
+        if capabilities is not None:
+            return self._transcribe_async(request, params, capabilities)
         return self._transcribe_sync(request, params)
 
     def _build_params(self, request: TranscriptionRequest) -> Dict[str, Any]:
@@ -202,6 +223,8 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         if request.max_speakers:
             params['max_speakers'] = request.max_speakers
 
+        if request.word_times:
+            params['word_timestamps'] = True
         if request.prompt:
             params['initial_prompt'] = request.prompt
         if request.hotwords:
@@ -771,6 +794,19 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                   if body_excerpt else f"{what} failed with status {response.status_code}")
         raise ProviderError(detail, provider=self.PROVIDER_NAME, status_code=response.status_code)
 
+    def _parse_turns(self, data: Dict[str, Any]) -> TranscriptionResponse:
+        """The answer to task=diarize. exclusive_turns has one speaker at a
+        time; the Nemotron backend returns turns only."""
+        found = data.get('exclusive_turns') or data.get('turns') or []
+        turns = [TranscriptionSegment(text='', speaker=turn['speaker'],
+                                      start_time=float(turn['start']), end_time=float(turn['end']))
+                 for turn in found if isinstance(turn, dict) and turn.get('speaker')
+                 and _number(turn.get('start')) is not None and _number(turn.get('end')) is not None]
+        return TranscriptionResponse(
+            text='', segments=turns, speakers=sorted({turn.speaker for turn in turns}),
+            speaker_embeddings=data.get('speaker_embeddings') or None, duration=_number(data.get('duration')),
+            provider=self.PROVIDER_NAME, model='asr-endpoint')
+
     def _parse_response(self, data: Dict[str, Any]) -> TranscriptionResponse:
         """
         Parse ASR webservice response into standardized format.
@@ -781,6 +817,9 @@ class ASREndpointConnector(BaseTranscriptionConnector):
         - segments: Array of segments with speaker, text, start, end
         - speaker_embeddings: Optional speaker embeddings (WhisperX only)
         """
+        if data.get('task') == 'diarize':
+            return self._parse_turns(data)
+
         segments = []
         speakers = set()
         full_text_parts = []
@@ -799,7 +838,7 @@ class ASREndpointConnector(BaseTranscriptionConnector):
                     if last_speaker is not None:
                         speaker = last_speaker
                     else:
-                        speaker = 'UNKNOWN_SPEAKER'
+                        speaker = self.UNLABELED_SPEAKER
                 else:
                     last_speaker = speaker
 

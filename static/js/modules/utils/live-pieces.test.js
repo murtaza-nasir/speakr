@@ -78,3 +78,46 @@ describe('lines', () => {
         expect(addSegments([], [s(1, 0, 2, 'a'.repeat(200)), s(2, 2, 4, 'b'.repeat(60))])).toHaveLength(2);
     });
 });
+
+describe('the start of the sound', () => {
+    it('is counted in the position and in the pieces', () => {
+        const pieces = [];
+        const cutter = createPieceCutter({ sampleRate: 16000, onPiece: (p) => pieces.push(p), startMs: 341 });
+        cutter.push(new Float32Array(16000 * 2).fill(0.1));
+        expect(cutter.positionMs()).toBe(2340);
+        cutter.flush();
+        expect(pieces[0].startMs).toBe(340);
+    });
+});
+
+describe('sound that is not transcribed', () => {
+    const cutterWith = () => {
+        const pieces = [];
+        return { pieces, cutter: createPieceCutter({ sampleRate: 48000, onPiece: (p) => pieces.push(p) }) };
+    };
+    const feed = (cutter, seconds, level) => {
+        const samples = tone(seconds, 48000, level);
+        for (let i = 0; i < samples.length; i += 128) cutter.push(samples.subarray(i, i + 128));
+    };
+
+    it('is in no piece, and the time goes on', () => {
+        const { pieces, cutter } = cutterWith();
+        feed(cutter, 5, 0.2);
+        for (let i = 0; i < 48000 * 20; i += 128) cutter.skip(128);
+        feed(cutter, 5, 0.2);
+        cutter.flush();
+        expect(pieces).toHaveLength(2);
+        expect(pieces[0].startMs + pieces[0].samples.length / 16).toBeLessThanOrEqual(5000);
+        expect(pieces[1].startMs).toBeGreaterThanOrEqual(24900);
+        expect(Math.abs(cutter.positionMs() - 30000)).toBeLessThan(60);
+    });
+
+    it('a long silence is not left in front of the next piece', () => {
+        const { pieces, cutter } = cutterWith();
+        feed(cutter, 1, 0.2);
+        feed(cutter, 20, 0);
+        feed(cutter, 5, 0.2);
+        cutter.flush();
+        expect(pieces[1].startMs).toBeGreaterThanOrEqual(20600);
+    });
+});

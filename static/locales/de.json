@@ -584,7 +584,8 @@
       "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Standardmäßig aus: Ein Stimm-Embedding ist ein biometrisches Datum, und die Einstellung gilt für die Aufnahmen aller Benutzer. Nach dem Ausschalten bleiben vorhandene Embeddings und Stimmprofile erhalten.",
       "meetingCalendarEnabledDesc": "Wer Meeting Bots schicken darf, kann seinen Outlook-Kalender verbinden; der Bot tritt dann den Meetings selbst bei. Braucht die Microsoft-App-Registrierung (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Sekunden vor Beginn eines Kalendertermins, zu denen sein Bot geschickt wird (0 bis 600).",
-      "liveTextDesc": "Während einer Aufnahme im Browser einen Entwurf des gesprochenen Textes anzeigen. Die Aufnahme wird in kurzen Abschnitten und nach dem Hochladen noch einmal vollständig transkribiert. Die Nutzung des Transkriptionsdienstes wird dadurch etwa verdoppelt."
+      "liveTextDesc": "Während einer Aufnahme im Browser einen Entwurf des gesprochenen Textes anzeigen. Die Aufnahme wird in kurzen Abschnitten und nach dem Hochladen noch einmal vollständig transkribiert. Die Nutzung des Transkriptionsdienstes wird dadurch etwa verdoppelt.",
+      "liveTextAsTranscriptDesc": "Den Live-Text als Transkript einer Aufnahme im Browser verwenden, damit die Aufnahme nicht ein zweites Mal transkribiert wird. Nach dem Hochladen werden nur Teile ohne Live-Text transkribiert. Wenn Sprecher gekennzeichnet werden sollen, ist dafür ein WhisperX-ASR-Dienst nötig, der Sprecher getrennt kennzeichnen kann; mit jedem anderen Dienst wird die Aufnahme vollständig transkribiert."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -4586,6 +4587,7 @@
       "live_text_not_found": "Live-Text nicht gefunden",
       "live_text_ended": "Die Aufnahme ist bereits beendet",
       "live_text_invalid_piece": "Der Ton konnte nicht für den Live-Text verwendet werden",
+      "live_text_invalid_options": "Die Optionen des Live-Texts sind ungültig",
       "live_text_busy": "Der Transkriptionsdienst ist ausgelastet",
       "live_text_failed": "Der Text dieses Abschnitts konnte nicht erstellt werden",
       "live_text_budget_used": "Das monatliche Transkriptionsbudget ist aufgebraucht",

@@ -20,14 +20,15 @@ const MAX_NOISE = 0.004;           // sound above 2.5 times this (-40 dBFS) is a
 /**
  * push(samples) takes mono float samples at sampleRate and calls onPiece with
  * { samples: Int16Array at 16 kHz, startMs } for each finished piece. Silence
- * is left out. flush() ends the current piece. positionMs() is the length of
- * the sound so far.
+ * is left out. flush() ends the current piece. skip(count) passes over samples
+ * that are not to be transcribed: they are in no piece, and the time goes on.
+ * positionMs() is the length of the sound so far. The sound starts at startMs of the recording.
  */
-export function createPieceCutter({ sampleRate, onPiece }) {
+export function createPieceCutter({ sampleRate, onPiece, startMs = 0 }) {
     const ratio = sampleRate / PIECE_RATE;
-    let sum = 0, count = 0, next = ratio, seen = 0;
+    let sum = 0, count = 0, next = ratio, seen = 0, skipped = 0;
     let block = new Float32Array(BLOCK), filled = 0;
-    let blocks = [], first = 0, voiced = 0, quiet = 0, noise = MAX_NOISE;
+    let blocks = [], first = Math.max(0, Math.round(startMs / 20)), voiced = 0, quiet = 0, noise = MAX_NOISE;
 
     const emit = (list, startBlock) => {
         const samples = new Int16Array(list.length * BLOCK);
@@ -59,8 +60,10 @@ export function createPieceCutter({ sampleRate, onPiece }) {
         filled = 0;
         if (isVoiced) { voiced++; quiet = 0; } else quiet++;
         if (!voiced && blocks.length > LEAD_BLOCKS) {
-            blocks.shift();
-            first++;
+            // After a cut in a long silence, much more than the lead is left.
+            const extra = blocks.length - LEAD_BLOCKS;
+            blocks.splice(0, extra);
+            first += extra;
         } else if (quiet >= PAUSE_BLOCKS && blocks.length >= MIN_BLOCKS
                 || quiet >= SHORT_PAUSE_BLOCKS && blocks.length >= SHORT_PAUSE_FROM) {
             cut(blocks.length - Math.floor(quiet / 2));
@@ -88,6 +91,14 @@ export function createPieceCutter({ sampleRate, onPiece }) {
             }
         },
         flush() { if (blocks.length) cut(blocks.length); },
+        skip(samples) {
+            this.flush();
+            filled = 0;
+            skipped += samples;
+            const whole = Math.floor(skipped / (BLOCK * ratio));
+            skipped -= whole * BLOCK * ratio;
+            first += whole;
+        },
         positionMs: () => (first + blocks.length) * 20,
     };
 }

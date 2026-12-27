@@ -1131,11 +1131,22 @@ export function useAudio(state, utils) {
             // Timeslice is configurable (RECORDING_CHUNK_SECONDS, default 5s):
             // smaller = finer crash recovery, larger = less server load.
             recorder.start(_recordingChunkMs());
+            const recorderStartedAt = performance.now();
             isRecording.value = true;
             // An incognito recording is not sent anywhere while it runs, and a
             // resumed one already has a part without live text.
             if (!(incognitoMode && incognitoMode.value) && !resumeContext) {
-                liveText.begin({ context: audioContext.value, stream, language: asrLanguage.value });
+                liveText.begin({
+                    context: audioContext.value, stream, startedAt: recorderStartedAt,
+                    options: {
+                        language: asrLanguage.value || null,
+                        hotwords: asrHotwords.value || null,
+                        initial_prompt: asrInitialPrompt.value || null,
+                        transcription_model: asrTranscriptionModel.value || null,
+                        tag_ids: selectedTagIds.value.map(Number).filter(Number.isInteger),
+                        folder_id: Number(selectedFolderId.value) || null,
+                    },
+                });
             }
             // Switch to recording view immediately so pending wake-lock/notification awaits don't block Safari rendering
             currentView.value = 'recording';
@@ -1366,11 +1377,13 @@ export function useAudio(state, utils) {
                 };
                 if (mergeIntent) {
                     metadata.merge_intent = mergeIntent;
+                } else {
+                    Object.assign(metadata, liveText.uploadFields());
                 }
                 const result = await ServerSessions.finalizeSession(serverSessionId, metadata);
                 showToast?.((utils.t && utils.t('toasts.recordingFinalized')) || 'Recording uploaded', 'fa-cloud-upload-alt');
 
-                liveText.discard();
+                if (mergeIntent) liveText.discard(); else liveText.release();
                 // Tear down local state the same way the legacy path does.
                 if (audioBlobURL.value) URL.revokeObjectURL(audioBlobURL.value);
                 audioBlobURL.value = null;
@@ -1451,6 +1464,7 @@ export function useAudio(state, utils) {
             // above): removed once this upload has reached the server, so it
             // is not offered for recovery as a second recording (#650).
             serverSessionId: serverSessionId || null,
+            liveText: liveText.uploadFields(),
             error: null,
             willAutoSummarize: false // Server will tell us via SUMMARIZING status
         });
@@ -1458,7 +1472,7 @@ export function useAudio(state, utils) {
         // recording opens a session of its own.
         if (serverSessionId) _resetServerSessionState();
 
-        liveText.discard();
+        liveText.release();
         // Release the in-memory audio resources so the recording view does not
         // keep showing the old waveform, but DO NOT clear the IndexedDB session
         // (that happens only on upload success — see upload.js).

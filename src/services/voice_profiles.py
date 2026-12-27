@@ -115,7 +115,7 @@ def chunk_match_threshold(space_id=None):
 
 
 def match_chunk_voices(labels, embeddings, voice_sums, threshold=CHUNK_MATCH_SIMILARITY,
-                       seconds_by_label=None):
+                       seconds_by_label=None, margin=AMBIGUITY_MARGIN):
     """Return prior labels we can reuse and the unit vectors for this chunk.
 
     Score the whole chunk against the same snapshot. Two distinct labels in
@@ -127,6 +127,8 @@ def match_chunk_voices(labels, embeddings, voice_sums, threshold=CHUNK_MATCH_SIM
     chunk, from speech_seconds_by_label(): a label below MIN_SPEECH_SECONDS
     has a noisy embedding, so it is neither matched nor returned as a vector,
     and the caller gives it a new number and leaves every centroid as it is.
+    margin is how much more alike the best voice must be than the second; with
+    None the best voice is taken.
     """
     vectors, matches = {}, {}
     if not isinstance(embeddings, dict) or not embeddings:
@@ -156,7 +158,7 @@ def match_chunk_voices(labels, embeddings, voice_sums, threshold=CHUNK_MATCH_SIM
         scores = sorted(((float(vector @ center), name) for name, center in centers.items()), reverse=True)
         if not scores or scores[0][0] < threshold:
             continue
-        if len(scores) > 1 and scores[0][0] - scores[1][0] <= AMBIGUITY_MARGIN:
+        if margin is not None and len(scores) > 1 and scores[0][0] - scores[1][0] <= margin:
             continue
         candidates.append((*scores[0], label))
 

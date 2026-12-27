@@ -12,6 +12,7 @@ import os
 import re
 import json
 import logging
+import math
 import time
 import tempfile
 from datetime import datetime
@@ -2448,6 +2449,27 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
             # worker reports another one, so nothing is written here.
             job = job_control.current()
             identified_speakers = set()
+
+            # A recording with live text is not transcribed again when the text
+            # can be used (live_text_as_transcript, src/services/live_transcript.py).
+            from src.services import live_transcript
+
+            def count_live_gap(seconds):
+                transcription_tracker.record_usage(
+                    user_id=recording.user_id, connector_type=connector_name,
+                    audio_duration_seconds=math.ceil(seconds),
+                    model_name=getattr(connector, 'model', None) or connector_name)
+
+            kept = live_transcript.from_live_text(
+                recording, actual_filepath, connector,
+                TranscriptionRequest(
+                    audio_file=None, filename=actual_filename, mime_type=actual_content_type,
+                    language=language, diarize=should_diarize, min_speakers=min_speakers,
+                    max_speakers=max_speakers, prompt=initial_prompt, hotwords=hotwords,
+                    model=transcription_model, should_cancel=job.cancel_requested if job.job_id else None),
+                job, count_live_gap)
+            if kept is not None:
+                should_chunk = False
             for attempt in range(max_attempts):
                 try:
                     segmented = False
@@ -2487,60 +2509,63 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             recording.transcription = transcription_text
                             current_app.logger.info(f"Chunked transcription completed: {len(transcription_text)} characters")
                     else:
-                        # Build the transcription request for single file
-                        funasr_active = bool(recording and connector_name == 'funasr')
-                        if funasr_active:
-                            from src.services.transcription.connectors.alibaba_funasr import (
-                                cleanup_funasr_staging,
-                                prepare_funasr_file_url,
-                            )
-                        provider_task = save_provider_task = task_key = report_progress = None
-                        if getattr(connector, 'SUPPORTS_TASK_RESUME', False) is True and recording:
-                            from src.services.transcription.provider_tasks import provider_task_context
-                            provider_task, save_provider_task, task_key, report_progress = provider_task_context(
-                                recording.id, connector.PROVIDER_NAME, actual_filepath)
-                        with open(actual_filepath, 'rb') as audio_file:
-                            # FunASR requires an externally reachable object URL.
-                            extra_options = {}
+                        if kept is not None:
+                            response = kept
+                        else:
+                            # Build the transcription request for single file
+                            funasr_active = bool(recording and connector_name == 'funasr')
                             if funasr_active:
-                                success, urls = prepare_funasr_file_url(recording)
-                                if success and urls:
-                                    extra_options['funasr_file_urls'] = urls
-
-                            request = TranscriptionRequest(
-                                audio_file=audio_file,
-                                filename=actual_filename,
-                                mime_type=actual_content_type,
-                                language=language,
-                                diarize=should_diarize,
-                                min_speakers=min_speakers,
-                                max_speakers=max_speakers,
-                                prompt=initial_prompt,
-                                hotwords=hotwords,
-                                model=transcription_model,
-                                extra_options=extra_options,
-                                provider_task=provider_task,
-                                save_provider_task=save_provider_task,
-                                task_key=task_key,
-                                report_progress=report_progress,
-                                report_stage=job.detail if job.job_id else None,
-                                should_cancel=job.cancel_requested if job.job_id else None,
-                            )
-
-                            current_app.logger.info(
-                                "Transcribing with connector: diarize=%s, language=%s",
-                                should_diarize,
-                                language,
-                            )
-                            _end_transaction_before_external_call(recording)
-                            try:
-                                response = connector.transcribe(request)
-                            finally:
-                                # FunASR staging objects are only needed while
-                                # the async task can reach them; delete them as
-                                # soon as the run finishes, success or failure.
+                                from src.services.transcription.connectors.alibaba_funasr import (
+                                    cleanup_funasr_staging,
+                                    prepare_funasr_file_url,
+                                )
+                            provider_task = save_provider_task = task_key = report_progress = None
+                            if getattr(connector, 'SUPPORTS_TASK_RESUME', False) is True and recording:
+                                from src.services.transcription.provider_tasks import provider_task_context
+                                provider_task, save_provider_task, task_key, report_progress = provider_task_context(
+                                    recording.id, connector.PROVIDER_NAME, actual_filepath)
+                            with open(actual_filepath, 'rb') as audio_file:
+                                # FunASR requires an externally reachable object URL.
+                                extra_options = {}
                                 if funasr_active:
-                                    cleanup_funasr_staging(recording)
+                                    success, urls = prepare_funasr_file_url(recording)
+                                    if success and urls:
+                                        extra_options['funasr_file_urls'] = urls
+
+                                request = TranscriptionRequest(
+                                    audio_file=audio_file,
+                                    filename=actual_filename,
+                                    mime_type=actual_content_type,
+                                    language=language,
+                                    diarize=should_diarize,
+                                    min_speakers=min_speakers,
+                                    max_speakers=max_speakers,
+                                    prompt=initial_prompt,
+                                    hotwords=hotwords,
+                                    model=transcription_model,
+                                    extra_options=extra_options,
+                                    provider_task=provider_task,
+                                    save_provider_task=save_provider_task,
+                                    task_key=task_key,
+                                    report_progress=report_progress,
+                                    report_stage=job.detail if job.job_id else None,
+                                    should_cancel=job.cancel_requested if job.job_id else None,
+                                )
+
+                                current_app.logger.info(
+                                    "Transcribing with connector: diarize=%s, language=%s",
+                                    should_diarize,
+                                    language,
+                                )
+                                _end_transaction_before_external_call(recording)
+                                try:
+                                    response = connector.transcribe(request)
+                                finally:
+                                    # FunASR staging objects are only needed while
+                                    # the async task can reach them; delete them as
+                                    # soon as the run finishes, success or failure.
+                                    if funasr_active:
+                                        cleanup_funasr_staging(recording)
 
                         # A safe point: the result is dropped, nothing of it is stored.
                         job.check_cancel()
@@ -2734,6 +2759,11 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
 
             db.session.commit()
             transcript_stored = True
+            try:
+                live_transcript.forget(recording_id)
+            except Exception as live_err:
+                db.session.rollback()
+                current_app.logger.warning(f"The live text of recording {recording_id} stays until the cleanup: {live_err}")
             current_app.logger.info(f"Transcription completed in {recording.transcription_duration_seconds}s")
 
             # Record transcription usage for billing/budgeting
@@ -2752,14 +2782,16 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                             break
 
                 if audio_duration and audio_duration > 0:
-                    # Get model name from connector if available
-                    model_name = getattr(connector, 'model', None) or connector_name
-                    transcription_tracker.record_usage(
-                        user_id=recording.user_id,
-                        connector_type=connector_name,
-                        audio_duration_seconds=int(audio_duration),
-                        model_name=model_name
-                    )
+                    # With live text, the pieces and the parts sent now were counted already.
+                    if kept is None:
+                        # Get model name from connector if available
+                        model_name = getattr(connector, 'model', None) or connector_name
+                        transcription_tracker.record_usage(
+                            user_id=recording.user_id,
+                            connector_type=connector_name,
+                            audio_duration_seconds=int(audio_duration),
+                            model_name=model_name
+                        )
                     # Cache duration on the recording so list/detail
                     # serializers don't have to ffprobe per request.
                     recording.audio_duration_seconds = float(audio_duration)

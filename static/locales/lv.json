@@ -584,7 +584,8 @@
       "localSpeakerEmbeddingsDesc": "Ja ieslēgts, balss iegulumi tiek aprēķināti šajā serverī ierakstiem, kuru transkripcijas pakalpojums atgriež runātāju apzīmējumus bez iegulumiem. Iegulumi tiek izmantoti balss profiliem un runātāju saskaņošanai starp daļām. Pēc noklusējuma izslēgts: balss iegulums ir biometriski dati, un iestatījums attiecas uz visu lietotāju ierakstiem. Pēc izslēgšanas esošie iegulumi un balss profili tiek saglabāti.",
       "meetingCalendarEnabledDesc": "Ļauj lietotājiem, kuri drīkst sūtīt sapulču robotus, pievienot savu Outlook kalendāru, lai robots pats pievienotos viņu sapulcēm. Nepieciešama Microsoft lietotnes reģistrācija (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Sekundes pirms kalendāra sapulces sākuma, kad tiek nosūtīts tās robots (no 0 līdz 600).",
-      "liveTextDesc": "Rādīt runātā teksta melnrakstu, kamēr pārlūkā notiek ierakstīšana. Ieraksts tiek transkribēts īsās daļās un pēc augšupielādes vēlreiz pilnībā, tāpēc transkripcijas pakalpojuma lietojums aptuveni divkāršojas."
+      "liveTextDesc": "Rādīt runātā teksta melnrakstu, kamēr pārlūkā notiek ierakstīšana. Ieraksts tiek transkribēts īsās daļās un pēc augšupielādes vēlreiz pilnībā, tāpēc transkripcijas pakalpojuma lietojums aptuveni divkāršojas.",
+      "liveTextAsTranscriptDesc": "Izmantot tiešraides tekstu kā pārlūkā veikta ieraksta transkriptu, lai ieraksts netiktu transkribēts otrreiz. Pēc augšupielādes tiek transkribētas tikai daļas bez tiešraides teksta. Ja ir vajadzīgas runātāju atzīmes, nepieciešams WhisperX ASR pakalpojums, kas var atzīmēt runātājus atsevišķi; ar jebkuru citu pakalpojumu ieraksts tiek transkribēts pilnībā."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -4586,6 +4587,7 @@
       "live_text_not_found": "Tiešraides teksts nav atrasts",
       "live_text_ended": "Ieraksts jau ir beidzies",
       "live_text_invalid_piece": "Skaņu nevarēja izmantot tiešraides tekstam",
+      "live_text_invalid_options": "Tiešraides teksta opcijas nav derīgas",
       "live_text_busy": "Transkripcijas pakalpojums ir aizņemts",
       "live_text_failed": "Šīs daļas tekstu nevarēja izveidot",
       "live_text_budget_used": "Mēneša transkripcijas budžets ir iztērēts",

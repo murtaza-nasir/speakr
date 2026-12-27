@@ -623,6 +623,7 @@ export function useUpload(state, utils) {
             if (fileItem.fromInProgressRecording) {
                 formData.append('from_recorder', 'true');
                 if (fileItem.serverSessionId) formData.append('recording_session_id', fileItem.serverSessionId);
+                Object.entries(fileItem.liveText || {}).forEach(([name, value]) => formData.append(name, value));
             }
 
             // Send file's lastModified timestamp for meeting_date

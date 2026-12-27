@@ -611,3 +611,99 @@ def test_connectors_wait_no_longer_than_the_piece(world, service):
     most = live_text.PIECE_TIMEOUT_SECONDS
     assert seen == [{"timeout": most, "max_retries": 0}, (most, most)]
     assert service.client is shared and base.limited_timeout() == {} and base.answer_limit.get() is None
+
+
+def test_a_person_split_into_two_labels_does_not_get_a_new_one_in_every_piece(world, service):
+    """In a real meeting with four people, live text had 30 speakers."""
+    client = client_of(world)
+    live = start(client)
+    # The first two pieces of one person are unlike each other; the later ones
+    # are about equally similar to both.
+    voices = [[1.0, 0.0, 0.0], [0.3, 0.95, 0.0], [0.81, 0.59, 0.0], [0.8, 0.6, 0.0], [0.82, 0.57, 0.0]]
+    labels = []
+    for n, voice in enumerate(voices, 1):
+        heard(service, ("SPEAKER_00", voice, 0, 6, "One."))
+        labels += [s["speaker"] for s in send(client, live, n, wav(7), start_ms=n * 7000).get_json()["segments"]]
+    assert set(labels) == {"SPEAKER_00", "SPEAKER_01"}
+
+
+# --- the live text as the transcript ---------------------------------------------------------------
+
+def test_the_settings_of_the_recording_are_used(world, service):
+    client = client_of(world)
+    live = start(client, language="de", hotwords="Speakr, WhisperX", initial_prompt="A meeting")
+    send(client, live)
+    (request,) = service.requests
+    assert (request.language, request.hotwords, request.prompt) == ("de", "Speakr, WhisperX", "A meeting")
+    assert request.word_times is False
+
+
+@pytest.mark.parametrize("body", [
+    {"hotwords": 5}, {"initial_prompt": ["x"]}, {"hotwords": "x" * 10001}, {"tag_ids": "1"}, {"tag_ids": [True]},
+    {"tag_ids": [2 ** 70]}, {"tag_ids": [1] * 51}, {"folder_id": "x"}, {"folder_id": 2 ** 70}])
+def test_wrong_options_are_refused(world, service, body):
+    assert client_of(world).post("/live-text", json=body).status_code == 400
+
+
+def test_a_tag_or_folder_of_nobody_is_left_out(world, service):
+    client = client_of(world)
+    send(client, start(client, tag_ids=[999999], folder_id=999999))
+    assert service.requests[0].hotwords is None
+
+
+def test_words_and_the_transcribed_time_are_stored_when_the_text_is_kept(world, service):
+    client = client_of(world)
+    assert client.post("/live-text", json={}).get_json()["used_as_transcript"] is False
+    service.settings["live_text_as_transcript"] = True
+    answer = client.post("/live-text", json={}).get_json()
+    assert answer["used_as_transcript"] is True
+    raw = {"segments": [{"start": 0.5, "words": [
+        {"word": " Hello", "start": 0.5, "end": 0.9}, {"word": "7"}, {"word": "there.", "start": 1.0, "end": 1.5},
+        {"word": 5}, None]}]}
+    real = service.transcribe
+    with patch.object(service, "transcribe", side_effect=lambda r: SimpleNamespace(
+            **vars(real(r)), raw_response=raw, language="English")):
+        send(client, answer["id"], 1, start_ms=0)
+        send(client, answer["id"], 2, start_ms=2000)
+        send(client, answer["id"], 3, start_ms=9000)
+    assert service.requests[0].word_times is True
+    with app.app_context():
+        live = db.session.get(LiveText, answer["id"])
+        assert json.loads(live.covered) == [[0, 4000], [9000, 11000]]
+        assert live.detected_language == "en" and len(live.settings_key) == 64
+        assert json.loads(live.segments[1].words) == [[2500, 2900, "Hello"], [2900, 2900, "7"], [3000, 3500, "there."]]
+
+
+def test_a_service_changed_during_the_recording_is_noted(world, service):
+    client = client_of(world)
+    live = start(client)
+    send(client, live, 1)
+    service.PROVIDER_NAME = "other"
+    send(client, live, 2, start_ms=2000)
+    with app.app_context():
+        assert db.session.get(LiveText, live).settings_key == "mixed"
+
+
+def test_finalize_names_the_live_text_of_the_recording(world, service):
+    from src.models import Recording
+    service.settings["live_text_as_transcript"] = True
+    client = client_of(world)
+    live = start(client)
+    session = client.post("/upload/session", json={"mime_type": "audio/webm"}).get_json()["session_id"]
+    with app.app_context():
+        from src.models import RecordingSession
+        db.session.get(RecordingSession, session).chunk_count = 1
+        db.session.commit()
+    with patch("src.api.recording_sessions.job_queue.enqueue"):
+        answer = client.post(f"/upload/session/{session}/finalize",
+                             json={"live_text_id": live, "live_text_ms": 61000})
+    assert answer.status_code == 202, answer.data
+    rid = answer.get_json()["recording_id"]
+    with app.app_context():
+        row = db.session.get(LiveText, live)
+        assert (row.recording_id, row.length_ms) == (rid, 61000) and row.ended_at
+        db.session.delete(db.session.get(Recording, rid))
+        db.session.commit()
+        assert db.session.get(LiveText, live) is None
+        db.session.delete(db.session.get(RecordingSession, session))
+        db.session.commit()

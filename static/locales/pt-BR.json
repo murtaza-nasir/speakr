@@ -584,7 +584,8 @@
       "localSpeakerEmbeddingsDesc": "Quando ativado, os embeddings de voz são calculados neste servidor para gravações cujo serviço de transcrição retorna rótulos de falante sem embeddings. Os embeddings são usados nos perfis de voz e na correspondência de falantes entre partes. Desativado por padrão: um embedding de voz é um dado biométrico, e a configuração vale para as gravações de todos os usuários. Depois de desativar, os embeddings e perfis de voz existentes são mantidos.",
       "meetingCalendarEnabledDesc": "Permite que quem pode enviar bots de reunião conecte o calendário do Outlook, para que o bot entre sozinho nas reuniões. Requer o registro de aplicativo da Microsoft (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Segundos antes do início de uma reunião do calendário em que o bot é enviado (0 a 600).",
-      "liveTextDesc": "Mostrar um rascunho do texto falado durante uma gravação no navegador. A gravação é transcrita em trechos curtos e novamente por inteiro após o envio, portanto o uso do serviço de transcrição aproximadamente dobra."
+      "liveTextDesc": "Mostrar um rascunho do texto falado durante uma gravação no navegador. A gravação é transcrita em trechos curtos e novamente por inteiro após o envio, portanto o uso do serviço de transcrição aproximadamente dobra.",
+      "liveTextAsTranscriptDesc": "Usar o texto ao vivo como transcrição de uma gravação feita no navegador, para que a gravação não seja transcrita uma segunda vez. Após o envio, somente as partes sem texto ao vivo são transcritas. Quando rótulos de falantes são desejados, é necessário um serviço WhisperX ASR que possa rotular os falantes separadamente; com qualquer outro serviço, a gravação é transcrita por completo."
     },
     "storageUsed": "Armazenamento usado",
     "summarizationInstructions": "Instruções de resumo",
@@ -4586,6 +4587,7 @@
       "live_text_not_found": "Texto ao vivo não encontrado",
       "live_text_ended": "A gravação já terminou",
       "live_text_invalid_piece": "Não foi possível usar o som para o texto ao vivo",
+      "live_text_invalid_options": "As opções do texto ao vivo não são válidas",
       "live_text_busy": "O serviço de transcrição está ocupado",
       "live_text_failed": "Não foi possível criar o texto desta parte",
       "live_text_budget_used": "O orçamento mensal de transcrição foi esgotado",

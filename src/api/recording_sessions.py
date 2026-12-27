@@ -300,6 +300,10 @@ def _finalize_session_into_stitch(session, *, user_id, title, notes=None,
         from src.services.folder_assign import assign_folder
         assign_folder(recording, folder)
     db.session.flush()
+    # A recording that is joined with others has no live text for its whole length.
+    if metadata and not metadata.get('merge_intent'):
+        from src.services.live_transcript import attach
+        attach(recording, metadata.get('live_text_id'), metadata.get('live_text_ms'))
 
     session.status = 'finalizing'
     session.finalize_metadata = json.dumps(metadata or {})

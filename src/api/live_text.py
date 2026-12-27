@@ -14,14 +14,17 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
-from src.services import live_text
-from src.utils.language import normalize_language_code
+from src.services import live_text, live_transcript
+from src.services.folder_assign import folders_enabled
+from src.services.recording_ingestion import select_tags_and_folder
 from src.utils.localization import api_error
-from src.utils.request_body import json_object_body
+from src.utils.request_body import is_db_id, json_object_body
 
 live_text_bp = Blueprint('live_text', __name__)
 FAILURE_STATUS = {'live_text_budget_used': 403, 'live_text_timeout': 504}
 MAX_NOTES_CHARS = 200_000
+MAX_HINT_CHARS = 10_000
+MAX_TAGS = 50
 
 
 @live_text_bp.url_value_preprocessor
@@ -35,19 +38,36 @@ def _bound_piece(endpoint, values):
 @live_text_bp.route('/live-text', methods=['POST'])
 @login_required
 def start_live_text():
-    """Start the live text of a recording. language is optional."""
+    """Start the live text of a recording.
+
+    All fields are optional: language, hotwords, initial_prompt,
+    transcription_model, tag_ids and folder_id, as chosen for the recording
+    so far. The live text is made with the settings the recording would get.
+    """
     data, body_error = json_object_body(optional=True)
     if body_error:
         return body_error
-    language = data.get('language')
-    if language is not None and not isinstance(language, str):
-        return jsonify(api_error('field_must_be_string', field='language')), 400
+    options = {name: data.get(name) for name in ('language', 'hotwords', 'initial_prompt', 'transcription_model')}
+    for name, value in options.items():
+        if value is not None and not isinstance(value, str):
+            return jsonify(api_error('field_must_be_string', field=name)), 400
+        if value and len(value) > MAX_HINT_CHARS:
+            return jsonify(api_error('live_text_invalid_options')), 400
+    tag_ids, folder_id = data.get('tag_ids') or [], data.get('folder_id')
+    if not isinstance(tag_ids, list) or len(tag_ids) > MAX_TAGS or not all(is_db_id(i) for i in tag_ids) \
+            or folder_id is not None and not is_db_id(folder_id):
+        return jsonify(api_error('live_text_invalid_options')), 400
     if not live_text.enabled():
         return jsonify(api_error('live_text_disabled')), 403
-    live = live_text.start(current_user, language=normalize_language_code(language))
+    # A tag or folder the user may not use is left out, as for an upload.
+    chosen = select_tags_and_folder(
+        form={'folder_id': folder_id, **{f'tag_ids[{n}]': tag for n, tag in enumerate(tag_ids)}}, owner=current_user)
+    live = live_text.start(current_user, options, tags=chosen.selected_tags,
+                           folder=chosen.selected_folder if folders_enabled() else None)
     if live is None:
         return jsonify(api_error('live_text_too_many')), 409
-    return jsonify({'id': live.id, 'max_piece_seconds': live_text.MAX_PIECE_SECONDS}), 201
+    return jsonify({'id': live.id, 'max_piece_seconds': live_text.MAX_PIECE_SECONDS,
+                    'used_as_transcript': live_transcript.enabled()}), 201
 
 
 @live_text_bp.route('/live-text/<string:live_id>/pieces/<int:number>', methods=['POST'])

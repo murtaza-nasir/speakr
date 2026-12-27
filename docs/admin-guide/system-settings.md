@@ -82,12 +82,22 @@ To find out which path a transcription took, see [WhisperX Asynchronous Jobs](..
 
 With the `enable_live_text` setting (`ENABLE_LIVE_TEXT` in `.env`, default `false`), a draft of the spoken text is shown while a recording is made in the browser. For the view of the user, see [Live Text](../user-guide/recording.md#live-text).
 
-- **Transcription service.** The recording is cut at pauses into pieces of about 8 to 16 seconds, and each piece is transcribed with the default transcription model. Any configured service can be used, and a piece is given up after 60 seconds. With a service that is polled for its result, such as AssemblyAI, FunASR or Tencent, the text appears later. The full recording is transcribed again after the upload, so the use of the service is about doubled. With a paid service, both are charged, and both count toward the monthly transcription budget of the user.
+- **Transcription service.** The recording is cut at pauses into pieces of about 8 to 16 seconds, and each piece is transcribed with the settings of the recording: the language, hotwords, initial prompt and transcription model that apply when the recording starts. Any configured service can be used, and a piece is given up after 60 seconds. With a service that is polled for its result, such as AssemblyAI, FunASR or Tencent, the text appears later. By default, the full recording is transcribed again after the upload, so the use of the service is about doubled. With a paid service, both are charged, and both count toward the monthly transcription budget of the user.
+- **Live text as the transcript.** See [Live text as the transcript](#live-text-as-the-transcript).
 - **Speakers.** Speakers are told apart when the service returns voice embeddings (`ASR_RETURN_SPEAKER_EMBEDDINGS=true` with the WhisperX ASR service). The voice embeddings of a running recording are stored with its text and are deleted with it. With other services, the text has no speakers.
 - **Chat.** Questions about a running recording are answered by the chat model and count toward the monthly token budget of the user.
 - **Load.** Pieces are transcribed outside the processing queue, at most one at a time for each user and two at a time in each worker process. The delay grows when a long recording is transcribed on the same GPU at the same time. A notice with the delay is then shown to the user.
 - **Storage.** The sound of a piece is not stored for live text. The text is stored in the database until the recording is uploaded or discarded, and for at most a day after the last piece.
 - **Exceptions.** Live text is not available in incognito mode, for a recording that is continued after a reload, on the offline recorder page and for meeting bots. The setting is without effect while `DISABLE_BROWSER_RECORDING` is on.
+
+### Live text as the transcript
+
+With the `live_text_as_transcript` setting (`LIVE_TEXT_AS_TRANSCRIPT` in `.env`, default `false`), the transcript of a recording is made from the live text, and the recording is not transcribed a second time. The title, the summary and all other steps are the same as for any recording.
+
+- **Missing parts.** After the upload, the stored audio is compared with the live text. Parts with sound but without live text are transcribed, for example after a lost connection or while the panel was hidden. Only these parts are charged and counted in addition to the live text.
+- **Speaker labels.** The speaker labels of the live text are not used for the transcript. The speakers of the whole recording are labeled in a separate step after the upload. This step requires a WhisperX ASR service with the `speakers_only` capability in `/health`. When speaker labels are on and the service does not have this capability, the recording is transcribed in full. For a service without speaker labels, no separate step is required.
+- **Full transcription.** The recording is also transcribed in full when more than half of the live text is missing, when another language, model, prompt or list of hotwords was chosen after the start of the recording, when the lengths of the audio and the live text differ, when the recording is trimmed or joined with others, and after any error. The reason is written to the log.
+- **Accuracy.** Each piece is transcribed without the text before it. In a test with public meeting recordings and the WhisperX ASR service, @@ACC@@ For the most accurate transcript, leave the setting off. A single recording can be transcribed in full at any time with **Reprocess**.
 
 ## Automatic Transcript Corrections
 
@@ -418,6 +428,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `enable_incognito_mode` | `ENABLE_INCOGNITO_MODE` |
 | `enable_internal_sharing` | `ENABLE_INTERNAL_SHARING` |
 | `enable_live_text` | `ENABLE_LIVE_TEXT` |
+| `live_text_as_transcript` | `LIVE_TEXT_AS_TRANSCRIPT` |
 | `enable_public_sharing` | `ENABLE_PUBLIC_SHARING` |
 | `enable_stream_options` | `ENABLE_STREAM_OPTIONS` |
 | `enable_voice_identify` | `ENABLE_VOICE_IDENTIFY` |

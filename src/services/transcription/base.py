@@ -241,6 +241,8 @@ class TranscriptionRequest:
     # A few seconds of a running recording (src/services/live_text.py): the
     # text is needed at once.
     live: bool = False
+    # The times of the words are needed, also without speaker labels.
+    word_times: bool = False
     # Stores (done, total) as the progress of the running processing job.
     # None outside a processing job.
     report_progress: Optional[Callable[[int, int], None]] = None
@@ -403,6 +405,9 @@ class BaseTranscriptionConnector(ABC):
     # Class-level capability declarations - subclasses should override
     CAPABILITIES: Set[TranscriptionCapability] = set()
     PROVIDER_NAME: str = "unknown"
+    # The speaker of every segment in an answer without speaker labels, for a
+    # connector that returns segments then. None: such an answer is plain text.
+    UNLABELED_SPEAKER: Optional[str] = None
 
     # Readable name and one-line description shown by the admin UI.
     DISPLAY_NAME: str = ""
@@ -455,6 +460,15 @@ class BaseTranscriptionConnector(ABC):
             ConfigurationError: On configuration issues
         """
         pass
+
+    def can_label_speakers(self) -> bool:
+        """Whether label_speakers() works with this service as it is now."""
+        return False
+
+    def label_speakers(self, request: 'TranscriptionRequest') -> 'TranscriptionResponse':
+        """The speaker turns of the audio without a transcript: segments with
+        a speaker, times and no text, and the voice embeddings if there are any."""
+        raise NotImplementedError
 
     def supports(self, capability: TranscriptionCapability) -> bool:
         """Check if connector supports a capability."""

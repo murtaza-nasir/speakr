@@ -134,20 +134,19 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
         r.working = false;
     };
 
-    const begin = async ({ context, stream, language }) => {
+    // startedAt: performance.now() at the start of the recorder. options: the
+    // choices for the recording so far, for the settings of the live text.
+    const begin = async ({ context, stream, startedAt, options }) => {
         reset();
         if (!enabled || !context?.audioWorklet) return;
         const r = run = { waiting: [], number: 0, over: false, paused: false, working: false };
         available.value = true;
-        r.cutter = createPieceCutter({
-            sampleRate: context.sampleRate,
-            onPiece: (piece) => {
-                r.waiting.push({ ...piece, number: ++r.number });
-                if (r.waiting.length > MAX_WAITING) r.waiting.splice(1, 1);
-                updateBehind(r);
-                if (r.id) work(r);
-            },
-        });
+        const onPiece = (piece) => {
+            r.waiting.push({ ...piece, number: ++r.number });
+            if (r.waiting.length > MAX_WAITING) r.waiting.splice(1, 1);
+            updateBehind(r);
+            if (r.id) work(r);
+        };
         try {
             await context.audioWorklet.addModule(workletUrl);
             if (r.over) return;
@@ -155,16 +154,24 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
             r.node = new AudioWorkletNode(context, 'live-text-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
             r.node.port.onmessage = (event) => {
                 if (r.paused || r.over) return;
+                // The first sound comes a moment after the start of the recorder.
+                r.cutter ||= createPieceCutter({
+                    sampleRate: context.sampleRate, onPiece,
+                    startMs: performance.now() - startedAt - event.data.length / context.sampleRate * 1000,
+                });
                 // Hidden live text is not transcribed; the time goes on.
-                r.cutter.push(shown.value ? event.data : event.data.fill(0));
+                if (shown.value) r.cutter.push(event.data);
+                else r.cutter.skip(event.data.length);
             };
             r.source.connect(r.node);
             const answer = await send('', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ language: language || null }),
+                body: JSON.stringify(options),
             });
             if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-            r.id = (await answer.json()).id;
+            const started = await answer.json();
+            r.id = started.id;
+            r.kept = started.used_as_transcript === true;
             if (r.over) { remove(r); return; }
             work(r);
         } catch (error) {
@@ -187,7 +194,7 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
         if (!r || r.over) return;
         r.paused = true;
         stopTap(r);
-        r.cutter.flush();
+        r.cutter?.flush();
         const until = Date.now() + FINISH_WAIT_MS;
         while (!r.over && r.waiting.length && Date.now() < until) await wait(250);
         if (!r.over && r.id) send(`/${r.id}/end`, { method: 'POST' }).catch(() => {});
@@ -207,7 +214,14 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
         tab.value = 'notes';
     };
 
-    /** The recording was uploaded or discarded: the draft is removed. */
+    /** Upload fields that name the live text, when the transcript is made from it. */
+    const uploadFields = () => (run && run.id && run.kept && !run.over && run.cutter
+        ? { live_text_id: run.id, live_text_ms: run.cutter.positionMs() } : {});
+
+    /** The recording was uploaded: the server removes a draft it uses. */
+    const release = () => (uploadFields().live_text_id ? reset() : discard());
+
+    /** The recording was discarded, or uploaded without the draft: the draft is removed. */
     const discard = () => {
         const r = run;
         reset();
@@ -235,7 +249,7 @@ export function useLiveText({ enabled, workletUrl, addToNotes, notes, t, toast }
     const quote = (line) => addToNotes(`> [${time(line.start)}] ${line.speaker ? `${speakerName(line.speaker)}: ` : ''}${line.text}`);
 
     return {
-        begin, pause, finish, discard,
+        begin, pause, finish, discard, release, uploadFields,
         view: {
             liveTextAvailable: available, liveTextShown: shown, liveTextLines: lines, liveTextFailed: failed,
             liveTextBehind: behind, liveTextFollowing: following, liveTextTab: tab, liveTextPanel: panel,

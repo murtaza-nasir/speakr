@@ -285,7 +285,7 @@ When an administrator has enabled [live text](../admin-guide/system-settings.md#
 
 **Ambrose.** Select **Ambrose** next to **Live text** to ask about what was said so far, for example "What did they say about the deadline?". The answer is based on the live text and your notes, and the sources open the matching lines. The chat is deleted when the recording is uploaded or discarded.
 
-After the upload, the recording is transcribed in full as usual, and the draft is deleted. Copied lines stay in the notes. A problem with live text does not affect the recording.
+After the upload, the recording is transcribed in full as usual, and the draft is deleted. An administrator can choose to [use the live text as the transcript](../admin-guide/system-settings.md#live-text-as-the-transcript) instead. Only missing parts are then transcribed after the upload. Copied lines stay in the notes. A problem with live text does not affect the recording.
 
 ## Finalizing Your Recording
 
