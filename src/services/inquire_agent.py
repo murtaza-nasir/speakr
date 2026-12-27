@@ -45,7 +45,6 @@ from src.services.llm import (call_chat_completion, TokenBudgetExceeded,
 from src.services.thinking_filter import ThinkingFilter as _ThinkingFilter, split_thinking as _split_thinking
 from src.utils.localization import translate
 from src.utils.error_text import log_failure, user_error_text
-from src.services.assistant_events import parse_sse
 from src.services.assistant_present import (step_label, step_result, summary_label, summary_line,
                                             tool_icon)
 from src.services.inquire_tools import (  # noqa: F401 - re-exported for callers and tests
@@ -243,12 +242,6 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
     ctx = app.app_context()
     ctx.push()
     produced_answer = False
-
-    def _fallback_events():
-        # Transitional: the fallbacks still yield SSE strings; parse each
-        # chunk into events once, here.
-        for chunk in legacy_fallback():
-            yield from parse_sse(chunk)
     try:
         try:
             user = db.session.get(User, user_id)
@@ -260,7 +253,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         except Exception as e:
             log_failure(app.logger, 'error', f"Inquire agent setup failed for user {user_id}", e, traceback=True)
             if legacy_fallback is not None:
-                yield from _fallback_events()
+                yield from legacy_fallback()
                 return
             yield {'error': str(e)}
             return
@@ -308,7 +301,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             mode = 'prompt' if known is False else 'native'
             if known is False and recording_scope and legacy_fallback is not None:
                 # This endpoint rejects tool calls: the transcript-only answer.
-                yield from _fallback_events()
+                yield from legacy_fallback()
                 return
 
         def build_messages(current_mode, memory, history):
@@ -521,7 +514,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     log_failure(app.logger, 'info', "Tool call rejected in the recording chat; answering without tools", e)
                     if _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
                         _remember_native_tools(mode_key, False)
-                    yield from _fallback_events()
+                    yield from legacy_fallback()
                     return
                 if mode == 'native' and _tool_mode() == 'auto' and _native_tools_known_unsupported(str(e)):
                     log_failure(app.logger, 'info', "Native tool calling unsupported by endpoint; switching to prompt mode", e)
@@ -739,7 +732,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
         if not produced_answer and legacy_fallback is not None:
             app.logger.info("Falling back to the single-shot Inquire pipeline")
             try:
-                yield from _fallback_events()
+                yield from legacy_fallback()
                 return
             except Exception as fe:
                 log_failure(app.logger, 'error', "Legacy fallback also failed", fe)

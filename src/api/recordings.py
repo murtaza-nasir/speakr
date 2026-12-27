@@ -2700,7 +2700,7 @@ def chat_incognito():
         # Same prompt as API v1 chat (src/services/recording_chat.py). An
         # incognito recording has no database row: the transcript, participants
         # and notes come from this request (#527).
-        from src.services.assistant_events import recording_events
+        from src.services.assistant_events import recording_events, serialize_event
         from src.services.recording_chat import IncognitoTranscript, build_chat_messages
         transcript = IncognitoTranscript(transcription, participants, notes)
         messages, segments = build_chat_messages(transcript, current_user, user_message, message_history,
@@ -2729,9 +2729,9 @@ def chat_incognito():
                 # loaded before this change.
                 response = call_chat_completion(messages, temperature=chat_temperature, stream=True,
                                                 user_id=user_id, operation_type='chat')
-                stream = process_streaming_with_thinking(response, user_id=user_id, operation_type='chat',
-                                                         model_name=get_chat_config()['model_name'],
-                                                         app=app)
+                stream = (serialize_event(event) for event in process_streaming_with_thinking(
+                    response, user_id=user_id, operation_type='chat',
+                    model_name=get_chat_config()['model_name'], app=app))
                 if history_notice:
                     yield history_notice
                 for event in recording_events(stream, segments):
@@ -3506,13 +3506,15 @@ def chat_with_transcription():
             ctx.push()
             try:
                 if recording_scope is None:
-                    raw = transcript_only()
+                    events = transcript_only()
                 else:
-                    raw = (serialize_event(event) for event in run_inquire_agent(
+                    events = run_inquire_agent(
                         app, user_id, user_ctx, user_message, [], None, filters,
                         legacy_fallback=transcript_only, llm_call=call_chat_completion,
                         tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
-                        operation_type='chat'))
+                        operation_type='chat')
+                # Transitional: recording_events still takes SSE strings.
+                raw = (serialize_event(event) for event in events)
                 # `source` events for the model's segment citations
                 # (src/services/assistant_events.py).
                 if history_notice:

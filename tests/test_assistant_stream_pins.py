@@ -82,9 +82,9 @@ def test_recording_events_passes_a_raw_payload_through_with_segments():
 # ---------------------------------------------------------------------------
 
 def _legacy():
-    yield sse({'status': 'processing', 'message': 'Analyzing your query...'})
-    yield sse({'delta': 'legacy answer'})
-    yield sse({'end_of_stream': True})
+    yield {'status': 'processing', 'message': 'Analyzing your query...'}
+    yield {'delta': 'legacy answer'}
+    yield {'end_of_stream': True}
 
 
 _LEGACY_WIRE = (sse({'status': 'processing', 'message': 'Analyzing your query...'})

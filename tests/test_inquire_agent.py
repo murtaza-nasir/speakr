@@ -730,8 +730,8 @@ def test_loop_fallback_to_legacy(data):
     os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'native'
     fake = FakeLLM([RuntimeError('connection refused')])
     def legacy():
-        yield 'data: {"delta": "legacy says hi"}\n\n'
-        yield 'data: {"end_of_stream": true}\n\n'
+        yield {'delta': 'legacy says hi'}
+        yield {'end_of_stream': True}
     events = _run(data, fake, fallback=legacy)
     assert any(e.get('delta') == 'legacy says hi' for e in events)
 

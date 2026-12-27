@@ -536,8 +536,8 @@ def test_chat_direct_path(client):
                return_value=_llm_msg("DIRECT")), \
          patch('src.api.inquire.process_streaming_with_thinking',
                return_value=iter([
-                   "data: " + json.dumps({'delta': 'Here is a formatted answer.'}) + "\n\n",
-                   "data: " + json.dumps({'end_of_stream': True}) + "\n\n",
+                   {'delta': 'Here is a formatted answer.'},
+                   {'end_of_stream': True},
                ])) as pst, \
          patch('src.api.inquire.semantic_search_chunks_many') as search:
         resp = client.post('/api/inquire/chat', json={'message': 'format this'})
@@ -720,7 +720,7 @@ def test_chat_full_transcript_request(client):
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=first_stream))), \
          patch('src.api.inquire.process_streaming_with_thinking',
                return_value=iter([
-                   "data: " + json.dumps({'delta': 'full-transcript answer'}) + "\n\n",
+                   {'delta': 'full-transcript answer'},
                ])) as pst:
         resp = client.post('/api/inquire/chat', json={'message': 'give me everything'})
         assert resp.status_code == 200
@@ -1037,7 +1037,7 @@ def test_chat_direct_path_passes_stream_true(client):
          patch('src.services.llm_config.is_configured', return_value=True), \
          patch('src.api.inquire.call_chat_completion', router), \
          patch('src.api.inquire.process_streaming_with_thinking',
-               return_value=iter(["data: " + json.dumps({'end_of_stream': True}) + "\n\n"])), \
+               return_value=iter([{'end_of_stream': True}])), \
          patch('src.api.inquire.semantic_search_chunks_many') as search:
         resp = client.post('/api/inquire/chat', json={'message': 'format this'})
         assert resp.status_code == 200

@@ -21,7 +21,7 @@ from src.utils.assistant_limits import checked_history, checked_question, histor
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
 from src.services.assistant_events import (FilterError, checked_filters, filters_from_request,
-                                       serialize_event, sse)
+                                       serialize_event)
 from src.services.embeddings import (get_accessible_recording_ids,
                                      query_embedding_cache, semantic_search_chunks,
                                      semantic_search_chunks_many, EMBEDDINGS_AVAILABLE,
@@ -310,7 +310,7 @@ def _legacy_inquire_chat(context):
 
     def create_status_response(status, message):
         """Helper to create SSE status updates"""
-        return sse({'status': status, 'message': message})
+        return {'status': status, 'message': message}
 
     # Push app context for entire generator execution
     # This is needed because call_chat_completion uses current_app.logger internally
@@ -619,7 +619,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                 app.logger.info(f"Broader search returned {len(chunk_results)} total chunks")
 
         if keyword_reasons:
-            yield sse({'search_mode': SEARCH_MODE_KEYWORD, 'degraded_reason': keyword_reasons[0]})
+            yield {'search_mode': SEARCH_MODE_KEYWORD, 'degraded_reason': keyword_reasons[0]}
         score_label = 'keyword match' if keyword_reasons else 'similarity'
 
         # Build context from retrieved chunks
@@ -902,8 +902,8 @@ Order your response with notes from the most recent meetings first. Always use p
                                 else:
                                     # Recording not found or no permission
                                     error_msg = f"\n\nError: Unable to access full transcript for recording {recording_id}. Recording may not exist or you may not have permission."
-                                    yield sse({'delta': error_msg})
-                                    yield sse({'end_of_stream': True})
+                                    yield {'delta': error_msg}
+                                    yield {'end_of_stream': True}
                                     return
 
                         except (ValueError, IndexError):
@@ -915,7 +915,7 @@ Order your response with notes from the most recent meetings first. Always use p
                 # Split visible and thinking text, keeping partial tags
                 # buffered across chunks and preserving their order.
                 for kind, text in thinking_filter.feed_events(content):
-                    yield sse({kind: text})
+                    yield {kind: text}
 
         # This loop reads the stream itself, so its usage is recorded
         # here; the LLM service records non-streaming calls only.
@@ -923,16 +923,16 @@ Order your response with notes from the most recent meetings first. Always use p
 
         # Handle any remaining content
         for kind, text in thinking_filter.flush_events():
-            yield sse({kind: text})
+            yield {kind: text}
 
-        yield sse({'end_of_stream': True})
+        yield {'end_of_stream': True}
 
     except TokenBudgetExceeded as e:
         app.logger.warning(f"Token budget exceeded for user {user_id}: {e}")
-        yield sse({'error': str(e), 'budget_exceeded': True})
+        yield {'error': str(e), 'budget_exceeded': True}
     except Exception as e:
         log_failure(app.logger, 'error', f"Error in enhanced chat generation for user {user_id}", e)
-        yield sse({'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())})
+        yield {'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())}
     finally:
         ctx.pop()
 
@@ -1012,7 +1012,9 @@ def inquire_stream(user, data, mode='auto', tool_names=None):
         # take SSE strings until they convert too.
         return (serialize_event(event) for event in agent_gen)
 
-    return _legacy_inquire_chat(context)
+    # Transitional: the consumers of this stream still take SSE
+    # strings until they convert; encode here.
+    return (serialize_event(event) for event in _legacy_inquire_chat(context))
 
 
 @inquire_bp.route('/api/inquire/chat', methods=['POST'])

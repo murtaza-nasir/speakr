@@ -181,9 +181,8 @@ def test_azure_empty_choices():
     def _collect_deltas(chunks):
         """Run chunks through the real generator and reassemble its 'delta' SSE payloads."""
         collected = ""
-        for sse in process_streaming_with_thinking(iter(chunks)):
-            # SSE frames look like: "data: {json}\n\n"
-            payload = json.loads(sse[len("data: "):].strip())
+        for event in process_streaming_with_thinking(iter(chunks)):
+            payload = event if isinstance(event, dict) else json.loads(event[len("data: "):].strip())
             if 'delta' in payload:
                 collected += payload['delta']
         return collected
