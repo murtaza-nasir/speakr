@@ -430,7 +430,7 @@ def test_size_formatter_scanner(snippet, matches):
     'static/js/app.modular.js',
     'static/js/modules/composables/ui.js',
     'static/js/admin/main.js',
-    'templates/group-admin.html',
+    'static/js/group-admin/main.js',
 ])
 def test_file_size_call_sites_delegate_to_i18n(path):
     """Positive control: removing a copy must not leave the page without one."""

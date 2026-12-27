@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT)
 
 from src.api.shares import SHARE_PAGE_I18N_NAMESPACES
 from src.app import app, db
-from src.models import User
+from src.models import Group, GroupMembership, User
 from src.utils.i18n_bootstrap import i18n_bootstrap
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -420,7 +420,7 @@ def test_account_and_admin_templates_carry_only_bootstrap_json_and_a_module():
           "enableAutoDeletion", "userAdminGroups")),
         ("/admin", "admin-bootstrap", "admin/main.js",
          ("userLanguage", "nowYear", "isGroupAdminOnly", "inquireModeEnabled",
-          "globalRetentionDays", "jobsModuleUrl")),
+          "globalRetentionDays", "jobsModuleUrl", "auditLogModuleUrl")),
     ],
 )
 def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, bootstrap_id, module, fields):
@@ -454,17 +454,20 @@ def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, 
     ("account.html", "account/main.js",
      "import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from '../modules/utils/meeting-bot.js';"),
     ("admin.html", "admin/main.js", "import * as AsrModels from '../modules/admin/asr-models.js';"),
+    ("inquire.html", "inquire/main.js",
+     "import { useNotifications, showToast, responseWithQuestion, folderMarkColor, useAssistantChat, useSearchIn, installPageShortcuts } from '../inquire-modules.js';"),
 ])
 def test_the_page_scripts_import_their_modules_statically(page, script, statement):
     """A module that cannot be fetched then fires "error" on the page's
     module script element, which the startup supervisor of
     includes/loading_overlay.html answers with a reload (#712). A dynamic
     import that fails rejects a promise only, and the supervisor sees nothing.
-    The Jobs tab of /admin is the one dynamic import, as it was in the page."""
+    The Jobs and audit log tabs of /admin are the dynamic imports, as they
+    were in the page."""
     source = open(os.path.join(ROOT, "static", "js", script), encoding="utf-8").read()
     assert statement in source, script
     dynamic = re.findall(r"\bimport\(([^)]*)\)", source)
-    assert dynamic == (["pageData.jobsModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
+    assert dynamic == (["pageData.jobsModuleUrl", "pageData.auditLogModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
     # The relative path names a file, in the source tree and for esbuild alike.
     target = re.search(r"from '(\.\./[^']+)'", statement).group(1)
     assert os.path.isfile(os.path.normpath(os.path.join(ROOT, "static", "js", os.path.dirname(script), target)))
@@ -474,6 +477,77 @@ def test_the_page_scripts_import_their_modules_statically(page, script, statemen
     assert text.index("{% include 'includes/loading_overlay.html' %}") < text.index(f"js_module_url('{script}')")
     assert "asrModelsModuleUrl" not in text and "meetingBotModuleUrl" not in text
     assert "window.t =" not in source  # no script or handler of the pages reads a global t
+
+
+def test_inquire_template_carries_only_bootstrap_json_and_its_module():
+    text = _read("inquire.html")
+    assert text.count("js_module_url('inquire/main.js')") == 1
+    match = re.search(r'<script type="application/json" id="inquire-bootstrap">(.*?)</script>', text, re.S)
+    assert match and "| tojson" in match.group(1)
+    assert "const { createApp, ref, reactive" not in text
+    assert "await import(" not in text
+
+
+def test_rendered_inquire_bootstrap_json_parses(english_client, monkeypatch):
+    import json
+    from src.api import inquire as inquire_api
+    monkeypatch.setattr(inquire_api, 'ENABLE_INQUIRE_MODE', True)
+    html = english_client.get("/inquire").get_data(as_text=True)
+    match = re.search(r'<script type="application/json" id="inquire-bootstrap">(.*?)</script>', html, re.S)
+    assert match, "inquire bootstrap"
+    assert json.loads(match.group(1)) == {"userLanguage": "en"}
+
+
+def test_group_admin_template_carries_only_bootstrap_json_and_its_module():
+    text = _read("group-admin.html")
+    assert text.count("js_module_url('group-admin/main.js')") == 1
+    match = re.search(r'<script type="application/json" id="group-admin-bootstrap">(.*?)</script>', text, re.S)
+    assert match and "| tojson" in match.group(1)
+    assert "const globalRetentionDays = ref({{" not in text
+    # The head script that defines t/initializeI18n stays in the template:
+    # the bootstrap seam is PR11 territory, not this move.
+    assert "async function initializeI18n" in text
+    assert text.index("{% include 'includes/loading_overlay.html' %}") < text.index("js_module_url('group-admin/main.js')")
+
+
+def test_group_admin_script_has_no_dynamic_import():
+    source = open(os.path.join(ROOT, "static", "js", "group-admin", "main.js"), encoding="utf-8").read()
+    assert not re.findall(r"\bimport\(", source)
+    assert "groupAdminBootstrap.globalRetentionDays" in source
+    assert "window.t =" not in source
+
+
+def test_rendered_group_admin_bootstrap_json_parses():
+    import json
+    with app.app_context():
+        s = uuid.uuid4().hex[:8]
+        user = User(username=f"pa_{s}", email=f"pa_{s}@local.test", password="x", is_admin=False,
+                    ui_language="en")
+        db.session.add(user)
+        db.session.commit()
+        group = Group(name=f"pa_{s}", created_by=user.id)
+        db.session.add(group)
+        db.session.flush()
+        db.session.add(GroupMembership(group_id=group.id, user_id=user.id, role="admin"))
+        db.session.commit()
+        try:
+            client = _Client(app, app.response_class)
+            with client.session_transaction() as sess:
+                sess["_user_id"] = str(user.id)
+                sess["_fresh"] = True
+            resp = client.get("/group-management")
+            assert resp.status_code == 200
+            html = resp.get_data(as_text=True)
+            match = re.search(r'<script type="application/json" id="group-admin-bootstrap">(.*?)</script>', html, re.S)
+            assert match, "group-admin bootstrap"
+            data = json.loads(match.group(1))
+            assert isinstance(data["globalRetentionDays"], int)
+            assert "js/group-admin/main.js" in html or "group-admin/main-" in html
+        finally:
+            GroupMembership.query.filter_by(group_id=group.id).delete()
+            db.session.delete(db.session.get(Group, group.id))
+            db.session.delete(db.session.get(User, user.id))
+            db.session.commit()
 
 
 def test_the_sso_unlink_button_sends_nothing_without_the_page_script():

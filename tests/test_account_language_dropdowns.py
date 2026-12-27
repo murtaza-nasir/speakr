@@ -123,7 +123,7 @@ def test_transcription_select_is_filled_from_the_shared_list(make_user):
     assert _selected_values(select) == ['cs']
     assert 'js/asr-languages.js' in html
     assert 'js/account/main.js' in html
-    with open(os.path.join(ROOT, 'static', 'js', 'account', 'main.js'), encoding='utf-8') as f:
+    with open(os.path.join(ROOT, 'static', 'js', 'account', 'language-dropdowns.js'), encoding='utf-8') as f:
         assert 'fillLanguageDropdowns' in f.read()
 
 

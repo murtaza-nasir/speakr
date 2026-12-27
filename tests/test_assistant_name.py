@@ -171,7 +171,7 @@ def _read(*parts):
 
 
 @pytest.mark.parametrize('template', [
-    ('inquire.html',),
+    ('..', 'static', 'js', 'inquire', 'main.js'),
     ('components', 'assistant', 'chat.html'),
     ('components', 'detail', 'floating-chat.html'),
     ('components', 'detail', 'mobile-chat-panel.html'),
