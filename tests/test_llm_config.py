@@ -615,6 +615,36 @@ def test_the_client_is_reused_while_its_signature_is_unchanged(ctx, clean_env, f
     assert len(fake_openai.instances) == 1
 
 
+def test_chat_reuses_the_text_client_when_the_signature_matches(ctx, clean_env, fake_openai):
+    _text_env(clean_env)
+    assert llm_config.get_client('chat') is llm_config.get_client('text')
+    assert len(fake_openai.instances) == 1
+
+
+def test_chat_builds_its_own_client_when_the_signature_differs(ctx, clean_env, fake_openai):
+    _text_env(clean_env)
+    clean_env.setenv('CHAT_MODEL_API_KEY', 'chat-key')
+    clean_env.setenv('CHAT_MODEL_BASE_URL', 'http://chat.lan/v1')
+    clean_env.setenv('CHAT_MODEL_NAME', 'chat-model')
+    assert llm_config.get_client('chat') is not llm_config.get_client('text')
+    assert len(fake_openai.instances) == 2
+
+
+def test_a_chat_only_configuration_builds_a_chat_client(ctx, clean_env, fake_openai):
+    clean_env.setenv('CHAT_MODEL_API_KEY', 'chat-key')
+    clean_env.setenv('CHAT_MODEL_BASE_URL', 'http://chat.lan/v1')
+    clean_env.setenv('CHAT_MODEL_NAME', 'chat-model')
+    assert llm_config.get_client('text') is None
+    assert llm_config.get_client('chat') is not None
+
+
+def test_an_unconfigured_role_has_no_client(ctx, clean_env, fake_openai):
+    assert llm_config.get_client('text') is None
+    assert llm_config.get_client('chat') is None
+    assert llm_config.get_client('translation') is None
+    assert fake_openai.instances == []
+
+
 @pytest.mark.parametrize('name,value', [
     ('LLM_REQUEST_TIMEOUT', '120'),
     ('LLM_MAX_RETRIES', '5'),

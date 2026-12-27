@@ -303,3 +303,26 @@ def test_startup_reads_the_saved_configuration_without_a_request(monkeypatch, ca
     assert 'LLM configured: http://startup.lan/v1 / startup-model' in messages
     assert not any(message.startswith('Failed to read the LLM configuration')
                    for message in messages)
+
+
+# ------------------------------------------------------- adapter equivalence
+
+
+def test_the_adapter_configs_match_the_owner_projection(ctx):
+    assert llm.get_chat_config() == llm_config.completion_config('chat')
+    assert llm.get_translation_config() == llm_config.completion_config('translation')
+    assert llm._text_model_settings() == llm_config.completion_config('text')
+
+
+def test_the_adapter_timeout_matches_the_owner_runtime_settings(ctx):
+    settings = llm_config.runtime_settings()
+    timeout = llm.llm_timeout
+    assert timeout.connect == settings.connect_timeout
+    assert timeout.read == float(settings.request_timeout)
+    assert timeout.write == settings.write_timeout
+    assert timeout.pool == 30.0
+
+
+def test_the_adapter_flags_match_the_owner(ctx):
+    assert llm.TEXT_MODEL_CONFIGURED == llm_config.is_configured('text')
+    assert llm.TRANSLATION_MODEL_CONFIGURED == llm_config.is_configured('translation')
