@@ -130,7 +130,8 @@ def test_is_gpt5_model(name, expected):
 @pytest.mark.parametrize('base_url, expected', [
     ("https://api.openai.com/v1", True),
     ("https://openrouter.ai/api/v1", False),
-], ids=['openai', 'openrouter'])
+    ("https://api.trustedrouter.com/v1", False),
+], ids=['openai', 'openrouter', 'trustedrouter'])
 def test_is_using_openai_api(monkeypatch, base_url, expected):
     monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", base_url)
     assert is_using_openai_api() is expected

@@ -44,6 +44,14 @@ TEXT_MODEL_NAME=gemini-2.0-flash
 
 No special connector is needed; Speakr's standard LLM client works with the endpoint directly.
 
+**TrustedRouter**: [TrustedRouter](https://trustedrouter.com/docs?utm_source=speakr) is an OpenAI-compatible gateway to models from many providers. Use the model IDs from its [public list](https://api.trustedrouter.com/v1/models), including the vendor prefix, and an API key from its [console](https://trustedrouter.com/console/api-keys?utm_source=speakr):
+
+```bash
+TEXT_MODEL_BASE_URL=https://api.trustedrouter.com/v1
+TEXT_MODEL_API_KEY=your_trustedrouter_api_key
+TEXT_MODEL_NAME=deepseek/deepseek-v4-flash
+```
+
 ## GPT-5 Support
 
 Speakr fully supports OpenAI's GPT-5 model family, automatically detecting and adjusting API parameters when you use GPT-5 models with the official OpenAI API.
@@ -668,6 +676,7 @@ The fields are sent unchanged, so they must be ones your provider and model acce
 |----------|---------|
 | OpenRouter, any reasoning model | `{"reasoning": {"effort": "low"}}`, or `{"reasoning": {"enabled": false}}` to turn reasoning off |
 | OpenAI (o-series, GPT-5) | `{"reasoning_effort": "minimal"}` |
+| TrustedRouter, models that list the value under `reasoning_effort` | `{"reasoning_effort": "low"}` |
 | vLLM, SGLang or llama.cpp, Qwen3 and similar models | `{"chat_template_kwargs": {"enable_thinking": false}}` |
 | vLLM, gpt-oss | `{"reasoning_effort": "low"}` |
 
