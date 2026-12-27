@@ -17,6 +17,7 @@ import openai
 import pytest
 
 import src.services.llm as llm
+import src.services.llm_config as llm_config
 from src.services.system_message_fold import (
     SYSTEM_NOTE_LABEL, fold_system_messages, has_later_system_message)
 
@@ -223,18 +224,17 @@ def model(monkeypatch):
     """One model for all three roles, FOLD_SYSTEM_MESSAGES unset."""
     monkeypatch.delenv("FOLD_SYSTEM_MESSAGES", raising=False)
     monkeypatch.delenv("GPT5_FORCE_MODE", raising=False)
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "qwen3.5")
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", URL)
-    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", None)
-    monkeypatch.setattr(llm, "TEXT_MODEL_EXTRA_BODY", {})
+    monkeypatch.setenv("TEXT_MODEL_NAME", "qwen3.5")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", URL)
+    monkeypatch.delenv("TEXT_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("TEXT_MODEL_EXTRA_BODY", raising=False)
     for role in ("CHAT", "TRANSLATION"):
-        monkeypatch.setattr(llm, f"{role}_MODEL_NAME", None)
-        monkeypatch.setattr(llm, f"{role}_MODEL_API_KEY", None)
-        monkeypatch.setattr(llm, f"{role}_MODEL_BASE_URL", None)
+        monkeypatch.delenv(f"{role}_MODEL_NAME", raising=False)
+        monkeypatch.delenv(f"{role}_MODEL_API_KEY", raising=False)
+        monkeypatch.delenv(f"{role}_MODEL_BASE_URL", raising=False)
 
     def install(server):
-        for name in ("client", "chat_client", "translation_client"):
-            monkeypatch.setattr(llm, name, server)
+        monkeypatch.setattr(llm_config, "get_client", lambda role: server)
         return server
     return install
 
@@ -286,7 +286,7 @@ def test_another_model_on_the_same_server_is_not_folded(model, monkeypatch):
     llm.call_chat_completion(_conversation())
 
     lenient = model(_Server())
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "llama-4")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "llama-4")
     messages = _conversation()
     llm.call_chat_completion(messages)
 
@@ -300,7 +300,7 @@ def test_the_same_model_on_another_server_is_not_folded(model, monkeypatch):
     llm.call_chat_completion(_conversation())
 
     other = model(_Server())
-    monkeypatch.setattr(llm, "TEXT_MODEL_BASE_URL", "http://other:8000/v1")
+    monkeypatch.setenv("TEXT_MODEL_BASE_URL", "http://other:8000/v1")
     llm.call_chat_completion(_conversation())
     assert other.sent == [CONVERSATION]
 
@@ -419,7 +419,7 @@ def test_with_the_setting_on_the_first_request_is_folded(model, monkeypatch):
 def test_the_setting_applies_to_every_model(model, monkeypatch):
     monkeypatch.setenv("FOLD_SYSTEM_MESSAGES", "true")
     server = model(_Server())
-    monkeypatch.setattr(llm, "TEXT_MODEL_NAME", "llama-4")
+    monkeypatch.setenv("TEXT_MODEL_NAME", "llama-4")
     llm.call_chat_completion(_conversation())
     assert server.sent == [FOLDED]
 

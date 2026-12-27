@@ -37,6 +37,7 @@ from src.services import budget
 from src.services import notice_conditions as nc
 import src.api.recordings as rec_api
 import src.services.llm as llm
+import src.services.llm_config as llm_config
 import src.tasks.processing as proc
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -303,8 +304,7 @@ LLM_PATHS = {
 @pytest.mark.parametrize("name", sorted(LLM_PATHS))
 def test_every_llm_entry_point_refuses_a_spent_budget_with_the_owners_message(spent, monkeypatch, name):
     client = _llm_client()
-    for attr in ("client", "chat_client", "translation_client"):
-        monkeypatch.setattr(llm, attr, client, raising=False)
+    monkeypatch.setattr(llm_config, "get_client", lambda role: client)
     for user in spent:
         expected = budget.check_budget(user.id, budget.TOKENS)
         assert not expected.can_proceed

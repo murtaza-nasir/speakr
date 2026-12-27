@@ -98,7 +98,7 @@ def test_an_assigned_profile_is_sent_by_call_llm_completion(ctx):
     _profile('text', model_name='db-model', extra_body={'reasoning': {'effort': 'low'}},
              gpt5_force=True, gpt5_reasoning_effort='high', gpt5_verbosity='low')
     client = _FakeClient()
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
 
     llm.call_llm_completion(_messages(), max_tokens=100)
 
@@ -115,7 +115,7 @@ def test_a_profile_gpt5_force_false_beats_the_environment(ctx):
     ctx.setenv('GPT5_FORCE_MODE', 'true')
     _profile('text', model_name='profile-model', extra_body={})
     client = _FakeClient()
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
 
     llm.call_llm_completion(_messages(), max_tokens=100)
 
@@ -129,7 +129,7 @@ def test_a_profile_gpt5_force_false_beats_the_environment(ctx):
 def test_a_profile_change_applies_to_the_next_call(ctx):
     model = _profile('text', model_name='first-model')
     client = _FakeClient()
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
 
     llm.call_llm_completion(_messages())
     assert client.create.call_args.kwargs['model'] == 'first-model'
@@ -141,7 +141,7 @@ def test_a_profile_change_applies_to_the_next_call(ctx):
 
 def test_an_unassigned_text_role_keeps_the_environment(ctx):
     client = _FakeClient()
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
     llm.call_llm_completion(_messages())
     assert client.create.call_args.kwargs['model'] == 'env-text'
 
@@ -149,7 +149,7 @@ def test_an_unassigned_text_role_keeps_the_environment(ctx):
 def test_reverting_the_assignment_returns_to_the_environment(ctx):
     _profile('text', model_name='db-model')
     client = _FakeClient()
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
 
     llm_config.clear_assignment('text')
     llm.call_llm_completion(_messages())
@@ -162,7 +162,7 @@ def test_reverting_the_assignment_returns_to_the_environment(ctx):
 def test_chat_uses_the_profile_assigned_to_it(ctx):
     _profile('chat', model_name='db-chat', extra_body={'chat_template_kwargs': {'enable_thinking': False}})
     client = _FakeClient()
-    ctx.setattr(llm, 'chat_client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'chat' else None)
 
     llm.call_chat_completion(_messages())
     kwargs = client.create.call_args.kwargs
@@ -173,7 +173,7 @@ def test_chat_uses_the_profile_assigned_to_it(ctx):
 def test_chat_without_an_assignment_inherits_the_text_profile(ctx):
     _profile('text', model_name='shared-text-model')
     client = _FakeClient()
-    ctx.setattr(llm, 'chat_client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'chat' else None)
 
     llm.call_chat_completion(_messages())
     assert client.create.call_args.kwargs['model'] == 'shared-text-model'
@@ -203,7 +203,7 @@ def test_translation_uses_the_profile_assigned_to_it(ctx):
     _profile('translation', model_name='db-translation', gpt5_force=True,
              gpt5_reasoning_effort='medium', gpt5_verbosity='medium')
     client = _FakeClient()
-    ctx.setattr(llm, 'translation_client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'translation' else None)
 
     llm.call_translation_completion(_messages())
     kwargs = client.create.call_args.kwargs
@@ -217,7 +217,7 @@ def test_translation_uses_the_profile_assigned_to_it(ctx):
 
 def test_a_hot_streaming_setting_applies_to_the_next_call(ctx):
     client = _FakeClient(iter([]))
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
     SystemSetting.set_setting('enable_stream_options', 'false')
 
     llm.call_llm_completion(_messages(), stream=True)
@@ -230,7 +230,7 @@ def test_a_hot_streaming_setting_applies_to_the_next_call(ctx):
 
 def test_the_hot_system_message_setting_applies_to_the_next_call(ctx):
     client = _FakeClient()
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
     messages = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': 'q1'},
                 {'role': 'assistant', 'content': 'a1'}, {'role': 'system', 'content': 'note'}]
 
@@ -251,7 +251,7 @@ def test_token_tracking_records_the_resolved_model(ctx):
     _profile('text', model_name='tracked-model')
     usage = SimpleNamespace(prompt_tokens=10, completion_tokens=5, total_tokens=15, cost=None)
     client = _FakeClient(_completion(usage=usage))
-    ctx.setattr(llm, 'client', client)
+    ctx.setattr(llm_config, 'get_client', lambda role: client if role == 'text' else None)
 
     with patch('src.services.budget.check_budget', return_value=(True, 0, None)), \
          patch.object(token_tracker, 'record_usage') as record:
@@ -260,18 +260,18 @@ def test_token_tracking_records_the_resolved_model(ctx):
     assert record.call_args.kwargs['model_name'] == 'tracked-model'
 
 
-def test_the_dynamic_configured_flag_follows_the_assignment(ctx):
-    assert llm.TEXT_MODEL_CONFIGURED is True  # the environment is configured
+def test_the_configured_flag_follows_the_assignment(ctx):
+    assert llm_config.is_configured('text') is True  # the environment is configured
 
     _clear()
     SystemSetting.query.filter_by(key=llm_config.SETTING_KEY).delete()
     db.session.commit()
     ctx.delenv('TEXT_MODEL_API_KEY')
     ctx.delenv('TEXT_MODEL_BASE_URL')
-    assert llm.TEXT_MODEL_CONFIGURED is False
+    assert llm_config.is_configured('text') is False
 
     _profile('text', model_name='db-model', api_key='db-key')
-    assert llm.TEXT_MODEL_CONFIGURED is True
+    assert llm_config.is_configured('text') is True
 
 
 # ---------------------------------------------------------------- startup
@@ -303,3 +303,21 @@ def test_startup_reads_the_saved_configuration_without_a_request(monkeypatch, ca
     assert 'LLM configured: http://startup.lan/v1 / startup-model' in messages
     assert not any(message.startswith('Failed to read the LLM configuration')
                    for message in messages)
+
+
+# ------------------------------------------------------- adapter equivalence
+
+
+def test_the_adapter_configs_match_the_owner_projection(ctx):
+    assert llm.get_chat_config() == llm_config.completion_config('chat')
+    assert llm.get_translation_config() == llm_config.completion_config('translation')
+    assert llm._text_model_settings() == llm_config.completion_config('text')
+
+
+def test_the_timeout_matches_the_runtime_settings(ctx):
+    settings = llm_config.runtime_settings()
+    timeout = llm_config.llm_timeout()
+    assert timeout.connect == settings.connect_timeout
+    assert timeout.read == float(settings.request_timeout)
+    assert timeout.write == settings.write_timeout
+    assert timeout.pool == 30.0

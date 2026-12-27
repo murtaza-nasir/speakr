@@ -60,7 +60,7 @@ def _send(world, method, path, data, content_type):
 
 @pytest.mark.parametrize("data,content_type", NO_BODY + [("{}", "application/json")])
 def test_v1_summarize_without_a_body_queues_a_job(world, data, content_type):
-    with patch("src.services.llm.client", object()), patch.object(job_queue, "enqueue", return_value=11):
+    with patch("src.services.llm_config.get_client", return_value=object()), patch.object(job_queue, "enqueue", return_value=11):
         resp = _send(world, "POST", f"/api/v1/recordings/{world['rec']}/summarize", data, content_type)
     assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
     assert resp.get_json()["success"] is True and resp.get_json()["job_id"] == 11
@@ -107,7 +107,7 @@ def _session(world):
 
 @pytest.mark.parametrize("data,content_type", NO_BODY)
 def test_web_reprocess_summary_without_a_body_queues_a_job(world, data, content_type):
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), \
+    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm_config.get_client", return_value=object()), \
             patch.object(job_queue, "enqueue", return_value=12) as enq:
         resp = _session(world).post(f"/recording/{world['rec']}/reprocess_summary", data=data,
                                     content_type=content_type)
@@ -116,7 +116,7 @@ def test_web_reprocess_summary_without_a_body_queues_a_job(world, data, content_
 
 
 def test_web_reprocess_summary_with_malformed_json_is_a_client_error(world):
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), \
+    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm_config.get_client", return_value=object()), \
             patch.object(job_queue, "enqueue") as enq:
         resp = _session(world).post(f"/recording/{world['rec']}/reprocess_summary", data="{not json",
                                     content_type="application/json")

@@ -100,8 +100,7 @@ def test_error_transcript(cleanup_users):
 
 
 def test_unconfigured_model(cleanup_users, monkeypatch):
-    import src.services.llm as llmmod
-    monkeypatch.setattr(llmmod, 'TRANSLATION_MODEL_CONFIGURED', False)
+    monkeypatch.setattr("src.services.llm_config.is_configured", lambda role: False)
     owner = _mk_user(cleanup_users)
     rec = _mk_recording(owner)
     client = app.test_client()

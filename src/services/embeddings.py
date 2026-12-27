@@ -105,13 +105,13 @@ def get_embedding_api_client():
             if _embedding_api_client is None:
                 try:
                     from openai import OpenAI
-                    from src.services.llm import llm_timeout, LLM_MAX_RETRIES, http_client_no_proxy
+                    from src.services.llm_config import HTTP_CLIENT, llm_timeout, runtime_settings
                     _embedding_api_client = OpenAI(
                         api_key=EMBEDDING_API_KEY or "not-needed",
                         base_url=EMBEDDING_BASE_URL,
-                        http_client=http_client_no_proxy,
-                        timeout=llm_timeout,
-                        max_retries=LLM_MAX_RETRIES,
+                        http_client=HTTP_CLIENT,
+                        timeout=llm_timeout(),
+                        max_retries=runtime_settings().max_retries,
                     )
                     current_app.logger.info(
                         f"Embedding API client initialized: base_url={EMBEDDING_BASE_URL}, model={EMBEDDING_MODEL}"

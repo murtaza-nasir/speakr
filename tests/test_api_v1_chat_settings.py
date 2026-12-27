@@ -57,7 +57,7 @@ def test_v1_chat_uses_admin_temperature_and_output_language(setup):
     (uid, rid, _), plain = setup
     reply = MagicMock()
     reply.choices = [MagicMock(message=MagicMock(content="Ja."))]
-    with patch("src.services.llm.chat_client", object()), \
+    with patch("src.services.llm_config.get_client", return_value=object()), \
          patch("src.services.llm.call_chat_completion", return_value=reply) as call:
         with app.test_client() as c:
             resp = c.post(f"/api/v1/recordings/{rid}/chat", json={"message": "When is the launch?"},

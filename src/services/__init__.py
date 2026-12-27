@@ -9,8 +9,8 @@ from .embeddings import (basic_text_search_chunks, chunk_transcription,
                          semantic_search_chunks_many,
                          serialize_embedding)
 from .document import process_markdown_to_docx
-# chat_client is not imported: llm resolves it per call (module __getattr__),
-# and importing it here would build a client at import time and freeze it.
+# llm resolves its clients per call through llm_config; no client is
+# built at import time here.
 from .llm import (call_chat_completion, call_llm_completion,
                   call_translation_completion,
                   format_api_error_message, is_gpt5_model, is_using_openai_api)

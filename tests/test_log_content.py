@@ -326,8 +326,8 @@ def test_transcription_service_error_body_is_not_logged_at_info(log):
 def test_llm_error_body_is_not_logged_at_info(log):
     import src.services.llm as llm
     from openai import BadRequestError
-    with app.app_context(), patch.object(llm, "client", _failing_llm_client()), \
-         patch.object(llm, "TEXT_MODEL_NAME", "fake-model"), pytest.raises(BadRequestError):
+    with app.app_context(), patch("src.services.llm_config.get_client", return_value=_failing_llm_client()), \
+         patch.dict(os.environ, {"TEXT_MODEL_NAME": "fake-model"}), pytest.raises(BadRequestError):
         llm.call_llm_completion([{"role": "user", "content": ECHO_TRANSCRIPT}], operation_type="summarization")
     default_log = _assert_markers_only_at_debug(log)
     assert ("LLM API call failed (operation=summarization): BadRequestError status=400 "
@@ -342,9 +342,9 @@ def test_failed_summary_stores_the_provider_message_without_the_transcript(world
         rec.transcription = json.dumps([{"speaker": "SPEAKER_00", "sentence": ECHO_TRANSCRIPT}])
         db.session.commit()
         c = _failing_llm_client()
-        with patch.object(llm, "client", c), \
+        with patch("src.services.llm_config.get_client", return_value=c), \
              patch.object(proc.llm_config, "is_configured", return_value=True), \
-             patch.object(llm, "TEXT_MODEL_NAME", "fake-model"), \
+             patch.dict(os.environ, {"TEXT_MODEL_NAME": "fake-model"}), \
              patch.object(proc, "ENABLE_INQUIRE_MODE", False), \
              patch("src.services.webhook_dispatch.emit_webhook_event"), \
              pytest.raises(SummaryStepFailed):

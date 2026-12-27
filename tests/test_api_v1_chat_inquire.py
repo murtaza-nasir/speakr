@@ -68,7 +68,7 @@ def _chat(world, body, reply):
         seen["messages"] = messages
         return _completion(reply)
 
-    with patch("src.services.llm.chat_client", MagicMock()), patch("src.services.llm.call_chat_completion", side_effect=fake):
+    with patch("src.services.llm_config.get_client", return_value=MagicMock()), patch("src.services.llm.call_chat_completion", side_effect=fake):
         with app.test_client() as c:
             resp = c.post(f"/api/v1/recordings/{world['rec']}/chat", json=body,
                           headers={"Authorization": f"Bearer {world['tokens']['process']}"})

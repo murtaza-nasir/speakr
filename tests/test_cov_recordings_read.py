@@ -1319,7 +1319,7 @@ def test_reprocess_summary_enqueues(owner):
     c = new_client()
     login(c, owner)
     # client (the OpenRouter client) must not be None for the endpoint to proceed.
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
+    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm_config.get_client", return_value=object()), capture_enqueue() as calls:
         resp = c.post(f"/recording/{rid}/reprocess_summary", json={})
     assert resp.status_code in (200, 202)
     assert len(calls) == 1
@@ -1334,7 +1334,7 @@ def test_reprocess_summary_custom_prompt_append(owner):
 
     c = new_client()
     login(c, owner)
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
+    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm_config.get_client", return_value=object()), capture_enqueue() as calls:
         resp = c.post(f"/recording/{rid}/reprocess_summary",
                       json={"custom_prompt": "Be brief", "prompt_mode": "append"})
     assert resp.status_code in (200, 202)
@@ -1352,7 +1352,7 @@ def test_reprocess_summary_without_a_transcript_400(owner, transcription):
 
     c = new_client()
     login(c, owner)
-    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm.client", object()), capture_enqueue() as calls:
+    with patch("src.services.llm_config.is_configured", return_value=True), patch("src.services.llm_config.get_client", return_value=object()), capture_enqueue() as calls:
         resp = c.post(f"/recording/{rid}/reprocess_summary", json={})
     assert resp.status_code == 400
     assert calls == []
@@ -1365,7 +1365,7 @@ def test_reprocess_summary_client_unavailable_503(owner):
 
     c = new_client()
     login(c, owner)
-    with patch("src.services.llm_config.is_configured", return_value=False), patch("src.services.llm.client", None), capture_enqueue() as calls:
+    with patch("src.services.llm_config.is_configured", return_value=False), patch("src.services.llm_config.get_client", return_value=None), capture_enqueue() as calls:
         resp = c.post(f"/recording/{rid}/reprocess_summary", json={})
     assert resp.status_code == 503
     assert calls == []
@@ -1501,7 +1501,7 @@ def test_bulk_reprocess_summary_enqueues(owner):
 
     c = new_client()
     login(c, owner)
-    with patch("src.services.llm.client", object()), capture_enqueue() as calls:
+    with patch("src.services.llm_config.get_client", return_value=object()), capture_enqueue() as calls:
         resp = c.post("/api/recordings/bulk-reprocess",
                       json={"recording_ids": [a, b], "type": "summary"})
     assert resp.status_code == 200
@@ -1536,7 +1536,7 @@ def test_bulk_reprocess_skips_non_owned(owner, other):
 
     c = new_client()
     login(c, owner)
-    with patch("src.services.llm.client", object()), capture_enqueue():
+    with patch("src.services.llm_config.get_client", return_value=object()), capture_enqueue():
         resp = c.post("/api/recordings/bulk-reprocess",
                       json={"recording_ids": [mine, theirs], "type": "summary"})
     assert resp.status_code == 200

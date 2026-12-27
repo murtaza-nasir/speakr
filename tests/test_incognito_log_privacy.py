@@ -349,11 +349,11 @@ def _set_budget(user_id, tokens=None, seconds=None):
 
 def _llm(fake):
     c = fake.client()
-    return [patch.object(llm, "client", c), patch.object(llm, "chat_client", c),
-            patch.object(llm, "TEXT_MODEL_NAME", "fake-model"),
+    return [patch("src.services.llm_config.get_client", return_value=c),
             # The chat route records the resolved chat model, which inherits
             # the text model when the chat role has no configuration.
-            patch.object(llm, "CHAT_MODEL_NAME", "fake-model"),
+            patch.dict(os.environ, {"TEXT_MODEL_NAME": "fake-model",
+                                     "CHAT_MODEL_NAME": "fake-model"}),
             patch.object(proc.llm_config, "is_configured", return_value=True),
             ]
 

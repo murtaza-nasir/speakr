@@ -108,7 +108,6 @@ def _call(people, who, method, url, body=None):
     storage.exists.return_value = True
     with patch("src.services.storage.get_storage_service", return_value=storage), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.services.llm.TRANSLATION_MODEL_CONFIGURED", True, create=True), \
             patch("src.services.speaker_identification.identify_speakers_from_transcript",
                   return_value={'SPEAKER_00': 'Jane Doe'}), \
             patch("src.services.titling.needs_ai_title", return_value=False), \

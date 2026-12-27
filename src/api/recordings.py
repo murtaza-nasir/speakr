@@ -1203,6 +1203,11 @@ def _chat_model_configured():
     return llm_config.is_configured('chat')
 
 
+def _translation_model_configured():
+    from src.services import llm_config
+    return llm_config.is_configured('translation')
+
+
 @recordings_bp.route('/')
 @recordings_bp.route('/recordings/<int:recording_id>')
 @recordings_bp.route('/label/<label_name>')
@@ -2007,8 +2012,7 @@ def translate_transcription(recording_id):
         if is_transcription_error(recording.transcription):
             return jsonify(api_error('translation_blocked_transcription_failed')), 400
 
-        from src.services import llm
-        if not llm.TRANSLATION_MODEL_CONFIGURED:
+        if not _translation_model_configured():
             return jsonify(api_error('translation_llm_not_configured')), 503
 
         data, body_error = json_object_body(optional=True)
