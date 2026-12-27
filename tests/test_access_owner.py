@@ -130,6 +130,7 @@ NOT_ACCESS = {
     ("src/services/job_queue.py", "_run_stitch"): "a session goes into a recording of its user (#505)",
     ("src/services/job_queue.py", "_run_ingest_upload"): "as _run_stitch",
     ("src/api/recording_sessions.py", "run_sliced_upload_ingest"): "as _run_stitch",
+    ("src/services/live_transcript.py", "attach"): "a live text goes into a recording of its user",
     ("src/services/meeting_bots/service.py", "run_fetch"): "a bot goes into a recording of its user",
     ("src/services/webhook_dispatch.py", "refuse_without_access"): "the id was given to a later recording",
     ("src/api/attachments.py", "upload_attachment"): "the recording changed hands during the upload",

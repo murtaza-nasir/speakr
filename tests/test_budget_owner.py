@@ -116,13 +116,15 @@ def test_the_charts_take_the_current_month_from_the_owner():
 
 def test_every_enforcement_point_uses_the_owner():
     """The LLM entry points, the transcription task, the incognito route,
-    the incognito transcription service and live text call enforce_budget."""
+    the incognito transcription service, live text and the parts missing in a
+    live text call enforce_budget."""
     callers = {rel for rel, tree in _others() if _calls(tree, {"enforce_budget"})}
     assert callers == {
         os.path.join("src", "services", "llm.py"),
         os.path.join("src", "tasks", "processing.py"),
         os.path.join("src", "api", "recordings.py"),
         os.path.join("src", "services", "live_text.py"),
+        os.path.join("src", "services", "live_transcript.py"),
     }
     with open(os.path.join(ROOT, "src", "services", "llm.py"), encoding="utf-8") as fh:
         llm = ast.parse(fh.read())
