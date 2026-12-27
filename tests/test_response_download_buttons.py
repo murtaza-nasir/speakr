@@ -15,10 +15,11 @@ def _read(*parts):
 
 def test_every_chat_page_renders_the_answer_row_with_its_download(rendered_pages):
     """The recording page has the floating panel and the phone tab, both with
-    the recording chat's download; the Ask page has its own download."""
+    the recording chat's download, and the chat of a running recording, which
+    has none; the Ask page has its own download."""
     index, inquire = rendered_pages
     assert index.count('@click="downloadChatResponse(index)"') == 2
-    assert index.count('class="assistant-answer-actions') == 2
+    assert index.count('class="assistant-answer-actions') == 3
     assert inquire.count('@click="downloadInquireResponse(index)"') == 1
     assert inquire.count('class="assistant-answer-actions') == 1
     assert 'downloadChatResponse' not in inquire

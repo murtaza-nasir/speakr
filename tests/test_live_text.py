@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from src.app import app, db
-from src.models import LiveText, LiveTextSegment, User
+from src.models import LiveText, LiveTextSegment, TranscriptionUsage, User
 from src.services import live_text
 from tests.request_body_support import make_world
 
@@ -64,6 +64,8 @@ def service(world):
     with app.app_context():
         for live in LiveText.query.all():
             db.session.delete(live)
+        # PostgreSQL refuses to delete the users of `world` while they have usage.
+        TranscriptionUsage.query.filter(TranscriptionUsage.user_id.in_([world['owner'], world['admin']])).delete()
         db.session.commit()
 
 

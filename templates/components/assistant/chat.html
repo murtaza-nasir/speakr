@@ -10,7 +10,8 @@
     a macro for the lines under the composer. `composer_rows` is the height
     of the empty composer in lines and `composer_attrs` extra attributes of
     its element (the phone layout). `download_if` is a condition for the
-    Download button of an answer (an incognito recording has no downloads). Bindings only, no ${ }
+    Download button of an answer (an incognito recording has no downloads);
+    download=none leaves the button out. Bindings only, no ${ }
     expressions, so one app's delimiters never matter (phase 1 guard). -#}
 {% macro assistant_chat(timeline_class='floating-chat-messages', composer_class='floating-chat-input',
                         answer_class='bidi-auto', bubble_class='', rows=false, placeholder='chat.placeholder',
@@ -103,12 +104,14 @@
                         :aria-label="t('buttons.copyMessage')">
                     <i class="fas fa-copy"></i>
                 </button>
+                {%- if download %}
                 <button{% if download_if %} v-if="{{ download_if }}"{% endif %} type="button" @click="{{ download }}(index)"
                         class="btn btn--icon btn--sm"
                         :title="t('buttons.downloadResponse')"
                         :aria-label="t('buttons.downloadResponse')">
                     <i class="fas fa-download"></i>
                 </button>
+                {%- endif %}
             </div>
         </div>
         {%- if rows %}

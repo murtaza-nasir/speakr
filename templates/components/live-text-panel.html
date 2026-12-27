@@ -43,7 +43,7 @@
         {#- The shared chat reads `assistant`: here the one of the running recording. #}
         <template v-for="assistant in [liveAssistant]" :key="'live'">
             {% call assistant_chat(timeline_class='lt-chat__timeline', composer_class='lt-chat__composer', composer_rows=1,
-                                   download_if='false') %}
+                                   download=none) %}
             <div class="lt-chat__empty">
                 {% with avatar_size = 'lg' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
                 <p v-text="t(liveTextLines.length ? 'liveText.askHint' : 'liveText.askWait')"></p>
