@@ -189,6 +189,41 @@
         {% include 'modals/bulk-merge-modal.html' %}
     </div>
 
+    {# The page configuration as one typed JSON blob (static/js/modules/utils/page-config.js),
+       mirroring the #app data-* attributes above while both deliveries exist. #}
+    {% set page_config = {
+        'useAsrEndpoint': use_asr_endpoint,
+        'connectorSupportsDiarization': connector_supports_diarization,
+        'connectorSupportsSpeakerCount': connector_supports_speaker_count,
+        'connectorSupportsExactSpeakerCount': connector_supports_exact_speaker_count,
+        'speakerCountMode': (current_user.speaker_count_mode or 'range') if current_user.is_authenticated else 'range',
+        'connectorSupportsHotwords': connector_supports_hotwords,
+        'connectorSupportsInitialPrompt': connector_supports_initial_prompt,
+        'connectorSupportsLanguage': connector_supports_language,
+        'enableAudioRemovedFilter': enable_audio_removed_filter,
+        'enableFolders': enable_folders,
+        'enableInternalSharing': enable_internal_sharing,
+        'currentUserName': (current_user.name or current_user.username) if current_user.is_authenticated else '',
+        'currentUserId': (current_user.id|string) if current_user.is_authenticated else '',
+        'userLanguage': user_language,
+        'defaultTranslationLanguage': default_translation_language,
+        'outputLanguages': output_languages,
+        'showTimestampsSimpleView': true if (current_user.is_authenticated and current_user.show_timestamps_simple_view) else false,
+        'editorAutosave': true if (current_user.is_authenticated and current_user.editor_autosave) else false,
+        'audioPlayerPosition': (current_user.audio_player_position or 'bottom') if current_user.is_authenticated else 'bottom',
+        'filesPosition': 'above' if (current_user.is_authenticated and current_user.files_position == 'above') else 'below',
+        'statsPosition': 'above' if (current_user.is_authenticated and current_user.stats_position == 'above') else 'below',
+        'showSpeakerStats': false if (current_user.is_authenticated and current_user.show_speaker_stats is sameas false) else true,
+        'defaultRecordingSort': (current_user.default_recording_sort or 'created_at') if current_user.is_authenticated else 'created_at',
+        'serverRecordingChunks': server_recording_chunks_enabled,
+        'microphoneDisabled': microphone_disabled,
+        'recordingMaxHours': recording_max_hours,
+        'rememberCookieDays': remember_cookie_days,
+        'recordingChunkSeconds': recording_chunk_seconds,
+        'recordingVideoKbps': recording_video_kbps,
+    } %}
+    <script id="page-bootstrap" type="application/json">{{ page_config|tojson }}</script>
+
     <!-- Shared tag/folder editor modals (outside the Vue root; driven by organizer-modals.js) -->
     {% include 'includes/organizer_modals.html' %}
 
