@@ -4,7 +4,6 @@ LLM API integration services (OpenAI/OpenRouter).
 
 import logging
 import re
-import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -69,123 +68,6 @@ def extract_cache_tokens(usage):
     return _to_int(cached), _to_int(cache_write)
 
 
-_MISSING = object()
-
-
-def _assigned(name):
-    """The value a test or caller assigned on this module, or ``_MISSING``.
-
-    Names computed by ``__getattr__`` are not in the module dictionary, so an
-    absent name means the live ``llm_config`` value applies.
-    """
-    return vars(sys.modules[__name__]).get(name, _MISSING)
-
-
-def _live(name, role, field):
-    """A role configuration value: the assigned attribute wins, else the owner's."""
-    value = _assigned(name)
-    if value is not _MISSING:
-        return value
-    return llm_config.resolve_config(role, reveal_key=True).get(field)
-
-
-def _runtime(name, field):
-    """A runtime setting value: the assigned attribute wins, else the owner's."""
-    value = _assigned(name)
-    if value is not _MISSING:
-        return value
-    return getattr(llm_config.runtime_settings(), field)
-
-
-def _live_client(name, role):
-    """A role client: the assigned attribute wins, else the owner's client."""
-    value = _assigned(name)
-    if value is not _MISSING:
-        return value
-    return llm_config.get_client(role)
-
-
-# The OpenRouter app identification headers and the HTTP client with them,
-# shared with the LLM clients of llm_config (one connection pool).
-app_headers = llm_config.APP_HEADERS
-http_client_no_proxy = llm_config.HTTP_CLIENT
-
-_ROLE_ATTRIBUTES = {
-    'TEXT_MODEL_NAME': ('text', 'model_name'),
-    'TEXT_MODEL_BASE_URL': ('text', 'base_url'),
-    'TEXT_MODEL_API_KEY': ('text', 'api_key'),
-    'TEXT_MODEL_EXTRA_BODY': ('text', 'extra_body'),
-    'TEXT_MODEL_EXTRA_BODY_ERROR': ('text', 'extra_body_error'),
-    'TEXT_MODEL_GPT5_FORCE': ('text', 'gpt5_force'),
-    'GPT5_REASONING_EFFORT': ('text', 'gpt5_reasoning_effort'),
-    'GPT5_VERBOSITY': ('text', 'gpt5_verbosity'),
-    'CHAT_MODEL_NAME': ('chat', 'model_name'),
-    'CHAT_MODEL_BASE_URL': ('chat', 'base_url'),
-    'CHAT_MODEL_API_KEY': ('chat', 'api_key'),
-    'CHAT_MODEL_EXTRA_BODY': ('chat', 'extra_body'),
-    'CHAT_MODEL_EXTRA_BODY_ERROR': ('chat', 'extra_body_error'),
-    'CHAT_MODEL_GPT5_FORCE': ('chat', 'gpt5_force'),
-    'CHAT_GPT5_REASONING_EFFORT': ('chat', 'gpt5_reasoning_effort'),
-    'CHAT_GPT5_VERBOSITY': ('chat', 'gpt5_verbosity'),
-    'TRANSLATION_MODEL_NAME': ('translation', 'model_name'),
-    'TRANSLATION_MODEL_BASE_URL': ('translation', 'base_url'),
-    'TRANSLATION_MODEL_API_KEY': ('translation', 'api_key'),
-    'TRANSLATION_MODEL_EXTRA_BODY': ('translation', 'extra_body'),
-    'TRANSLATION_MODEL_EXTRA_BODY_ERROR': ('translation', 'extra_body_error'),
-    'TRANSLATION_MODEL_GPT5_FORCE': ('translation', 'gpt5_force'),
-    'TRANSLATION_GPT5_REASONING_EFFORT': ('translation', 'gpt5_reasoning_effort'),
-    'TRANSLATION_GPT5_VERBOSITY': ('translation', 'gpt5_verbosity'),
-}
-# The .env name of each runtime setting -> its field of RuntimeSettings.
-_RUNTIME_ATTRIBUTES = {system_settings.setting(key).env: name
-                       for name, key in llm_config.RUNTIME_SETTINGS.items()}
-_STREAM_OPTIONS = system_settings.setting('enable_stream_options').env
-_FOLD_SYSTEM_MESSAGES = system_settings.setting('fold_system_messages').env
-_CLIENT_ATTRIBUTES = {'client': 'text', 'chat_client': 'chat', 'translation_client': 'translation'}
-# Every name __getattr__ computes. An attribute of that name set on the module
-# shadows the live value until it is deleted again: pytest's monkeypatch
-# restores such a name by setting the value it read, so the test suite drops
-# them after each test (conftest.py).
-DYNAMIC_ATTRIBUTES = frozenset(
-    set(_ROLE_ATTRIBUTES) | set(_RUNTIME_ATTRIBUTES) | set(_CLIENT_ATTRIBUTES)
-    | {'TEXT_MODEL_CONFIGURED', 'TRANSLATION_MODEL_CONFIGURED', 'llm_timeout'})
-
-
-def __getattr__(name):
-    """Resolve the former import-time constants from the live configuration."""
-    if name in _CLIENT_ATTRIBUTES:
-        return llm_config.get_client(_CLIENT_ATTRIBUTES[name])
-    if name == 'TEXT_MODEL_CONFIGURED':
-        return llm_config.is_configured('text')
-    if name == 'TRANSLATION_MODEL_CONFIGURED':
-        return llm_config.is_configured('translation')
-    if name == 'llm_timeout':
-        return llm_config.llm_timeout()
-    if name in _RUNTIME_ATTRIBUTES:
-        return getattr(llm_config.runtime_settings(), _RUNTIME_ATTRIBUTES[name])
-    if name in _ROLE_ATTRIBUTES:
-        role, field = _ROLE_ATTRIBUTES[name]
-        return llm_config.resolve_config(role, reveal_key=True).get(field)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def _role_overrides():
-    """Explicit compatibility attributes, as an override layer for the owner.
-
-    Tests and callers may still assign the former module constants (for
-    example ``llm.TEXT_MODEL_NAME``). Such a name lives in the module
-    dictionary; its value is passed to ``llm_config`` instead of resolving the
-    role again here. Names computed by ``__getattr__`` are not in the module
-    dictionary and never override the live configuration.
-    """
-    values = vars(sys.modules[__name__])
-    overrides = {}
-    for name, (role, field) in _ROLE_ATTRIBUTES.items():
-        if name in values:
-            overrides.setdefault(role, {})[field] = values[name]
-    return overrides
-
-
 def get_chat_config():
     """
     Get chat model configuration, falling back to TEXT_MODEL if not set.
@@ -195,7 +77,7 @@ def get_chat_config():
     Extra Body. The key is the real value because callers build requests from
     it; ``llm_config.resolve_config()`` is the masked representation.
     """
-    return llm_config.completion_config('chat', overrides=_role_overrides())
+    return llm_config.completion_config('chat')
 
 
 def get_translation_config():
@@ -205,7 +87,7 @@ def get_translation_config():
     Thin compatibility adapter over ``llm_config.completion_config()``;
     mirrors get_chat_config().
     """
-    return llm_config.completion_config('translation', overrides=_role_overrides())
+    return llm_config.completion_config('translation')
 
 
 def _add_extra_body(completion_args, extra_body, error):
@@ -252,7 +134,7 @@ def is_using_openai_api():
     Returns:
         Boolean indicating if this is the OpenAI API
     """
-    base_url = _live('TEXT_MODEL_BASE_URL', 'text', 'base_url')
+    base_url = llm_config.resolve_config('text', reveal_key=True).get('base_url')
     return base_url and 'api.openai.com' in base_url
 
 
@@ -306,7 +188,7 @@ class LLMNotConfiguredError(ValueError):
 
 def _text_model_settings():
     """The text role's request settings, resolved when the call is made."""
-    return llm_config.completion_config('text', overrides=_role_overrides())
+    return llm_config.completion_config('text')
 
 
 def _run_completion(client, settings, messages, *, temperature, response_format, stream,
@@ -337,7 +219,7 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
 
         # Only where the setting or an earlier refusal asks for it; the
         # messages of every other request are sent as they were passed in.
-        if ((_runtime(_FOLD_SYSTEM_MESSAGES, 'fold_system_messages') or _fold_pair_remembered(base_url, model_name))
+        if ((runtime.fold_system_messages or _fold_pair_remembered(base_url, model_name))
                 and has_later_system_message(messages)):
             messages = fold_system_messages(messages)
 
@@ -349,7 +231,7 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
 
         # Add stream_options to get usage in final chunk for streaming
         # Some LLM servers don't support this OpenAI-specific option
-        if stream and _runtime(_STREAM_OPTIONS, 'enable_stream_options'):
+        if stream and runtime.enable_stream_options:
             completion_args["stream_options"] = {"include_usage": True}
 
         if using_gpt5:
@@ -477,7 +359,7 @@ def call_llm_completion(messages, temperature=0.7, response_format=None, stream=
     Returns:
         OpenAI completion object or generator (if streaming)
     """
-    effective_client = _live_client('client', 'text')
+    effective_client = llm_config.get_client('text')
     if not effective_client:
         raise LLMNotConfiguredError("No text model is configured. Set TEXT_MODEL_BASE_URL, and TEXT_MODEL_API_KEY for a hosted service.")
 
@@ -519,7 +401,7 @@ def call_chat_completion(messages, temperature=0.7, response_format=None, stream
     Returns:
         OpenAI completion object or generator (if streaming)
     """
-    effective_client = _live_client('chat_client', 'chat') or _live_client('client', 'text')
+    effective_client = llm_config.get_client('chat') or llm_config.get_client('text')
     chat_config = get_chat_config()
 
     if not effective_client:
@@ -561,7 +443,7 @@ def call_translation_completion(messages, temperature=0.7, response_format=None,
     Returns:
         OpenAI completion object or generator (if streaming)
     """
-    effective_client = _live_client('translation_client', 'translation') or _live_client('client', 'text')
+    effective_client = llm_config.get_client('translation') or llm_config.get_client('text')
     translation_config = get_translation_config()
 
     if not effective_client:
@@ -640,7 +522,7 @@ def record_stream_usage(usage, user_id, operation_type, model_name=None):
             completion_tokens=completion_tokens or 0,
             total_tokens=total_tokens if total_tokens is not None
             else (prompt_tokens or 0) + (completion_tokens or 0),
-            model_name=model_name or _live('TEXT_MODEL_NAME', 'text', 'model_name'),
+            model_name=model_name or llm_config.resolve_config('text', reveal_key=True).get('model_name'),
             cost=count('cost'),
             cached_tokens=cached_tokens,
             cache_write_tokens=cache_write_tokens)
@@ -686,7 +568,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
                             prompt_tokens=chunk.usage.prompt_tokens,
                             completion_tokens=chunk.usage.completion_tokens,
                             total_tokens=chunk.usage.total_tokens,
-                            model_name=model_name or _live('TEXT_MODEL_NAME', 'text', 'model_name'),
+                            model_name=model_name or llm_config.resolve_config('text', reveal_key=True).get('model_name'),
                             cost=getattr(chunk.usage, 'cost', None),
                             cached_tokens=cached_tokens,
                             cache_write_tokens=cache_write_tokens
@@ -698,7 +580,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
                         prompt_tokens=chunk.usage.prompt_tokens,
                         completion_tokens=chunk.usage.completion_tokens,
                         total_tokens=chunk.usage.total_tokens,
-                        model_name=model_name or _live('TEXT_MODEL_NAME', 'text', 'model_name'),
+                        model_name=model_name or llm_config.resolve_config('text', reveal_key=True).get('model_name'),
                         cost=getattr(chunk.usage, 'cost', None),
                         cached_tokens=cached_tokens,
                         cache_write_tokens=cache_write_tokens

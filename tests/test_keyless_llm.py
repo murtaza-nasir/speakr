@@ -97,8 +97,9 @@ def test_a_chat_name_alone_keeps_the_text_model(env):
 
 
 _PROBE = (
-    "import json, src.services.llm as l; "
-    "print(json.dumps([l.TEXT_MODEL_CONFIGURED, l.client is not None, l.chat_client is not None]))"
+    "import json, src.services.llm_config as c; "
+    "print(json.dumps([c.is_configured('text'), c.get_client('text') is not None, "
+    "c.get_client('chat') is not None]))"
 )
 
 

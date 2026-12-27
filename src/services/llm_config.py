@@ -880,7 +880,7 @@ class _CachedClient:
 _clients = {}
 _clients_lock = threading.Lock()
 # The one HTTP client of the LLM clients, also used for embeddings and the
-# transcription services (src.services.llm.http_client_no_proxy).
+# transcription services.
 HTTP_CLIENT = httpx.Client(verify=True, headers=APP_HEADERS)
 
 

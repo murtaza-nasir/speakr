@@ -269,8 +269,6 @@ def test_a_model_key_file_reaches_the_request_configuration_and_the_client(env, 
     assert llm_config.resolve_config(role, reveal_key=True)['api_key'] == 'file-key'
     assert llm_config.resolve_config(role)['api_key'] == llm_config.MASKED_API_KEY
     assert llm_config.get_client(role).api_key == 'file-key'
-    from src.services import llm
-    assert getattr(llm, name) == 'file-key'
 
     # The file is read again on the next request, like the variable.
     path.write_text('rotated-key\n', encoding='utf-8')
