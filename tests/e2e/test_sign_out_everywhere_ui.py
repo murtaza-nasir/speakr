@@ -178,8 +178,10 @@ def test_a_recording_whose_session_ends_arrives_whole_after_a_reload(browser, pa
     other.on("response", lambda r: "/chunks/" in r.url and r.status == 204 and parts.append(r.url))
     open_app(other)
     # As with ENABLE_SERVER_RECORDING_CHUNKS=true and RECORDING_CHUNK_SECONDS=1
-    other.evaluate("""() => Object.assign(document.getElementById('app').dataset,
-        { serverRecordingChunks: 'True', recordingChunkSeconds: '1' })""")
+    other.evaluate("""() => { const el = document.getElementById('page-bootstrap');
+        const cfg = JSON.parse(el.textContent);
+        Object.assign(cfg, { serverRecordingChunks: true, recordingChunkSeconds: 1 });
+        el.textContent = JSON.stringify(cfg); }""")
     other.locator(f'button.header-action[aria-label="{en("nav.newRecording")}"]:visible').first.click()
     other.locator("#upload-tab-record").click()
     other.locator(".modal-footer button", has_text=en("buttons.startRecording")).click()

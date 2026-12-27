@@ -20,6 +20,8 @@
  * `state.serverRecordingChunksEnabled` before opening a session.
  */
 
+import { getPageConfig } from '../utils/page-config.js';
+
 const SESSION_BASE = '/upload/session';
 
 const PENDING_KEY = 'speakr.serverRecordingSession';
@@ -34,8 +36,7 @@ function csrfToken() {
 function rememberActiveSession(sessionId, mimeType) {
     let ownerId = null;
     try {
-        const el = typeof document !== 'undefined' && document.getElementById ? document.getElementById('app') : null;
-        ownerId = (el && el.dataset && el.dataset.currentUserId) || null;
+        ownerId = getPageConfig().currentUserId || null;
     } catch (_) { ownerId = null; }
     try {
         localStorage.setItem(PENDING_KEY, JSON.stringify({

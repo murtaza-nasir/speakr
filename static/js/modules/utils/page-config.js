@@ -63,37 +63,37 @@ export function normalizeDatasetConfig(dataset) {
     return config;
 }
 
-let cachedDoc = null;
+let cachedBlobText = null;
 let cachedConfig = null;
 
 /**
  * The page configuration for `doc` (the real document by default): the
  * #page-bootstrap JSON when the page carries it, else the #app dataset,
- * normalized. Parsed once per document; the values never change after the
- * page loads.
+ * normalized. The parsed blob is cached and reused while its text is
+ * unchanged, so a blob rewritten after load is picked up on the next read.
  */
 export function getPageConfig(doc = document) {
-    if (doc === cachedDoc && cachedConfig) return cachedConfig;
-    let config = null;
     const blob = doc && typeof doc.getElementById === 'function'
         ? doc.getElementById('page-bootstrap')
         : null;
-    if (blob && typeof blob.textContent === 'string' && blob.textContent.trim()) {
+    const text = blob && typeof blob.textContent === 'string' ? blob.textContent : null;
+    if (text && text.trim()) {
+        if (text === cachedBlobText && cachedConfig) return cachedConfig;
         try {
-            config = JSON.parse(blob.textContent);
+            const parsed = JSON.parse(text);
+            if (parsed && typeof parsed === 'object') {
+                cachedBlobText = text;
+                cachedConfig = parsed;
+                return parsed;
+            }
         } catch (_) {
-            config = null; // a malformed blob falls back to the dataset
+            // a malformed blob falls back to the dataset below
         }
     }
-    if (!config || typeof config !== 'object') {
-        const app = doc && typeof doc.getElementById === 'function'
-            ? doc.getElementById('app')
-            : null;
-        config = normalizeDatasetConfig(app && app.dataset ? app.dataset : {});
-    }
-    cachedDoc = doc;
-    cachedConfig = config;
-    return config;
+    const app = doc && typeof doc.getElementById === 'function'
+        ? doc.getElementById('app')
+        : null;
+    return normalizeDatasetConfig(app && app.dataset ? app.dataset : {});
 }
 
 /** One config value by key (undefined when the page does not carry it). */

@@ -136,7 +136,7 @@ def test_without_delete_rights_the_more_menu_is_shown_below_1024px_only(session)
     def folders_on(route):
         response = route.fetch()
         route.fulfill(response=response,
-                      body=response.text().replace('data-enable-folders="False"', 'data-enable-folders="True"'))
+                      body=re.sub(r'"enableFolders":\s*false', '"enableFolders": true', response.text()))
 
     page_url = re.compile(r"/recordings/\d+$")
     page.route(config_url, config)

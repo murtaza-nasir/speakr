@@ -290,8 +290,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Initialize i18n before creating Vue app (if not already initialized)
     try {
         if (window.i18n && !window.i18n.currentLocale) {
-            const appElement = document.getElementById('app');
-            const userLang = appElement?.dataset.userLanguage || localStorage.getItem('preferredLanguage') || 'en';
+            const userLang = getPageConfig().userLanguage || localStorage.getItem('preferredLanguage') || 'en';
 
             // Add timeout to prevent indefinite waiting
             await Promise.race([
@@ -404,7 +403,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // value cannot put us in an unknown state.
             const sortBy = ref(resolveInitialSort(
                 localStorage.getItem('recordingsSortBy'),
-                document.getElementById('app')?.dataset.defaultRecordingSort));
+                getPageConfig().defaultRecordingSort));
             const selectedTagFilter = ref(null);
 
             // --- UI State ---
@@ -875,7 +874,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Folder Selection
             const availableFolders = ref([]);
             const selectedFolderId = ref(null);
-            const foldersEnabled = ref(document.getElementById('app')?.dataset.enableFolders === 'True');
+            const foldersEnabled = ref(getPageConfig().enableFolders === true);
             // The saved folder applies to the first list already.
             const filterFolder = ref((foldersEnabled.value && localStorage.getItem('selectedFolder')) || '');
             // Folder filter also lists recordings in subfolders (#585); off by default.
@@ -1046,11 +1045,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const defaultTranslationLanguage = ref('');
             const translationTargetLanguage = ref('');
             // (full_name, iso_code) list shared with the account page and the
-            // target-language select, read from #app's data-output-languages.
+            // target-language select, read from the page configuration.
             // Parsed up front so the tab label is localized on first render.
             const outputLanguages = ref((() => {
                 try {
-                    return JSON.parse(document.getElementById('app')?.dataset.outputLanguages || '[]');
+                    return getPageConfig().outputLanguages || [];
                 } catch (_) {
                     return [];
                 }
@@ -1117,7 +1116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // recording's thread.
             const chatThreads = createChatThreads({
                 reactive,
-                userId: document.getElementById('app')?.dataset.currentUserId || '',
+                userId: getPageConfig().currentUserId || '',
             });
             chatThreads.restore();
             clearThreadsOnSignOut(() => chatThreads.clearAll());
@@ -5244,8 +5243,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!_micDisabled) {
                     try {
                         const { rememberForOfflineRecorder } = await import('./modules/db/offline-recorder-context.js');
-                        const appEl = document.getElementById('app');
-                        const data = (appEl && appEl.dataset) || {};
+                        const data = getPageConfig();
                         const MB = 1024 * 1024;
                         rememberForOfflineRecorder({
                             userId: data.currentUserId || '',

@@ -12,6 +12,7 @@ import {
     shouldAutoOfferExternalAudioInput,
     microphoneDisabled
 } from '../utils/platform.js';
+import { getPageConfig } from '../utils/page-config.js';
 import { closeAudioContext, displayMediaConstraints, retryDisplayDifferently, stopStreams } from '../utils/audio-capture.js';
 import { createSilenceMonitor, rmsLevel, silenceDelayMs } from '../utils/silence-monitor.js';
 import { incognitoRecordingFromResponse, readIncognitoUploadResponse } from '../utils/incognito-upload.js';
@@ -170,8 +171,8 @@ export function useAudio(state, utils) {
     }
 
     // Phase B: server-side chunk streaming (#287 c/d). Feature-flagged via
-    // the page-level dataset attribute `data-server-recording-chunks`
-    // (rendered by Flask from ENABLE_SERVER_RECORDING_CHUNKS). When the
+    // the page configuration (rendered by Flask from ENABLE_SERVER_RECORDING_CHUNKS).
+    // When the
     // flag is on, every MediaRecorder chunk is also POSTed to the server
     // via createUploader; on Stop+Upload, finalizeSession runs instead of
     // the legacy single-shot upload path.
@@ -193,17 +194,14 @@ export function useAudio(state, utils) {
     let currentRecordingMimeType = 'audio/webm';
 
     function _serverRecordingChunksEnabled() {
-        const el = document.getElementById('app');
-        if (!el || !el.dataset) return false;
-        return (el.dataset.serverRecordingChunks || '').toLowerCase() === 'true';
+        return typeof document !== 'undefined' && getPageConfig().serverRecordingChunks === true;
     }
 
-    // MediaRecorder timeslice in ms, from the page dataset (env
+    // MediaRecorder timeslice in ms, from the page configuration (env
     // RECORDING_CHUNK_SECONDS, default 5). Controls chunk emit + upload
     // cadence. Clamped to [1, 60] seconds to match the server.
     function _recordingChunkMs() {
-        const el = document.getElementById('app');
-        const raw = el && el.dataset ? el.dataset.recordingChunkSeconds : '';
+        const raw = typeof document !== 'undefined' ? getPageConfig().recordingChunkSeconds : undefined;
         const secs = parseInt(raw, 10);
         return (Number.isFinite(secs) && secs >= 1 && secs <= 60 ? secs : 5) * 1000;
     }
@@ -231,13 +229,12 @@ export function useAudio(state, utils) {
         return wantsVideo ? null : 'audio/webm';
     }
 
-    // Video bitrate cap for tab/screen captures, from the page dataset
+    // Video bitrate cap for tab/screen captures, from the page configuration
     // (RECORDING_VIDEO_KBPS, default 2500). Screen content compresses well;
     // 2.5 Mbps keeps an hour of capture near 1 GB instead of browser-default
     // rates that can triple that.
     function _videoBitsPerSecond() {
-        const el = document.getElementById('app');
-        const raw = el && el.dataset ? el.dataset.recordingVideoKbps : '';
+        const raw = typeof document !== 'undefined' ? getPageConfig().recordingVideoKbps : undefined;
         const kbps = parseInt(raw, 10);
         return (Number.isFinite(kbps) && kbps >= 100 && kbps <= 50000 ? kbps : 2500) * 1000;
     }
@@ -1002,7 +999,7 @@ export function useAudio(state, utils) {
                     incognito: !!(incognitoMode && incognitoMode.value),
                     // The account the copy belongs to: another account
                     // signing in on this browser deletes it (#650).
-                    ownerId: document.getElementById('app')?.dataset?.currentUserId || null
+                    ownerId: getPageConfig().currentUserId || null
                 });
                 currentRecordingSessionStartTime = savedSession ? savedSession.startTime : null;
             } catch (dbError) {
@@ -1124,13 +1121,12 @@ export function useAudio(state, utils) {
 
             // Start timer. Phase C of #287 (c)(d): hours-based hard ceiling
             // replaces the size-based auto-stop for server-streamed
-            // recordings. Reads the cap from the page-level dataset
-            // attribute so admins can tune it via env var; defaults to 8h
+            // recordings. Reads the cap from the page configuration
+            // so admins can tune it via env var; defaults to 8h
             // to backstop runaway recordings while allowing genuine
             // long-form meetings/lectures.
-            const appEl = document.getElementById('app');
-            const maxHoursAttr = appEl?.dataset?.recordingMaxHours;
-            const recordingMaxSeconds = Math.max(60, parseFloat(maxHoursAttr || '8') * 3600);
+            const maxHoursAttr = getPageConfig().recordingMaxHours;
+            const recordingMaxSeconds = Math.max(60, parseFloat(maxHoursAttr ?? 8) * 3600);
             // Warn once at 80% of the ceiling (matching the size warning's
             // threshold convention) so a long recording never just cuts off
             // by surprise. `>=` plus a flag, not `===`: a recovered/resumed
