@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT)
 
 from src.api.shares import SHARE_PAGE_I18N_NAMESPACES
 from src.app import app, db
-from src.models import User
+from src.models import Group, GroupMembership, User
 from src.utils.i18n_bootstrap import i18n_bootstrap
 
 app.config["WTF_CSRF_ENABLED"] = False
@@ -495,6 +495,58 @@ def test_rendered_inquire_bootstrap_json_parses(english_client, monkeypatch):
     match = re.search(r'<script type="application/json" id="inquire-bootstrap">(.*?)</script>', html, re.S)
     assert match, "inquire bootstrap"
     assert json.loads(match.group(1)) == {"userLanguage": "en"}
+
+
+def test_group_admin_template_carries_only_bootstrap_json_and_its_module():
+    text = _read("group-admin.html")
+    assert text.count("js_module_url('group-admin/main.js')") == 1
+    match = re.search(r'<script type="application/json" id="group-admin-bootstrap">(.*?)</script>', text, re.S)
+    assert match and "| tojson" in match.group(1)
+    assert "const globalRetentionDays = ref({{" not in text
+    # The head script that defines t/initializeI18n stays in the template:
+    # the bootstrap seam is PR11 territory, not this move.
+    assert "async function initializeI18n" in text
+    assert text.index("{% include 'includes/loading_overlay.html' %}") < text.index("js_module_url('group-admin/main.js')")
+
+
+def test_group_admin_script_has_no_dynamic_import():
+    source = open(os.path.join(ROOT, "static", "js", "group-admin", "main.js"), encoding="utf-8").read()
+    assert not re.findall(r"\bimport\(", source)
+    assert "groupAdminBootstrap.globalRetentionDays" in source
+    assert "window.t =" not in source
+
+
+def test_rendered_group_admin_bootstrap_json_parses():
+    import json
+    with app.app_context():
+        s = uuid.uuid4().hex[:8]
+        user = User(username=f"pa_{s}", email=f"pa_{s}@local.test", password="x", is_admin=False,
+                    ui_language="en")
+        db.session.add(user)
+        db.session.commit()
+        group = Group(name=f"pa_{s}", created_by=user.id)
+        db.session.add(group)
+        db.session.flush()
+        db.session.add(GroupMembership(group_id=group.id, user_id=user.id, role="admin"))
+        db.session.commit()
+        try:
+            client = _Client(app, app.response_class)
+            with client.session_transaction() as sess:
+                sess["_user_id"] = str(user.id)
+                sess["_fresh"] = True
+            resp = client.get("/group-management")
+            assert resp.status_code == 200
+            html = resp.get_data(as_text=True)
+            match = re.search(r'<script type="application/json" id="group-admin-bootstrap">(.*?)</script>', html, re.S)
+            assert match, "group-admin bootstrap"
+            data = json.loads(match.group(1))
+            assert isinstance(data["globalRetentionDays"], int)
+            assert "js/group-admin/main.js" in html or "group-admin/main-" in html
+        finally:
+            GroupMembership.query.filter_by(group_id=group.id).delete()
+            db.session.delete(db.session.get(Group, group.id))
+            db.session.delete(db.session.get(User, user.id))
+            db.session.commit()
 
 
 def test_the_sso_unlink_button_sends_nothing_without_the_page_script():

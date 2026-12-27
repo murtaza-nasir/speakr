@@ -30,6 +30,7 @@ static/js/app.modular.js
 static/js/global-header.js
 static/js/share-page.js
 static/js/inquire/main.js
+static/js/group-admin/main.js
 static/js/account/main.js
 static/js/admin/main.js
 static/js/modules/admin/jobs.js
