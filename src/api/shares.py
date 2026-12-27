@@ -26,7 +26,7 @@ from src.services import audit
 from src.utils import md_to_html
 from src.utils.route_errors import internal_error
 from src.services.storage import get_storage_service
-from src.services.public_shares import (active_share_or_404, link_includes_attachments, link_is_https,
+from src.services.public_shares import (active_share, link_includes_attachments, link_is_https,
                                         public_attachments_enabled, public_sharing_enabled, public_url,
                                         user_can_share_publicly)
 from src.utils.mime import (served_media_mime, recording_media_response,
@@ -182,7 +182,9 @@ def revoke_share(share):
 @shares_bp.route('/share/<string:public_id>', methods=['GET'])
 def view_shared_recording(public_id):
     """View a publicly shared recording."""
-    share = active_share_or_404(public_id)
+    share = active_share(public_id)
+    if share is None:
+        abort(404)
     recording = share.recording
     _audit_public_link('share.public.opened', share)
 
@@ -220,7 +222,9 @@ def view_shared_recording(public_id):
 def get_shared_audio(public_id):
     """Serve audio file for a publicly shared recording."""
     try:
-        share = active_share_or_404(public_id)
+        share = active_share(public_id)
+        if share is None:
+            abort(404)
         recording = share.recording
         if not recording or not recording.audio_path:
             return jsonify(api_error('recording_or_audio_not_found')), 404
@@ -245,7 +249,7 @@ def get_shared_audio(public_id):
         _audit_public_link('share.public.media.played', share)
         return recording_media_response(recording, delivery.local_path, serve_mime)
     except HTTPException:
-        # Let first_or_404() (and any other HTTP error) keep its real status —
+        # Let abort(404) (and any other HTTP error) keep its real status —
         # an unknown public_id must stay a 404, not be masked as a 500.
         raise
     except Exception as e:
