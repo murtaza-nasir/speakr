@@ -265,7 +265,7 @@ class App:
         if not self.player or route.request.resource_type != "document":
             return route.continue_()
         response = route.fetch()
-        body = re.sub(r'data-audio-player-position="\w+"', f'data-audio-player-position="{self.player}"', response.text())
+        body = re.sub(r'"audioPlayerPosition": "\w+"', f'"audioPlayerPosition": "{self.player}"', response.text())
         route.fulfill(response=response, body=body)
 
     def _recording(self, route):

@@ -775,7 +775,7 @@ def test_account_preferences_show_speaker_stats_setting(cleanup_users):
     uid = user.id
     assert user.show_speaker_stats is True
     with _client_logged_in_as(user) as client:
-        assert 'data-show-speaker-stats="True"' in client.get('/').get_data(as_text=True)
+        assert '"showSpeakerStats": true' in client.get('/').get_data(as_text=True)
         # A form without the checkbox's marker (the language change) leaves the setting alone
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
         assert db.session.get(User, uid).show_speaker_stats is True
@@ -784,12 +784,12 @@ def test_account_preferences_show_speaker_stats_setting(cleanup_users):
         assert db.session.get(User, uid).show_speaker_stats is False
         page = client.get('/account').get_data(as_text=True)
         assert 'id="prefShowSpeakerStats" name="show_speaker_stats"  class' in page
-        assert 'data-show-speaker-stats="False"' in client.get('/').get_data(as_text=True)
+        assert '"showSpeakerStats": false' in client.get('/').get_data(as_text=True)
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'show_speaker_stats_shown': '1',
                                       'show_speaker_stats': 'on'})
         assert db.session.get(User, uid).show_speaker_stats is True
         assert 'name="show_speaker_stats" checked' in client.get('/account').get_data(as_text=True)
-        assert 'data-show-speaker-stats="True"' in client.get('/').get_data(as_text=True)
+        assert '"showSpeakerStats": true' in client.get('/').get_data(as_text=True)
 
 
 def test_account_preferences_show_speaker_stats_null_means_on(cleanup_users):
@@ -799,7 +799,7 @@ def test_account_preferences_show_speaker_stats_null_means_on(cleanup_users):
     db.session.commit()
     with _client_logged_in_as(user) as client:
         assert 'name="show_speaker_stats" checked' in client.get('/account').get_data(as_text=True)
-        assert 'data-show-speaker-stats="True"' in client.get('/').get_data(as_text=True)
+        assert '"showSpeakerStats": true' in client.get('/').get_data(as_text=True)
 
 
 def test_account_preferences_files_position(cleanup_users):
@@ -808,13 +808,13 @@ def test_account_preferences_files_position(cleanup_users):
     uid = user.id
     assert user.files_position is None
     with _attachments_setting(True), _client_logged_in_as(user) as client:
-        assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
+        assert '"filesPosition": "below"' in client.get('/').get_data(as_text=True)
         page = client.get('/account').get_data(as_text=True)
         assert 'name="files_position" value="below" checked' in page
         assert 'name="files_position" value="above" checked' not in page
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'files_position': 'above'})
         assert db.session.get(User, uid).files_position == 'above'
-        assert 'data-files-position="above"' in client.get('/').get_data(as_text=True)
+        assert '"filesPosition": "above"' in client.get('/').get_data(as_text=True)
         assert 'name="files_position" value="above" checked' in client.get('/account').get_data(as_text=True)
         # A form without the radios leaves the choice alone
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
@@ -824,7 +824,7 @@ def test_account_preferences_files_position(cleanup_users):
         # Anything else is stored as NULL, which means below
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'files_position': 'sideways'})
         assert db.session.get(User, uid).files_position is None
-        assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
+        assert '"filesPosition": "below"' in client.get('/').get_data(as_text=True)
 
 
 def test_account_preferences_stats_position(cleanup_users):
@@ -834,7 +834,7 @@ def test_account_preferences_stats_position(cleanup_users):
     assert user.stats_position is None
     # The speaker stats do not depend on attachments
     with _attachments_setting(False), _client_logged_in_as(user) as client:
-        assert 'data-stats-position="below"' in client.get('/').get_data(as_text=True)
+        assert '"statsPosition": "below"' in client.get('/').get_data(as_text=True)
         page = client.get('/account').get_data(as_text=True)
         assert 'name="stats_position" value="below" checked' in page
         assert 'name="stats_position" value="above" checked' not in page
@@ -842,8 +842,8 @@ def test_account_preferences_stats_position(cleanup_users):
         assert db.session.get(User, uid).stats_position == 'above'
         # The place of the files is another choice
         assert db.session.get(User, uid).files_position is None
-        assert 'data-stats-position="above"' in client.get('/').get_data(as_text=True)
-        assert 'data-files-position="below"' in client.get('/').get_data(as_text=True)
+        assert '"statsPosition": "above"' in client.get('/').get_data(as_text=True)
+        assert '"filesPosition": "below"' in client.get('/').get_data(as_text=True)
         assert 'name="stats_position" value="above" checked' in client.get('/account').get_data(as_text=True)
         # A form without the radios leaves the choice alone
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
@@ -855,7 +855,7 @@ def test_account_preferences_stats_position(cleanup_users):
         # Anything else is stored as NULL, which means the bottom
         client.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'stats_position': 'sideways'})
         assert db.session.get(User, uid).stats_position is None
-        assert 'data-stats-position="below"' in client.get('/').get_data(as_text=True)
+        assert '"statsPosition": "below"' in client.get('/').get_data(as_text=True)
 
 
 def test_account_page_names_the_two_places_alike(cleanup_users):
@@ -1021,7 +1021,7 @@ def test_default_recording_sort_reaches_the_page_and_the_account_form(cleanup_us
     with _client_logged_in_as(user) as client:
         index = client.get('/').get_data(as_text=True)
         account = client.get('/account').get_data(as_text=True)
-    assert 'data-default-recording-sort="meeting_date"' in index
+    assert '"defaultRecordingSort": "meeting_date"' in index
     assert re.search(r'value="meeting_date"\s+checked', account)
     assert not re.search(r'value="created_at"\s+checked', account)
 
@@ -1032,7 +1032,7 @@ def test_default_recording_sort_defaults_to_date_added_for_existing_accounts(cle
     with _client_logged_in_as(user) as client:
         index = client.get('/').get_data(as_text=True)
         account = client.get('/account').get_data(as_text=True)
-    assert 'data-default-recording-sort="created_at"' in index
+    assert '"defaultRecordingSort": "created_at"' in index
     assert re.search(r'value="created_at"\s+checked', account)
 
 
@@ -1045,7 +1045,7 @@ def test_default_translation_language(cleanup_users, ui_language, output_languag
     user = _mk_user(cleanup_users, ui_language=ui_language, output_language=output_language)
     with _client_logged_in_as(user) as client:
         index = client.get('/').get_data(as_text=True)
-    assert f'data-default-translation-language="{expected}"' in index
+    assert f'"defaultTranslationLanguage": "{expected}"' in index
 
 
 def test_account_prompts_branch_persists_summary_prompt(cleanup_users):
