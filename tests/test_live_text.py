@@ -433,11 +433,10 @@ def model():
 
     def complete(messages, **options):
         asked.append((messages, options))
-        return iter(())
+        return iter([SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="In March."),
+                                                              finish_reason="stop")])])
     with patch("src.services.llm.call_chat_completion", side_effect=complete), \
-            patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.services.llm.process_streaming_with_thinking",
-                  side_effect=lambda *a, **k: iter(['data: {"delta": "In March."}\n\n', 'data: {"end_of_stream": true}\n\n'])):
+            patch("src.services.llm_config.is_configured", return_value=True):
         yield asked
 
 
@@ -451,7 +450,8 @@ def test_the_chat_reads_the_text_so_far_and_the_notes(world, service, model):
     send(client, live)
     answer = ask(client, live, notes="Bring the contract",
                  message_history=[{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}])
-    assert answer.status_code == 200 and b"In March." in answer.data
+    assert answer.status_code == 200 and answer.data == (
+        b'data: {"delta": "In March."}\n\ndata: {"end_of_stream": true, "finish_reason": "stop"}\n\n')
     (messages, options), = model
     prompt = messages[0]["content"]
     assert "Hello there." in prompt and "Bring the contract" in prompt and "still running" in prompt

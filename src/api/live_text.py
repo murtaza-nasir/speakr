@@ -153,7 +153,7 @@ def chat_live_text(live_id):
 
     notes are the notes of the recording screen, which are not saved yet.
     """
-    from src.services.assistant_events import panel_history, recording_events
+    from src.services.assistant_events import panel_history, recording_events, serialize_event
     from src.services.llm import (TokenBudgetExceeded, call_chat_completion, get_chat_config,
                                   process_streaming_with_thinking)
     from src.services.llm_config import is_configured
@@ -200,13 +200,14 @@ def chat_live_text(live_id):
                 stream = process_streaming_with_thinking(answer, user_id=user_id, operation_type='chat',
                                                          model_name=get_chat_config()['model_name'], app=app)
                 if notice:
-                    yield notice
-                yield from recording_events(stream, segments)
+                    yield serialize_event(notice)
+                for event in recording_events(stream, segments):
+                    yield serialize_event(event)
             except TokenBudgetExceeded as e:
-                yield f"data: {json.dumps({'error': str(e), 'budget_exceeded': True})}\n\n"
+                yield serialize_event({'error': str(e), 'budget_exceeded': True})
             except Exception as e:
                 app.logger.error(f"Live text chat failed: {describe_error(e)}")
                 unreachable = any(word in str(e).lower() for word in ('connect', 'refused'))
-                yield f"data: {json.dumps(api_error('llm_connection_failed' if unreachable else 'chat_error'))}\n\n"
+                yield serialize_event(api_error('llm_connection_failed' if unreachable else 'chat_error'))
 
     return Response(generate(), mimetype='text/event-stream')
