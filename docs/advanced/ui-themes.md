@@ -14,7 +14,7 @@ A UI theme is a complete look for the interface: neutral surfaces, shapes, type 
 | Pre-paint script | `templates/includes/ui_theme.html` | `<html data-ui-theme="<id>">` and the theme stylesheet, set before the first paint; `window.speakrApplyUiTheme(id)` for switching |
 | Theme stylesheet | `static/css/themes/<id>.css` | The theme's CSS, scoped under `html[data-ui-theme="<id>"]`; none for the default |
 | Slots | `templates/themes/slot.html`, `templates/themes/<id>/<slot>.html` | Markup a theme replaces |
-| Reactive value | `uiTheme` in the main app (`static/js/modules/composables/ui-theme.js`), in the Inquire app (`templates/inquire.html`) and on the public share page (`static/js/share-page.js`) | The value the slot branches switch on, without a reload |
+| Reactive value | `uiTheme` in the main app (`static/js/modules/composables/ui-theme.js`), in the Inquire app (`static/js/inquire/main.js`) and on the public share page (`static/js/share-page.js`) | The value the slot branches switch on, without a reload |
 | Picker | `templates/includes/ui_theme_picker.html` | Theme cards in Account > Preferences > Appearance and in the color scheme dialogs |
 | Previews | `static/img/themes/<id>.webp` | Card images |
 | Guard test | `tests/test_ui_theme_slots.py` | Check that overrides keep every behaviour of the default markup |

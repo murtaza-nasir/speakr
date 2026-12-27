@@ -477,7 +477,8 @@ PERCENT_TEXT = re.compile(r"""\$\{[^}]*\}\s*%|(?:v-text|:title|:aria-label)="[^"
 # The page scripts of /account and /admin (static/js/account/main.js,
 # static/js/admin/main.js) were inline scripts of their templates and are
 # scanned as before.
-PERCENT_TEXT_SCRIPTS = ('static/js/account/main.js', 'static/js/admin/main.js')
+PERCENT_TEXT_SCRIPTS = ('static/js/account/main.js', 'static/js/admin/main.js',
+                        'static/js/group-admin/main.js', 'static/js/inquire/main.js')
 
 
 def test_no_percentage_text_ignores_the_interface_locale():

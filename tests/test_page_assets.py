@@ -418,7 +418,7 @@ def test_account_and_admin_templates_carry_only_bootstrap_json_and_a_module():
           "enableAutoDeletion", "userAdminGroups")),
         ("/admin", "admin-bootstrap", "admin/main.js",
          ("userLanguage", "nowYear", "isGroupAdminOnly", "inquireModeEnabled",
-          "globalRetentionDays", "jobsModuleUrl", "auditLogModuleUrl")),
+          "globalRetentionDays", "jobsModuleUrl")),
     ],
 )
 def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, bootstrap_id, module, fields):
@@ -452,6 +452,7 @@ def test_rendered_account_and_admin_bootstrap_json_parses(english_client, path, 
     ("account.html", "account/main.js",
      "import { NAME_MAX_LENGTH, nameProblem, nameProblemKey } from '../modules/utils/meeting-bot.js';"),
     ("admin.html", "admin/main.js", "import * as AsrModels from '../modules/admin/asr-models.js';"),
+    ("admin.html", "admin/main.js", "import * as AdminAuditLog from '../modules/admin/audit-log.js';"),
     ("inquire.html", "inquire/main.js",
      "import { useNotifications, showToast, responseWithQuestion, folderMarkColor, useAssistantChat, useSearchIn, installPageShortcuts } from '../inquire-modules.js';"),
 ])
@@ -460,12 +461,11 @@ def test_the_page_scripts_import_their_modules_statically(page, script, statemen
     module script element, which the startup supervisor of
     includes/loading_overlay.html answers with a reload (#712). A dynamic
     import that fails rejects a promise only, and the supervisor sees nothing.
-    The Jobs and audit log tabs of /admin are the dynamic imports, as they
-    were in the page."""
+    The Jobs tab of /admin is the one dynamic import, as in the page before."""
     source = open(os.path.join(ROOT, "static", "js", script), encoding="utf-8").read()
     assert statement in source, script
     dynamic = re.findall(r"\bimport\(([^)]*)\)", source)
-    assert dynamic == (["pageData.jobsModuleUrl", "pageData.auditLogModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
+    assert dynamic == (["pageData.jobsModuleUrl"] if script == "admin/main.js" else []), (script, dynamic)
     # The relative path names a file, in the source tree and for esbuild alike.
     target = re.search(r"from '(\.\./[^']+)'", statement).group(1)
     assert os.path.isfile(os.path.normpath(os.path.join(ROOT, "static", "js", os.path.dirname(script), target)))
@@ -502,8 +502,7 @@ def test_group_admin_template_carries_only_bootstrap_json_and_its_module():
     match = re.search(r'<script type="application/json" id="group-admin-bootstrap">(.*?)</script>', text, re.S)
     assert match and "| tojson" in match.group(1)
     assert "const globalRetentionDays = ref({{" not in text
-    # The head script that defines t/initializeI18n stays in the template:
-    # the bootstrap seam is PR11 territory, not this move.
+    # The head script that defines t/initializeI18n stays in the template.
     assert "async function initializeI18n" in text
     assert text.index("{% include 'includes/loading_overlay.html' %}") < text.index("js_module_url('group-admin/main.js')")
 

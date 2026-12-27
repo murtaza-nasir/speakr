@@ -5,9 +5,7 @@
 // at the top carry the rules of the tab (the filters as query parameters,
 // the outcome classes) and are tested in audit-log.test.js;
 // useAdminAuditLog binds them to the page with the Vue functions the page
-// passes in, as useAdminJobs does for the Jobs tab. Every name it returns
-// starts with "audit" so that it sits beside the other tabs in the
-// page's setup().
+// passes in, as useAdminJobs does for the Jobs tab.
 
 export const emptyAuditFilters = () => ({ from: '', to: '', user: '', group: '', recording_id: '', outcome: '', actor_kind: '' });
 

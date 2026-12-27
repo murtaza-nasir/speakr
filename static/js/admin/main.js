@@ -7,6 +7,7 @@
 // fires "error", which the startup supervisor of
 // templates/includes/loading_overlay.html answers with a reload (#712).
 import * as AsrModels from '../modules/admin/asr-models.js';
+import * as AdminAuditLog from '../modules/admin/audit-log.js';
 import { localVoiceLine, showLocalSpaceCard } from '../modules/admin/local-voice.js';
 import { loadChartJs } from '../modules/utils/chartjs-loader.js';
 import { parseServerInstant } from '../modules/utils/server-instant.js';
@@ -57,10 +58,9 @@ window.AsrModels = AsrModels;
         const { createApp, ref, computed, onMounted, watch, nextTick } = Vue
         
         // Initialize i18n before Vue app creation
-        // The Jobs tab (static/js/modules/admin/jobs.js) and the audit log
-        // tab (static/js/modules/admin/audit-log.js) are modules; the page
-        // is built once they and the translations are loaded.
-        Promise.all([initializeI18n(), import(pageData.jobsModuleUrl), import(pageData.auditLogModuleUrl)]).then(([, AdminJobs, AdminAuditLog]) => {
+        // The Jobs tab (static/js/modules/admin/jobs.js) is a module; the page
+        // is built once the module and the translations are loaded.
+        Promise.all([initializeI18n(), import(pageData.jobsModuleUrl)]).then(([, AdminJobs]) => {
             // Get the i18n instance to properly bind the t function
             const i18nInstance = window.i18n;
             
