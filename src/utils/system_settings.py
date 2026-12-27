@@ -228,7 +228,7 @@ SETTINGS = (
                'Whether the asynchronous jobs API of the WhisperX ASR service is used when the service advertises it. Off: every transcription is sent to the synchronous /asr endpoint.',
                consumers=('src.services.transcription.connectors.asr_endpoint',)),
     HotSetting('live_text', 'LIVE_TEXT', BOOLEAN, False,
-               'Whether draft text is shown while a recording is made in the browser. The recording is sent to the transcription service in short pieces, and once more in full after it ends.',
+               'Show a draft of the spoken text while a recording is made in the browser. The recording is transcribed in short pieces, and once more in full after the upload, so the use of the transcription service is about doubled.',
                exposed=True,
                consumers=('src.services.live_text',)),
     HotSetting('match_speakers_across_chunks', 'MATCH_SPEAKERS_ACROSS_CHUNKS', BOOLEAN, True,

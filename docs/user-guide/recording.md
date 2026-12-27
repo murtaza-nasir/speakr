@@ -272,6 +272,17 @@ Your notes are saved automatically and will be associated with the recording. Th
 
 Common use cases for live notes include capturing action items and deadlines during meetings, noting important timestamps for later reference, recording participant names and roles, documenting decisions and their rationale, and adding context that might not be clear from the audio alone.
 
+### Live Text
+
+When an administrator has enabled [live text](../admin-guide/system-settings.md#live-text), a draft of the spoken text is shown next to the notes while you record. The first text appears after about 10 to 20 seconds of speech.
+
+- Select the plus button of a line to copy the line with its time into the notes.
+- Scroll up to read earlier text. The **Latest text** button returns you to the newest line.
+- Select **Hide** to turn live text off. No sound is sent for live text while the panel is hidden. The choice is saved in the browser.
+- On a phone, switch between **Notes** and **Live text** at the top. The newest words are also shown under the notes.
+
+The draft has no speaker names. After the upload, the recording is transcribed in full as usual, and the draft is deleted. Copied lines stay in the notes. A problem with live text does not affect the recording.
+
 ## Finalizing Your Recording
 
 After stopping a recording or dropping a file, the dialog stays open so you can review and configure before committing. The **Upload files** tab has three regions:

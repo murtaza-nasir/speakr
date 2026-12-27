@@ -1,0 +1,109 @@
+/* Live text on the recording screen (templates/components/recording-view.html,
+   live-text-panel.html, live-text-switch.html). .lt-on is set while a
+   recording runs with live text shown: the level meter is then one line with
+   the timer, and the notes share the space with the text. */
+
+.lt-on .lt-card { max-width: 76rem; }
+.lt-on .lt-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--sp-2) var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+}
+.lt-on .lt-status { display: contents; }
+.lt-on .lt-status > * { grid-column: 1 / -1; margin: 0; }
+.lt-on .lt-status > .lt-time { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: var(--sp-2); color: var(--text-primary); }
+.lt-on .lt-time::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--tint-danger-fg); }
+.lt-on .lt-time:has(+ .lt-paused)::before { background: var(--text-muted); }
+/* The size is left out; the warnings of the size limit and of a paused
+   recording stay. */
+.lt-on .lt-status > p:not(.lt-paused) { display: none; }
+.lt-on .lt-status > .mt-1\.5 { display: contents; }
+.lt-on .lt-status > .mt-1\.5 > p { display: none; }
+.lt-on .lt-status > .mt-1\.5 > div { grid-column: 1 / -1; margin: 0; }
+.lt-on .lt-status > .lt-paused { text-align: start; }
+.lt-on .lt-meter { grid-column: 2; grid-row: 1; margin: 0; }
+.lt-on .lt-meter .h-32 { height: 40px; min-height: 0; padding: 0; background: transparent; max-width: none; }
+.lt-on .lt-meter .h-32 > div { min-height: 0 !important; }
+.lt-on .lt-meter .h-32 > p { display: none; }
+
+.lt-switch, .lt-peek { display: none; }
+.lt-hidden { display: flex; justify-content: flex-end; padding: var(--sp-2) var(--sp-3) 0; }
+.lt-on .lt-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: minmax(0, 1fr); }
+.lt-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-inline-start: var(--border-hairline) solid var(--border-primary);
+}
+.lt-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 var(--sp-4); border-bottom: var(--border-hairline) solid var(--border-primary); }
+.lt-notice {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: var(--sp-3) var(--sp-4) 0;
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--tint-warn-border);
+    border-radius: var(--radius-md);
+    background: var(--tint-warn);
+    color: var(--tint-warn-fg);
+    font-size: var(--fs-meta);
+}
+.lt-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-3) var(--sp-4) var(--sp-5); }
+.lt-empty { margin: 0; padding: var(--sp-2) 0; color: var(--text-muted); font-size: var(--fs-body); }
+.lt-line { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; gap: var(--sp-2); margin-inline: calc(var(--sp-2) * -1); padding: var(--sp-2); border-radius: var(--radius-md); }
+.lt-line time { color: var(--text-muted); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; line-height: 1.75; }
+.lt-line p { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 1.6; text-align: start; overflow-wrap: anywhere; }
+.lt-add { width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; opacity: 0; }
+.lt-line:hover { background: var(--bg-tertiary); }
+.lt-line:hover .lt-add, .lt-add:focus-visible { opacity: 1; }
+.lt-add:hover { color: var(--text-primary); }
+.lt-jump { position: absolute; inset-inline: 0; bottom: 52px; display: flex; justify-content: center; pointer-events: none; }
+.lt-jump button {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 36px;
+    padding: 0 var(--sp-4);
+    border: 1px solid var(--border-secondary);
+    border-radius: var(--radius-pill);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-md);
+    color: var(--text-primary);
+    font-size: var(--fs-body);
+    font-weight: 500;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.lt-foot { margin: 0; padding: var(--sp-2) var(--sp-4); border-top: var(--border-hairline) solid var(--border-primary); color: var(--text-muted); font-size: var(--fs-meta); }
+
+@media (hover: none) {
+    .lt-add { opacity: 1; }
+}
+@media (max-width: 767px) {
+    .lt-on .lt-switch { display: flex; padding: var(--sp-2) var(--sp-3); border-bottom: var(--border-hairline) solid var(--border-primary); }
+    .lt-switch .ph-seg { margin: 0; }
+    .lt-on .lt-body { display: flex; }
+    .lt-on .lt-body[data-tab="notes"] .lt-panel,
+    .lt-on .lt-body[data-tab="text"] .lt-notes,
+    .lt-on .lt-body[data-tab="text"] .lt-peek { display: none; }
+    .lt-on .lt-notes label { display: none; }
+    .lt-panel { flex: 1; border: 0; }
+    .lt-line p { font-size: 16px; }
+    .lt-on .lt-peek {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        padding: var(--sp-3) var(--sp-4);
+        border: 0;
+        border-top: var(--border-hairline) solid var(--border-primary);
+        background: none;
+        color: var(--text-secondary);
+        font-size: var(--fs-body);
+        text-align: start;
+    }
+    .lt-peek span { flex: 1; min-width: 0; max-height: 2.9em; line-height: 1.45; overflow: hidden; }
+}

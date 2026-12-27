@@ -112,7 +112,7 @@ def end_live_text(live_id):
 @live_text_bp.route('/live-text/<string:live_id>', methods=['DELETE'])
 @login_required
 def delete_live_text(live_id):
-    """Remove the text, when the recording is discarded or processed without being saved."""
+    """Remove the text, when the recording is uploaded or discarded."""
     live = owned(live_id)
     if live is None:
         return jsonify(api_error('live_text_not_found')), 404

@@ -583,7 +583,8 @@
       "transcriptCorrectionsDesc": "Wenn aktiviert, werden die automatischen Transkriptkorrekturen eines Kontos auf dessen neue und erneut transkribierte Aufnahmen angewendet, und jeder Benutzer kann die Regeln auf der Kontoseite bearbeiten. Wenn deaktiviert, bleiben die gespeicherten Regeln erhalten und werden nicht angewendet.",
       "localSpeakerEmbeddingsDesc": "Wenn aktiviert, werden Stimm-Embeddings auf diesem Server für Aufnahmen berechnet, deren Transkriptionsdienst Sprecherbezeichnungen ohne Embeddings liefert. Die Embeddings werden für Stimmprofile und für die Zuordnung von Sprechern über Abschnitte hinweg verwendet. Standardmäßig aus: Ein Stimm-Embedding ist ein biometrisches Datum, und die Einstellung gilt für die Aufnahmen aller Benutzer. Nach dem Ausschalten bleiben vorhandene Embeddings und Stimmprofile erhalten.",
       "meetingCalendarEnabledDesc": "Wer Meeting Bots schicken darf, kann seinen Outlook-Kalender verbinden; der Bot tritt dann den Meetings selbst bei. Braucht die Microsoft-App-Registrierung (MS_CALENDAR_*).",
-      "meetingCalendarLeadSecondsDesc": "Sekunden vor Beginn eines Kalendertermins, zu denen sein Bot geschickt wird (0 bis 600)."
+      "meetingCalendarLeadSecondsDesc": "Sekunden vor Beginn eines Kalendertermins, zu denen sein Bot geschickt wird (0 bis 600).",
+      "liveTextDesc": "Während einer Aufnahme im Browser einen Entwurf des gesprochenen Textes anzeigen. Die Aufnahme wird in kurzen Abschnitten und nach dem Hochladen noch einmal vollständig transkribiert. Die Nutzung des Transkriptionsdienstes wird dadurch etwa verdoppelt."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -5328,5 +5329,19 @@
       "connected": "Ihr Kalender ist verbunden."
     }
   },
-  "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll"
+  "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll",
+  "liveText": {
+    "title": "Live-Text",
+    "view": "Notizen oder Live-Text",
+    "show": "Live-Text anzeigen",
+    "hide": "Ausblenden",
+    "open": "Live-Text öffnen",
+    "add": "Zu den Notizen hinzufügen",
+    "added": "Zu den Notizen hinzugefügt",
+    "latest": "Neuester Text",
+    "waiting": "Der erste Text erscheint nach 10 bis 20 Sekunden Sprache.",
+    "draft": "Entwurf ohne Sprechernamen. Wird nach der Aufnahme durch das vollständige Transkript ersetzt.",
+    "behind": "Der Transkriptionsdienst ist ausgelastet. Der Live-Text ist etwa {{seconds}} Sekunden im Rückstand. Die Aufnahme ist nicht betroffen.",
+    "failed": "Live-Text ist derzeit nicht verfügbar. Die Aufnahme läuft weiter."
+  }
 }

@@ -69,6 +69,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/phone.css', v=app_version) }}">
     <!-- The processing queue: the indicator and the panel -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/queue.css', v=app_version) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/live-text.css', v=app_version) }}">
     <link rel="icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/icon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/icon-16x16.png') }}">
@@ -116,6 +117,8 @@
          data-show-speaker-stats="{{ 'False' if (current_user.is_authenticated and current_user.show_speaker_stats is sameas false) else 'True' }}"
          data-default-recording-sort="{{ (current_user.default_recording_sort or 'created_at') if current_user.is_authenticated else 'created_at' }}"
          data-server-recording-chunks="{{ 'True' if server_recording_chunks_enabled else 'False' }}"
+         data-live-text="{{ 'True' if live_text_enabled else 'False' }}"
+         data-live-text-worklet="{{ url_for('static', filename='js/live-text-worklet.js', v=app_version) }}"
          data-microphone-disabled="{{ 'True' if microphone_disabled else 'False' }}"
          data-recording-max-hours="{{ recording_max_hours }}"
          data-remember-cookie-days="{{ remember_cookie_days }}"

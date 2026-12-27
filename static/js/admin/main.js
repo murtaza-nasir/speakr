@@ -1700,6 +1700,7 @@ window.AsrModels = AsrModels;
                             'asr_timeout_seconds',
                             'asr_async_jobs',
                             'match_speakers_across_chunks',
+                            'live_text',
                             'transcript_corrections',
                             'local_speaker_embeddings',
                             'login_max_failed_attempts',
@@ -2216,6 +2217,7 @@ window.AsrModels = AsrModels;
                         'meeting_calendar_enabled': 'adminDashboard.settings.meetingCalendarEnabledDesc',
                         'meeting_calendar_lead_seconds': 'adminDashboard.settings.meetingCalendarLeadSecondsDesc',
                         'enable_voice_identify': 'adminDashboard.settings.enableVoiceIdentifyDesc',
+                        'live_text': 'adminDashboard.settings.liveTextDesc',
                         'match_speakers_across_chunks': 'adminDashboard.settings.matchSpeakersAcrossChunksDesc',
                         'transcript_corrections': 'adminDashboard.settings.transcriptCorrectionsDesc',
                         'local_speaker_embeddings': 'adminDashboard.settings.localSpeakerEmbeddingsDesc'

@@ -68,6 +68,7 @@ from src.utils.mime import (served_media_mime, recording_media_response,
 from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
+from src.services.live_text import enabled as live_text_enabled
 from src.services.recording_filters import (
     needs_transcription_condition,
     needs_summary_condition,
@@ -1328,6 +1329,7 @@ def index(recording_id=None, label_name=None):
                          default_translation_language=default_translation_language,
                          is_team_admin=is_team_admin,
                          server_recording_chunks_enabled=server_recording_chunks_enabled,
+                         live_text_enabled=live_text_enabled(),
                          microphone_disabled=microphone_disabled,
                          recording_max_hours=recording_max_hours,
                          # How long the offline recorder's note lasts after

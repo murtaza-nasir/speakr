@@ -583,7 +583,8 @@
       "transcriptCorrectionsDesc": "Si está activado, las correcciones automáticas de la transcripción de una cuenta se aplican a sus grabaciones nuevas y a las que se vuelven a transcribir, y cada usuario puede editar las reglas en la página de la cuenta. Si está desactivado, las reglas guardadas se conservan y no se aplican.",
       "localSpeakerEmbeddingsDesc": "Si está activado, los embeddings de voz se calculan en este servidor para las grabaciones cuyo servicio de transcripción devuelve etiquetas de hablante sin embeddings. Los embeddings se usan para los perfiles de voz y para identificar a los hablantes entre fragmentos. Desactivado de forma predeterminada: un embedding de voz es un dato biométrico, y el ajuste se aplica a las grabaciones de todos los usuarios. Al desactivarlo, los embeddings y perfiles de voz existentes se conservan.",
       "meetingCalendarEnabledDesc": "Permite que quienes pueden enviar bots de reuniones conecten su calendario de Outlook, para que el bot se una solo a sus reuniones. Requiere el registro de la aplicación de Microsoft (MS_CALENDAR_*).",
-      "meetingCalendarLeadSecondsDesc": "Segundos antes del inicio de una reunión del calendario en que se envía su bot (0 a 600)."
+      "meetingCalendarLeadSecondsDesc": "Segundos antes del inicio de una reunión del calendario en que se envía su bot (0 a 600).",
+      "liveTextDesc": "Mostrar un borrador del texto hablado mientras se graba en el navegador. La grabación se transcribe en fragmentos cortos y otra vez completa después de subirla, por lo que el uso del servicio de transcripción aproximadamente se duplica."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",
@@ -5328,5 +5329,19 @@
       "connected": "Su calendario está conectado."
     }
   },
-  "recorderWords": "grabadora, grabador, grabación, grabacion, grabando"
+  "recorderWords": "grabadora, grabador, grabación, grabacion, grabando",
+  "liveText": {
+    "title": "Texto en vivo",
+    "view": "Notas o texto en vivo",
+    "show": "Mostrar texto en vivo",
+    "hide": "Ocultar",
+    "open": "Abrir texto en vivo",
+    "add": "Añadir a las notas",
+    "added": "Añadido a las notas",
+    "latest": "Texto más reciente",
+    "waiting": "El primer texto aparece tras 10 a 20 segundos de voz.",
+    "draft": "Borrador sin nombres de hablantes. Se sustituye por la transcripción completa después de la grabación.",
+    "behind": "El servicio de transcripción está ocupado. El texto en vivo lleva unos {{seconds}} segundos de retraso. La grabación no se ve afectada.",
+    "failed": "El texto en vivo no está disponible ahora. La grabación continúa."
+  }
 }

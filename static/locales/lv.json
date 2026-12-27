@@ -583,7 +583,8 @@
       "transcriptCorrectionsDesc": "Ja ieslēgts, konta automātiskie transkripta labojumi tiek piemēroti tā jaunajiem un atkārtoti transkribētajiem ierakstiem, un katrs lietotājs var rediģēt kārtulas konta lapā. Ja izslēgts, saglabātās kārtulas tiek paturētas, bet netiek piemērotas.",
       "localSpeakerEmbeddingsDesc": "Ja ieslēgts, balss iegulumi tiek aprēķināti šajā serverī ierakstiem, kuru transkripcijas pakalpojums atgriež runātāju apzīmējumus bez iegulumiem. Iegulumi tiek izmantoti balss profiliem un runātāju saskaņošanai starp daļām. Pēc noklusējuma izslēgts: balss iegulums ir biometriski dati, un iestatījums attiecas uz visu lietotāju ierakstiem. Pēc izslēgšanas esošie iegulumi un balss profili tiek saglabāti.",
       "meetingCalendarEnabledDesc": "Ļauj lietotājiem, kuri drīkst sūtīt sapulču robotus, pievienot savu Outlook kalendāru, lai robots pats pievienotos viņu sapulcēm. Nepieciešama Microsoft lietotnes reģistrācija (MS_CALENDAR_*).",
-      "meetingCalendarLeadSecondsDesc": "Sekundes pirms kalendāra sapulces sākuma, kad tiek nosūtīts tās robots (no 0 līdz 600)."
+      "meetingCalendarLeadSecondsDesc": "Sekundes pirms kalendāra sapulces sākuma, kad tiek nosūtīts tās robots (no 0 līdz 600).",
+      "liveTextDesc": "Rādīt runātā teksta melnrakstu, kamēr pārlūkā notiek ierakstīšana. Ieraksts tiek transkribēts īsās daļās un pēc augšupielādes vēlreiz pilnībā, tāpēc transkripcijas pakalpojuma lietojums aptuveni divkāršojas."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -5328,5 +5329,19 @@
       "connected": "Jūsu kalendārs ir pievienots."
     }
   },
-  "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta"
+  "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta",
+  "liveText": {
+    "title": "Tiešraides teksts",
+    "view": "Piezīmes vai tiešraides teksts",
+    "show": "Rādīt tiešraides tekstu",
+    "hide": "Paslēpt",
+    "open": "Atvērt tiešraides tekstu",
+    "add": "Pievienot piezīmēm",
+    "added": "Pievienots piezīmēm",
+    "latest": "Jaunākais teksts",
+    "waiting": "Pirmais teksts parādās pēc 10 līdz 20 sekundēm runas.",
+    "draft": "Melnraksts bez runātāju vārdiem. Pēc ieraksta to aizstāj pilnais transkripts.",
+    "behind": "Transkripcijas pakalpojums ir aizņemts. Tiešraides teksts kavējas par aptuveni {{seconds}} sekundēm. Ierakstu tas neietekmē.",
+    "failed": "Tiešraides teksts pašlaik nav pieejams. Ierakstīšana turpinās."
+  }
 }

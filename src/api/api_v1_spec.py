@@ -364,7 +364,7 @@ OPENAPI_SPEC = {
             "get": {
                 "tags": ["Live text"],
                 "summary": "Read the live text of a running recording",
-                "description": "Draft text without speakers. Pass next_since of the last answer as since to get only what is new. The text is removed when the recording is discarded, and at the latest a day after the recording ends; the full transcript is on the recording.",
+                "description": "Draft text without speakers. Pass next_since of the last answer as since to get only what is new. The text is removed when the recording is uploaded or discarded, and at the latest a day after the recording ends. The full transcript is then on the recording.",
                 "parameters": [
                     {"name": "live_id", "in": "path", "required": True, "schema": {"type": "string"}},
                     {"name": "since", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}}

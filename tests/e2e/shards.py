@@ -30,6 +30,7 @@ SECONDS = {
     "test_header_fixes_ui.py": 20,
     "test_i18n_payload_ui.py": 10,
     "test_keyboard_shortcuts_ui.py": 94,
+    "test_live_text_ui.py": 160,
     "test_llm_admin_ui.py": 21,
     "test_offline_recorder_ui.py": 317,
     "test_phone_layout_ui.py": 119,

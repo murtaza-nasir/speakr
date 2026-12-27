@@ -14,6 +14,7 @@ import {
 } from '../utils/platform.js';
 import { closeAudioContext, displayMediaConstraints, retryDisplayDifferently, stopStreams } from '../utils/audio-capture.js';
 import { createSilenceMonitor, rmsLevel, silenceDelayMs } from '../utils/silence-monitor.js';
+import { useLiveText } from './live-text.js';
 import { incognitoRecordingFromResponse, readIncognitoUploadResponse } from '../utils/incognito-upload.js';
 
 export function buildMicrophoneConstraints(deviceId = '', disableAudioProcessing = false) {
@@ -113,6 +114,18 @@ export function useAudio(state, utils) {
         const flag = source === 'system' ? systemSilent : micSilent;
         if (flag.value !== silent) flag.value = silent;
     };
+    const appData = document.getElementById('app')?.dataset || {};
+    const liveText = useLiveText({
+        enabled: appData.liveText === 'True',
+        workletUrl: appData.liveTextWorklet,
+        addToNotes: (text) => {
+            const notes = recordingNotes.value ? `${recordingNotes.value.trimEnd()}\n\n${text}\n` : `${text}\n`;
+            const editor = state.recordingMarkdownEditorInstance?.value;
+            if (editor) editor.value(notes);
+            recordingNotes.value = notes;
+            showToast((utils.t && utils.t('liveText.added')) || 'Added to the notes', 'fa-check', 2000);
+        },
+    });
     const pendingMicrophoneSelection = Vue.ref(null);
     let pendingMicrophoneSelectionResolver = null;
     let dismissedMicrophoneCandidateSignature = '';
@@ -1116,6 +1129,11 @@ export function useAudio(state, utils) {
             // smaller = finer crash recovery, larger = less server load.
             recorder.start(_recordingChunkMs());
             isRecording.value = true;
+            // An incognito recording is not sent anywhere while it runs, and a
+            // resumed one already has a part without live text.
+            if (!(incognitoMode && incognitoMode.value) && !resumeContext) {
+                liveText.begin({ context: audioContext.value, stream, language: asrLanguage.value });
+            }
             // Switch to recording view immediately so pending wake-lock/notification awaits don't block Safari rendering
             currentView.value = 'recording';
             // Dismiss the upload modal while the recording view is on
@@ -1221,6 +1239,7 @@ export function useAudio(state, utils) {
             return;
         }
         if (isPaused) isPaused.value = true;
+        liveText.pause(true);
         resetSilence();
         // The capture tracks stay live while paused, so freeze the level meter —
         // otherwise it would keep animating to incoming (unrecorded) audio.
@@ -1248,6 +1267,7 @@ export function useAudio(state, utils) {
             return;
         }
         if (isPaused) isPaused.value = false;
+        liveText.pause(false);
         resetSilence();
         drawVisualizers();  // restart the level meter
         showToast(
@@ -1261,6 +1281,7 @@ export function useAudio(state, utils) {
     const stopRecording = async () => {
         if (mediaRecorder.value && isRecording.value) {
             mediaRecorder.value.stop();
+            liveText.finish();
             isRecording.value = false;
             if (isPaused) isPaused.value = false;
             _detachVideoPreview();
@@ -1346,6 +1367,7 @@ export function useAudio(state, utils) {
                 const result = await ServerSessions.finalizeSession(serverSessionId, metadata);
                 showToast?.((utils.t && utils.t('toasts.recordingFinalized')) || 'Recording uploaded', 'fa-cloud-upload-alt');
 
+                liveText.discard();
                 // Tear down local state the same way the legacy path does.
                 if (audioBlobURL.value) URL.revokeObjectURL(audioBlobURL.value);
                 audioBlobURL.value = null;
@@ -1433,6 +1455,7 @@ export function useAudio(state, utils) {
         // recording opens a session of its own.
         if (serverSessionId) _resetServerSessionState();
 
+        liveText.discard();
         // Release the in-memory audio resources so the recording view does not
         // keep showing the old waveform, but DO NOT clear the IndexedDB session
         // (that happens only on upload success — see upload.js).
@@ -1684,6 +1707,7 @@ export function useAudio(state, utils) {
 
     // Discard recording
     const discardRecording = async () => {
+        liveText.discard();
         _clearVideoPreview();
         _stopPendingDisplayStream();
         _releaseAudioContext();
@@ -1970,6 +1994,7 @@ export function useAudio(state, utils) {
         pendingMicrophoneSelection,
         micSilent,
         systemSilent,
+        ...liveText.view,
         pauseRecording,
         resumeRecording,
         stopRecording,

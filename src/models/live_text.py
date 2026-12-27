@@ -1,9 +1,8 @@
 """The draft text of a recording that is still running.
 
 The recorder sends short pieces of sound while it records
-(src/api/live_text.py). The text of each piece is kept here until the full
-transcript replaces the draft, the recording is discarded, or a day has
-passed (src/services/live_text.py). The draft is not part of a recording: it
+(src/api/live_text.py). The text of each piece is kept here until the
+recording is uploaded or discarded, or a day has passed (src/services/live_text.py). The draft is not part of a recording: it
 is not searched, summarized, exported or shared.
 """
 

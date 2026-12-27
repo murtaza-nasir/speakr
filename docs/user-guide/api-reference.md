@@ -1178,6 +1178,59 @@ DELETE /api/v1/recordings/{id}
 
 ---
 
+## Live Text
+
+The draft text of a recording that is being made in the browser, when [live text](../admin-guide/system-settings.md#live-text) is enabled. You can read only your own recordings.
+
+### List Running Recordings
+
+```http
+GET /api/v1/live-text
+```
+
+**Scope:** `read`
+
+```json
+{
+  "live_texts": [
+    {"id": "0b9c2f2e-6a0e-4c0b-8a53-0f6f1c1f2a77", "started_at": "2026-12-26T15:00:04.120000Z"}
+  ]
+}
+```
+
+A recording without speech for 10 minutes is not listed until the next speech.
+
+### Read Live Text
+
+```http
+GET /api/v1/live-text/{id}?since=0
+```
+
+**Scope:** `read`
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `since` | integer | 0 | `next_since` from the previous answer. Only newer segments are returned. |
+
+```json
+{
+  "id": "0b9c2f2e-6a0e-4c0b-8a53-0f6f1c1f2a77",
+  "started_at": "2026-12-26T15:00:04.120000Z",
+  "ended": false,
+  "segments": [
+    {"id": 81, "start_time": 12.4, "end_time": 16.9, "text": "The printer contract ends in March."}
+  ],
+  "next_since": 81,
+  "has_more": false
+}
+```
+
+- `start_time` and `end_time` are seconds from the start of the recording. Pauses of the recording are not counted.
+- An answer has at most 1000 segments. When `has_more` is `true`, repeat the request with `next_since`.
+- `ended` is `true` when the recording has stopped.
+- `404` with `"code": "live_text_not_found"`: the recording was uploaded or discarded, or the text has expired. After an upload, read the [transcript](#get-transcript) of the recording.
+- New text arrives about every 8 to 16 seconds, so a request every 10 seconds is sufficient.
+
 ## Share Links
 
 ### Create or Reuse a Share Link

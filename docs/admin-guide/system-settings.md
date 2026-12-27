@@ -78,6 +78,15 @@ To find out which path a transcription took, see [WhisperX Asynchronous Jobs](..
 - The stage reported by the service is part of the job queue status. A progress fraction is stored on the processing job, as `progress_done` out of a `progress_total` of 100, only when the service does not mark it as estimated (`fraction_estimated`). An estimated fraction is written to the log and is not shown. See [Progress and Stage](../advanced/job-queue-system.md#6-progress-and-stage).
 - When a running transcription is canceled in the processing queue, the remote job is deleted from the service.
 
+## Live Text
+
+With the `live_text` setting (`LIVE_TEXT` in `.env`, default `false`), a draft of the spoken text is shown while a recording is made in the browser. For the view of the user, see [Live Text](../user-guide/recording.md#live-text).
+
+- **Transcription service.** The recording is cut at pauses into pieces of about 8 to 16 seconds, and each piece is transcribed with the default transcription model. Any configured service can be used. The full recording is transcribed again after the upload, so the use of the service is about doubled. With a paid service, both are charged, and both count toward the monthly transcription budget of the user.
+- **Load.** Pieces are transcribed outside the processing queue, at most two at a time in each worker process. The delay grows when a long recording is transcribed on the same GPU at the same time. A notice with the delay is then shown to the user.
+- **Storage.** The sound of a piece is not stored for live text. The text is stored in the database until the recording is uploaded or discarded, and for at most a day after the last piece.
+- **Exceptions.** Live text is not available in incognito mode, for a recording that is continued after a reload, on the offline recorder page and for meeting bots. The setting is without effect while `DISABLE_BROWSER_RECORDING` is on.
+
 ## Automatic Transcript Corrections
 
 Each user can keep a list of replacement rules under **Account > Prompt options > Automatic transcript corrections**. The rules of the recording owner are applied to a transcript after transcription and before the transcript is saved. The [user guide](../user-guide/settings.md#automatic-transcript-corrections) describes the rules.
@@ -421,6 +430,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `llm_max_retries` | `LLM_MAX_RETRIES` |
 | `llm_request_timeout` | `LLM_REQUEST_TIMEOUT` |
 | `llm_write_timeout` | `LLM_WRITE_TIMEOUT` |
+| `live_text` | `LIVE_TEXT` |
 | `local_speaker_embeddings` | `LOCAL_SPEAKER_EMBEDDINGS` |
 | `match_speakers_across_chunks` | `MATCH_SPEAKERS_ACROSS_CHUNKS` |
 | `max_attachment_size_mb` | `MAX_ATTACHMENT_SIZE_MB` |

@@ -1,9 +1,10 @@
 <!-- Recording View -->
-<div v-else-if="currentView === 'recording'" class="flex-1 flex flex-col p-2 md:p-8 bg-[var(--bg-primary)] min-h-0">
-    <div class="flex-1 flex flex-col max-w-4xl w-full mx-auto bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-primary)] min-h-0 overflow-hidden">
+<div v-else-if="currentView === 'recording'" class="flex-1 flex flex-col p-2 md:p-8 bg-[var(--bg-primary)] min-h-0"
+     :class="{ 'lt-on': isRecording && liveTextAvailable && liveTextShown }">
+    <div class="lt-card flex-1 flex flex-col max-w-4xl w-full mx-auto bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-primary)] min-h-0 overflow-hidden">
         <!-- Top: Visualizer and Status (Fixed) -->
-        <div class="flex-shrink-0 p-3 md:p-6 text-center bg-[var(--bg-tertiary)] border-b border-[var(--border-primary)]">
-            <div v-if="isRecording" class="w-full mx-auto mb-3 md:mb-4">
+        <div class="lt-top flex-shrink-0 p-3 md:p-6 text-center bg-[var(--bg-tertiary)] border-b border-[var(--border-primary)]">
+            <div v-if="isRecording" class="lt-meter w-full mx-auto mb-3 md:mb-4">
                 <!-- Live preview of the captured tab/window/screen when the
                      user opted into video recording (#303). The stream is
                      attached by audio.js (srcObject can't be template-bound). -->
@@ -75,9 +76,9 @@
                 </div>
             </div>
 
-            <div>
-                <div class="text-xl md:text-2xl font-mono text-[var(--text-accent)]">${formatTime(recordingTime)}</div>
-                <p class="text-xs md:text-sm text-[var(--text-muted)]">${ isRecording ? (isPaused ? t('recording.recordingPaused') : t('recording.recordingInProgress')) : t('recording.recordingFinished') }</p>
+            <div class="lt-status">
+                <div class="lt-time text-xl md:text-2xl font-mono text-[var(--text-accent)]">${formatTime(recordingTime)}</div>
+                <p class="text-xs md:text-sm text-[var(--text-muted)]" :class="{ 'lt-paused': isRecording && isPaused }">${ isRecording ? (isPaused ? t('recording.recordingPaused') : t('recording.recordingInProgress')) : t('recording.recordingFinished') }</p>
                 <!-- Real-time file size display -->
                 <div v-if="isRecording && estimatedFileSize > 0" class="mt-1.5">
                     <p class="text-xs text-[var(--text-muted)]">
@@ -119,7 +120,9 @@
 
             <!-- STATE 1: Recording in progress — notes fill space, no accordion -->
             <template v-if="isRecording">
-                <div class="flex-1 min-h-0 flex flex-col p-2 md:p-3">
+                {% include 'components/live-text-switch.html' %}
+                <div class="lt-body flex-1 min-h-0 flex flex-col" :data-tab="liveTextTab">
+                <div class="lt-notes flex-1 min-h-0 flex flex-col p-2 md:p-3">
                     <label for="recordingNotes" class="block text-sm font-medium text-[var(--text-secondary)] mb-1.5 flex-shrink-0">
                         <i class="fas fa-pencil-alt mr-1"></i>
                         ${ t('recording.notesMarkdownLabel') }
@@ -129,6 +132,8 @@
                                   class="w-full h-full bg-[var(--bg-input)] border border-[var(--border-secondary)] rounded-lg p-2 md:p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)] resize-none"
                                   :placeholder="t('form.notesPlaceholder')"></textarea>
                     </div>
+                </div>
+                {% include 'components/live-text-panel.html' %}
                 </div>
             </template>
 

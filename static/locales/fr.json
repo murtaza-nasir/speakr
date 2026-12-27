@@ -583,7 +583,8 @@
       "transcriptCorrectionsDesc": "Si activé, les corrections automatiques des transcriptions d'un compte sont appliquées à ses enregistrements nouveaux et retranscrits, et chaque utilisateur peut modifier les règles sur la page du compte. Si désactivé, les règles enregistrées sont conservées et ne sont pas appliquées.",
       "localSpeakerEmbeddingsDesc": "Si activé, les empreintes vocales sont calculées sur ce serveur pour les enregistrements dont le service de transcription renvoie des étiquettes de locuteur sans empreintes. Les empreintes servent aux profils vocaux et à la correspondance des locuteurs entre segments. Désactivé par défaut : une empreinte vocale est une donnée biométrique, et le réglage s'applique aux enregistrements de tous les utilisateurs. Après désactivation, les empreintes et les profils vocaux existants sont conservés.",
       "meetingCalendarEnabledDesc": "Les utilisateurs autorisés à envoyer des bots de réunion peuvent connecter leur calendrier Outlook, pour que le bot rejoigne leurs réunions de lui-même. Nécessite l’inscription d’application Microsoft (MS_CALENDAR_*).",
-      "meetingCalendarLeadSecondsDesc": "Secondes avant le début d’une réunion du calendrier auxquelles son bot est envoyé (0 à 600)."
+      "meetingCalendarLeadSecondsDesc": "Secondes avant le début d’une réunion du calendrier auxquelles son bot est envoyé (0 à 600).",
+      "liveTextDesc": "Afficher un brouillon du texte parlé pendant un enregistrement dans le navigateur. L'enregistrement est transcrit par courts extraits, puis une nouvelle fois en entier après l'envoi. L'utilisation du service de transcription est donc à peu près doublée."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -5328,5 +5329,19 @@
       "connected": "Votre calendrier est connecté."
     }
   },
-  "recorderWords": "enregistreur, enregistrement, enregistre"
+  "recorderWords": "enregistreur, enregistrement, enregistre",
+  "liveText": {
+    "title": "Texte en direct",
+    "view": "Notes ou texte en direct",
+    "show": "Afficher le texte en direct",
+    "hide": "Masquer",
+    "open": "Ouvrir le texte en direct",
+    "add": "Ajouter aux notes",
+    "added": "Ajouté aux notes",
+    "latest": "Texte le plus récent",
+    "waiting": "Le premier texte apparaît après 10 à 20 secondes de parole.",
+    "draft": "Brouillon sans noms des intervenants. Remplacé par la transcription complète après l'enregistrement.",
+    "behind": "Le service de transcription est occupé. Le texte en direct a environ {{seconds}} secondes de retard. L'enregistrement n'est pas affecté.",
+    "failed": "Le texte en direct n'est pas disponible pour le moment. L'enregistrement continue."
+  }
 }
