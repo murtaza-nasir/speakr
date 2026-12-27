@@ -1777,8 +1777,15 @@ def get_recordings_paginated():
                 'has_prev': has_prev
             }
         })
-        from src.services.recording_changes import WEB_CACHE_CONTROL, list_etag_response
-        return list_etag_response(response, total_count, cache_control=WEB_CACHE_CONTROL)
+        from src.services.recording_changes import WEB_CACHE_CONTROL, list_etag
+        params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
+        etag, matched = list_etag(getattr(current_user, 'id', None), params, total_count,
+                                  response.get_data(), request.headers.get('If-None-Match'))
+        if matched:
+            response = make_response('', 304)
+        response.headers['ETag'] = etag
+        response.headers['Cache-Control'] = WEB_CACHE_CONTROL
+        return response
 
     except Exception as e:
         current_app.logger.error(f"Error fetching paginated recordings: {e}")
@@ -2988,8 +2995,14 @@ def get_recording_detail(recording_id):
         rec_dict['has_group_tags'] = has_group_tags
 
         response = jsonify(rec_dict)
-        from src.services.recording_changes import WEB_CACHE_CONTROL, detail_etag_response
-        return detail_etag_response(response, 'r', recording_id, recording, cache_control=WEB_CACHE_CONTROL)
+        from src.services.recording_changes import WEB_CACHE_CONTROL, detail_etag
+        etag, matched = detail_etag('r', recording_id, recording, response.get_data(),
+                                    request.headers.get('If-None-Match'))
+        if matched:
+            response = make_response('', 304)
+        response.headers['ETag'] = etag
+        response.headers['Cache-Control'] = WEB_CACHE_CONTROL
+        return response
     except Exception as e:
         current_app.logger.error(f"Error fetching recording detail: {e}")
         return internal_error(e)

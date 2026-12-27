@@ -408,8 +408,8 @@ def updated_at_us(recording):
     return int((value - datetime(1970, 1, 1)).total_seconds() * 1_000_000)
 
 
-def etag_matches(request, etag):
-    header = request.headers.get('If-None-Match')
+def etag_matches(if_none_match, etag):
+    header = if_none_match
     if not header:
         return False
     if header.strip() == '*':
@@ -432,33 +432,27 @@ WEB_CACHE_CONTROL = 'private, no-store'
 API_CACHE_CONTROL = 'private, no-cache'
 
 
-def list_etag_response(response, total, cache_control=API_CACHE_CONTROL):
-    """Weak ETag and If-None-Match for a page of recordings.
+def list_etag(user_id, params, total, body, if_none_match):
+    """(weak ETag, matched) for a page of recordings.
 
     The tag holds the caller, every query parameter (page, per_page, sort,
     filters), the total and a hash of the page as sent, so a change to any
     recording on the page, to the page's order or to the number of matches
     gives a new tag. It is applied to the finished answer, after the scope,
     access and parameter checks: a refused request gets its error, never 304.
+    The route sets the ETag/Cache-Control headers, or answers 304 empty when
+    matched.
     """
     import hashlib
-    from flask import make_response, request
-    from flask_login import current_user
 
-    user_id = getattr(current_user, 'id', None)
-    params = '&'.join(f'{key}={value}' for key, value in sorted(request.args.items(multi=True)))
     key = hashlib.sha1(f'{user_id}|{params}|{total}'.encode('utf-8')).hexdigest()[:12]
-    digest = hashlib.sha1(response.get_data()).hexdigest()[:16]
+    digest = hashlib.sha1(body).hexdigest()[:16]
     etag = f'W/"rl{user_id}-{key}-{digest}"'
-    if etag_matches(request, etag):
-        response = make_response('', 304)
-    response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = cache_control
-    return response
+    return etag, etag_matches(if_none_match, etag)
 
 
-def detail_etag_response(response, prefix, recording_id, recording, cache_control=API_CACHE_CONTROL):
-    """Weak ETag and If-None-Match for a GET on one recording.
+def detail_etag(prefix, recording_id, recording, body, if_none_match):
+    """(weak ETag, matched) for a GET on one recording.
 
     The tag holds a prefix, the recording id, its updated_at and a hash of the
     body, so it also changes when something outside the recording changes the
@@ -466,15 +460,10 @@ def detail_etag_response(response, prefix, recording_id, recording, cache_contro
     suggestions). Apply it to the finished 200 answer after the access check.
     """
     import hashlib
-    from flask import make_response, request
 
-    digest = hashlib.sha1(response.get_data()).hexdigest()[:16]
+    digest = hashlib.sha1(body).hexdigest()[:16]
     etag = f'W/"{prefix}{recording_id}-{updated_at_us(recording) if recording else 0}-{digest}"'
-    if etag_matches(request, etag):
-        response = make_response('', 304)
-    response.headers['ETag'] = etag
-    response.headers['Cache-Control'] = cache_control
-    return response
+    return etag, etag_matches(if_none_match, etag)
 
 
 # Hot-applied System Settings (high priority) with environment fallback.
