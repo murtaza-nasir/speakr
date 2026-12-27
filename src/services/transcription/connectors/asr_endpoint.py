@@ -235,8 +235,8 @@ class ASREndpointConnector(BaseTranscriptionConnector):
             timeout = httpx.Timeout(
                 None,
                 connect=60.0,
-                read=float(LIVE_TIMEOUT_SECONDS if request.live else self.timeout),
-                write=float(LIVE_TIMEOUT_SECONDS if request.live else self.timeout),
+                read=float(self.timeout),
+                write=float(self.timeout),
                 pool=None
             )
 
@@ -988,8 +988,6 @@ CANCEL_TIMEOUT_SECONDS = 5.0
 POLL_MIN_SECONDS = 2.0
 POLL_MAX_SECONDS = 60.0
 POLL_DEFAULT_SECONDS = 10.0
-# The answer to a piece of live text is of no use after this time.
-LIVE_TIMEOUT_SECONDS = 60
 
 # Longest single wait on a busy answer (Retry-After) before the next submit.
 MAX_BUSY_WAIT_SECONDS = 600.0

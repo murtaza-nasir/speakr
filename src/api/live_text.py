@@ -15,12 +15,21 @@ from flask_login import current_user, login_required
 
 from src.database import db
 from src.services import live_text
+from src.utils.language import normalize_language_code
 from src.utils.localization import api_error
 from src.utils.request_body import json_object_body
 
 live_text_bp = Blueprint('live_text', __name__)
 FAILURE_STATUS = {'live_text_budget_used': 403, 'live_text_timeout': 504}
 MAX_NOTES_CHARS = 200_000
+
+
+@live_text_bp.url_value_preprocessor
+def _bound_piece(endpoint, values):
+    # A body sent in chunks has no Content-Length. Set before Flask-WTF can
+    # read the body (as in src/api/attachments.py).
+    if endpoint == 'live_text.add_live_text_piece':
+        request.max_content_length = live_text.MAX_PIECE_BYTES
 
 
 @live_text_bp.route('/live-text', methods=['POST'])
@@ -33,12 +42,9 @@ def start_live_text():
     language = data.get('language')
     if language is not None and not isinstance(language, str):
         return jsonify(api_error('field_must_be_string', field='language')), 400
-    language = (language or '').strip().lower()
-    if len(language) > 20:
-        return jsonify(api_error('field_too_long', field='language', max=20)), 400
     if not live_text.enabled():
         return jsonify(api_error('live_text_disabled')), 403
-    live = live_text.start(current_user, language=None if language in ('', 'auto') else language)
+    live = live_text.start(current_user, language=normalize_language_code(language))
     if live is None:
         return jsonify(api_error('live_text_too_many')), 409
     return jsonify({'id': live.id, 'max_piece_seconds': live_text.MAX_PIECE_SECONDS}), 201
@@ -69,7 +75,7 @@ def add_live_text_piece(live_id, number):
         return _text(live, live_text.segments_of(live, piece=number))
     data = request.get_data(cache=False)
     try:
-        seconds = live_text.read_piece(data)
+        data, seconds = live_text.read_piece(data)
     except live_text.PieceError:
         return jsonify(api_error('live_text_invalid_piece')), 400
     try:
@@ -141,6 +147,8 @@ def chat_live_text(live_id):
     live = live_text.owned(current_user, live_id)
     if live is None:
         return jsonify(api_error('live_text_not_found')), 404
+    if not live_text.enabled():
+        return jsonify(api_error('live_text_disabled')), 403
     question, message_error = checked_question(data.get('message'), api_error('no_message_provided'))
     if message_error:
         return jsonify(message_error), 400

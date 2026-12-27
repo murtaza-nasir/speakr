@@ -5,6 +5,7 @@ The service is a fake connector; the text of a piece is what it answers.
 
 import io
 import json
+import struct
 import threading
 import wave
 from datetime import datetime, timedelta
@@ -99,10 +100,11 @@ def test_a_piece_is_answered_with_its_text_at_its_place(world, service):
     assert request.live and request.diarize is False and request.language == "de"
 
 
-def test_auto_language_is_left_to_the_service(world, service):
+@pytest.mark.parametrize("sent, used", [("auto", None), ("", None), ("de-AT", "de"), ("en\nERROR x", None)])
+def test_only_a_known_language_is_sent_to_the_service(world, service, sent, used):
     client = client_of(world)
-    send(client, start(client, language="auto"))
-    assert service.requests[0].language is None
+    send(client, start(client, language=sent))
+    assert service.requests[0].language == used
 
 
 def test_text_without_segments_covers_the_piece(world, service):
@@ -167,6 +169,9 @@ def test_off(world, service, values):
     service.settings.update(values)
     assert client.post("/live-text", json={}).status_code == 403
     assert send(client, live).status_code == 403
+    assert client.post(f"/live-text/{live}/chat", json={"message": "What?"}).status_code == 403
+    token = {"Authorization": f"Bearer {world['tokens']['owner']}"}
+    assert app.test_client().get("/api/v1/live-text", headers=token).get_json() == {"live_texts": []}
     assert service.requests == []
 
 
@@ -327,12 +332,20 @@ def test_a_piece_is_given_up_after_the_limit_and_the_next_one_works(world, servi
         release.set()
 
 
+class Slow:
+    def is_alive(self):
+        return True
+
+
 def test_too_many_open_requests_are_not_joined_by_more(world, service):
     client = client_of(world)
     live = start(client)
-    with patch.object(live_text, "_given_up", {object() for _ in range(live_text.MAX_GIVEN_UP)}):
+    slow = {Slow() for _ in range(live_text.MAX_GIVEN_UP)}
+    with patch.object(live_text, "_given_up", slow):
         assert send(client, live).status_code == 503
-    assert service.requests == []
+        assert service.requests == []
+        next(iter(slow)).is_alive = lambda: False
+        assert send(client, live).status_code == 200, "an ended request still took a place"
 
 
 def test_a_polling_service_is_asked_often_and_not_for_long(world, service):
@@ -484,3 +497,117 @@ def test_only_pieces_are_free_of_the_request_limit():
     for path, free in (("/live-text/a/pieces/3", True), ("/live-text/a/chat", False), ("/live-text", False)):
         with app.test_request_context(path, method="POST"):
             assert bool(exempt_status_endpoints()) is free, request.path
+
+
+# --- sound that is not what it seems, and the load of one user ----------------------------------------
+
+def two_headers(rate=100, seconds=35):
+    """A WAV file with two format headers. Python reads the second (35 s),
+    ffmpeg the first (hours)."""
+    def chunk(name, body):
+        return name + struct.pack("<I", len(body)) + body
+    first = chunk(b"fmt ", struct.pack("<HHIIHH", 1, 1, rate, rate, 1, 8))
+    second = chunk(b"fmt ", struct.pack("<HHIIHH", 1, 1, 16000, 32000, 2, 16))
+    body = b"WAVE" + first + second + chunk(b"data", b"\0\0" * 16000 * seconds)
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+@pytest.mark.parametrize("data, seconds", [(two_headers(), 35), (wav(2) + b"x" * 500000, 2)], ids=["headers", "trailing"])
+def test_the_service_gets_only_the_sound_that_was_checked(world, service, data, seconds):
+    client = client_of(world)
+    assert send(client, start(client), data=data).status_code == 200
+    assert service.requests[0].audio_file.getvalue() == wav(seconds)
+
+
+def test_a_body_without_a_length_is_read_up_to_the_limit(world, service):
+    client = client_of(world)
+    live, body = start(client), io.BytesIO(wav() + b"x" * (3 * live_text.MAX_PIECE_BYTES))
+    client.post(f"/live-text/{live}/pieces/1?start_ms=0", input_stream=body, content_type="audio/wav",
+                headers={"Transfer-Encoding": "chunked"}, environ_overrides={"wsgi.input_terminated": True})
+    assert 0 < body.tell() <= live_text.MAX_PIECE_BYTES + 65536
+
+
+def test_one_piece_of_a_user_at_a_time(world, service):
+    client, other = client_of(world), client_of(world, "admin")
+    live, second, others = start(client), start(client), start(other)
+    answers = []
+
+    def meanwhile():
+        service.during = None
+        # In threads of their own: requests in one thread share the signed-in user.
+        for browser, text in ((client_of(world), live), (client_of(world), second), (other, others)):
+            thread = threading.Thread(target=lambda: answers.append(send(browser, text)))
+            thread.start()
+            thread.join()
+    service.during = meanwhile
+    assert send(client, live).status_code == 200
+    assert [a.status_code for a in answers] == [503, 503, 200]
+    assert send(client, second).status_code == 200
+
+
+@pytest.mark.parametrize("error", [None, RuntimeError("x")])
+def test_the_next_piece_is_accepted_after_any_result(world, service, error):
+    client = client_of(world)
+    live = start(client)
+    service.error = error
+    send(client, live)
+    with app.app_context():
+        assert db.session.get(LiveText, live).busy_until is None
+
+
+def test_a_claim_of_a_stopped_server_ends(world, service):
+    client = client_of(world)
+    live = start(client)
+    for minutes, status in ((1, 503), (-1, 200)):
+        with app.app_context():
+            db.session.get(LiveText, live).busy_until = datetime.utcnow() + timedelta(minutes=minutes)
+            db.session.commit()
+        assert send(client, live).status_code == status
+
+
+def test_few_requests_wait_for_a_place(world, service):
+    client = client_of(world)
+    live = start(client)
+    with patch.object(live_text, "_places", threading.BoundedSemaphore(1)) as places, \
+            patch.object(live_text, "WAIT_FOR_SLOT_SECONDS", 30):
+        places.acquire()
+        assert send(client, live).status_code == 503
+        places.release()
+        assert send(client, live).status_code == 200
+
+
+@pytest.mark.parametrize("length, counted", [(0.3, 1), (2.0, 2), (2.2, 3)])
+def test_a_short_piece_counts_as_a_second(world, service, length, counted):
+    from src.services.transcription_tracking import transcription_tracker
+    client = client_of(world)
+    with patch.object(transcription_tracker, "record_usage") as usage:
+        send(client, start(client), data=wav(length))
+    assert usage.call_args.kwargs["audio_duration_seconds"] == counted
+
+
+def test_a_piece_given_up_counts_toward_the_budget(world, service):
+    from src.services.transcription_tracking import transcription_tracker
+    client, release = client_of(world), threading.Event()
+    service.during = lambda: release.wait(20)
+    with patch.object(live_text, "PIECE_TIMEOUT_SECONDS", 0.2), patch.object(live_text, "_given_up", set()), \
+            patch.object(transcription_tracker, "record_usage") as usage:
+        assert send(client, start(client)).status_code == 504
+        release.set()
+    assert usage.call_count == 1
+
+
+def test_connectors_wait_no_longer_than_the_piece(world, service):
+    from src.services.transcription import base
+    seen = []
+
+    class Client:
+        def with_options(self, **options):
+            seen.append(options)
+            return self
+    service.client = shared = Client()
+    service.during = lambda: seen.append((base.effective_asr_timeout(1800), base.limited_timeout()["timeout"].read))
+    client = client_of(world)
+    assert send(client, start(client)).status_code == 200
+    most = live_text.PIECE_TIMEOUT_SECONDS
+    assert seen == [{"timeout": most, "max_retries": 0}, (most, most)]
+    assert service.client is shared and base.limited_timeout() == {} and base.answer_limit.get() is None

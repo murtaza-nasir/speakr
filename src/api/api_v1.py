@@ -4121,7 +4121,7 @@ def list_live_texts():
     from src.services import live_text
     from src.services.recording_changes import iso_z
     return jsonify({'live_texts': [{'id': live.id, 'started_at': iso_z(live.created_at)}
-                                   for live in live_text.running_of(current_user)]})
+                                   for live in (live_text.running_of(current_user) if live_text.enabled() else [])]})
 
 
 @api_v1_bp.route('/live-text/<string:live_id>', methods=['GET'])

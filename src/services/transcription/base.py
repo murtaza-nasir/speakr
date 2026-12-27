@@ -4,6 +4,7 @@ Base classes and data types for transcription connectors.
 
 import json
 import re
+from contextvars import ContextVar
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -92,11 +93,25 @@ PROBE_TIMEOUT_SECONDS = 10.0
 UPLOAD_WRITE_TIMEOUT_SECONDS = 1800.0
 
 
+# The most seconds an answer is waited for, while a piece of live text is
+# transcribed (src/services/live_text.py). None: no such limit.
+answer_limit: ContextVar[Optional[float]] = ContextVar('answer_limit', default=None)
+
+
+def limited_timeout() -> Dict[str, Any]:
+    """The timeout argument of a request through a shared httpx client, or
+    nothing when the timeout of the client applies."""
+    limit = answer_limit.get()
+    return {} if limit is None else {'timeout': httpx.Timeout(limit)}
+
+
 def effective_asr_timeout(config_timeout):
-    """Return the saved/env ``asr_timeout_seconds`` override, else *config_timeout*."""
+    """Return the saved/env ``asr_timeout_seconds`` override, else *config_timeout*, within ``answer_limit``."""
     from src.utils import system_settings
     value = system_settings.explicit('asr_timeout_seconds')
-    return config_timeout if value is None else value
+    value = config_timeout if value is None else value
+    limit = answer_limit.get()
+    return value if limit is None else min(float(value), limit)
 
 
 def upload_timeout(write: float = UPLOAD_WRITE_TIMEOUT_SECONDS, *, default: float = 60.0,

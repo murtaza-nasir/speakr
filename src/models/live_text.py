@@ -28,6 +28,8 @@ class LiveText(db.Model):
     voices = db.Column(db.Text, nullable=True)
     # JSON {label: name} of the labels that match a saved voice profile.
     speaker_names = db.Column(db.Text, nullable=True)
+    # A piece is at work until then (src/services/live_text.py).
+    busy_until = db.Column(db.DateTime, nullable=True)
     # Set when the recording stops.
     ended_at = db.Column(db.DateTime, nullable=True)
 

@@ -28,6 +28,7 @@ from ..base import (
     ProbeResult,
     probe_failure,
     probe_result_from_response,
+    limited_timeout,
     upload_timeout,
 )
 from ..exceptions import TranscriptionError, ConfigurationError, ProviderError
@@ -197,7 +198,7 @@ class VibeVoiceTranscriptionConnector(BaseTranscriptionConnector):
             }
 
             logger.info(f"Sending request to VibeVoice at {self.base_url} (duration={duration}s, model={effective_model})")
-            response = self.client.post('/v1/chat/completions', json=payload)
+            response = self.client.post('/v1/chat/completions', json=payload, **limited_timeout())
 
             if response.status_code != 200:
                 error_detail = response.text

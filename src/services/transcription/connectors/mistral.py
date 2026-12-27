@@ -23,6 +23,7 @@ from ..base import (
     ProbeResult,
     probe_failure,
     probe_result_from_response,
+    limited_timeout,
     upload_timeout,
 )
 from ..exceptions import TranscriptionError, ConfigurationError, ProviderError
@@ -163,6 +164,7 @@ class MistralTranscriptionConnector(BaseTranscriptionConnector):
             response = self.client.post(
                 '/v1/audio/transcriptions',
                 files=[file_tuple] + [(name, (None, value)) for name, value in fields],
+                **limited_timeout(),
             )
 
             if response.status_code != 200:

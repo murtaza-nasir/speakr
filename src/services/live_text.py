@@ -2,9 +2,9 @@
 
 A piece is a WAV file of a few seconds, cut by the recorder at a pause. The
 piece is transcribed in the request that brings it, outside the job queue, so
-it does not wait behind recordings. At most MAX_ACTIVE_PIECES pieces are
-transcribed at once in each worker process; a further one is refused after a
-short wait and sent again by the recorder.
+it does not wait behind recordings. One piece of a user is transcribed at a
+time, and at most MAX_ACTIVE_PIECES pieces in each worker process. A further
+one is refused and sent again by the recorder.
 
 The recording itself never depends on any of this.
 """
@@ -13,6 +13,7 @@ import copy
 import io
 import json
 import logging
+import math
 import threading
 import wave
 from datetime import datetime, timedelta
@@ -32,12 +33,18 @@ SAMPLE_RATE = 16000
 MAX_PIECE_BYTES = (MAX_PIECE_SECONDS + 1) * SAMPLE_RATE * 2
 MAX_START_MS = 24 * 3600 * 1000
 MAX_ACTIVE_PIECES = 2
+# So many more wait for a place. The request of a waiting piece holds a thread
+# of the web server, so the others are refused at once.
+MAX_WAITING_PIECES = 2
 WAIT_FOR_SLOT_SECONDS = 5
 # With any service, a piece is given up after this time. The request to the
 # service cannot be stopped; further pieces are refused while MAX_GIVEN_UP of
 # these requests are still open.
 PIECE_TIMEOUT_SECONDS = 60
 MAX_GIVEN_UP = 4
+# A piece of the user that is at work blocks the next one for at most this
+# time, for the case that the server is stopped meanwhile.
+BUSY_SECONDS = WAIT_FOR_SLOT_SECONDS + PIECE_TIMEOUT_SECONDS + 10
 POLL_SECONDS = 2
 # A voice with less speech in a piece gets no label.
 MIN_VOICE_SECONDS = 3
@@ -49,6 +56,7 @@ MAX_RUNNING_PER_USER = 3
 KEEP_HOURS = 24
 
 _slots = threading.BoundedSemaphore(MAX_ACTIVE_PIECES)
+_places = threading.BoundedSemaphore(MAX_ACTIVE_PIECES + MAX_WAITING_PIECES)
 _given_up = set()
 
 
@@ -61,7 +69,7 @@ class PieceTimeout(Exception):
 
 
 class ServiceBusy(Exception):
-    """All places for live pieces are taken."""
+    """All places for live pieces are taken, or a piece of the user is at work."""
 
 
 def enabled():
@@ -95,20 +103,30 @@ def start(user, language=None):
 
 
 def read_piece(data):
-    """The length of a piece in seconds. Raises PieceError."""
+    """(WAV file, seconds) of a piece. Raises PieceError.
+
+    The file is written again from the sound that was checked. In a file with
+    two format headers, another program can find hours of sound."""
     try:
         with wave.open(io.BytesIO(data)) as wav:
             if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, SAMPLE_RATE):
                 raise PieceError('not mono 16-bit 16 kHz')
             seconds = wav.getnframes() / SAMPLE_RATE
             # The header can name more frames than the file has.
-            if len(wav.readframes(wav.getnframes())) != wav.getnframes() * 2:
+            frames = wav.readframes(wav.getnframes())
+            if len(frames) != wav.getnframes() * 2:
                 raise PieceError('cut short')
     except (wave.Error, EOFError) as e:
         raise PieceError(str(e)) from e
     if not 0 < seconds <= MAX_PIECE_SECONDS:
         raise PieceError('length')
-    return seconds
+    out = io.BytesIO()
+    with wave.open(out, 'wb') as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SAMPLE_RATE)
+        wav.writeframes(frames)
+    return out.getvalue(), seconds
 
 
 def segments_of(live, piece=None, after=0):
@@ -125,11 +143,44 @@ def add_piece(live, number, data, seconds, start_ms):
     Raises ServiceBusy, PieceTimeout, or the error of the connector. No
     database connection is held while the service works on the piece.
     """
+    live_id, user_id = live.id, live.user_id
+    if not _claim_user(live_id, user_id):
+        raise ServiceBusy()
+    try:
+        return _add_piece(live_id, number, data, seconds, start_ms)
+    finally:
+        db.session.rollback()
+        LiveText.query.filter(LiveText.id == live_id).update({'busy_until': None}, synchronize_session=False)
+        db.session.commit()
+
+
+def _claim_user(live_id, user_id):
+    """Whether no other piece of the user is at work, in any worker process.
+    Each request writes its own claim first and then looks for others, so of
+    two at the same moment at most one goes on."""
+    now = datetime.utcnow()
+    mine = LiveText.query.filter(LiveText.id == live_id, db.or_(
+        LiveText.busy_until.is_(None), LiveText.busy_until < now)).update(
+        {'busy_until': now + timedelta(seconds=BUSY_SECONDS)}, synchronize_session=False)
+    db.session.commit()
+    if not mine:
+        return False
+    if LiveText.query.filter(LiveText.user_id == user_id, LiveText.id != live_id, LiveText.busy_until >= now).first():
+        LiveText.query.filter(LiveText.id == live_id).update({'busy_until': None}, synchronize_session=False)
+        db.session.commit()
+        return False
+    return True
+
+
+def _add_piece(live_id, number, data, seconds, start_ms):
     from src.services import asr_config, budget
     from src.services.transcription import TranscriptionRequest
     from src.services.transcription.exceptions import TranscriptionNotConfigured
 
-    live_id, user_id, language = live.id, live.user_id, live.language
+    live = LiveText.query.filter_by(id=live_id).first()
+    if live is None:
+        return None
+    user_id, language = live.user_id, live.language
     budget.enforce_budget(user_id, budget.TRANSCRIPTION)
     connector, model = asr_config.resolve_default()
     if connector is None:
@@ -138,24 +189,32 @@ def add_piece(live, number, data, seconds, start_ms):
     with_speakers = has_voices(connector)
     db.session.commit()
 
-    response = _transcribe(connector, TranscriptionRequest(
-        audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=language,
-        diarize=with_speakers, model=(model or None) if saved_default else None, live=True))
+    try:
+        response = _transcribe(connector, TranscriptionRequest(
+            audio_file=io.BytesIO(data), filename='live.wav', mime_type='audio/wav', language=language,
+            diarize=with_speakers, model=(model or None) if saved_default else None, live=True))
+    except PieceTimeout:
+        # The service has the sound and can charge for it.
+        _count_usage(user_id, connector, model, seconds)
+        raise
+    _count_usage(user_id, connector, model, seconds)
+
+    # Before the claim: the comparison with the voice profiles takes a while,
+    # and the claim locks the database for others (SQLite).
+    labels, voices = _label_voices(live_id, response) if with_speakers else ({}, {})
 
     # The recording can be discarded while the service works on the piece.
     # The number is claimed in one statement, so a piece sent twice at the
     # same time is stored once.
     claimed = LiveText.query.filter(LiveText.id == live_id, LiveText.piece_count < number).update(
-        {'piece_count': number, 'last_seen_at': datetime.utcnow()}, synchronize_session=False)
+        {'piece_count': number, 'last_seen_at': datetime.utcnow(), **voices}, synchronize_session=False)
     rows = []
     if claimed:
-        labels = _label_voices(live_id, response) if with_speakers else {}
         rows = [LiveTextSegment(live_text_id=live_id, piece=number, start_ms=start_ms + begin,
                                 end_ms=start_ms + end, speaker=labels.get(speaker), text=text)
                 for begin, end, speaker, text in _texts(response, round(seconds * 1000))]
         db.session.add_all(rows)
     db.session.commit()
-    _count_usage(user_id, connector, model, seconds)
     return rows if claimed else None
 
 
@@ -170,8 +229,24 @@ def has_voices(connector):
 
 def _transcribe(connector, request):
     """The answer of the service, within PIECE_TIMEOUT_SECONDS."""
-    if len(_given_up) >= MAX_GIVEN_UP or not _slots.acquire(timeout=WAIT_FOR_SLOT_SECONDS):
+    for thread in list(_given_up):
+        if not thread.is_alive():
+            _given_up.discard(thread)
+    if len(_given_up) >= MAX_GIVEN_UP or not _places.acquire(blocking=False):
         raise ServiceBusy()
+    try:
+        if not _slots.acquire(timeout=WAIT_FOR_SLOT_SECONDS):
+            raise ServiceBusy()
+        try:
+            return _ask(connector, request)
+        finally:
+            _slots.release()
+    finally:
+        _places.release()
+
+
+def _ask(connector, request):
+    from src.services.transcription.base import answer_limit
     app, result = current_app._get_current_object(), {}
     # A service with submit and poll: asked more often, and not for longer
     # than the piece is waited for.
@@ -180,40 +255,39 @@ def _transcribe(connector, request):
         value = vars(connector).get(name)
         if isinstance(value, (int, float)):
             setattr(connector, name, min(value, most))
+    # The client of the OpenAI library waits for minutes and asks again.
+    if hasattr(getattr(connector, 'client', None), 'with_options'):
+        connector.client = connector.client.with_options(timeout=PIECE_TIMEOUT_SECONDS, max_retries=0)
 
     def work():
+        answer_limit.set(PIECE_TIMEOUT_SECONDS)
         try:
             with app.app_context():
                 result['response'] = connector.transcribe(request)
         except Exception as e:
             result['error'] = e
-        finally:
-            _given_up.discard(threading.current_thread())
 
     thread = threading.Thread(target=work, name='live-text-piece', daemon=True)
-    try:
-        thread.start()
-        thread.join(PIECE_TIMEOUT_SECONDS)
-        if thread.is_alive():
-            _given_up.add(thread)
-            if not thread.is_alive():
-                _given_up.discard(thread)
-            raise PieceTimeout()
-    finally:
-        _slots.release()
+    thread.start()
+    thread.join(PIECE_TIMEOUT_SECONDS)
+    if thread.is_alive():
+        _given_up.add(thread)
+        raise PieceTimeout()
     if 'error' in result:
         raise result['error']
     return result['response']
 
 
 def _label_voices(live_id, response):
-    """{label of the service: label of this live text} for the voices of a
-    piece. The voices heard so far, and the names of saved voice profiles,
-    are updated on the live text."""
+    """({label of the service: label of this live text}, columns to store) for
+    the voices of a piece. The columns are the voices heard so far and the
+    names of saved voice profiles."""
     from src.services import voice_profiles
     from src.services.speaker_embedding_matcher import apply_auto_speaker_labels
 
     live = LiveText.query.filter_by(id=live_id).populate_existing().first()
+    if live is None:
+        return {}, {}
     seconds = voice_profiles.speech_seconds_by_label(getattr(response, 'segments', None)) or {}
     known = json.loads(live.voices) if live.voices else {}
     space = voice_profiles.current_space_id()
@@ -232,16 +306,16 @@ def _label_voices(live_id, response):
         voice['sum'] = [round(a + float(b) * seconds[label], 5) for a, b in zip(voice['sum'], vector)]
         voice['seconds'] = round(voice['seconds'] + seconds[label], 1)
         labels[label] = name
+    columns = {}
     if labels:
-        live.voices = json.dumps(known)
         # The rule and the user's setting of a finished recording.
         names = apply_auto_speaker_labels(SimpleNamespace(
             speaker_embeddings={label: voice['sum'] for label, voice in known.items()},
             speaker_embeddings_space_id=space,
             transcription=json.dumps([{'speaker': label, 'start_time': 0, 'end_time': voice['seconds']}
                                       for label, voice in known.items()])), live.user)
-        live.speaker_names = json.dumps(names) if names else None
-    return labels
+        columns = {'voices': json.dumps(known), 'speaker_names': json.dumps(names) if names else None}
+    return labels, columns
 
 
 def names_of(live):
@@ -271,7 +345,7 @@ def _count_usage(user_id, connector, model, seconds):
     from src.services.transcription_tracking import transcription_tracker
     name = getattr(connector, 'PROVIDER_NAME', None) or type(connector).__name__
     transcription_tracker.record_usage(user_id=user_id, connector_type=name,
-                                       audio_duration_seconds=round(seconds),
+                                       audio_duration_seconds=math.ceil(seconds),
                                        model_name=model or getattr(connector, 'model', None) or name)
 
 
