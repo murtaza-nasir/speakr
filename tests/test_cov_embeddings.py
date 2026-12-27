@@ -299,10 +299,14 @@ def test_get_embedding_model_none_in_api_mode_even_with_local_lib(api_emb):
 def test_get_api_client_initialises_and_caches(api_emb):
     fake_client = MagicMock()
     fake_openai = MagicMock(return_value=fake_client)
-    fake_llm = MagicMock(llm_timeout=30, LLM_MAX_RETRIES=2, http_client_no_proxy=None)
+    fake_llm_config = MagicMock(
+        llm_timeout=MagicMock(return_value=30),
+        runtime_settings=MagicMock(return_value=MagicMock(max_retries=2)),
+        HTTP_CLIENT=None,
+    )
     with app.app_context():
         with patch.dict("sys.modules", {"openai": MagicMock(OpenAI=fake_openai),
-                                          "src.services.llm": fake_llm}):
+                                          "src.services.llm_config": fake_llm_config}):
             c1 = api_emb.get_embedding_api_client()
             c2 = api_emb.get_embedding_api_client()
     assert c1 is fake_client
@@ -314,7 +318,7 @@ def test_get_api_client_handles_init_failure(api_emb):
     boom = MagicMock(side_effect=RuntimeError("boom"))
     with app.app_context():
         with patch.dict("sys.modules", {"openai": MagicMock(OpenAI=boom),
-                                          "src.services.llm": MagicMock()}):
+                                          "src.services.llm_config": MagicMock()}):
             assert api_emb.get_embedding_api_client() is None
 
 
