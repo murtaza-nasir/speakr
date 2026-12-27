@@ -19,11 +19,13 @@ import httpx
 import openai
 import pytest
 
+from src.audio_chunking import AudioChunkingService
 from src.services.transcription.base import TranscriptionCapability, TranscriptionRequest
 from src.services.transcription.connectors import openai_whisper
 from src.services.transcription.connectors.openai_whisper import OpenAIWhisperConnector
 from src.services.transcription.exceptions import TranscriptionError
 from src.services.transcription.registry import ConnectorRegistry
+from src.utils.audio_conversion import get_supported_codecs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AUDIO = b"RIFF-not-really-audio"
@@ -438,17 +440,19 @@ CATALOG = {"object": "list", "data": [
 
 HOSTS = [
     ("https://openrouter.ai/api/v1", True),
+    ("https://api.trustedrouter.com/v1", True),
     ("https://OpenRouter.ai/api/v1/", True),
     ("https://eu.openrouter.ai/api/v1", True),
     ("https://notopenrouter.ai/api/v1", False),
     ("https://openrouter.ai.example.test/api/v1", False),
+    ("https://nottrustedrouter.com/v1", False),
     ("https://api.groq.com/openai/v1", False),
     ("http://localhost:8000/openrouter.ai/v1", False),
 ]
 
 
-@pytest.mark.parametrize("base_url,is_openrouter", HOSTS)
-def test_only_openrouter_is_asked_for_its_transcription_models(base_url, is_openrouter):
+@pytest.mark.parametrize("base_url,is_gateway", HOSTS)
+def test_only_the_gateways_are_asked_for_their_transcription_models(base_url, is_gateway):
     provider = Provider(CATALOG)
 
     whisper = connector(provider, base_url=base_url)
@@ -456,7 +460,7 @@ def test_only_openrouter_is_asked_for_its_transcription_models(base_url, is_open
 
     query = dict(provider.last.url.params)
     assert provider.last.url.path.endswith("/models")
-    if is_openrouter:
+    if is_gateway:
         assert query == {"output_modalities": "transcription"}
         assert [m["id"] for m in models] == ["openai/gpt-4o-transcribe", "openai/whisper-large-v3"]
         assert whisper.MODEL_FILTERS == ()
@@ -466,8 +470,8 @@ def test_only_openrouter_is_asked_for_its_transcription_models(base_url, is_open
         assert whisper.MODEL_FILTERS == ("whisper",)
 
 
-@pytest.mark.parametrize("base_url,is_openrouter", HOSTS + [(None, False)])
-def test_the_connection_test_uses_the_same_query(monkeypatch, base_url, is_openrouter):
+@pytest.mark.parametrize("base_url,is_gateway", HOSTS + [(None, False)])
+def test_the_connection_test_uses_the_same_query(monkeypatch, base_url, is_gateway):
     calls = []
 
     def get(url, **kwargs):
@@ -480,7 +484,7 @@ def test_the_connection_test_uses_the_same_query(monkeypatch, base_url, is_openr
     url, kwargs = calls[0]
     assert result.ok and len(result.models) == 2
     assert url == (base_url or "https://api.openai.com/v1").rstrip("/") + "/models"
-    if is_openrouter:
+    if is_gateway:
         assert kwargs["params"] == {"output_modalities": "transcription"}
     else:
         assert "params" not in kwargs
@@ -506,6 +510,66 @@ def test_the_file_size_setting_reaches_the_specifications():
 @pytest.mark.parametrize("value", [None, "", 0, -1, "junk", True])
 def test_an_unusable_file_size_setting_keeps_25_mb(value):
     assert connector(Provider(PLAIN), max_file_size_mb=value).specifications.max_file_size_bytes == 25 * 1024 * 1024
+
+
+# --------------------------------------------------------------------------- #
+# The limits of TrustedRouter
+# --------------------------------------------------------------------------- #
+
+TRUSTEDROUTER = "https://api.trustedrouter.com/v1"
+
+
+def test_the_limits_of_trustedrouter_reach_the_specifications():
+    specs = connector(Provider(PLAIN), base_url=TRUSTEDROUTER).specifications
+
+    assert (specs.max_file_size_bytes, specs.max_duration_seconds) == (7 * 1024 * 1024, 600)
+    assert specs.handles_chunking_internally is False
+    # what is left of the codecs Speakr sends unconverted
+    assert get_supported_codecs(connector_specs=specs) == {"mp3", "pcm_s16le"}
+    # the class, and with it every other endpoint, keeps the limits of the Whisper API
+    assert OpenAIWhisperConnector.SPECIFICATIONS.max_file_size_bytes == 25 * 1024 * 1024
+    assert OpenAIWhisperConnector.SPECIFICATIONS.max_duration_seconds is None
+
+
+@pytest.mark.parametrize("setting,megabytes", [(25, 7), (80, 7), (4, 4), (None, 7)])
+def test_the_file_size_setting_only_lowers_the_limit_of_trustedrouter(setting, megabytes):
+    whisper = connector(Provider(PLAIN), base_url=TRUSTEDROUTER, max_file_size_mb=setting)
+    assert whisper.specifications.max_file_size_bytes == megabytes * 1024 * 1024
+
+
+@pytest.mark.parametrize("minutes,kilobits", [(9, 64), (61, 64), (61, 320)])
+def test_no_chunk_for_trustedrouter_is_above_its_limits(monkeypatch, minutes, kilobits):
+    for name in ("CHUNK_LIMIT", "CHUNK_SIZE_MB", "ENABLE_CHUNKING"):
+        monkeypatch.delenv(name, raising=False)
+    specs = connector(Provider(PLAIN), base_url=TRUSTEDROUTER).specifications
+    seconds = minutes * 60
+
+    chunks, chunk_seconds = AudioChunkingService().calculate_optimal_chunking(
+        seconds * kilobits * 125, seconds, specs)
+
+    sent = chunk_seconds + 3  # the overlap with the next chunk
+    assert chunks * chunk_seconds == pytest.approx(seconds)
+    assert sent * kilobits * 125 < 7 * 1024 * 1024
+    assert sent * 48000 * 2 < 24_000_000, "too long for an MP3 with 48 kHz"
+
+
+def test_a_model_at_trustedrouter_labels_speakers_with_the_same_options():
+    provider = Provider(SEGMENT_SPEAKERS)
+
+    result = connector(provider, base_url=TRUSTEDROUTER, diarize=True, hotwords_as_keyterms=True,
+                       model="mistralai/voxtral-mini-transcribe-3").transcribe(
+        request(diarize=True, hotwords="Speakr"))
+
+    assert provider.last.url == f"{TRUSTEDROUTER}/audio/transcriptions"
+    assert sorted(provider.parts()) == [
+        ("diarize", "true"), ("keyterms[]", "Speakr"),
+        ("model", "mistralai/voxtral-mini-transcribe-3"), ("response_format", "verbose_json")]
+    assert result.speakers == ["SPEAKER_00", "SPEAKER_01"]
+
+
+def test_trustedrouter_is_told_the_name_of_the_app():
+    client = OpenAIWhisperConnector({"api_key": "sk-test", "base_url": TRUSTEDROUTER}).client
+    assert client._client.headers["X-Title"] == "Speakr - AI Audio Transcription"
 
 
 # --------------------------------------------------------------------------- #
@@ -543,12 +607,12 @@ def test_the_form_has_an_english_label_for_every_option():
 
 def test_there_is_one_connector_for_openai_compatible_endpoints():
     """Decision of #717: endpoints with an OpenAI-style /audio/transcriptions
-    (OpenRouter, Groq, LiteLLM) are served by the openai_whisper connector and
+    (OpenRouter, TrustedRouter, Groq, LiteLLM) are served by the openai_whisper connector and
     its options. A second generic connector would repeat it, so none is
     registered. Extend openai_whisper instead of adding one."""
     names = {item["name"] for item in ConnectorRegistry().list_connectors()}
     assert "openai_whisper" in names
-    generic = {name for name in names if "compatible" in name or name in ("openai", "openrouter")}
+    generic = {name for name in names if "compatible" in name or name in ("openai", "openrouter", "trustedrouter")}
     assert not generic, f"second generic OpenAI-compatible connector registered: {sorted(generic)}"
     assert not os.path.exists(os.path.join(
         ROOT, "src", "services", "transcription", "connectors", "openai_compatible.py"))

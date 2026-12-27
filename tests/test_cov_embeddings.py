@@ -471,11 +471,13 @@ def test_api_embed_exhausts_retries_returns_empty(api_emb):
     assert client.embeddings.create.call_count == 3  # max attempts
 
 
-def test_api_embed_records_token_usage(api_emb):
+@pytest.mark.parametrize("extra", [{"cost": 0.0001}, {"total_cost_microdollars": 100}],
+                         ids=["openrouter", "trustedrouter"])
+def test_api_embed_records_token_usage(api_emb, extra):
     resp = MagicMock()
     resp.data = [MagicMock(embedding=[1.0, 2.0])]
     usage = MagicMock()
-    usage.model_extra = {"cost": 0.0001}
+    usage.model_extra = extra
     usage.prompt_tokens = 11
     usage.total_tokens = 11
     resp.usage = usage

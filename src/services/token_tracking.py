@@ -61,7 +61,7 @@ class TokenTracker:
             completion_tokens: Number of output tokens
             total_tokens: Total tokens (prompt + completion)
             model_name: Name of the model used
-            cost: API cost if available (e.g., from OpenRouter)
+            cost: API cost if available (e.g., from OpenRouter or TrustedRouter)
             cached_tokens: Prompt tokens served from a prefix cache (cache reads)
             cache_write_tokens: Prompt tokens written into the cache on this call
         """

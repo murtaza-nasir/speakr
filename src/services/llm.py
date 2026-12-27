@@ -25,6 +25,7 @@ from src.services.assistant_events import sse
 from src.services.system_message_fold import fold_system_messages, has_later_system_message
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
+from src.utils.gateways import reported_cost
 
 
 def extract_cache_tokens(usage):
@@ -396,7 +397,7 @@ def _run_completion(client, settings, messages, *, temperature, response_format,
                     completion_tokens=response.usage.completion_tokens,
                     total_tokens=response.usage.total_tokens,
                     model_name=model_name,
-                    cost=getattr(response.usage, 'cost', None),
+                    cost=reported_cost(response.usage),
                     cached_tokens=cached_tokens,
                     cache_write_tokens=cache_write_tokens
                 )
@@ -623,7 +624,7 @@ def record_stream_usage(usage, user_id, operation_type, model_name=None):
             total_tokens=total_tokens if total_tokens is not None
             else (prompt_tokens or 0) + (completion_tokens or 0),
             model_name=model_name or _cfg('TEXT_MODEL_NAME'),
-            cost=count('cost'),
+            cost=reported_cost(usage),
             cached_tokens=cached_tokens,
             cache_write_tokens=cache_write_tokens)
     except Exception as e:
@@ -669,7 +670,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
                             completion_tokens=chunk.usage.completion_tokens,
                             total_tokens=chunk.usage.total_tokens,
                             model_name=model_name or _cfg('TEXT_MODEL_NAME'),
-                            cost=getattr(chunk.usage, 'cost', None),
+                            cost=reported_cost(chunk.usage),
                             cached_tokens=cached_tokens,
                             cache_write_tokens=cache_write_tokens
                         )
@@ -681,7 +682,7 @@ def process_streaming_with_thinking(stream, user_id=None, operation_type=None, m
                         completion_tokens=chunk.usage.completion_tokens,
                         total_tokens=chunk.usage.total_tokens,
                         model_name=model_name or _cfg('TEXT_MODEL_NAME'),
-                        cost=getattr(chunk.usage, 'cost', None),
+                        cost=reported_cost(chunk.usage),
                         cached_tokens=cached_tokens,
                         cache_write_tokens=cache_write_tokens
                     )

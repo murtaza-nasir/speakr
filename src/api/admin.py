@@ -40,6 +40,7 @@ from src.auth.permissions import CREATE_GROUPS, set_user_grant, user_has_grant
 from src.config import settings_spec
 from src.config.startup import get_file_monitor_functions
 from src.utils.error_text import describe_error
+from src.utils.gateways import is_trustedrouter
 
 # Create blueprint
 admin_bp = Blueprint('admin', __name__)
@@ -1955,7 +1956,10 @@ def _ask_provider_for_models(base_url, api_key):
     headers = {'Accept': 'application/json'}
     if api_key:
         headers['Authorization'] = f'Bearer {api_key}'
-    response = httpx.get(f'{base_url}/models', headers=headers, timeout=20.0)
+    # TrustedRouter lists embedding, image and audio models as well; only text
+    # models can serve a role.
+    options = {'params': {'output_modalities': 'text'}} if is_trustedrouter(base_url) else {}
+    response = httpx.get(f'{base_url}/models', headers=headers, timeout=20.0, **options)
     response.raise_for_status()
     body = response.json()
     if not isinstance(body, dict):

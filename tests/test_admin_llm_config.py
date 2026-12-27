@@ -401,6 +401,28 @@ def test_discovery_proxies_to_the_provider(admin_client, monkeypatch):
     assert 'provider-key' not in json.dumps(body)
 
 
+@pytest.mark.parametrize('base_url, params', [
+    ('https://api.trustedrouter.com/v1', {'output_modalities': 'text'}),
+    ('https://openrouter.ai/api/v1', None),
+    ('http://provider.lan/v1', None),
+])
+def test_trustedrouter_is_asked_for_its_text_models_only(admin_client, monkeypatch, base_url, params):
+    """Its listing also holds embedding, image and audio models."""
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        # A row as TrustedRouter lists it: there is no owned_by field.
+        return _Response({'data': [{'id': 'deepseek/deepseek-v4-flash', 'context_length': 1048576}]})
+
+    monkeypatch.setattr(admin_api.httpx, 'get', fake_get)
+    body = admin_client.post('/admin/llm-config/test', json={'base_url': base_url}).get_json()
+
+    assert body['models'] == [{'id': 'deepseek/deepseek-v4-flash', 'owned_by': None}]
+    assert calls[0][0] == f'{base_url}/models'
+    assert calls[0][1].get('params') == params
+
+
 @pytest.mark.parametrize(
     'api_key', [None, '', llm_config.MASKED_API_KEY],
     ids=['omitted', 'empty', 'masked'])

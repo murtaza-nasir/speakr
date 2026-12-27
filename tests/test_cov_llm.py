@@ -330,6 +330,28 @@ def test_call_llm_completion_records_usage(monkeypatch):
     assert rec_kwargs["cache_write_tokens"] == 0
 
 
+@pytest.mark.parametrize('fields, cost', [
+    ({'cost': 0.002}, 0.002),
+    ({'cost': 0}, 0),
+    ({'cost_microdollars': 1500, 'total_cost_microdollars': 1700}, 0.0017),
+    ({'cost_microdollars': 1500}, 0.0015),
+    ({'total_cost_microdollars': 0}, 0),
+    ({}, None),
+])
+def test_the_reported_cost_is_recorded_in_usd(monkeypatch, fields, cost):
+    """OpenRouter reports `cost` in USD, TrustedRouter whole microdollars."""
+    usage = make_usage()
+    vars(usage).update(fields)
+    install_client(monkeypatch, return_value=make_completion("ok", usage=usage))
+    monkeypatch.setattr(llm, "TEXT_MODEL_API_KEY", "test-key")
+    fake_tracker = MagicMock()
+    fake_tracker.check_budget.return_value = (True, 50.0, None)
+    with _tracker(fake_tracker):
+        call_llm_completion([{"role": "user", "content": "q"}], user_id=99002, operation_type="summarization")
+        llm.record_stream_usage(vars(usage), 99002, "chat", model_name="m")
+    assert [call.kwargs["cost"] for call in fake_tracker.record_usage.call_args_list] == [cost, cost]
+
+
 def test_call_llm_completion_records_cache_tokens(monkeypatch):
     """When the provider reports prefix-cache reads/writes, they reach the
     tracker so the admin dashboard can show them."""

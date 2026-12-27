@@ -1,7 +1,7 @@
 """
 OpenAI Whisper API connector (whisper-1 model), also used for every other
 endpoint with an OpenAI-style `POST {base_url}/audio/transcriptions`, such as
-OpenRouter, Groq or a LiteLLM proxy.
+OpenRouter, TrustedRouter, Groq or a LiteLLM proxy.
 
 Without options the request and the result are those of the Whisper API:
 `file`, `model` and the optional `language`, `prompt` and `temperature`, and
@@ -28,7 +28,6 @@ import logging
 import httpx
 from openai import APIStatusError, OpenAI
 from typing import Dict, Any, List, Optional, Set
-from urllib.parse import urlparse
 
 from ..base import (
     BaseTranscriptionConnector,
@@ -45,6 +44,7 @@ from ..base import (
 from ..exceptions import TranscriptionError, ConfigurationError
 
 from src.utils.error_text import log_failure
+from src.utils.gateways import has_domain, is_trustedrouter
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_FILE_SIZE_MB = 25
@@ -66,19 +66,25 @@ def _refuses_diarize(error: Exception) -> bool:
         return False
     return 'diariz' in str(error).lower()
 
-# OpenRouter lists chat and audio models together; this query of its models
-# listing returns the transcription models only.
+# OpenRouter and TrustedRouter list chat and audio models together; this query
+# of their models listing returns the transcription models only.
 OPENROUTER_DOMAIN = 'openrouter.ai'
-OPENROUTER_MODELS_QUERY = {'output_modalities': 'transcription'}
+TRANSCRIPTION_MODELS_QUERY = {'output_modalities': 'transcription'}
+
+# TrustedRouter takes MP3 and 16-bit PCM WAV files of up to 7 MiB and ten
+# minutes, and an MP3 of up to 24 MB once it is decoded to mono: 250 seconds
+# at 48 kHz.
+TRUSTEDROUTER_MAX_FILE_SIZE_MB = 7
+TRUSTEDROUTER_LIMITS = {
+    'max_duration_seconds': 600,
+    'recommended_chunk_seconds': 240,
+    'unsupported_codecs': frozenset({'opus', 'vorbis', 'aac', 'flac', 'pcm_s24le', 'pcm_f32le'}),
+}
 
 
 def _is_openrouter(base_url: Optional[str]) -> bool:
     """True when the host of `base_url` is openrouter.ai or a subdomain of it."""
-    try:
-        host = (urlparse(base_url or '').hostname or '').lower()
-    except ValueError:
-        return False
-    return host == OPENROUTER_DOMAIN or host.endswith('.' + OPENROUTER_DOMAIN)
+    return has_domain(base_url, OPENROUTER_DOMAIN)
 
 
 def _flag(value: Any) -> bool:
@@ -239,11 +245,18 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
         if self.diarize:
             self.CAPABILITIES = self.CAPABILITIES | {TranscriptionCapability.DIARIZATION}
         max_mb = _positive_int(config.get('max_file_size_mb')) or DEFAULT_MAX_FILE_SIZE_MB
+        limits: Dict[str, Any] = {}
+        trustedrouter = is_trustedrouter(config.get('base_url'))
+        if trustedrouter:
+            # A saved entry holds the default of 25, so the setting can only
+            # lower the limit of the gateway.
+            max_mb = min(max_mb, TRUSTEDROUTER_MAX_FILE_SIZE_MB)
+            limits = TRUSTEDROUTER_LIMITS
         if max_mb != DEFAULT_MAX_FILE_SIZE_MB:
             self.SPECIFICATIONS = dataclasses.replace(
-                type(self).SPECIFICATIONS, max_file_size_bytes=max_mb * 1024 * 1024)
-        self._openrouter = _is_openrouter(config.get('base_url'))
-        if self._openrouter:
+                type(self).SPECIFICATIONS, max_file_size_bytes=max_mb * 1024 * 1024, **limits)
+        self._lists_transcription_models = trustedrouter or _is_openrouter(config.get('base_url'))
+        if self._lists_transcription_models:
             # The listing is already limited to transcription models, and
             # their ids need not contain "whisper".
             self.MODEL_FILTERS = ()
@@ -413,18 +426,18 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
         """Return audio-relevant models from OpenAI's /v1/models.
 
         Filters the full catalog to entries whose id contains 'whisper'.
-        OpenRouter is asked for its transcription models instead, and every
-        model of that answer is kept.
+        OpenRouter and TrustedRouter are asked for their transcription models
+        instead, and every model of that answer is kept.
         """
         try:
-            if self._openrouter:
-                resp = self.client.models.list(extra_query=dict(OPENROUTER_MODELS_QUERY))
+            if self._lists_transcription_models:
+                resp = self.client.models.list(extra_query=dict(TRANSCRIPTION_MODELS_QUERY))
             else:
                 resp = self.client.models.list()
             audio = []
             for m in resp.data:
                 mid = getattr(m, 'id', '')
-                if mid and (self._openrouter or 'whisper' in mid.lower()):
+                if mid and (self._lists_transcription_models or 'whisper' in mid.lower()):
                     audio.append({
                         'id': mid,
                         'label': mid,
@@ -442,7 +455,8 @@ class OpenAIWhisperConnector(BaseTranscriptionConnector):
     def probe(self) -> ProbeResult:
         base_url = (self.config.get('base_url') or 'https://api.openai.com/v1').rstrip('/')
         headers = {'Authorization': f"Bearer {self.config.get('api_key', '')}"}
-        options = {'params': dict(OPENROUTER_MODELS_QUERY)} if self._openrouter else {}
+        options = ({'params': dict(TRANSCRIPTION_MODELS_QUERY)}
+                   if self._lists_transcription_models else {})
         try:
             response = httpx.get(
                 f'{base_url}/models',

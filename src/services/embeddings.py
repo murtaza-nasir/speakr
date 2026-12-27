@@ -28,6 +28,7 @@ from src.services.recording_scope import (  # noqa: F401 - get_accessible_record
     get_accessible_recording_ids, scope_condition)
 from src.utils.search import text_contains
 from src.utils.error_text import describe_error
+from src.utils.gateways import reported_cost
 from src.utils.secret_env import secret_from_env
 
 
@@ -262,7 +263,9 @@ def _api_embed(texts, user_id=None, input_type="document"):
                     extras = getattr(usage, 'model_extra', None) or {}
                     prompt_tokens = getattr(usage, 'prompt_tokens', 0) or 0
                     total_tokens = getattr(usage, 'total_tokens', prompt_tokens) or prompt_tokens
-                    cost = extras.get('cost') if 'cost' in extras else getattr(usage, 'cost', None)
+                    cost = reported_cost(extras)
+                    if cost is None:
+                        cost = reported_cost(usage)
                     from src.services.token_tracking import token_tracker
                     token_tracker.record_usage(
                         user_id=user_id,

@@ -52,6 +52,8 @@ TEXT_MODEL_API_KEY=your_trustedrouter_api_key
 TEXT_MODEL_NAME=deepseek/deepseek-v4-flash
 ```
 
+In the admin settings, **Discover models** lists all of its text models for this address. The cost it reports for each request is counted in the [statistics](statistics.md#usage-and-cost).
+
 ## GPT-5 Support
 
 Speakr fully supports OpenAI's GPT-5 model family, automatically detecting and adjusting API parameters when you use GPT-5 models with the official OpenAI API.
@@ -933,6 +935,23 @@ The other options of the entry:
 
 These options are settings of a saved entry; no environment variable sets them. An entry without them sends the same request as before. When a recording is split into chunks, the speakers are numbered again in each chunk, as described under [Speaker labels across audio chunks](#speaker-labels-across-audio-chunks).
 
+### TrustedRouter transcription models
+
+The transcription models of [TrustedRouter](https://trustedrouter.com/docs?utm_source=speakr#transcription) are configured with the same connector and the same options: set **Base URL** to `https://api.trustedrouter.com/v1`, enter the TrustedRouter API key, and choose a model with **Discover models**.
+
+Recordings are prepared for the limits of its transcription API: other formats than MP3 and 16-bit WAV are converted, and recordings are split into chunks of up to four minutes and 7 MB. A lower **Largest file per request (MB)** is respected, a higher one has no effect. `google/chirp-3` accepts up to 59 seconds of mono audio per request, so it is suitable for short recordings only.
+
+- For speaker labels, turn on **Diarize by default** with a model that lists `diarize` in its `supported_parameters`, for example `mistralai/voxtral-mini-transcribe-3`. The fields of each model are in the [public list](https://api.trustedrouter.com/v1/models?output_modalities=transcription).
+- Turn on **Send hotwords as keyterms** for models that list `keyterms`. Hotwords, a language or a prompt are refused by models that do not list `keyterms`, `language` or `prompt`.
+
+In the environment:
+
+```bash
+TRANSCRIPTION_BASE_URL=https://api.trustedrouter.com/v1
+TRANSCRIPTION_API_KEY=your_trustedrouter_api_key
+TRANSCRIPTION_MODEL=openai/whisper-large-v3-turbo
+```
+
 ## Configurable Embedding Model
 
 Ask Ambrose (semantic search) uses [sentence-transformers](https://www.sbert.net/) to embed transcript chunks locally by default. The default model is `all-MiniLM-L6-v2` (384-dim vectors), which is fast, small, and sufficient for most use cases.
@@ -971,6 +990,13 @@ EMBEDDING_MODEL=BAAI/bge-large-en-v1.5
 EMBEDDING_BASE_URL=https://openrouter.ai/api/v1
 EMBEDDING_API_KEY=sk-or-...
 EMBEDDING_MODEL=openai/text-embedding-3-large
+```
+
+```bash
+# TrustedRouter (model IDs: https://api.trustedrouter.com/v1/models?output_modalities=embeddings)
+EMBEDDING_BASE_URL=https://api.trustedrouter.com/v1
+EMBEDDING_API_KEY=your_trustedrouter_api_key
+EMBEDDING_MODEL=qwen/qwen3-embedding-8b
 ```
 
 For Voyage AI's official endpoint, use:
