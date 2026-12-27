@@ -475,7 +475,6 @@ def test_call_llm_completion_record_usage_error_non_blocking(monkeypatch):
 
 def test_call_chat_completion_no_client(monkeypatch):
     monkeypatch.setattr(llm_config, "get_client", lambda role: None)
-    monkeypatch.setattr(llm_config, "get_client", lambda role: None)
     with pytest.raises(ValueError, match="not initialized"):
         call_chat_completion([{"role": "user", "content": "hi"}])
 
@@ -484,7 +483,6 @@ def test_call_chat_completion_without_api_key(monkeypatch):
     """A local server often needs no key (#403), for chat as for summaries."""
     fake = FakeClient(return_value=make_completion("ok"))
     monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "chat" else None)
-    monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "text" else None)
     monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
     monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)
     monkeypatch.delenv("TEXT_MODEL_API_KEY", raising=False)
@@ -532,7 +530,6 @@ def test_call_chat_completion_gpt5_branch(monkeypatch):
 def test_call_chat_completion_falls_back_to_main_client(monkeypatch):
     fake = FakeClient(return_value=make_completion("ok"))
     # chat_client None -> uses client
-    monkeypatch.setattr(llm_config, "get_client", lambda role: None)
     monkeypatch.setattr(llm_config, "get_client", lambda role: fake if role == "text" else None)
     monkeypatch.delenv("CHAT_MODEL_API_KEY", raising=False)
     monkeypatch.delenv("CHAT_MODEL_NAME", raising=False)

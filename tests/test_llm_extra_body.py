@@ -18,7 +18,7 @@ def _completion(content="ok"):
                                                     finish_reason="stop")], usage=None)
 
 
-def _client(monkeypatch, *names, **kwargs):
+def _client(monkeypatch, **kwargs):
     create = MagicMock(return_value=_completion(), **kwargs)
     fake = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     monkeypatch.setattr(llm_config, "get_client", lambda role: fake)
@@ -42,14 +42,14 @@ def text_model(monkeypatch):
 
 
 def test_no_setting_sends_no_extra_body(monkeypatch, text_model):
-    create = _client(monkeypatch, "client")
+    create = _client(monkeypatch)
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", json.dumps({}))
     llm.call_llm_completion([{"role": "user", "content": "q"}])
     assert "extra_body" not in create.call_args.kwargs
 
 
 def test_text_model_parameters_are_sent(monkeypatch, text_model):
-    create = _client(monkeypatch, "client")
+    create = _client(monkeypatch)
     body = {"chat_template_kwargs": {"enable_thinking": False}}
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", json.dumps(body))
     llm.call_llm_completion([{"role": "user", "content": "q"}], max_tokens=100)
@@ -60,7 +60,7 @@ def test_text_model_parameters_are_sent(monkeypatch, text_model):
 
 
 def test_parameters_are_added_to_gpt5_requests(monkeypatch, text_model):
-    create = _client(monkeypatch, "client")
+    create = _client(monkeypatch)
     monkeypatch.setenv("GPT5_FORCE_MODE", "true")
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", json.dumps({"reasoning_effort": "minimal"}))
     llm.call_llm_completion([{"role": "user", "content": "q"}])
@@ -71,7 +71,7 @@ def test_parameters_are_added_to_gpt5_requests(monkeypatch, text_model):
 
 
 def test_invalid_setting_fails_the_request(monkeypatch, text_model):
-    create = _client(monkeypatch, "client")
+    create = _client(monkeypatch)
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", "{not valid json")
     with pytest.raises(ValueError, match="TEXT_MODEL_EXTRA_BODY is not valid JSON"):
         llm.call_llm_completion([{"role": "user", "content": "q"}])
@@ -79,7 +79,7 @@ def test_invalid_setting_fails_the_request(monkeypatch, text_model):
 
 
 def test_chat_on_the_text_model_uses_its_parameters(monkeypatch, text_model):
-    create = _client(monkeypatch, "client", "chat_client")
+    create = _client(monkeypatch)
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", json.dumps({"reasoning": {"enabled": False}}))
     monkeypatch.setenv("CHAT_MODEL_EXTRA_BODY", json.dumps({"ignored": True}))
     llm.call_chat_completion([{"role": "user", "content": "q"}])
@@ -87,7 +87,7 @@ def test_chat_on_the_text_model_uses_its_parameters(monkeypatch, text_model):
 
 
 def test_a_separate_chat_model_does_not_inherit_them(monkeypatch, text_model):
-    create = _client(monkeypatch, "client", "chat_client")
+    create = _client(monkeypatch)
     monkeypatch.setenv("CHAT_MODEL_NAME", "openai/gpt-4o")
     monkeypatch.setenv("CHAT_MODEL_BASE_URL", "https://openrouter.ai/api/v1")
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", json.dumps({"chat_template_kwargs": {"enable_thinking": False}}))
@@ -103,7 +103,7 @@ def test_a_separate_chat_model_does_not_inherit_them(monkeypatch, text_model):
 def test_a_rejected_request_names_the_setting(monkeypatch, text_model, caplog):
     response = httpx.Response(400, request=httpx.Request("POST", "http://vllm:8000/v1/chat/completions"))
     error = openai.BadRequestError("unknown field", response=response, body=None)
-    _client(monkeypatch, "client", side_effect=error)
+    _client(monkeypatch, side_effect=error)
     monkeypatch.setenv("TEXT_MODEL_EXTRA_BODY", json.dumps({"reasoning": {"effort": "low"}}))
     with pytest.raises(openai.BadRequestError):
         llm.call_llm_completion([{"role": "user", "content": "q"}])

@@ -207,7 +207,7 @@ def _plain_first_session_version():
     user_module._first_session_version = original
 
 
-def _drop_llm_overrides():
+def _clear_llm_state():
     import sys
 
     llm = sys.modules.get("src.services.llm")
@@ -221,9 +221,9 @@ def _drop_llm_overrides():
 @pytest.fixture(autouse=True)
 def _reset_llm_module_state():
     """Give each test a clean LLM client cache and fold-pair memory."""
-    _drop_llm_overrides()
+    _clear_llm_state()
     yield
-    _drop_llm_overrides()
+    _clear_llm_state()
 
 
 _summary_job_inserted = False

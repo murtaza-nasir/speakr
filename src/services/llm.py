@@ -8,7 +8,6 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-import httpx
 from openai import APITimeoutError, BadRequestError
 
 # Use standard logging instead of current_app.logger for context independence
@@ -19,7 +18,6 @@ logger = logging.getLogger(__name__)
 from src.services.budget import TokenBudgetExceeded  # noqa: F401
 
 from src.services import budget, llm_config
-from src.utils import system_settings
 from src.services.system_message_fold import fold_system_messages, has_later_system_message
 from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure
