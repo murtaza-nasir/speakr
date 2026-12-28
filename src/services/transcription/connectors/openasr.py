@@ -99,11 +99,12 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
         return f'{root}/health'
 
     def _takes_embedding_policy(self) -> bool:
-        """Whether the server has the field speaker_embedding_policy (#920).
+        """Whether the field speaker_embedding_policy can be sent (#920).
 
-        A server before 0.2.10 refuses a field it does not know with HTTP 400,
-        so the field is sent only when GET /health names a later version. The
-        server is asked for each recording: it may be updated meanwhile.
+        Before version 0.2.10 the answer to an unknown field is HTTP 400, so
+        the field is sent only when the version in GET /health is 0.2.10 or
+        later. The version is read for each recording, because the server can
+        be updated in the meantime.
         """
         try:
             with httpx.Client() as client:
@@ -140,9 +141,9 @@ class OpenASRTranscriptionConnector(BaseTranscriptionConnector):
                 if self.return_embeddings:
                     files['return_speaker_embeddings'] = (None, 'true')
                     if self._takes_embedding_policy():
-                        # Without it, one speaker with too little clean speech
-                        # for a voice embedding is an error for the whole
-                        # recording (#920).
+                        # Without this field, the request fails when one
+                        # speaker has too little clean speech for a voice
+                        # embedding (#920).
                         files['speaker_embedding_policy'] = (None, 'best_effort')
 
             if request.language:

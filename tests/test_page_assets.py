@@ -902,7 +902,7 @@ def test_sign_in_pages_follow_the_visitors_browser_language(path, key, accept, l
 
 @pytest.mark.parametrize("hours, expected", [("8", 8.0), ("inf", 8760.0), ("-inf", 0.0), ("nan", 8.0), ("soon", 8.0)])
 def test_the_configuration_of_the_main_page_is_valid_json(english_client, monkeypatch, hours, expected):
-    """JSON.parse refuses Infinity and NaN, which Python writes and reads."""
+    """Infinity and NaN are valid in the json module of Python, but not in JSON.parse."""
     import json
 
     def refuse(name):

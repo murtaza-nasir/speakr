@@ -1300,7 +1300,8 @@ def index(recording_id=None, label_name=None):
         recording_max_hours = float(os.environ.get('RECORDING_MAX_HOURS', '8'))
     except (TypeError, ValueError):
         recording_max_hours = 8.0
-    # "inf" and "nan" are floats but not JSON: a year stands for no limit.
+    # "inf" and "nan" are valid floats but not valid JSON. The maximum is one
+    # year, and the default is used for "nan".
     recording_max_hours = 8.0 if math.isnan(recording_max_hours) else max(0.0, min(8760.0, recording_max_hours))
 
     # MediaRecorder timeslice (seconds) for in-app recordings: how often a
@@ -3530,9 +3531,9 @@ def chat_with_transcription():
                 # (src/services/assistant_events.py).
                 if history_notice:
                     yield serialize_event(history_notice)
-                # Closed here: the agent pops its own app context when it
-                # ends, which must be before this one, also when the reader
-                # leaves during the answer.
+                # Both generators are closed here, so that the app context of
+                # the agent ends before this one, also when the connection is
+                # closed during the answer.
                 with closing(events), closing(recording_events(events, segments)) as answer:
                     for event in answer:
                         yield serialize_event(event)

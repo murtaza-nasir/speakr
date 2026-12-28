@@ -109,8 +109,8 @@ def test_the_request_has_the_fields_that_were_set_the_file_and_the_key_when_ther
     (None, False),
     (httpx.ConnectError("refused"), False),
 ])
-def test_a_server_that_knows_the_policy_keeps_the_transcript_without_some_embeddings(connect, health, sent):
-    """#920: an older server refuses the field, so the version decides."""
+def test_the_embedding_policy_is_sent_from_version_0_2_10(connect, health, sent):
+    """#920: before that version the answer to the field is HTTP 400."""
     server = Server(health=health, body={
         "text": "Hi.", "segments": [{"text": "Hi.", "speaker": "SPEAKER_00"}],
         "speaker_embeddings": {"SPEAKER_00": [0.1]},
@@ -123,7 +123,7 @@ def test_a_server_that_knows_the_policy_keeps_the_transcript_without_some_embedd
 
 @pytest.mark.parametrize("config,fields", [({}, {"diarize": True}),
                                            ({"return_speaker_embeddings": True}, {"diarize": False})])
-def test_the_version_is_not_asked_when_no_embeddings_are_requested(connect, config, fields):
+def test_the_version_is_not_read_when_no_embeddings_are_requested(connect, config, fields):
     server = Server(health=AssertionError("not asked"))
     connect(server, **config).transcribe(request(**fields))
     assert "speaker_embedding_policy" not in server.form()
