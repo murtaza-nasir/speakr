@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.app import app, db
-from src.models import Folder, InternalShare, ProcessingJob, Recording, RecordingTag, Tag, User
+from src.models import Folder, GroupMembership, InternalShare, ProcessingJob, Recording, RecordingTag, Tag, User
 from src.services import retention
 from src.tasks.processing import apply_team_tag_auto_shares
 from tests.sharing_support import (call, extras, kept, make_group, personal, put_in, put_on,  # noqa: F401
@@ -140,6 +140,29 @@ def test_a_group_folder_made_personal_holds_only_the_recordings_of_its_owner(peo
     assert folders == [None, folder]
     assert not shares_with_member(people, rec)
     assert (exempt(rec), exempt(mine)) == (protects, False)
+
+
+@pytest.mark.parametrize("kind, url", [("folder", u) for u in FOLDER_URLS]
+                         + [("tag", "/api/tags/{}"), ("tag", "/api/v1/tags/{}")])
+def test_only_the_creator_makes_a_group_tag_or_folder_personal(people, kind, url):  # noqa: F811
+    """It becomes the creator's own, with the settings the caller chose."""
+    group, tag, folder = make_group(people, "admin", ["owner"], auto_share_on_apply=False, share_with_group_lead=False)
+    model, source = (Tag, tag) if kind == "tag" else (Folder, folder)
+    with app.app_context():
+        GroupMembership.query.filter_by(group_id=group, user_id=people["owner"]).update({"role": "admin"})
+        db.session.commit()
+        name = db.session.get(model, source).name
+    body = {"group_id": None, "name": "Chosen by another", "retention_days": 1}
+    status, answer = call(people, "owner", "put", url.format(source), body)
+    assert status == 403 and answer["code"] == f"{kind}_ungroup_creator_only"
+    with app.app_context():
+        row = db.session.get(model, source)
+        assert (row.group_id, row.name, row.retention_days) == (group, name, None)
+    assert call(people, "owner", "put", url.format(source), {"custom_prompt": "Short", "group_id": group})[0] == 200
+    assert call(people, "admin", "put", url.format(source), {"group_id": None})[0] == 200
+    with app.app_context():
+        row = db.session.get(model, source)
+        assert row.group_id is None and row.user_id == people["admin"]
 
 
 def test_the_owner_ends_the_exemption_and_the_new_period_applies(people, rec, thirty_days):  # noqa: F811

@@ -323,13 +323,18 @@ def regroup_error(source, new_group_id, user):
     edit access and re-share permission, as a move into a group folder does
     (#515). The check comes
     before the change: after it, the group tag or folder itself would grant
-    edit access. Making a tag or folder personal (new_group_id empty) needs
-    no check here: it leaves the recordings of others (_leave_other_owners).
+    edit access. Only the creator may make a tag or folder personal
+    (new_group_id empty): it becomes the creator's own, so another admin
+    could otherwise give the creator a tag with a name, prompts and a
+    retention period that the creator did not choose. It leaves the
+    recordings of others (_leave_other_owners).
     """
     from src.models import GroupMembership, Tag
-    if not new_group_id:
-        return None
     is_tag = isinstance(source, Tag)
+    if not new_group_id:
+        if source.user_id == user.id:
+            return None
+        return 'tag_ungroup_creator_only' if is_tag else 'folder_ungroup_creator_only'
     membership = GroupMembership.query.filter_by(group_id=new_group_id, user_id=user.id).first()
     if membership is None or membership.role != 'admin':
         return 'tag_group_assign_admin_only' if is_tag else 'folder_group_assign_admin_only'
