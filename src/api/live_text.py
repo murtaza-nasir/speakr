@@ -152,9 +152,8 @@ def chat_live_text(live_id):
 
     notes are the notes of the recording screen, which are not saved yet.
     """
-    from contextlib import closing
     from src.services.ambrose_answer import AnswerRequest, answer_events
-    from src.services.assistant_events import serialize_event
+    from src.services.assistant_events import serialize_events
     from src.services.llm_config import is_configured
     from src.utils.assistant_limits import checked_history, checked_question
 
@@ -186,9 +185,4 @@ def chat_live_text(live_id):
         history=data.get('message_history', []), filters=None, mode=None, user=current_user))
     db.session.commit()
 
-    def response_body():
-        with closing(events):
-            for event in events:
-                yield serialize_event(event)
-
-    return Response(response_body(), mimetype='text/event-stream')
+    return Response(serialize_events(events), mimetype='text/event-stream')

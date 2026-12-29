@@ -18,7 +18,7 @@ from src.utils.incognito_logging import incognito_log
 from src.utils.localization import request_language
 
 from .contract import contract_for
-from .errors import ErrorKind, classify_error, error_event
+from .errors import ErrorKind, classify_error, echo_sources, error_event
 from .legacy import _LegacyInquireContext, _legacy_inquire_chat
 
 ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
@@ -44,14 +44,6 @@ def _close(stream, contract, app):
             app.logger.error(f"Inquire chat failed to close its stream: {describe_error(error)}")
         else:
             app.logger.error(f"Recording chat failed to close its stream: {describe_error(error)}")
-
-
-def _echo_sources(target, question):
-    return tuple(value for value in (
-        getattr(target, 'transcription', None), getattr(target, 'summary', None),
-        getattr(target, 'notes', None), getattr(target, 'title', None),
-        getattr(target, 'participants', None), getattr(target, 'original_filename', None),
-        question) if isinstance(value, str))
 
 
 def answer_events(request):
@@ -108,7 +100,7 @@ def answer_events(request):
     else:
         messages, segments = build_chat_messages(
             target, user, question, prompt_history, with_sources=True)
-    echo_sources = _echo_sources(target, question) if contract.failure_echo_sources else ()
+    redaction_sources = echo_sources(target, question) if contract.failure_echo_sources else ()
     recording_id = getattr(target, 'id', None)
 
     recording_scope = None
@@ -190,7 +182,7 @@ def answer_events(request):
                         and not event.get('budget_exceeded')):
                     error = RuntimeError(str(event['error']))
                     kind = classify_error(error)
-                    event = error_event(kind, error, contract, language, echo_sources=echo_sources)
+                    event = error_event(kind, error, contract, language, echo_sources=redaction_sources)
                 yield event
             if contract.terminator is not None:
                 yield contract.terminator
@@ -213,10 +205,11 @@ def answer_events(request):
             else:
                 log_failure(app.logger, 'error',
                             f"Error during chat stream generation for recording {recording_id}", error)
-            yield error_event(kind, error, contract, language, echo_sources=echo_sources)
+            yield error_event(kind, error, contract, language, echo_sources=redaction_sources)
         finally:
             _close(shaped_stream, contract, app)
-            _close(engine_stream, contract, app)
+            if engine_stream is not shaped_stream:
+                _close(engine_stream, contract, app)
             ctx.pop()
 
     return generate()

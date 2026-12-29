@@ -35,6 +35,7 @@ tools, the Ask page all of them.
 """
 
 import json
+from contextlib import closing
 
 from src.services.assistant_present import RAG_ICONS, rag_step_label
 from src.services.citations import SegmentCitations
@@ -217,6 +218,14 @@ def serialize_event(event):
     (the text of a data line that is not JSON) sent verbatim. The one
     serialization of an answer stream, at its route adapter."""
     return sse(event) if isinstance(event, dict) else f"data: {event}\n\n"
+
+
+def serialize_events(events):
+    """An answer event iterator as SSE wire text, closed when the response
+    adapter stops reading."""
+    with closing(events):
+        for event in events:
+            yield serialize_event(event)
 
 
 # ---------------------------------------------------------------------------
