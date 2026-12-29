@@ -137,12 +137,12 @@ def _ask(world, body, answer, router=None):
 def _v1_inquire(world, body):
     seen = []
 
-    def fake_stream(user, data, mode="auto", tool_names=None):
-        seen.append(data)
+    def fake_stream(context):
+        seen.append(context.data)
         return iter([{'delta': 'ok'}, {'end_of_stream': True}])
 
     with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
-            patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream):
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream):
         resp = app.test_client().post("/api/v1/inquire", json=body, headers=_bearer(world))
     return resp, seen
 

@@ -3289,9 +3289,9 @@ def inquire_v1():
     Body: question, filters {recording_ids, tag_ids, folder_ids, speakers,
     date_from, date_to}, scope (own|shared|all), mode (rag|agent|auto), stream, history.
     """
-    import re as _re
-    from flask import Response, stream_with_context
-    from src.services.ambrose_answer.legacy import inquire_stream
+    from contextlib import closing
+    from flask import Response
+    from src.services.ambrose_answer import AnswerRequest, answer_events, collect_answer
     from src.services.inquire_agent import agent_enabled
     from src.services.recording_scope import scope_condition
     if not settings_spec.ENABLE_INQUIRE_MODE.read():
@@ -3354,57 +3354,26 @@ def inquire_v1():
         'filter_date_from': filters.get('date_from'),
         'filter_date_to': filters.get('date_to'),
     }
-    mode_used = 'agent' if (mode != 'rag' and agent_enabled()) else 'rag'
+    answer_request = AnswerRequest(
+        surface='api_v1', target=None, question=question, history=history,
+        filters=data, mode=mode, user=current_user)
+    if body.get('stream'):
+        try:
+            events = answer_events(answer_request)
+        except FilterError as e:
+            return jsonify(api_error(e.code)), 400
+
+        def response_body():
+            with closing(events):
+                for event in events:
+                    yield serialize_event(event)
+        return Response(response_body(), mimetype='text/event-stream')
     try:
-        stream = inquire_stream(current_user, data, mode=mode)
+        result = collect_answer(answer_request)
     except FilterError as e:
         return jsonify(api_error(e.code)), 400
-    if body.get('stream'):
-        return Response(stream_with_context(serialize_event(event) for event in stream),
-                        mimetype='text/event-stream')
-
-    answer, steps, error, keyword_search = [], 0, None, None
-    for event in stream:
-        if not isinstance(event, dict):
-            continue
-        if isinstance(event.get('delta'), str):
-            answer.append(event['delta'])
-        if 'error' in event:
-            error = event['error']
-        summary = event.get('agent_summary')
-        if isinstance(summary, dict) and isinstance(summary.get('steps'), int):
-            steps = summary['steps']
-        if event.get('search_mode') == 'keyword':
-            keyword_search = event.get('degraded_reason')
-    text = ''.join(answer)
-    if error and not text:
-        return jsonify({'error': error, 'code': 'inquire_failed'}), 502
-
-    # [Title @ 12:34](/recordings/412?t=754) -> [1], for recordings the caller can read.
-    readable = set(allowed)
-    citations, numbers = [], {}
-    link = _re.compile(r'\[([^\]]+)\]\(/recordings/(\d+)(?:\?t=(\d+(?:\.\d+)?))?\)')
-
-    def _cite(match):
-        rid = int(match.group(2))
-        if rid not in readable:
-            return match.group(1)
-        t = float(match.group(3)) if match.group(3) else None
-        key = (rid, t)
-        if key not in numbers:
-            rec = db.session.get(Recording, rid)
-            numbers[key] = len(citations) + 1
-            citations.append({'n': numbers[key], 'recording_id': rid, 'title': rec.title if rec else None,
-                              'start_time': t, 'quote': None,
-                              'url': f'/recordings/{rid}' + (f'?t={match.group(3)}' if match.group(3) else '')})
-        return f'[{numbers[key]}]'
-
-    text = link.sub(_cite, text)
-    result = {'answer': text, 'citations': citations, 'mode_used': mode_used, 'steps': steps, 'usage': None}
-    if keyword_search is not None:
-        # The embeddings were unavailable and the search ran as a keyword search (#723).
-        result['search_mode'] = 'keyword'
-        result['degraded_reason'] = keyword_search
+    if 'error' in result:
+        return jsonify({'error': result['error'], 'code': 'inquire_failed'}), 502
     return jsonify(result)
 
 

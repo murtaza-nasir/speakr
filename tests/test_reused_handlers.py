@@ -377,7 +377,8 @@ def world():
 def test_a_question_by_the_api_searches_the_recordings_of_the_caller_only(world):
     mine, theirs = (world.estates[name]["recording"] for name in ("stranger", "owner"))
     given = []
-    with patch("src.services.ambrose_answer.legacy.inquire_stream", lambda user, data, **_more: given.append((user.id, data)) or iter(())):
+    with patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+               lambda context, **_more: given.append((context.user_id, context.data)) or iter(())):
         for scope in ("own", "shared", "all"):
             for ids in (None, [mine, theirs]):
                 world.ask(world.callers["stranger"], "POST", "/api/v1/inquire",

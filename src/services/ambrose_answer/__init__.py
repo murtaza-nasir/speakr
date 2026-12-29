@@ -7,7 +7,8 @@ lifetime, generator closing, history notices, citations, error classification
 and per-surface termination.
 """
 
+from .collect import collect_answer
 from .request import AnswerRequest
 from .stream import answer_events
 
-__all__ = ['AnswerRequest', 'answer_events']
+__all__ = ['AnswerRequest', 'answer_events', 'collect_answer']

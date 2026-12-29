@@ -1,15 +1,12 @@
 """The legacy single-shot retrieval engine for library answers.
 
 The engine and its retrieval-specific helpers live behind the shared
-``ambrose_answer`` package; the Ask page reaches them through
-``answer_events`` and API v1 calls ``inquire_stream``.
+``ambrose_answer`` package and are reached through ``answer_events``.
 """
 
 import json
 import os
 import re
-
-from flask import current_app
 
 from src.database import db
 from src.models import Recording, SystemSetting
@@ -21,10 +18,9 @@ from src.services.llm import (TokenBudgetExceeded, call_chat_completion, get_cha
                               process_streaming_with_thinking, record_stream_usage)
 from src.services.recording_access import owned_condition
 from src.services.thinking_filter import ThinkingFilter
-from src.utils.assistant_limits import checked_history
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
-from src.utils.timezones import to_local, user_timezone
+from src.utils.timezones import to_local
 
 def _quoted_prompt_value(text):
     """A value quoted as JSON for a prompt field: the embedded quotes,
@@ -69,7 +65,7 @@ def _deduped_search_queries(user_message, enriched_terms, limit=3):
 
 
 class _LegacyInquireContext:
-    """What inquire_stream captures from the request for the legacy
+    """What the shared answer stream captures from the request for the legacy
     single-shot pipeline, which runs as a generator after the request
     context is gone: the app, the user, the question, the history and
     the filters."""
@@ -96,8 +92,8 @@ class _LegacyInquireContext:
 def _legacy_inquire_chat(context):
     """The single-shot RAG pipeline for one question, as a generator.
 
-    Formerly the nested generate_enhanced_chat of inquire_stream; the
-    values it captured from the request now arrive in `context`."""
+    Formerly a nested generator; the values it captured from the request
+    now arrive in `context`."""
     app = context.app
     user_id = context.user_id
     user_name = context.user_name
@@ -740,79 +736,3 @@ Order your response with notes from the most recent meetings first. Always use p
         yield {'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())}
     finally:
         ctx.pop()
-
-
-def inquire_stream(user, data, mode='auto', tool_names=None):
-    """The Inquire answer as an event generator, for the web route and API v1.
-
-    data: message, message_history, conversation_memory, filter_tags,
-    filter_folders, filter_speakers, filter_recording_ids, filter_date_from, filter_date_to.
-    mode: 'auto' (the agent when ENABLE_INQUIRE_AGENT is on), 'rag' or
-    'agent' (the caller checks that the agent is on).
-    tool_names: the agent's tools for this surface
-    (assistant_events.tools_for_surface); None offers them all.
-    """
-    user_message = data.get('message')
-    # The routes refuse a history that is not a list of messages; this bound
-    # also holds for a caller that did not check (#633).
-    message_history = checked_history(data.get('message_history'))[0] or []
-    # Build filters from request (the Ask page's filter column)
-    from src.services.assistant_events import filters_from_request
-    filters = filters_from_request(data)
-    
-    # The query text is user content: DEBUG only (discussion #603).
-    current_app.logger.info(
-        f"Inquire chat - User: {user.id}, Query: {len(user_message or '')} characters, "
-        f"Filters: {dict(filters, speaker_names=len(filters['speaker_names'])) if isinstance(filters, dict) and filters.get('speaker_names') else filters}")
-    current_app.logger.debug(f"Inquire chat query of user {user.id}: '{user_message}'")
-    
-    # Capture user context and app before generator to avoid context issues
-    user_id = user.id
-    user_zone = user_timezone(user)   # read here: the stream runs without the request
-    user_name = user.name if user.name else "the user"
-    user_title = user.job_title if user.job_title else "professional"
-    user_company = user.company if user.company else "their organization"
-    user_output_language = user.output_language if user.output_language else None
-    from src.utils.assistant_name import assistant_name_of, assistant_identity
-    from src.utils.localization import request_language
-    assistant_name = assistant_name_of(user)
-    ui_language = request_language()   # step labels; the stream runs without the request
-    app = current_app._get_current_object()  # Capture app for use in generator
-    
-    # The filters of the request: speaker names found in the question narrow
-    # the search below, not the recordings a direct read may reach.
-    scope_filters = filters
-
-    # Everything the legacy pipeline reads, captured before the stream
-    # runs without the request.
-    context = _LegacyInquireContext(
-        app=app, user_id=user_id, user_name=user_name, user_title=user_title,
-        user_company=user_company, user_output_language=user_output_language,
-        user_zone=user_zone, user_message=user_message,
-        message_history=message_history, data=data, filters=filters,
-        scope_filters=scope_filters, assistant_name=assistant_name,
-        assistant_identity=assistant_identity)
-
-    # Agentic mode (opt-in beta, ENABLE_INQUIRE_AGENT): a ReAct-style tool
-    # loop replaces the single-shot pipeline. The legacy generator is
-    # passed as fallback so a failing agent never breaks Inquire.
-    from src.services.inquire_agent import agent_enabled, run_inquire_agent
-    if mode != 'rag' and agent_enabled():
-        user_ctx = {
-            'name': user_name,
-            'title': user_title,
-            'company': user_company,
-            'output_language': user_output_language,
-            'timezone': user_zone,
-            'assistant_name': assistant_name,
-            'language': ui_language,
-        }
-        agent_gen = run_inquire_agent(
-            app, user_id, user_ctx, user_message, message_history,
-            data.get('conversation_memory'), filters,
-            legacy_fallback=lambda: _legacy_inquire_chat(context),
-            tool_names=tool_names,
-        )
-        return agent_gen
-
-    return _legacy_inquire_chat(context)

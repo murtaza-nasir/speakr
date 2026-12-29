@@ -584,3 +584,140 @@ def test_ask_early_close_closes_the_nested_stream_and_pops_the_context(user_id):
         stream.close()
     assert closed == [True]
     assert not has_app_context()
+
+
+def _api_v1_request(user_id, *, question="What is the budget?", history=None, filters=None, mode=None):
+    user = db.session.get(User, user_id)
+    return AnswerRequest(
+        surface="api_v1", target=None, question=question, history=history,
+        filters=filters if filters is not None else {"message": question, "message_history": history or []},
+        mode=mode, user=user)
+
+
+def test_api_v1_stream_keeps_raw_events_without_notice_stage_steps_or_done(user_id):
+    history = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(60)]
+    events = [
+        {"status": "processing", "message": "Analyzing your query..."},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+    ]
+    seen = []
+    with app.test_request_context("/api/v1/inquire", method="POST"):
+        request = _api_v1_request(user_id, history=history)
+        stream = answer_events(request)
+    assert not has_app_context()
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine(events, seen=seen)):
+        got = list(stream)
+    assert got == events
+    assert "[DONE]" not in got
+    assert len(seen[0].message_history) == 40
+    assert not has_app_context()
+
+
+def test_api_v1_collect_answer_shapes_citations_and_reports_mode_steps_and_keyword_fields(user_id, recording_id):
+    from src.services.ambrose_answer import collect_answer
+    other_id = recording_id + 1000
+    events = [
+        {"agent_step": {"id": 1, "tool": "search"}},
+        {"delta": f"The freeze covers travel [Weekly sync @ 12:34](/recordings/{recording_id}?t=754) "},
+        {"delta": f"and again [Weekly sync @ 12:34](/recordings/{recording_id}?t=754); "
+                  f"see [Weekly sync](/recordings/{recording_id}) and [Guest only](/recordings/{other_id})."},
+        {"search_mode": "keyword", "degraded_reason": "embedding_api_unavailable"},
+        {"agent_summary": {"steps": 3, "line": "3 searches"}},
+        {"end_of_stream": True},
+    ]
+
+    def fake_agent(*args, **kwargs):
+        for event in events:
+            yield event
+
+    with app.test_request_context("/api/v1/inquire", method="POST"):
+        request = _api_v1_request(
+            user_id, filters={"message": "What about the freeze?",
+                              "filter_recording_ids": [recording_id]})
+        with patch("src.services.inquire_agent.agent_enabled", return_value=True), \
+                patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent):
+            result = collect_answer(request)
+    assert result == {
+        "answer": "The freeze covers travel [1] and again [1]; see [2] and Guest only.",
+        "citations": [
+            {"n": 1, "recording_id": recording_id, "title": "Weekly sync", "start_time": 754.0,
+             "quote": None, "url": f"/recordings/{recording_id}?t=754"},
+            {"n": 2, "recording_id": recording_id, "title": "Weekly sync", "start_time": None,
+             "quote": None, "url": f"/recordings/{recording_id}"},
+        ],
+        "mode_used": "agent",
+        "steps": 3,
+        "usage": None,
+        "search_mode": "keyword",
+        "degraded_reason": "embedding_api_unavailable",
+    }
+    assert not has_app_context()
+
+
+def test_api_v1_early_close_closes_the_nested_stream_and_pops_the_context(user_id):
+    closed = []
+    with app.test_request_context("/api/v1/inquire", method="POST"):
+        request = _api_v1_request(user_id)
+        stream = answer_events(request)
+    assert not has_app_context()
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine(
+                      [{"delta": "One "}, {"delta": "Two "}, {"end_of_stream": True}],
+                      closed, push_context=True)):
+        assert next(stream) == {"delta": "One "}
+        assert has_app_context()
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("engine_event, expected", [
+    ({"error": "monthly token budget exceeded", "budget_exceeded": True},
+     {"error": "monthly token budget exceeded", "budget_exceeded": True}),
+    ({"error": 'provider rejected "What is the budget?"'},
+     {"error": 'provider rejected "[content removed]"'}),
+    ({"error": "Connection refused"}, {"error": "Connection refused"}),
+])
+def test_api_v1_engine_errors_keep_budget_and_redact_provider_text(user_id, engine_event, expected):
+    with app.test_request_context("/api/v1/inquire", method="POST"):
+        request = _api_v1_request(user_id)
+        stream = answer_events(request)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine([engine_event])):
+        events = list(stream)
+    assert events == [expected]
+    assert "[DONE]" not in events
+    assert "What is the budget?" not in json.dumps(events)
+    assert not has_app_context()
+
+
+def test_api_v1_collect_answer_reports_a_provider_error_without_answer(user_id):
+    from src.services.ambrose_answer import collect_answer
+    with app.test_request_context("/api/v1/inquire", method="POST"):
+        request = _api_v1_request(user_id)
+        with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+                patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                      side_effect=_fake_legacy_engine([{"error": "Provider unavailable"}])):
+            result = collect_answer(request)
+    assert result == {"error": "Provider unavailable"}
+    assert not has_app_context()
+
+
+def test_api_v1_collect_answer_keeps_a_partial_answer_when_an_error_follows(user_id):
+    from src.services.ambrose_answer import collect_answer
+    events = [{"delta": "Partial answer"}, {"error": "Provider unavailable"}]
+    with app.test_request_context("/api/v1/inquire", method="POST"):
+        request = _api_v1_request(user_id)
+        with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+                patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                      side_effect=_fake_legacy_engine(events)):
+            result = collect_answer(request)
+    assert result == {
+        "answer": "Partial answer", "citations": [], "mode_used": "rag", "steps": 0, "usage": None,
+    }
+    assert not has_app_context()

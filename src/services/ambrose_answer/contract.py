@@ -64,11 +64,24 @@ ASK = SurfaceContract(
     library_stage_events=True,
 )
 
+API_V1 = SurfaceContract(
+    surface='api_v1',
+    engine='library',
+    history_notice_before_answer=False,
+    terminator=None,
+    connection_error_code=None,
+    failure_error_code=None,
+    panel_history=False,
+    failure_echo_sources=True,
+    library_stage_events=False,
+)
+
 SURFACES = {
     INCOGNITO.surface: INCOGNITO,
     LIVE_TEXT.surface: LIVE_TEXT,
     RECORDING_PANEL.surface: RECORDING_PANEL,
     ASK.surface: ASK,
+    API_V1.surface: API_V1,
 }
 
 
