@@ -419,6 +419,23 @@ def test_names_are_shown_only_to_a_token_that_can_read(world):
                 assert ("name" in token["default_folder"]) is named and ("name" in token["default_tags"][0]) is named
 
 
+def test_the_audit_log_says_that_the_defaults_were_set(world):
+    with _client(world, session=True) as c, patch("src.services.audit.record_in_tx") as record:
+        made = c.post("/api/tokens", json={"name": "a", "scopes": ["upload"], "default_tag_ids": [world["pod"]]})
+        c.post("/api/tokens", json={"name": "b", "scopes": ["upload"]})
+        c.patch(f"/api/tokens/{made.get_json()['id']}", json={"default_tag_ids": []})
+        c.patch(f"/api/tokens/{made.get_json()['id']}", json={"name": "c"})
+    said = [(call.args[0], call.kwargs["details"].get("upload_defaults")) for call in record.call_args_list]
+    assert said == [("token.created", True), ("token.created", None), ("token.changed", True), ("token.changed", None)]
+
+
+def test_every_name_of_a_long_list_is_answered(world, tmp_path):
+    plain, _ = _token(world)
+    fields = {f"tag_names[{i}]": f"no {i}" for i in range(120)}
+    data, _ = _upload(tmp_path, plain, **fields, **{"tag_names[12345678]": "Pod"})
+    assert len(data["ignored"]["tag_names"]) == 120 and _stored(data["id"])[0] == [world["pod"]]
+
+
 def test_the_token_of_another_user_cannot_be_changed(world):
     _, tid = _token(world, tags=("pod",))
     with app.app_context():

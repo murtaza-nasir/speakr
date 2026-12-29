@@ -87,7 +87,7 @@ EVENTS = {
     # An existing account was linked to an entry of the LDAP directory at a
     # sign-in; its local password and API tokens were removed.
     'auth.ldap.linked': ('auth', _NONE),
-    'token.created': ('auth', frozenset({'token_id', 'scopes', 'expires', 'sso_client_id'})),
+    'token.created': ('auth', frozenset({'token_id', 'scopes', 'expires', 'sso_client_id', 'upload_defaults'})),
     'token.changed': ('auth', frozenset({'token_id', 'scopes', 'upload_defaults'})),
     'token.revoked': ('auth', frozenset({'token_id'})),
     'token.first_used': ('auth', frozenset({'token_id'})),

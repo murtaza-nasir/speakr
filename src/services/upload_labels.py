@@ -21,7 +21,6 @@ from typing import NamedTuple
 from src.database import db
 
 MAX_DEFAULT_TAGS = 20
-MAX_NAMES = 100
 
 
 class TokenDefaults(NamedTuple):
@@ -39,7 +38,7 @@ def values_in(form, field):
     """The values an upload sends as field[0], field[1], ..., in the order of the numbers."""
     numbered = []
     for key, value in form.items():
-        match = re.fullmatch(re.escape(field) + r'\[([0-9]{1,6})\]', key)
+        match = re.fullmatch(re.escape(field) + r'\[([0-9]{1,18})\]', key)
         if match and value and value.strip():
             numbered.append((int(match[1]), value))
     return [value for _number, value in sorted(numbered, key=lambda pair: pair[0])]
@@ -47,7 +46,7 @@ def values_in(form, field):
 
 def names_in(form):
     """The tag names an upload sends as tag_names[0], tag_names[1], ..."""
-    return [value.strip() for value in values_in(form, 'tag_names')][:MAX_NAMES]
+    return [value.strip() for value in values_in(form, 'tag_names')]
 
 
 def row_id(raw):

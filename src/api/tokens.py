@@ -258,7 +258,8 @@ def issue_token(user_id, name, expires_in_days, scopes_value, sso_client_id=None
     from src.services import audit
     audit.record_in_tx('token.created', target_user_id=user_id, details={
         'token_id': api_token.id, 'scopes': api_token.scope_list,
-        'expires': expires_at is not None, 'sso_client_id': sso_client_id})
+        'expires': expires_at is not None, 'sso_client_id': sso_client_id,
+        **({'upload_defaults': True} if api_token.default_tag_rows or api_token.default_folder else {})})
     db.session.commit()
 
     # Return the token data INCLUDING the plaintext token
