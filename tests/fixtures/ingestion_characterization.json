@@ -84,7 +84,9 @@
      "id": "R1",
      "ignored": {
       "folder_id": null,
-      "tag_ids": []
+      "folder_name": null,
+      "tag_ids": [],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,
@@ -271,7 +273,9 @@
      "id": "R1",
      "ignored": {
       "folder_id": null,
-      "tag_ids": []
+      "folder_name": null,
+      "tag_ids": [],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,
@@ -459,7 +463,9 @@
      "id": "R2",
      "ignored": {
       "folder_id": null,
-      "tag_ids": []
+      "folder_name": null,
+      "tag_ids": [],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,
@@ -577,9 +583,11 @@
      "id": "R1",
      "ignored": {
       "folder_id": "<folder-id>",
+      "folder_name": null,
       "tag_ids": [
        "T:theirs"
-      ]
+      ],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,
@@ -622,9 +630,11 @@
      "error": "A tag or folder in the upload is not one you can use",
      "ignored": {
       "folder_id": null,
+      "folder_name": null,
       "tag_ids": [
        "T:theirs"
-      ]
+      ],
+      "tag_names": []
      }
     },
     "status": 400
@@ -723,7 +733,9 @@
      "id": "R1",
      "ignored": {
       "folder_id": null,
-      "tag_ids": []
+      "folder_name": null,
+      "tag_ids": [],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,
@@ -866,7 +878,9 @@
      "id": "R1",
      "ignored": {
       "folder_id": null,
-      "tag_ids": []
+      "folder_name": null,
+      "tag_ids": [],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,
@@ -922,7 +936,9 @@
      "idempotent_replay": true,
      "ignored": {
       "folder_id": null,
-      "tag_ids": []
+      "folder_name": null,
+      "tag_ids": [],
+      "tag_names": []
      },
      "is_archived": false,
      "is_highlighted": false,

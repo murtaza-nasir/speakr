@@ -140,7 +140,7 @@ def test_an_upload_with_every_field(world):
                        external_refs=json.dumps([EVENT]), idempotency_key="msg-1:part-2")
     body = resp.get_json()
     assert resp.status_code == 202, body
-    assert body["ignored"] == {"tag_ids": [], "folder_id": None}
+    assert body["ignored"] == {"tag_ids": [], "tag_names": [], "folder_id": None, "folder_name": None}
     assert [r["ref"] for r in body["external_refs"]] == [EVENT["ref"]]
     with app.test_client() as c:
         listed = c.get(f"/api/v1/recordings?external_system=mailr&external_ref={EVENT['ref']}",

@@ -148,7 +148,7 @@ def test_off_the_api_upload_stores_a_copy_with_a_warning(world, media):
         resp = _api(world, token, media["mp3"], "again.mp3", {"title": "Second"})
     second = resp.get_json()
     assert resp.status_code == 202 and _is_new_copy_of(second, first)
-    assert second["ignored"] == {"tag_ids": [], "folder_id": None}
+    assert second["ignored"] == {"tag_ids": [], "tag_names": [], "folder_id": None, "folder_name": None}
     assert second["title"] == "Second"
 
 
@@ -522,7 +522,8 @@ def test_on_the_api_upload_with_allow_duplicate_stores_a_copy(world, media):
         body = _api(world, token, media["mp3"], "again.mp3",
                     {"allow_duplicate": "true", "title": "Second"}).get_json()
     assert _is_new_copy_of(body, first)
-    assert body["ignored"] == {"tag_ids": [], "folder_id": None} and body["title"] == "Second"
+    assert body["ignored"] == {"tag_ids": [], "tag_names": [], "folder_id": None, "folder_name": None}
+    assert body["title"] == "Second"
 
 
 def test_on_an_idempotency_key_keeps_its_own_answer(world, media):
