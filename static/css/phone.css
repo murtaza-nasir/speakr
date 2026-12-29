@@ -78,7 +78,12 @@ html.dark {
 
 /* ---- 2. Bars and buttons --------------------------------------------------- */
 
+/* Sticky, though nothing scrolls under it: iOS fills the strip of the status
+   bar with the color of a sticky or fixed bar, and blurs the page there
+   without one (WebKit, LocalFrameView::fixedContainerEdges). */
 .ph-bar {
+    position: sticky;
+    top: 0;
     display: flex;
     align-items: center;
     gap: 0;

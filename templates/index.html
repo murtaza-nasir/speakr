@@ -3,8 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <!-- interactive-widget=resizes-content: on Android Chrome the on-screen
-         keyboard resizes the layout so the UI fits the space above it. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+         keyboard resizes the layout so the UI fits the space above it.
+         viewport-fit=cover: without it iOS reports no safe areas, and the
+         tabs of the installed app lie under the home indicator. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     {% include 'includes/theme_account.html' %}
     {% include 'includes/theme_bootstrap.html' %}
     <script>

@@ -419,6 +419,22 @@ body {
     display: flex;
     flex-direction: column;
 }
+/* The safe areas of the installed app. The phone layout keeps clear of them
+   itself (phone.css); a wider window, such as a phone held sideways, does so
+   as a whole. Sticky: see .ph-bar in phone.css. */
+#app > header {
+    position: sticky;
+    top: 0;
+}
+@media (max-width: 767px) {
+    #app > header { padding-top: calc(0.5rem + env(safe-area-inset-top, 0px)); }
+}
+@media (min-width: 768px) {
+    #app {
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
+}
 main {
     flex: 1;
     min-height: 0; /* allow the flex child to shrink so overflow-y actually scrolls */
@@ -2868,13 +2884,13 @@ body {
     #toastContainer {
         left: max(12px, env(safe-area-inset-left, 0px));
         right: max(12px, env(safe-area-inset-right, 0px));
-        bottom: calc(var(--toast-bottom, 0px) + 10px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(max(var(--toast-bottom, 0px), env(safe-area-inset-bottom, 0px)) + 10px);
         width: auto;
         transform: none;
     }
     /* A sheet covers the bottom of the screen: the toasts go under the top bar */
     body.phone-sheet-open #toastContainer {
-        top: calc(var(--toast-top, 60px) + env(safe-area-inset-top, 0px));
+        top: max(var(--toast-top, 60px), env(safe-area-inset-top, 0px));
         bottom: auto;
         /* Never over the heading and the close button of the sheet: a stack
            that is too high shows its newest toasts */

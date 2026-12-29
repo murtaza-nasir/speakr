@@ -1490,6 +1490,14 @@ html.dark .modal-overlay {
         max-height: none;
         border-radius: 0;
         border-width: 0;
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+    /* Dialogs at the bottom edge end above the home indicator */
+    .modal-panel--phone-full,
+    .modal-panel--bottom-sheet,
+    html[data-ui-theme="cards"] .modal-panel,
+    html[data-ui-theme="focus"] .modal-overlay .modal-panel {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     .modal-panel--phone-full .modal-header,
     .modal-panel--phone-full .modal-body,
