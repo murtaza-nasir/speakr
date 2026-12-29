@@ -244,7 +244,7 @@ def _web_chat(uid, rec_id, reply, history=None):
         return _stream(reply)
 
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=fake):
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         c = app.test_client()
         with c.session_transaction() as sess:
             sess["_user_id"] = str(uid)
@@ -330,8 +330,8 @@ def _panel_post(uid, rec_id, *, chunks=None, error=None, history=None):
         return _reply_stream(chunks)
 
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings._assistant_library_tools", return_value=False), \
-            patch("src.api.recordings.call_chat_completion", side_effect=fake):
+            patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         c = app.test_client()
         with c.session_transaction() as sess:
             sess["_user_id"] = str(uid)

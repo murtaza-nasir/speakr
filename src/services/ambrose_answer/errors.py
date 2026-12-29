@@ -3,6 +3,7 @@
 from enum import Enum
 
 from src.services.budget import TokenBudgetExceeded
+from src.utils.error_text import user_error_text
 from src.utils.localization import api_error
 
 
@@ -25,10 +26,12 @@ def classify_error(error):
     return ErrorKind.OTHER
 
 
-def error_event(kind, error, contract, language):
+def error_event(kind, error, contract, language, echo_sources=()):
     """The surface's client-safe error event for a classified failure."""
     if kind is ErrorKind.BUDGET:
         return {'error': str(error), 'budget_exceeded': True}
     if kind is ErrorKind.CONNECTION:
         return api_error(contract.connection_error_code, language=language)
+    if contract.failure_error_code is None:
+        return {'error': user_error_text(error, extra_sources=echo_sources)}
     return api_error(contract.failure_error_code, language=language)

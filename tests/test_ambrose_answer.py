@@ -9,7 +9,7 @@ import pytest
 from flask import has_app_context
 
 from src.app import app, db
-from src.models import User
+from src.models import Recording, User
 from src.services.ambrose_answer import AnswerRequest, answer_events
 from src.services.recording_chat import IncognitoTranscript
 
@@ -34,6 +34,22 @@ def user_id():
         db.session.commit()
 
 
+@pytest.fixture
+def recording_id(user_id):
+    with app.app_context():
+        rec = Recording(user_id=user_id, title="Weekly sync", status="COMPLETED",
+                        original_filename="a.wav", participants="Dana, Omar",
+                        transcription=json.dumps(SEGMENTS), summary="The budget freeze.",
+                        notes="Bring the contract")
+        db.session.add(rec)
+        db.session.commit()
+        rid = rec.id
+    yield rid
+    with app.app_context():
+        db.session.delete(db.session.get(Recording, rid))
+        db.session.commit()
+
+
 def _chunk(text, finish_reason=None):
     return SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=text),
                                                     finish_reason=finish_reason)], usage=None)
@@ -51,7 +67,7 @@ def _reply(parts, closed=None):
 
 
 def _stream(user_id, *, transcription="The budget is 12.", history=None, parts=("pong",),
-            error=None, closed=None, at_call=None, surface="incognito", target=None):
+            error=None, closed=None, at_call=None, surface="incognito", target=None, target_id=None):
     def fake(*args, **kwargs):
         if at_call is not None:
             at_call(args, kwargs)
@@ -61,6 +77,8 @@ def _stream(user_id, *, transcription="The budget is 12.", history=None, parts=(
 
     with app.test_request_context("/api/recordings/incognito/chat", method="POST"):
         user = db.session.get(User, user_id)
+        if target is None and target_id is not None:
+            target = db.session.get(Recording, target_id)
         if target is None:
             target = IncognitoTranscript(transcription, "", "")
         request = AnswerRequest(surface=surface, target=target, question="What is the budget?",
@@ -230,5 +248,164 @@ def test_live_text_early_close_closes_the_stream_and_pops_the_context(user_id):
         assert next(stream) == {"delta": "One "}
         assert has_app_context()
         stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_recording_panel_streams_citations_panel_history_and_no_done_marker(user_id, recording_id):
+    history = [
+        {"role": "user", "content": "What did we decide?"},
+        {"role": "assistant", "content": 'Earlier answer [S1 "budget freeze"].',
+         "sources": [{"n": 3, "segment_index": 1, "start_time": 754.2, "speaker": "Omar",
+                      "quote": "budget freeze"}]},
+    ]
+    seen, closed, calls = [], [], []
+
+    def at_call(args, kwargs):
+        seen.append(has_app_context())
+        calls.append(kwargs)
+
+    marker = '[S1 "budget freeze applies to travel"]'
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False):
+        stream, fake = _stream(
+            user_id, surface="recording_panel", target_id=recording_id, history=history,
+            parts=("Travel only ", marker + "."), closed=closed, at_call=at_call)
+    assert not has_app_context()
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [
+        {"delta": "Travel only "},
+        {"source": {"n": 1, "marker": marker, "segment_index": 1, "start_time": 754.2,
+                    "end_time": 761.0, "speaker": "Omar",
+                    "quote": "budget freeze applies to travel", "verified": True}},
+        {"delta": marker + "."},
+        {"end_of_stream": True},
+    ]
+    assert "[DONE]" not in events
+    assert seen == [True]
+    assert closed == [True]
+    assert not has_app_context()
+    kwargs = calls[0]
+    messages = kwargs["messages"]
+    assert kwargs["temperature"] == 0.7 and kwargs["stream"] is True
+    assert kwargs["operation_type"] == "chat" and kwargs["max_tokens"] == 2000
+    assert messages[1] == {"role": "user", "content": "What did we decide?"}
+    assert messages[2] == {"role": "assistant", "content": 'Earlier answer [S1 "budget freeze"].'}
+    assert messages[3]["role"] == "system"
+    assert '3 = segment S1 of this recording at 12:34 (Omar) "budget freeze"' in messages[3]["content"]
+    assert messages[-1] == {"role": "user", "content": "What is the budget?"}
+
+
+def test_recording_panel_budget_failure_has_no_done_marker_and_cleans_up(user_id, recording_id):
+    from src.services.llm import TokenBudgetExceeded
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False):
+        stream, fake = _stream(
+            user_id, surface="recording_panel", target_id=recording_id,
+            error=TokenBudgetExceeded("monthly token budget exceeded"))
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert "[DONE]" not in events
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("error, expected", [
+    (RuntimeError("Connection refused"),
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    (RuntimeError('provider rejected "budget freeze applies to travel only" and "What is the budget?"'),
+     {"error": 'provider rejected "[content removed]" and "[content removed]"'}),
+])
+def test_recording_panel_provider_errors_are_redacted_and_classified(user_id, recording_id, error, expected):
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False):
+        stream, fake = _stream(
+            user_id, surface="recording_panel", target_id=recording_id, error=error)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [expected]
+    assert "[DONE]" not in events
+    serialized = json.dumps(events)
+    assert "budget freeze" not in serialized and "What is the budget?" not in serialized
+    assert not has_app_context()
+
+
+def test_recording_panel_early_close_closes_the_stream_and_pops_the_context(user_id, recording_id):
+    closed = []
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False):
+        stream, fake = _stream(
+            user_id, surface="recording_panel", target_id=recording_id,
+            parts=("One ", "Two ", "Three."), closed=closed)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        assert next(stream) == {"delta": "One "}
+        assert has_app_context()
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_recording_panel_uses_the_library_agent_and_closes_it_early(user_id, recording_id):
+    seen, closed = [], []
+
+    def fake_agent(*args, **kwargs):
+        seen.append((args, kwargs))
+
+        def events():
+            try:
+                yield {"delta": "Agent "}
+                yield {"delta": "answer."}
+            finally:
+                closed.append(True)
+
+        return events()
+
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=True), \
+            patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent):
+        stream, _ = _stream(user_id, surface="recording_panel", target_id=recording_id)
+        assert next(stream) == {"delta": "Agent "}
+        assert has_app_context()
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+    args, kwargs = seen[0]
+    assert args[0] is app and args[1] == user_id
+    assert args[2]["language"] == "en" and args[2]["name"]
+    assert args[3:] == ("What is the budget?", [], None, {})
+    assert kwargs["tool_names"] == ["search_transcripts", "search_text", "list_recordings",
+                                    "find_similar_recordings", "find_people", "get_transcript",
+                                    "get_recording_metadata", "get_summary", "get_notes"]
+    assert kwargs["operation_type"] == "chat" and callable(kwargs["legacy_fallback"])
+    assert callable(kwargs["llm_call"])
+    scope = kwargs["recording_scope"]
+    assert scope["recording_id"] == recording_id and scope["markers"] is True
+    assert scope["cut"] is None
+    assert scope["messages"][-1] == {"role": "user", "content": "What is the budget?"}
+
+
+@pytest.mark.parametrize("error_text, expected", [
+    ("Connection refused",
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    ('provider rejected "budget freeze applies to travel only" and "What is the budget?"',
+     {"error": 'provider rejected "[content removed]" and "[content removed]"'}),
+])
+def test_recording_panel_agent_errors_are_redacted_and_classified(
+        user_id, recording_id, error_text, expected):
+    closed = []
+
+    def fake_agent(*args, **kwargs):
+        def events():
+            try:
+                yield {"error": error_text}
+            finally:
+                closed.append(True)
+        return events()
+
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=True), \
+            patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent):
+        stream, _ = _stream(user_id, surface="recording_panel", target_id=recording_id)
+        events = list(stream)
+    assert events == [expected]
+    assert "[DONE]" not in events
+    assert "budget freeze" not in json.dumps(events) and "What is the budget?" not in json.dumps(events)
     assert closed == [True]
     assert not has_app_context()

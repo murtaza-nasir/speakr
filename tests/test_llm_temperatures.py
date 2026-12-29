@@ -86,9 +86,6 @@ CALL_SITES = {
         '_generate_incognito_title': 'title',
         'generate_incognito_summary': 'summary',
     },
-    os.path.join('src', 'api', 'recordings.py'): {
-        'chat_with_transcription': 'chat',
-    },
     os.path.join('src', 'services', 'ambrose_answer', 'stream.py'): {
         'answer_events': 'chat',
     },
