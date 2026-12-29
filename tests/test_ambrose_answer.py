@@ -51,7 +51,7 @@ def _reply(parts, closed=None):
 
 
 def _stream(user_id, *, transcription="The budget is 12.", history=None, parts=("pong",),
-            error=None, closed=None, at_call=None):
+            error=None, closed=None, at_call=None, surface="incognito", target=None):
     def fake(*args, **kwargs):
         if at_call is not None:
             at_call(args, kwargs)
@@ -61,8 +61,9 @@ def _stream(user_id, *, transcription="The budget is 12.", history=None, parts=(
 
     with app.test_request_context("/api/recordings/incognito/chat", method="POST"):
         user = db.session.get(User, user_id)
-        target = IncognitoTranscript(transcription, "", "")
-        request = AnswerRequest(surface="incognito", target=target, question="What is the budget?",
+        if target is None:
+            target = IncognitoTranscript(transcription, "", "")
+        request = AnswerRequest(surface=surface, target=target, question="What is the budget?",
                                 history=history, filters=None, mode=None, user=user)
         stream = answer_events(request)
     return stream, fake
@@ -169,6 +170,62 @@ def test_an_error_during_the_stream_closes_the_stream_and_the_context(user_id):
 def test_closing_the_consumer_early_closes_the_stream_and_pops_the_context(user_id):
     closed = []
     stream, fake = _stream(user_id, parts=("One ", "Two ", "Three."), closed=closed)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        assert next(stream) == {"delta": "One "}
+        assert has_app_context()
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_live_text_streams_with_notes_and_panel_history_and_no_done_marker(user_id):
+    history = [
+        {"role": "user", "content": "Earlier question"},
+        {"role": "assistant", "content": 'Earlier answer [S1 "budget freeze"].',
+         "sources": [{"n": 3, "segment_index": 1, "start_time": 754.2, "speaker": "Omar",
+                      "quote": "budget freeze"}]},
+    ]
+    calls = []
+    target = IncognitoTranscript(
+        "The budget is 12.", notes="Bring the contract",
+        about=["The recording is still running."])
+    stream, fake = _stream(
+        user_id, surface="live_text", target=target, history=history, parts=("Answer",),
+        at_call=lambda args, kwargs: calls.append(args[0]))
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [{"delta": "Answer"}, {"end_of_stream": True}]
+    messages = calls[0]
+    assert "The recording is still running." in messages[0]["content"]
+    assert "Bring the contract" in messages[0]["content"]
+    assert messages[1] == {"role": "user", "content": "Earlier question"}
+    assert messages[2] == {"role": "assistant", "content": 'Earlier answer [S1 "budget freeze"].'}
+    assert messages[3]["role"] == "system"
+    assert '3 = segment S1 of this recording at 12:34 (Omar) "budget freeze"' in messages[3]["content"]
+    assert messages[-1] == {"role": "user", "content": "What is the budget?"}
+    assert not has_app_context()
+
+
+def test_live_text_provider_errors_are_fixed_and_have_no_done_marker(user_id):
+    cases = [
+        (RuntimeError("Connection refused"),
+         {"error": "Couldn't reach the language model. Check that its service is running.",
+          "code": "llm_connection_failed"}),
+        (RuntimeError('provider rejected "The budget is 12."'),
+         {"error": "An error occurred during chat", "code": "chat_error"}),
+    ]
+    for error, expected in cases:
+        stream, fake = _stream(user_id, surface="live_text", error=error)
+        with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+            events = list(stream)
+        assert events == [expected]
+        assert "The budget is 12." not in json.dumps(events)
+        assert not has_app_context()
+
+
+def test_live_text_early_close_closes_the_stream_and_pops_the_context(user_id):
+    closed = []
+    stream, fake = _stream(user_id, surface="live_text", parts=("One ", "Two "), closed=closed)
     with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         assert next(stream) == {"delta": "One "}
         assert has_app_context()

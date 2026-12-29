@@ -435,7 +435,7 @@ def model():
         asked.append((messages, options))
         return iter([SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="In March."),
                                                               finish_reason="stop")])])
-    with patch("src.services.llm.call_chat_completion", side_effect=complete), \
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=complete), \
             patch("src.services.llm_config.is_configured", return_value=True):
         yield asked
 
@@ -487,7 +487,8 @@ def test_the_text_of_a_chat_failure_stays_out_of_the_answer(world, service):
     live = start(client)
     send(client, live)
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.services.llm.call_chat_completion", side_effect=RuntimeError("quoted words")):
+            patch("src.services.ambrose_answer.stream.call_chat_completion",
+                  side_effect=RuntimeError("quoted words")):
         data = ask(client, live).data
     assert b"quoted" not in data and b"chat_error" in data
 
@@ -509,7 +510,7 @@ def _live_chat_post(client, live, *, chunks=None, error=None, **body):
                 for part in (chunks or ["In March."])]
 
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.services.llm.call_chat_completion", side_effect=fake):
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         resp = ask(client, live, **body)
         return resp, resp.get_data(as_text=True)
 
@@ -570,6 +571,41 @@ def test_live_text_contract_pins_provider_error_payloads(world, service, error, 
     _, data = _live_chat_post(client, live, error=error)
     assert data == _wire([expected])
     assert "Hello there." not in data
+
+
+def test_live_text_chat_closes_the_answer_stream_and_context_on_early_disconnect(world, service):
+    from flask import has_app_context
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    closed, held = [], []
+
+    def chunks():
+        try:
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="One "),
+                                                           finish_reason=None)], usage=None)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Two."),
+                                                           finish_reason=None)], usage=None)
+        finally:
+            closed.append(True)
+
+    def fake(*args, **kwargs):
+        raw = chunks()
+        held.append(raw)
+        return raw
+
+    with patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        answer = ask(client, live)
+        assert answer.status_code == 200
+        stream = iter(answer.response)
+        first = next(stream)
+        line = first if isinstance(first, str) else first.decode()
+        assert '"delta": "One "' in line
+        assert has_app_context()
+        answer.close()
+    assert closed == [True]
+    assert not has_app_context()
 
 
 def test_only_pieces_are_free_of_the_request_limit():
