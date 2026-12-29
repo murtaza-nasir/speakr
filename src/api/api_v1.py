@@ -59,7 +59,6 @@ from src.api.media_serving import recording_media_response, stale_media_redirect
 from src.utils.mime import served_media_mime
 from src.utils.token_auth import load_user_from_token_value
 from src.utils.localization import api_error, translate
-from src.utils.error_text import log_failure
 from src.utils.metadata_limits import PARTICIPANTS_MAX_CHARS, metadata_error
 from src.utils.assistant_limits import checked_history, checked_question
 from src.utils.route_errors import unexpected_error_body
@@ -3233,9 +3232,7 @@ def chat_with_recording(recording_id):
     """Chat about a recording's content. with_sources: true returns numbered
     sources with segment, time, speaker and a checked quote (mailr spec G9)."""
     from src.services import llm_config
-    from src.services.llm import call_chat_completion
-    from src.services.citations import parse_sources
-    from src.services.recording_chat import build_chat_messages
+    from src.services.ambrose_answer import AnswerRequest, collect_answer
 
     recording, error = authorized_response(recording_id, current_user, ASK_MODEL)
     if error:
@@ -3264,20 +3261,13 @@ def chat_with_recording(recording_id):
     if not llm_config.is_configured('chat'):
         return jsonify(api_error('chat_unavailable')), 503
 
-    messages, segments = build_chat_messages(recording, current_user, data['message'],
-                                             history, with_sources=with_sources)
-    try:
-        from src.services.llm_settings import get_temperature
-        completion = call_chat_completion(messages, temperature=get_temperature('chat'), user_id=current_user.id)
-        reply = completion.choices[0].message.content
-    except Exception as e:
-        log_failure(current_app.logger, 'error', f"Chat error for recording {recording.id}", e)
-        return jsonify(api_error('chat_failed')), 500
-
-    sources = []
-    if with_sources and segments:
-        reply, sources = parse_sources(reply, segments)
-    return jsonify({'response': reply, 'sources': sources})
+    result = collect_answer(AnswerRequest(
+        surface='api_v1_recording_chat', target=recording, question=message,
+        history=history, filters={'with_sources': with_sources}, mode=None,
+        user=current_user))
+    if 'error' in result:
+        return jsonify(result), 500
+    return jsonify(result)
 
 
 @api_v1_bp.route('/inquire', methods=['POST'])

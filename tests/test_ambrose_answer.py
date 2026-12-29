@@ -721,3 +721,98 @@ def test_api_v1_collect_answer_keeps_a_partial_answer_when_an_error_follows(user
         "answer": "Partial answer", "citations": [], "mode_used": "rag", "steps": 0, "usage": None,
     }
     assert not has_app_context()
+
+
+def _recording_chat_request(user_id, recording_id, *, history=None, with_sources=False):
+    return AnswerRequest(
+        surface="api_v1_recording_chat", target=db.session.get(Recording, recording_id),
+        question="What does the freeze cover?", history=history,
+        filters={"with_sources": with_sources}, mode=None, user=db.session.get(User, user_id))
+
+
+def _completion(text):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+
+
+def test_api_v1_recording_chat_collect_answer_parses_sources_from_the_prompt(user_id, recording_id):
+    from src.services.ambrose_answer import collect_answer
+    reply = ('Travel only [S1 "budget freeze applies to travel"], hiring [S1 "freeze on hiring"], '
+             'missing [S9 "x"].')
+    seen = {}
+
+    def fake(messages, **kwargs):
+        seen["messages"] = messages
+        seen["kwargs"] = kwargs
+        return _completion(reply)
+
+    with app.test_request_context("/api/v1/recordings/1/chat", method="POST"):
+        request = _recording_chat_request(user_id, recording_id, with_sources=True)
+        with patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=fake):
+            result = collect_answer(request)
+    assert result == {
+        "response": "Travel only [1], hiring [2], missing [3].",
+        "sources": [
+            {"n": 1, "segment_index": 1, "start_time": 754.2, "end_time": 761.0,
+             "speaker": "Omar", "quote": "budget freeze applies to travel", "verified": True},
+            {"n": 2, "segment_index": 1, "start_time": 754.2, "end_time": 761.0,
+             "speaker": "Omar", "quote": "freeze on hiring", "verified": False},
+            {"n": 3, "segment_index": None, "start_time": None, "end_time": None,
+             "speaker": None, "quote": "x", "verified": False},
+        ],
+    }
+    system = seen["messages"][0]["content"]
+    assert "[S1 12:34 Omar] So the budget freeze applies to travel only." in system
+    assert '[S12 "exact words"]' in system
+    assert seen["kwargs"] == {"temperature": 0.7, "user_id": user_id}
+
+
+def test_api_v1_recording_chat_collect_answer_without_sources_keeps_markers(user_id, recording_id):
+    from src.services.ambrose_answer import collect_answer
+    reply = 'Cite [S1 "budget freeze applies to travel"].'
+    seen = {}
+
+    def fake(messages, **kwargs):
+        seen["messages"] = messages
+        return _completion(reply)
+
+    with app.test_request_context("/api/v1/recordings/1/chat", method="POST"):
+        request = _recording_chat_request(user_id, recording_id)
+        with patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=fake):
+            result = collect_answer(request)
+    assert result == {"response": reply, "sources": []}
+    assert "[S1 " not in seen["messages"][0]["content"]
+
+
+def test_api_v1_recording_chat_collect_answer_bounds_history_without_a_notice(user_id, recording_id):
+    from src.services.ambrose_answer import collect_answer
+    history = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(60)]
+    seen = {}
+
+    def fake(messages, **kwargs):
+        seen["messages"] = messages
+        return _completion("Answer")
+
+    with app.test_request_context("/api/v1/recordings/1/chat", method="POST"):
+        request = _recording_chat_request(user_id, recording_id, history=history)
+        with patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=fake):
+            result = collect_answer(request)
+    assert result == {"response": "Answer", "sources": []}
+    assert seen["messages"][1:-1] == history[20:]
+    assert seen["messages"][-1] == {"role": "user", "content": "What does the freeze cover?"}
+    assert "history_trimmed" not in json.dumps(result)
+
+
+def test_api_v1_recording_chat_collect_answer_failure_is_fixed_without_echo(user_id, recording_id):
+    from src.services.ambrose_answer import collect_answer
+
+    def failing(*args, **kwargs):
+        raise RuntimeError('provider rejected "budget freeze applies to travel" '
+                           'and "What does the freeze cover?"')
+
+    with app.test_request_context("/api/v1/recordings/1/chat", method="POST"):
+        request = _recording_chat_request(user_id, recording_id)
+        with patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=failing):
+            result = collect_answer(request)
+    assert result == {"error": "Chat failed", "code": "chat_failed"}
+    raw = json.dumps(result)
+    assert "budget freeze" not in raw and "What does the freeze cover?" not in raw

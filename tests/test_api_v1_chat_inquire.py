@@ -68,7 +68,8 @@ def _chat(world, body, reply):
         seen["messages"] = messages
         return _completion(reply)
 
-    with patch("src.services.llm_config.get_client", return_value=MagicMock()), patch("src.services.llm.call_chat_completion", side_effect=fake):
+    with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
+            patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=fake):
         with app.test_client() as c:
             resp = c.post(f"/api/v1/recordings/{world['rec']}/chat", json=body,
                           headers={"Authorization": f"Bearer {world['tokens']['process']}"})
@@ -197,7 +198,7 @@ def _chat_on(world, rec_id, body, reply):
         return _completion(reply)
 
     with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
-            patch("src.services.llm.call_chat_completion", side_effect=fake):
+            patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=fake):
         with app.test_client() as c:
             resp = c.post(f"/api/v1/recordings/{rec_id}/chat", json=body,
                           headers={"Authorization": f"Bearer {world['tokens']['process']}"})
@@ -253,7 +254,7 @@ def test_chat_without_sources_keeps_markers_and_returns_no_sources(world):
 
 def test_chat_failure_payload_is_fixed_without_repeating_the_request(world):
     with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
-            patch("src.services.llm.call_chat_completion",
+            patch("src.services.ambrose_answer.collect.call_chat_completion",
                   side_effect=RuntimeError('provider rejected "budget freeze applies to travel" '
                                            'and "What does the freeze cover?"')):
         with app.test_client() as c:
