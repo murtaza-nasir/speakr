@@ -13,10 +13,17 @@ class SurfaceContract:
     connection_error_code: Optional[str]
     failure_error_code: Optional[str]
     panel_history: bool
+    close_error_log: str
+    stream_error_log: str
     library_agent: bool = False
     transcript_max_tokens: bool = False
     failure_echo_sources: bool = False
     library_stage_events: bool = False
+    provider_setup_before_notice: bool = False
+    private_log: bool = False
+    info_log: Optional[str] = None
+    budget_log: Optional[str] = None
+    debug_stream_error: bool = False
 
 
 INCOGNITO = SurfaceContract(
@@ -27,6 +34,15 @@ INCOGNITO = SurfaceContract(
     connection_error_code='llm_connection_failed',
     failure_error_code='chat_error',
     panel_history=False,
+    close_error_log='[Incognito Chat] Error closing stream: {detail}',
+    stream_error_log='[Incognito Chat] Error during streaming',
+    provider_setup_before_notice=True,
+    private_log=True,
+    info_log=('[Incognito Chat] User {user_id} sending message '
+              '({question_length} characters, transcript '
+              '{transcript_length} characters, '
+              '{history_count} earlier messages)'),
+    budget_log='[Incognito Chat] Token budget exceeded for user {user_id}',
 )
 
 LIVE_TEXT = SurfaceContract(
@@ -37,6 +53,9 @@ LIVE_TEXT = SurfaceContract(
     connection_error_code='llm_connection_failed',
     failure_error_code='chat_error',
     panel_history=True,
+    close_error_log='Live text chat failed to close its stream: {detail}',
+    stream_error_log='Live text chat failed',
+    provider_setup_before_notice=True,
 )
 
 RECORDING_PANEL = SurfaceContract(
@@ -47,9 +66,13 @@ RECORDING_PANEL = SurfaceContract(
     connection_error_code='llm_connection_failed',
     failure_error_code=None,
     panel_history=True,
+    close_error_log='Recording chat failed to close its stream: {detail}',
+    stream_error_log='Error during chat stream generation for recording {recording_id}',
     library_agent=True,
     transcript_max_tokens=True,
     failure_echo_sources=True,
+    budget_log='Token budget exceeded for user {user_id}: {error}',
+    debug_stream_error=True,
 )
 
 ASK = SurfaceContract(
@@ -60,8 +83,12 @@ ASK = SurfaceContract(
     connection_error_code=None,
     failure_error_code=None,
     panel_history=False,
+    close_error_log='Inquire chat failed to close its stream: {detail}',
+    stream_error_log='Inquire chat failed for user {user_id}',
     failure_echo_sources=True,
     library_stage_events=True,
+    budget_log='Token budget exceeded for user {user_id}: {error}',
+    debug_stream_error=True,
 )
 
 API_V1 = SurfaceContract(
@@ -72,8 +99,12 @@ API_V1 = SurfaceContract(
     connection_error_code=None,
     failure_error_code=None,
     panel_history=False,
+    close_error_log='Inquire chat failed to close its stream: {detail}',
+    stream_error_log='Inquire chat failed for user {user_id}',
     failure_echo_sources=True,
     library_stage_events=False,
+    budget_log='Token budget exceeded for user {user_id}: {error}',
+    debug_stream_error=True,
 )
 
 API_V1_RECORDING_CHAT = SurfaceContract(
@@ -84,6 +115,9 @@ API_V1_RECORDING_CHAT = SurfaceContract(
     connection_error_code=None,
     failure_error_code='chat_failed',
     panel_history=False,
+    close_error_log='Recording chat failed to close its stream: {detail}',
+    stream_error_log='Error during chat stream generation for recording {recording_id}',
+    debug_stream_error=True,
 )
 
 SURFACES = {

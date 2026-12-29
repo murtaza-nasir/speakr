@@ -3263,8 +3263,7 @@ def chat_with_recording(recording_id):
 
     result = collect_answer(AnswerRequest(
         surface='api_v1_recording_chat', target=recording, question=message,
-        history=history, filters={'with_sources': with_sources}, mode=None,
-        user=current_user))
+        history=history, mode=None, user=current_user, with_sources=with_sources))
     if 'error' in result:
         return jsonify(result), 500
     return jsonify(result)

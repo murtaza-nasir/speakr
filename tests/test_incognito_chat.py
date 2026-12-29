@@ -64,10 +64,11 @@ def test_incognito_chat_streams_and_saves_nothing(client):
     assert r.status_code == 200
     assert r.content_type.startswith("text/event-stream")
     assert "pong" in body and "data: [DONE]" in body
-    system = call.call_args.args[0][0]["content"]
+    messages = call.call_args.kwargs["messages"]
+    system = messages[0]["content"]
     assert "The budget is 12." in system
     assert "No specific participants information provided." in system
-    assert call.call_args.args[0][-1] == {"role": "user", "content": "What is the budget?"}
+    assert messages[-1] == {"role": "user", "content": "What is the budget?"}
     assert _recording_count() == before
 
 
@@ -81,7 +82,7 @@ def test_incognito_chat_prompt_has_participants_notes_and_history(client):
                                    "notes": "Spell the product as Widget"})
         r.get_data()
     assert r.status_code == 200
-    messages = call.call_args.args[0]
+    messages = call.call_args.kwargs["messages"]
     assert "Ada, Bo" in messages[0]["content"]
     assert "Spell the product as Widget" in messages[0]["content"]
     assert messages[1:3] == history

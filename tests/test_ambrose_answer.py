@@ -92,7 +92,7 @@ def test_a_normal_finish_streams_citations_and_closes_the_context_and_stream(use
 
     def at_call(args, kwargs):
         seen.append(has_app_context())
-        calls.append((args[0], kwargs))
+        calls.append((kwargs["messages"], kwargs))
 
     marker = '[S1 "budget freeze applies to travel"]'
     stream, fake = _stream(user_id, transcription=json.dumps(SEGMENTS),
@@ -122,7 +122,7 @@ def test_the_history_notice_comes_first_and_the_trimmed_history_reaches_the_prom
     calls = []
 
     def at_call(args, kwargs):
-        calls.append(args[0])
+        calls.append(kwargs["messages"])
 
     stream, fake = _stream(user_id, history=history, parts=("Answer",), at_call=at_call)
     with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
@@ -196,6 +196,213 @@ def test_closing_the_consumer_early_closes_the_stream_and_pops_the_context(user_
     assert not has_app_context()
 
 
+def _tracked_provider(chunks, closed):
+    def stream():
+        try:
+            for chunk in chunks:
+                yield chunk
+        finally:
+            closed.append(True)
+    return stream()
+
+
+def _exploding_chunk():
+    class ExplodingChunk:
+        usage = None
+
+        @property
+        def choices(self):
+            raise RuntimeError("provider read failed")
+
+    return ExplodingChunk()
+
+
+def _legacy_call(router_reply, providers, held):
+    def call(messages=None, **kwargs):
+        operation = kwargs.get("operation_type")
+        if operation == "query_routing":
+            return _completion(router_reply)
+        if operation == "query_enrichment":
+            return _completion('["term"]')
+        raw = next(providers)()
+        held.append(raw)
+        return raw
+    return call
+
+
+class _ClosableStream:
+    def __init__(self, parts, closed):
+        self._chunks = iter(parts)
+        self._closed = closed
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return _chunk(next(self._chunks))
+
+    def close(self):
+        self._closed.append(True)
+
+
+def _history_notice_event():
+    return {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                           "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                           "label": "Earlier messages left out (20)"}}
+
+
+def _long_history(count=60):
+    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(count)]
+
+
+@pytest.mark.parametrize("surface", ["incognito", "live_text"])
+def test_provider_setup_runs_before_the_history_notice_and_the_opened_stream_is_owned(user_id, surface):
+    opened, closed = [], []
+
+    def fake(*args, **kwargs):
+        opened.append(True)
+        return _ClosableStream(("Answer",), closed)
+
+    stream, _ = _stream(user_id, surface=surface, history=_long_history())
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        try:
+            event = next(stream)
+        finally:
+            opened_before_close = list(opened)
+            closed_before_close = list(closed)
+            stream.close()
+    assert event == _history_notice_event()
+    assert opened_before_close == [True]
+    assert closed_before_close == []
+    assert closed == [True]
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("surface", ["incognito", "live_text"])
+def test_a_trimmed_history_budget_setup_failure_emits_only_the_budget_error(user_id, surface):
+    from src.services.llm import TokenBudgetExceeded
+    stream, fake = _stream(
+        user_id, surface=surface, history=_long_history(),
+        error=TokenBudgetExceeded("monthly token budget exceeded"))
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("surface", ["incognito", "live_text"])
+def test_a_trimmed_history_connection_setup_failure_emits_only_the_connection_error(user_id, surface):
+    stream, fake = _stream(
+        user_id, surface=surface, history=_long_history(),
+        error=RuntimeError("Connection refused"))
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [{"error": "Couldn't reach the language model. Check that its service is running.",
+                       "code": "llm_connection_failed"}]
+    assert not has_app_context()
+
+
+def test_legacy_direct_early_close_closes_the_provider_stream(user_id):
+    closed, held = [], []
+    providers = iter([lambda: _tracked_provider([_chunk("One "), _chunk("Two ")], closed)])
+    call = _legacy_call("DIRECT", providers, held)
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=call):
+        for event in stream:
+            if event.get("delta") == "One ":
+                break
+        assert closed == []
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_legacy_direct_error_closes_the_provider_stream(user_id):
+    direct_closed, fallback_closed, held = [], [], []
+    providers = iter([
+        lambda: _tracked_provider([_exploding_chunk()], direct_closed),
+        lambda: _tracked_provider([_chunk("Fallback")], fallback_closed),
+    ])
+    call = _legacy_call("DIRECT", providers, held)
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=call):
+        events = list(stream)
+    assert any(event.get("delta") == "Fallback" for event in events)
+    assert direct_closed == [True]
+    assert fallback_closed == [True]
+    assert not has_app_context()
+
+
+def test_legacy_rag_early_close_closes_the_provider_stream(user_id):
+    closed, held = [], []
+    providers = iter([lambda: _tracked_provider([_chunk("One "), _chunk("Two ")], closed)])
+    call = _legacy_call("RAG", providers, held)
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=call), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]):
+        for event in stream:
+            if event.get("delta") == "One ":
+                break
+        assert closed == []
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_legacy_rag_error_closes_the_provider_stream(user_id):
+    closed, held = [], []
+    providers = iter([lambda: _tracked_provider([_exploding_chunk()], closed)])
+    call = _legacy_call("RAG", providers, held)
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=call), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]):
+        events = list(stream)
+    assert events[-1] == {"error": "provider read failed"}
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_legacy_full_transcript_early_close_closes_both_provider_streams(user_id, recording_id):
+    closed, held = [], []
+    providers = iter([
+        lambda: _tracked_provider([_chunk(f"REQUEST_FULL_TRANSCRIPT:{recording_id}\n")], closed),
+        lambda: _tracked_provider([_chunk("One "), _chunk("Two ")], closed),
+    ])
+    call = _legacy_call("RAG", providers, held)
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=call), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]):
+        for event in stream:
+            if event.get("delta") == "One ":
+                break
+        assert closed == []
+        stream.close()
+    assert closed == [True, True]
+    assert not has_app_context()
+
+
+def test_legacy_full_transcript_error_closes_both_provider_streams(user_id, recording_id):
+    closed, held = [], []
+    providers = iter([
+        lambda: _tracked_provider([_chunk(f"REQUEST_FULL_TRANSCRIPT:{recording_id}\n")], closed),
+        lambda: _tracked_provider([_exploding_chunk()], closed),
+    ])
+    call = _legacy_call("RAG", providers, held)
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=call), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]):
+        events = list(stream)
+    assert events[-1] == {"error": "provider read failed"}
+    assert closed == [True, True]
+    assert not has_app_context()
+
+
 def test_live_text_streams_with_notes_and_panel_history_and_no_done_marker(user_id):
     history = [
         {"role": "user", "content": "Earlier question"},
@@ -209,7 +416,7 @@ def test_live_text_streams_with_notes_and_panel_history_and_no_done_marker(user_
         about=["The recording is still running."])
     stream, fake = _stream(
         user_id, surface="live_text", target=target, history=history, parts=("Answer",),
-        at_call=lambda args, kwargs: calls.append(args[0]))
+        at_call=lambda args, kwargs: calls.append(kwargs["messages"]))
     with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         events = list(stream)
     assert events == [{"delta": "Answer"}, {"end_of_stream": True}]
@@ -451,7 +658,7 @@ def test_ask_auto_mode_uses_the_legacy_engine_with_stage_steps_notice_and_no_don
     stream = _ask_stream(user_id, history=history)
     assert not has_app_context()
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine(fake_events, closed, seen=seen)):
         events = list(stream)
     assert events == [
@@ -498,7 +705,7 @@ def test_ask_selects_the_engine_from_the_mode_and_agent_setting(user_id, mode, a
         return events()
 
     with patch("src.services.inquire_agent.agent_enabled", return_value=agent_on), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine(legacy_events, closed, seen=legacy_seen)), \
             patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent):
         events = list(_ask_stream(user_id, question="q", filters=filters, mode=mode))
@@ -526,7 +733,7 @@ def test_ask_agent_fallback_runs_the_legacy_engine_inside_the_shaped_stream(user
 
     with patch("src.services.inquire_agent.agent_enabled", return_value=True), \
             patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine(legacy_events, closed)):
         events = list(_ask_stream(user_id))
     assert events == [{"delta": "legacy fallback"}, {"end_of_stream": True}]
@@ -546,7 +753,7 @@ def test_ask_engine_errors_keep_budget_and_redact_provider_text(user_id, engine_
     closed = []
     stream = _ask_stream(user_id)
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine([engine_event], closed)):
         events = list(stream)
     assert events == [expected]
@@ -563,7 +770,7 @@ def test_ask_unexpected_engine_error_is_redacted_without_done(user_id):
 
     stream = _ask_stream(user_id)
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=boom):
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat", side_effect=boom):
         events = list(stream)
     assert events == [{"error": 'provider rejected "[content removed]"'}]
     assert "[DONE]" not in events
@@ -575,7 +782,7 @@ def test_ask_early_close_closes_the_nested_stream_and_pops_the_context(user_id):
     closed = []
     stream = _ask_stream(user_id)
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine(
                       [{"delta": "One "}, {"delta": "Two "}, {"end_of_stream": True}],
                       closed, push_context=True)):
@@ -607,7 +814,7 @@ def test_api_v1_stream_keeps_raw_events_without_notice_stage_steps_or_done(user_
         stream = answer_events(request)
     assert not has_app_context()
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine(events, seen=seen)):
         got = list(stream)
     assert got == events
@@ -664,7 +871,7 @@ def test_api_v1_early_close_closes_the_nested_stream_and_pops_the_context(user_i
         stream = answer_events(request)
     assert not has_app_context()
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine(
                       [{"delta": "One "}, {"delta": "Two "}, {"end_of_stream": True}],
                       closed, push_context=True)):
@@ -687,7 +894,7 @@ def test_api_v1_engine_errors_keep_budget_and_redact_provider_text(user_id, engi
         request = _api_v1_request(user_id)
         stream = answer_events(request)
     with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                   side_effect=_fake_legacy_engine([engine_event])):
         events = list(stream)
     assert events == [expected]
@@ -701,7 +908,7 @@ def test_api_v1_collect_answer_reports_a_provider_error_without_answer(user_id):
     with app.test_request_context("/api/v1/inquire", method="POST"):
         request = _api_v1_request(user_id)
         with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-                patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                       side_effect=_fake_legacy_engine([{"error": "Provider unavailable"}])):
             result = collect_answer(request)
     assert result == {"error": "Provider unavailable"}
@@ -714,7 +921,7 @@ def test_api_v1_collect_answer_keeps_a_partial_answer_when_an_error_follows(user
     with app.test_request_context("/api/v1/inquire", method="POST"):
         request = _api_v1_request(user_id)
         with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
-                patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
                       side_effect=_fake_legacy_engine(events)):
             result = collect_answer(request)
     assert result == {
@@ -727,7 +934,7 @@ def _recording_chat_request(user_id, recording_id, *, history=None, with_sources
     return AnswerRequest(
         surface="api_v1_recording_chat", target=db.session.get(Recording, recording_id),
         question="What does the freeze cover?", history=history,
-        filters={"with_sources": with_sources}, mode=None, user=db.session.get(User, user_id))
+        with_sources=with_sources, mode=None, user=db.session.get(User, user_id))
 
 
 def _completion(text):
@@ -816,6 +1023,32 @@ def test_api_v1_recording_chat_collect_answer_failure_is_fixed_without_echo(user
     assert result == {"error": "Chat failed", "code": "chat_failed"}
     raw = json.dumps(result)
     assert "budget freeze" not in raw and "What does the freeze cover?" not in raw
+
+
+def test_api_v1_recording_chat_collect_answer_accepts_with_sources_in_filters(user_id, recording_id):
+    from src.services.ambrose_answer import collect_answer
+    reply = 'Travel only [S1 "budget freeze applies to travel"].'
+    seen = {}
+
+    def fake(messages, **kwargs):
+        seen["messages"] = messages
+        return _completion(reply)
+
+    with app.test_request_context("/api/v1/recordings/1/chat", method="POST"):
+        request = AnswerRequest(
+            surface="api_v1_recording_chat", target=db.session.get(Recording, recording_id),
+            question="What does the freeze cover?", filters={"with_sources": True},
+            user=db.session.get(User, user_id))
+        with patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=fake):
+            result = collect_answer(request)
+    assert result == {
+        "response": "Travel only [1].",
+        "sources": [
+            {"n": 1, "segment_index": 1, "start_time": 754.2, "end_time": 761.0,
+             "speaker": "Omar", "quote": "budget freeze applies to travel", "verified": True},
+        ],
+    }
+    assert '[S1 12:34 Omar]' in seen["messages"][0]["content"]
 
 
 def test_the_sse_adapter_closes_the_answer_iterator_on_early_close():
