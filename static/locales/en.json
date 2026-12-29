@@ -4605,7 +4605,7 @@
       "live_text_empty": "There is no text yet",
       "token_default_tags_invalid": "default_tag_ids must be a list of at most {{max}} ids of tags that you can use",
       "token_default_folder_invalid": "default_folder_id must be the id of a folder that you can use",
-      "token_defaults_share": "Recordings uploaded with this token would be shared with a group. The token requires the share scope for this tag or folder."
+      "token_defaults_share": "Recordings uploaded with this token would be shared with a group. The share scope is required for this tag or folder."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",

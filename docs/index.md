@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.18: live text during a recording and approval of new accounts"
-    Both features are off by default and can be turned on by an administrator.
+!!! success "Latest Release: v0.12.19: security update, and tags and a folder for uploads through the API"
+    A security problem with the scopes of API tokens is fixed. Default tags and a default folder for uploads can be set for each API token.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.18) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.19) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.19"
+    - Security: with an API token with the `upload` scope but without the `share` scope, an upload could still be shared with a group of the user. The `share` scope is now always checked. Versions 0.10.11 to 0.12.18 are affected.
+    - Default tags and a default folder for uploads can be set for each API token. In an upload request, tags and a folder can also be given by name.
+    - Only the person who created a group tag or group folder can now turn it into a personal tag or folder.
+    - Fixed: with OpenASR 0.2.10 or later, a recording is now transcribed when a speaker has too little clean speech for a voice embedding.
+
 !!! info "Version 0.12.18"
     - Live text: a draft of the spoken text can be shown while a recording is made in the browser. Questions about the recording so far can be asked in the Ambrose tab. An administrator can turn on live text with `ENABLE_LIVE_TEXT=true`.
     - With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, without a second transcription of the recording. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
@@ -143,15 +149,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 !!! info "Version 0.12.16"
     - Security: a person could register with the email address of another person as username. When a recording was then shared with that email address, or a group member was added by that email address, access was given to the wrong account. An email address is now matched only with the account that has this address. Versions 0.10.23 to 0.12.15 are affected.
     - A new username can contain an `@` only if the username is the email address of the same account.
-
-!!! info "Version 0.12.15"
-    - Meeting bots: when several users ask for a bot in the same meeting, one bot is sent. The recording can be shared with these users, or each user receives a separate recording.
-    - Administrators see a warning when more bots are needed for the coming calendar meetings than the limits allow.
-    - Sharing: owners can turn off editing and re-sharing for every share of their recordings, or revoke the share. Only the owner can trim a recording.
-    - New option in the account settings to sign out of all browsers. Administrators can set the default or turn the option on for all accounts.
-    - An API key can be entered for a WhisperX service (0.5.3 or later).
-    - The Docker image is smaller. `bash`, `apt` and `pip` are no longer included.
-    - Fixed: when a recording was sent in parts, some parts could be missing after a connection failure or a reload of the page.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

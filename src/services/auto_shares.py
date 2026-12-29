@@ -326,8 +326,8 @@ def regroup_error(source, new_group_id, user):
     edit access. Only the creator may make a tag or folder personal
     (new_group_id empty): it becomes the creator's own, so another admin
     could otherwise give the creator a tag with a name, prompts and a
-    retention period that the creator did not choose. It leaves the
-    recordings of others (_leave_other_owners).
+    retention period that the creator did not choose. The tag or folder is
+    then removed from the recordings of others (_leave_other_owners).
     """
     from src.models import GroupMembership, Tag
     is_tag = isinstance(source, Tag)

@@ -1,12 +1,12 @@
 """Tags and folder of an upload made with an API token.
 
-An upload to POST /api/v1/recordings/upload gets its tags from three places,
-in this order: the ids it sends (tag_ids[n] or tag_id), the names it sends
-(tag_names[n]) and the default tags of its token. The first tag that sets a
+An upload to POST /api/v1/recordings/upload has tags from three places,
+in this order: the ids in the request (tag_ids[n] or tag_id), the names in the
+request (tag_names[n]) and the default tags of the token. The first tag that sets a
 transcription option decides the option, so the tags of the request come
-before those of the token. The folder is the one the upload sends, by id
+before those of the token. The folder is the one in the request, by id
 (folder_id) or by name (folder_name). The default folder of the token is used
-when the upload sends neither, or a name without a matching folder. The ASR Voice Recorder upload sends
+when the request has neither, or a name without a matching folder. The ASR Voice Recorder upload sends
 neither tags nor a folder and gets the defaults of the token.
 
 The defaults are read at every upload with the rules of that moment. A tag or
@@ -35,7 +35,7 @@ NO_DEFAULTS = TokenDefaults([], None, [], None)
 
 
 def values_in(form, field):
-    """The values an upload sends as field[0], field[1], ..., in the order of the numbers."""
+    """The values in an upload form for field[0], field[1], ..., in the order of the numbers."""
     numbered = []
     for key, value in form.items():
         match = re.fullmatch(re.escape(field) + r'\[([0-9]{1,18})\]', key)
@@ -45,7 +45,7 @@ def values_in(form, field):
 
 
 def names_in(form):
-    """The tag names an upload sends as tag_names[0], tag_names[1], ..."""
+    """The tag names in an upload form: tag_names[0], tag_names[1], ..."""
     return [value.strip() for value in values_in(form, 'tag_names')]
 
 
@@ -65,7 +65,7 @@ def _finder(model, user_id):
     several rows have finds nothing, because the request does not say which
     one is meant. Tags and folders of a group are not found by name: an admin
     of any group with the user in it could otherwise create one with a name
-    that the user's app sends, and get the uploads of the user.
+    from the requests of the user, and get access to the uploads.
     """
     own = model.query.filter_by(user_id=user_id, group_id=None).order_by(model.id).all()
 
@@ -81,7 +81,7 @@ def _finder(model, user_id):
 
 
 def tags_named(user_id, names):
-    """(tags, unknown names) for the tag names an upload sends (see _finder)."""
+    """(tags, unknown names) for the tag names of an upload (see _finder)."""
     if not names:
         return [], []
     from src.models import Tag
@@ -97,7 +97,7 @@ def tags_named(user_id, names):
 
 
 def folder_name_in(form):
-    """The folder name an upload sends, or None. A folder_id comes first."""
+    """The folder name in an upload form, or None. A folder_id comes first."""
     if form.get('folder_id'):
         return None
     return (form.get('folder_name') or '').strip() or None
@@ -152,9 +152,9 @@ def form_with_labels(form, tag_ids, folder):
     """A copy of an upload form with exactly these tag ids, in order and each
     once, and exactly this folder (or none).
 
-    The tag and folder fields of the request are all removed. The pipeline
-    reads the form again and does not check the scopes of the token, so it
-    must get only what the route has checked.
+    The tag and folder fields of the request are all removed. The form
+    is read again in the pipeline, where the scopes of the token are not
+    checked, so only checked values may be in the form.
     """
     from werkzeug.datastructures import MultiDict
     result = MultiDict((name, value) for name, value in form.items()

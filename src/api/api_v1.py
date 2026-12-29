@@ -4107,7 +4107,7 @@ def upload_recording():
     # so strict and the share refusal above do not apply to them.
     defaults = upload_labels.defaults_of(current_api_token(), current_user,
                                          with_folder=not form.get('folder_id') and upload_folder is None)
-    # The pipeline gets only the tags and the folder that were checked above
+    # Only the tags and the folder that were checked above are passed on
     form = upload_labels.form_with_labels(form, [tag.id for tag in usable_tags + defaults.tags],
                                           upload_folder or defaults.upload_folder)
     ignored_tags += [tag_id for tag_id in defaults.dropped_tag_ids if tag_id not in ignored_tags]
