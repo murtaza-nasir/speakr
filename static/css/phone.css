@@ -456,10 +456,12 @@ html.keyboard-open .ph-scroll--fill > .ph-details { display: none; }
 .ph-mp__rate { flex: none; padding: 2px 7px; border-radius: 6px; background: var(--ph-surface-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ph-mp__chev { flex: none; width: 40px; display: grid; place-items: center; color: var(--ph-text-3); font-size: 12px; }
 
+/* The home indicator takes the lower 13px of the 34px safe area of an iPhone,
+   and the buttons have space below their labels: the whole area would be empty */
 .ph-tabs {
     display: flex;
     align-items: stretch;
-    padding: 0 var(--ph-safe-r) var(--ph-safe-b) var(--ph-safe-l);
+    padding: 0 var(--ph-safe-r) max(0px, var(--ph-safe-b) - 14px) var(--ph-safe-l);
     background: var(--ph-surface);
     border-top: 1px solid var(--ph-divider);
 }

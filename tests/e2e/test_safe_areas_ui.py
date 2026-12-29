@@ -28,6 +28,8 @@ from browser_checks import en  # noqa: E402
 PHONE = {"width": 390, "height": 844}
 SIDEWAYS = {"width": 844, "height": 390}
 TOP, BOTTOM, SIDE = 62, 34, 62
+# The home indicator itself, at the bottom of its safe area
+INDICATOR = 13
 BAR = '[data-phone-bar="recording"]'
 
 
@@ -76,7 +78,8 @@ def test_the_tabs_end_above_the_home_indicator(phone):
     box = tabs.bounding_box()
     assert box["y"] + box["height"] == PHONE["height"]
     button = tabs.locator("button").first.bounding_box()
-    assert button["y"] + button["height"] <= PHONE["height"] - BOTTOM
+    space = PHONE["height"] - (button["y"] + button["height"])
+    assert INDICATOR < space < BOTTOM, space
 
 
 def test_a_notification_is_right_above_the_player(phone):
