@@ -3,9 +3,19 @@
 import re
 from contextlib import closing
 
+from flask import current_app
+
 from src.database import db
 from src.models import Recording
+from src.services.citations import parse_sources
+from src.services.llm import call_chat_completion
+from src.services.llm_settings import get_temperature
+from src.services.recording_chat import build_chat_messages
+from src.utils.assistant_limits import bounded_history
+from src.utils.error_text import log_failure
+from src.utils.localization import api_error, request_language
 
+from .contract import contract_for
 from .stream import answer_events
 
 _RECORDING_LINK = re.compile(r'\[([^\]]+)\]\(/recordings/(\d+)(?:\?t=(\d+(?:\.\d+)?))?\)')
@@ -58,8 +68,36 @@ def _mode_used(request):
     return 'agent' if mode != 'rag' and agent_enabled() else 'rag'
 
 
+def _recording_chat_answer(request, contract):
+    app = current_app._get_current_object()
+    language = request_language()
+    user = request.user
+    target = request.target
+    question = request.question
+    filters = request.filters if isinstance(request.filters, dict) else {}
+    with_sources = bool(filters.get('with_sources', False))
+    raw_history = request.history
+    history = bounded_history(raw_history) if isinstance(raw_history, list) else []
+    messages, segments = build_chat_messages(
+        target, user, question, history, with_sources=with_sources)
+    try:
+        completion = call_chat_completion(
+            messages, temperature=get_temperature('chat'), user_id=user.id)
+        reply = completion.choices[0].message.content
+    except Exception as error:
+        log_failure(app.logger, 'error', f"Chat error for recording {getattr(target, 'id', None)}", error)
+        return api_error(contract.failure_error_code, language=language)
+    sources = []
+    if with_sources and segments:
+        reply, sources = parse_sources(reply, segments)
+    return {'response': reply, 'sources': sources}
+
+
 def collect_answer(request):
     """Consume the answer stream and return the non-streaming API v1 result."""
+    contract = contract_for(request.surface)
+    if contract.engine == 'recording_chat':
+        return _recording_chat_answer(request, contract)
     events = answer_events(request)
     answer, steps, error, keyword_search = [], 0, None, None
     with closing(events):

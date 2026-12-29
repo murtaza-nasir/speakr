@@ -149,7 +149,7 @@ def _v1_inquire(world, body):
 
 def _v1_chat(world, body, answer):
     with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
-            patch("src.services.llm.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=answer):
         return app.test_client().post(f"/api/v1/recordings/{world['rec']}/chat", json=body, headers=_bearer(world))
 
 
