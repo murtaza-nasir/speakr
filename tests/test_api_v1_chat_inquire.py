@@ -175,3 +175,215 @@ def test_inquire_parses_agent_links_into_citations(world):
         (2, world["rec"], None, f"/recordings/{world['rec']}")]
     assert body["citations"][0]["title"] == "Weekly sync"
     assert body["mode_used"] == "agent" and body["steps"] == 3
+
+
+# ---------------------------------------------------------------------------
+# API v1 chat and Inquire contracts
+# ---------------------------------------------------------------------------
+
+def _wire(events):
+    return ''.join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def _long_history(count=60):
+    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(count)]
+
+
+def _chat_on(world, rec_id, body, reply):
+    seen = {}
+
+    def fake(messages, **kw):
+        seen["messages"] = messages
+        return _completion(reply)
+
+    with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
+            patch("src.services.llm.call_chat_completion", side_effect=fake):
+        with app.test_client() as c:
+            resp = c.post(f"/api/v1/recordings/{rec_id}/chat", json=body,
+                          headers={"Authorization": f"Bearer {world['tokens']['process']}"})
+    return resp, seen.get("messages")
+
+
+def test_chat_sources_contract_pins_exact_response_and_sources(world):
+    reply = ('Travel only [S1 "budget freeze applies to travel"], hiring [S1 "freeze on hiring"] '
+             'and missing [S9 "x"].')
+    resp, _ = _chat(world, {"message": "What does the freeze cover?", "with_sources": True}, reply)
+    assert resp.status_code == 200
+    assert resp.get_json() == {
+        "response": "Travel only [1], hiring [2] and missing [3].",
+        "sources": [
+            {"n": 1, "segment_index": 1, "start_time": 754.2, "end_time": 761.0,
+             "speaker": "Omar", "quote": "budget freeze applies to travel", "verified": True},
+            {"n": 2, "segment_index": 1, "start_time": 754.2, "end_time": 761.0,
+             "speaker": "Omar", "quote": "freeze on hiring", "verified": False},
+            {"n": 3, "segment_index": None, "start_time": None, "end_time": None,
+             "speaker": None, "quote": "x", "verified": False},
+        ],
+    }
+
+
+def test_chat_with_sources_on_a_plain_transcript_changes_nothing(world):
+    with app.app_context():
+        rec = Recording(user_id=world["owner"], title="Plain", status="COMPLETED",
+                        original_filename="p.wav", transcription="Dana: we froze the travel budget.")
+        db.session.add(rec)
+        db.session.commit()
+        rec_id = rec.id
+    try:
+        reply = 'Plain answer [S1 "x"].'
+        resp, messages = _chat_on(world, rec_id, {"message": "Summarise", "with_sources": True}, reply)
+        assert resp.status_code == 200
+        assert resp.get_json() == {"response": reply, "sources": []}
+        assert "[S0 " not in messages[0]["content"]
+    finally:
+        with app.app_context():
+            db.session.rollback()
+            Recording.query.filter_by(id=rec_id).delete(synchronize_session=False)
+            db.session.commit()
+
+
+def test_chat_without_sources_keeps_markers_and_returns_no_sources(world):
+    reply = 'Cite [S1 "budget freeze applies to travel"].'
+    for body in ({"message": "Summarise"}, {"message": "Summarise", "with_sources": False}):
+        resp, messages = _chat(world, body, reply)
+        assert resp.status_code == 200
+        assert resp.get_json() == {"response": reply, "sources": []}
+        assert "[S1 " not in messages[0]["content"]
+
+
+def test_chat_failure_payload_is_fixed_without_repeating_the_request(world):
+    with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
+            patch("src.services.llm.call_chat_completion",
+                  side_effect=RuntimeError('provider rejected "budget freeze applies to travel" '
+                                           'and "What does the freeze cover?"')):
+        with app.test_client() as c:
+            resp = c.post(f"/api/v1/recordings/{world['rec']}/chat",
+                          json={"message": "What does the freeze cover?"},
+                          headers={"Authorization": f"Bearer {world['tokens']['process']}"})
+    assert resp.status_code == 500
+    assert resp.get_json() == {"error": "Chat failed", "code": "chat_failed"}
+    raw = resp.get_data(as_text=True)
+    assert "budget freeze" not in raw and "What does the freeze cover?" not in raw
+
+
+def test_inquire_streaming_pins_raw_passthrough_without_notice_or_done(world):
+    events = [
+        {"status": "processing", "message": "Analyzing your query..."},
+        {"delta": f"The freeze covers travel [Weekly sync @ 12:34](/recordings/{world['rec']}?t=754) "},
+        {"search_mode": "keyword", "degraded_reason": "embedding_api_unavailable"},
+        {"agent_step": {"id": 1, "tool": "search"}},
+        {"agent_summary": {"steps": 3, "line": "3 searches"}},
+        {"end_of_stream": True},
+    ]
+    seen = {}
+
+    def fake_stream(user, data, mode="auto"):
+        seen.update(data)
+        for event in events:
+            yield event
+
+    with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
+            patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
+        c = app.test_client()
+        resp = c.post("/api/v1/inquire",
+                      json={"question": "What about the freeze?", "stream": True, "history": _long_history()},
+                      headers={"Authorization": f"Bearer {world['tokens']['process']}"})
+        text = resp.get_data(as_text=True)
+        resp.close()
+    assert resp.status_code == 200
+    assert resp.mimetype == "text/event-stream"
+    assert text == _wire(events)
+    assert "data: [DONE]" not in text
+    assert len(seen["message_history"]) == 40
+
+
+def test_inquire_streaming_passes_budget_error_without_synthetic_end(world):
+    events = [
+        {"delta": "partial"},
+        {"error": "monthly token budget exceeded", "budget_exceeded": True},
+    ]
+
+    def fake_stream(user, data, mode="auto"):
+        for event in events:
+            yield event
+
+    with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
+            patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
+        c = app.test_client()
+        resp = c.post("/api/v1/inquire", json={"question": "x", "stream": True},
+                      headers={"Authorization": f"Bearer {world['tokens']['process']}"})
+        text = resp.get_data(as_text=True)
+        resp.close()
+    assert resp.status_code == 200
+    assert text == _wire(events)
+    assert "data: [DONE]" not in text and "end_of_stream" not in text
+
+
+def test_inquire_non_streaming_pins_agent_result_shape(world):
+    events = [
+        {"agent_step": {"id": 1, "tool": "search"}},
+        {"delta": f"The freeze covers travel [Weekly sync @ 12:34](/recordings/{world['rec']}?t=754) "},
+        {"delta": f"and again [Weekly sync @ 12:34](/recordings/{world['rec']}?t=754); "
+                  f"see [Weekly sync](/recordings/{world['rec']}) and [Guest only](/recordings/{world['other']})."},
+        {"search_mode": "keyword", "degraded_reason": "embedding_api_unavailable"},
+        {"agent_summary": {"steps": 3, "line": "3 searches"}},
+        {"end_of_stream": True},
+    ]
+
+    def fake_stream(user, data, mode="auto"):
+        for event in events:
+            yield event
+
+    with patch("src.api.inquire.inquire_stream", side_effect=fake_stream), \
+            patch("src.services.inquire_agent.agent_enabled", return_value=True):
+        resp = _inquire(world, {"question": "What about the freeze?"})
+    assert resp.status_code == 200
+    assert resp.get_json() == {
+        "answer": "The freeze covers travel [1] and again [1]; see [2] and Guest only.",
+        "citations": [
+            {"n": 1, "recording_id": world["rec"], "title": "Weekly sync", "start_time": 754.0,
+             "quote": None, "url": f"/recordings/{world['rec']}?t=754"},
+            {"n": 2, "recording_id": world["rec"], "title": "Weekly sync", "start_time": None,
+             "quote": None, "url": f"/recordings/{world['rec']}"},
+        ],
+        "mode_used": "agent",
+        "steps": 3,
+        "usage": None,
+        "search_mode": "keyword",
+        "degraded_reason": "embedding_api_unavailable",
+    }
+
+
+def test_inquire_non_streaming_pins_rag_result_shape_without_keyword_fields(world):
+    def fake_stream(user, data, mode="auto"):
+        yield {"delta": "Plain answer"}
+        yield {"end_of_stream": True}
+
+    with patch("src.api.inquire.inquire_stream", side_effect=fake_stream), \
+            patch("src.services.inquire_agent.agent_enabled", return_value=True):
+        resp = _inquire(world, {"question": "x", "mode": "rag"})
+    assert resp.status_code == 200
+    assert resp.get_json() == {
+        "answer": "Plain answer", "citations": [], "mode_used": "rag", "steps": 0, "usage": None,
+    }
+
+
+def test_inquire_non_streaming_pins_empty_scope_result(world):
+    with patch("src.api.inquire.inquire_stream") as stream:
+        resp = _inquire(world, {"question": "x", "filters": {"recording_ids": [world["other"]]}})
+    assert resp.status_code == 200
+    assert resp.get_json() == {
+        "answer": "There are no recordings to search with these filters.",
+        "citations": [], "mode_used": "rag", "steps": 0, "usage": None,
+    }
+    stream.assert_not_called()
+
+
+def test_inquire_non_streaming_pins_error_payload(world):
+    def fake_stream(user, data, mode="auto"):
+        yield {"error": "Provider unavailable"}
+
+    with patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
+        resp = _inquire(world, {"question": "x"})
+    assert resp.status_code == 502
+    assert resp.get_json() == {"error": "Provider unavailable", "code": "inquire_failed"}

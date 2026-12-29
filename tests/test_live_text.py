@@ -492,6 +492,86 @@ def test_the_text_of_a_chat_failure_stays_out_of_the_answer(world, service):
     assert b"quoted" not in data and b"chat_error" in data
 
 
+def _wire(events):
+    return ''.join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def _long_history(count=60):
+    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(count)]
+
+
+def _live_chat_post(client, live, *, chunks=None, error=None, **body):
+    def fake(*args, **kwargs):
+        if error is not None:
+            raise error
+        return [SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=part),
+                                                         finish_reason=None)], usage=None)
+                for part in (chunks or ["In March."])]
+
+    with patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.llm.call_chat_completion", side_effect=fake):
+        resp = ask(client, live, **body)
+        return resp, resp.get_data(as_text=True)
+
+
+def test_live_text_contract_pins_citation_events_and_termination(world, service):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    marker = '[S0 "Hello there."]'
+    resp, data = _live_chat_post(client, live, chunks=["Here ", marker])
+    expected = [
+        {"delta": "Here "},
+        {"source": {"n": 1, "marker": marker, "segment_index": 0, "start_time": 0.5,
+                    "end_time": 1.5, "speaker": None, "quote": "Hello there.", "verified": True}},
+        {"delta": marker},
+        {"end_of_stream": True},
+    ]
+    assert resp.status_code == 200
+    assert data == _wire(expected)
+
+
+def test_live_text_contract_puts_the_history_notice_first(world, service):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    _, data = _live_chat_post(client, live, chunks=["Answer"], message_history=_long_history())
+    expected = [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+    ]
+    assert data == _wire(expected)
+
+
+def test_live_text_contract_pins_budget_error_without_termination(world, service):
+    from src.services.llm import TokenBudgetExceeded
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    _, data = _live_chat_post(client, live, error=TokenBudgetExceeded("monthly token budget exceeded"))
+    expected = [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert data == _wire(expected)
+
+
+@pytest.mark.parametrize("error, expected", [
+    (RuntimeError("Connection refused"),
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    (RuntimeError('provider rejected "Hello there."'),
+     {"error": "An error occurred during chat", "code": "chat_error"}),
+])
+def test_live_text_contract_pins_provider_error_payloads(world, service, error, expected):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    _, data = _live_chat_post(client, live, error=error)
+    assert data == _wire([expected])
+    assert "Hello there." not in data
+
+
 def test_only_pieces_are_free_of_the_request_limit():
     from flask import request
     from src.app import exempt_status_endpoints
