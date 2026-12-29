@@ -28,7 +28,8 @@ API tokens are personal access tokens that authenticate API requests on your beh
     - **Recorder** - upload only
     - **Full access** - everything, including deleting, sharing and webhooks
     - **Custom** - any set of scopes
-6. Click **Create**
+6. For a token that can upload, optionally choose the tags and the folder of its uploads (see [Tags and Folder for Uploads](#tags-and-folder-for-uploads))
+7. Click **Create token**
 
 !!! important "Save Your Token"
     The token value is only shown once after creation. Copy it immediately and store it securely. If you lose it, you'll need to create a new token.
@@ -63,6 +64,20 @@ To see the scopes of the token in use, call `GET /api/v1/tokens/current`.
 
 !!! tip "Give each integration its own scoped, expiring token"
     An integration that only reads recordings needs **Read only**. A phone recorder needs **Recorder**. If such a token leaks, it cannot delete recordings, share them or change webhooks.
+
+## Tags and Folder for Uploads
+
+Tags and a folder can be set for each token with the `upload` scope or full access. Every recording that is uploaded with the token then gets these tags and is stored in this folder. With one token for each device, recordings are sorted by device without a change in the app that uploads them.
+
+The tags and the folder are chosen when the token is created. To change them later, click the tag icon on the card of the token. The folder is shown only when folders are turned on for the server.
+
+- **Uploads.** The setting applies to `POST /api/v1/recordings/upload` and to the ASR Voice Recorder upload. Recordings that were uploaded before are not changed.
+- **Tags and folder in the request.** Tags in the request come first, followed by the tags of the token. A folder in the request replaces the folder of the token.
+- **Settings of the tags.** The language, prompts and other settings of a tag apply as for any upload. When several tags have the same setting, the first tag decides. The order is the order in which the tags are listed when they are saved.
+- **Group tags and folders.** For a group tag or group folder that shares its recordings, the token requires the `share` scope or full access.
+- **Tags that can no longer be used.** After you leave a group, its tags and folders are left out, and the recording is still uploaded. They are listed in `ignored` in the answer.
+
+In the API, the fields are `default_tag_ids` (at most 20 ids) and `default_folder_id` for `POST /api/tokens` and `PATCH /api/tokens/{id}`.
 
 ## Using Your Token
 

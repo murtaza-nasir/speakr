@@ -42,6 +42,22 @@ def parse_scopes(value):
     return json.dumps(sorted(requested)), None
 
 
+class APITokenTag(db.Model):
+    """A default tag of an API token: every upload made with the token gets it."""
+
+    __tablename__ = 'api_token_tag'
+
+    token_id = db.Column(db.Integer, db.ForeignKey('api_token.id', ondelete='CASCADE'), primary_key=True)
+    tag_id = db.Column(db.Integer, db.ForeignKey('tag.id', ondelete='CASCADE'), primary_key=True)
+    order = db.Column(db.Integer, nullable=False, default=0)
+
+    __table_args__ = (db.Index('ix_api_token_tag_tag_id', 'tag_id'),)
+
+    # Deleting the tag deletes the row. SQLite gives the id of a deleted tag
+    # to a later one, which must not become a default of the token.
+    tag = db.relationship('Tag', backref=db.backref('token_defaults', cascade='all, delete-orphan'))
+
+
 class APIToken(db.Model):
     """API Token model for token-based authentication."""
 
@@ -60,15 +76,37 @@ class APIToken(db.Model):
     # OIDC client ID of the app that created the token through
     # POST /api/v1/tokens/exchange; NULL for a token made in Account settings.
     sso_client_id = db.Column(db.String(255), nullable=True)
+    # The folder of uploads made with the token that name none (src/services/upload_labels.py).
+    default_folder_id = db.Column(db.Integer, db.ForeignKey('folder.id', ondelete='SET NULL'), nullable=True)
 
     # Relationship to User
     user = db.relationship('User', backref=db.backref('api_tokens', lazy=True, cascade='all, delete-orphan'))
+    # Deleting the folder clears default_folder_id
+    default_folder = db.relationship('Folder', backref=db.backref('default_of_tokens', lazy=True))
+    default_tag_rows = db.relationship('APITokenTag', order_by='APITokenTag.order', cascade='all, delete-orphan',
+                                       backref='token')
+
+    @property
+    def default_tags(self):
+        """The default tags in the order in which they are applied."""
+        return [row.tag for row in self.default_tag_rows]
+
+    def set_default_tags(self, tags):
+        """Replace the default tags (no commit)."""
+        rows = {row.tag_id: row for row in self.default_tag_rows}
+        kept = []
+        for order, tag in enumerate(tags):
+            row = rows.get(tag.id) or APITokenTag(tag=tag)
+            row.order = order
+            kept.append(row)
+        self.default_tag_rows = kept
 
     def __repr__(self):
         return f"APIToken(name='{self.name}', user_id={self.user_id}, revoked={self.revoked})"
 
     def to_dict(self):
         """Convert token to dictionary for API responses."""
+        from src.services.upload_labels import describe
         return {
             'id': self.id,
             'name': self.name,
@@ -79,6 +117,7 @@ class APIToken(db.Model):
             'scopes': self.scope_list,
             'sso_client_id': self.sso_client_id,
             'sso_client_name': self._sso_client_name(),
+            **describe(self),
         }
 
     def _sso_client_name(self):

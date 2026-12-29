@@ -311,7 +311,15 @@
       "onlyTimeShown": "令牌仅显示这一次。请立即复制。",
       "yourToken": "您的 API 令牌",
       "savedConfirm": "我已保存令牌",
-      "createdBySso": "由 {{client}} 通过 SSO 创建"
+      "createdBySso": "由 {{client}} 通过 SSO 创建",
+      "uploadTagsLabel": "上传使用的标签",
+      "uploadFolderLabel": "上传使用的文件夹",
+      "uploadNoFolder": "无文件夹",
+      "uploadNoTags": "还没有标签。标签在“标签与文件夹”中创建。",
+      "uploadHelp": "应用于使用此令牌上传的每个录音。",
+      "uploadEditTitle": "上传使用的标签和文件夹",
+      "uploadEditAction": "编辑上传使用的标签和文件夹",
+      "uploadLoadFailed": "无法加载标签和文件夹"
     },
     "templatesTab": {
       "loadFailed": "无法加载模板",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "无法生成此部分的文本",
       "live_text_budget_used": "本月转录额度已用完",
       "live_text_timeout": "转录服务未及时响应",
-      "live_text_empty": "尚无文本"
+      "live_text_empty": "尚无文本",
+      "token_default_tags_invalid": "default_tag_ids 必须是最多 {{max}} 个您可以使用的标签 ID 的列表",
+      "token_default_folder_invalid": "default_folder_id 必须是您可以使用的文件夹 ID",
+      "token_defaults_share": "使用此令牌上传的录音将与群组共享。此标签或文件夹需要 share 范围。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",

@@ -413,6 +413,7 @@ Active tokens appear as compact cards showing:
 - **Created date** - When the token was created
 - **Last used** - When the token last authenticated a request
 - **Expiration** - When the token expires, or "No expiration" for permanent tokens
+- **Tags and folder for uploads** - Shown when they are set for the token. Click the tag icon to change them. See [Tags and Folder for Uploads](api-tokens.md#tags-and-folder-for-uploads).
 
 ### Using Tokens
 

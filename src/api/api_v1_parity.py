@@ -387,6 +387,7 @@ PARITY_OPENAPI_PATHS = {
         'post': {
             'tags': ['Tokens'],
             'summary': 'Create a new personal API token',
+            'description': 'Optional default_tag_ids (at most 20) and default_folder_id: the tags and the folder of recordings uploaded with the token.',
             'responses': {'201': {'description': 'Created API token'}},
         },
     },

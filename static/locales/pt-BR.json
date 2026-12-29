@@ -311,7 +311,15 @@
       "onlyTimeShown": "Esta é a única vez que o token é exibido. Copie-o agora.",
       "yourToken": "Seu token de API",
       "savedConfirm": "Salvei o token",
-      "createdBySso": "Criado via SSO por {{client}}"
+      "createdBySso": "Criado via SSO por {{client}}",
+      "uploadTagsLabel": "Etiquetas para envios",
+      "uploadFolderLabel": "Pasta para envios",
+      "uploadNoFolder": "Sem pasta",
+      "uploadNoTags": "Ainda não há etiquetas. As etiquetas são criadas em “Tags e pastas”.",
+      "uploadHelp": "Aplicado a cada gravação enviada com este token.",
+      "uploadEditTitle": "Etiquetas e pasta para envios",
+      "uploadEditAction": "Editar etiquetas e pasta para envios",
+      "uploadLoadFailed": "Não foi possível carregar as etiquetas e pastas"
     },
     "templatesTab": {
       "loadFailed": "Não foi possível carregar os modelos",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "Não foi possível criar o texto desta parte",
       "live_text_budget_used": "O orçamento mensal de transcrição foi esgotado",
       "live_text_timeout": "O serviço de transcrição não respondeu a tempo",
-      "live_text_empty": "Ainda não há texto"
+      "live_text_empty": "Ainda não há texto",
+      "token_default_tags_invalid": "default_tag_ids deve ser uma lista de no máximo {{max}} IDs de etiquetas que você pode usar",
+      "token_default_folder_invalid": "default_folder_id deve ser o ID de uma pasta que você pode usar",
+      "token_defaults_share": "As gravações enviadas com este token seriam compartilhadas com um grupo. O escopo share é necessário para esta etiqueta ou pasta."
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",

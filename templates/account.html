@@ -2491,6 +2491,22 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
     <!-- Create/Edit Tag Modal -->
     {% include 'includes/organizer_modals.html' %}
 
+{# The default tags and folder of an API token (static/js/account/token-uploads.js),
+   in the create dialog and in the edit dialog. #}
+{% macro token_upload_fields(prefix) %}
+<div>
+    <span id="{{ prefix }}TagsLabel" class="block text-sm font-medium text-[var(--text-secondary)] mb-1" data-i18n="account.tokensTab.uploadTagsLabel">Tags for uploads</span>
+    <div data-upload-tags role="group" aria-labelledby="{{ prefix }}TagsLabel" class="hidden grid gap-2 max-h-40 overflow-y-auto p-3 border border-[var(--border-secondary)] rounded-md bg-[var(--bg-input)]"></div>
+    <p data-upload-no-tags class="hidden text-xs text-[var(--text-muted)]" data-i18n="account.tokensTab.uploadNoTags">No tags yet. Tags are created under “Tags &amp; folders”.</p>
+</div>
+<div data-upload-folder-row class="hidden mt-4">
+    <label for="{{ prefix }}Folder" class="block text-sm font-medium text-[var(--text-secondary)] mb-1" data-i18n="account.tokensTab.uploadFolderLabel">Folder for uploads</label>
+    <select id="{{ prefix }}Folder" data-upload-folder class="w-full px-3 py-2 border border-[var(--border-secondary)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] bg-[var(--bg-input)] text-[var(--text-primary)]">
+        <option value="" data-i18n="account.tokensTab.uploadNoFolder">No folder</option>
+    </select>
+</div>
+<p class="text-xs text-[var(--text-light)] mt-1" data-i18n="account.tokensTab.uploadHelp">Applied to every recording that is uploaded with this token.</p>
+{% endmacro %}
     <!-- Create API Token Modal -->
     <div id="createTokenModal" class="modal-overlay hidden">
         <div class="modal-panel modal-panel--sm">
@@ -2501,7 +2517,7 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
             </div>
 
             <form id="createTokenForm" class="contents">
-                <div class="modal-body">
+                <div class="modal-body space-y-4">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
 
                     <div>
@@ -2547,6 +2563,8 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                         <p class="text-xs text-[var(--text-light)] mt-1" data-i18n="account.tokensTab.scopeHelp">Give an integration only the access it needs, and an expiry date. Scoped tokens work only in the Authorization header, and only on the API.</p>
                     </div>
 
+                    <div id="createTokenUploads" class="hidden">{{ token_upload_fields('createTokenUpload') }}</div>
+
                     <div class="bg-amber-50 border border-amber-200 rounded-lg p-3">
                         <div class="flex">
                             <i class="fas fa-info-circle text-amber-500 mr-2 mt-0.5"></i>
@@ -2562,6 +2580,27 @@ curl -H "API-Token: YOUR_TOKEN_HERE" ...</code></pre>
                     <button type="submit" id="submitCreateTokenBtn" class="btn btn--primary">
                         <i class="fas fa-plus mr-2"></i><span data-i18n="apiTokens.createToken">Create token</span>
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tags and folder for the uploads of a token -->
+    <div id="tokenUploadsModal" class="modal-overlay hidden">
+        <div class="modal-panel modal-panel--sm" role="dialog" aria-modal="true" aria-labelledby="tokenUploadsTitle">
+            <div class="modal-header">
+                <i class="fas fa-tags text-[var(--text-accent)]"></i>
+                <h3 id="tokenUploadsTitle" class="modal-title" data-i18n="account.tokensTab.uploadEditTitle">Tags and folder for uploads</h3>
+                <button type="button" id="closeTokenUploadsModal" class="modal-close" title="Close" data-i18n-title="common.close"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="tokenUploadsForm" class="contents">
+                <div class="modal-body space-y-4">
+                    <p id="tokenUploadsName" class="text-sm font-medium text-[var(--text-primary)] truncate"></p>
+                    <div id="editTokenUploads">{{ token_upload_fields('editTokenUpload') }}</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="cancelTokenUploadsBtn" class="btn btn--ghost" data-i18n="common.cancel">Cancel</button>
+                    <button type="submit" id="saveTokenUploadsBtn" class="btn btn--primary" data-i18n="common.save">Save</button>
                 </div>
             </form>
         </div>

@@ -311,7 +311,15 @@
       "onlyTimeShown": "Токен показывается только сейчас. Скопируйте его.",
       "yourToken": "Ваш API-токен",
       "savedConfirm": "Я сохранил токен",
-      "createdBySso": "Создан через SSO клиентом {{client}}"
+      "createdBySso": "Создан через SSO клиентом {{client}}",
+      "uploadTagsLabel": "Теги для загрузок",
+      "uploadFolderLabel": "Папка для загрузок",
+      "uploadNoFolder": "Без папки",
+      "uploadNoTags": "Тегов пока нет. Теги создаются в разделе «Теги и папки».",
+      "uploadHelp": "Применяется к каждой записи, загруженной с этим токеном.",
+      "uploadEditTitle": "Теги и папка для загрузок",
+      "uploadEditAction": "Изменить теги и папку для загрузок",
+      "uploadLoadFailed": "Не удалось загрузить теги и папки"
     },
     "templatesTab": {
       "loadFailed": "Не удалось загрузить шаблоны",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "Не удалось создать текст этой части",
       "live_text_budget_used": "Месячный лимит транскрибации исчерпан",
       "live_text_timeout": "Служба транскрибации не ответила вовремя",
-      "live_text_empty": "Текста пока нет"
+      "live_text_empty": "Текста пока нет",
+      "token_default_tags_invalid": "default_tag_ids должно быть списком не более чем из {{max}} идентификаторов доступных вам тегов",
+      "token_default_folder_invalid": "default_folder_id должно быть идентификатором доступной вам папки",
+      "token_defaults_share": "Записи, загруженные с этим токеном, стали бы доступны группе. Для этого тега или папки требуется область доступа share."
     },
     "apiMessage": {
       "accountUpdated": "Данные учётной записи обновлены",

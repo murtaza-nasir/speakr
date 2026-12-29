@@ -16,7 +16,7 @@ from src.database import db
 # Import all models
 from .user import User, Speaker
 from .voice import VoiceEmbeddingSpace, SpeakerVoiceSample
-from .api_token import APIToken
+from .api_token import APIToken, APITokenTag
 from .login_failure import LoginFailure
 from .pending_login_failure import PendingLoginFailure
 from .speaker_snippet import SpeakerSnippet
@@ -67,6 +67,7 @@ __all__ = [
     'VoiceEmbeddingSpace',
     'SpeakerVoiceSample',
     'APIToken',
+    'APITokenTag',
     'LoginFailure',
     'PendingLoginFailure',
     'SpeakerSnippet',

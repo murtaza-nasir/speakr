@@ -551,6 +551,8 @@ OPENAPI_SPEC = {
                                     "tag_id": {"type": "integer"},
                                     "tag_ids[0]": {"type": "integer"},
                                     "tag_ids[1]": {"type": "integer"},
+                                    "tag_names[0]": {"type": "string", "description": "Name of a tag, instead of its id. Upper and lower case are treated as equal when no tag has the exact spelling. A name without exactly one matching tag is listed in ignored.tag_names. Tags are not created."},
+                                    "tag_names[1]": {"type": "string"},
                                     "keep_audio_only": {"type": "boolean", "description": "If true, the server discards the video stream and stores only the extracted audio. Allows uploads up to max_audio_only_video_size_mb (vs max_file_size_mb) for video files, as long as the extracted audio still fits the regular limit."},
                                     "allow_duplicate": {"type": "boolean", "description": "Used only while the System Setting replay_duplicate_uploads is on. If true, the file is stored as a new recording although the user already has a recording of the same bytes and kept span, and the response includes duplicate_warning. While the setting is off (the default), every upload is stored and this field changes nothing."},
                                     "trim_start": {"type": "integer", "description": "Optional whole second to keep from. Absent, blank, or 0 with no earlier end keeps the start of the file. The cut runs in the conversion after this response."},

@@ -11,6 +11,7 @@ import {
 } from '../modules/utils/correction-rules.js';
 import { parseServerInstant } from '../modules/utils/server-instant.js';
 import { initMeetingCalendar } from './meeting-calendar.js';
+import { canUpload, chosenScopes, fillUploadFields, readUploadFields, uploadLabels } from './token-uploads.js';
 import { sortLanguageDropdowns, syncUILanguageDropdownToActiveLocale } from './language-dropdowns.js';
 import { fetchSystemInfo, updateFooterVersion } from '../modules/utils/system-info.js';
 import { showToast as showAppToast } from '../modules/utils/toast.js';
@@ -3922,6 +3923,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     const created = window.SpeakrTokenDates.formatTokenDate(parseInstant(token.created_at), intlLocale);
                     const lastUsed = token.last_used_at ? window.SpeakrTokenDates.formatTokenDate(parseInstant(token.last_used_at), intlLocale) : null;
                     const ssoClient = token.sso_client_name || token.sso_client_id;
+                    const labels = uploadLabels(token);
 
                     return safeHtml`
                         <div class="bg-[var(--bg-tertiary)] rounded-lg border border-[var(--border-primary)] hover:border-[var(--border-accent)] transition-colors duration-200">
@@ -3934,6 +3936,13 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                                     </div>
                                     <div class="flex items-center gap-1 flex-shrink-0">
                                         <span class="${statusClass} capitalize">${tf(TOKEN_STATUS_KEYS[status], status)}</span>
+                                        ${canUpload(token.scopes) ? safeHtml`
+                                        <button type="button" data-token-id="${token.id}"
+                                                class="token-uploads-btn p-1 text-[var(--text-muted)] hover:bg-[var(--bg-secondary)] rounded transition-colors"
+                                                title="${tf('account.tokensTab.uploadEditAction', 'Edit tags and folder for uploads')}"
+                                                aria-label="${tf('account.tokensTab.uploadEditAction', 'Edit tags and folder for uploads')}">
+                                            <i class="fas fa-tags text-xs"></i>
+                                        </button>` : ''}
                                         <button type="button" data-token-id="${token.id}" data-token-name="${token.name}"
                                                 class="revoke-token-btn p-1 text-[var(--text-danger)] hover:bg-[var(--bg-danger-light)] rounded transition-colors"
                                                 title="${tf('account.tokensTab.revokeTitle', 'Revoke token')}">
@@ -3966,6 +3975,17 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                                     ${(token.scopes || ['full']).includes('full') ? tf('account.tokensTab.fullAccess', 'Full access') : (token.scopes || []).join(', ')}
                                 </div>
 
+                                ${labels.tags ? safeHtml`
+                                <div class="mt-2 text-[10px] text-[var(--text-muted)] truncate" title="${tf('account.tokensTab.uploadTagsLabel', 'Tags for uploads')}: ${labels.tags}">
+                                    <i class="fas fa-tags opacity-60"></i>
+                                    ${labels.tags}
+                                </div>` : ''}
+                                ${labels.folder ? safeHtml`
+                                <div class="mt-2 text-[10px] text-[var(--text-muted)] truncate" title="${tf('account.tokensTab.uploadFolderLabel', 'Folder for uploads')}: ${labels.folder}">
+                                    <i class="fas fa-folder opacity-60"></i>
+                                    ${labels.folder}
+                                </div>` : ''}
+
                                 <!-- Expiration badge -->
                                 <div class="mt-2">
                                     ${token.expires_at ? safeHtml`
@@ -3984,6 +4004,9 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                         </div>
                     `;
                 })}`;
+                activeTokensList.querySelectorAll('.token-uploads-btn').forEach(button => {
+                    button.addEventListener('click', () => openTokenUploadsModal(Number(button.dataset.tokenId)));
+                });
                 activeTokensList.querySelectorAll('.revoke-token-btn').forEach(button => {
                     button.addEventListener('click', () => revokeToken(Number(button.dataset.tokenId), button.dataset.tokenName));
                 });
@@ -4052,11 +4075,105 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             tokenSecretModal.classList.add('hidden');
         }
 
-        // Open create token modal
-        function openCreateTokenModal() {
-            createTokenForm.reset();
-            createTokenModal.classList.remove('hidden');
+        // The tags and folders a token can have for its uploads, or null when
+        // they could not be loaded.
+        async function loadUploadChoices() {
+            const load = async (url) => {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            };
+            try {
+                const [tagList, folderList] = await Promise.all([
+                    load('/api/tags'), foldersEnabled ? load('/api/folders') : []]);
+                return { tags: tagList, folders: folderList, foldersEnabled };
+            } catch (error) {
+                console.error('Error loading tags and folders:', error);
+                showToast(tf('account.tokensTab.uploadLoadFailed', 'Couldn\'t load tags and folders'), 'error');
+                return null;
+            }
         }
+
+        const createTokenUploads = document.getElementById('createTokenUploads');
+        let createUploadChoices = null;
+
+        function formScopes() {
+            return chosenScopes(document.getElementById('tokenScopePreset').value,
+                Array.from(document.querySelectorAll('.token-scope-box:checked')).map(b => b.value));
+        }
+
+        // The tags and the folder are shown only for a token that can upload
+        function syncCreateTokenUploads() {
+            createTokenUploads.classList.toggle('hidden', !createUploadChoices || !canUpload(formScopes()));
+        }
+
+        // Open create token modal
+        async function openCreateTokenModal() {
+            createTokenForm.reset();
+            createUploadChoices = null;
+            syncCreateTokenUploads();
+            createTokenModal.classList.remove('hidden');
+            const choices = await loadUploadChoices();
+            if (!choices) return;
+            fillUploadFields(createTokenUploads, choices);
+            createUploadChoices = choices;
+            syncCreateTokenUploads();
+        }
+
+        const tokenUploadsModal = document.getElementById('tokenUploadsModal');
+        const editTokenUploads = document.getElementById('editTokenUploads');
+        let editedToken = null;
+
+        function closeTokenUploadsModal() {
+            tokenUploadsModal.classList.add('hidden');
+            editedToken = null;
+        }
+
+        async function openTokenUploadsModal(tokenId) {
+            const choices = await loadUploadChoices();
+            const token = tokensData.find(item => item.id === tokenId);
+            if (!choices || !token) return;
+            editedToken = { id: tokenId, foldersEnabled: choices.foldersEnabled };
+            document.getElementById('tokenUploadsName').textContent = token.name;
+            fillUploadFields(editTokenUploads, choices, token);
+            tokenUploadsModal.classList.remove('hidden');
+        }
+
+        document.getElementById('closeTokenUploadsModal')?.addEventListener('click', closeTokenUploadsModal);
+        document.getElementById('cancelTokenUploadsBtn')?.addEventListener('click', closeTokenUploadsModal);
+        tokenUploadsModal?.addEventListener('click', (event) => {
+            if (event.target === tokenUploadsModal) closeTokenUploadsModal();
+        });
+        document.getElementById('tokenUploadsForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!editedToken) return;
+            const { id, foldersEnabled: withFolder } = editedToken;
+            const saveButton = document.getElementById('saveTokenUploadsBtn');
+            saveButton.disabled = true;
+            try {
+                const response = await fetch(`/api/tokens/${id}`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+                    },
+                    body: JSON.stringify(readUploadFields(editTokenUploads, withFolder))
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.error || tf('errors.serverErrorStatus', `HTTP ${response.status}`, { status: response.status }));
+                }
+                tokensData = tokensData.map(item => (item.id === id ? data : item));
+                renderTokensList();
+                closeTokenUploadsModal();
+                showToast(tf('common.changesSaved', 'Changes saved'), 'success');
+            } catch (error) {
+                console.error('Error updating token:', error);
+                showToast(tf('apiTokens.updateFailedWithError', 'Couldn\'t update token: ' + error.message, { error: error.message }), 'error');
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
 
         // Show token secret modal
         function showTokenSecretModal(tokenValue, tokenName, expiresAt) {
@@ -4134,7 +4251,9 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
 
         document.getElementById('tokenScopePreset')?.addEventListener('change', (e) => {
             document.getElementById('tokenScopeBoxes').classList.toggle('hidden', e.target.value !== 'custom');
+            syncCreateTokenUploads();
         });
+        document.getElementById('tokenScopeBoxes')?.addEventListener('change', syncCreateTokenUploads);
 
         // Form submission handler
         createTokenForm?.addEventListener('submit', async (e) => {
@@ -4143,10 +4262,7 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             const tokenName = document.getElementById('tokenNameInput').value.trim();
             const expiresInDays = parseInt(document.getElementById('tokenExpirationSelect').value);
             // Scopes (mailr spec G1): a preset, or the ticked boxes for Custom.
-            const preset = document.getElementById('tokenScopePreset').value;
-            const scopes = preset === 'custom'
-                ? Array.from(document.querySelectorAll('.token-scope-box:checked')).map(b => b.value)
-                : preset.split(',');
+            const scopes = formScopes();
             if (!scopes.length) {
                 showToast(tf('account.tokensTab.scopeRequired', 'Choose at least one kind of access'), 'error');
                 return;
@@ -4168,7 +4284,9 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     body: JSON.stringify({
                         name: tokenName,
                         expires_in_days: expiresInDays,
-                        scopes: scopes
+                        scopes: scopes,
+                        ...(createUploadChoices && canUpload(scopes)
+                            ? readUploadFields(createTokenUploads, createUploadChoices.foldersEnabled) : {})
                     })
                 });
 
@@ -4194,7 +4312,9 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
                     last_used_at: data.last_used_at,
                     expires_at: data.expires_at,
                     revoked: data.revoked,
-                    scopes: data.scopes
+                    scopes: data.scopes,
+                    default_tags: data.default_tags,
+                    default_folder: data.default_folder
                 });
 
                 renderTokensList();

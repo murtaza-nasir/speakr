@@ -311,7 +311,15 @@
       "onlyTimeShown": "Tokens tiek rādīts tikai šoreiz. Nokopējiet to tagad.",
       "yourToken": "Jūsu API tokens",
       "savedConfirm": "Tokens ir saglabāts",
-      "createdBySso": "Izveidoja {{client}}, izmantojot SSO"
+      "createdBySso": "Izveidoja {{client}}, izmantojot SSO",
+      "uploadTagsLabel": "Augšupielāžu birkas",
+      "uploadFolderLabel": "Augšupielāžu mape",
+      "uploadNoFolder": "Bez mapes",
+      "uploadNoTags": "Vēl nav nevienas birkas. Birkas tiek veidotas sadaļā „Birkas un mapes”.",
+      "uploadHelp": "Attiecas uz katru ierakstu, kas augšupielādēts ar šo tokenu.",
+      "uploadEditTitle": "Augšupielāžu birkas un mape",
+      "uploadEditAction": "Rediģēt augšupielāžu birkas un mapi",
+      "uploadLoadFailed": "Neizdevās ielādēt birkas un mapes"
     },
     "templatesTab": {
       "loadFailed": "Neizdevās ielādēt veidnes",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "Šīs daļas tekstu nevarēja izveidot",
       "live_text_budget_used": "Mēneša transkripcijas budžets ir iztērēts",
       "live_text_timeout": "Transkripcijas pakalpojums laikus neatbildēja",
-      "live_text_empty": "Teksta vēl nav"
+      "live_text_empty": "Teksta vēl nav",
+      "token_default_tags_invalid": "Parametram default_tag_ids jābūt sarakstam ar ne vairāk kā {{max}} jums pieejamu birku ID",
+      "token_default_folder_invalid": "Parametram default_folder_id jābūt jums pieejamas mapes ID",
+      "token_defaults_share": "Ar šo tokenu augšupielādētie ieraksti tiktu kopīgoti ar grupu. Šai birkai vai mapei ir nepieciešams tvērums share."
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",

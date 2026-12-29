@@ -106,6 +106,8 @@ def create_token():
     Request JSON:
         name (str, optional): A friendly name for the token
         expires_in_days (int, optional): Number of days until expiration (0 = no expiration)
+        default_tag_ids (list, optional): Tags of every upload made with the token, in order
+        default_folder_id (int, optional): Folder of uploads made with the token that name none
 
     Returns:
         JSON: The new token object including the plaintext token (shown only once)
@@ -143,7 +145,7 @@ def create_token():
     if refusal:
         return refusal
 
-    return issue_token(current_user.id, name, expires_in_days, scopes_value)
+    return issue_token(current_user.id, name, expires_in_days, scopes_value, defaults=data)
 
 
 def _calling_token_refusal(scopes_value, expires_in_days):
@@ -196,12 +198,24 @@ def _explicit_scope_refusal(scopes_value):
     return None
 
 
-def issue_token(user_id, name, expires_in_days, scopes_value, sso_client_id=None):
+def _store_upload_defaults(api_token, data):
+    """Store the default tags and folder that a request body names, or return
+    the 400 answer for a value that is refused."""
+    from src.services.upload_labels import MAX_DEFAULT_TAGS, set_defaults
+    error = set_defaults(api_token, current_user, data)
+    if error is None:
+        return None
+    db.session.rollback()
+    return jsonify(api_error(error, max=MAX_DEFAULT_TAGS)), 400
+
+
+def issue_token(user_id, name, expires_in_days, scopes_value, sso_client_id=None, defaults=None):
     """Create a token for a user, within the per-account cap (#484).
 
     Shared by Account settings and the SSO token exchange
     (POST /api/v1/tokens/exchange). Returns (response, status); the response
-    holds the plaintext token, the only time it is shown.
+    holds the plaintext token, the only time it is shown. defaults: a request
+    body of the signed-in user with default_tag_ids and default_folder_id.
     """
     if API_MAX_TOKENS_PER_USER:
         now = datetime.utcnow()
@@ -237,6 +251,9 @@ def issue_token(user_id, name, expires_in_days, scopes_value, sso_client_id=None
 
     db.session.add(api_token)
     db.session.flush()
+    refusal = _store_upload_defaults(api_token, defaults) if defaults else None
+    if refusal:
+        return refusal
     # The id and the scopes; never the name, which the user types.
     from src.services import audit
     audit.record_in_tx('token.created', target_user_id=user_id, details={
@@ -288,13 +305,16 @@ def revoke_token(token_id):
 @rate_limit("20 per hour")
 def update_token(token_id):
     """
-    Update an API token's metadata (name only).
+    Update the name, the scopes (narrower only) and the upload defaults of a token.
 
     Args:
         token_id (int): The ID of the token to update
 
     Request JSON:
-        name (str): The new name for the token
+        name (str, optional): The new name for the token
+        scopes (list, optional): Fewer scopes than the token has
+        default_tag_ids (list, optional): Tags of every upload made with the token
+        default_folder_id (int or null, optional): Folder of uploads that name none
 
     Returns:
         JSON: Updated token object
@@ -318,7 +338,8 @@ def update_token(token_id):
     if name_error:
         return name_error
     usable_name = new_name if isinstance(new_name, str) and new_name.strip() else None
-    if 'scopes' not in data and not usable_name:
+    sets_defaults = 'default_tag_ids' in data or 'default_folder_id' in data
+    if 'scopes' not in data and not usable_name and not sets_defaults:
         return jsonify(api_error('name_required')), 400
 
     # Scopes can only be narrowed (mailr spec G1): a wider set needs a new
@@ -342,6 +363,10 @@ def update_token(token_id):
                             'code': 'invalid_parameter'}), 400
         api_token.scopes = new_value
 
+    if sets_defaults:
+        refusal = _store_upload_defaults(api_token, data)
+        if refusal:
+            return refusal
     if usable_name:
         api_token.name = usable_name
     from src.services import audit

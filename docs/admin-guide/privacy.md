@@ -36,7 +36,7 @@ Earlier releases stored the characters of a transcript outside ASCII as `\uXXXX`
 | Changes of internal shares recorded by earlier releases, with the client address and a note. The table is no longer written. Its rows were copied to `audit_event` without the note. | `share_audit_log` |
 | Webhook addresses and signing secrets in plain text. For every delivery: the payload, the first 2000 characters of the answer of the receiver, and error text. | `webhook`, `webhook_delivery` |
 | Token and audio-second counts per user and day. The counts of incognito requests are included and are not marked as such. | `token_usage`, `transcription_usage` |
-| API tokens as SHA-256 hashes, with name, scopes, expiry and time of last use | `api_token` |
+| API tokens as SHA-256 hashes, with name, scopes, expiry, time of last use, and the default tags and folder of uploads | `api_token`, `api_token_tag` |
 | Accounts: username, email address, bcrypt password hash, SSO subject, name, job title and company when entered, prompts, hotwords, rules for automatic transcript corrections and preferences, a pending token for email verification or password reset, and the time of the last use of the account | `user` |
 | Failed sign-in counters per account and client address. An IPv6 address is stored as its `/64` network. | `login_failure` |
 | Failed LDAP sign-in counters for directory entries without a Speakr account, under a SHA-256 hash of the directory ID and the client address | `pending_login_failure` |

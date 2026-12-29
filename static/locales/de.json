@@ -311,7 +311,15 @@
       "onlyTimeShown": "Das Token wird nur dieses eine Mal angezeigt. Kopieren Sie es jetzt.",
       "yourToken": "Ihr API-Token",
       "savedConfirm": "Ich habe das Token gespeichert",
-      "createdBySso": "Über SSO erstellt von {{client}}"
+      "createdBySso": "Über SSO erstellt von {{client}}",
+      "uploadTagsLabel": "Tags für Uploads",
+      "uploadFolderLabel": "Ordner für Uploads",
+      "uploadNoFolder": "Kein Ordner",
+      "uploadNoTags": "Noch keine Tags. Tags werden unter „Tags & Ordner“ erstellt.",
+      "uploadHelp": "Gilt für jede Aufnahme, die mit diesem Token hochgeladen wird.",
+      "uploadEditTitle": "Tags und Ordner für Uploads",
+      "uploadEditAction": "Tags und Ordner für Uploads bearbeiten",
+      "uploadLoadFailed": "Tags und Ordner konnten nicht geladen werden"
     },
     "templatesTab": {
       "loadFailed": "Vorlagen konnten nicht geladen werden",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "Der Text dieses Abschnitts konnte nicht erstellt werden",
       "live_text_budget_used": "Das monatliche Transkriptionsbudget ist aufgebraucht",
       "live_text_timeout": "Der Transkriptionsdienst hat nicht rechtzeitig geantwortet",
-      "live_text_empty": "Es gibt noch keinen Text"
+      "live_text_empty": "Es gibt noch keinen Text",
+      "token_default_tags_invalid": "default_tag_ids muss eine Liste mit höchstens {{max}} IDs von Tags sein, die Sie verwenden können",
+      "token_default_folder_invalid": "default_folder_id muss die ID eines Ordners sein, den Sie verwenden können",
+      "token_defaults_share": "Mit diesem Token hochgeladene Aufnahmen würden mit einer Gruppe geteilt. Für dieses Tag oder diesen Ordner ist der Bereich share erforderlich."
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",

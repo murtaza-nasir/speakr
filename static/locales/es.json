@@ -311,7 +311,15 @@
       "onlyTimeShown": "Esta es la única vez que se muestra el token. Cópielo ahora.",
       "yourToken": "Su token de API",
       "savedConfirm": "He guardado el token",
-      "createdBySso": "Creado mediante SSO por {{client}}"
+      "createdBySso": "Creado mediante SSO por {{client}}",
+      "uploadTagsLabel": "Etiquetas para las subidas",
+      "uploadFolderLabel": "Carpeta para las subidas",
+      "uploadNoFolder": "Sin carpeta",
+      "uploadNoTags": "Todavía no hay etiquetas. Las etiquetas se crean en «Etiquetas y carpetas».",
+      "uploadHelp": "Se aplica a cada grabación subida con este token.",
+      "uploadEditTitle": "Etiquetas y carpeta para las subidas",
+      "uploadEditAction": "Editar etiquetas y carpeta para las subidas",
+      "uploadLoadFailed": "No se pudieron cargar las etiquetas y carpetas"
     },
     "templatesTab": {
       "loadFailed": "No se pudieron cargar las plantillas",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "No se pudo crear el texto de esta parte",
       "live_text_budget_used": "Se ha agotado el presupuesto mensual de transcripción",
       "live_text_timeout": "El servicio de transcripción no respondió a tiempo",
-      "live_text_empty": "Todavía no hay texto"
+      "live_text_empty": "Todavía no hay texto",
+      "token_default_tags_invalid": "default_tag_ids debe ser una lista de como máximo {{max}} identificadores de etiquetas que usted pueda usar",
+      "token_default_folder_invalid": "default_folder_id debe ser el identificador de una carpeta que usted pueda usar",
+      "token_defaults_share": "Las grabaciones subidas con este token se compartirían con un grupo. Para esta etiqueta o carpeta se requiere el alcance share."
     },
     "apiMessage": {
       "accountUpdated": "Datos de la cuenta actualizados",

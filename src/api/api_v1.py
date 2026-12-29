@@ -3938,6 +3938,11 @@ def upload_from_asr_voice_recorder():
         for name in ('trim_start', 'trim_end'):
             if request.form.get(name) is not None:
                 form[name] = request.form.get(name)
+        # The recorder app sends neither tags nor a folder: the defaults of
+        # the token are the only ones (src/services/upload_labels.py).
+        from src.services import upload_labels
+        defaults = upload_labels.defaults_of(_token, owner)
+        form = upload_labels.form_with_labels(form, [tag.id for tag in defaults.tags], defaults.upload_folder)
 
         return ingest_uploaded_recording(
             owner=owner,
@@ -3982,6 +3987,8 @@ def upload_recording():
       - folder_id (optional)
       - tag_ids[0], tag_ids[1], ... (optional)
       - tag_id (optional, legacy)
+      - tag_names[0], tag_names[1], ... (optional): tags by name. The default
+        tags and folder of the token are added (src/services/upload_labels.py).
       - participants (optional, comma-separated, at most 500 characters)
       - external_refs (optional, JSON array of references)
       - idempotency_key (optional, 1 to 100 characters)
@@ -4059,6 +4066,10 @@ def upload_recording():
             ignored_tags.append(int(raw) if str(raw).isdigit() else raw)
         else:
             usable_tags.append(tag)
+    from src.services import upload_labels
+    from src.utils.token_auth import current_api_token
+    named_tags, ignored_names = upload_labels.tags_named(current_user.id, upload_labels.names_in(form))
+    usable_tags += named_tags
     ignored_folder = None
     upload_folder = None
     if form.get('folder_id'):
@@ -4069,10 +4080,11 @@ def upload_recording():
             ignored_folder = int(raw) if str(raw).isdigit() else raw
         else:
             upload_folder = folder
-    if (form.get('strict') or '').lower() == 'true' and (ignored_tags or ignored_folder is not None):
+    if (form.get('strict') or '').lower() == 'true' and (ignored_tags or ignored_names or ignored_folder is not None):
         return jsonify({'error': translate('server.apiError.upload_tag_or_folder_forbidden'),
                         'code': 'invalid_parameter',
-                        'ignored': {'tag_ids': ignored_tags, 'folder_id': ignored_folder}}), 400
+                        'ignored': {'tag_ids': ignored_tags, 'tag_names': ignored_names,
+                                    'folder_id': ignored_folder}}), 400
     if upload_folder is not None:
         # Uploading into a group folder shares the recording: a scoped token
         # needs the share scope, as a move into the folder does.
@@ -4084,6 +4096,15 @@ def upload_recording():
     tag_refusal = share_scope_refusal(usable_tags, owner_id=current_user.id)
     if tag_refusal is not None:
         return tag_refusal
+    # The defaults of the token come last. They are not part of the request,
+    # so strict and the share refusal above do not apply to them.
+    defaults = upload_labels.defaults_of(current_api_token(), current_user, with_folder=not form.get('folder_id'))
+    if named_tags or defaults.tags or defaults.upload_folder is not None:
+        form = upload_labels.form_with_labels(
+            form, [*asked_tags, *(tag.id for tag in named_tags + defaults.tags)], defaults.upload_folder)
+    ignored_tags += [tag_id for tag_id in defaults.dropped_tag_ids if tag_id not in ignored_tags]
+    if ignored_folder is None:
+        ignored_folder = defaults.dropped_folder_id
 
     def _prepare(recording):
         if participants is not None:
@@ -4102,7 +4123,9 @@ def upload_recording():
         if data.get('id'):
             data['external_refs'] = [r.to_dict() for r in xr.refs_for(data['id'], current_user.id)]
         if not data.get('duplicate_replay'):
-            data['ignored'] = {'tag_ids': ignored_tags, 'folder_id': ignored_folder}
+            data['ignored'] = {'tag_ids': ignored_tags, 'tag_names': ignored_names, 'folder_id': ignored_folder}
+        elif upload_labels.names_in(request.form):
+            data['ignored']['tag_names'] = upload_labels.names_in(request.form)
         # A duplicate replay returned an earlier recording as it is: its
         # `ignored` (set by the pipeline) names every tag, the folder and the
         # fields this upload sent, none of which was stored.

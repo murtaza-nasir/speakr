@@ -431,9 +431,10 @@ Upload a recording as multipart form-data and immediately queue transcription.
 | `folder_id` | integer | no | Folder (your own or a group folder you belong to) |
 | `tag_ids[0]`, `tag_ids[1]`, ... | integer | no | Tags, in order (your own or group tags you belong to) |
 | `tag_id` | integer | no | Single tag (legacy) |
+| `tag_names[0]`, `tag_names[1]`, ... | string | no | Tags by name, after the tags given by id; see below |
 | `external_refs` | string | no | JSON array of [external references](#external-references) without `id` |
 | `idempotency_key` | string | no | 1 to 100 characters; see below |
-| `strict` | boolean | no | `true`: a tag or folder you cannot use is an error (`400`). Default `false`: it is dropped and reported in `ignored`. |
+| `strict` | boolean | no | `true`: a tag or folder in the request that you cannot use is an error (`400`). Default `false`: it is dropped and reported in `ignored`. |
 | `allow_duplicate` | boolean | no | Used only while the System Setting `replay_duplicate_uploads` is on. `true`: the file is stored as a new recording although you already have a recording of the same bytes and kept span, and the response includes `duplicate_warning`. While the setting is off, every upload is stored and this field changes nothing. |
 | `language` | string | no | Language hint (ISO 639-1) |
 | `min_speakers`, `max_speakers` | integer | no | Speaker count limits |
@@ -447,6 +448,10 @@ Upload a recording as multipart form-data and immediately queue transcription.
 The meeting date is chosen in this order: `meeting_date`, a date in the file name (when you turned that on in your settings), `file_last_modified`, the date stored in the file, the upload time.
 
 `trim_start` and `trim_end` are optional. Omit both, or send empty strings, and Speakr stores and transcribes the whole file. `trim_start` alone drops the head and keeps through the real end. `trim_end` alone drops the tail and keeps from the start. Together they keep that span. A range that still covers the whole file (start at 0, end omitted or at or beyond the duration) is stored with no cut. The upload is answered before the encode. The cut runs in the conversion that already happens before transcription, so the Transcript starts at the beginning of the kept audio and the Summary is of that Transcript. The size limit and the storage quota judge the file that was uploaded. After the kept media replaces it, the Recording's size and the Owner's quota follow the kept media.
+
+**Tags by name.** With `tag_names[0]`, `tag_names[1]` and so on, a tag is given by its name, and the `read` scope is not required to find its id. Your own tags are searched first, then the tags of your groups. Upper and lower case are treated as equal when no tag has the exact spelling. A name without a matching tag, or with several, is listed in `ignored.tag_names`. Tags are never created by an upload.
+
+**Default tags and folder of the token.** Tags and a folder can be set for a token (see [Tags and Folder for Uploads](api-tokens.md#tags-and-folder-for-uploads)). The default tags are added after the tags of the request. The default folder is used when the request has no `folder_id`.
 
 **Idempotent uploads.** Send an `idempotency_key` (for example a message id and attachment number) when a client may retry. A repeat with the same key by the same user within 24 hours returns the recording the first call created, with `200` and `"idempotent_replay": true`; the file is not stored again and no second transcription is queued. Keys are per user.
 
@@ -481,11 +486,11 @@ A replay returns the earlier recording unchanged. The `title`, `notes`, `meeting
   "mime_type": "audio/mpeg",
   "notes": "Quick test upload",
   "external_refs": [{"id": 77, "system": "mailr", "kind": "event", "ref": "5f1c@example.com", "url": null, "label": null, "created_at": "2024-01-15T10:00:00.000000Z"}],
-  "ignored": {"tag_ids": [], "folder_id": null}
+  "ignored": {"tag_ids": [], "tag_names": [], "folder_id": null}
 }
 ```
 
-`ignored` lists the tags and folder the upload dropped because you cannot use them.
+`ignored` lists the tags and folder that were left out because you cannot use them. Default tags and the default folder of the token are listed by id.
 
 An upload that would exceed the user's storage quota is refused with `507 Insufficient Storage`:
 

@@ -311,7 +311,15 @@
       "onlyTimeShown": "This is the only time the token is shown. Copy it now.",
       "yourToken": "Your API token",
       "savedConfirm": "I've saved the token",
-      "createdBySso": "Created through SSO by {{client}}"
+      "createdBySso": "Created through SSO by {{client}}",
+      "uploadTagsLabel": "Tags for uploads",
+      "uploadFolderLabel": "Folder for uploads",
+      "uploadNoFolder": "No folder",
+      "uploadNoTags": "No tags yet. Tags are created under “Tags & folders”.",
+      "uploadHelp": "Applied to every recording that is uploaded with this token.",
+      "uploadEditTitle": "Tags and folder for uploads",
+      "uploadEditAction": "Edit tags and folder for uploads",
+      "uploadLoadFailed": "Couldn't load tags and folders"
     },
     "templatesTab": {
       "loadFailed": "Couldn't load templates",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "The text of this part could not be created",
       "live_text_budget_used": "The monthly transcription budget is used up",
       "live_text_timeout": "The transcription service did not answer in time",
-      "live_text_empty": "There is no text yet"
+      "live_text_empty": "There is no text yet",
+      "token_default_tags_invalid": "default_tag_ids must be a list of at most {{max}} ids of tags that you can use",
+      "token_default_folder_invalid": "default_folder_id must be the id of a folder that you can use",
+      "token_defaults_share": "Recordings uploaded with this token would be shared with a group. The token requires the share scope for this tag or folder."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",

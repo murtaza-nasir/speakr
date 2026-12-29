@@ -1316,6 +1316,9 @@ def _run_migrations(app, engine):
         # The app that created a token through the SSO token exchange. NULL
         # for every token made in Account settings; no backfill.
         add_column('api_token', 'sso_client_id', 'VARCHAR(255)')
+        # The default folder of uploads made with a token. NULL for every
+        # existing token. The default tags are in api_token_tag (create_all).
+        add_column('api_token', 'default_folder_id', 'INTEGER')
 
         # Add file_hash column for duplicate detection
         add_column('recording', 'file_hash', 'VARCHAR(64)')

@@ -311,7 +311,15 @@
       "onlyTimeShown": "Le jeton ne s'affiche que cette fois. Copiez-le maintenant.",
       "yourToken": "Votre jeton API",
       "savedConfirm": "J'ai enregistré le jeton",
-      "createdBySso": "Créé via SSO par {{client}}"
+      "createdBySso": "Créé via SSO par {{client}}",
+      "uploadTagsLabel": "Étiquettes pour les envois",
+      "uploadFolderLabel": "Dossier pour les envois",
+      "uploadNoFolder": "Aucun dossier",
+      "uploadNoTags": "Aucune étiquette pour l'instant. Les étiquettes se créent dans « Tags et dossiers ».",
+      "uploadHelp": "Appliqué à chaque enregistrement envoyé avec ce jeton.",
+      "uploadEditTitle": "Étiquettes et dossier pour les envois",
+      "uploadEditAction": "Modifier les étiquettes et le dossier pour les envois",
+      "uploadLoadFailed": "Impossible de charger les étiquettes et les dossiers"
     },
     "templatesTab": {
       "loadFailed": "Impossible de charger les modèles",
@@ -4592,7 +4600,10 @@
       "live_text_failed": "Le texte de cette partie n'a pas pu être créé",
       "live_text_budget_used": "Le budget mensuel de transcription est épuisé",
       "live_text_timeout": "Le service de transcription n'a pas répondu à temps",
-      "live_text_empty": "Il n'y a pas encore de texte"
+      "live_text_empty": "Il n'y a pas encore de texte",
+      "token_default_tags_invalid": "default_tag_ids doit être une liste d'au plus {{max}} identifiants de tags que vous pouvez utiliser",
+      "token_default_folder_invalid": "default_folder_id doit être l'identifiant d'un dossier que vous pouvez utiliser",
+      "token_defaults_share": "Les enregistrements envoyés avec ce jeton seraient partagés avec un groupe. La portée share est requise pour ce tag ou ce dossier."
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
