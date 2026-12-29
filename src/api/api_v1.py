@@ -3279,7 +3279,6 @@ def inquire_v1():
     Body: question, filters {recording_ids, tag_ids, folder_ids, speakers,
     date_from, date_to}, scope (own|shared|all), mode (rag|agent|auto), stream, history.
     """
-    from contextlib import closing
     from flask import Response
     from src.services.ambrose_answer import AnswerRequest, answer_events, collect_answer
     from src.services.inquire_agent import agent_enabled
@@ -3314,7 +3313,7 @@ def inquire_v1():
         return jsonify({'error': translate('server.apiError.invalid_filters'), 'code': 'invalid_parameter'}), 400
     # The filters in the form of the web routes, with the same checks (#627)
     # recording_ids may hold digit strings: they only narrow the scope below.
-    from src.services.assistant_events import FilterError, checked_filters, filter_list, serialize_event
+    from src.services.assistant_events import FilterError, checked_filters, filter_list, serialize_events
     try:
         wanted_ids = filter_list(filters.get('recording_ids'), 'invalid_recording_ids_list')
         checked = checked_filters({
@@ -3353,11 +3352,7 @@ def inquire_v1():
         except FilterError as e:
             return jsonify(api_error(e.code)), 400
 
-        def response_body():
-            with closing(events):
-                for event in events:
-                    yield serialize_event(event)
-        return Response(response_body(), mimetype='text/event-stream')
+        return Response(serialize_events(events), mimetype='text/event-stream')
     try:
         result = collect_answer(answer_request)
     except FilterError as e:

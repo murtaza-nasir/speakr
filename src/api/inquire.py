@@ -7,7 +7,6 @@ This blueprint was auto-generated from app.py route extraction.
 import os
 import json
 import re
-from contextlib import closing
 from src.utils.timezones import user_timezone
 from src.utils.route_errors import internal_error
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, Response, current_app
@@ -18,10 +17,11 @@ from src.database import db
 from src.models import Folder, GroupMembership, InquireSession, Recording, Tag
 from src.utils.localization import translate, api_error
 from src.utils.assistant_limits import checked_history, checked_question
-from src.utils.error_text import log_failure, user_error_text
+from src.utils.error_text import log_failure
 from src.utils.speaker_labels import real_speaker_names
+from src.services.ambrose_answer.errors import failure_response
 from src.services.assistant_events import (FilterError, checked_filters, filters_from_request,
-                                       serialize_event)
+                                       serialize_events)
 from src.services.embeddings import (get_accessible_recording_ids, semantic_search_chunks,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
@@ -221,6 +221,7 @@ def inquire_chat():
     """Chat with filtered transcriptions using RAG."""
     if not ENABLE_INQUIRE_MODE:
         return jsonify(api_error('inquire_disabled')), 403
+    user_message = None
     try:
         data, body_error = json_object_body()
         if body_error:
@@ -265,15 +266,12 @@ def inquire_chat():
             history=raw_history, filters=dict(data), mode=None,
             user=current_user))
 
-        def response_body():
-            with closing(events):
-                for event in events:
-                    yield serialize_event(event)
-        return Response(response_body(), mimetype='text/event-stream')
+        return Response(serialize_events(events), mimetype='text/event-stream')
 
     except Exception as e:
         log_failure(current_app.logger, 'error', "Error in inquire chat endpoint", e)
-        return jsonify({'error': user_error_text(e)}), 500
+        payload, status = failure_response(e, 'ask', question=user_message)
+        return jsonify(payload), status
 
 
 # Filter groups in the order the downloaded file lists them

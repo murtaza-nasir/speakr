@@ -8,7 +8,6 @@ import os
 import json
 import math
 import re
-from contextlib import closing
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
@@ -63,6 +62,7 @@ from src.services.document import (
     new_document, process_markdown_to_docx,
 )
 from src.services.llm import TokenBudgetExceeded
+from src.services.ambrose_answer.errors import failure_response
 from src.services.embeddings import process_recording_chunks
 from src.file_exporter import export_recording
 from src.api.media_serving import recording_media_response, stale_media_redirect_response
@@ -2739,26 +2739,19 @@ def chat_incognito():
         # An incognito recording has no database row: the transcript,
         # participants and notes come from this request.
         from src.services.ambrose_answer import AnswerRequest, answer_events
-        from src.services.ambrose_answer.errors import ErrorKind, classify_error
-        from src.services.assistant_events import serialize_event
+        from src.services.assistant_events import serialize_events
         from src.services.recording_chat import IncognitoTranscript
         transcript = IncognitoTranscript(transcription, participants, notes)
         events = answer_events(AnswerRequest(
             surface='incognito', target=transcript, question=user_message,
             history=raw_history, filters=None, mode=None, user=current_user))
 
-        def response_body():
-            with closing(events):
-                for event in events:
-                    yield serialize_event(event)
-
-        return Response(response_body(), mimetype='text/event-stream')
+        return Response(serialize_events(events), mimetype='text/event-stream')
 
     except Exception as e:
         incognito_log.error(f"[Incognito Chat] Error: {describe_error(e)}")
-        if classify_error(e) is ErrorKind.CONNECTION:
-            return jsonify(api_error('llm_connection_failed')), 503
-        return jsonify(api_error('chat_error')), 500
+        payload, status = failure_response(e, 'incognito')
+        return jsonify(payload), status
 
 
 @recordings_bp.route('/api/recordings/incognito/summary', methods=['POST'])
@@ -3391,8 +3384,7 @@ def chat_with_transcription():
     """Chat with a specific recording's transcription."""
     try:
         from src.services.ambrose_answer import AnswerRequest, answer_events
-        from src.services.ambrose_answer.errors import ErrorKind, classify_error
-        from src.services.assistant_events import serialize_event
+        from src.services.assistant_events import serialize_events
 
         data, body_error = json_object_body()
         if body_error:
@@ -3439,21 +3431,15 @@ def chat_with_transcription():
             surface='recording_panel', target=recording, question=user_message,
             history=raw_history, filters=None, mode=None, user=current_user))
 
-        def response_body():
-            with closing(events):
-                for event in events:
-                    yield serialize_event(event)
-
-        return Response(response_body(), mimetype='text/event-stream')
+        return Response(serialize_events(events), mimetype='text/event-stream')
 
     except Exception as e:
         log_failure(current_app.logger, 'error', "Error in chat endpoint", e)
-        if classify_error(e) is ErrorKind.CONNECTION:
-            return jsonify(api_error('llm_connection_failed')), 503
         _data = request.get_json(silent=True) or {}
         _recording = db.session.get(Recording, _data.get('recording_id')) if is_db_id(_data.get('recording_id')) else None
-        return jsonify({'error': user_error_text(
-            e, _recording, extra_sources=[v for v in (_data.get('message'),) if isinstance(v, str)])}), 500
+        payload, status = failure_response(
+            e, 'recording_panel', target=_recording, question=_data.get('message'))
+        return jsonify(payload), status
 
 
 @recordings_bp.route('/api/recordings/<int:recording_id>/options', methods=['GET'])

@@ -816,3 +816,41 @@ def test_api_v1_recording_chat_collect_answer_failure_is_fixed_without_echo(user
     assert result == {"error": "Chat failed", "code": "chat_failed"}
     raw = json.dumps(result)
     assert "budget freeze" not in raw and "What does the freeze cover?" not in raw
+
+
+def test_the_sse_adapter_closes_the_answer_iterator_on_early_close():
+    from src.services.assistant_events import serialize_events
+    closed = []
+
+    def events():
+        try:
+            yield {"delta": "one"}
+            yield "[DONE]"
+        finally:
+            closed.append(True)
+
+    wire = serialize_events(events())
+    assert next(wire) == 'data: {"delta": "one"}\n\n'
+    wire.close()
+    assert closed == [True]
+
+
+def test_prestream_failures_follow_the_surface_contract_and_redact_echoes():
+    from src.services.ambrose_answer.errors import failure_response
+    connection = RuntimeError("Connection refused")
+    assert failure_response(connection, "incognito") == (
+        {"error": "Couldn't reach the language model. Check that its service is running.",
+         "code": "llm_connection_failed"}, 503)
+    assert failure_response(connection, "ask") == ({"error": "Connection refused"}, 500)
+    assert failure_response(RuntimeError('provider rejected "The budget is 12."'), "incognito") == (
+        {"error": "An error occurred during chat", "code": "chat_error"}, 500)
+    target = SimpleNamespace(transcription="The budget is 12.")
+    payload, status = failure_response(
+        RuntimeError('provider rejected "The budget is 12." and "What is the budget?"'),
+        "recording_panel", target=target, question="What is the budget?")
+    assert payload == {"error": 'provider rejected "[content removed]" and "[content removed]"'}
+    assert status == 500
+    assert failure_response(
+        RuntimeError('provider rejected "What is the budget?"'), "ask",
+        question="What is the budget?") == (
+        {"error": 'provider rejected "[content removed]"'}, 500)
