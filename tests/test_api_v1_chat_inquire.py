@@ -131,7 +131,7 @@ def test_inquire_refusals(world):
 ])
 def test_inquire_rejects_malformed_filters(world, filters, code):
     """A filter that cannot be used is a JSON 400 with its code (#627)."""
-    with patch("src.services.ambrose_answer.legacy.inquire_stream") as stream:
+    with patch("src.services.ambrose_answer.stream._legacy_inquire_chat") as stream:
         resp = _inquire(world, {"question": "x", "filters": filters})
     assert resp.status_code == 400 and resp.is_json and resp.get_json()["code"] == code
     stream.assert_not_called()
@@ -140,11 +140,11 @@ def test_inquire_rejects_malformed_filters(world, filters, code):
 def test_inquire_still_narrows_digit_string_recording_ids(world):
     seen = {}
 
-    def fake_stream(user, data, mode="auto"):
-        seen.update(data)
+    def fake_stream(context):
+        seen.update(context.data)
         yield {'end_of_stream': True}
 
-    with patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream):
+    with patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream):
         resp = _inquire(world, {"question": "x", "filters": {"recording_ids": [str(world["rec"]), world["other"]]}})
     assert resp.status_code == 200 and seen["filter_recording_ids"] == [world["rec"]]
 
@@ -159,12 +159,12 @@ def test_inquire_parses_agent_links_into_citations(world):
         {"end_of_stream": True},
     ]
 
-    def fake_stream(user, data, mode="auto"):
-        assert data["filter_recording_ids"] == [world["rec"]]          # own scope only
+    def fake_stream(*args, **kwargs):
+        assert args[6] == {"recording_ids": [world["rec"]]}          # own scope only
         for e in events:
             yield e
 
-    with patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream), \
+    with patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_stream), \
             patch("src.services.inquire_agent.agent_enabled", return_value=True):
         resp = _inquire(world, {"question": "What about the freeze?"})
     body = resp.get_json()
@@ -277,13 +277,13 @@ def test_inquire_streaming_pins_raw_passthrough_without_notice_or_done(world):
     ]
     seen = {}
 
-    def fake_stream(user, data, mode="auto"):
-        seen.update(data)
+    def fake_stream(context):
+        seen.update(context.data)
         for event in events:
             yield event
 
     with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
-            patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream):
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream):
         c = app.test_client()
         resp = c.post("/api/v1/inquire",
                       json={"question": "What about the freeze?", "stream": True, "history": _long_history()},
@@ -303,12 +303,12 @@ def test_inquire_streaming_passes_budget_error_without_synthetic_end(world):
         {"error": "monthly token budget exceeded", "budget_exceeded": True},
     ]
 
-    def fake_stream(user, data, mode="auto"):
+    def fake_stream(context):
         for event in events:
             yield event
 
     with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
-            patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream):
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream):
         c = app.test_client()
         resp = c.post("/api/v1/inquire", json={"question": "x", "stream": True},
                       headers={"Authorization": f"Bearer {world['tokens']['process']}"})
@@ -330,11 +330,11 @@ def test_inquire_non_streaming_pins_agent_result_shape(world):
         {"end_of_stream": True},
     ]
 
-    def fake_stream(user, data, mode="auto"):
+    def fake_agent(*args, **kwargs):
         for event in events:
             yield event
 
-    with patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream), \
+    with patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent), \
             patch("src.services.inquire_agent.agent_enabled", return_value=True):
         resp = _inquire(world, {"question": "What about the freeze?"})
     assert resp.status_code == 200
@@ -355,11 +355,11 @@ def test_inquire_non_streaming_pins_agent_result_shape(world):
 
 
 def test_inquire_non_streaming_pins_rag_result_shape_without_keyword_fields(world):
-    def fake_stream(user, data, mode="auto"):
+    def fake_stream(context):
         yield {"delta": "Plain answer"}
         yield {"end_of_stream": True}
 
-    with patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream), \
+    with patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream), \
             patch("src.services.inquire_agent.agent_enabled", return_value=True):
         resp = _inquire(world, {"question": "x", "mode": "rag"})
     assert resp.status_code == 200
@@ -369,7 +369,7 @@ def test_inquire_non_streaming_pins_rag_result_shape_without_keyword_fields(worl
 
 
 def test_inquire_non_streaming_pins_empty_scope_result(world):
-    with patch("src.services.ambrose_answer.legacy.inquire_stream") as stream:
+    with patch("src.services.ambrose_answer.stream._legacy_inquire_chat") as stream:
         resp = _inquire(world, {"question": "x", "filters": {"recording_ids": [world["other"]]}})
     assert resp.status_code == 200
     assert resp.get_json() == {
@@ -380,10 +380,40 @@ def test_inquire_non_streaming_pins_empty_scope_result(world):
 
 
 def test_inquire_non_streaming_pins_error_payload(world):
-    def fake_stream(user, data, mode="auto"):
+    def fake_stream(context):
         yield {"error": "Provider unavailable"}
 
-    with patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream):
+    with patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream):
         resp = _inquire(world, {"question": "x"})
     assert resp.status_code == 502
     assert resp.get_json() == {"error": "Provider unavailable", "code": "inquire_failed"}
+
+
+def test_inquire_streaming_closes_the_answer_stream_on_early_disconnect(world):
+    from flask import has_app_context
+    closed = []
+
+    def fake_stream(context):
+        try:
+            yield {"delta": "One "}
+            yield {"delta": "Two."}
+        finally:
+            closed.append(True)
+
+    with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=fake_stream):
+        client = app.test_client()
+        resp = client.post("/api/v1/inquire",
+                           json={"question": "What about the freeze?", "stream": True},
+                           headers={"Authorization": f"Bearer {world['tokens']['process']}"})
+        try:
+            assert resp.status_code == 200
+            stream = iter(resp.response)
+            first = next(stream)
+            line = first if isinstance(first, str) else first.decode()
+            assert '"delta": "One "' in line
+            assert has_app_context()
+        finally:
+            resp.close()
+    assert closed == [True]
+    assert not has_app_context()
