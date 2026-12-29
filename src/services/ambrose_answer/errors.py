@@ -30,7 +30,7 @@ def error_event(kind, error, contract, language, echo_sources=()):
     """The surface's client-safe error event for a classified failure."""
     if kind is ErrorKind.BUDGET:
         return {'error': str(error), 'budget_exceeded': True}
-    if kind is ErrorKind.CONNECTION:
+    if kind is ErrorKind.CONNECTION and contract.connection_error_code is not None:
         return api_error(contract.connection_error_code, language=language)
     if contract.failure_error_code is None:
         return {'error': user_error_text(error, extra_sources=echo_sources)}

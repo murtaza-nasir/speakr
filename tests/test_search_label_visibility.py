@@ -273,8 +273,8 @@ def test_the_single_answer_chat(world, client, kind, label, user, monkeypatch):
     with _login(client, world[user]), \
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
-            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.call_chat_completion', side_effect=_by_operation(
+            patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=_by_operation(
                 MagicMock(side_effect=_rag_router_then('[]')),
                 MagicMock(side_effect=_capturing_chat_completion(captured)))), \
             _fake_embeddings():
@@ -389,8 +389,8 @@ def _rag_prompt(client, user_id, payload, monkeypatch):
     with _login(client, user_id), \
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
-            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.call_chat_completion', side_effect=_by_operation(
+            patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=_by_operation(
                 MagicMock(side_effect=_rag_router_then('[]')),
                 MagicMock(side_effect=_capturing_chat_completion(captured)))), \
             _keyword_only():

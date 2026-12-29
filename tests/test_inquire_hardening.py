@@ -115,9 +115,9 @@ def test_user_message_escaped(client, monkeypatch):
     with _login(client, user_id), \
             patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-            patch("src.api.inquire.semantic_search_chunks_many", return_value=[]), \
-            patch("src.api.inquire.call_chat_completion", side_effect=completion):
+            patch("src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE", True), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=completion):
         resp = client.post("/api/inquire/chat", json={"message": message, "message_history": []})
         assert resp.status_code == 200
         _sse_events(resp)

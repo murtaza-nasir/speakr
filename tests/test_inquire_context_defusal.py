@@ -44,11 +44,11 @@ def _rag_prompt(client, user_id, chunk_id):
     with _login(client, user_id), \
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
-            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.semantic_search_chunks_many',
+            patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                   side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
-            patch('src.api.inquire.call_chat_completion', side_effect=completion), \
-            patch('src.api.inquire.get_chat_config', return_value={'model_name': 'm'}):
+            patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=completion), \
+            patch('src.services.ambrose_answer.legacy.get_chat_config', return_value={'model_name': 'm'}):
         resp = client.post('/api/inquire/chat', json={'message': 'scope'})
         assert resp.status_code == 200
         _sse_events(resp)
@@ -117,11 +117,11 @@ def test_full_transcript_markers_are_escaped(client, monkeypatch):
     with _login(client, user_id), \
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
-            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.semantic_search_chunks_many',
+            patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                   side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
-            patch('src.api.inquire.call_chat_completion', side_effect=completion), \
-            patch('src.api.inquire.get_chat_config', return_value={'model_name': 'm'}):
+            patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=completion), \
+            patch('src.services.ambrose_answer.legacy.get_chat_config', return_value={'model_name': 'm'}):
         resp = client.post('/api/inquire/chat', json={'message': 'scope'})
         assert resp.status_code == 200
         events = _sse_events(resp)

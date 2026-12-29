@@ -409,3 +409,178 @@ def test_recording_panel_agent_errors_are_redacted_and_classified(
     assert "budget freeze" not in json.dumps(events) and "What is the budget?" not in json.dumps(events)
     assert closed == [True]
     assert not has_app_context()
+
+
+def _ask_stream(user_id, *, question="What is the budget?", history=None, filters=None, mode=None):
+    with app.test_request_context("/api/inquire/chat", method="POST"):
+        user = db.session.get(User, user_id)
+        request = AnswerRequest(
+            surface="ask", target=None, question=question, history=history,
+            filters=filters if filters is not None else {"message": question, "message_history": history or []},
+            mode=mode, user=user)
+        stream = answer_events(request)
+    return stream
+
+
+def _fake_legacy_engine(events, closed=None, push_context=False, seen=None):
+    def engine(context):
+        if seen is not None:
+            seen.append(context)
+        ctx = app.app_context() if push_context else None
+        if ctx is not None:
+            ctx.push()
+        try:
+            for event in events:
+                yield event
+        finally:
+            if ctx is not None:
+                ctx.pop()
+            if closed is not None:
+                closed.append(True)
+    return engine
+
+
+def test_ask_auto_mode_uses_the_legacy_engine_with_stage_steps_notice_and_no_done(user_id):
+    history = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(60)]
+    seen, closed = [], []
+    fake_events = [
+        {"status": "processing", "message": "Analyzing your query..."},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+    ]
+    stream = _ask_stream(user_id, history=history)
+    assert not has_app_context()
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine(fake_events, closed, seen=seen)):
+        events = list(stream)
+    assert events == [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"status": "processing", "message": "Reading the question"},
+        {"agent_step": {"id": "stage-1", "name": "processing", "tool": "processing",
+                        "icon": "fa-comment-dots", "label": "Reading the question", "status": "running"}},
+        {"agent_step": {"id": "stage-1", "name": "processing", "tool": "processing",
+                        "icon": "fa-comment-dots", "label": "Reading the question", "status": "done"}},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+    ]
+    assert "[DONE]" not in events
+    assert len(seen) == 1
+    context = seen[0]
+    assert context.user_id == user_id
+    assert context.user_message == "What is the budget?"
+    assert context.message_history == history[20:]
+    assert context.filters == {}
+    assert context.data["message"] == "What is the budget?"
+    assert closed == [True]
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("mode, agent_on, uses_agent", [
+    ("rag", True, False),
+    ("agent", True, True),
+    ("auto", False, False),
+    ("auto", True, True),
+])
+def test_ask_selects_the_engine_from_the_mode_and_agent_setting(user_id, mode, agent_on, uses_agent):
+    legacy_seen, agent_seen, closed = [], [], []
+    filters = {"message": "q", "filter_tags": [3]}
+    legacy_events = [{"delta": "legacy"}, {"end_of_stream": True}]
+
+    def fake_agent(*args, **kwargs):
+        agent_seen.append((args, kwargs))
+
+        def events():
+            yield {"delta": "agent"}
+            yield {"end_of_stream": True}
+        return events()
+
+    with patch("src.services.inquire_agent.agent_enabled", return_value=agent_on), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine(legacy_events, closed, seen=legacy_seen)), \
+            patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent):
+        events = list(_ask_stream(user_id, question="q", filters=filters, mode=mode))
+    assert [event["delta"] for event in events if "delta" in event] == ["agent" if uses_agent else "legacy"]
+    if uses_agent:
+        assert not legacy_seen and len(agent_seen) == 1
+        args, kwargs = agent_seen[0]
+        assert args[0] is app and args[1] == user_id
+        assert args[2]["language"] == "en"
+        assert args[3:6] == ("q", [], None)
+        assert args[6] == {"tag_ids": [3]}
+        assert kwargs["tool_names"] is None and callable(kwargs["legacy_fallback"])
+    else:
+        assert agent_seen == [] and len(legacy_seen) == 1
+        assert legacy_seen[0].filters == {"tag_ids": [3]}
+    assert not has_app_context()
+
+
+def test_ask_agent_fallback_runs_the_legacy_engine_inside_the_shaped_stream(user_id):
+    closed = []
+    legacy_events = [{"delta": "legacy fallback"}, {"end_of_stream": True}]
+
+    def fake_agent(*args, **kwargs):
+        return kwargs["legacy_fallback"]()
+
+    with patch("src.services.inquire_agent.agent_enabled", return_value=True), \
+            patch("src.services.ambrose_answer.stream.run_inquire_agent", side_effect=fake_agent), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine(legacy_events, closed)):
+        events = list(_ask_stream(user_id))
+    assert events == [{"delta": "legacy fallback"}, {"end_of_stream": True}]
+    assert closed == [True]
+    assert "[DONE]" not in events
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("engine_event, expected", [
+    ({"error": "monthly token budget exceeded", "budget_exceeded": True},
+     {"error": "monthly token budget exceeded", "budget_exceeded": True}),
+    ({"error": 'provider rejected "What is the budget?"'},
+     {"error": 'provider rejected "[content removed]"'}),
+    ({"error": "Connection refused"}, {"error": "Connection refused"}),
+])
+def test_ask_engine_errors_keep_budget_and_redact_provider_text(user_id, engine_event, expected):
+    closed = []
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine([engine_event], closed)):
+        events = list(stream)
+    assert events == [expected]
+    assert "[DONE]" not in events
+    assert "What is the budget?" not in json.dumps(events)
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_ask_unexpected_engine_error_is_redacted_without_done(user_id):
+    def boom(context):
+        raise RuntimeError('provider rejected "What is the budget?"')
+        yield  # pragma: no cover
+
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat", side_effect=boom):
+        events = list(stream)
+    assert events == [{"error": 'provider rejected "[content removed]"'}]
+    assert "[DONE]" not in events
+    assert "What is the budget?" not in json.dumps(events)
+    assert not has_app_context()
+
+
+def test_ask_early_close_closes_the_nested_stream_and_pops_the_context(user_id):
+    closed = []
+    stream = _ask_stream(user_id)
+    with patch("src.services.inquire_agent.agent_enabled", return_value=False), \
+            patch("src.services.ambrose_answer.stream._legacy_inquire_chat",
+                  side_effect=_fake_legacy_engine(
+                      [{"delta": "One "}, {"delta": "Two "}, {"end_of_stream": True}],
+                      closed, push_context=True)):
+        assert next(stream) == {"delta": "One "}
+        assert has_app_context()
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()

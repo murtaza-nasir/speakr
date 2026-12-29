@@ -169,9 +169,9 @@ def test_inquire_query_is_not_logged_at_info(world, log):
             s["_fresh"] = True
         with patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
              patch("src.services.llm_config.is_configured", return_value=True), \
-             patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-             patch("src.api.inquire.semantic_search_chunks_many", side_effect=search), \
-             patch("src.api.inquire.call_chat_completion",
+             patch("src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE", True), \
+             patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", side_effect=search), \
+             patch("src.services.ambrose_answer.legacy.call_chat_completion",
                    side_effect=lambda messages, **kwargs: (
                        llm(messages, **kwargs)
                        if kwargs.get("operation_type") in ("query_routing", "query_enrichment")

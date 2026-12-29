@@ -87,7 +87,7 @@ def test_available_filters_list_folders_when_enabled(library):
         return True if key == 'enable_folders' else real_get(key, default)
 
     with patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
-         patch('src.api.inquire.SystemSetting.get_setting', side_effect=get_setting):
+         patch('src.services.ambrose_answer.legacy.SystemSetting.get_setting', side_effect=get_setting):
         data = client.get('/api/inquire/available_filters').get_json()
     names = {f['id']: f['recording_count'] for f in data['folders']}
     assert names == {library['a']: 2, library['b']: 1}
