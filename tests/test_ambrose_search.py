@@ -634,6 +634,15 @@ def test_search_text_totals_go_past_the_listed_results(lib, add_recording):
     assert step_result('search_text', res) == ('done', '24 matches in 4 recordings')
 
 
+def test_search_text_in_one_recording_only(lib, add_recording):
+    ids = [add_recording(f'Day {i}', BAY, day=i + 1) for i in range(2)]
+    said = _said(lib, ids, 'bay 7', recording_id=ids[0])['times_said']
+    assert said['total'] == 6 and [row['recording_id'] for row in said['by_recording']] == [ids[0]]
+    # A recording outside the scope is refused, also one that exists
+    for rid in (lib['rx'], 10 ** 9, 'x'):
+        assert 'error' in _said(lib, ids, 'budget', recording_id=rid)
+
+
 def test_search_text_totals_say_when_they_are_incomplete(lib, add_recording, monkeypatch):
     from src.services import inquire_tools
     ids = [add_recording(f'Day {i}', BAY, day=i + 1) for i in range(3)]

@@ -113,8 +113,9 @@ def _search_guidance(tool_names):
 
 
 COUNTING_RULE = ("When asked how many times something was said, or who said it most, call search_text with the "
-                 "phrase and give the numbers in times_said. Never count from a list of results or from a "
-                 "transcript yourself. The numbers cover those exact words; search each other wording separately.")
+                 "phrase and give the numbers in times_said; for one recording, also pass its recording_id. Never "
+                 "count from a list of results or from a transcript yourself. The numbers cover those exact words; "
+                 "search each other wording separately.")
 
 PEOPLE_TOOL_RULE = ("When the user names a person, call find_people before any exact-word search for them, then "
                     "pass every name it returns in `speakers` or `participants`.")

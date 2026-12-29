@@ -615,6 +615,11 @@ def tool_search_text(ctx, args):
         top_k = 20
 
     ids = set(ctx.allowed_ids)
+    if args.get('recording_id') is not None:
+        rec, err = ctx.check_scope(args['recording_id'])
+        if err:
+            return {'error': err}
+        ids = {rec.id}
     narrowed, label_notes = _label_filter(ctx, args)
     notes += label_notes
     if narrowed is not None:
@@ -1069,6 +1074,7 @@ def build_toolbox(availability, tool_names=None):
                   and (f != 'notes' or availability.get('notes'))]},
                   'description': 'Where to look (default: all of them)'},
               'top_k': {'type': 'integer', 'description': 'Max results, 1-50 (default 20)'},
+              'recording_id': {'type': 'integer', 'description': 'Search this one recording only'},
               'speakers': _SPEAKERS_PROP,
               **_LABEL_PROPS,
               **_DATE_PROPS,
