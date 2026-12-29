@@ -429,6 +429,7 @@ Upload a recording as multipart form-data and immediately queue transcription.
 | `file_last_modified` | string | no | The file's last-modified time in milliseconds since the epoch. Used when `meeting_date` is absent and no date is read from the file name. |
 | `notes` | string | no | Notes |
 | `folder_id` | integer | no | Folder (your own or a group folder you belong to) |
+| `folder_name` | string | no | Folder by name, used without a `folder_id`; see below |
 | `tag_ids[0]`, `tag_ids[1]`, ... | integer | no | Tags, in order (your own or group tags you belong to) |
 | `tag_id` | integer | no | Single tag (legacy) |
 | `tag_names[0]`, `tag_names[1]`, ... | string | no | Tags by name, after the tags given by id; see below |
@@ -451,7 +452,9 @@ The meeting date is chosen in this order: `meeting_date`, a date in the file nam
 
 **Tags by name.** With `tag_names[0]`, `tag_names[1]` and so on, a tag is given by its name, and the `read` scope is not required to find its id. Your own tags are searched first, then the tags of your groups. Upper and lower case are treated as equal when no tag has the exact spelling. A name without a matching tag, or with several, is listed in `ignored.tag_names`. Tags are never created by an upload.
 
-**Default tags and folder of the token.** Tags and a folder can be set for a token (see [Tags and Folder for Uploads](api-tokens.md#tags-and-folder-for-uploads)). The default tags are added after the tags of the request. The default folder is used when the request has no `folder_id`.
+**Folder by name.** With `folder_name`, the folder is given by its name. The name is matched in the same way as a tag name. A name without a matching folder, or with several, is returned in `ignored.folder_name`, and the default folder of the token is used if there is one. When the request also has a `folder_id`, `folder_name` is not used. Folders are never created by an upload.
+
+**Default tags and folder of the token.** Tags and a folder can be set for a token (see [Tags and Folder for Uploads](api-tokens.md#tags-and-folder-for-uploads)). The default tags are added after the tags of the request. The default folder is used when the request has no `folder_id` and no `folder_name` with a matching folder.
 
 **Idempotent uploads.** Send an `idempotency_key` (for example a message id and attachment number) when a client may retry. A repeat with the same key by the same user within 24 hours returns the recording the first call created, with `200` and `"idempotent_replay": true`; the file is not stored again and no second transcription is queued. Keys are per user.
 
@@ -486,7 +489,7 @@ A replay returns the earlier recording unchanged. The `title`, `notes`, `meeting
   "mime_type": "audio/mpeg",
   "notes": "Quick test upload",
   "external_refs": [{"id": 77, "system": "mailr", "kind": "event", "ref": "5f1c@example.com", "url": null, "label": null, "created_at": "2024-01-15T10:00:00.000000Z"}],
-  "ignored": {"tag_ids": [], "tag_names": [], "folder_id": null}
+  "ignored": {"tag_ids": [], "tag_names": [], "folder_id": null, "folder_name": null}
 }
 ```
 

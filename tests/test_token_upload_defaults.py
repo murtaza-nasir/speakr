@@ -1,4 +1,4 @@
-"""Tags of an upload by name, and the default tags and folder of an API token.
+"""Tags and folder of an upload by name, and the default tags and folder of an API token.
 
 SHARED-DB: users, groups, tags, folders, tokens and recordings are removed
 afterwards.
@@ -127,7 +127,7 @@ def test_tag_names_are_found_with_an_upload_only_token(world, tmp_path):
     plain, _ = _token(world)
     data, params = _upload(tmp_path, plain, **{"tag_names[0]": " pod ", "tag_names[1]": "Quiet"})
     assert _stored(data["id"])[0] == [world["pod"], world["quiet"]]
-    assert data["ignored"] == {"tag_ids": [], "tag_names": [], "folder_id": None}
+    assert data["ignored"] == {"tag_ids": [], "tag_names": [], "folder_id": None, "folder_name": None}
     assert params["language"] == "fr", "the settings of a named tag apply"
 
 
@@ -169,6 +169,75 @@ def test_a_named_group_tag_that_shares_needs_the_share_scope(world, tmp_path):
     assert _stored(_upload(tmp_path, plain, **{"tag_names[0]": "Team"})[0]["id"])[0] == [world["team"]]
 
 
+def test_a_folder_is_found_by_name_with_an_upload_only_token(world, tmp_path):
+    plain, _ = _token(world, tags=("pod",), folder="home")
+    for name in ("Work", " work ", "WORK"):
+        data, _ = _upload(tmp_path, plain, folder_name=name)
+        assert _stored(data["id"]) == ([world["pod"]], world["work"]), "the named folder replaces the default"
+        assert data["ignored"]["folder_name"] is None
+    plain, _ = _token(world)
+    assert _stored(_upload(tmp_path, plain, folder_name="Work")[0]["id"]) == ([], world["work"])
+
+
+def test_an_unknown_folder_name_is_reported_and_the_default_folder_used(world, tmp_path):
+    with app.app_context():
+        db.session.add_all([Folder(name="Twice", user_id=world["me"]), Folder(name="twice", user_id=world["me"])])
+        db.session.commit()
+    plain, _ = _token(world, folder="home")
+    bare, _ = _token(world)
+    for name in ("Nope", "Foreign", "TWICE", "\0bad"):
+        data, _ = _upload(tmp_path, plain, folder_name=name)
+        assert _stored(data["id"])[1] == world["home"] and data["ignored"]["folder_name"] == name
+        assert _stored(_upload(tmp_path, bare, folder_name=name)[0]["id"])[1] is None
+    with app.app_context():
+        assert Folder.query.filter_by(user_id=world["me"], name="Nope").count() == 0, "a name never creates a folder"
+    data, _ = _upload(tmp_path, plain, expect=400, strict="true", folder_name="Nope")
+    assert data["code"] == "invalid_parameter" and data["ignored"]["folder_name"] == "Nope"
+    assert _stored(_upload(tmp_path, plain, folder_name="  ")[0]["id"])[1] == world["home"], "blank is not sent"
+
+
+def test_a_folder_id_comes_before_a_folder_name(world, tmp_path):
+    plain, _ = _token(world)
+    data, _ = _upload(tmp_path, plain, folder_id=str(world["home"]), folder_name="Work")
+    assert _stored(data["id"])[1] == world["home"]
+
+
+def test_a_named_group_folder_that_shares_needs_the_share_scope(world, tmp_path):
+    plain, _ = _token(world, folder="home")
+    data, _ = _upload(tmp_path, plain, expect=403, folder_name="Team")
+    assert data["code"] == "insufficient_scope"
+    plain, _ = _token(world, scopes=("upload", "share"))
+    assert _stored(_upload(tmp_path, plain, folder_name="Team")[0]["id"])[1] == world["team_folder"]
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=world["me"]).delete()
+        db.session.commit()
+    data, _ = _upload(tmp_path, plain, folder_name="Team")
+    assert _stored(data["id"])[1] is None and data["ignored"]["folder_name"] == "Team"
+
+
+def test_folders_off_leaves_a_named_folder_out(world, tmp_path):
+    plain, _ = _token(world)
+    with app.app_context():
+        SystemSetting.set_setting("enable_folders", "false")
+        db.session.commit()
+    data, _ = _upload(tmp_path, plain, folder_name="Work")
+    assert _stored(data["id"])[1] is None and data["ignored"]["folder_name"] == "Work"
+
+
+def test_a_replayed_duplicate_names_the_folder_and_tags_it_did_not_store(world, tmp_path):
+    plain, _ = _token(world)
+    replay = {"id": 0, "duplicate_replay": True, "ignored": {"tag_ids": [], "folder_id": world["work"], "fields": []}}
+    with app.app_context():
+        with patch("src.api.recordings.ingest_uploaded_recording",
+                   side_effect=lambda **kw: (app.json.response(replay), 202)) as ingest:
+            r = app.test_client().post(V1, data={"file": (io.BytesIO(b"x"), "a.m4a"), "folder_name": "Work",
+                                                 "tag_names[0]": "Pod"},
+                                       content_type="multipart/form-data", headers={"Authorization": f"Bearer {plain}"})
+        assert ingest.call_args.kwargs["form"]["folder_id"] == str(world["work"])
+        assert r.get_json()["ignored"] == {"tag_ids": [], "tag_names": ["Pod"], "folder_id": world["work"],
+                                           "folder_name": "Work", "fields": []}
+
+
 # --- defaults of the token --------------------------------------------------
 
 def test_defaults_apply_to_an_upload(world, tmp_path):
@@ -199,7 +268,8 @@ def test_a_default_that_cannot_be_used_does_not_stop_the_upload(world, tmp_path)
     plain, _ = _token(world, tags=("team", "pod"), folder="team_folder")
     data, _ = _upload(tmp_path, plain, strict="true")
     assert _stored(data["id"]) == ([world["pod"]], None)
-    assert data["ignored"] == {"tag_ids": [world["team"]], "tag_names": [], "folder_id": world["team_folder"]}
+    assert data["ignored"] == {"tag_ids": [world["team"]], "tag_names": [], "folder_id": world["team_folder"],
+                               "folder_name": None}
     with app.app_context():
         assert InternalShare.query.filter_by(recording_id=data["id"]).count() == 0
 

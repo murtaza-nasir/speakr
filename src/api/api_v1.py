@@ -3985,6 +3985,7 @@ def upload_recording():
         substituted into `{{name}}` placeholders in the resolved summary
         prompt at summarisation time)
       - folder_id (optional)
+      - folder_name (optional): folder by name, used without a folder_id
       - tag_ids[0], tag_ids[1], ... (optional)
       - tag_id (optional, legacy)
       - tag_names[0], tag_names[1], ... (optional): tags by name. The default
@@ -4073,21 +4074,27 @@ def upload_recording():
     ignored_folder = None
     upload_folder = None
     if form.get('folder_id'):
-        from src.services.folder_assign import folder_share_refusal, placement_error
+        from src.services.folder_assign import placement_error
         raw = form.get('folder_id')
         folder = db.session.get(Folder, int(raw)) if str(raw).isdigit() else None
         if folder is None or placement_error(current_user.id, folder, current_user, 'ignored'):
             ignored_folder = int(raw) if str(raw).isdigit() else raw
         else:
             upload_folder = folder
-    if (form.get('strict') or '').lower() == 'true' and (ignored_tags or ignored_names or ignored_folder is not None):
+    folder_name = upload_labels.folder_name_in(form)
+    if folder_name:
+        upload_folder = upload_labels.folder_named(current_user, folder_name)
+    ignored_folder_name = folder_name if upload_folder is None else None
+    if (form.get('strict') or '').lower() == 'true' and (ignored_tags or ignored_names or ignored_folder_name
+                                                         or ignored_folder is not None):
         return jsonify({'error': translate('server.apiError.upload_tag_or_folder_forbidden'),
                         'code': 'invalid_parameter',
                         'ignored': {'tag_ids': ignored_tags, 'tag_names': ignored_names,
-                                    'folder_id': ignored_folder}}), 400
+                                    'folder_id': ignored_folder, 'folder_name': ignored_folder_name}}), 400
     if upload_folder is not None:
         # Uploading into a group folder shares the recording: a scoped token
         # needs the share scope, as a move into the folder does.
+        from src.services.folder_assign import folder_share_refusal
         refusal = folder_share_refusal(upload_folder, current_user.id)
         if refusal is not None:
             return refusal
@@ -4098,10 +4105,12 @@ def upload_recording():
         return tag_refusal
     # The defaults of the token come last. They are not part of the request,
     # so strict and the share refusal above do not apply to them.
-    defaults = upload_labels.defaults_of(current_api_token(), current_user, with_folder=not form.get('folder_id'))
-    if named_tags or defaults.tags or defaults.upload_folder is not None:
+    defaults = upload_labels.defaults_of(current_api_token(), current_user,
+                                         with_folder=not form.get('folder_id') and upload_folder is None)
+    if named_tags or folder_name or defaults.tags or defaults.upload_folder is not None:
         form = upload_labels.form_with_labels(
-            form, [*asked_tags, *(tag.id for tag in named_tags + defaults.tags)], defaults.upload_folder)
+            form, [*asked_tags, *(tag.id for tag in named_tags + defaults.tags)],
+            upload_folder or defaults.upload_folder)
     ignored_tags += [tag_id for tag_id in defaults.dropped_tag_ids if tag_id not in ignored_tags]
     if ignored_folder is None:
         ignored_folder = defaults.dropped_folder_id
@@ -4123,9 +4132,13 @@ def upload_recording():
         if data.get('id'):
             data['external_refs'] = [r.to_dict() for r in xr.refs_for(data['id'], current_user.id)]
         if not data.get('duplicate_replay'):
-            data['ignored'] = {'tag_ids': ignored_tags, 'tag_names': ignored_names, 'folder_id': ignored_folder}
-        elif upload_labels.names_in(request.form):
-            data['ignored']['tag_names'] = upload_labels.names_in(request.form)
+            data['ignored'] = {'tag_ids': ignored_tags, 'tag_names': ignored_names, 'folder_id': ignored_folder,
+                               'folder_name': ignored_folder_name}
+        else:
+            if upload_labels.names_in(request.form):
+                data['ignored']['tag_names'] = upload_labels.names_in(request.form)
+            if folder_name:
+                data['ignored']['folder_name'] = folder_name
         # A duplicate replay returned an earlier recording as it is: its
         # `ignored` (set by the pipeline) names every tag, the folder and the
         # fields this upload sent, none of which was stored.

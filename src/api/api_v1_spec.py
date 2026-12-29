@@ -548,6 +548,7 @@ OPENAPI_SPEC = {
                                     "transcription_model": {"type": "string"},
                                     "prompt_variables": {"type": "string", "description": "JSON object of {variable_name: value} substituted into {{name}} placeholders in the summary prompt"},
                                     "folder_id": {"type": "integer"},
+                                    "folder_name": {"type": "string", "description": "Name of a folder, instead of its id. Not used when folder_id is sent. The name is matched as in tag_names. A name without exactly one matching folder is listed in ignored.folder_name, and the default folder of the token is used if there is one. Folders are not created."},
                                     "tag_id": {"type": "integer"},
                                     "tag_ids[0]": {"type": "integer"},
                                     "tag_ids[1]": {"type": "integer"},
