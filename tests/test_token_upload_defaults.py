@@ -125,16 +125,22 @@ def _stored(rid):
 
 def test_tag_names_are_found_with_an_upload_only_token(world, tmp_path):
     plain, _ = _token(world)
-    data, params = _upload(tmp_path, plain, **{"tag_names[0]": " pod ", "tag_names[1]": "Quiet"})
-    assert _stored(data["id"])[0] == [world["pod"], world["quiet"]]
+    data, params = _upload(tmp_path, plain, **{"tag_names[0]": " pod ", "tag_names[1]": "Bedroom"})
+    assert _stored(data["id"])[0] == [world["pod"], world["bedroom"]]
     assert data["ignored"] == {"tag_ids": [], "tag_names": [], "folder_id": None, "folder_name": None}
     assert params["language"] == "fr", "the settings of a named tag apply"
 
 
-def test_an_own_tag_comes_before_a_group_tag_of_the_same_name(world, tmp_path):
-    plain, _ = _token(world)
+def test_a_group_tag_is_not_found_by_name(world, tmp_path):
+    """An admin of any group could otherwise get the uploads of a member by the name of a tag."""
+    plain, _ = _token(world, scopes=None, folder="home")
     for name in ("Bedroom", "bedroom", "BEDROOM"):
         assert _stored(_upload(tmp_path, plain, **{"tag_names[0]": name})[0]["id"])[0] == [world["bedroom"]]
+    data, _ = _upload(tmp_path, plain, folder_name="Team", **{"tag_names[0]": "Team", "tag_names[1]": "Quiet"})
+    assert _stored(data["id"]) == ([], world["home"])
+    assert data["ignored"]["tag_names"] == ["Team", "Quiet"] and data["ignored"]["folder_name"] == "Team"
+    with app.app_context():
+        assert InternalShare.query.filter_by(recording_id=data["id"]).count() == 0
 
 
 def test_unknown_foreign_and_ambiguous_names_are_reported(world, tmp_path):
@@ -161,12 +167,42 @@ def test_ids_and_names_together_keep_each_tag_once(world, tmp_path):
     assert params["language"] == "fr"
 
 
-def test_a_named_group_tag_that_shares_needs_the_share_scope(world, tmp_path):
+SHARING_UPLOADS = {
+    "tag_id after an unknown tag_ids": {"tag_ids[0]": "999999999", "tag_id": "{team}"},
+    "tag id with a space": {"tag_ids[0]": " {team}"},
+    "tag id with a sign": {"tag_ids[0]": "+{team}"},
+    "tag id as a decimal": {"tag_ids[0]": "{team}.0"},
+    "tag after a hundred others": {**{f"tag_ids[{i}]": "{pod}" for i in range(100)}, "tag_ids[100]": "{team}"},
+    "tag number out of order": {"tag_ids[7]": "{team}"},
+    "folder id with a space": {"folder_id": " {team_folder}"},
+    "folder id with a sign": {"folder_id": "+{team_folder}"},
+    "folder id as a decimal": {"folder_id": "{team_folder}.0"},
+}
+
+
+@pytest.mark.parametrize("fields", SHARING_UPLOADS.values(), ids=SHARING_UPLOADS.keys())
+def test_no_spelling_of_an_id_shares_without_the_share_scope(world, tmp_path, fields):
     plain, _ = _token(world)
-    data, _ = _upload(tmp_path, plain, expect=403, **{"tag_names[0]": "Team"})
-    assert data["code"] == "insufficient_scope"
-    plain, _ = _token(world, scopes=("upload", "share"))
-    assert _stored(_upload(tmp_path, plain, **{"tag_names[0]": "Team"})[0]["id"])[0] == [world["team"]]
+    form = {name: value.format(**world) for name, value in fields.items()}
+    with app.app_context(), _upload_mocks(tmp_path):
+        r = app.test_client().post(V1, data={"file": (io.BytesIO(secrets.token_bytes(64)), "a.m4a"), **form},
+                                   content_type="multipart/form-data", headers={"Authorization": f"Bearer {plain}"})
+    data = r.get_json()
+    if r.status_code == 403:
+        assert data["code"] == "insufficient_scope"
+        return
+    assert r.status_code == 202, data
+    tags, folder = _stored(data["id"])
+    assert world["team"] not in tags and folder != world["team_folder"]
+    assert data["ignored"]["tag_ids"] or data["ignored"]["folder_id"], "what was left out is reported"
+
+
+def test_ids_that_are_no_ids_are_reported(world, tmp_path):
+    plain, _ = _token(world)
+    for raw in ("\u00b2", str(2 ** 70), "x", "-1"):
+        data, _ = _upload(tmp_path, plain, folder_id=raw, **{"tag_ids[0]": raw, "tag_ids[1]": str(world["pod"])})
+        assert _stored(data["id"]) == ([world["pod"]], None)
+        assert data["ignored"]["tag_ids"] == [raw] and data["ignored"]["folder_id"] == raw
 
 
 def test_a_folder_is_found_by_name_with_an_upload_only_token(world, tmp_path):
@@ -200,19 +236,6 @@ def test_a_folder_id_comes_before_a_folder_name(world, tmp_path):
     plain, _ = _token(world)
     data, _ = _upload(tmp_path, plain, folder_id=str(world["home"]), folder_name="Work")
     assert _stored(data["id"])[1] == world["home"]
-
-
-def test_a_named_group_folder_that_shares_needs_the_share_scope(world, tmp_path):
-    plain, _ = _token(world, folder="home")
-    data, _ = _upload(tmp_path, plain, expect=403, folder_name="Team")
-    assert data["code"] == "insufficient_scope"
-    plain, _ = _token(world, scopes=("upload", "share"))
-    assert _stored(_upload(tmp_path, plain, folder_name="Team")[0]["id"])[1] == world["team_folder"]
-    with app.app_context():
-        GroupMembership.query.filter_by(user_id=world["me"]).delete()
-        db.session.commit()
-    data, _ = _upload(tmp_path, plain, folder_name="Team")
-    assert _stored(data["id"])[1] is None and data["ignored"]["folder_name"] == "Team"
 
 
 def test_folders_off_leaves_a_named_folder_out(world, tmp_path):
@@ -376,6 +399,24 @@ def test_a_sharing_default_is_accepted_with_the_share_scope(world):
             r = c.post("/api/tokens", json={"name": "t", "scopes": scopes, "default_tag_ids": [world["team"]],
                                             "default_folder_id": world["team_folder"]})
             assert r.status_code == 201, r.get_data(as_text=True)
+
+
+def test_a_default_without_its_tag_is_skipped():
+    rows = [MagicMock(tag="a tag"), MagicMock(tag=None)]
+    assert APIToken.default_tags.fget(MagicMock(default_tag_rows=rows)) == ["a tag"]
+
+
+def test_names_are_shown_only_to_a_token_that_can_read(world):
+    with app.app_context():
+        for scopes, named in ((["account"], False), (["account", "read"], True), (None, True)):
+            plain, _ = _token(world, scopes=scopes, tags=("pod",), folder="home")
+            r = app.test_client().get("/api/v1/tokens", headers={"Authorization": f"Bearer {plain}"})
+            if r.status_code == 404:
+                r = app.test_client().get("/api/tokens", headers={"Authorization": f"Bearer {plain}"})
+            assert r.status_code == 200, r.get_data(as_text=True)
+            for token in r.get_json()["tokens"]:
+                assert token["default_folder"]["id"] == world["home"] and token["default_tags"][0]["id"] == world["pod"]
+                assert ("name" in token["default_folder"]) is named and ("name" in token["default_tags"][0]) is named
 
 
 def test_the_token_of_another_user_cannot_be_changed(world):

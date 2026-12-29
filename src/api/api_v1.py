@@ -4057,28 +4057,28 @@ def upload_recording():
         db.session.commit()
 
     # Report tags and folders the upload cannot use (the pipeline drops them).
-    asked_tags = [form.get(f'tag_ids[{i}]') for i in range(100) if form.get(f'tag_ids[{i}]')] \
-        or ([form.get('tag_id')] if form.get('tag_id') else [])
+    from src.services import upload_labels
     from src.services.tag_apply import share_scope_refusal, tag_use_error
+    from src.utils.token_auth import current_api_token
+    asked_tags = upload_labels.values_in(form, 'tag_ids') or ([form.get('tag_id')] if form.get('tag_id') else [])
     ignored_tags, usable_tags = [], []
     for raw in asked_tags:
-        tag = db.session.get(Tag, int(raw)) if str(raw).isdigit() else None
+        tag_id = upload_labels.row_id(raw)
+        tag = db.session.get(Tag, tag_id) if tag_id is not None else None
         if tag_use_error(current_user.id, tag):
-            ignored_tags.append(int(raw) if str(raw).isdigit() else raw)
+            ignored_tags.append(raw if tag_id is None else tag_id)
         else:
             usable_tags.append(tag)
-    from src.services import upload_labels
-    from src.utils.token_auth import current_api_token
     named_tags, ignored_names = upload_labels.tags_named(current_user.id, upload_labels.names_in(form))
     usable_tags += named_tags
     ignored_folder = None
     upload_folder = None
     if form.get('folder_id'):
         from src.services.folder_assign import placement_error
-        raw = form.get('folder_id')
-        folder = db.session.get(Folder, int(raw)) if str(raw).isdigit() else None
+        folder_id = upload_labels.row_id(form.get('folder_id'))
+        folder = db.session.get(Folder, folder_id) if folder_id is not None else None
         if folder is None or placement_error(current_user.id, folder, current_user, 'ignored'):
-            ignored_folder = int(raw) if str(raw).isdigit() else raw
+            ignored_folder = form.get('folder_id') if folder_id is None else folder_id
         else:
             upload_folder = folder
     folder_name = upload_labels.folder_name_in(form)
@@ -4107,10 +4107,9 @@ def upload_recording():
     # so strict and the share refusal above do not apply to them.
     defaults = upload_labels.defaults_of(current_api_token(), current_user,
                                          with_folder=not form.get('folder_id') and upload_folder is None)
-    if named_tags or folder_name or defaults.tags or defaults.upload_folder is not None:
-        form = upload_labels.form_with_labels(
-            form, [*asked_tags, *(tag.id for tag in named_tags + defaults.tags)],
-            upload_folder or defaults.upload_folder)
+    # The pipeline gets only the tags and the folder that were checked above
+    form = upload_labels.form_with_labels(form, [tag.id for tag in usable_tags + defaults.tags],
+                                          upload_folder or defaults.upload_folder)
     ignored_tags += [tag_id for tag_id in defaults.dropped_tag_ids if tag_id not in ignored_tags]
     if ignored_folder is None:
         ignored_folder = defaults.dropped_folder_id
@@ -4135,6 +4134,10 @@ def upload_recording():
             data['ignored'] = {'tag_ids': ignored_tags, 'tag_names': ignored_names, 'folder_id': ignored_folder,
                                'folder_name': ignored_folder_name}
         else:
+            data['ignored']['tag_ids'] += [tag_id for tag_id in ignored_tags
+                                           if tag_id not in data['ignored']['tag_ids']]
+            if data['ignored']['folder_id'] is None:
+                data['ignored']['folder_id'] = ignored_folder
             if upload_labels.names_in(request.form):
                 data['ignored']['tag_names'] = upload_labels.names_in(request.form)
             if folder_name:

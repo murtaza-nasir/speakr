@@ -15,6 +15,7 @@ share the recording when the token does not have the share scope: nobody asked
 for the share in the request, and a refusal would lose the recording.
 """
 
+import re
 from typing import NamedTuple
 
 from src.database import db
@@ -34,32 +35,47 @@ class TokenDefaults(NamedTuple):
 NO_DEFAULTS = TokenDefaults([], None, [], None)
 
 
+def values_in(form, field):
+    """The values an upload sends as field[0], field[1], ..., in the order of the numbers."""
+    numbered = []
+    for key, value in form.items():
+        match = re.fullmatch(re.escape(field) + r'\[([0-9]{1,6})\]', key)
+        if match and value and value.strip():
+            numbered.append((int(match[1]), value))
+    return [value for _number, value in sorted(numbered, key=lambda pair: pair[0])]
+
+
 def names_in(form):
     """The tag names an upload sends as tag_names[0], tag_names[1], ..."""
-    values = (form.get(f'tag_names[{i}]') for i in range(MAX_NAMES))
-    return [value.strip() for value in values if value and value.strip()]
+    return [value.strip() for value in values_in(form, 'tag_names')][:MAX_NAMES]
+
+
+def row_id(raw):
+    """The id in a form value as an int, or None when the value is not an id."""
+    from src.utils.request_body import is_db_id
+    text = str(raw).strip()
+    if not (text.isascii() and text.isdigit()) or len(text) > 12:
+        return None
+    return int(text) if is_db_id(int(text)) else None
 
 
 def _finder(model, user_id):
-    """A function that returns the tag or folder (model) with a name, or None.
+    """A function that returns the user's own tag or folder (model) with a name, or None.
 
-    The user's own rows come before the rows of the user's groups, and the
-    exact spelling before a match that ignores case. A name that several rows
-    of the same rank have finds nothing, because the request does not say
-    which one is meant.
+    The exact spelling comes before a match that ignores case. A name that
+    several rows have finds nothing, because the request does not say which
+    one is meant. Tags and folders of a group are not found by name: an admin
+    of any group with the user in it could otherwise create one with a name
+    that the user's app sends, and get the uploads of the user.
     """
-    from src.models import GroupMembership
-    groups = db.session.query(GroupMembership.group_id).filter_by(user_id=user_id)
     own = model.query.filter_by(user_id=user_id, group_id=None).order_by(model.id).all()
-    shared = model.query.filter(model.group_id.in_(groups)).order_by(model.id).all()
 
     def find(name):
-        for candidates in (own, shared):
-            for same in (lambda row: row.name.strip() == name,
-                         lambda row: row.name.strip().casefold() == name.casefold()):
-                matches = [row for row in candidates if same(row)]
-                if matches:
-                    return matches[0] if len(matches) == 1 else None
+        for same in (lambda row: row.name.strip() == name,
+                     lambda row: row.name.strip().casefold() == name.casefold()):
+            matches = [row for row in own if same(row)]
+            if matches:
+                return matches[0] if len(matches) == 1 else None
         return None
 
     return find
@@ -135,13 +151,18 @@ def defaults_of(token, user, *, with_folder=True):
 
 def form_with_labels(form, tag_ids, folder):
     """A copy of an upload form with exactly these tag ids, in order and each
-    once, and with folder when the form does not name one."""
+    once, and exactly this folder (or none).
+
+    The tag and folder fields of the request are all removed. The pipeline
+    reads the form again and does not check the scopes of the token, so it
+    must get only what the route has checked.
+    """
     from werkzeug.datastructures import MultiDict
     result = MultiDict((name, value) for name, value in form.items()
-                       if name not in ('tag_id', 'folder_name') and not name.startswith(('tag_ids[', 'tag_names[')))
+                       if name not in ('tag_id', 'folder_id', 'folder_name') and not name.startswith(('tag_ids[', 'tag_names[')))
     for index, tag_id in enumerate(dict.fromkeys(str(value) for value in tag_ids)):
         result[f'tag_ids[{index}]'] = tag_id
-    if folder is not None and not form.get('folder_id'):
+    if folder is not None:
         result['folder_id'] = str(folder.id)
     return result
 
@@ -184,7 +205,9 @@ def set_defaults(token, user, data):
 
 def describe(token):
     """The defaults of a token for the token list. A tag or folder that the
-    user can no longer see (the user left the group) is left out."""
+    user can no longer see (the user left the group) is left out. Without the
+    read scope, the calling token gets the ids only, as it cannot list tags
+    and folders either."""
     from src.models import GroupMembership
     from src.services.tag_apply import tag_use_error
     folder = token.default_folder
@@ -194,8 +217,11 @@ def describe(token):
         else:
             visible = folder.user_id == token.user_id
         folder = folder if visible else None
+    from src.utils.token_auth import current_api_token
+    caller = current_api_token()
+    named = caller is None or caller.scope_set is None or 'read' in caller.scope_set
     return {
-        'default_tags': [{'id': tag.id, 'name': tag.name, 'color': tag.color} for tag in token.default_tags
+        'default_tags': [{'id': tag.id, **({'name': tag.name, 'color': tag.color} if named else {})} for tag in token.default_tags
                          if not tag_use_error(token.user_id, tag)],
-        'default_folder': None if folder is None else {'id': folder.id, 'name': folder.name},
+        'default_folder': None if folder is None else {'id': folder.id, **({'name': folder.name} if named else {})},
     }

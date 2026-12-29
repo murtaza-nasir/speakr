@@ -40,7 +40,7 @@ A row has no link to the recording, the account or the group it names. The rows 
 | `auth.sign_out_everywhere.changed` | A user turned **Sign out of all browsers when I sign out** on or off | `enabled` |
 | `auth.sso.linked`, `auth.sso.unlinked` | An account was linked to, or unlinked from, the SSO provider | |
 | `auth.ldap.linked` | An existing account was linked to an entry of the LDAP directory at a sign-in. Its local password and its API tokens were removed. | |
-| `token.created`, `token.changed`, `token.revoked` | An API token was created, renamed or narrowed, or revoked | `token_id`, `scopes`, `expires`, `sso_client_id` |
+| `token.created`, `token.changed`, `token.revoked` | An API token was created, changed (name, scopes, or tags and folder for uploads), or revoked | `token_id`, `scopes`, `expires`, `sso_client_id`, `upload_defaults` |
 | `token.first_used` | An API token was used for the first time | `token_id` |
 
 For every later request with an API token, the id of the token is stored in `actor_token_id`.

@@ -88,8 +88,9 @@ class APIToken(db.Model):
 
     @property
     def default_tags(self):
-        """The default tags in the order in which they are applied."""
-        return [row.tag for row in self.default_tag_rows]
+        """The default tags in the order in which they are applied. A row
+        without its tag (deleted by an older version, for example) is skipped."""
+        return [row.tag for row in self.default_tag_rows if row.tag is not None]
 
     def set_default_tags(self, tags):
         """Replace the default tags (no commit)."""

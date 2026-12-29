@@ -371,7 +371,8 @@ def update_token(token_id):
         api_token.name = usable_name
     from src.services import audit
     audit.record_in_tx('token.changed', details={
-        'token_id': api_token.id, 'scopes': api_token.scope_list if 'scopes' in data else None})
+        'token_id': api_token.id, 'scopes': api_token.scope_list if 'scopes' in data else None,
+        **({'upload_defaults': True} if sets_defaults else {})})
     db.session.commit()
 
     return jsonify(api_token.to_dict()), 200

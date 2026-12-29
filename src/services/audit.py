@@ -88,7 +88,7 @@ EVENTS = {
     # sign-in; its local password and API tokens were removed.
     'auth.ldap.linked': ('auth', _NONE),
     'token.created': ('auth', frozenset({'token_id', 'scopes', 'expires', 'sso_client_id'})),
-    'token.changed': ('auth', frozenset({'token_id', 'scopes'})),
+    'token.changed': ('auth', frozenset({'token_id', 'scopes', 'upload_defaults'})),
     'token.revoked': ('auth', frozenset({'token_id'})),
     'token.first_used': ('auth', frozenset({'token_id'})),
     # Access to a recording
